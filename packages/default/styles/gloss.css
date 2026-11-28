@@ -14,13 +14,17 @@ lf-gloss {
 }
 @media screen {
   lf-gloss:has(> [popover]) {
-    anchor-name: --lf-gloss;
-    anchor-scope: --lf-gloss;
     text-decoration-line: underline;
     text-decoration-color: var(--lf-accent);
     text-decoration-thickness: 1px;
     text-underline-offset: 0.18em;
     cursor: help;
+  }
+  /* An open card stands at its own phrase. A closed one needs no anchor, and an anchor
+     scope on every phrase costs each layout of the page. */
+  lf-gloss:has(> [popover]:popover-open) {
+    anchor-name: --lf-gloss;
+    anchor-scope: --lf-gloss;
   }
 }
 /* The phrase takes the pointer; its proxy (`.lf-gloss-mark`) is the keyboard's route,

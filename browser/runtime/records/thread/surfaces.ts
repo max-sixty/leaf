@@ -4,9 +4,10 @@
    stands upgraded and has the method: `watchThreadSurfaces` registers it once its
    module has defined it and retires it when it leaves, over the same arrival lifetime
    every element owner holds (`watchArrivals`, dom/arrivals.js), so a move within one
-   batch keeps it. A widget that says `lf-connect` is registered as it says it, before
-   Leaf's sets for that connection (host/element-integration.js), so the draw those sets
-   start, as on a return, already reads its opener. A widget that sets or removes the
+   batch keeps it. A widget that says `lf-connect` is registered before that event
+   returns. Leaf's sets for the connection (host/element-integration.js) are made in the
+   same dispatch, but the draw they start runs only once it returns, so that draw, as on
+   a return, already reads its opener. A widget that sets or removes the
    method later says `lf-layout`, as `declare` does (effect-widget.js), and is
    registered or retired then. The runtime asks
    the widget itself for outlets with

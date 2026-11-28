@@ -347,7 +347,7 @@ SHOWN_FIELDS = (
     "url",
     "title",
     "on_user",
-    "on_user_first",
+    "on_user_names",
     "threads",
     "activity",
 )

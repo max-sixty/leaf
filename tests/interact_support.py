@@ -1065,7 +1065,7 @@ def write_row(path, page):
                 "session_cwd": None,
                 "activity": activity,
                 "on_user": 0,
-                "on_user_first": None,
+                "on_user_names": [],
                 "threads": {"open": 0, "unread": 0},
             },
         },

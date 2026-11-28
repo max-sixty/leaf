@@ -1005,8 +1005,8 @@ html[data-lf-draw-mode] {
   }
   /* The page's jumps to its top and bottom, while Go-to stands (go-to-sequence.js,
      `standPageJumps`): each in its corner of what the window shows of the box its step
-     moves, which the runtime gives as the corner's offsets, a gap inside it as a
-     thread's jumps stand in its box (surfaces.css). The gap is wider than a thread's,
+     moves, which the runtime gives as the corner's offsets, the same gap inside it at
+     each edge, as a thread's jumps stand in its box (surfaces.css). The gap is wider than a thread's,
      clear of the thumb an overlay scrollbar draws along the page's edge. Over the page
      and the margin's cards, under the floating panel. */
   .lf-go-to-jumps > .lf-page-jump {

@@ -290,12 +290,10 @@ export function placeThreadEdge(thread, edge) {
 /** @param {Element} box @param {import("../dom/geometry.js").ClipCache} clips */
 const readingStep = (box, clips) => {
   const shown = shownRect(box, clips);
-  const landing = shown && landingBand(box);
-  if (!shown || !landing) return null;
-  const band = intersect(shown, landing, { y: true });
-  return band.bottom > band.top
-    ? { box, shown, band, height: band.bottom - band.top }
-    : null;
+  const band = shown && landingBand(box);
+  if (!shown || !band) return null;
+  const { top, bottom } = intersect(shown, band, { y: true });
+  return bottom > top ? { box, shown, height: bottom - top } : null;
 };
 /** @param {ReturnType<typeof userReadingRegion>} region */
 const stepStart = (region) => {
@@ -386,9 +384,8 @@ const stepReading = (amount, unit) => {
   if (choose) chooseReadingRegion(choose);
   stepAlong(from, amount, unit);
 };
-// The step a press of `amount` would take now: the box it moves, what the window shows
-// of that box (`shown`) and the band of it a landing reads (`band`), or null where it
-// would move nothing.
+// The step a press of `amount` would take now: the box it moves and what the window
+// shows of that box (`shown`), or null where it would move nothing.
 /** @param {number} amount */
 export const readingStepAt = (amount) =>
   chainStep(stepOrigin(amount).from, amount) || null;

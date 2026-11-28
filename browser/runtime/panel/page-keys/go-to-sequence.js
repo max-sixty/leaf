@@ -336,40 +336,38 @@ export function createGoToSequence({
     return { edge, jump };
   });
   // Stands each jump at its corner of what the window shows of the box its step would
-  // move, below the head of the band a landing reads, which a sticky header the page
-  // declares lowers, and in the room the chrome leaves in the jump's column, as the
-  // writing beacon stands (annotations/annotation-overlay/writing-beacon.js), so the
-  // bottom's sits over the floating panel only where the panel covers that column.
-  // A jump stands only where that room holds it, gap included. Hides the rest. Read with
-  // the scene the sequence maps (`visibleCandidates`), so a scroll or a resize under the
-  // sequence moves them as it moves the chips.
+  // move, in the room the chrome leaves in the jump's column, as the writing beacon
+  // stands (annotations/annotation-overlay/writing-beacon.js): one margin in from each
+  // edge, the top's below the head room and any sticky header the page declares
+  // (`--lf-top-covered`) and the bottom's above the device's safe area, so the bottom's
+  // sits over the floating panel only where the panel covers that column. A jump stands
+  // only where that room holds it, margin included. Hides the rest. Read with the scene
+  // the sequence maps (`visibleCandidates`), so a scroll or a resize under the sequence
+  // moves them as it moves the chips.
   function standPageJumps() {
     const view = layoutWindow();
     for (const { edge, jump } of pageJumps) {
       const step = goToActive ? readingStepAt(edge.amount) : null;
-      const room = step && !inChrome(step.box) && jumpRoom(jump, step);
+      const room = step && !inChrome(step.box) && jumpRoom(jump, step.shown);
       jump.toggleAttribute("hidden", !room);
       if (!room) continue;
       jump.style.right = layoutPx(view.right - room.right);
-      if (edge.amount < 0) jump.style.top = layoutPx(room.top);
-      else jump.style.bottom = layoutPx(view.bottom - room.bottom);
+      if (edge.amount < 0)
+        jump.style.top = `max(var(--lf-top-covered), ${layoutPx(room.top)})`;
+      else
+        jump.style.bottom = `max(var(--lf-safe-bottom), ${layoutPx(view.bottom - room.bottom)})`;
     }
   }
-  // The room `jump` has at `step`'s corners, or null where it can't hold the jump.
-  /** @param {HTMLElement} jump @param {NonNullable<ReturnType<typeof readingStepAt>>} step */
-  function jumpRoom(jump, { shown, band }) {
+  // The room `jump` has at the corners of `shown`, or null where it can't hold the jump.
+  /** @param {HTMLElement} jump @param {NonNullable<ReturnType<typeof readingStepAt>>["shown"]} shown */
+  function jumpRoom(jump, shown) {
     const style = getComputedStyle(jump);
     const reach =
       parseFloat(style.width) +
       parseFloat(style.marginLeft) +
       parseFloat(style.marginRight);
     const room = shownWindow({
-      within: {
-        left: shown.left,
-        right: shown.right,
-        top: band.top,
-        bottom: shown.bottom,
-      },
+      within: shown,
       across: { left: shown.right - reach, right: shown.right },
     });
     return room.height >= reach ? room : null;

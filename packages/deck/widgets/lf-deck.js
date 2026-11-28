@@ -274,9 +274,9 @@ customElements.define(
         this.addEventListener("pointerdown", (event) => this.#press(event), options);
         this.addEventListener("pointermove", (event) => this.#follow(event), options);
         this.addEventListener("pointerup", (event) => this.#release(event), options);
-        // A drag ends if its finger is cancelled, or its card loses the finger. The
-        // card's own capture is the one that counts: taking it from the element a touch
-        // captures by itself loses that one.
+        // A drag ends if its finger is cancelled, or its card no longer holds the finger.
+        // Taking the finger from the element a touch captures by itself loses that
+        // element's capture, which the card then holds.
         this.addEventListener(
           "pointercancel",
           (event) => event.pointerId === this.#drag?.id && this.#settle(),
@@ -286,7 +286,7 @@ customElements.define(
           "lostpointercapture",
           (event) =>
             event.pointerId === this.#drag?.id &&
-            event.target === this.#drag.card &&
+            !this.#drag.card.hasPointerCapture(event.pointerId) &&
             this.#settle(),
           options,
         );
@@ -858,7 +858,9 @@ customElements.define(
       keeps(this.#forward, "hidden", this.#open ? null : "");
       const readings = this.#readings();
       this.#end.toggleAttribute("hidden", Boolean(this.#open));
-      if (!readings || this.#drag) return;
+      // A card under a moving finger waits for it (`#settle`); a touch that hasn't
+      // moved yet holds nothing.
+      if (!readings || this.#drag?.moving) return;
       const card = this.#open;
       const waiting = this.#cards.filter((each) => waitsOn(readings(each)));
       // The edges under the open card are the cards still waiting after it.

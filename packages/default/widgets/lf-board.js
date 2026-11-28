@@ -584,7 +584,11 @@ export const Board = Html.component({
     MovedPointer: ($, { at, to, time }) => {
       const { drag, press } = $.model;
       if (drag?.pointer) {
-        const placement = to ? withCard(drag.placement, drag.card, to) : drag.placement;
+        const was = slotOf(drag.placement, drag.card);
+        const stays = !to || (was?.column === to.column && was.index === to.index);
+        const placement = stays
+          ? drag.placement
+          : withCard(drag.placement, drag.card, to);
         return $.evolve({
           drag: { ...drag, pointer: { ...drag.pointer, at }, placement },
         });
@@ -1001,12 +1005,15 @@ class BoardLight {
   // These go through the one queue the press and its release take, so the board hears
   // them in the order the pointer made them.
   #following(follow) {
+    // A scroll event goes no further than the tree its box stands in, so the board's
+    // own tree hears a scroll in a shadow root, as of a panel's list.
+    const trees = new Set([document, this.host.getRootNode()]);
     if (follow && !this.#follow) {
       document.addEventListener("pointermove", this.#move, true);
-      document.addEventListener("scroll", this.#scroll, true);
+      for (const tree of trees) tree.addEventListener("scroll", this.#scroll, true);
     } else if (!follow && this.#follow) {
       document.removeEventListener("pointermove", this.#move, true);
-      document.removeEventListener("scroll", this.#scroll, true);
+      for (const tree of trees) tree.removeEventListener("scroll", this.#scroll, true);
       cancelAnimationFrame(this.#frame);
       this.#frame = 0;
       this.#at = null;
@@ -1096,7 +1103,11 @@ class BoardLight {
             },
           }),
         );
-        return (_end, completed) => {
+        return (end, completed) => {
+          if (completed && end instanceof PointerEvent) {
+            this.#at = { x: end.clientX, y: end.clientY };
+            this.#moved(end.timeStamp);
+          }
           this.send(
             completed
               ? BoardMessage.ReleasedPointer()

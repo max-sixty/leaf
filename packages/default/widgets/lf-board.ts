@@ -82,14 +82,12 @@
  *   a held grip, all through one queue, so the board hears a press, its moves and its
  *   release in the order they came.
  * - The Model holds what the user is doing: the card held, where it was picked up and
- *   the placement drawn meanwhile, the card standing where it would land (`drag`), and
- *   a pointer's press on a grip not yet far enough to drag (`press`). The view draws
- *   the held placement, else Leaf's `state`, so a drop, a cancel, an undo, a refusal and
- *   a revision all place a card the same way: the placement changes and `ShowBoard`
- *   places the cards again. A drop's `RecordAction` dispatches the move before the
- *   hold ends, and Leaf sets the state the move gives before the next frame, so the
- *   user sees the card stay where they put it, though the drop's own draw, from the
- *   state as it stood, may put it back for an instant inside that frame.
+ *   the placement drawn meanwhile, the card standing where it would land (`drag`); a
+ *   pointer's press on a grip not yet far enough to drag (`press`); and the placement a
+ *   drop left, until Leaf's reading of the board next moves (`landed`, which
+ *   `AwaitReading` hears). The view draws the first of these that stands, else Leaf's
+ *   `state`, so a drop, a cancel, an undo, a refusal and a revision all place a card
+ *   the same way: the placement changes and `ShowBoard` places the cards again.
  * - The view draws the label under the pointer, sized as its card was. While a pointer
  *   presses a grip, `ShowBoard` works out the slot under it from the column the browser
  *   finds there, and scrolls the board or its scroller while the pointer stands at an
@@ -224,6 +222,11 @@ const BoardModel = Schema.Struct({
   press: Schema.NullOr(Schema.Struct({ card: Schema.String, ...Press.fields })),
   // The card whose grip the user is put on once it stands in `column`, and whether that
   // brings the card into view, numbered so each ask is spent once.
+  // The placement a move leaves, drawn from its drop until Leaf's reading of the board
+  // next moves or the move's record settles. A drop draws before Leaf has set the state
+  // the move gives, and drawing the state as it stood would put the card back for an
+  // instant and place every card of its columns twice.
+  landed: Schema.NullOr(Placement),
   reveal: Schema.NullOr(
     Schema.Struct({
       card: Schema.String,
@@ -251,6 +254,10 @@ export const BoardMessage = UiSchema.TaggedEnum({
   CancelledPointer: {},
   PressedDestination: { card: Schema.String, column: Schema.String },
   LeftGrip: { card: Schema.String },
+  // Leaf's reading of the board moved while a move's placement stood (`landed`).
+  ChangedReading: {},
+  // The move's record settled, admitted, refused or unrecorded (`landed`).
+  CompletedRecordAction: {},
 });
 type Message = typeof BoardMessage.Type;
 
@@ -457,12 +464,11 @@ function send(
 ) {
   const props = $.props;
   const label = labelOf(props, to.column);
-  const step = $.evolve(next);
-  if (!props.host || props.state === undefined) return step;
+  if (!props.host || props.state === undefined) return $.evolve(next);
   if (cardOf(props, card)?.shows)
     return to.column === from
-      ? step
-      : step.run(
+      ? $.evolve(next)
+      : $.evolve(next).run(
           AskOwner.make({
             host: props.host,
             card,
@@ -470,7 +476,7 @@ function send(
             says: `Moved “${titleOf(props, card)}” to ${label}`,
           }),
         );
-  return step.run(
+  return $.evolve({ ...next, landed: withCard(seen, card, to) }).run(
     RecordAction.make({
       verb: "move",
       detail: {
@@ -480,7 +486,7 @@ function send(
         rank: rankAt({ ...position(props), value: seen }, to.column, to.index, card),
       },
       says: `${to.column === from ? "Reordered in" : "Moved to"} ${label}`,
-    }).pipe(Command.asNoop),
+    }).pipe(Command.as(BoardMessage.CompletedRecordAction())),
   );
 }
 
@@ -524,7 +530,7 @@ export const Board = Html.component({
   model: BoardModel,
   message: BoardMessage,
 }).make({
-  init: () => ({ drag: null, press: null, reveal: null, asks: 0 }),
+  init: () => ({ drag: null, press: null, landed: null, reveal: null, asks: 0 }),
   update: {
     // One gesture at a time: a grab, or a pointer's press or drag, holds the board.
     PressedGrab: ($, { card }) => {
@@ -650,6 +656,8 @@ export const Board = Html.component({
         held.placement,
       );
     },
+    ChangedReading: ($) => $.evolve({ landed: null }),
+    CompletedRecordAction: ($) => ($.model.landed ? $.evolve({ landed: null }) : $.model),
     LeftGrip: ($, { card }) =>
       $.model.drag && !$.model.drag.pointer && $.model.drag.card === card
         ? cancel($, false)
@@ -657,7 +665,8 @@ export const Board = Html.component({
   },
   view: (h, model) => {
     const props = h.props;
-    const placement = model.drag?.placement ?? placementOf(props);
+    const recorded = placementOf(props);
+    const placement = model.drag?.placement ?? model.landed ?? recorded;
     const holding = model.drag !== null;
     const faces: Record<string, Omit<CardFace, "rows">> = {};
     const standing = new Map(
@@ -717,6 +726,12 @@ export const Board = Html.component({
     return h.div.style({ display: "contents" }).children(
       h.span.key("cards").attr("hidden", "").onMount(ShowBoard({ show })),
       h.span.key("hold").attr("hidden", "").onMount(HoldBoard({ holding })),
+      model.landed && recorded
+        ? h.span
+            .key("landing")
+            .attr("hidden", "")
+            .onMount(AwaitReading({ reading: recorded }))
+        : null,
       pointer
         ? h.div
             .key("label")
@@ -1203,6 +1218,18 @@ const HoldBoard = Mount.make(
       );
       return Component.noop;
     }),
+);
+
+// Says when Leaf's reading of the board moves after a drop, the first change of the
+// placement its state gives once the drop has drawn.
+const AwaitReading = Mount.makeStream(
+  "AwaitReading",
+  { args: { reading: Placement } },
+  (_node: HTMLElement, _args, changes) =>
+    changes.pipe(
+      Stream.drop(1),
+      Stream.map(() => BoardMessage.ChangedReading()),
+    ),
 );
 
 // How near an edge of a scroller the pointer brings it to scroll, and how far it

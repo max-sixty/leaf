@@ -82,7 +82,8 @@ test("a keyboard grab carried to the next column records one ranked move", () =>
       .resolve(Announce, Component.noop);
     assert.deepEqual(s.model.drag.placement.doing, ["camera", "baffle"]);
     assert.equal(s.model.reveal.card, "baffle");
-    s.send(BoardMessage.PressedDrop())
+    const dropped = s
+      .send(BoardMessage.PressedDrop())
       .expectExact(
         RecordAction.make({
           verb: "move",
@@ -90,8 +91,17 @@ test("a keyboard grab carried to the next column records one ranked move", () =>
           says: "Moved to Doing",
         }),
       )
-      .resolve(RecordAction, Component.noop);
+      .keepPending(RecordAction);
     assert.equal(s.model.drag, null);
+    // Until Leaf's reading moves, the board draws where the card landed.
+    assert.deepEqual(s.model.landed, {
+      todo: ["heater"],
+      doing: ["camera", "baffle"],
+      done: [],
+    });
+    s.send(BoardMessage.ChangedReading());
+    assert.equal(s.model.landed, null);
+    dropped.resolve(RecordAction, BoardMessage.CompletedRecordAction());
   }));
 
 test("a card dropped where it was grabbed records nothing", () =>
@@ -189,7 +199,7 @@ test("a pointer's press drags once it moves past a few pixels, and records where
           says: "Moved to Doing",
         }),
       )
-      .resolve(RecordAction, Component.noop);
+      .resolve(RecordAction, BoardMessage.CompletedRecordAction());
   }));
 
 test("a finger drags only once it has rested on the grip, so a swipe that starts there moves nothing", () =>
@@ -227,7 +237,7 @@ test("a drop ranks the card among the neighbours the user saw, though another ta
           says: "Moved to Doing",
         }),
       )
-      .resolve(RecordAction, Component.noop);
+      .resolve(RecordAction, BoardMessage.CompletedRecordAction());
   }));
 
 test("a press on a grip whose card can't move leaves a grab of another card standing", () =>
@@ -282,7 +292,7 @@ test("a drag of the grabbed card carries its steps into one move; a press on ano
           says: "Moved to Done",
         }),
       )
-      .resolve(RecordAction, Component.noop);
+      .resolve(RecordAction, BoardMessage.CompletedRecordAction());
     grab(s, "baffle", "baffle grabbed — Todo, position 2 of 2");
     s.send(press("camera", at()))
       .expectExact(said("baffle — move cancelled"))
@@ -301,7 +311,7 @@ test("a phone's button moves the card to the end of its column, and the user wit
           says: "Moved to Doing",
         }),
       )
-      .resolve(RecordAction, Component.noop);
+      .resolve(RecordAction, BoardMessage.CompletedRecordAction());
     assert.equal(s.model.reveal.card, "heater");
   }));
 

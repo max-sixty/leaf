@@ -909,7 +909,7 @@ def test_a_card_offers_the_columns_its_choice_takes_once_the_choice_arrives(
     ):
         expect(
             page.locator(f'#card-rail [data-lf-board-target="{column}"]')
-        ).to_have_count(1 if offered else 0)
+        ).to_have_js_property("hidden", not offered)
 
 
 @pytest.mark.parametrize(
@@ -1115,20 +1115,31 @@ def test_a_column_two_options_name_takes_no_drop(browser, serve, subtests):
         pager = page.locator("#card-pager")
         expect(page.locator("#col-open > #card-pager")).to_have_count(1)
         expect(pager.locator(".lf-grip")).to_have_attribute("aria-disabled", "true")
-        expect(pager.locator(".lf-board-destinations")).to_have_count(0)
+        expect(pager.locator(".lf-board-destinations")).to_have_js_property(
+            "hidden", True
+        )
         # Once a pick stands it in a column, the undecided column takes it back.
         with sending(page, "the pick"):
             page.locator("#pager-now").click()
         expect(page.locator("#col-next > #card-pager")).to_have_count(1)
         expect(pager.locator(".lf-grip")).to_have_attribute("aria-disabled", "false")
-        expect(pager.locator('[data-lf-board-target="col-open"]')).to_have_count(1)
+        expect(pager.locator(".lf-board-destinations")).to_have_js_property(
+            "hidden", False
+        )
+        expect(pager.locator('[data-lf-board-target="col-open"]')).to_have_js_property(
+            "hidden", False
+        )
         assert picks() == [("pager", "choose", {"value": ["pager-now"]})]
 
     with subtests.test(card="one a column two options name"):
         card = page.locator("#card-rail")
         expect(page.locator("#col-later > #card-rail")).to_have_count(1)
-        expect(card.locator('[data-lf-board-target="col-open"]')).to_have_count(1)
-        expect(card.locator('[data-lf-board-target="col-next"]')).to_have_count(0)
+        expect(card.locator('[data-lf-board-target="col-open"]')).to_have_js_property(
+            "hidden", False
+        )
+        expect(card.locator('[data-lf-board-target="col-next"]')).to_have_js_property(
+            "hidden", True
+        )
 
         # A pointer drag resting over the column opens no slot there. The drag is live
         # once the card wears the slot's class.

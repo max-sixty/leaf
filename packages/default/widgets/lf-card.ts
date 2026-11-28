@@ -32,7 +32,8 @@ import { PRESS } from "/runtime/lib/keys.js";
 
 /** What a card shows of its board: its name and the column it stands in, which name
  *  its grip; whether it can move now and whether the user holds it; the grip's keys;
- *  and the columns its phone buttons offer. */
+ *  and each column of the board, which its phone buttons name and offer where the
+ *  card can go there. */
 export const CardFace = Schema.Struct({
   title: Schema.String,
   column: Schema.String,
@@ -41,7 +42,11 @@ export const CardFace = Schema.Struct({
   // The grip's command rows, which the board makes once for each card.
   rows: Schema.Any,
   destinations: Schema.Array(
-    Schema.Struct({ column: Schema.String, label: Schema.String }),
+    Schema.Struct({
+      column: Schema.String,
+      label: Schema.String,
+      offered: Schema.Boolean,
+    }),
   ),
 });
 export type CardFace = typeof CardFace.Type;
@@ -156,10 +161,13 @@ export const Card = Html.component({
                 }),
               )
           : null,
+        // A button for every column, hidden where the card can't go now, so a move
+        // changes only which buttons show and the page's words stay as they were.
         face?.destinations.length
           ? h.div
               .key("destinations")
               .attrs(offerAttributes("div", "lf-board-destinations"))
+              .attr("hidden", face.destinations.some((d) => d.offered) ? undefined : "")
               .attr("role", "group")
               .attr("aria-label", `Move ${face.title} to`)
               .children(
@@ -167,10 +175,11 @@ export const Card = Html.component({
                   .class("lf-board-destinations-label")
                   .attr("data-lf-gen", "1")
                   .children("Move to"),
-                ...face.destinations.map(({ column, label }) =>
+                ...face.destinations.map(({ column, label, offered }) =>
                   h.button
                     .key(column)
                     .attrs(pressAttributes("word", "lf-board-destination"))
+                    .attr("hidden", offered ? undefined : "")
                     .attr("data-lf-board-target", column)
                     .attr("aria-label", `Move ${face.title} to ${label}`)
                     .attr("disabled", face.movable ? undefined : "")

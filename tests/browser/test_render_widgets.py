@@ -191,16 +191,22 @@ def test_suggestion_emphasis_skips_generated_interface_between_changed_words(
     ).to_have_count(2)
     expect(badges).to_have_text(["1", "2"])
 
+    # The emphasis is painted with static ranges, read here as live ones.
+    emphasis = """() => [...(CSS.highlights.get('lf-sug-ins') ?? [])].map(painted => {
+      const range = document.createRange();
+      range.setStart(painted.startContainer, painted.startOffset);
+      range.setEnd(painted.endContainer, painted.endOffset);
+      return range;
+    })"""
     assert page.locator("#nested-change > lf-new > p").evaluate(
-        """node => [...(CSS.highlights.get('lf-sug-ins') ?? [])]
-          .some(range => range.intersectsNode(node.firstChild))"""
+        f"""node => ({emphasis})().some(range => range.intersectsNode(node.firstChild))"""
     ), "the proposal has to carry word-level insertion emphasis"
     assert badges.evaluate_all(
-        """nodes => {
-          const ranges = [...(CSS.highlights.get('lf-sug-ins') ?? [])];
+        f"""nodes => {{
+          const ranges = ({emphasis})();
           return nodes.map(node =>
             ranges.some(range => range.intersectsNode(node.firstChild)));
-        }"""
+        }}"""
     ) == [
         False,
         False,

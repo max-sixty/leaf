@@ -668,9 +668,11 @@ export const Board = Html.component({
           destinations:
             props.columns.length < 2
               ? []
-              : props.columns
-                  .filter((column) => column.id !== at && takesCard(card, column))
-                  .map((column) => ({ column: column.id, label: column.label })),
+              : props.columns.map((column) => ({
+                  column: column.id,
+                  label: column.label,
+                  offered: column.id !== at && takesCard(card, column),
+                })),
         };
       }
     const { drag, press } = model;

@@ -206,6 +206,11 @@ customElements.define(
       this.#offer();
     }
 
+    // A move that keeps the element in the page (`moveBefore`, dom-move.js) keeps its
+    // contribution, whose entry follows it there; only a move that takes it out and
+    // back, as where the browser lacks `moveBefore`, connects it again.
+    connectedMoveCallback() {}
+
     setup() {
       // Presentation, not input, so an exhibited pending change gets it too: quoting
       // gates the action channel, never what a change looks like. Both read the

@@ -22,9 +22,6 @@
       "/vendor/photoswipe.esm.js": [
         "../../build/entries/photoswipe/entry.mjs"
       ],
-      "/vendor/sortable.esm.js": [
-        "../../build/entries/sortable/entry.mjs"
-      ],
       "/vendor/pele.esm.js": [
         "../../build/entries/pele/entry.mjs"
       ],

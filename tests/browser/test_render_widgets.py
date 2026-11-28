@@ -57,7 +57,7 @@ def test_board_moves_preserve_live_sample_and_control_state(browser, serve, rout
       radio.type = 'radio'; radio.name = 'retained'; radio.checked = true;
       radio.dataset.lfGen = '1'; card.append(radio);
     }""")
-    grip = card.locator(":scope > .lf-grip")
+    grip = card.locator(".lf-grip")
     grip.focus()
     page.keyboard.press("Space")
     page.keyboard.press("ArrowRight")
@@ -77,19 +77,11 @@ def test_board_moves_preserve_live_sample_and_control_state(browser, serve, rout
     else:
         grip.scroll_into_view_if_needed()
         page.evaluate("""async () => {
-          const {default: Sortable} = await window.__lfVendorImport("sortable.esm.js");
-          window.previewAllocations = 0;
-          for (const column of document.querySelectorAll('#sprint > lf-column')) {
-            const owner = Sortable.get(column), produce = owner.option('cloneElement');
-            owner.option('cloneElement', card => {
-              window.previewAllocations++; return produce(card);
-            });
-          }
           window.previewFirstPaint = false;
           window.boardDragInput = [];
           // Keep the actual hit and moving geometry: a later snapshot cannot tell
-          // whether a coordinate press reached the grip or Sortable cancelled it.
-          const grip = document.querySelector('#card-heater > .lf-grip');
+          // whether a coordinate press reached the grip or the drag was cancelled.
+          const grip = document.querySelector('#card-heater .lf-grip');
           for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
             document.addEventListener(type, event => {
               window.boardDragInput.push({
@@ -127,7 +119,6 @@ def test_board_moves_preserve_live_sample_and_control_state(browser, serve, rout
             )
             raise
         expect(page.locator(".lf-motion-preview")).to_have_count(1)
-        assert page.evaluate("window.previewAllocations") == 2
         expect(page.locator("#col-todo > lf-card")).to_have_count(2)
         expect(preview.locator("*")).to_have_count(0)
         expect(preview).to_have_attribute("inert", "")

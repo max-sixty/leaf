@@ -133,6 +133,7 @@ lf-column {
       flex-wrap: wrap;
       gap: var(--lf-sp-1);
       margin-top: var(--lf-sp-2);
+      clear: right;
     }
     .lf-board-destinations-label {
       color: var(--lf-muted);
@@ -285,7 +286,7 @@ lf-card .lf-grip {
 lf-card .lf-grip {
   scroll-margin-inline-start: calc(100cqi + 2 * var(--lf-card-inset));
 }
-/* SortableJS drag states on the real card: the in-flow slot and pressed card. */
+/* A dragged card stands as the slot the drop would fill. */
 lf-card.lf-ghost {
   opacity: 0.4;
   border-style: dashed;
@@ -298,9 +299,11 @@ lf-card.lf-lift {
   box-shadow: var(--lf-raise-1);
   border-color: var(--lf-accent);
 }
-/* The image under the pointer carries a compact card label without duplicating its live
- * controls. SortableJS sets its position and travel; this face stays bounded. */
+/* The label under the pointer carries a compact card label without duplicating its live
+ * controls. The board sets its place and its card's width; this face stays bounded. */
 lf-board .lf-motion-preview {
+  position: fixed;
+  z-index: var(--lf-z-page-paint);
   box-sizing: border-box;
   max-width: 24rem;
   max-height: 3.5rem;
@@ -316,7 +319,6 @@ lf-board .lf-motion-preview {
   pointer-events: none;
 }
 lf-board .lf-motion-preview.lf-inhand {
-  max-width: none; /* Keep Sortable’s card width so its grip stays under the pointer. */
-  opacity: 1;
+  max-width: none; /* Keep the card's width so its grip stays under the pointer. */
   box-shadow: var(--lf-raise-2);
 }

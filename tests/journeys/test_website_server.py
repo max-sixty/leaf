@@ -21,8 +21,8 @@ from render_harness import (
 )
 
 import leaf_website as website_server
-from leaf.agents.delivery import current_responses
-from leaf.agents.thread import ProviderFinal, cmd_resolve, post_reply
+from leaf.agents.delivery import current_responses, response_addresses
+from leaf.agents.thread import cmd_resolve, post_response
 from leaf.base.leases import take_wait_lease, waiter_lease_path
 from leaf.log.event_log import read_events
 from leaf.source.render_checks import rendered
@@ -34,10 +34,11 @@ from leaf_dev.browser import PANEL_THREAD
 def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
     browser, serve, read_elsewhere, request
 ):
-    """A resolve during a turn cannot hide its completed answer from Open Threads.
+    """A resolve during a turn cannot hide the agent's answer from Open Threads.
 
-    Exercise the hosted commit and the publication gate's actual browser observer,
-    then verify settlement and retry at the same durable response address.
+    Exercise a hosted turn and the publication gate's actual browser observer: the
+    agent posts its progress line, resolves the thread, and then answers with
+    `leaf thread reply` before its turn completes.
     """
     url = serve(LONG_PAGE)
     page_dir = serve.page_dir
@@ -55,6 +56,7 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
         page_dir,
         website_server.website_harness("hosted-thread", os.getpid()),
     )
+    [address] = response_addresses(prepared.payload)
     harness = website_server.WebsiteCodexHarness("codex")
     turn = hosted_follower(harness, page_dir, prepared)
     lease_path = waiter_lease_path(page_dir, "hosted-thread")
@@ -66,22 +68,21 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
     thread = page.locator(f'{PANEL_THREAD}[data-lf-thread="{comment["id"]}"]')
     expect(thread).to_be_focused()
     # The user goes on writing in the reply, which the agent's resolve below must not
-    # take from under them. The agent's reply joins the thread with its first words,
-    # not when the turn opens its draft.
+    # take from under them.
     reply = panel_field(page)
     write(reply, "While you look")
     turn.begin()
-    turn.reply_stream.update({"opening": "Looking at the page."})
+    post_response(address["ref"], "Looking at the page.", ephemeral=True)
     # Present the accepted turn before resolving it: coalescing these server writes
     # would never exercise a workflow receipt disappearing beside the news control.
     told(page)
     rendered(page)
-    # The turn's opening stands in the open thread at its end as its working step,
-    # where it moves none of the words above it.
+    # The agent's progress line stands in the open thread at its end as its working
+    # step, where it moves none of the words above it.
     expect(thread.locator(".lf-thread-working")).to_contain_text("Looking at the page")
     metadata = thread.locator(".lf-msg").first.locator(":scope > .lf-msg-head")
     receipt = metadata.locator(".lf-msg-sending")
-    expect(receipt).to_have_text("Replying")
+    expect(receipt).to_have_text("On it")
     news = page.locator(".lf-fp-head .lf-thread-news")
 
     def receipt_words():
@@ -98,8 +99,8 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
     # the head is read where the box comes to rest.
     panel_settled(page, view="thread")
     head = metadata.bounding_box()
-    # Losing the provider watcher changes Replying to the longer stale receipt
-    # while its answer still waits. The words spend their own retained box.
+    # Losing the provider watcher changes On it to the longer stale receipt while its
+    # answer still waits. The words spend their own retained box.
     watcher.close()
     told(page)
     rendered(page)
@@ -134,20 +135,8 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
         expect(other_thread).to_be_visible()
 
     committed = page.evaluate("Date.now()")
-    turn.commit(
-        {
-            "id": "app-server-turn",
-            "status": "completed",
-            "items": [
-                {
-                    "type": "agentMessage",
-                    "phase": "final_answer",
-                    "id": "msg-1",
-                    "text": "deployment verified",
-                }
-            ],
-        }
-    )
+    post_response(address["ref"], "deployment verified")
+    turn.commit({"id": "app-server-turn", "status": "completed", "items": []})
 
     told(page)
     rendered(page)
@@ -177,7 +166,7 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
         assert shown["by"] == "message"
         assert committed <= shown["at"]
     else:
-        # The answer completes the streamed opening in place at the thread's end, so it
+        # The answer stands at the thread's end, where the progress line stood, so it
         # moves nothing the user reads or writes and shows at once, the resolve it
         # reopens with it. The page times its notice and its own message.
         expect(news).to_be_hidden()
@@ -213,18 +202,5 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
         for event in read_events(page_dir)
         if event["kind"] == "reply" and not event.get("ephemeral")
     ]
-    assert answer["parent"] == comment["id"]
+    assert (answer["parent"], answer["responds"]) == (comment["id"], comment["id"])
     assert answer["text"] == "deployment verified"
-    assert answer["responds"] == comment["id"]
-    # Retrying the same delivery keeps one answer and its original response scope.
-    assert (
-        post_reply(
-            page_dir,
-            {"parent": comment["id"], "responds": comment["id"]},
-            "deployment verified",
-            settlement=ProviderFinal("test-final"),
-            attempt=answer["attempt"],
-            identity={"session": "hosted-thread"},
-        )
-        == answer
-    )

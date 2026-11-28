@@ -2382,7 +2382,7 @@ export function createFloatingPanel({
   //
   // The agent's answer to the user's own last turn is the one news the reader hands the
   // view at once (`answersAtOnce`): the user is waiting for it. The view grows to hold
-  // it, work under way and a reply streaming included, up to its cap: the field stays
+  // it, work under way included, up to its cap: the field stays
   // put and the view's top edge rises, carrying its head line and the user's own turn
   // up with it. Past its cap the thread follows the answer into sight or says New reply
   // at the view's foot, the view being the box it names as its scroller

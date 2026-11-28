@@ -1,9 +1,9 @@
 """A page's serialized transaction (`PageTransaction`), the claim changes made
 under one, and the pages a session holds.
 
-The transaction holds the lease on the page's log, so a page transition, a change
-of the page's claim (`take_page_claim`, `restore_page_claim`) and a write to the
-claimant's stream (`service.STREAM`) each order against every other. What may be
+The transaction holds the lease on the page's log, so a page transition and a
+change of the page's claim (`take_page_claim`, `restore_page_claim`) each order
+against every other. What may be
 appended under the lease is `event_contracts`' to say, and how a line is written and
 read back is `event_log`'s. The acknowledgement cursor (`acknowledged`) is read from
 the log under it.
@@ -27,16 +27,13 @@ import importlib
 import os
 import sys
 from contextlib import contextmanager
-from datetime import datetime, timedelta
 from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING, NamedTuple
 
 from leaf.base.files import unfinished_publications
 from leaf.base.refusals import Refused
-from leaf.base.schema import STREAM_FILE
 from leaf.base.service import (
-    STREAM,
     claim_is_active,
     claim_names_session,
     claim_path,
@@ -44,12 +41,10 @@ from leaf.base.service import (
     claim_records,
     claimant_matches,
     dead_session,
-    no_stream,
     page_claim,
     page_holder,
     prepare_claim,
     publish_claim,
-    read_stream,
     same_claim,
 )
 from leaf.base.state import (
@@ -57,7 +52,6 @@ from leaf.base.state import (
     EVENTS_FILE,
     claims_lock,
     flocked,
-    now_iso,
     remove_claim,
     replace_bytes,
     session_lock_path,
@@ -69,14 +63,12 @@ from leaf.log.event_log import (
     read_events,
     session_context,
 )
-from leaf.log.interaction_log import append_interactions
 
 if TYPE_CHECKING:
     from leaf.base.harness import Harness
 
 # A repeated live detail carries only liveness. Renew it comfortably before the
 # fifteen-minute activity boundary without turning tool output into file churn.
-STREAM_ACTIVITY_RENEWAL = timedelta(minutes=5)
 
 
 def commit_provider() -> ModuleType | None:
@@ -153,24 +145,12 @@ class PageTransaction:
         (`service.page_holder`)."""
         return page_holder(self.page_dir, self.claim, session_id)
 
-    def open_reply_reservation(self, responds: str) -> dict | None:
-        """The reply reservation on `responds` while the claim turn it names is open
-        (`delivery` header)."""
-        from leaf.records.activity import reply_reservation_stands
-
-        reservation = self.stream["reply_reservations"].get(responds)
-        claim = self.active_claim
-        if claim and reply_reservation_stands(reservation, claim["id"], claim):
-            return reservation
-        return None
-
     @property
     def delivery_owner(self) -> str | None:
         """The last logical owner, even after release, end or process restart.
 
         Another session's claim supersedes delivered authorizations; liveness
-        and process generations do not. Reply reservations fence provider finals
-        (`delivery`).
+        and process generations do not.
         """
         claim = self.claim
         return claim["id"] if claim else None
@@ -259,248 +239,6 @@ class PageTransaction:
         return declaration(self.events)
 
     @property
-    def stream(self) -> dict:
-        return read_stream(self.page_dir)
-
-    def _write_stream(self, stream: dict) -> None:
-        """The one writer of `stream.json` (`service.STREAM`)."""
-        STREAM.write(self.page_dir / STREAM_FILE, stream)
-
-    def clear_stream(self) -> None:
-        """Forget everything the harness observed of the claimant's task, as the
-        agent's `idle` declaration does (`session.set_status`)."""
-        if self.stream != no_stream():
-            self._write_stream(no_stream())
-
-    def set_stream_activity(
-        self, session_id: str, turn_id: str, activity: dict
-    ) -> None:
-        """Record activity observed directly from the task's live event stream."""
-        if self.status["state"] == "idle":
-            return
-        stream = self.stream
-        now = now_iso()
-        after = self.events[-1]["seq"] if self.events else 0
-        previous = stream["activity"]
-        observed = {
-            "session": session_id,
-            "turn": turn_id,
-            "kind": activity["kind"],
-            **({"detail": activity["detail"]} if activity.get("detail") else {}),
-            "ts": now,
-            "after": after,
-        }
-        if (
-            previous
-            and {**previous, "ts": now} == observed
-            and datetime.fromisoformat(now) - datetime.fromisoformat(previous["ts"])
-            < STREAM_ACTIVITY_RENEWAL
-        ):
-            return
-        self._write_stream({**stream, "activity": observed})
-
-    def clear_stream_activity(
-        self, session_id: str, turn_id: str | None = None
-    ) -> None:
-        """Remove this task's live reading without changing its declaration."""
-        stream = self.stream
-        activity = stream["activity"]
-        if not activity or activity["session"] != session_id:
-            return
-        if turn_id is not None and activity["turn"] != turn_id:
-            return
-        self._write_stream({**stream, "activity": None})
-
-    def set_stream_reply(
-        self,
-        session_id: str,
-        turn_id: str,
-        address: dict,
-        attempt: str,
-        item_id: str | None,
-        text: str,
-        state: str,
-        *,
-        settles: bool = False,
-    ) -> None:
-        """Replace the provisional reply at a delivery's captured response address."""
-        stream = self.stream
-        claim = self.claim
-        assert claim is not None
-        previous = stream["reply"]
-        timestamp = (
-            previous["ts"]
-            if previous
-            and previous["session"] == session_id
-            and previous["turn"] == turn_id
-            else None
-        )
-        updated_at = now_iso()
-        reply = {
-            "session": session_id,
-            "turn": turn_id,
-            "attempt": attempt,
-            "parent": address["parent"],
-            "responds": address["responds"],
-            "item": item_id,
-            "text": text,
-            "state": state,
-            "settles": settles,
-            "agent": claim["agent"],
-            "ts": timestamp or updated_at,
-            "updated_at": updated_at,
-        }
-        reservations = self._reserved(
-            stream, session_id, address["responds"], attempt, turn_id
-        )
-        if previous == reply and reservations == stream["reply_reservations"]:
-            return
-        self._publish_stream_reply(
-            {**stream, "reply_reservations": reservations}, previous, reply
-        )
-
-    def _publish_stream_reply(
-        self, stream: dict, previous: dict | None, reply: dict
-    ) -> None:
-        """Publish provisional words and record their availability, not visibility.
-
-        A nonblank transition records no text. Reconnects may repeat it; readers
-        select the first observation for the exact input and attempt. Diagnostic
-        I/O failure is reported without interrupting the published reply; explicit
-        diagnostic ingestion still propagates write failures (`interaction_log`).
-        """
-        self._write_stream({**stream, "reply": reply})
-        if reply["text"].strip() and (
-            previous is None
-            or not previous["text"].strip()
-            or any(
-                previous[key] != reply[key]
-                for key in ("session", "turn", "attempt", "responds")
-            )
-        ):
-            try:
-                append_interactions(
-                    self.page_dir,
-                    [
-                        {
-                            "source": "server",
-                            "type": "reply_stream_words",
-                            "input_id": reply["responds"],
-                            "parent": reply["parent"],
-                            "attempt": reply["attempt"],
-                            "session": reply["session"],
-                            "turn": reply["turn"],
-                            "agent": reply["agent"],
-                            "context": session_context(reply["session"], self.claim),
-                        }
-                    ],
-                )
-            except OSError as error:
-                print(
-                    f"Stream diagnostic not written: {error}",
-                    file=sys.stderr,
-                    flush=True,
-                )
-
-    def reserve_delivery_reply(
-        self,
-        session_id: str,
-        responds: str,
-        attempt: str,
-    ) -> None:
-        """Reserve one response address before its provider can produce output.
-
-        The reservation names the claim's turn as it stands, since the delivery's
-        own turn does not exist yet; that turn takes the reservation over when its
-        reply opens (`set_stream_reply`). Reserving again, as a retried start
-        does, names the claim's turn as it stands then."""
-        stream = self.stream
-        claim = self.claim
-        assert claim is not None
-        reservations = self._reserved(
-            stream, session_id, responds, attempt, claim["turn"]
-        )
-        if reservations != stream["reply_reservations"]:
-            self._write_stream({**stream, "reply_reservations": reservations})
-
-    def _reserved(
-        self,
-        stream: dict,
-        session_id: str,
-        responds: str,
-        attempt: str,
-        turn_id: str,
-    ) -> dict:
-        """The stream's reservations with one response address reserved for `attempt`
-        in `turn_id`, refusing an address another delivery's reservation holds while
-        it stands (`activity.reply_reservation_stands`)."""
-        reserved = self.open_reply_reservation(responds)
-        if reserved is not None and not _held_by(reserved, session_id, attempt):
-            raise RuntimeError(
-                f"response {responds!r} is already reserved by another delivery"
-            )
-        return {
-            **stream["reply_reservations"],
-            responds: {"session": session_id, "attempt": attempt, "turn": turn_id},
-        }
-
-    def set_stream_reply_state(
-        self,
-        session_id: str,
-        turn_id: str,
-        attempt: str,
-        text: str,
-        state: str,
-    ) -> bool:
-        """Finish the matching displayed draft without changing its reservation."""
-        stream = self.stream
-        reply = stream["reply"]
-        if not reply or (reply["session"], reply["turn"], reply["attempt"]) != (
-            session_id,
-            turn_id,
-            attempt,
-        ):
-            return False
-        finished = {
-            **reply,
-            "item": None,
-            "text": text,
-            "state": state,
-            "settles": False,
-            "updated_at": now_iso(),
-        }
-        if finished != reply:
-            self._publish_stream_reply(stream, reply, finished)
-        return True
-
-    def clear_delivery_reply_reservation(
-        self,
-        session_id: str,
-        responds: str,
-        attempt: str,
-    ) -> None:
-        """Release one response address without changing its visible draft."""
-        stream = self.stream
-        reservations = dict(stream["reply_reservations"])
-        if _held_by(reservations.pop(responds, None), session_id, attempt):
-            self._write_stream({**stream, "reply_reservations": reservations})
-
-    def clear_stream_reply(self, session_id: str, turn_id: str | None = None) -> None:
-        """Remove this task's provisional reply without changing thread history."""
-        stream = self.stream
-        reply = stream["reply"]
-        if not reply or reply["session"] != session_id:
-            return
-        if turn_id is not None and reply["turn"] != turn_id:
-            return
-        reservations = dict(stream["reply_reservations"])
-        if _held_by(reservations.get(reply["responds"]), session_id, reply["attempt"]):
-            del reservations[reply["responds"]]
-        self._write_stream(
-            {**stream, "reply": None, "reply_reservations": reservations}
-        )
-
-    @property
     def events(self) -> list:
         if self._events is None:
             self._events = read_events(self.page_dir)
@@ -532,16 +270,6 @@ class PageTransaction:
         if isinstance(holder, str) or not claimant_matches(holder, harness):
             return "lost"
         return "ended" if self.status["state"] == "idle" else "watching"
-
-
-def _held_by(reservation: dict | None, session_id: str, attempt: str) -> bool:
-    """Whether one reply reservation is this delivery attempt's, whatever turn it
-    names."""
-    return bool(
-        reservation
-        and reservation.get("session") == session_id
-        and reservation.get("attempt") == attempt
-    )
 
 
 def take_page_claim(page_dir: Path) -> ClaimTransition | None:

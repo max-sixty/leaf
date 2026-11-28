@@ -148,7 +148,7 @@ type ProseReading = {
 };
 
 // Prose parsing is shared across descriptor passes and surfaces. Its value changes
-// with admission, edits, stream text, or the lazy Markdown renderer becoming ready;
+// with admission, edits, or the lazy Markdown renderer becoming ready;
 // clock and receipt paint reuse the same HTML without retaining generated DOM.
 const renderedProse = new Map<string | undefined, ProseReading>();
 function proseReading(message: Parameters<typeof messageText>[0]): ProseReading {
@@ -729,8 +729,6 @@ export function messageReading(
     key: messageKey(message),
     id: message.id,
     thread: message.thread,
-    // A reply still streaming, which the answer it stands for completes in place.
-    provisional: Boolean(message.provisional),
     // The agent's progress message (`ephemeral`): a step of work in hand, which the
     // thread shows as a face, not a message, until something ends it (transcript.js).
     progress: Boolean(message.ephemeral),
@@ -777,8 +775,8 @@ export function messageReading(
     // it included. A reaction has none.
     markdown: kind === "reaction" ? null : (message.text ?? ""),
     // Whether a link can name the message (`#linkControl`): one the log holds, which
-    // a streaming reply and one this tab is still sending aren't.
-    linkable: message.addressable !== false && !message.pending,
+    // one this tab is still sending isn't.
+    linkable: !message.pending,
     // Where this drawing ranks among those that may hold the message's widgets
     // (`authoredHolders`); 0 for one that never does.
     authoredRank,

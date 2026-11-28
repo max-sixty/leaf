@@ -4,20 +4,14 @@ A page's claim names the session that receives its updates (`page_claim`). Wheth
 that session still lives (`claim_is_active`, `session_lives`), and who holds the
 page for a reader deciding whether it may act on it (`page_holder`), are read here.
 The page's transaction (`transaction.PageTransaction`) takes, restores and marks
-claims, and is the one writer of the stream. Cold harness hooks and the sandbox
-bridge read claims, so this module stands below the event log and the page model.
+claims. Cold harness hooks and the sandbox bridge read claims, so this module stands
+below the event log and the page model.
 
-What the harness observes of the claimant's task as it runs, its live activity, the
-reply it drafts and the response addresses it has reserved, is `stream.json`
-(`STREAM`). It stays out of the log: it changes several times a second while a turn
-streams, means nothing once that turn has ended, and a reservation fences competing
-writers of one answer. A developer preview's identity, `preview.json` (`PREVIEW`),
-stands here too, since a page that carries one owes no watcher, which the hooks
-ask beside the claim."""
+A developer preview's identity, `preview.json` (`PREVIEW`), stands here too, since a
+page that carries one owes no watcher, which the hooks ask beside the claim."""
 
 from __future__ import annotations
 
-import hashlib
 import os
 import secrets
 from pathlib import Path
@@ -26,13 +20,10 @@ from typing import Protocol
 from leaf.base.files import read_json
 from leaf.base.machine import pid_alive, sandbox_remedy
 from leaf.base.refusals import Refused
-from leaf.base.schema import STREAM_FILE
 from leaf.base.state import (
     CLAIM,
     SESSION,
     SESSION_SUFFIX,
-    STRING,
-    TIME,
     Record,
     chat_exists,
     claims_home,
@@ -44,7 +35,6 @@ from leaf.base.state import (
     fsync_parents,
     held_claims,
     now_iso,
-    object_schema,
     page_key,
     page_stands,
     session_claims,
@@ -67,12 +57,6 @@ class Claimant(Protocol):
     def agent(self) -> str: ...
 
     def lifetime(self) -> dict: ...
-
-
-def delivery_reply_attempt(delivery_id: str) -> str:
-    """Return the stable idempotency key for one delivery-bound reply."""
-    digest = hashlib.sha256(delivery_id.encode()).hexdigest()[:32]
-    return f"leaf-delivery-{digest}"
 
 
 def claim_path(page_dir: Path) -> Path:
@@ -347,17 +331,6 @@ def prepare_claim(harness: Claimant, page_dir: Path) -> dict:
     }
 
 
-def no_stream() -> dict:
-    """The stream while the harness observes nothing of the claimant's task: no live
-    activity, no reply it is drafting, and no response address it has reserved
-    (`delivery` header)."""
-    return {"activity": None, "reply": None, "reply_reservations": {}}
-
-
-_TURN = {
-    "session": described("The claimant session the harness observed.", STRING),
-    "turn": described("The turn it observed.", STRING),
-}
 # The page receives it whole, so its shape is the served state's `preview`.
 PREVIEW = Record(
     "preview",
@@ -370,87 +343,3 @@ PREVIEW = Record(
     ),
     since=13,
 )
-STREAM = Record(
-    "stream",
-    described(
-        "What the harness observes of the claimant's task as it runs, in the page "
-        "directory's `stream.json`; `no_stream` while it observes nothing.",
-        object_schema(
-            {
-                "activity": described(
-                    "What the task is doing now (`set_stream_activity`), or null.",
-                    {
-                        **object_schema(
-                            {
-                                **_TURN,
-                                "kind": described(
-                                    "The step observed; the page reads one of "
-                                    "`activity.WORK_KINDS`.",
-                                    STRING,
-                                ),
-                                "ts": described("When it was last observed.", TIME),
-                                "after": described(
-                                    "The log's last `seq` when it was observed.",
-                                    {"type": "integer"},
-                                ),
-                            },
-                            {"detail": described("What the step names.", STRING)},
-                        ),
-                        "type": ["object", "null"],
-                    },
-                ),
-                "reply": described(
-                    "The reply it is drafting (`set_stream_reply`), or null.",
-                    {
-                        **object_schema(
-                            {
-                                **_TURN,
-                                "attempt": described(
-                                    "The delivery attempt it is drafted under.",
-                                    STRING,
-                                ),
-                                "parent": described(
-                                    "The thread it replies in.", STRING
-                                ),
-                                "responds": described("The input it answers.", STRING),
-                                "item": described(
-                                    "The harness's id for the message supplying the "
-                                    "draft, or null while none is attached.",
-                                    {"type": ["string", "null"]},
-                                ),
-                                "text": described("Its words so far.", STRING),
-                                "state": STRING,
-                                "settles": {"type": "boolean"},
-                                "agent": described(
-                                    "The name the claimant shows.", STRING
-                                ),
-                                "ts": described("When the draft began.", TIME),
-                                "updated_at": described(
-                                    "When the draft last changed.", TIME
-                                ),
-                            }
-                        ),
-                        "type": ["object", "null"],
-                    },
-                ),
-                "reply_reservations": described(
-                    "Each open reply reservation, by the response address it holds "
-                    "(`thread.reserve_delivery_reply`).",
-                    {
-                        "type": "object",
-                        "additionalProperties": object_schema(
-                            {**_TURN, "attempt": STRING}
-                        ),
-                    },
-                ),
-            }
-        ),
-    ),
-    since=16,
-)
-
-
-def read_stream(page_dir: Path) -> dict:
-    """The page's stream, `stream.json`, as every reader takes it, or `no_stream`
-    before the first write."""
-    return STREAM.read(page_dir / STREAM_FILE) or no_stream()

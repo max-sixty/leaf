@@ -10,7 +10,6 @@ Options:
   --help     Show this message and exit.
 
 Commands:
-  codex       Launch the experimental Codex terminal.
   connection  Grant pages authenticated HTTPS reads.
   data        Set or clear page-bound external data.
   delivery    Read a delivery by its id, and confirm you received it.
@@ -21,17 +20,6 @@ Commands:
   task        Create or end to-dos, start work on your list, and plan.
   thread      Create, answer, edit, summarize, or resolve a thread.
   wait        Wait for the next batch.
-
-## codex
-Usage: leaf codex [OPTIONS] COMMAND [ARGS]...
-
-  Launch Codex or run Leaf's delivery adapter.
-
-Options:
-  --help  Show this message and exit.
-
-Commands:
-  launch  Launch an experimental streaming Codex terminal.
 
 ## connection
 Usage: leaf connection [OPTIONS] COMMAND [ARGS]...

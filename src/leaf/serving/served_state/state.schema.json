@@ -127,7 +127,7 @@
           }
         },
         "status": {
-          "description": "The agent's declaration, the newest `status` event (`activity.declaration`), as `presence.presence_with_activity` reads it; that module owns the presence fields below.",
+          "description": "The agent's declaration, the newest `status` event (`activity.declaration`), as `presence.presence` reads it; that module owns the presence fields below.",
           "type": "object",
           "properties": {
             "state": {
@@ -395,17 +395,8 @@
       "enum": ["waiting", "running", "blocked", "done"]
     },
     "WorkReason": {
-      "description": "What a state leaves out (`standing.py`). Under `running`: `replying`, the answer is streaming in. Under `blocked`: `terminal`, the agent's turn waits on the user in its own window; `stopped`, the turn that had it was seen to end before answering, or was `interrupted`; `quiet`, nothing has renewed it within the working grace; `undelivered`, no turn has taken it in past the pickup grace; `failed`, the harness gave up and handed it back.",
-      "enum": [
-        "replying",
-        "terminal",
-        "stopped",
-        "interrupted",
-        "quiet",
-        "undelivered",
-        "failed",
-        null
-      ]
+      "description": "What a state leaves out (`standing.py`). Under `blocked`: `terminal`, the agent's turn waits on the user in its own window; `stopped`, the turn that had it was seen to end before answering; `quiet`, nothing has renewed it within the working grace; `undelivered`, no turn has taken it in past the pickup grace; `failed`, the harness gave up and handed it back.",
+      "enum": ["terminal", "stopped", "quiet", "undelivered", "failed", null]
     },
     "Outcome": {
       "description": "How a `done` piece of work ended, or null while it is open.",
@@ -484,28 +475,8 @@
       "additionalProperties": false
     },
     "WorkKind": {
-      "description": "The step a harness observed the agent taking (`activity.WORK_KINDS`, read from here): working, thinking, using a tool, waiting on the user in its own window for an approval, an answer or a dialog it does not name (the `awaiting_` kinds), or replying. The browser words each one (`runtime/state/activity-words.js`).",
-      "enum": [
-        "working",
-        "thinking",
-        "tool",
-        "awaiting_approval",
-        "awaiting_input",
-        "awaiting_user",
-        "replying"
-      ]
-    },
-    "ReplyEvidence": {
-      "description": "A provisional reply's settlement evidence, without its text (`activity._reply_evidence`).",
-      "type": "object",
-      "properties": {
-        "state": { "type": "string" },
-        "turn": { "type": "string" },
-        "settles": { "type": "boolean" },
-        "attempt": { "type": "string" }
-      },
-      "required": ["state", "turn", "settles", "attempt"],
-      "additionalProperties": false
+      "description": "The step a harness observed the agent taking: working, or waiting on the user in its own window in a dialog it does not name. The browser words each one (`runtime/state/activity-words.js`).",
+      "enum": ["working", "awaiting_user"]
     },
     "WorkflowLine": {
       "description": "A workflow's last explicit work line comes from a start record, so its text and log position arrive together (`workflows.workflow`); a failed delivery has neither.",
@@ -565,17 +536,15 @@
         "response": {
           "anyOf": [
             {
-              "description": "The failure record that answered the update.",
+              "description": "The failure record that answered the update, which the browser's news names it by.",
               "type": "object",
               "properties": {
                 "id": { "type": "string" },
-                "attempt": { "type": ["string", "null"] },
-                "state": { "const": "failed" }
+                "attempt": { "type": ["string", "null"] }
               },
-              "required": ["id", "attempt", "state"],
+              "required": ["id", "attempt"],
               "additionalProperties": false
             },
-            { "$ref": "#/$defs/ReplyEvidence" },
             { "type": "null" }
           ]
         },
@@ -1428,68 +1397,24 @@
       "additionalProperties": false
     },
     "Message": {
-      "description": "A message as a served thread holds it.",
-      "anyOf": [
-        {
-          "description": "A logged comment or reply, with its latest edit's words, and its current content version (`read_state.content_version`), which the browser marks read once its words have been shown. An agent's message carries the name it is shown under as `agent` (`schema.agent_name`). An input's first answer carries `key`, the name a provisional reply and the answer that retires it share.",
-          "anyOf": [
-            { "$ref": "leaf:message/comment" },
-            { "$ref": "leaf:message/reply" }
-          ],
-          "properties": {
-            "agent": { "type": "string" },
-            "key": { "type": "string" },
-            "html": {
-              "description": "An agent's message whose current Markdown holds HTML (`events.thread_structure`), which the browser draws as markup.",
-              "const": true
-            },
-            "content_version": { "type": "string" },
-            "completed_by": {
-              "description": "What ended this progress message (`served_state.thread.progress_ends`): the agent message that superseded it, provisional or durable, which hides it only while that message is presented, or null where the turn that wrote it ended.",
-              "type": ["string", "null"]
-            },
-            "edited": { "$ref": "#/$defs/MessageEdited" },
-            "withdrawn": { "$ref": "#/$defs/MessageWithdrawn" }
-          },
-          "required": ["content_version"],
-          "unevaluatedProperties": false
+      "description": "A logged comment or reply as a served thread holds it, with its latest edit's words, and its current content version (`read_state.content_version`), which the browser marks read once its words have been shown. An agent's message carries the name it is shown under as `agent` (`schema.agent_name`).",
+      "anyOf": [{ "$ref": "leaf:message/comment" }, { "$ref": "leaf:message/reply" }],
+      "properties": {
+        "agent": { "type": "string" },
+        "html": {
+          "description": "An agent's message whose current Markdown holds HTML (`events.thread_structure`), which the browser draws as markup.",
+          "const": true
         },
-        {
-          "description": "A provisional reply streaming under a delivery attempt, which joins its thread once it has words (`served_state.thread.browser_thread`).",
-          "type": "object",
-          "properties": {
-            "id": { "type": "string" },
-            "content_version": { "type": "string" },
-            "attempt": { "type": "string" },
-            "key": { "type": "string" },
-            "provisional": { "const": true },
-            "kind": { "const": "reply" },
-            "addressable": { "const": false },
-            "author": { "const": "agent" },
-            "agent": { "type": ["string", "null"] },
-            "parent": { "type": "string" },
-            "text": { "type": "string" },
-            "ts": { "type": "string" },
-            "pending": { "type": "boolean" }
-          },
-          "required": [
-            "id",
-            "content_version",
-            "attempt",
-            "key",
-            "provisional",
-            "kind",
-            "addressable",
-            "author",
-            "agent",
-            "parent",
-            "text",
-            "ts",
-            "pending"
-          ],
-          "additionalProperties": false
-        }
-      ]
+        "content_version": { "type": "string" },
+        "completed_by": {
+          "description": "What ended this progress message (`served_state.thread.progress_ends`): the agent message that superseded it, which hides it only while that message is presented, or null where the turn that wrote it ended.",
+          "type": ["string", "null"]
+        },
+        "edited": { "$ref": "#/$defs/MessageEdited" },
+        "withdrawn": { "$ref": "#/$defs/MessageWithdrawn" }
+      },
+      "required": ["content_version"],
+      "unevaluatedProperties": false
     },
     "ContentVersion": {
       "description": "One version of an agent message's content: the message, and its latest edit's id or else its own (`read_state.content_version`).",

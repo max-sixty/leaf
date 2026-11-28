@@ -22,6 +22,7 @@ from interact_support import (
     yaml_document,
 )
 
+from leaf.agents import app_server as app_server_model
 from leaf.agents import codex as codex_model
 from leaf.agents import completions, inference, thread_titles
 from leaf.agents.thread import fit_title
@@ -137,14 +138,10 @@ def test_an_app_server_turn_names_the_untitled_thread_it_answers(page_dir, app_s
             "anchor": {"section": None, "quote": "Export runs nightly"},
         },
     )
-    prepared = codex_model.prepare_codex_delivery(
+    codex_model.prepare_codex_delivery(
         page_dir,
         harness_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid()),
     )
-    [batch] = prepared.payload["batches"]
-    [delivered] = batch["events"]
-    assert delivered["answer"]["writer"] == "turn"
-
     endpoint, received = titling_app_server(app_server, '{"title": "Export speed"}')
     records = []
     thread_titles.name_thread(
@@ -248,10 +245,9 @@ def test_a_title_the_model_refuses_leaves_the_thread_to_the_agent(page_dir, app_
 def test_a_title_refused_for_rate_limits_is_asked_again_until_its_cap(
     page_dir, app_server, monkeypatch
 ):
-    """A burst of comments meets the title model's rate limit, and an App Server
-    turn's final message can't name the thread, so a refused title is asked again
-    until it is answered. One refused past the cap fails, so a title never retries
-    forever."""
+    """A burst of comments meets the title model's rate limit, so a refused title is
+    asked again until it is answered. One refused past the cap fails, so a title
+    never retries forever."""
     monkeypatch.setattr(thread_titles, "RETRY_INTERVAL", 0.01)
 
     def name(comment, endpoint):
@@ -478,7 +474,7 @@ def test_a_comment_on_a_codex_page_is_named_as_it_arrives(
         finally:
             stopped.append(executable)
 
-    monkeypatch.setattr(codex_model, "private_app_server", title_server)
+    monkeypatch.setattr(app_server_model, "private_app_server", title_server)
     monkeypatch.setenv("CODEX_THREAD_ID", "codex-thread")
     status, body = endpoint_model.accept_event(
         page_dir,

@@ -39,16 +39,16 @@ as a script sets a stage direction apart from the lines. A surface sets only the
 which ranks them among its other words. The agent says what it wrote: its status line
 (“running the browser suite”), its messages and a to-do's title. Leaf also speaks in
 the agent's voice where what the agent would say is reliable, because the agent's own
-command or its reply's stream shows it: **On it** once it started an update or wrote a progress line after it,
-**Replying** while its reply streams in, **Your turn** once it asked, **Still to do**
+command shows it: **On it** once it started an update or wrote a progress line after it,
+**Your turn** once it asked, **Still to do**
 for a to-do it opened, **Waiting on** what it said such a to-do waits on (“Waiting on
 CI”), **Answered**, **Replied** or **Edited** once it did, and how it
 ended a to-do of its own (**Done**, **Dropped**). Everything else is Leaf's: what it
 infers from the harness or the clock, such as an update on its way (“Queued for
 Claude”, “Delivered”), what became of it
 (“Stopped”, “Gone quiet”, “Not answered”), a turn that stopped (“Stopped 3m ago”), a
-step the harness reports (“Using a tool”), a dialog waiting in the agent's window
-(“Approval needed in the terminal”) or an instruction about the agent (“Not answering —
+dialog waiting in the agent's window (“Question waiting in the terminal”) or an
+instruction about the agent (“Not answering —
 nudge the terminal”); and whatever else it tells the user, such as a notice (“Updated
 to v4”), what is new (“2 unread”, “New On Me”), a thread's state (“Resolved”), its own
 state (“Lost the connection — reconnecting”) or an error. Leaf's words are a state or

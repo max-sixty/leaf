@@ -2,7 +2,7 @@
 
 import re
 
-from interact_support import declare_idle, record_claim, working
+from interact_support import declare_idle, working
 from playwright.sync_api import expect
 from render_cases_interaction import (
     PANEL_PAGE,
@@ -11,10 +11,6 @@ from render_cases_interaction import (
 from render_harness import open_page, panel_field, told
 
 from leaf.agents import thread as thread_model
-from leaf.base import leases as leases_model
-from leaf.base import service as service_model
-from leaf.commands.session import set_status
-from leaf.records import transaction as transaction_model
 
 
 def said(page):
@@ -90,41 +86,6 @@ def test_terminal_failure_is_a_response_notice_not_an_agent_reply(browser, serve
     # What became of the answer is Leaf's reading, which the field's placeholder wears
     # in Leaf's italic (floating-panel.css), as Threads sets it.
     said(page).to_have_attribute("data-lf-voice", "leaf")
-
-
-def test_interrupted_live_response_announces_its_exact_attempt(browser, serve, request):
-    url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Please answer here.")
-    claim = record_claim(
-        serve.page_dir, id="codex-thread", harness="codex", agent="Codex"
-    )
-    lease_path = leases_model.waiter_lease_path(serve.page_dir, claim["id"])
-    assert lease_path is not None
-    lease = leases_model.take_wait_lease(lease_path)
-    assert lease
-    request.addfinalizer(lease.close)
-    attempt = service_model.delivery_reply_attempt("delivery-interrupted")
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        set_status(transaction, "waiting")
-        transaction.set_stream_reply(
-            "codex-thread",
-            "leaf-turn",
-            {"parent": root, "responds": root},
-            attempt,
-            None,
-            "Draft",
-            "active",
-        )
-    page = open_page(browser, url)
-    said(page).not_to_have_attribute("data-lf-says", "notice")
-
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        assert transaction.set_stream_reply_state(
-            "codex-thread", "leaf-turn", attempt, "Draft", "interrupted"
-        )
-    told(page)
-    said(page).to_have_attribute("placeholder", re.compile("^Interrupted mid-answer"))
-    expect(page.locator(".lf-live")).to_have_text("Interrupted mid-answer")
 
 
 def test_an_edited_agent_message_is_heard_as_an_edit(browser, serve):

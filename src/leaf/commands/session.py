@@ -65,16 +65,12 @@ def set_status(page: PageTransaction, state: str) -> dict:
     posting session's voice that `activity.declaration` reads, and return the record.
 
     The work the agent has in hand is no status: it is the log's `start` events, and
-    a declaration puts every start before it down (`todos.item_starts`). The stream
-    the harness observes carries across a `waiting`, and `idle` clears it with the
-    leaf."""
+    a declaration puts every start before it down (`todos.item_starts`)."""
     from leaf.records.event_contracts import append_admitted
 
     record, _ = append_admitted(
         page, {"kind": "status", "author": "agent", "state": state}
     )
-    if state == "idle":
-        page.clear_stream()
     return record
 
 
@@ -130,11 +126,7 @@ def cmd_idle(page_dir: Path) -> dict:
                 f"{pending} event{'s' if pending != 1 else ''} nobody has picked up, "
                 f"so the page cannot close yet. {remedy}"
             )
-        owed = blocking_obligations(
-            state,
-            watched=harness is not None
-            and harness.watcher_live(listening=state["listening"]),
-        )
+        owed = blocking_obligations(state)
         if owed:
             raise Refused(
                 f"{unanswered(owed, page_dir, 'acknowledged')}; answer before closing. "

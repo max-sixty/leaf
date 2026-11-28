@@ -2,13 +2,10 @@
 through news: the agent's state announced in its own words, the row's controls left
 where they stood when news arrives, and All pages following each page's status."""
 
-import os
-
 import pytest
 from interact_support import (
     append_carried_log_record,
     append_command,
-    record_claim,
     working,
 )
 from playwright.sync_api import expect
@@ -31,11 +28,7 @@ from render_harness import (
     panel_view,
     refuse,
     stamp_page,
-    told,
 )
-
-from leaf.base import leases as leases_model
-from leaf.records import transaction as transaction_model
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -63,34 +56,6 @@ def test_a_status_kind_change_is_announced_in_the_status_s_own_words(browser, se
     assert live.text_content() == "", (
         f"the status announced its first reading: {live.text_content()!r}"
     )
-
-    claim = record_claim(serve.page_dir, id="s", pid=os.getpid())
-    lease_path = leases_model.waiter_lease_path(serve.page_dir, claim["id"])
-    assert lease_path is not None
-    lease = leases_model.take_wait_lease(lease_path)
-    assert lease
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        transaction.set_stream_activity(
-            claim["id"], "provider-turn", {"kind": "awaiting_input"}
-        )
-    told(page)
-    expect(live).to_contain_text("Input needed in the terminal")
-    announced_wait = live.text_content()
-
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        transaction.set_stream_activity(
-            claim["id"], "provider-turn", {"kind": "tool", "detail": "Checking"}
-        )
-    told(page)
-    assert live.text_content() == announced_wait
-
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        transaction.set_stream_activity(
-            claim["id"], "provider-turn", {"kind": "awaiting_approval"}
-        )
-    told(page)
-    expect(live).to_contain_text("Approval needed in the terminal")
-    leases_model.release_lease(lease)
 
     page.route("**/api/**", refuse)
     try:

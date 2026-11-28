@@ -42,7 +42,6 @@ type ContentNews = {
 type FailureNews = {
   kind: "response_failure";
   key: string;
-  condition: "failed" | "interrupted";
   input: string;
   thread: string | null;
   seq: number;
@@ -110,9 +109,9 @@ export type ThreadGesture =
   | Settlement
   | Extract<Command, { kind: "undo" }>;
 /** A message as a served thread holds it (`Message` in `state.schema.json`): a logged
- * comment or reply naming its current content version, or a provisional reply. Its
- * `edited` joins a rewrite this tab has not sent yet, which has no `seq`, and its
- * `withdrawn` an undo this tab has not sent yet, which has no id or time. */
+ * comment or reply naming its current content version. Its `edited` joins a rewrite
+ * this tab has not sent yet, which has no `seq`, and its `withdrawn` an undo this tab
+ * has not sent yet, which has no id or time. */
 type ServedMessage = Without<
   NonNullable<
     ServedState["browser"]
@@ -121,13 +120,10 @@ type ServedMessage = Without<
 >;
 type Without<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type Message = CompleteUnion<ServedMessage | LocalMessage> & {
-  // The name it is drawn under where the server gives one (`thread.messageKey`).
-  key?: string;
   agent?: string | null;
   pending?: boolean;
   edited?: { id: string; seq?: number; ts: string; was: string; pending?: true };
   withdrawn?: { id: string; ts: string; was: string } | { was: string; pending: true };
-  addressable?: boolean;
   plainText?: string;
 };
 /** The id of the obligation record that speaks for a thread (`standing.leading`), or

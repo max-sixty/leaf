@@ -59,7 +59,6 @@ from leaf.base import locations as interact_locations
 from leaf.base import machine as machine_model
 from leaf.base import page_memory
 from leaf.base import schema as schema_model
-from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding
 from leaf.base.refusals import Refused
@@ -135,7 +134,6 @@ def layer_instructions(page: Path) -> dict[str, bytes]:
 def test_cli_help_groups_commands_with_complete_summaries(regtest):
     cases = {
         "root": ["--help"],
-        "codex": ["codex", "--help"],
         "connection": ["connection", "--help"],
         "data": ["data", "--help"],
         "package": ["package", "--help"],
@@ -971,7 +969,6 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "skills/leaf/references/event-batches.md",
         "skills/leaf/references/harness-claude-code.md",
         "skills/leaf/references/harness-codex.md",
-        "skills/leaf/references/codex-setup.md",
         "skills/leaf/references/page-checkpoints.md",
         "skills/leaf/references/packages.md",
         "skills/leaf/references/page-authoring.md",
@@ -1246,8 +1243,6 @@ def test_a_lent_page_comes_back_as_the_shape_it_was_made_from(tmp_path, monkeypa
     (first / "layer.json").unlink()
     (first / "layer.json").symlink_to(tmp_path / "nowhere")
     (first / "media" / "elsewhere").symlink_to(tmp_path, target_is_directory=True)
-    stream = service_model.STREAM.file(Path("stream.json"))
-    (first / stream).write_text("{}")
     pool.give_back("plain", first)
 
     second = pool.lend("plain", tmp_path / "second", initialize)
@@ -1256,8 +1251,6 @@ def test_a_lent_page_comes_back_as_the_shape_it_was_made_from(tmp_path, monkeypa
     assert {path.relative_to(second).as_posix() for path in second.rglob("*")} == shape
     for name in ("layer.json", "events.jsonl"):
         assert (second / name).read_bytes() == (template / name).read_bytes(), name
-    # A stream the test wrote is a file it added, so the reset takes it away.
-    assert not (second / stream).exists()
 
 
 def _css_parse_errors(nodes):
@@ -3207,7 +3200,7 @@ def test_init_composes_nested_browser_modules(tmp_path, monkeypatch):
         b"export const model = 'package';\n"
     )
     assert schema_model.SERVED_PATH.fullmatch("/runtime/nested-package/fold/model.js")
-    assert not schema_model.SERVED_PATH.fullmatch("/vendor/../../stream.json")
+    assert not schema_model.SERVED_PATH.fullmatch("/vendor/../../events.jsonl")
     assert not schema_model.SERVED_PATH.fullmatch("/vendor/../leaf.js")
 
 

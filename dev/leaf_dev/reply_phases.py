@@ -11,7 +11,7 @@ server's clock. The harness's record splits that span into phases (`turn_phases`
 - `delivery`: Leaf handing the comment over, until the harness records it in the
   agent's context (its opened pickup), whether that opened a turn or entered a
   running one. Where the agent runs tools before that pickup, the harness handed it
-  a pointer that it read and acknowledged itself, as on Codex App Server, so
+  a pointer that it read and acknowledged itself, as Codex's queue does, so
   delivery ends at the boundary where the harness took it (the busy turn's tool
   boundary, or the start of the turn that took it) and that work is the agent's;
 - then `model`, from a turn's start or the last tool result to the next tool call

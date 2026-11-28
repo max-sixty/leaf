@@ -240,27 +240,19 @@ def offer_at_step(
 
     Both the tool hook and Stop offer an envelope through Codex's one transport
     reservation (`codex.offer_hook_delivery`), since empty-input resume can reach
-    Stop without running another tool. Stop offers only where no adapter will start
-    a turn of its own for the input over App Server
-    (`codex_adapter.later_turn_takes_input`), and the turn would continue for it
-    (`hook_transport.stop_continues`). The tool hook offers input the cursor has not
+    Stop without running another tool. Stop offers only where the turn would
+    continue for it (`hook_transport.stop_continues`). The tool hook offers input the
+    cursor has not
     passed, and input the cursor passed that no pickup names, which a Codex
     session's receipts never leave, and Stop also an update the session holds no
     usable reference for (`delivery.deliverable`). The tool hook also carries the
-    reminder of a status line left standing (`hook_transport.status_reminders`).
-
-    Codex's tool hook runs after every tool call, so the adapter's module, which
-    imports much that the tool hook doesn't need, loads only at Stop."""
+    reminder of a status line left standing (`hook_transport.status_reminders`)."""
     sid = harness.session
     if event not in {"PostToolUse", "Stop"} or not payload.get("turn_id"):
         return None, expected
     if not owned_pages(sid):
         return None, expected
     if event == "Stop":
-        from leaf.agents.codex_adapter import later_turn_takes_input
-
-        if later_turn_takes_input(sid):
-            return None, expected
         from leaf.commands.hook_transport import read_plans, stop_continues
 
         plans = read_plans(sid)

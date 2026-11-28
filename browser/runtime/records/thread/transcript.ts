@@ -410,17 +410,8 @@ export class Transcript {
       at: workingPlace(rangeState, step.sequence),
     }));
     const host = working ? standing.findLast(({ at }) => at === workingAt) : undefined;
-    for (const message of drawnMessages) {
-      const view = message.view;
-      view.present(message.reading, { arrived });
-      // A reply still streaming at the thread's end grows at its foot as its words
-      // come, as the working message does with each step (shift_watch.js).
-      keeps(
-        view.node,
-        "data-lf-append-tail",
-        message.provisional && message.reading === model.messages.at(-1) ? "" : null,
-      );
-    }
+    for (const message of drawnMessages)
+      message.view.present(message.reading, { arrived });
     // Each message where it was said, hidden until found while a closed fold covers it,
     // and standing in its summary's region while an open one does (surfaces.css).
     const placed = (message: DrawnMessage, fold: SummaryReading | null = null) => {

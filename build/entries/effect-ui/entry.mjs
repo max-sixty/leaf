@@ -11,4 +11,5 @@ export * as Scheduler from "effect/Scheduler";
 export * as Scope from "effect/Scope";
 export * as Stream from "effect/Stream";
 export { Command, Component, Mount, UiSchema } from "@effect/ui";
+export { Ref, Refs } from "@effect/ui/Renderer";
 export { BrowserHost, Html, HtmlSubscription } from "@effect/ui/html";

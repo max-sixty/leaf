@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
-import { Effect } from "/vendor/effect-ui.js";
+import { Component, Effect } from "/vendor/effect-ui.js";
+import { Focus } from "/runtime/widget-services.js";
 import { Draft } from "../../packages/default/widgets/lf-draft.js";
 
 const props = { exhibit: false, named: "the draft" };
@@ -36,7 +37,8 @@ test("a refused save shows Retry on the reopened editor until the user types", (
   story((s) => {
     s.send({ _tag: "OpenedEditor" })
       .send({ _tag: "StartedSave" })
-      .send({ _tag: "ClosedEditor" })
+      .send({ _tag: "ClosedEditor", focused: true })
+      .resolve(Focus, Component.noop)
       .send({ _tag: "RefusedSave" })
       .send({ _tag: "OpenedEditor" });
     assert.deepEqual(s.model, { ...rest, editing: true, failed: true });
@@ -49,6 +51,24 @@ test("closing the editor gives the toolbar back at rest", () =>
     s.send({ _tag: "OpenedEditor" })
       .send({ _tag: "TypedInEditor" })
       .send({ _tag: "PointedAtTools" })
-      .send({ _tag: "ClosedEditor" });
+      .send({ _tag: "ClosedEditor", focused: false });
     assert.deepEqual(s.model, rest);
+  }));
+
+test("closing the editor the user is in puts them on Edit, or on the draft while a save travels", () =>
+  story((s) => {
+    s.send({ _tag: "OpenedEditor" }).send({ _tag: "ClosedEditor", focused: true });
+    const [{ command }] = s.pending;
+    assert.equal(command.name, "leaf/Focus");
+    assert.deepEqual(
+      { ref: command.args.ref.key, cause: command.args.cause },
+      { ref: "Draft.mark[edit]", cause: "return" },
+    );
+    s.resolve(Focus, Component.noop);
+    s.send({ _tag: "OpenedEditor" })
+      .send({ _tag: "StartedSave" })
+      .send({ _tag: "ClosedEditor", focused: true });
+    const [saving] = s.pending;
+    assert.deepEqual(saving.command.args, { cause: "return" });
+    s.resolve(Focus, Component.noop);
   }));

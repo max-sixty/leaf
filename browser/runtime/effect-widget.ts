@@ -100,8 +100,10 @@
      control with their words and caret, it writes as a keep-alive child
      (`h.keepAlive`): its nodes move with it, and the hold puts the user back on theirs.
    - A draw the component's own message starts has no hold (Effect UI's limits,
-     below), so where it removes or moves the user's row, the user lands on the body
-     unless the component says where they go.
+     below), so where it removes or moves the user's row, the update that does it
+     says where the user goes: it issues `Focus` (widget-services.js) on a ref to the
+     control they go to (`Html.ref`, `.ref(ref.at(key))`), which puts them there once
+     the draw has committed. Without it they land on the body.
    - A native disclosure's `open` is the browser's until a gesture makes the fold part
      of the page's state (root AGENTS.md). The view writes `open` as an attribute that
      doesn't change, which Effect UI writes only as the element arrives, hears folds
@@ -132,24 +134,27 @@
      and `setProps`, and the per-flush `commit` is the host's own. So the adapter
      hears only the draws it starts, and a draw from the component's own messages is
      said by the widget's Mount (Declarations), and holds the user's place by no key.
-     The idiom tried for that place: the update that removes or moves the user's row
-     issues `HtmlCommand.focus` on a ref to the control they go to (`Html.ref`,
-     `.ref(ref.at(key))`), which focuses it once the draw lands; a keep-alive row that
-     asks to move issues it on its own control, since a ref reaches only the instance
-     that issues the Command. It lands the user there in Chromium and Firefox, and
-     needs `HtmlCommand`, which `/vendor/effect-ui.js` doesn't export yet.
+     So the component says where the user goes with `Focus` (Focus, typed words and
+     moves, above), Effect UI's idiom: a Command that resolves a ref through
+     `Renderer.Refs` once the draw has committed, as `HtmlCommand.focus` does. A
+     keep-alive row that asks to move issues it on its own control, since a ref
+     reaches only the instance that issues the Command. `HtmlCommand.focus` focuses
+     through the host's `Html.Host`, a plain `focus()` on Effect UI's host, and its
+     options hold only `preventScroll`, so even under a host of Leaf's, given through
+     `Component.provide`, it couldn't say whether it moves the user or returns them,
+     nor reach the widget's element, which no ref names.
    - The controlled `.open()` writes the Model's value on every draw and in the frame
      after each `toggle`. The browser reports a fold a task after making it, so a
      write in between undoes a fold whose `toggle` hasn't arrived, as a summary press,
      a script's reveal or find in page makes one, and the browser merges the queued
      `toggle` into one reporting no change, so the Model never hears of the fold. A
      Model that follows `toggle` loses the fold the same way. So a widget leaves
-     `open` to the browser (Focus, above).
+     `open` to the browser (Focus, typed words and moves, above).
    - A keep-alive child moved to another parent keeps its nodes and the words in them,
      but focus in it drops to the body: the kernel takes the nodes out of the old
      parent before it puts them in the new one, and `insert` uses `moveBefore` only
      within one parent. The adapter's hold puts the user back for a draw it starts;
-     for the component's own move, only the row's own `HtmlCommand.focus` does.
+     for the component's own move, only the row's own `Focus` does.
    - A datum that is a host whose shadow root delegates focus hands the hold's focus to
      its first control, open root or closed, as on main: the hold can't see past it.
    - Where no datum takes focus, as where every row is boxless (`display: contents`),

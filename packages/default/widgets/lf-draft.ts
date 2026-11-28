@@ -93,13 +93,15 @@
  * - `EditDraft` owns the editor, a `leaf-text` (CodeMirror inside), on a box of its
  *   own, together with what has to reach that editor synchronously: the draft store's
  *   words, the command rows whose Save reads them, the press away and Android's back,
- *   the caret a click carries in, focus as the editor opens and closes, the send, and
+ *   the caret a click carries in, focus as the editor opens, the send, and
  *   the `text` output, which `defineWidget` has no option for.
  *   Its args are Leaf's reading; it reports what the user did and what became of a
  *   save as messages. The editor's words and caret live only in the editor and the
  *   store, so no redraw, new reading or revision touches them.
  * - The Model is what the toolbar draws: whether the editor stands, a save is in
- *   flight or was refused, and the typing rest above.
+ *   flight or was refused, and the typing rest above. As the editor the user was in
+ *   closes, the update puts them back on Edit, or on the draft while a save is in
+ *   flight (`Focus`).
  *
  * A new reading while the editor stands repaints the hidden body and leaves the
  * editor's words alone, so the widget holds no drawing back for it. */
@@ -120,18 +122,16 @@ import {
   draft,
   dressCode,
   focusDestination,
-  retainUserIntent,
   scrollIntoView,
   onCurrentLocation,
   onPressAway,
   pageLinks,
 } from "/runtime/widget-api.js";
-import { RecordAction } from "/runtime/widget-services.js";
+import { Focus, RecordAction } from "/runtime/widget-services.js";
 import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { offerActionElement, offerAttributes, offer } from "/runtime/lib/controls.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
-import { nextRender } from "/runtime/lib/frame-pass.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
@@ -164,7 +164,8 @@ const DraftModel = Schema.Struct({
 });
 export const DraftMessage = UiSchema.TaggedEnum({
   OpenedEditor: {},
-  ClosedEditor: {},
+  // Whether the user was in the draft as its editor closed.
+  ClosedEditor: { focused: Schema.Boolean },
   TypedInEditor: {},
   KeptTools: {},
   PointedAtTools: {},
@@ -573,30 +574,16 @@ class DraftEditing {
     else if (discard) this.#edit.discard();
     this.#stopPressAway?.();
     this.#stopPressAway = null;
-    // Only where the user was in it. A close this tab's own gesture made has focus in
-    // the box that is going, and the draft's one persistent control is where it lands
-    // so a keyboard user isn't dropped back at the page top; a close another tab's
-    // settlement brings takes focus from wherever they actually are.
-    const left = document.activeElement;
-    const stood = this.#host.contains(left);
-    const mayReturn = retainUserIntent({ source: left });
+    // Whether the user was in the draft, which a press away or another tab's
+    // settlement leaves them outside of.
+    const focused = this.#host.contains(document.activeElement);
     editor.remove();
     this.#editor = null;
     this.#holdText();
     this.#arming.reset();
     this.#typing = false;
     this.#failed = false;
-    this.#send(DraftMessage.ClosedEditor());
-    if (!stood) return;
-    if (this.#sending) focusDestination(this.#host, "return");
-    else
-      nextRender(() => {
-        // The toolbar has drawn Edit by this callback. A new gesture elsewhere wins
-        // over handing back the editor's vacated focus.
-        const edit = this.#control("edit");
-        if (this.#host.isConnected && !this.#editor && mayReturn() && edit)
-          focusDestination(edit, "return");
-      });
+    this.#send(DraftMessage.ClosedEditor({ focused }));
   }
 
   async #commit() {
@@ -702,6 +689,8 @@ const TOOLS: [Tool, string][] = [
   ["save", "save"],
   ["cancel", "discard"],
 ];
+// The toolbar's marks, `Mark.at(key)` for each `Tool`.
+const Mark = Html.ref("Draft.mark", "button");
 
 export const Draft = Html.component({
   name: "Draft",
@@ -718,8 +707,24 @@ export const Draft = Html.component({
   }),
   update: {
     OpenedEditor: ($) => $.evolve({ editing: true }),
-    ClosedEditor: ($) =>
-      $.evolve({ editing: false, failed: false, typing: false, pointed: false }),
+    // So a keyboard user isn't dropped at the page top. Edit can't act while a save is
+    // in flight.
+    ClosedEditor: ($, { focused }) => {
+      const closed = $.evolve({
+        editing: false,
+        failed: false,
+        typing: false,
+        pointed: false,
+      });
+      if (!focused) return closed;
+      return closed.run(
+        Focus.make(
+          $.model.sending
+            ? { cause: "return" }
+            : { ref: Mark.at("edit"), cause: "return" },
+        ),
+      );
+    },
     TypedInEditor: ($) => $.evolve({ typing: true, pointed: false, failed: false }),
     KeptTools: ($) => $.evolve({ typing: false, pointed: false }),
     PointedAtTools: ($) => $.evolve({ pointed: true }),
@@ -759,6 +764,7 @@ export const Draft = Html.component({
             .children(failed ? "Save failed. The edit is kept." : ""),
           ...TOOLS.map(([key, action]) =>
             h.button
+              .ref(Mark.at(key))
               .attr("data-lf-draft-action", key)
               .attr("hidden", (key === "edit" ? editing : !editing) ? "" : undefined)
               .attr("aria-expanded", key === "edit" ? String(editing) : undefined)

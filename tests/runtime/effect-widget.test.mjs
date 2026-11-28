@@ -16,7 +16,8 @@ import {
 } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
 import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { RecordAction } from "/runtime/widget-services.js";
+import { Focus, RecordAction } from "/runtime/widget-services.js";
+import { onCurrentLocation } from "/runtime/dom/focus.js";
 
 let tags = 0;
 
@@ -675,4 +676,109 @@ test("what a widget declares stands on its element, said again on a draw its own
   el.remove();
   await Promise.resolve();
   assert.equal(el.lfCommands, undefined);
+});
+
+const Picked = UiSchema.TaggedEnum({
+  ClickedDone: { name: Schema.String },
+  ClickedLater: { name: Schema.String },
+});
+// A control on each row, `Row.at(name)`, and the shelf the rows stand on.
+const Row = Html.ref("Rows.row", "button");
+
+// A list of rows whose own messages take the row the user pressed away, or move it to
+// the shelf after the list, and put the user where the update says: on the next row,
+// or on the widget once none is left.
+const Rows = Html.component({
+  name: "Rows",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({
+    open: Schema.Array(Schema.String),
+    later: Schema.Array(Schema.String),
+  }),
+  message: Picked,
+}).make({
+  init: () => ({ open: ["a", "b", "c"], later: [] }),
+  update: {
+    ClickedDone: ($, { name }) => {
+      const open = $.model.open;
+      const next = open[open.indexOf(name) + 1] ?? open[open.indexOf(name) - 1];
+      return $.evolve({ open: open.filter((row) => row !== name) }).run(
+        Focus.make(next ? { ref: Row.at(next), cause: "return" } : { cause: "return" }),
+      );
+    },
+    ClickedLater: ($, { name }) =>
+      $.evolve({
+        open: $.model.open.filter((row) => row !== name),
+        later: [...$.model.later, name],
+      }).run(Focus.make({ ref: Row.at(name), cause: "return" })),
+  },
+  view: (h, /** @type {{open: string[], later: string[]}} */ model) =>
+    h.div.children(
+      h.section.children(
+        ...model.open.map((name) =>
+          h.button
+            .key(name)
+            .ref(Row.at(name))
+            .on("click", Picked.ClickedDone({ name }))
+            .on("keydown", (/** @type {{key: string}} */ { key }) =>
+              key === "l" ? Picked.ClickedLater({ name }) : undefined,
+            )
+            .children(name),
+        ),
+      ),
+      h.section.children(
+        ...model.later.map((name) =>
+          h.button.key(name).ref(Row.at(name)).children(name),
+        ),
+      ),
+    ),
+});
+
+/** @returns {[HTMLElement, (name: string) => HTMLButtonElement | undefined]} */
+function rows() {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Rows);
+  const el = document.createElement(tag);
+  document.body.append(el);
+  const row = (/** @type {string} */ name) =>
+    [...el.querySelectorAll("button")].find((button) => button.textContent === name);
+  return [el, row];
+}
+
+test("a row its own message takes away leaves the user where its update's Focus names, as a return", async () => {
+  const [el, row] = rows();
+  /** @type {[Element | null, string][]} */
+  const heard = [];
+  const stop = onCurrentLocation((node, cause) => heard.push([node, cause]));
+  try {
+    row("b")?.focus();
+    heard.length = 0;
+    row("b")?.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.equal(row("b"), undefined);
+    assert.equal(document.activeElement, row("c"));
+    assert.deepEqual(heard.at(-1), [row("c"), "return"]);
+    row("c")?.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    row("a")?.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.equal(document.activeElement, el);
+  } finally {
+    stop();
+    el.remove();
+  }
+});
+
+test("a row its own message moves to another parent keeps the user on it, where it now stands", async () => {
+  const [el, row] = rows();
+  try {
+    const before = row("a");
+    before?.focus();
+    before?.dispatchEvent(new KeyboardEvent("keydown", { key: "l", bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.equal(row("a")?.parentElement, el.querySelectorAll("section")[1]);
+    assert.equal(document.activeElement, row("a"));
+  } finally {
+    el.remove();
+  }
 });

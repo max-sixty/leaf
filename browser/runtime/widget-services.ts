@@ -38,10 +38,19 @@
      Threads, as `threadActions.open` does. A thread Threads no longer lists opens
      nothing.
    - `ShowHeld` shows what the element's `HeldReading`s hold back, since the reader
-     asked to see it (held-news.js, `showHeldReadings`). */
-import { Command, Effect, Layer, Schema } from "/vendor/effect-ui.js";
+     asked to see it (held-news.js, `showHeldReadings`).
+   - `Focus` puts the user on the node `ref` names, an `Html.ref` the issuing
+     component's view attached, once the render the issuing `update` caused has
+     committed, or at once on the widget's element where it names none, as
+     `focusDestination(node, cause)` does. A ref that render didn't draw puts the user
+     nowhere. It is Effect UI's `HtmlCommand.focus` with Leaf's placement: the ref
+     resolves through the same `Renderer.Refs`, within the issuing instance, and the
+     focus says its cause to every reader of where the user is, never scrolls the
+     page, and lends a stop to a node that takes none. */
+import { Command, Effect, Layer, Ref, Refs, Schema } from "/vendor/effect-ui.js";
 import { mounted } from "./host/mounted.js";
 import { tabStore } from "./state/tab-store.js";
+import { focusDestination } from "./dom/focus.js";
 import { ANNOUNCE, sendGesture } from "./lib/widget-events.js";
 
 /** What became of a recorded gesture. */
@@ -92,6 +101,13 @@ export class OpenThread extends Command.Service<OpenThread>()("leaf/OpenThread",
 }) {}
 
 export class ShowHeld extends Command.Service<ShowHeld>()("leaf/ShowHeld", {}) {}
+
+export class Focus extends Command.Service<Focus>()("leaf/Focus", {
+  args: {
+    ref: Schema.optional(Ref),
+    cause: Schema.Literals(["move", "step", "return", "press"]),
+  },
+}) {}
 
 /** Send a gesture on `element` and wait for what became of it. */
 const send = (
@@ -146,6 +162,20 @@ export const leafServices = (element: Element) =>
       Effect.sync(() => {
         mounted()?.showHeldReadings(element);
       }),
+    ),
+    Focus.toLayer(({ ref, cause }) =>
+      Effect.flatMap(
+        ref
+          ? Effect.map(
+              Refs.use((refs) => refs.lookup<Element>(ref)),
+              (found) => (found._tag === "Some" ? found.value : null),
+            )
+          : Effect.succeed(element),
+        (node) =>
+          Effect.sync(() => {
+            if (node) focusDestination(node, cause);
+          }),
+      ),
     ),
   );
 

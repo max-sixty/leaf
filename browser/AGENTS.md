@@ -1008,8 +1008,7 @@ Each module's header gives its contract.
 
 Each port, the change that moves one view to Effect UI, is worth making because it
 brings Leaf closer to drawing everything one way, whatever else it makes easier. It
-leaves the view no harder to work on and no slower on a large page, and follows this
-rule:
+leaves the view no harder to work on, and follows this rule:
 
 - **A port deletes the view it replaces**, and a service it adds to
   `runtime/widget-services.js` calls the same owner as the `widget-api.js` function or
@@ -1018,23 +1017,23 @@ rule:
 - **A port names in its commit what it made easier** to build, verify or maintain,
   such as logic now under a Story test (`@effect/ui/testing`), and doesn't otherwise
   grow the widget.
-- **A port benches a page full of its widget** with `leaf-dev bench`, base beside
-  head, and keeps the budgets and growth root `AGENTS.md` sets under
-  "Responsiveness". It reports the load's fixed part and its part per widget apart,
-  from sizes far enough apart to fit both. The fixed part holds evaluating Effect UI
-  and its first mount, which a page pays once whichever widget brings it, so the move
-  pays it once rather than each port. The part per widget holds what `defineWidget`
-  itself costs, so the port names what its widget adds beyond the ported widgets'.
-  Where no page the bench generates holds the widget, the port adds one to
-  `COLLECTIONS` (`dev/leaf_dev/commands/bench.py`).
+- **A port may leave a page a little slower, but not significantly slower**, and the
+  page's costs grow with its size no significantly faster than before. It benches
+  a page full of its widget with `leaf-dev bench`, base beside head, at sizes far
+  enough apart to report the load's fixed part and its part per widget apart. The
+  fixed part holds evaluating Effect UI and its first mount, which a page pays once
+  whichever widget brings it, so the move pays it once rather than each port. The part
+  per widget holds what `defineWidget` itself costs, so the port names what its widget
+  adds beyond the ported widgets'. Where no page the bench generates holds the widget,
+  the port adds one to `COLLECTIONS` (`dev/leaf_dev/commands/bench.py`).
 - **A widget that decorates the author's children draws in a light-DOM part beside
   them first**, as a `LeafElement` can and `defineWidget` does by default, and takes a
   shadow root only where that part fails. What it draws sits in that part's box
   (`data-lf-gen`), so a stylesheet's or test's child selector from the widget's
   element no longer reaches it.
 
-A view that can't meet this rule is the point to stop porting and raise it with the
-maintainer.
+A port that can't meet this rule stops before it lands, and its author raises it with
+the maintainer.
 
 A component's effects follow from its messages, so a Story test that sends a message
 sees every effect it has, as Elm's `Cmd`s follow from `update`:

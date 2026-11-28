@@ -5,9 +5,8 @@ Read with [module-authoring.md](module-authoring.md).
 ## Commands and keyboard routes
 
 A widget declares its keys as data on the element they apply in, that element's
-`lfCommands`, the scope. A component's view states the scope with `Keys`, from
-`/runtime/effect-widget.js`, a Mount on the node the keys apply in, and builds it from
-the Model on each draw:
+`lfCommands`, the scope. A component's view states it with `Keys`, a Mount from
+`/runtime/effect-widget.js` on the node the keys apply in, built from the Model:
 
 ```javascript
 h.div.onMount(
@@ -15,12 +14,6 @@ h.div.onMount(
     scope: {
       title: "On a timeline",
       rows: [
-        {
-          id: "timeline.next",
-          title: "Next step",
-          keys: ["ArrowRight"],
-          control: ".next",
-        },
         {
           id: "timeline.first",
           title: "First step",
@@ -34,17 +27,15 @@ h.div.onMount(
 );
 ```
 
-On the view's own node, the outermost it draws, the scope stands for the whole widget,
-so its keys answer wherever the user is in it, the widget's element included. On any
-other node, such as a mark the view draws inside a row, it stands for that node alone.
-`Keys` states the scope once the draw has committed, and again on each draw whose
-scope differs. It compares data by value, and a function or a node by itself, so rows
-written as data say nothing to Leaf while they read the same, and a row holding a
-function the view makes states itself on every draw. An element takes one Mount, so
-`Keys` goes on a node no other Mount stands on. The scope leaves with the Mount.
+On the view's outermost node the scope stands for the whole widget, its element
+included; on any other node, such as a mark inside a row, for that node alone. `Keys`
+states the scope once the draw has committed, and again whenever it differs, comparing
+data by value and a function or node by itself, so rows written as data say nothing
+while they read the same. An element takes one Mount, so `Keys` goes on a node no other
+Mount stands on. The scope leaves with the Mount.
 
 Code that draws its own nodes, such as a library's rows or a page's script, sets the
-element's `lfCommands` and dispatches an `lf-commands` event on the element.
+element's `lfCommands` and dispatches `lf-commands` on it.
 
 The scope holds `title`,
 the heading the command reference lists it under, and `rows` ("Command rows"). It may
@@ -56,7 +47,7 @@ every step outside it.
 Leaf reads the declaration when it hears it, binds its keys, lists them in
 the command reference and hints, and writes their `aria-keyshortcuts`. A page
 without Leaf reads nothing, so a widget that also runs there (`module-authoring.md`, "A
-widget that also runs off Leaf") binds no key. Declare as the view first draws.
+widget that also runs off Leaf") binds no key.
 
 Stating a new object replaces the scope, and Leaf checks the new rows then, reporting
 a malformed one as the element's failure, while the scope standing stays. `null` withdraws the scope. Leaf checks an object once, the first
@@ -173,10 +164,9 @@ roles), letters and digits reach no scope around it. Escape pressed in an open p
 goes no further than the popover. In a modal dialog no key but the command reference's
 reaches the page.
 
-A button a view draws carries its own press, `.on("click", message)`, and its row names
-it as the `control` with no `run` or `message`, so its key presses the button as a
-click does; the view draws its `aria-disabled` from the Model, which Leaf reads as the
-row's availability. A native button that other code builds takes a row with both
+A button a view draws carries its own `.on("click", message)` and `aria-disabled`, and
+its row names it as the `control` with no handler, so its key presses it. A native
+button that other code builds takes a row with both
 `control` and `run`, and Leaf runs `run` for its click and its key alike. Don't add a
 click listener, and don't call the button's own `click()` from `run`. Put every
 condition in `when`: Leaf shows the button disabled with `aria-disabled` and refuses the

@@ -333,7 +333,11 @@ export function defineWidget(
     #failed = false;
     // Whether the element stands in the document, whether it is dispatching
     // `lf-connect`, whether Leaf answered this connection's, and whether Leaf has set
-    // `state` since: nothing mounts before Leaf's sets for the connection.
+    // `state` while it stands: nothing mounts before Leaf's sets for the connection. A
+    // connection starts as the element enters the document, before its
+    // `connectedCallback` runs: the callbacks of a subtree inserted at once run in
+    // tree order, and one that runs earlier may have the host set this element's
+    // `state`. That set is this connection's, and the host makes no other.
     #connected = false;
     #connecting = false;
     #hosted = false;
@@ -360,6 +364,8 @@ export function defineWidget(
           delete own[name];
           own[name] = value;
         }
+      // A `state` set before the upgrade is the page's, not Leaf's.
+      this.#fresh = false;
       // The box goes beside the authored children, which stay as they are.
       placesFailure(this, (box) => {
         this.#failure?.remove();
@@ -380,7 +386,7 @@ export function defineWidget(
     }
     set state(value) {
       this.#state = value;
-      this.#fresh = true;
+      this.#fresh = this.isConnected;
       if (this.#root) this.#update();
       else this.#ask();
     }
@@ -389,7 +395,6 @@ export function defineWidget(
       this.#connected = true;
       if (this.#root) return;
       untracked(() => {
-        this.#fresh = false;
         this.#connecting = true;
         try {
           this.#hosted = !this.dispatchEvent(
@@ -406,7 +411,7 @@ export function defineWidget(
     connectedMoveCallback() {}
 
     disconnectedCallback() {
-      this.#connected = false;
+      this.#connected = this.#fresh = false;
       queueMicrotask(() => {
         if (this.isConnected || !this.#scope) return;
         const scope = this.#scope;

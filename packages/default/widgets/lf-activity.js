@@ -295,7 +295,8 @@ export const Activity = Html.component({
         seen: open ? $.model.seen : $.props.held,
       }).run(ShowHeld.make());
     },
-    ClickedThread: ($, { id }) => $.run(OpenThread.make({ id })),
+    ClickedThread: ($, { id }) =>
+      $.run(OpenThread.make({ thread: id, part: "thread" })),
   },
   view: (h, model) => {
     const { key, ready, printing, targets } = h.props;

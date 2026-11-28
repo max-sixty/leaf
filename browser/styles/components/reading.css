@@ -246,8 +246,10 @@
       text-underline-offset: var(--lf-link-underline-offset);
       text-decoration-color: var(--lf-link-underline);
     }
-    a:hover {
-      text-decoration-color: currentColor;
+    @media (hover: hover) {
+      a:hover {
+        text-decoration-color: currentColor;
+      }
     }
     /* Inline code keeps the line's flow and can fragment with its words. A program's
        output and a key are runs of the same kind, and the browser's own face for them,

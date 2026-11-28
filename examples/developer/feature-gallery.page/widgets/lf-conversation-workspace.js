@@ -1,20 +1,24 @@
 /* A package chooses layout while Leaf retains conversations, messages and replies.
    Local selection and ordering never change the log or decide obligation membership. */
 import { noChange } from "/vendor/lit.js";
+import { Effect } from "/vendor/effect-ui.js";
 import {
   HeldReading,
-  obligationActions,
   nameOf,
   readObligations,
   answerWords,
-  readQueues,
   readThreads,
   registerThreadPresentation,
   setChildren,
   shadowStage,
-  threadActions,
   whileConnected,
 } from "/runtime/widget-api.js";
+import {
+  OpenObligation,
+  OpenThread,
+  StartThread,
+  leafServices,
+} from "/runtime/widget-services.js";
 import { LeafElement } from "/runtime/lib/leaf-element.js";
 import { offer, offerAction } from "/runtime/lib/controls.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
@@ -43,6 +47,21 @@ customElements.define(
     render() {
       this.paintObligations();
       return noChange;
+    }
+    // The workspace draws with Lit, outside Effect UI's runtime, so it runs each Command
+    // a component would issue with Leaf's services for this element.
+    issue(command) {
+      return Effect.runPromise(Effect.provide(command.effect, leafServices(this)));
+    }
+    // The page's obligations as the index lists them: what waits on the user, what is
+    // with the agent, and what is done.
+    lists() {
+      const { all } = readObligations();
+      return {
+        on_user: all.filter((item) => item.next_actor === "user"),
+        on_agent: all.filter((item) => item.next_actor === "agent"),
+        done: all.filter((item) => item.state === "done"),
+      };
     }
     build() {
       this.mode = "Conversation";
@@ -136,21 +155,22 @@ customElements.define(
       create.type = "submit";
       compose.append(this.input, create);
       compose.addEventListener("submit", (event) => event.preventDefault());
+      // Leaf opens the conversation it starts here, where `reveal` selects it.
       create.addEventListener("click", (event) => {
         event.preventDefault();
         const text = this.input.value;
         this.indexOrder.release();
-        const creation = threadActions.create({ text });
-        if (!creation) return;
+        if (!text) return;
         this.input.value = "";
         const edit = this.creationEdit;
-        void creation.delivery.then((sent) => {
-          if (!sent && this.creationEdit === edit && this.input.value === "")
+        void this.issue(StartThread.make({ text })).then((delivery) => {
+          if (
+            delivery !== "admitted" &&
+            this.creationEdit === edit &&
+            this.input.value === ""
+          )
             this.input.value = text;
         });
-        this.selected = creation.key;
-        this.mode = "Conversation";
-        void this.presentation.update();
       });
       this.indexOrder = new HeldReading(
         this,
@@ -185,7 +205,7 @@ customElements.define(
           const node = offer("li");
           const button = offerAction("word", "");
           button.addEventListener("click", () => {
-            void threadActions.open(key, { part: "thread" });
+            void this.issue(OpenThread.make({ thread: key, part: "thread" }));
           });
           node.append(button);
           row = { node, button };
@@ -240,7 +260,7 @@ customElements.define(
       this.paintObligations();
     }
     indexLayout() {
-      const queues = readQueues();
+      const queues = this.lists();
       const current = JSON.stringify({
         threads: readThreads().threads.map((thread) => thread.key),
         ...Object.fromEntries(
@@ -273,7 +293,7 @@ customElements.define(
           ...labels,
         ].join(" · "),
       );
-      const queues = readQueues();
+      const queues = this.lists();
       const layout = this.indexLayout();
       for (const [name, list] of Object.entries(this.queues)) {
         const current = new Map(queues[name].map((item) => [item.id, item]));
@@ -284,7 +304,10 @@ customElements.define(
           if (!row) {
             const node = offer("li");
             const open = offerAction("word", "");
-            open.addEventListener("click", () => void obligationActions.open(key));
+            open.addEventListener(
+              "click",
+              () => void this.issue(OpenObligation.make({ id: key })),
+            );
             row = { node, open };
             this.queueRows.set(identity, row);
           }

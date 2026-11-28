@@ -263,8 +263,8 @@ The component draws this state and records it with `RecordAction`
 state"](module-state.md#reading-and-recording-state)), words answers with `static
 answerWords` ([module-state.md, "Declared widget
 state"](module-state.md#declared-widget-state)), and reads obligations with
-`readObligations()` ([module-reading.md, "Reading obligations and the On
-lists"](module-reading.md#reading-obligations-and-the-on-lists)).
+`readObligations()` ([module-reading.md, "Reading and opening
+obligations"](module-reading.md#reading-and-opening-obligations)).
 
 ## Instance input contracts
 

@@ -20,8 +20,8 @@
  * it reads from outside: the keys as `lfCommands`, which the view draws with the step
  * they read (`timelineKeys`), the step a key reached as words for a listener, where a
  * key from a row of the step list leaves the user (`lands`), and the events as visual
- * parts (`lfParts`), which the view's root declares once it is in the document, and
- * again after each draw that moves the layout (`DeclareTimeline`).
+ * parts (`lfParts`), which the chart declares once it is in the document, and again
+ * after each draw that moves the layout (`DeclareTimeline`).
  *
  * Labels are laid out against the ruler's width and the labels' font, which the
  * ruler reports as it connects and whenever its width or the page's fonts change
@@ -35,7 +35,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { Keys, declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { Announce, KeepInTab } from "/runtime/widget-services.js";
 import { tabStore } from "/runtime/portable-api.js";
 import {
@@ -403,7 +403,7 @@ const timelineKeys = (reading, current) => {
         id: "timeline.first",
         title: "First step",
         keys: ["Home"],
-        when: () => current > 0,
+        when: current > 0,
         message: TimelineMessage.PressedStepControl({ step: 0 }),
         lands: landsOn(0),
       },
@@ -411,7 +411,7 @@ const timelineKeys = (reading, current) => {
         id: "timeline.last",
         title: "Last step",
         keys: ["End"],
-        when: () => current < last,
+        when: current < last,
         message: TimelineMessage.PressedStepControl({ step: last }),
         lands: landsOn(last),
       },
@@ -584,8 +584,7 @@ export const Timeline = Html.component({
     return h.div
       .class("lf-timeline-view")
       .attr("data-lf-gen", "1")
-      .prop("lfCommands", timelineKeys(reading, current))
-      .onMount(DeclareTimeline({ reading, ruler: model.ruler }))
+      .onMount(Keys({ scope: timelineKeys(reading, current) }))
       .children(
         h.div
           .attrs(offerAttributes("div", "lf-timeline-controls"))
@@ -600,6 +599,7 @@ export const Timeline = Html.component({
           ),
         h.div
           .class("lf-timeline-chart")
+          .onMount(DeclareTimeline({ reading, ruler: model.ruler }))
           .attr("aria-hidden", "true")
           .attr("data-lf-gen", "1")
           .attr("data-lf-echo", "")

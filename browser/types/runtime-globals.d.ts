@@ -185,16 +185,13 @@ interface Element {
   lfDatumLabel?(key: string): string | null;
   lfElementsFor?(key: string): Iterable<Element> | null;
   lfRevealDatum?(key: string): void | null | Promise<unknown>;
-  /** The keys a widget binds while the user is in this element, as data Leaf reads as
-   * each write of it is made (dom/keyboard/scopes.js): a scope's title, rows and
-   * options. */
+  /** The keys a widget binds while the user is in this element, as data Leaf reads when
+   * the element says they changed (`lf-commands`; dom/keyboard/scopes.js): a scope's
+   * title, rows and options. */
   lfCommands?:
     | (import("../runtime/base/command-declaration.js").ScopeOptions & {
         title: string | null;
-        rows: readonly (
-          | import("../runtime/dom/keyboard/bindings.js").Command
-          | import("../runtime/base/command-declaration.js").StatedCommand
-        )[];
+        rows: readonly import("../runtime/dom/keyboard/bindings.js").Command[];
       })
     | null
     | undefined;

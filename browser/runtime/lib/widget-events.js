@@ -83,11 +83,6 @@ export const PREVIEW_ENDED = "lf-preview-ended";
 // from the nodes it drew, where the plain form speaks for the element's own rows alone.
 // Leaf reads the element the event began at (dom/keyboard/scopes.js).
 export const COMMANDS = "lf-commands";
-// A press of a key row that names a `message`: Leaf dispatches it on the element the
-// scope stands on, a bubbling, composed CustomEvent whose `detail` is the message, and
-// the nearest widget a defineWidget component draws sends it to its root
-// (effect-widget.js). A page without Leaf presses no row.
-export const COMMAND = "lf-command";
 // Words a listener should hear now, such as where a step put the reader: a widget
 // dispatches an `lf-announce` CustomEvent on the window carrying them as its `detail`.
 // Leaf says them in the page's live region; a page without Leaf hears nothing unless it

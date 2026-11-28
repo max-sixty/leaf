@@ -50,17 +50,6 @@ export type DeclaredCommand = CommandFields &
     | { run?: (() => unknown) | undefined; runKey?: never }
     | { run?: never; runKey: (binding: string) => unknown }
   );
-// A row of an element's `lfCommands`, which may also name its press as data a view
-// draws: its control as a selector, and a message its press sends
-// (dom/keyboard/scopes.js, `statedScope`).
-export type StatedCommand = Omit<DeclaredCommand, "control" | "run" | "runKey"> & {
-  control?: DeclaredCommand["control"] | string;
-  message?: unknown;
-  run?: (() => unknown) | undefined;
-  runKey?: (binding: string) => unknown;
-  routes?: unknown;
-  opens?: unknown;
-};
 export type DeclaredScope = {
   title?: string | null | undefined;
   reach?: Cell<string>;
@@ -88,7 +77,7 @@ export type ScopeOptions = {
 };
 export type ScopeDeclaration = ScopeOptions & {
   title: string | null;
-  rows: readonly (DeclaredCommand | StatedCommand)[];
+  rows: readonly DeclaredCommand[];
 };
 export type ScopeCapability = { scope: DeclaredScope };
 export {};

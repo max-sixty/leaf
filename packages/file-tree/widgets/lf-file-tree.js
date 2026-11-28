@@ -41,6 +41,7 @@ import {
 } from "/runtime/widget-api.js";
 import { NavigateToDatum } from "/runtime/widget-services.js";
 import { PRESS, plainPress } from "/runtime/lib/keys.js";
+import { COMMANDS } from "/runtime/lib/widget-events.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 
@@ -99,6 +100,9 @@ const selectOnly = (tree, path) => {
     if (selected !== path) tree.getItem(selected)?.deselect();
   tree.getItem(path)?.select();
 };
+/** @param {EventTarget} target */
+const commandsChanged = (target) =>
+  target.dispatchEvent(new CustomEvent(COMMANDS, { bubbles: true, composed: true }));
 // Trees on the container: the args feed it, and what the reader does in its rows
 // comes back as messages.
 const DrawTrees = Mount.makeStream(
@@ -259,8 +263,10 @@ const DrawTrees = Mount.makeStream(
               ) => {
                 // Only the focused row carries the rows' scope, so a row focus has
                 // left names no keys.
-                if (left !== place && left?.lfCommands === fileActions)
+                if (left !== place && left?.lfCommands === fileActions) {
                   left.lfCommands = null;
+                  commandsChanged(left);
+                }
                 // A route to this navigator lands on Trees' search.
                 if (place === host) {
                   const search = stage.querySelector("input");
@@ -271,6 +277,7 @@ const DrawTrees = Mount.makeStream(
                   stage.contains(place)
                 ) {
                   place.lfCommands = fileActions;
+                  commandsChanged(place);
                   if (cause !== "press") scrollIntoView(place, { block: "nearest" });
                 }
               },

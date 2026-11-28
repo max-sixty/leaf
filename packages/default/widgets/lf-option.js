@@ -17,7 +17,7 @@ import {
   rowWalk,
   threadInput,
 } from "/runtime/widget-api.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { Keys, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 
 // The title of the keys a mark and its group answer.
@@ -152,7 +152,7 @@ const OptionFace = Html.component({
       .attr("data-lf-settled", face?.settled ? "" : undefined)
       .children(
         pressable ? KeyBadge(h).key("key") : null,
-        mark && pressable ? mark.prop("lfCommands", markKeys(option)) : mark,
+        mark && pressable ? mark.onMount(Keys({ scope: markKeys(option) })) : mark,
         h.slot.key("slot"),
         face?.ref ? Reference(h, face.ref, option).key("ref") : null,
       );

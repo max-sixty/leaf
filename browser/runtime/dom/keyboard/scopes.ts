@@ -76,14 +76,10 @@ import { repaint } from "../repaint.js";
 import { installMoveKeys } from "../dom-move.js";
 import { keeps } from "../../lib/keeps.js";
 import { stageOf, watchOwner } from "../arrivals.js";
-import { COMMAND, COMMANDS } from "../../lib/widget-events.js";
+import { COMMANDS } from "../../lib/widget-events.js";
 import { reportFailure } from "../../lib/failure.js";
 
-import type {
-  ScopeOptions,
-  Cell,
-  StatedCommand,
-} from "../../base/command-declaration.js";
+import type { ScopeOptions, Cell } from "../../base/command-declaration.js";
 import type { Command, CommandRoute, Scope } from "./bindings.js";
 import type { ElementPart, PartInfo } from "lit/directive.js";
 
@@ -846,56 +842,43 @@ export const commandsOn = directive(
 
 // A package widget's keys are data on the element they apply in, `lfCommands`: the
 // scope's title, rows and options as `keys` takes them, in one object (`statedScope`).
-// Leaf hears each write of the property as it is made, whoever makes it: a view's
-// `.prop("lfCommands", …)` as Effect UI commits the draw, a Mount's or a script's
-// assignment. The property is an accessor on every element, which this module
-// defines, so a page without Leaf's runtime, where it is a plain property, binds no
-// key. A write needs its element in no tree: a declaration written before its element
-// is placed stands from there, and the element's arrival reads it (`stand`). A
-// declaration other than the one standing stands in its place, and none withdraws it;
-// the same one written again means a row's reading moved, so the element reads its
-// rows again (`mark`), and so does every reader of the register's availability. A
-// malformed declaration is refused as `keys` refuses one and reported as the element's
-// failure, since the writer may be Effect UI's commit, which a throw would abort.
+// The element says when it sets or changes them, or anything its rows read, with an
+// `lf-commands` event it dispatches on itself (`COMMANDS`, lib/widget-events.js), so a
+// page without Leaf, which hears nothing, binds no key. The element is the one the event
+// began at, read off its path, since the window sees a shadow host as the target of an
+// event from inside its root; a closed root hides the element, and its host is read in
+// its place. A declaration other than the one standing stands in its
+// place, and none withdraws it; the same one standing means a row's reading moved, so
+// the element reads its rows again (`mark`), and so does every reader of the register's
+// availability. An element that says it drew (`detail.within`) has every scope at or
+// under it read its rows again instead (`paintKeysWithin`), since what they read from
+// the nodes it drew may have changed. A malformed declaration is refused as `keys`
+// refuses one, and since a listener's exception never reaches the element that
+// dispatched, the refusal is reported as that element's failure.
 //
-// The `lf-commands` event (`COMMANDS`, lib/widget-events.js) says what writing the
-// standing declaration again says, for code whose rows read state they don't hold.
-// With `detail.within`, which an element says after it drew, every scope at or under
-// it reads its rows again instead (`paintKeysWithin`), since what they read from the
-// nodes it drew may have changed. The element is the one the event began at, read off
-// its path, since the window sees a shadow host as the target of an event from inside
-// its root.
-//
-// Reading the property where it is needed instead would find it for a key, along the
-// key's path, but a declaration also acts before any key arrives, wherever the user is:
-// it wires the buttons its rows name and shows their availability, and writes the
-// element's `aria-keyshortcuts`; and the command reference lists every scope in the
-// page. Those need each declaration as it is made, and a property is found only by a
-// walk. So the accessor hears each write, and the render check walks once for a plain
-// property that hides it, as one set on its element before this module loaded does
+// Nothing hears an element that says its keys before it is placed, and they bind
+// nothing. Reading the property where it is needed instead would find it for a key,
+// along the key's path, but a declaration also acts before any key arrives, wherever
+// the user is: it wires the buttons its rows name and shows their availability, and
+// writes the element's `aria-keyshortcuts`; and the command reference lists every
+// scope in the page. Those need each declaration as it is made, and a property is
+// found only by a walk. Reading it as each element arrives would be such a walk on
+// every page at every mutation, and would still leave a later change to be said. So
+// the element says it, and the render check walks once for one never heard
 // (`commandsUnread`).
 const declared = new WeakMap();
-const written = new WeakMap<Element, NonNullable<Element["lfCommands"]>>();
 const heard = new WeakSet<Element>();
 /** Whether `element` holds an `lfCommands` this module never read. */
 export const commandsUnread = (element: Element) =>
   element.lfCommands != null && !heard.has(element);
-Object.defineProperty(Element.prototype, "lfCommands", {
-  configurable: true,
-  get(this: Element) {
-    return written.get(this);
-  },
-  set(this: Element, declaration: Element["lfCommands"]) {
-    if (declaration == null) written.delete(this);
-    else written.set(this, declaration);
-    heardCommands(this);
-  },
-});
-function heardCommands(element: Element) {
+addEventListener(COMMANDS, (event) => {
+  const [element] = event.composedPath();
+  if (!(element instanceof Element)) return;
   const declaration = element.lfCommands ?? null;
   if (declaration !== null) heard.add(element);
   const standing = declared.get(element);
   if (declaration === (standing?.declaration ?? null)) {
+    if (event.detail?.within) return paintKeysWithin(element);
     if (standing) mark(element);
     availabilityDirty = true;
     repaint();
@@ -907,17 +890,11 @@ function heardCommands(element: Element) {
     return;
   }
   try {
-    const scope = attachScope(element, statedScope(declaration, element).scope);
+    const scope = attachScope(element, statedScope(declaration).scope);
     declared.set(element, { declaration, scope });
   } catch (error) {
     reportFailure(element, error);
   }
-}
-addEventListener(COMMANDS, (event) => {
-  const [element] = event.composedPath();
-  if (!(element instanceof Element)) return;
-  if (event.detail?.within) return paintKeysWithin(element);
-  heardCommands(element);
 });
 
 // One scope wherever it stands: every attachment and projection of a capability
@@ -956,48 +933,15 @@ export function commandScope(
 // given. What they mean now is read where each attachment or projection is first
 // painted, as for `keys`, and not here as `commandScope` reads it: an element says its
 // keys as it upgrades, which can be before the state its rows read is set.
-// A row a view draws holds no node to close over, so it may name its press as data,
-// bound here to the element the object is first written on: `message`, which a press
-// sends to the component whose view drew that element (`COMMAND`, effect-widget.js), and
-// a `control` given as a selector, read as the first element at or under that element
-// it matches, each time the row is read.
-const bound = (row: StatedCommand, element: Element | undefined): Command => {
-  const { message, control } = row;
-  if (message === undefined && typeof control !== "string") return row as Command;
-  if (!element)
-    throw new Error(`leaf: ${row.id} names its press as data off any element`);
-  const next = { ...row } as StatedCommand;
-  if (message !== undefined) {
-    if (row.run || row.runKey)
-      throw new Error(`leaf: ${row.id} both runs and sends a message`);
-    delete next.message;
-    next.run = () =>
-      void element.dispatchEvent(
-        new CustomEvent(COMMAND, { detail: message, bubbles: true, composed: true }),
-      );
-  }
-  if (typeof control === "string") {
-    // A malformed selector throws here, where the write is refused, not at a press.
-    element.matches(control);
-    next.control = () =>
-      element.matches(control) ? element : element.querySelector(control);
-  }
-  return next as Command;
-};
 const stated = new WeakMap<object, CommandCapability>();
 export function statedScope(
   declaration: NonNullable<Element["lfCommands"]> | CommandCapability,
-  element?: Element,
 ): CommandCapability {
   if (isCommandScope(declaration)) return declaration;
   let capability = stated.get(declaration);
   if (!capability) {
     capability = capabilityOf(
-      declaredScope(
-        declaration.title,
-        declaration.rows.map((row) => bound(row, element)),
-        declaration,
-      ),
+      declaredScope(declaration.title, declaration.rows, declaration),
     );
     stated.set(declaration, capability);
   }

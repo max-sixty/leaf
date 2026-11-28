@@ -209,33 +209,32 @@ EARLY_KEYS_WIDGET = """
 customElements.define('lf-early', class extends HTMLElement {
   connectedCallback() {
     if (this.firstChild) return;
-    const scope = (id, press) => ({ title: 'Keyed', rows: [
-      { id: `early.${id}`, keys: ['F2'], title: 'Run', control: press, run() {} },
-    ] });
     const keyed = (id) => {
       const press = document.createElement('button');
       press.dataset.key = id;
       press.textContent = id;
+      press.lfCommands = { title: 'Keyed', rows: [
+        { id: `early.${id}`, keys: ['F2'], title: 'Run', control: press, run() {} },
+      ] };
       return press;
     };
+    const say = (press) => press.dispatchEvent(
+      new CustomEvent('lf-commands', { bubbles: true, composed: true }));
     const early = keyed('early');
-    early.lfCommands = scope('early', early);
-    const hidden = keyed('hidden');
-    Object.defineProperty(hidden, 'lfCommands', {
-      value: scope('hidden', hidden), writable: true,
-    });
-    this.append(early, hidden);
+    say(early);
+    const late = keyed('late');
+    this.append(early, late);
+    say(late);
     this.classList.add('lf-rendered');
   }
 });
 """
 
 
-def test_the_gate_names_keys_held_in_a_property_of_their_own(browser, serve):
-    """Leaf hears each write of an element's `lfCommands`, so keys written on a button
-    before it is placed bind once it is. A property of the element's own, as a class
-    field or `defineProperty` makes, hides the one Leaf hears, so its keys bind nothing,
-    and the gate fails naming the button."""
+def test_the_gate_names_keys_said_before_their_element_was_placed(browser, serve):
+    """A widget that says `lf-commands` on a button before placing it is heard by
+    nobody, so the button's keys bind nothing, and the gate fails naming the button.
+    The button it says after placing is read and quiet."""
     reading = render_gate_model.render_version(
         browser,
         serve(
@@ -250,7 +249,7 @@ def test_the_gate_names_keys_held_in_a_property_of_their_own(browser, serve):
     assert [f.at for f in unread] == ["<button> in <lf-early id=keys>"], (
         reading.findings
     )
-    assert "property of its own" in str(unread[0])
+    assert "bubbling, composed lf-commands event" in str(unread[0])
 
 
 # A module that leaves an attribute of its own on its element as it connects.

@@ -53,7 +53,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { Keys, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { KeepInTab } from "/runtime/widget-services.js";
 import { tabStore } from "/runtime/portable-api.js";
 import {
@@ -353,7 +353,7 @@ export const Motion = Html.component({
     return h.div
       .class("lf-motion-study")
       .attr("part", "study")
-      .prop("lfCommands", motionKeys(word))
+      .onMount(Keys({ scope: motionKeys(word) }))
       .children(
         h.div
           .attrs(offerAttributes("div", "lf-motion-controls"))

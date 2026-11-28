@@ -1,7 +1,7 @@
-import { USER_VIEW_RESTORE_CASES, scrolling } from "/runtime/check-api.js";
+import { USER_VIEW_RESTORE_CASES, mounted, scrolling } from "/runtime/check-api.js";
 import { upFrom } from "/runtime/lib/shadow-tree.js";
 import { exceptionText } from "/runtime/lib/exception.js";
-import { readThreads, threadActions } from "/runtime/widget-api.js";
+import { readThreads } from "/runtime/widget-api.js";
 import { at } from "./locate.js";
 import { openRoots } from "./open-roots.js";
 
@@ -142,7 +142,9 @@ export function openThreadToCheck(key) {
   /** @type {{key: string, answer: OpeningAnswer | null}} */
   const current = { key, answer: null };
   opening = current;
-  threadActions.open(key, { focus: false, travel: false }).then(
+  (
+    mounted()?.openThread(key, { focus: false, travel: false }) ?? Promise.resolve(null)
+  ).then(
     (/** @type {unknown} */ destination) =>
       (current.answer = { shown: Boolean(destination) }),
     (/** @type {unknown} */ error) =>

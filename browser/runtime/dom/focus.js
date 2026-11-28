@@ -272,7 +272,7 @@ export const wearsLentStop = (element) => lent.has(element);
 // as they are on the element is held through it. During every other blur, the element
 // is no longer its root's activeElement: `el.blur()`, and focus moving to another
 // element in light or shadow DOM, in Chromium, Firefox and WebKit.
-export function whenLeft(element, leave) {
+function whenLeft(element, leave) {
   const blur = () => {
     if (activeIn(element.getRootNode()) === element) return;
     element.removeEventListener("blur", blur);

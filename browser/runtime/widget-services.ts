@@ -24,8 +24,12 @@
      `state` maps the delivery to nothing.
    - `TakeBack` is `lf-undo`: it takes back the action in force for `verb`, or for
      one of its units, and succeeds with the delivery as `RecordAction` does.
+   - `OpenObligation` takes the user to the obligation whose id is `id` where it is
+     answered, as a row of On Me does: an update or a to-do at its row, a question
+     asked in words at its message, and any other where the On Me walk would arrive.
+     An obligation the page no longer holds opens nothing.
    - `NextOnMe` steps to the next obligation waiting on the user within `within`, as
-     `obligationActions.next` does.
+     `m` steps through On Me.
    - `NavigateToDatum` reveals the datum `key` names through the element's reference
      attribute `reference`, as `navigateToDatum` does, announcing `success` or
      `missing`. Focus stays where the user is, unless `focus` takes it to the datum,
@@ -34,15 +38,26 @@
    - `KeepInTab` writes a string through `tabStore.set` and drops its result: how the
      user looks at the widget, kept for this tab, which the widget's inputs read back
      with `tabStore.get`.
-   - `OpenThread` opens the thread whose id is `id` where Leaf opens it, inline or in
-     Threads, as `threadActions.open` does. A thread Threads no longer lists opens
+   - `OpenThread` opens the thread `thread` names, by its id or its `key`, where Leaf
+     opens it, as a margin mark does: inline, in the page's primary reader or in
+     Threads. `part` puts the user on the thread (`"thread"`) or in its reply box
+     (`"reply"`), which a reader drawing no box for it, as a resolved card draws
+     none, leaves them on the thread. A thread Threads no longer lists opens
      nothing.
+   - `StartThread` starts a thread with `text`, about `anchor` (`events.md`,
+     "Anchors"), or about the whole page without one, and leaves the user on it as a
+     send from Leaf's own comment box does, with the page where it stands. It
+     succeeds with the delivery as `RecordAction` does, `unrecorded` where Leaf
+     started nothing, as for empty `text` or off Leaf.
    - `ShowHeld` shows what the element's `HeldReading`s hold back, since the reader
      asked to see it (held-news.js, `showHeldReadings`). */
 import { Command, Effect, Layer, Schema } from "/vendor/effect-ui.js";
-import { mounted } from "./host/mounted.js";
+import { mounted, type MountedApplication } from "./host/mounted.js";
 import { tabStore } from "./state/tab-store.js";
 import { ANNOUNCE, sendGesture } from "./lib/widget-events.js";
+
+/** Where a thread a widget starts stands (`events.md`, "Anchors"). */
+type Anchor = NonNullable<Parameters<MountedApplication["startThread"]>[0]["anchor"]>;
 
 /** What became of a recorded gesture. */
 const Delivery = Schema.Literals(["admitted", "refused", "unrecorded"]);
@@ -61,6 +76,11 @@ export class TakeBack extends Command.Service<TakeBack>()("leaf/TakeBack", {
   args: { verb: Schema.String, unit: Schema.optional(Schema.String) },
   success: Delivery,
 }) {}
+
+export class OpenObligation extends Command.Service<OpenObligation>()(
+  "leaf/OpenObligation",
+  { args: { id: Schema.String } },
+) {}
 
 export class NextOnMe extends Command.Service<NextOnMe>()("leaf/NextOnMe", {
   args: { within: Schema.instanceOf(Element) },
@@ -88,7 +108,15 @@ export class KeepInTab extends Command.Service<KeepInTab>()("leaf/KeepInTab", {
 }) {}
 
 export class OpenThread extends Command.Service<OpenThread>()("leaf/OpenThread", {
-  args: { id: Schema.String },
+  args: { thread: Schema.String, part: Schema.Literals(["thread", "reply"]) },
+}) {}
+
+export class StartThread extends Command.Service<StartThread>()("leaf/StartThread", {
+  args: {
+    text: Schema.String,
+    anchor: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+  },
+  success: Delivery,
 }) {}
 
 export class ShowHeld extends Command.Service<ShowHeld>()("leaf/ShowHeld", {}) {}
@@ -110,9 +138,14 @@ export const leafServices = (element: Element) =>
   Layer.mergeAll(
     RecordAction.toLayer((args) => send(element, "lf-action", stripUndefined(args))),
     TakeBack.toLayer((args) => send(element, "lf-undo", stripUndefined(args))),
+    OpenObligation.toLayer(({ id }) =>
+      Effect.sync(() => {
+        void mounted()?.openObligation(id);
+      }),
+    ),
     NextOnMe.toLayer(({ within }) =>
       Effect.sync(() => {
-        mounted()?.obligationActions.next({ within });
+        void mounted()?.nextObligation({ within });
       }),
     ),
     NavigateToDatum.toLayer(({ reference, key, success, missing, focus = false }) =>
@@ -134,12 +167,19 @@ export const leafServices = (element: Element) =>
         tabStore.set(key, value);
       }),
     ),
-    OpenThread.toLayer(({ id }) =>
+    OpenThread.toLayer(({ thread, part }) =>
       Effect.sync(() => {
-        const application = mounted();
-        const thread = application?.threadList().find((thread) => thread.id === id);
-        if (application && thread)
-          void application.threadActions.open(thread.key, { part: "thread" });
+        void mounted()?.openThread(thread, { part });
+      }),
+    ),
+    StartThread.toLayer(({ text, anchor }) =>
+      Effect.promise(async () => {
+        const started = mounted()?.startThread({
+          text,
+          ...(anchor && { anchor: anchor as Anchor }),
+        });
+        if (!started) return "unrecorded" as const;
+        return (await started.delivery) ? ("admitted" as const) : ("refused" as const);
       }),
     ),
     ShowHeld.toLayer(() =>

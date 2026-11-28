@@ -2,20 +2,14 @@
    loading it. `mountApplication` sets it once; a document Leaf doesn't serve never
    does. Effect UI widgets' services (widget-services.js) read it, so a widget there
    loads none of the application, and a call made on a Leaf page runs in the task of
-   the input that asked rather than after a module load. */
-import type {
-  navigateToDatum,
-  obligationActions,
-  threadActions,
-} from "./application.js";
+   the input that asked rather than after a module load. The render gate and the suite
+   read it too (check-api.js), for the routes under those services with every option
+   the routes take. */
+import type { navigateToDatum, ServiceRoutes } from "./application.js";
 import type { showHeldReadings } from "../records/thread/held-news.js";
-import type { threadList } from "../records/thread/state.js";
 
-export type MountedApplication = {
+export type MountedApplication = ServiceRoutes & {
   navigateToDatum: typeof navigateToDatum;
-  obligationActions: typeof obligationActions;
-  threadActions: typeof threadActions;
-  threadList: typeof threadList;
   showHeldReadings: typeof showHeldReadings;
 };
 

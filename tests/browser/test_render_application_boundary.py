@@ -23,6 +23,7 @@ from render_harness import (
     holding,
     http_error_console,
     is_problem,
+    issue,
     leaf_page,
     open_latest,
     open_page,
@@ -78,7 +79,9 @@ THREAD_READER_DECLARATION = {
 
 THREAD_FILTER = r"""
 import { html, repeat } from '/vendor/lit.js';
-import { nameOf, threadActions, readThreads } from '/runtime/widget-api.js';
+import { Effect } from '/vendor/effect-ui.js';
+import { nameOf, readThreads } from '/runtime/widget-api.js';
+import { OpenThread, leafServices } from '/runtime/widget-services.js';
 import { LeafElement } from '/runtime/lib/leaf-element.js';
 customElements.define('lf-thread-filter', class extends LeafElement {
   static properties = { query: { state: true } };
@@ -93,7 +96,9 @@ customElements.define('lf-thread-filter', class extends LeafElement {
     return html`<input aria-label=${`Filter ${this.id}`} .value=${this.query}
       @input=${event => { this.query = event.target.value; }}>
       <ul>${repeat(shown, thread => thread.key, thread => html`<li><button
-        @click=${() => threadActions.open(thread.key)}>${nameOf(thread)}</button></li>`)}</ul>`;
+        @click=${() => Effect.runFork(Effect.provide(
+          OpenThread.make({thread: thread.key, part: 'thread'}).effect,
+          leafServices(this)))}>${nameOf(thread)}</button></li>`)}</ul>`;
   }
 });
 """
@@ -1341,11 +1346,10 @@ def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
     reader = page.locator("#reader")
     expect(reader.locator('.lf-msg[data-lf-event="root"]')).to_be_visible()
     expect(reader.locator("#channel")).to_have_count(0)
-    assert page.evaluate("""async () => {
-      const api = await window.__lfWidgetApi();
-      return await api.obligationActions.open('widget:channel');
-    }""")
-    assert reader.evaluate("node => node.message") == "key-middle"
+    issue(page, "OpenObligation", {"id": "widget:channel"})
+    page.wait_for_function(
+        "() => document.querySelector('#reader').message === 'key-middle'"
+    )
     expect(reader.locator('.lf-msg[data-lf-event="middle"]')).to_be_visible()
     email = reader.locator("#email")
     expect(email).to_be_in_viewport()
@@ -1450,9 +1454,10 @@ def test_the_panels_routes_to_a_thread_reach_the_reader_that_holds_its_widget(
     )
 
     other_thread.click()
-    assert page.evaluate(
-        "async () => { const item = api.readQueues().on_user.find(item => item.obligation?.source.kind === 'widget'); return await api.obligationActions.open(item.id); }"
+    asked = page.evaluate(
+        "() => api.readObligations().user.find(item => item.source.kind === 'widget').id"
     )
+    issue(page, "OpenObligation", {"id": asked})
     expect(workspace.locator("lf-option#email")).to_be_visible()
     assert page.evaluate(
         "document.querySelector('#workspace').contains(document.querySelector('#email'))"
@@ -1489,7 +1494,8 @@ def test_cancelled_primary_travel_adds_no_return_checkpoint(browser, serve):
         return blocked.promise.then(() => present(...args));
       };
       window.releasePrimaryLayout = blocked.resolve;
-      window.cancelledPrimaryTravel = api.threadActions.open('opening', {part:'reply'});
+      const {openThread} = (await window.__lfCheckApi()).mounted();
+      window.cancelledPrimaryTravel = openThread('opening', {part:'reply'});
       await reached.promise;
     }""")
     page.keyboard.press("Tab")
@@ -1870,7 +1876,7 @@ def test_nested_primary_reader_keeps_native_scope_navigation_and_read_evidence(
     ] == [[{"message": "nested-question", "version": "nested-question"}]]
     assert email.evaluate("node => node === nestedOption")
     assert page.evaluate(
-        "async () => await api.threadActions.open('nested-question-key', {message:'nested-question-key'}) !== null"
+        "async () => await (await window.__lfCheckApi()).mounted().openThread('nested-question-key', {message:'nested-question-key'}) !== null"
     )
     expect(
         workspace.locator('.lf-msg[data-lf-event="nested-question"]')
@@ -2058,6 +2064,7 @@ def test_primary_parts_keep_identity_and_nomination_order_through_admission(
     page = open_page(browser, package_workspace(serve))
     page.evaluate("""async () => {
       window.api = await window.__lfWidgetApi();
+      const check = await window.__lfCheckApi();
       const workspace = document.querySelector('#workspace');
       const present = (collection, parts) => {
         const messages = collection.threads.flatMap(thread =>
@@ -2078,7 +2085,7 @@ def test_primary_parts_keep_identity_and_nomination_order_through_admission(
           await workspace.presentation.update();
         }
         if (event.key === 'F10')
-          window.created = api.threadActions.create({text:'Retain this turn'});
+          window.created = check.mounted().postComment({text:'Retain this turn'});
       });
     }""")
     page.keyboard.press("F8")

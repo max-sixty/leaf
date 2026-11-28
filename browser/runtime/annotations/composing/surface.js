@@ -173,7 +173,7 @@ import { inChrome } from "../../base/ui-marks.js";
 
 export function createResponseSurface({
   rememberSelection,
-  landIn,
+  landInThread,
   threadHere,
   threadAtCurrentLocation,
   threadTarget,
@@ -1453,7 +1453,7 @@ export function createResponseSurface({
         onWords: true,
         go: () => {
           composer.leaveForThread();
-          landIn(said);
+          landInThread(said.box);
         },
       };
     if (subject)
@@ -1467,7 +1467,7 @@ export function createResponseSurface({
           });
           if (!destination) return;
           composer.leaveForThread();
-          landIn({ box: destination });
+          landInThread(destination);
         },
       };
     // The bar opens beside the target the user stands on. While the bar stands beside

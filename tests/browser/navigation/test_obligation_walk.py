@@ -24,6 +24,7 @@ from render_harness import (
     expect_obligations_answered,
     gesture_writes,
     held_frames,
+    issue,
     leaf_page,
     open_page,
     open_threads,
@@ -682,11 +683,7 @@ def test_obligations_sharing_context_keep_their_source_identity(browser, serve):
     assert questions()[1]["answer"]["value"] == ["second-b"]
     page.keyboard.press("Escape")
     for source in ("first", "second"):
-        assert page.evaluate(
-            """async id => (await window.__lfWidgetApi())
-              .obligationActions.open('widget:' + id)""",
-            source,
-        )
+        issue(page, "OpenObligation", {"id": f"widget:{source}"})
         expect(page.locator(f"#{source}")).to_be_focused()
 
 

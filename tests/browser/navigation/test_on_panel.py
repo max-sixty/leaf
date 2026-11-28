@@ -14,6 +14,7 @@ from render_harness import (
     expect_panel_says,
     field_press,
     holding,
+    issue,
     leaf_page,
     open_page,
     panel_settled,
@@ -38,9 +39,9 @@ pytestmark = pytest.mark.shifts_unsurveyed
 # What waits on the user, as On Me counts it (panel/floating-panel.js, `onUserCount`): the
 # queue's own reading, since a gesture's next step can stand in the marks' place.
 ON_ME = """async () => {
-  const {readQueues} = await window.__lfWidgetApi();
+  const {readApplication} = await window.__lfCheckApi();
   window.__lfOnMe = () => {
-    const queues = readQueues();
+    const queues = readApplication().effective.queues;
     return queues.phase === "ready" ? queues.on_user.length : null;
   };
 }"""
@@ -827,12 +828,7 @@ def test_a_completed_obligation_stays_reachable_through_on_me(browser, serve, wi
     panel_settled(page, open=False)
 
     page.locator("h1").focus()
-    assert page.evaluate(
-        """async () => {
-          const {obligationActions} = await window.__lfWidgetApi();
-          return obligationActions.open('widget:only');
-        }"""
-    )
+    issue(page, "OpenObligation", {"id": "widget:only"})
     expect(page.locator("#only-decision")).to_be_focused()
 
 
@@ -863,10 +859,7 @@ def test_going_to_an_obligation_by_name_says_its_place_in_on_me(browser, serve):
     )
 
     def open_obligation(id_):
-        assert page.evaluate(
-            """async id => (await window.__lfWidgetApi()).obligationActions.open(id)""",
-            id_,
-        )
+        issue(page, "OpenObligation", {"id": id_})
 
     page.keyboard.press("m")
     expect(page.locator("#ask-1")).to_be_focused()

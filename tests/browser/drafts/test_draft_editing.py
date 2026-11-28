@@ -543,7 +543,9 @@ def test_keys_at_the_edge_of_a_draft_s_words_act_on_what_it_shows(
     paragraph; a double press on a bold first word selected the `**` the first press
     revealed beside it; two pasted paragraphs left the quote they were pasted into;
     and words typed in the gap between two paragraphs joined both. Each of these keys
-    and gestures acts on the blocks the draft shows instead."""
+    and gestures acts on the blocks the draft shows instead. Home in a paragraph whose
+    source lines soft breaks join goes to the start of the row the caret stands on,
+    though that row starts on a line above."""
     url = serve(
         leaf_page(
             "Keys at the edge",
@@ -551,7 +553,8 @@ def test_keys_at_the_edge_of_a_draft_s_words_act_on_what_it_shows(
             '<lf-draft id="heading"><pre># Title here\n\nBody.</pre></lf-draft>'
             '<lf-draft id="bold"><pre>Some **bold words** here.</pre></lf-draft>'
             '<lf-draft id="quote"><pre>Before.\n\n&gt; Quoted here.\n\nAfter.</pre></lf-draft>'
-            '<lf-draft id="gap"><pre>Alpha one two.\n\nBravo three four.</pre></lf-draft>',
+            '<lf-draft id="gap"><pre>Alpha one two.\n\nBravo three four.</pre></lf-draft>'
+            '<lf-draft id="soft"><pre>A short line\nwhich the next one joins.</pre></lf-draft>',
         )
     )
     page = open_page(request.getfixturevalue(engine), url)
@@ -603,6 +606,15 @@ def test_keys_at_the_edge_of_a_draft_s_words_act_on_what_it_shows(
     expect(editor).to_have_js_property(
         "value", "Alpha one two.\n\nZed\n\nBravo three four."
     )
+    page.keyboard.press("Escape")
+
+    draft_control(page, "edit", "soft").click()
+    editor = page.locator("#soft leaf-text")
+    expect(editor).to_be_focused()
+    rendered(page)
+    editor.evaluate("field => field.setSelectionRange(16, 16)")
+    page.keyboard.press("Home")
+    expect(editor).to_have_js_property("selectionStart", 0)
 
 
 def test_a_draft_uses_shared_editing_and_saves_exact_markdown_source(browser, serve):

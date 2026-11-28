@@ -2329,6 +2329,116 @@ def test_arrow_keys_keep_their_column_across_a_fence(engine, request, serve, sub
                     assert x == pytest.approx(goal, abs=9), (line, landed, goal)
 
 
+# Where each row of the field's first line starts, as the browser wraps it: the offset
+# of each character standing below the one before it. The line is plain words, so its
+# text is its source.
+ROW_STARTS = """box => {
+  const line = window.__lfRoots.get(box).querySelector('.cm-line');
+  const texts = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+  const character = document.createRange();
+  const rows = [];
+  let top = -Infinity, at = 0;
+  for (let text; (text = texts.nextNode()); at += text.length)
+    for (let i = 0; i < text.length; i++) {
+      character.setStart(text, i);
+      character.setEnd(text, i + 1);
+      const { top: y } = character.getBoundingClientRect();
+      if (y > top + 1) rows.push(at + i), (top = y);
+    }
+  return rows;
+}"""
+
+# The start of the row the browser draws the caret on. One offset both ends a row and
+# starts the next, and the browser's own line-boundary motion moves from the row it
+# draws the caret on, so it stays where the caret starts that row and goes back to the
+# row above's start where the caret ends it.
+CARET_ROW = """async box => {
+  const root = window.__lfRoots.get(box);
+  const selection = root.getSelection?.() ?? document.getSelection();
+  const focus = () => [selection.focusNode, selection.focusOffset];
+  const before = focus();
+  const heard = new Promise((done) => document.addEventListener(
+    'selectionchange', () => setTimeout(done), { once: true }));
+  selection.modify('move', 'backward', 'lineboundary');
+  if (focus().some((value, at) => value !== before[at])) await heard;
+  return box.selectionStart;
+}"""
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_line_keys_step_by_the_rows_a_wrapped_line_shows(
+    engine, request, serve, subtests
+):
+    """Home goes to the start of the row the caret stands on and draws the caret there,
+    and a second press of Home or End leaves the caret at its row's edge, as a
+    textarea's does. With Shift, Home, Up and Down move the selection's end one row at
+    a time. Where a line wraps, one offset ends a row and starts the next, and each
+    key's motion says which of the two the caret stands at; the caret is drawn there,
+    and the next key steps from that row."""
+    page = open_page(
+        request.getfixturevalue(engine), serve(LONG_PAGE), init_script=KEEP_ROOTS
+    )
+    field = page_comment(page)
+    write(
+        field,
+        "The quick brown fox jumps over the lazy dog while the cat watches from the "
+        "window sill and wonders whether any of this is worth getting up for on a "
+        "Saturday afternoon in late November when the light is already going. " * 2,
+    )
+    rendered(page)
+    rows = field.evaluate(ROW_STARTS)
+    assert len(rows) >= 4, rows
+
+    def select(anchor, head):
+        field.evaluate("(box, [a, h]) => box.setSelectionRange(a, h)", [anchor, head])
+
+    def end():
+        return field.evaluate(
+            "box => box.selectionDirection === 'backward'"
+            " ? box.selectionStart : box.selectionEnd"
+        )
+
+    def pressed(keys):
+        landed = []
+        for key in keys:
+            page.keyboard.press(key)
+            landed.append(end())
+        return landed
+
+    with subtests.test("Home goes to the start of the caret's row and draws it there"):
+        # End leaves the caret ending a row, where Firefox keeps drawing a caret at a
+        # row's edge until something says otherwise.
+        select(rows[1] + 5, rows[1] + 5)
+        page.keyboard.press("End")
+        select(rows[2] + 5, rows[2] + 5)
+        assert pressed(["Home"]) == [rows[2]], rows
+        assert field.evaluate(CARET_ROW) == rows[2], rows
+
+    with subtests.test("a second Home or End leaves the caret at its row's edge"):
+        select(rows[2] + 5, rows[2] + 5)
+        assert pressed(["Home", "Home"]) == [rows[2], rows[2]], rows
+        select(rows[1] + 5, rows[1] + 5)
+        first, second = pressed(["End", "End"])
+        # A row ends before the space it wraps at in Chromium, after it in Firefox.
+        assert rows[2] - 1 <= first == second <= rows[2], (rows, first, second)
+
+    with subtests.test("Shift+Down and Shift+Up move the selection's end a row"):
+        select(rows[1], rows[1])
+        assert pressed(["Shift+ArrowDown", "Shift+ArrowDown", "Shift+ArrowUp"]) == [
+            rows[2],
+            rows[3],
+            rows[2],
+        ], rows
+
+    with subtests.test("Shift+Home ends a selection at its row's start"):
+        select(rows[0], rows[2] + 5)
+        assert pressed(["Shift+Home", "Shift+Home", "Shift+ArrowUp"]) == [
+            rows[2],
+            rows[2],
+            rows[1],
+        ], rows
+
+
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_new_line_in_an_open_fence_starts_in_its_code(
     engine, request, serve, subtests

@@ -13,12 +13,7 @@
 # skill name it as `${CLAUDE_PLUGIN_ROOT}/...`, which Claude Code expands as it
 # loads the skill. That costs the bare command and its pre-approval.
 #
-# A host selects its executable with an absolute LEAF_HOST_LAUNCHER path for
-# commands and native hooks, while SessionEnd keeps standalone cleanup below.
-# A redirected call consumes the selection so a host wrapper can invoke Leaf.
-# Selecting this launcher itself leaves the default dispatch.
-#
-# By default the directory above it is a uv project — the repository and the
+# The directory above it is a uv project — the repository and the
 # installed plugin are the same tree — and this runs that project: uv keeps one
 # environment per installed version, and `uv run` syncs it from the lock before
 # each run where the lock or project has changed, so an update needs no step here.
@@ -72,11 +67,6 @@ if [ "$#" -eq 1 ] && [ "$1" = session-end ]; then
     exec python3 -S "$state"
 fi
 [ -n "${CODEX_SANDBOX:-}${CODEX_SANDBOX_NETWORK_DISABLED:-}" ] && export UV_CACHE_DIR="${TMPDIR:-/tmp}/leaf-uv-cache"
-if [ -n "${LEAF_HOST_LAUNCHER:-}" ] && [ ! "$LEAF_HOST_LAUNCHER" -ef "$0" ]; then
-    leaf_host_launcher=$LEAF_HOST_LAUNCHER
-    unset LEAF_HOST_LAUNCHER
-    exec "$leaf_host_launcher" "$@"
-fi
 # Once Claude Code installs a newer copy, it marks the one a running session loaded
 # orphaned and may delete its files while the session still runs this launcher.
 # Without the project, uv runs whatever `python` the caller has, which has no

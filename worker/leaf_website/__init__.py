@@ -850,7 +850,6 @@ class WebsiteCodexHarness:
                     self.codex_path,
                     env=os.environ
                     | {
-                        "LEAF_HOST_LAUNCHER": LEAF_COMMAND,
                         "PATH": os.pathsep.join(
                             (str(Path(LEAF_COMMAND).parent), os.environ.get("PATH", ""))
                         ),

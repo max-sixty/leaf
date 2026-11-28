@@ -11,7 +11,7 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from leaf.agents.presence import presence_fingerprint, presence_with_activity
+from leaf.agents.presence import presence, presence_fingerprint
 from leaf.base.files import (
     document_descriptor,
     list_revisions,
@@ -158,9 +158,7 @@ def capture_page_snapshot(
         revisions = list_revisions(page_dir)
         versions = tuple(copy.deepcopy(version_descriptors(list(events), revisions)))
         data = read_data(page_dir, registry) if data is None else data
-        present, live_stream = presence_with_activity(
-            page_dir, list(events), process=process
-        )
+        present = presence(page_dir, list(events), process=process)
         observed_at = now_iso()
         taken = time.time()
     artifacts: dict[int, RevisionArtifact] = {
@@ -241,7 +239,6 @@ def capture_page_snapshot(
             bound_files=dict,
             versions=versions,
             presence=copy.deepcopy(present),
-            live_stream=copy.deepcopy(live_stream),
             now=observed_at,
             taken=taken,
         ),

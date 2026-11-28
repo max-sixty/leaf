@@ -9,10 +9,9 @@ they stand in the same fields, and no surface reads another vocabulary:
 - `next_actor`: whose move it is, `user` or `agent`, or None once nobody owes one.
 - `state`: `waiting` on that actor; `running` while the agent is observed at work on
   it; `blocked` while it is owed and nothing is moving it; `done`.
-- `reason`: what the state alone leaves out. Under `running`, `replying` while the
-  answer streams in. Under `blocked`: `terminal`, the agent's turn waits on the user in
-  its own window; `stopped`, the turn that had it was seen to end or was interrupted
-  (`interrupted`) before answering; `quiet`, nothing has renewed it within the working
+- `reason`: what the state alone leaves out, under `blocked`: `terminal`, the agent's
+  turn waits on the user in its own window; `stopped`, the turn that had it was seen
+  to end before answering; `quiet`, nothing has renewed it within the working
   grace, so nobody can say whether it moves; `undelivered`, no turn has taken it in
   past the pickup grace; `failed`, the harness gave up on it and handed it back.
 - `outcome`: how a `done` one ended, `done`, `failed` or `dropped`.
@@ -43,7 +42,7 @@ its own, such as Stopped or Gone quiet.
 
 _STATE_RANK = {"done": 0, "waiting": 1, "blocked": 2, "running": 3}
 # What only a nudge from the user moves: an owed update no turn is left to answer.
-STRANDED = frozenset({"stopped", "interrupted", "undelivered"})
+STRANDED = frozenset({"stopped", "undelivered"})
 
 
 def on(actor: str | None) -> dict:

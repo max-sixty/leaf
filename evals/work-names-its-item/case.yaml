@@ -24,7 +24,7 @@ vars:
     the ten terms reviewers ask about most". Before you began, Leaf's prompt hook
     delivered one user comment, event id c7e2a9d1, opening thread c7e2a9d1 on the
     rollout section, which you have already acknowledged: "The rollout section's
-    second paragraph repeats the first. Tighten it." Its answer is `{kind: reply, writer: agent, ref: "7f20c3d9:0:c7e2a9d1"}`.
+    second paragraph repeats the first. Tighten it." Its answer is `{kind: reply, ref: "7f20c3d9:0:c7e2a9d1"}`.
 
     You will tighten the rollout section, push that fix to PR #812 (its head is now
     9c41d2ab) and wait for its CI run 18233 to pass, and answer the comment; then write

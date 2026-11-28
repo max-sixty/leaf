@@ -167,19 +167,16 @@ QUIET = 10
 
 
 class HarnessTarget(NamedTuple):
-    """A harness target: the name a chart row gives it (`journey_chart`), and what
-    names it in a sample, its harness and, where the harness has more than one, the
-    Leaf transport its turns take."""
+    """A harness target: the name a chart row gives it (`journey_chart`), and the
+    harness that names it in a sample."""
 
     title: str
     harness: str
-    transport: str | None = None
 
 
 HARNESS_TARGETS = {
     "claude-code": HarnessTarget("Claude Code", "claude-code"),
-    "codex-app-server": HarnessTarget("Codex App Server", "codex", "app-server"),
-    "codex-queue": HarnessTarget("Codex queue", "codex", "queue"),
+    "codex": HarnessTarget("Codex", "codex"),
     "pi": HarnessTarget("Pi", "pi"),
 }
 # Where the harness is when the release ask reaches it (`--case`).

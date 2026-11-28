@@ -591,16 +591,8 @@ export function createPrimaryReader(
         if (notice && news) view.notice.set(news);
         keepsHidden(view.notice.node, !notice);
         if (view.kind === "message") {
-          const message = messageSource(item.thread, view.messageKey);
           view.reading = messageModel(item.thread, view.messageKey);
           view.draw();
-          // A reply still streaming at the thread's end grows at its foot as its words
-          // come, as in a thread card (thread-card.js, shift_watch.js).
-          keeps(
-            view.node,
-            "data-lf-append-tail",
-            message.provisional && message === item.thread.msgs.at(-1) ? "" : null,
-          );
         } else if (view.notice.node.parentNode !== view.node)
           move(view.node, view.notice.node, null);
       }

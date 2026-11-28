@@ -122,10 +122,6 @@ test("working with no sentence of the agent's says Working in Leaf's voice until
     ),
   );
   assert.equal(status.adds, "");
-  // A step the harness observed changes under the row's one word; the disclosure names it.
-  const step = pageStatus(state({ ...WORKING, detail: "", observed_kind: "tool" }));
-  assert.equal(step.summary, "Working");
-  assert.equal(step.adds, "Using a tool");
 });
 
 test("a step the transport watched names the work and stands beside the agent's sentence", () => {
@@ -133,13 +129,13 @@ test("a step the transport watched names the work and stands beside the agent's 
   assert.deepEqual(
     said({
       ...work,
-      observed_kind: "tool",
-      observed: "Running the tests",
+      observed_kind: "working",
+      observed: "in the background",
       counts: { unseen: 1 },
     }),
     [
       "revising the plan",
-      "revising the plan (just now) · Running the tests. 1 response owed on updates awaiting delivery.",
+      "revising the plan (just now) · in the background. 1 response owed on updates awaiting delivery.",
     ],
   );
 });
@@ -150,24 +146,24 @@ test("work waiting in the agent's own session says where it is answered, and is 
       ...TERMINAL,
       detail: "",
       ts: minutesAgo(0),
-      observed_kind: "awaiting_approval",
+      observed_kind: "awaiting_user",
     }),
   );
-  assert.equal(status.explanation, "Approval needed in the terminal (just now)");
-  assert.equal(status.actionableWork, "awaiting_approval");
+  assert.equal(status.explanation, "Question waiting in the terminal (just now)");
+  assert.equal(status.actionableWork, "awaiting_user");
   // The wait leads the sentence it interrupts.
   assert.equal(
     pageStatus(
       state({
         ...TERMINAL,
         detail: "Writing the page",
-        observed_kind: "awaiting_input",
+        observed_kind: "awaiting_user",
       }),
     ).summary,
-    "Input needed in the terminal — Writing the page",
+    "Question waiting in the terminal — Writing the page",
   );
   assert.equal(
-    pageStatus(state({ ...WORKING, observed_kind: "tool" })).actionableWork,
+    pageStatus(state({ ...WORKING, observed_kind: "working" })).actionableWork,
     null,
   );
 });
@@ -212,11 +208,6 @@ test("away asks for a nudge only once an update is stranded", () => {
     "Not answering — nudge the terminal",
     "Stopped 5m ago. Updates are saved. Nothing is answering them, so nudge the terminal.",
   ]);
-  // A turn interrupted mid-answer left its update as one that ended did.
-  assert.equal(
-    said({ ...STRANDED, reason: "interrupted", ts: minutesAgo(5) })[1],
-    "Stopped 5m ago. Updates are saved. Nothing is answering them, so nudge the terminal.",
-  );
 });
 
 test("each reading the user acts on differently has a kind of its own", () => {
@@ -297,12 +288,12 @@ test("only words the agent wrote are in its voice", () => {
   const waiting = status({
     ...TERMINAL,
     ...line,
-    observed_kind: "awaiting_approval",
+    observed_kind: "awaiting_user",
   });
   assert.deepEqual(
     waiting.summaryParts.map((part) => [part.text, part.voice, Boolean(part.source)]),
     [
-      ["Approval needed in the terminal", "leaf", false],
+      ["Question waiting in the terminal", "leaf", false],
       [" — ", "leaf", false],
       ["revising the plan", "agent", true],
     ],
@@ -349,7 +340,7 @@ test("a status asks the user to act only where its words do", () => {
     statusModel(pageStatus(state(activity)), NO_QUEUES, "Claude").asks;
   // A nudge and work waiting in its own session ask.
   assert.equal(asks({ ...STRANDED, counts: { blocked: 1 } }), true);
-  assert.equal(asks({ ...TERMINAL, observed_kind: "awaiting_approval" }), true);
+  assert.equal(asks({ ...TERMINAL, observed_kind: "awaiting_user" }), true);
   // Work, waiting the agent's turn, and the stock words that say where a comment
   // starts only report.
   assert.equal(asks({ ...WORKING, detail: "revising the plan" }), false);
@@ -418,8 +409,8 @@ test("what the disclosure adds to the row says only what the row does not", () =
   // each side stands on the tabs beside the menu, so the menu's status leaves it out.
   assert.equal(adds(work), "");
   assert.equal(
-    adds({ ...work, observed_kind: "tool", observed: "Running the tests" }, queues),
-    "Running the tests",
+    adds({ ...work, observed_kind: "working", observed: "in the background" }, queues),
+    "in the background",
   );
   assert.equal(adds({ ...LISTENING, detail: "" }), "");
   // What the sentence says past the row, without the state the row already says.
@@ -499,7 +490,7 @@ test("a leaves row says each kind in a row's words, with the updates still waiti
     row({
       ...WORKING,
       detail: "",
-      observed_kind: "tool",
+      observed_kind: "working",
       counts: { unseen: 3 },
     }),
     "Working · 3 responses owed on updates awaiting delivery",
@@ -508,9 +499,9 @@ test("a leaves row says each kind in a row's words, with the updates still waiti
     row({
       ...TERMINAL,
       detail: "Writing the page",
-      observed_kind: "awaiting_approval",
+      observed_kind: "awaiting_user",
     }),
-    "Approval needed in the terminal — Writing the page",
+    "Question waiting in the terminal — Writing the page",
   );
   // Each part is in the voice of whoever said it.
   const voices = (activity) =>

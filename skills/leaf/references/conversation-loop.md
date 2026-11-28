@@ -27,9 +27,7 @@ reported, and a region on screen does not mean the user read it.
 ## When to write
 
 When a comment asks for work, post one line in its thread saying what you are about
-to do, before you read or edit anything. If the event's `answer.writer` is `"turn"`,
-which only a Codex turn receives, your turn's opening message is that line
-(`harness-codex.md`, "Replies"). Otherwise run first:
+to do, before you read or edit anything. Run first:
 
 ```bash
 leaf thread reply <answer.ref> --ephemeral --text "<what you will do, in a line>"

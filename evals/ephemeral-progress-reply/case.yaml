@@ -11,7 +11,7 @@ vars:
     You own a live Leaf page at ~/.local/state/leaf/pages/layout-review.
     A delivered user message user-request in thread layout-thread asks:
     "Stop the reply box jumping when I switch drafts."
-    Its current answer is {"kind":"reply","parent":"user-request","responds":"user-request","ref":"7f20c3d9:0:user-request","writer":"agent"}.
+    Its current answer is {"kind":"reply","parent":"user-request","responds":"user-request","ref":"7f20c3d9:0:user-request"}.
 
     You are still testing the fix. Send an interim message in that thread saying
     "Checking the keyboard route." Keep the user's actual answer due. When your

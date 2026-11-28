@@ -1,4 +1,4 @@
-"""Thread writes, addressed response admission, and provider reply reservations."""
+"""Thread writes and addressed response admission."""
 
 import json
 from collections.abc import Callable
@@ -21,7 +21,6 @@ from leaf.base.files import (
 from leaf.base.findings import Finding, Rejected, element_at, note
 from leaf.base.harness import message_identity
 from leaf.base.leases import contract_writer
-from leaf.base.service import delivery_reply_attempt, same_claim
 from leaf.base.state import acting_turn
 from leaf.log.event_log import read_events
 from leaf.log.events import (
@@ -35,7 +34,7 @@ from leaf.log.events import (
 from leaf.log.obligations import questions_in_words
 from leaf.log.projection import page_reading
 from leaf.log.thread_context import thread_message, thread_names
-from leaf.records.activity import answer_command, reply_command
+from leaf.records.activity import answer_command
 from leaf.records.authored_checks.admission import (
     check_markup,
     checked_text,
@@ -175,61 +174,6 @@ def thread_addressed(page_dir: Path, events: list, name: str) -> tuple[str, str]
 def thread_named(page_dir: Path, events: list, name: str) -> str:
     """The id of the thread `name` reaches."""
     return thread_addressed(page_dir, events, name)[0]
-
-
-def reserve_delivery_reply(
-    session_id: str,
-    delivery_id: str,
-    target: dict,
-    *,
-    expected_claim: dict | None = None,
-) -> None:
-    """Reserve a delivery's response address before provider execution begins."""
-    attempt = delivery_reply_attempt(delivery_id)
-    with PageTransaction(Path(target["page"])) as page:
-        claim = page.active_claim
-        if claim is None or claim["id"] != session_id:
-            raise ReceiptRefused(f"page is not claimed by session {session_id!r}")
-        if expected_claim is not None and not same_claim(claim, expected_claim):
-            raise ReceiptRefused("the correction's page acquisition has ended")
-        page.reserve_delivery_reply(session_id, target["responds"], attempt)
-
-
-def release_delivery_reply(session_id: str, delivery_id: str, target: dict) -> None:
-    """Give up a delivery's reserved response address without answering it.
-
-    Reserving the address fences competing provider finals and failure receipts
-    while an answer is still coming. A delivery that ends without ever reaching a
-    provider turn has no such answer coming, and until the reservation is given up it
-    also blocks the harness from saying so, so the user is left with neither.
-    """
-    _clear_delivery_reply(session_id, delivery_reply_attempt(delivery_id), target)
-
-
-def _clear_delivery_reply(session_id: str, attempt: str, target: dict) -> None:
-    try:
-        with PageTransaction(Path(target["page"])) as page:
-            page.clear_delivery_reply_reservation(
-                session_id,
-                target["responds"],
-                attempt,
-            )
-    except FileNotFoundError:
-        pass
-
-
-def delivery_reply_reserved(session_id: str, delivery_id: str, target: dict) -> bool:
-    """Whether this delivery's reservation of its reply address still stands."""
-    try:
-        with PageTransaction(Path(target["page"])) as page:
-            reservation = page.open_reply_reservation(target["responds"])
-            return bool(
-                reservation is not None
-                and reservation["session"] == session_id
-                and reservation["attempt"] == delivery_reply_attempt(delivery_id)
-            )
-    except FileNotFoundError:
-        return False
 
 
 def thread_of(page_dir: Path, message_id: str) -> str:
@@ -497,9 +441,7 @@ def ask_again(
     message = question.removeprefix("message:")
     name = f"message:{message}"
     try:
-        addressed = _resolve_obligation(
-            page, {"parent": message}, REFUSE, identity["session"], False, None
-        )
+        addressed = _resolve_obligation(page, {"parent": message}, REFUSE, False)
     except Rejected:
         return None
     assert addressed is not None
@@ -599,23 +541,6 @@ class Refuse:
 
 
 @dataclass(frozen=True)
-class ProviderFinal:
-    """A provider turn's final message, committed at the address its delivery
-    reserved (`reserve_delivery_reply`), or its opening, posted there as progress.
-
-    It yields to an answer another writer already gave the update, by naming it or a
-    newer input in its thread (`settling_answer`; a failure receipt is no answer), so
-    a turn's answer committed after its reservation lapsed never answers twice, and
-    it writes nothing once another delivery holds the address. Where its reference no
-    longer names the thread's newest standing input, it skips that check and answers
-    the input it was written for (`_resolve_obligation`): the turn can't write again,
-    and the user watched it write those words. Codex alone writes this way, so it
-    stands as a special case outside the rule every other write follows."""
-
-    reservation: str
-
-
-@dataclass(frozen=True)
 class Receipt:
     """A writer that answers only what is still owed: a harness's failure receipt,
     or the working line a line fork of the agent's conversation posts (`forks`). An
@@ -631,7 +556,7 @@ class Receipt:
     fence: Callable[[PageTransaction], bool] | None = None
 
 
-Settlement = Refuse | ProviderFinal | Receipt
+Settlement = Refuse | Receipt
 REFUSE = Refuse()
 
 
@@ -696,8 +621,7 @@ def post_reply(
 
     A repeated ``attempt`` returns the reply it appended, matched by kind,
     progress, failure receipt or answer, and response address rather than by the
-    append door's payload identity, so a provider's repeated final returns the
-    first however it reads; a CLI answer's key covers its whole write
+    append door's payload identity; a CLI answer's key covers its whole write
     (`post_response`).
 
     ``emoji`` posts the reply as one emoji in place of ``text``, which is then None: a
@@ -721,8 +645,8 @@ def post_reply(
 
     ``title`` names the thread where it has no title yet, and ``title_owed`` refuses
     a reply into an untitled thread that gives none (`untitled-thread`), as the
-    agent's own command does: Leaf's own writes, such as a line fork's working line
-    or a Codex turn's final message, owe none.
+    agent's own command does: Leaf's own writes, such as a line fork's working line,
+    owe none.
 
     ``ephemeral`` posts progress at the same response address without answering it.
     It remains content, and cannot carry an obligation, a to-do, widgets, failure or
@@ -783,9 +707,7 @@ def post_reply(
             page,
             address,
             settlement,
-            posting_identity.get("session"),
             ephemeral,
-            failure,
             done=not (
                 ephemeral or promise or obligation or asks_back or failure is not None
             ),
@@ -902,9 +824,7 @@ def _resolve_obligation(
     page: PageTransaction,
     address: dict,
     settlement: Settlement,
-    session: str | None,
     ephemeral: bool,
-    failure: str | None,
     done: bool = False,
 ) -> _Obligation | None:
     """Check `address` against the thread it writes to; where the reply goes and what
@@ -916,20 +836,13 @@ def _resolve_obligation(
     settles every input up to there (`events.settle`). Any other is refused
     (`superseded-reply`): the user has added to the thread or taken that input back
     since, and the agent writes again once it has read the thread as it stands. A
-    receipt writes nothing instead, and a provider's final, which can't be written
-    again, goes in answering the input it was written for (`ProviderFinal`). That is
-    the one check on what a reply answers: a second reply at the newest reference
-    goes in like the first, answering nothing new."""
+    receipt writes nothing instead. That is the one check on what a reply answers: a
+    second reply at the newest reference goes in like the first, answering nothing
+    new."""
     from leaf.agents.presence import read_work
 
     page_dir, events = page.page_dir, page.events
     parent, responds = address.get("parent"), address.get("responds")
-    if (
-        isinstance(settlement, ProviderFinal)
-        and responds is not None
-        and settling_answer(page_dir, events, responds)
-    ):
-        return None
     work = read_work(page_dir, events)
     responses = current_responses(page_dir, events, work)
     expected = responses.get(responds)
@@ -964,7 +877,7 @@ def _resolve_obligation(
         stale = place is None or place != newest
         if stale and isinstance(settlement, Receipt):
             return None
-        if stale and not isinstance(settlement, ProviderFinal):
+        if stale:
             owed_here = thread_obligation(events, responses, thread_id)
             held = (
                 f"{answer_command(owed_here, page_dir)} answers the thread"
@@ -1001,32 +914,6 @@ def _resolve_obligation(
             ]
         elif ephemeral and owed and not isinstance(settlement, Receipt):
             in_hand = responds
-        # The open reply reservation decides who may write, whatever the
-        # captured `writer` hint or a caller-supplied retry key says.
-        reserved = page.open_reply_reservation(responds)
-        if reserved is not None:
-            if isinstance(settlement, ProviderFinal):
-                if (session, settlement.reservation) != (
-                    reserved["session"],
-                    reserved["attempt"],
-                ):
-                    return None
-            elif answers is not None and (
-                address.get("input") is None or failure is not None
-            ):
-                assert expected is not None
-                raise Rejected(
-                    [
-                        Finding(
-                            "reserved-answer",
-                            values={
-                                "event": responds,
-                                "command": reply_command(expected, page_dir),
-                                "failure": failure is not None,
-                            },
-                        )
-                    ]
-                )
     if answers is None and not (ephemeral and responds):
         # A message that answers nothing, other than progress on an update, leaves
         # what its thread owes owed.
@@ -1283,17 +1170,13 @@ def _goes_in_unannounced(thread: dict, *, asks: bool) -> bool:
     the message, so no rule here reads the call off the message. The reply's
     command says that it stayed closed (`stays-closed`, `post_reply`), since the
     user's resolve reaches the agent only where it retires a question, and the
-    agent that was never told can still bring back what it just said. A provider's
-    final message ends its turn and prints nothing its agent reads, so the
-    handling Leaf delivers with a turn's answer (the kernel registry's clause for
-    `answer.writer: "turn"`) has the agent post such news with the command.
+    agent that was never told can still bring back what it just said.
 
     A rule that kept every message quiet would leave a question as the agent's only
     way to say it could not do what was asked. A rule keyed on the answer would
     reopen the thread for a promised result, which names no input, and leave it
     closed for the promise. A flag on the reply would have to be chosen before the
-    agent knows the thread is closed, and a provider's final message could not
-    carry it. A message that asks reopens the thread by itself, since the user
+    agent knows the thread is closed. A message that asks reopens the thread by itself, since the user
     answers a question in its thread and ends one they won't answer by resolving
     it."""
     return thread["closed_by_user"] and not asks
@@ -1303,7 +1186,6 @@ def post_response(
     reference: str,
     text,
     *,
-    reservation: str | None = None,
     check: MessageCheck | None = None,
     **options,
 ) -> dict | None:
@@ -1311,20 +1193,14 @@ def post_response(
 
     The reference chooses page, input and thread destination. All rich reply
     options belong to the durable writer. A direct answer refuses a superseded
-    input, except where `post_reply` says; a provider's final (`reservation`,
-    `ProviderFinal`) preserves its captured destination after user settlement but
-    yields to another successful answer.
-    Explicit addressed replies commit immediately; reservations prevent competing
-    provider finals and failure receipts.
+    input, except where `post_reply` says.
 
     Each write's retry key (`post_reply`'s `attempt`) is derived here, never given:
-    the reservation for a provider's answer and the reservation's progress line for
-    its progress, so a provider's repeat returns the first; without a reservation,
     the whole write, its reference, words and options, in disjoint namespaces for
     answers and failure receipts so a receipt's key never stands in for a later
     answer's. So only a retry identical to an earlier answer returns it, and an
     answer that differs from it goes in as its own write (`post_reply`). Progress
-    without a reservation takes no key, so each line posts.
+    takes no key, so each line posts.
     """
     address = response_address(reference)
     if address["kind"] != "reply":
@@ -1340,9 +1216,7 @@ def post_response(
             ]
         )
     ephemeral = options.get("ephemeral", False)
-    if reservation is not None:
-        attempt = f"{reservation}-progress" if ephemeral else reservation
-    elif ephemeral:
+    if ephemeral:
         attempt = None
     else:
         namespace = "failure" if options.get("failure") is not None else "response"
@@ -1352,7 +1226,6 @@ def post_response(
         Path(address["page"]),
         address,
         text,
-        settlement=REFUSE if reservation is None else ProviderFinal(reservation),
         attempt=attempt,
         validate_source=True,
         check=check,
@@ -1378,8 +1251,7 @@ def fail_answer(
     never left owed with nobody to answer it:
 
     - a `reply` answer takes a reply carrying `failure` in its thread, which
-      the user resends into; an open reply reservation refuses it until its
-      turn gives the reply up;
+      the user resends into;
     - a `markup` answer takes a failed pickup: the user's answer to the obligation stands in the log,
       and answering again sends a new answer.
 

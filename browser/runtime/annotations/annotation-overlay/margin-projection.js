@@ -1361,6 +1361,11 @@ export function createMarginProjection({
     const room = windowHoldsRail();
     const agent = agentName();
     const selected = card.selection();
+    // The target the card stands by, read before this render takes away a row it hung
+    // from (`showNextAtTarget`).
+    const selectedTarget = selected
+      ? (hosts.get(selected.entry.key)?.lfTarget ?? null)
+      : null;
     gatherFaces(inventory);
     const forcedKey = selected?.forced ? selected.entry.key : null;
     const threadOwnerHeld = transferThreadFocus || focused() === selected?.control;
@@ -1547,10 +1552,12 @@ export function createMarginProjection({
       });
     keepsHidden(nav, pageInventory.length === 0);
     keeps(nav, "aria-label", `Page Map, ${pageInventory.length} locations`);
-    if (selected) {
-      const fresh = pageInventory.find((entry) => entry.key === selected.entry.key);
-      const freshChoice = fresh && threadReading(fresh);
-      if (!fresh || !freshChoice) closePreview();
+    const fresh =
+      selected && pageInventory.find((entry) => entry.key === selected.entry.key);
+    const freshChoice = fresh && threadReading(fresh);
+    const kept = freshChoice?.items.some((item) => item.id === selected?.threadItem);
+    if (selected && (kept || !followCardThread(selected))) {
+      if (!fresh || !freshChoice) showNextAtTarget(selectedTarget);
       else if (!room) yieldPreview();
       else {
         const owner = threadMarginEntry(fresh);
@@ -1795,6 +1802,46 @@ export function createMarginProjection({
   const landOnEntry = layerLanding((/** @type {Element | null | undefined} */ button) =>
     handBack(button, ...(button?.lfEntry ? mapControlPlaces(button.lfEntry) : [])),
   );
+  // A card keeps to its thread, not to the row it hangs from. Where a reading takes the
+  // thread out of that row, the card goes after it: to the row it now stands in, as
+  // after a revision rewrote the words it quoted, or, where it stands open outside the
+  // margin, as in a widget's seat, it closes and the thread pass carries the user there
+  // (records/thread/focus.js, `carryingThreadPlace`). Only a thread that has gone, as a
+  // resolved one has, gives its place to another (`showNextAtTarget`). Answers whether
+  // it placed the card. The card is already open, so it goes on under either choice
+  // of where threads open (`showPreview`, `card`). In its new row the thread opens as
+  // any opening does, so a reader who had read back in a long transcript lands where
+  // an opening lands; a card session kept across rows lost the quote a revision adds
+  // under the head line.
+  /** @param {NonNullable<PreviewSelection>} selected */
+  function followCardThread(selected) {
+    const id = selected.choice.items.find((item) => item.id === selected.threadItem)
+      ?.thread.id;
+    const thread = id ? threadNamed(id) : undefined;
+    if (id && threadEntry(id) && openInlineThread(id, { unfold: false, card: true }))
+      return true;
+    if (!thread || thread.resolved) return false;
+    closePreview();
+    return true;
+  }
+  // A card whose thread has gone and left its row empty shows the next thread at its
+  // target: the one `threadEntryAt` picks for a keyboard arrival there, which may stand
+  // on an enclosing target. Within a row, the next thread takes the place of one that
+  // has gone in the same way (thread-preview.js, `buildThreadCard`). A target's rows,
+  // such as one for a quoted phrase and one for the whole paragraph, are one place to
+  // the user (header), so a user in the card stays in it. With no thread left there,
+  // the card closes and lets the user go beside the target, as its Escape does
+  // (`keyboardRung`).
+  /** @param {Element | null} target */
+  function showNextAtTarget(target) {
+    const at = target?.isConnected ? target : null;
+    const entry = at && threadEntryAt(at);
+    const choice = entry && threadReading(entry);
+    if (
+      !(choice && openInlineThread(threadIdOf(choice), { unfold: false, card: true }))
+    )
+      closePreview(at ? () => letGo(at) : undefined);
+  }
   /** @param {(control?: Element | null) => unknown} [land] */
   function closePreview(land = () => letGo()) {
     const button = card.selection()?.control;

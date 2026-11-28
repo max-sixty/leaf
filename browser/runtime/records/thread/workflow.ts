@@ -38,15 +38,14 @@ export const hasWorkflowLine = (
 // Each standing's word, said by whoever says it (glossary.md, "Reader-facing words";
 // base/voice.js). Leaf speaks in the agent's voice where what the agent would say is
 // reliable: it started the update, or a progress message of its own stands after it,
-// such as a line fork's working line (On it), its reply is streaming in (Replying), or
-// it answered. Everything else is
+// such as a line fork's working line (On it), or it answered. Everything else is
 // what Leaf observed of the update's way to the agent, through the harness or the
 // clock, so Leaf says it in its own voice: the update waiting for the agent whether or
 // not the server has logged it yet, a turn taking it in, and every reason it is
 // blocked. The user chose this over words in the agent's voice such as "Got it", which
-// put Leaf's inference in the agent's mouth, and gave the agent the reply it is
-// streaming; they chose Leaf's "Queued for Claude" over the agent's "Not seen yet",
-// and gave a line fork's working line the agent's On it.
+// put Leaf's inference in the agent's mouth; they chose Leaf's "Queued for Claude"
+// over the agent's "Not seen yet", and gave a line fork's working line the agent's
+// On it.
 // On leaf.page a write to a page whose agent isn't running waits seconds while its
 // container starts, a wait only that first write pays, so a send that launches it says
 // so until the server has it. The user asked for these words.
@@ -55,12 +54,10 @@ export const hasWorkflowLine = (
 // nothing different of the user.
 const REASON_WORDS: Record<NonNullable<Workflow["reason"]>, string> = Object.freeze({
   stopped: "Stopped",
-  interrupted: "Interrupted",
   quiet: "Gone quiet",
   undelivered: "Still queued",
   terminal: "Waiting in the terminal",
   failed: "Failed",
-  replying: "Replying",
 });
 
 // A failed response's word, on its workflow and on the failure reply that reports it.
@@ -86,8 +83,7 @@ export const workflowWord = (
         ? NOT_ANSWERED
         : leafSays(REASON_WORDS[reason ?? "failed"]);
   if (state === "done") return answered ? agentSays("Answered") : null;
-  if (state === "running")
-    return agentSays(reason === "replying" ? REASON_WORDS.replying : "On it");
+  if (state === "running") return agentSays("On it");
   return workflow.seen
     ? leafSays("Delivered")
     : leafSays(workflow.launching ? "Starting the agent" : `Queued for ${agent}`);
@@ -109,9 +105,7 @@ export const inHand = ({
 }) => state === "running" || reason === "terminal";
 
 // The face a control paints for the agent's progress on a workflow: taken in by a
-// turn, or at work, which a reply still streaming is too. Its word stays the
-// workflow's own (`workflowWord`), so a reply streaming reads Replying under the
-// working face.
+// turn, or at work. Its word stays the workflow's own (`workflowWord`).
 export const progressFace = (workflow: Workflow | null | undefined) =>
   !workflow
     ? null

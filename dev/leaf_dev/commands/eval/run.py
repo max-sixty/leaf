@@ -15,11 +15,8 @@ the result database its viewer reads. Arguments after the cases go to `promptfoo
 
 A provider is one column of the results: a harness on one arm (`claude-code/head`),
 suffixed `/authoring` for tool-capable short cases or `/workflow` for complete
-tasks, and on arm `html` for the plain HTML control. A workflow column names the
-Leaf transport its harness session takes where the harness has more than one
-(`codex:app-server/base/workflow`),
-since a workflow scores only that transport. A test is one catalog address under one
-condition.
+tasks, and on arm `html` for the plain HTML control. A test is one catalog address
+under one condition.
 
 `--from RUN` grades a retained run's saved outputs again instead of authoring:
 each test replays one saved result in that result's column, graded by its case's
@@ -69,7 +66,6 @@ from leaf_dev.arms import (
     TURN_LIMIT,
     WORKFLOW_LIMIT,
     base_option,
-    child_class,
     choose_arms,
     claude_child,
     codex_home,
@@ -250,12 +246,6 @@ def render_prompt(context: dict) -> str | list[dict]:
     ]
 
 
-def workflow_harness(harness: str) -> str:
-    """The harness as a workflow column names it, with its session's transport."""
-    transport = child_class(harness).transport
-    return harness if transport is None else f"{harness}:{transport}"
-
-
 def workflow_provider(
     harness: str,
     condition: str,
@@ -381,9 +371,9 @@ def prepare(
                     continue
                 for arm, payload in columns.items():
                     label = (
-                        f"{workflow_harness(harness)}/{arm}/workflow"
+                        f"{harness}/{arm}/workflow"
                         if executor
-                        else f"{workflow_harness(harness)}/{arm}/authoring"
+                        else f"{harness}/{arm}/authoring"
                         if authoring
                         else f"{harness}/{arm}"
                         + (f"/instructions:{instructions}" if instructions else "")

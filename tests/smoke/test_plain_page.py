@@ -404,10 +404,9 @@ def test_a_display_widget_draws_on_a_page_without_leaf(browser, subtests):
         }
         assert not any(changed.values()), changed
 
-        # The timeline's playhead glides to a step, and no part of any widget moves
-        # once the reader asks for less motion.
-        moving = page.evaluate(MOVING)
-        assert any("lf-timeline-playhead-line" in part for part in moving), moving
+        # No part of any widget moves once the reader asks for less motion, since a
+        # page without Leaf has no guard for it (module-authoring.md, "A widget that
+        # also runs off Leaf").
         page.emulate_media(reduced_motion="reduce")
         assert page.evaluate(MOVING) == []
 

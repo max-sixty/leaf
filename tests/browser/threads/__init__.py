@@ -32,7 +32,6 @@ from render_harness import (
 )
 
 from leaf.base import leases as leases_model
-from leaf.base import service as service_model
 from leaf.commands import cli as cli_model
 from leaf.commands.session import set_status
 from leaf.records import page_data as page_data_model
@@ -174,24 +173,6 @@ def claim_for_codex(page_dir, request):
     request.addfinalizer(lease.close)
     with transaction_model.PageTransaction(page_dir) as transaction:
         set_status(transaction, "waiting")
-
-
-STREAM_ATTEMPT = service_model.delivery_reply_attempt("delivery-1")
-
-
-def stream_reply(page_dir, root, text):
-    """Stand the task's provisional answer to `root` at `text`, as App Server's stream
-    writes it from the turn's first notification on."""
-    with transaction_model.PageTransaction(page_dir) as transaction:
-        transaction.set_stream_reply(
-            "codex-thread",
-            "leaf-turn",
-            {"parent": root, "responds": root},
-            STREAM_ATTEMPT,
-            "item-1" if text else None,
-            text,
-            "active",
-        )
 
 
 def paste_image(field, pixels, *, count=1):

@@ -1,6 +1,6 @@
 """Page activity: what the panel says the agent is doing, read from the status
-declaration, the claim and its turn, the harness's own session record, pickups and
-live App Server streams, and the served state that dates it."""
+declaration, the claim and its turn, the harness's own session record and pickups,
+and the served state that dates it."""
 
 import json
 import os
@@ -16,13 +16,11 @@ from interact_support import (
     consume_pending_input,
     declare,
     declare_work,
-    declared,
     delivered,
     end_work,
     inlined,
     owed,
     page_state,
-    read_record,
     record_claim,
     response_reference,
     said,
@@ -30,7 +28,6 @@ from interact_support import (
     serving,
     state_json,
     working,
-    write_record,
     yaml_document,
 )
 from interact_support import declare as declare_status
@@ -549,18 +546,17 @@ def test_away_asks_for_a_nudge_only_once_input_is_overdue(claimed, capsys):
     )
 
 
-def test_a_harness_step_waiting_on_the_user_outlasts_the_working_grace():
-    """An App Server observer renews its step on every event, and a wait on the
-    user sends none until the user answers, so that step stands for as long as
-    its observer holds the lease. A turn that completed with no final answer
-    leaves the move it owed reading ended."""
+def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
+    """A dialog in the agent's own window renews nothing until the user answers it,
+    so the harness's word that one is open holds the turn however long ago its
+    stamps were last renewed."""
     now = datetime.now().astimezone()
     old = (now - timedelta(minutes=30)).isoformat()
     present = {
         "status": {"state": "waiting", "ts": old},
         "listening": True,
         "session_alive": True,
-        "live_turn": None,
+        "live_turn": {"state": "waiting", "since": old},
         "claim_session": "session-1",
         "turn": "turn-1",
         "cursor": 0,
@@ -590,75 +586,18 @@ def test_a_harness_step_waiting_on_the_user_outlasts_the_working_grace():
             **voice,
         },
     ]
-    stream = {"session": "session-1", "turn": "turn-1", "ts": old}
-    nothing = obligations_model.collection([])
     waiting = activity_model.canonical_activity(
         present,
         [],
         events,
         now.isoformat(),
-        {**stream, "kind": "awaiting_approval"},
-        updates=nothing,
+        updates=obligations_model.collection([]),
     )
     assert (waiting["state"], waiting["reason"], waiting["observed_kind"]) == (
         "blocked",
         "terminal",
-        "awaiting_approval",
+        activity_model.AWAITING_USER,
     )
-    thinking = activity_model.canonical_activity(
-        present,
-        [],
-        events,
-        now.isoformat(),
-        {**stream, "kind": "thinking"},
-        updates=nothing,
-    )
-    assert (
-        thinking["presence"],
-        thinking["state"],
-        thinking["reason"],
-        thinking["observed_kind"],
-    ) == ("here", "blocked", "quiet", None)
-
-    workflow = {
-        "id": "input-1",
-        "input": "input-1",
-        "seq": 1,
-        "subject": {"kind": "thread", "id": "input-1"},
-        "obligation": "update:input-1",
-        "pickup": "opened",
-        "held_by": None,
-        "handed_back": False,
-        "ts": now.isoformat(),
-        "delivery_session": "session-1",
-        "delivery_turn": "turn-1",
-        "response": None,
-    }
-    reply = {
-        "state": "partial",
-        "session": "session-1",
-        "responds": "input-1",
-        "turn": "turn-1",
-        "attempt": "reply-attempt",
-        "settles": False,
-        "updated_at": now.isoformat(),
-    }
-    owed = obligations_model.update_obligation(
-        "input-1",
-        {"kind": "thread", "id": "input-1"},
-        "input-1",
-        "input-1",
-        next_actor="agent",
-    )
-    [ended] = activity_model.canonical_activity(
-        present,
-        [workflow],
-        events,
-        now.isoformat(),
-        reply=reply,
-        updates=obligations_model.collection([owed]),
-    )["workflows"]
-    assert (ended["state"], ended["reason"]) == ("blocked", "stopped")
 
 
 def test_queued_input_does_not_hide_fresh_work(claimed):
@@ -706,294 +645,6 @@ def test_newer_pending_input_does_not_reclassify_page_work(claimed):
         False,
         False,
     )
-
-
-def test_queued_input_does_not_hide_live_codex_activity(claimed):
-    serving(claimed, 1)
-    session_model.cmd_waiting(claimed)
-    claim = service_model.page_claim(claimed)
-    assert claim is not None
-    lease_path_2 = leases_model.waiter_lease_path(claimed, claim["id"])
-    assert lease_path_2 is not None
-    assert claim is not None
-    lease = leases_model.take_wait_lease(lease_path_2)
-    assert lease
-    with transaction_model.PageTransaction(claimed) as transaction:
-        transaction.set_stream_activity(
-            "s1", "turn-live", {"kind": "tool", "detail": "Running the checks"}
-        )
-
-    comment = append_carried_log_record(
-        claimed, {"kind": "comment", "author": "user", "text": "One more note"}
-    )
-    with transaction_model.PageTransaction(claimed) as transaction:
-        delivery_model.record_pickup(transaction, [comment], phase="queued")
-
-    activity = activity_reading(claimed)
-    assert (activity["state"], activity["detail"], activity["observed"]) == (
-        "running",
-        "",
-        "Running the checks",
-    )
-    assert activity["observed_kind"] == "tool"
-    assert activity["counts"]["unseen"] == 1
-    assert [item["queued"] for item in activity["obligations"]] == [True]
-    leases_model.release_lease(lease)
-
-
-def test_live_codex_activity_overlays_the_declared_page_status(claimed):
-    serving(claimed, 1)
-    session_model.cmd_waiting(claimed)
-    claim = service_model.page_claim(claimed)
-    assert claim is not None
-    lease_path_3 = leases_model.waiter_lease_path(claimed, claim["id"])
-    assert lease_path_3 is not None
-    assert claim is not None
-    lease = leases_model.take_wait_lease(lease_path_3)
-    assert lease
-
-    with transaction_model.PageTransaction(claimed) as transaction:
-        transaction.set_stream_activity(
-            "s1", "turn-live", {"kind": "tool", "detail": "Running the tests"}
-        )
-
-    assert declared(claimed)["state"] == "waiting"
-    public_presence = presence_model.presence(
-        claimed, events_model.read_events(claimed)
-    )
-    assert "stream" not in public_presence
-    assert "stream" not in public_presence["status"]
-    live = page_state(claimed)
-    assert "stream" not in live
-    assert "stream" not in live["status"]
-    activity = live["activity"]
-    assert (activity["state"], activity["detail"], activity["observed"]) == (
-        "running",
-        "",
-        "Running the tests",
-    )
-    assert activity["observed_kind"] == "tool"
-
-    session_model.cmd_waiting(claimed)
-    assert activity_reading(claimed)["observed"] == "Running the tests"
-
-    with transaction_model.PageTransaction(claimed) as transaction:
-        transaction.clear_stream_activity("s1", "turn-live")
-    returned = activity_reading(claimed)
-    assert (returned["presence"], returned["state"], returned["detail"]) == (
-        "here",
-        "done",
-        "",
-    )
-    leases_model.release_lease(lease)
-
-
-def test_stream_activity_writes_only_new_readings(claimed, monkeypatch):
-    serving(claimed, 1)
-    session_model.cmd_waiting(claimed)
-
-    with transaction_model.PageTransaction(claimed) as transaction:
-        transaction.set_stream_activity(
-            "s1", "turn-live", {"kind": "tool", "detail": "Running the tests"}
-        )
-    stream = service_model.STREAM.file(claimed / "stream.json")
-    unchanged = stream.read_bytes()
-
-    with transaction_model.PageTransaction(claimed) as transaction:
-        transaction.set_stream_activity(
-            "s1", "turn-live", {"kind": "tool", "detail": "Running the tests"}
-        )
-    assert stream.read_bytes() == unchanged
-
-    with transaction_model.PageTransaction(claimed) as transaction:
-        transaction.set_stream_activity(
-            "s1", "turn-live", {"kind": "thinking", "detail": "Reviewing the result"}
-        )
-    changed = stream.read_bytes()
-    assert changed != unchanged
-    observed = read_record(claimed / "stream.json")["activity"]
-    assert observed["detail"] == "Reviewing the result"
-
-    renewed_at = (
-        datetime.fromisoformat(observed["ts"]) + timedelta(minutes=6)
-    ).isoformat()
-    with monkeypatch.context() as patch:
-        patch.setattr(transaction_model, "now_iso", lambda: renewed_at)
-        with transaction_model.PageTransaction(claimed) as transaction:
-            transaction.set_stream_activity(
-                "s1",
-                "turn-live",
-                {"kind": "thinking", "detail": "Reviewing the result"},
-            )
-    assert read_record(claimed / "stream.json")["activity"]["ts"] == renewed_at
-
-
-def test_a_current_declaration_keeps_the_sentence_a_live_stream_stands_beside(claimed):
-    """One turn states two facts, and each answers its own question.
-
-    The observed step proves the session is alive and moving, which is what makes a page
-    working over a declaration that says otherwise. What the work *is* is the agent's to
-    say, and a user waiting on an answer is owed that sentence rather than whichever
-    command the transport saw most recently. So a current declaration keeps the sentence
-    and its own date, and the step is reported beside it."""
-    serving(claimed, 1)
-    claim = service_model.page_claim(claimed)
-    assert claim is not None
-    lease_path_4 = leases_model.waiter_lease_path(claimed, claim["id"])
-    assert lease_path_4 is not None
-    assert claim is not None
-    lease = leases_model.take_wait_lease(lease_path_4)
-    assert lease
-
-    start = working(claimed, "Checking the rollout against staging")
-    with transaction_model.PageTransaction(claimed) as transaction:
-        assert claim is not None
-        transaction.set_stream_activity(
-            claim["id"],
-            "turn-live",
-            {"kind": "tool", "detail": "Running the tests"},
-        )
-
-    activity = activity_reading(claimed)
-    assert (activity["state"], activity["detail"], activity["observed"]) == (
-        "running",
-        "Checking the rollout against staging",
-        "Running the tests",
-    )
-    # The date belongs to the line, so a stream renewing every few seconds cannot
-    # make an old start read as current work.
-    assert activity["ts"] == start["ts"]
-    assert activity["detail_source"] == {
-        "event_id": start["id"],
-        "item": start["item"],
-    }
-
-    # With nothing in hand, the step is all there is, and it stays Leaf's account:
-    # the line is left for the agent to write.
-    ended = CliRunner().invoke(
-        cli_model.cli, ["task", "end", str(claimed), start["item"], "done"]
-    )
-    assert ended.exit_code == 0, ended.output
-    session_model.cmd_waiting(claimed)
-    waiting = activity_reading(claimed)
-    assert (waiting["state"], waiting["detail"], waiting["observed"]) == (
-        "running",
-        "",
-        "Running the tests",
-    )
-    assert waiting["detail_source"] is None
-
-    session_model.cmd_waiting(claimed)
-
-    # A newer user move has its own pending delivery; it does not reclassify current
-    # page work or imply that the observed tool step belongs to that message.
-    append_carried_log_record(
-        claimed, {"kind": "comment", "author": "user", "text": "One more note"}
-    )
-    quiet = activity_reading(claimed)
-    assert (
-        quiet["state"],
-        quiet["detail"],
-        quiet["observed_kind"],
-        quiet["observed"],
-    ) == (
-        "running",
-        "",
-        "tool",
-        "Running the tests",
-    )
-    assert quiet["counts"]["unseen"] == 1
-    leases_model.release_lease(lease)
-
-
-def test_a_malformed_old_stream_record_is_ignored(claimed):
-    serving(claimed, 1)
-    claim = service_model.page_claim(claimed)
-    assert claim is not None
-    lease_path_5 = leases_model.waiter_lease_path(claimed, claim["id"])
-    assert lease_path_5 is not None
-    assert claim is not None
-    lease = leases_model.take_wait_lease(lease_path_5)
-    assert lease
-    append_carried_log_record(
-        claimed,
-        {
-            "kind": "comment",
-            "author": "user",
-            "text": "new work",
-        },
-    )
-    start = working(claimed, "Handling the new work")
-    # Written past `write_record`, whose schema check would refuse the activity
-    # without its `kind`.
-    cleanup_model.write_json(
-        service_model.STREAM.file(claimed / "stream.json"),
-        service_model.STREAM.stored(
-            {
-                **service_model.no_stream(),
-                "activity": {
-                    "session": claim["id"],
-                    "turn": "older-turn",
-                    "detail": "Older streamed work",
-                    "ts": start["ts"],
-                    "after": 0,
-                },
-            }
-        ),
-    )
-
-    activity = activity_reading(claimed)
-    assert (activity["state"], activity["detail"]) == (
-        "running",
-        "Handling the new work",
-    )
-    end_work(claimed)
-    session_model.cmd_waiting(claimed)
-    without_old_stream = activity_reading(claimed)
-    assert (
-        without_old_stream["presence"],
-        without_old_stream["state"],
-        without_old_stream["observed_kind"],
-    ) == ("here", "waiting", None)
-    leases_model.release_lease(lease)
-
-
-def test_stream_work_is_scoped_to_the_live_session_and_freshness(claimed):
-    serving(claimed, 1)
-    claim = service_model.page_claim(claimed)
-    assert claim is not None
-    lease_path_6 = leases_model.waiter_lease_path(claimed, claim["id"])
-    assert lease_path_6 is not None
-    assert claim is not None
-    lease = leases_model.take_wait_lease(lease_path_6)
-    assert lease
-    session_model.cmd_waiting(claimed)
-    with transaction_model.PageTransaction(claimed) as transaction:
-        assert claim is not None
-        transaction.set_stream_activity(
-            claim["id"],
-            "provider-turn",
-            {"kind": "thinking", "detail": "Checking the result"},
-        )
-    assert activity_reading(claimed)["observed_kind"] == "thinking"
-
-    activity = read_record(claimed / "stream.json")["activity"]
-    write_record(
-        claimed / "stream.json", {"activity": {**activity, "session": "other"}}
-    )
-    assert activity_reading(claimed)["observed_kind"] is None
-
-    write_record(
-        claimed / "stream.json",
-        {"activity": {**activity, "ts": "2020-01-01T00:00:00+00:00"}},
-    )
-    stale = activity_reading(claimed)
-    assert (stale["presence"], stale["state"], stale["observed_kind"]) == (
-        "here",
-        "done",
-        None,
-    )
-    leases_model.release_lease(lease)
 
 
 def test_unheld_activity_drops_interaction_claims_from_the_same_reading(
@@ -1186,14 +837,11 @@ def test_a_process_free_publication_keeps_input_without_claimant_facts(claimed):
     lease = leases_model.take_wait_lease(lease_path_7)
     assert lease
     try:
-        live, _ = presence_model.presence_with_activity(claimed, [comment])
+        live = presence_model.presence(claimed, [comment])
         assert live["listening"]
         assert claim is not None
         assert live["claim_session"] == claim["id"]
-        captured, stream = presence_model.presence_with_activity(
-            claimed, [comment], process=False
-        )
-        assert stream is None
+        captured = presence_model.presence(claimed, [comment], process=False)
         assert captured["cursor"] == live["cursor"]
         assert captured["pending"] == live["pending"] == 1
         assert captured["status"] == {"state": "waiting"}
@@ -1236,7 +884,6 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
         turn_ended=None,
         session_pid=None,
         claimed=True,
-        stream=None,
     ):
         """`quiet_for` ages the declaration; `turn_ended` says how long ago the Stop
         hook watched the turn behind it end. Separate seconds, because the case the
@@ -1246,22 +893,6 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
         answer is the page's agent and activity once they are written."""
         ts = datetime.now().astimezone() - timedelta(seconds=quiet_for)
         end_work(d)
-        # What a transport watched for itself, written the way an App Server
-        # observer writes it: bound to this session and its live turn.
-        write_record(
-            d / "stream.json",
-            {}
-            if stream is None
-            else {
-                "activity": {
-                    "session": "s",
-                    "turn": "turn-live",
-                    "ts": ts.isoformat(timespec="seconds"),
-                    "after": events_model.read_events(d)[-1]["seq"],
-                }
-                | stream
-            },
-        )
         if claimed:
             record_claim(
                 d,
@@ -1370,20 +1001,6 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
             "revising the plan",
         )
         assert activity["counts"]["unseen"] == 1
-
-        # A transport that can watch the session's own steps reports one beside the
-        # agent's own sentence.
-        _, activity = declare(
-            "working",
-            "revising the plan",
-            stream={"kind": "tool", "detail": "Running the tests"},
-        )
-        assert (
-            activity["state"],
-            activity["detail"],
-            activity["observed_kind"],
-            activity["observed"],
-        ) == ("running", "revising the plan", "tool", "Running the tests")
 
         # A claim of work that has gone quiet is still a claim of work, and a live
         # watcher does not turn it into an invitation: it is the silence with no
@@ -1610,7 +1227,6 @@ def test_a_claim_closed_before_its_first_turn_still_names_what_it_owes():
         "queued": False,
         "input": "e1",
         "answer": {"kind": "reply", "ref": "t1"},
-        "response": None,
         "delivery_seq": 1,
         "delivery_session": "s1",
         "delivery_turn": None,

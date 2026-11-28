@@ -164,10 +164,10 @@ def test_a_visible_datum_takes_over_pending_thread_motion(browser, serve):
     page.locator("h1").click()
     before_landing_frame(
         page,
-        """window.__lfWidgetApi().then(({navigateToDatum}) => () => {
+        """window.__lfCheckApi().then((check) => () => {
           queueMicrotask(async () => {
-            window.datumArrived = await navigateToDatum(document.querySelector('#files'),
-              'for', '["app.py","new",1]');
+            window.datumArrived = await check.mounted().navigateToDatum(
+              document.querySelector('#files'), 'for', '["app.py","new",1]');
           });
         })""",
     )

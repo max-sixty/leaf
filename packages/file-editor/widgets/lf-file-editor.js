@@ -21,7 +21,7 @@
  * navigator beside it lists them, and the open file's name and its text as the reader
  * has it, saved or not, as its `text` output, so a reading bound to it, such as a
  * Markdown preview, follows their typing once it rests (`holdText`). A reveal of a
- * binding (`navigateToDatum`, a link to `#<editor>:<binding>`) opens that file. Which
+ * binding (`NavigateToDatum`, a link to `#<editor>:<binding>`) opens that file. Which
  * file is open is how this tab looks at the files, not a change to them, so it enters
  * no log; a reload opens the one its address names, else the first. Each file keeps
  * its own text, selection, history and scroll while another is open, and leaving a

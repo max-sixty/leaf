@@ -31,8 +31,8 @@
    - `NextOnMe` steps to the next obligation waiting on the user within `within`, as
      `m` steps through On Me.
    - `NavigateToDatum` reveals the datum `key` names through the element's reference
-     attribute `reference`, as `navigateToDatum` does, announcing `success` or
-     `missing`. Focus stays where the user is, unless `focus` takes it to the datum,
+     attribute `reference` (features/anchor-travel.js, `navigateToDatum`), announcing
+     `success` or `missing`. Focus stays where the user is, unless `focus` takes it to the datum,
      as a followed link takes it to its destination.
    - `Announce` is `lf-announce`: words a listener should hear now.
    - `KeepInTab` writes a string through `tabStore.set` and drops its result: how the

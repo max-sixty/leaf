@@ -85,7 +85,7 @@ export function mountApplication(dependencies) {
   const mounted = createApplication(dependencies);
   application = mounted;
   setMounted({
-    navigateToDatum,
+    navigateToDatum: mounted.navigateToDatum,
     openObligation: mounted.openObligation,
     nextObligation: mounted.nextObligation,
     openThread: mounted.openThread,
@@ -738,7 +738,6 @@ export const dispatchWidget = commandDispatch.dispatchWidget;
 // it stands when the mount registers it, so the request has nothing to reach.
 export const invalidateDom = () =>
   application ? application.invalidateDom() : Promise.resolve();
-export const navigateToDatum = (...args) => app().navigateToDatum(...args);
 export const post = commandDispatch.post;
 export const placePageThreads = (...args) => app().placePageThreads(...args);
 export const registerThreadPresentation = (...args) =>

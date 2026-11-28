@@ -44,6 +44,7 @@
  * frame so its styles and scripts cannot access Leaf’s document. Source provenance is
  * stamped with its text before awaiting the frame's presentation. */
 import { nothing } from "/vendor/lit.js";
+import { Effect } from "/vendor/effect-ui.js";
 import {
   whileConnected,
   setRenderedChildren,
@@ -54,9 +55,9 @@ import {
   pageLinks,
   dressCode,
   aimedAt,
-  navigateToDatum,
   boundFile,
 } from "/runtime/widget-api.js";
+import { NavigateToDatum, leafServices } from "/runtime/widget-services.js";
 import { LeafElement } from "/runtime/lib/leaf-element.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { offer, offerAction } from "/runtime/lib/controls.js";
@@ -1225,9 +1226,15 @@ class TextDocument extends LeafElement {
       );
     if (!words || offset === null) return;
     const line = words.text.slice(0, offset).split(/\r\n|\r|\n/).length;
-    void navigateToDatum(this, "for", `${words.key}:${line}`, {
-      missing: `${words.name} is no longer available.`,
-    });
+    void Effect.runPromise(
+      NavigateToDatum.make({
+        reference: "for",
+        key: `${words.key}:${line}`,
+        success: "",
+        missing: `${words.name} is no longer available.`,
+        focus: true,
+      }).effect.pipe(leafServices(this)),
+    );
   }
 
   // The Markdown preview's next children. A block whose markup is unchanged stands as a

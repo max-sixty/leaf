@@ -179,6 +179,7 @@ type ApplicationDependencies<Overlay extends MarginOverlay = MarginOverlay> = {
 /** The application's routes under Leaf's widget services (host/mounted.js). */
 export type ServiceRoutes = Pick<
   ReturnType<typeof createApplication>,
+  | "navigateToDatum"
   | "openObligation"
   | "nextObligation"
   | "openThread"
@@ -202,7 +203,7 @@ export function mountApplication<Overlay extends MarginOverlay>(
   const mounted = createApplication(dependencies);
   application = mounted;
   setMounted({
-    navigateToDatum,
+    navigateToDatum: mounted.navigateToDatum,
     openObligation: mounted.openObligation,
     nextObligation: mounted.nextObligation,
     openThread: mounted.openThread,
@@ -880,9 +881,6 @@ export const invalidateDom: ReturnType<
   typeof createApplication
 >["invalidateDom"] = () =>
   application ? application.invalidateDom() : Promise.resolve();
-export const navigateToDatum: ReturnType<
-  typeof createApplication
->["navigateToDatum"] = (...args) => app().navigateToDatum(...args);
 export const post = commandDispatch.post;
 export const placePageThreads: ReturnType<
   typeof createApplication

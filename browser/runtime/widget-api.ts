@@ -38,7 +38,6 @@ export { titledElement } from "./readings/addressable-names.js";
 export { placePreview } from "./annotations/place-preview.js";
 // The name Threads, the margin, and reactions give a comment's anchor.
 export { anchorLabel } from "./records/thread/messages.js";
-export { navigateToDatum } from "./host/application.js";
 // `growthIsSeen(element)`: whether the element changing size now would move what the
 // user sees, as scroll anchoring and the chrome leave it.
 export { growthIsSeen, landingInsets, shownWindow } from "./dom/geometry.js";

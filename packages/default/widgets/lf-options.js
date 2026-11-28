@@ -349,7 +349,11 @@ const readersOf = (host, id) => {
   if (!readers) readersBy.set(host, (readers = new Map()));
   let pair = readers.get(id);
   if (!pair) {
-    const option = () => optionsBy.get(host)?.get(id) ?? null;
+    // One that has left the group since the mount read it names nothing.
+    const option = () => {
+      const at = optionsBy.get(host)?.get(id);
+      return at?.parentElement === host ? at : null;
+    };
     pair = {
       mark: () => {
         const at = option();

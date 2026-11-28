@@ -33,7 +33,7 @@ from render_harness import (
 )
 
 from browser.navigation import expect_walk_position
-from browser.threads import open_panel_thread
+from browser.threads import LANDING_WORDS, open_panel_thread
 from leaf.source.render_checks import one_frame, rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -707,6 +707,104 @@ def test_an_armed_go_to_is_named_beside_the_way_out_that_closes_it_from_any_step
     expect(page.locator(".lf-live")).to_have_text("Go to cancelled")
     expect(name).to_be_hidden()
     expect(leave).to_have_count(0)
+
+
+def test_go_to_stands_a_jump_wearing_its_key_at_each_edge_the_page_can_reach(
+    browser, serve
+):
+    """Go-to stands a jump at each edge of the page that `g g` or `g G` would take it
+    to, with its key beside it: only the bottom's at the top of the page, both in its
+    middle, and only the top's at its foot. The key takes its step, and so does a press
+    on the jump, each putting Go-to and its jumps away."""
+    page = open_page(browser, serve(LONG_PAGE))
+    jumps = page.locator(".lf-page-jump")
+    keys = page.locator(f'{CHIPS}[data-lf-go-to-kind="Page edge"]')
+    foot = "() => scrollY >= document.scrollingElement.scrollHeight - innerHeight - 2"
+
+    def armed(*shown):
+        page.keyboard.press("g")
+        expect(keys).to_have_text(list(shown))
+        expect(jumps.locator("visible=true")).to_have_count(len(shown))
+        for key in shown:
+            chip = keys.filter(has_text=re.compile(f"^{key}$")).bounding_box()
+            jump = jumps.locator("visible=true").nth(shown.index(key)).bounding_box()
+            assert chip and jump
+            assert chip["x"] + chip["width"] <= jump["x"], (key, chip, jump)
+            assert (
+                abs(chip["y"] + chip["height"] / 2 - (jump["y"] + jump["height"] / 2))
+                <= 1
+            ), (key, chip, jump)
+
+    armed("G")
+    page.keyboard.press("Escape")
+    page.keyboard.press("d")
+    scroll_settled(page)
+    armed("g", "G")
+    page.keyboard.press("Shift+g")
+    page.wait_for_function(foot)
+    expect(jumps.locator("visible=true")).to_have_count(0)
+    scroll_settled(page)
+    armed("g")
+    jumps.locator("visible=true").click()
+    page.wait_for_function("() => scrollY === 0")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(jumps.locator("visible=true")).to_have_count(0)
+
+
+def test_a_thread_s_jump_wears_the_key_that_moves_its_messages_while_go_to_stands(
+    browser, serve
+):
+    """From inside a thread whose messages scroll, `g g` moves those messages, so the
+    thread's jump to their start wears `g` beside it in place of a generated letter,
+    and the page's jump to its top stands down. Back on the page, `g g` moves the page,
+    so the same jump wears a generated letter, still beside it."""
+    url = serve(PANEL_PAGE)
+    root = panel_comment(
+        serve.page_dir, "Opening turn. " + LANDING_WORDS, {"section": "how-store"}
+    )
+    for turn in range(1, 12):
+        append_carried_log_record(
+            serve.page_dir,
+            {
+                "kind": "reply",
+                "author": "agent" if turn % 2 else "user",
+                "parent": root,
+                "text": f"Turn {turn}. " + LANDING_WORDS,
+            },
+        )
+    page = open_page(browser, url)
+    resized(page, 1200, 880)
+    page.locator('[data-lf-margin-for="how-store"] .lf-margin-marker').click()
+    thread = page.locator(
+        f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]'
+    )
+    jump = thread.locator('> .lf-thread-jump[data-lf-jump="start"]')
+    expect(jump).to_be_visible()
+    rendered(page)
+    page.keyboard.press("Escape")
+
+    def armed_chip():
+        page.keyboard.press("g")
+        expect(page.locator(CHIPS).first).to_be_visible()
+        box = jump.bounding_box()
+        assert box
+        middle = box["y"] + box["height"] / 2
+        for chip in page.locator(f"{CHIPS}:visible").all():
+            seat = chip.bounding_box()
+            if (
+                seat
+                and abs(seat["y"] + seat["height"] / 2 - middle) <= 1
+                and box["x"] - 8 <= seat["x"] + seat["width"] <= box["x"]
+            ):
+                return chip.inner_text().strip()
+        raise AssertionError("no chip beside the thread's jump")
+
+    assert armed_chip() == "g"
+    expect(page.locator('.lf-page-jump[data-lf-jump="start"]:visible')).to_have_count(0)
+    page.keyboard.press("p")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(jump).to_be_visible()
+    assert re.fullmatch(r"[a-z]+", code := armed_chip()) and code != "g", code
 
 
 def test_the_g_chord_selects_a_visible_tab_hint(browser, serve):

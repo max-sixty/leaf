@@ -41,6 +41,17 @@
   inherits: true;
   initial-value: 160ms;
 }
+/* The curve a box that moves, grows or shrinks travels on, in a stylesheet's transition
+   and a script's motion alike (runtime/dom/motion.js, `playMotion`): a strong ease-out,
+   which covers most of the way in the first frames and settles softly, so the box
+   answers the change at once. It is the curve of the floating panel's box tween, which
+   the user singled out as the panel's best motion (runtime/chrome.css,
+   `--lf-motion-box-resize`). A tint or a fade keeps a curve of its own. */
+@property --lf-motion-ease {
+  syntax: "*";
+  inherits: true;
+  initial-value: cubic-bezier(0.23, 1, 0.32, 1);
+}
 /* The finite window in which a mark of the agent's work arrives, which independently
    rendered carriers join part-way through (runtime/features/contribution-controls.js). */
 @property --lf-motion-agent-arrival {

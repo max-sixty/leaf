@@ -263,10 +263,14 @@ a[data-lf-external]::after,
 [data-lf-offer]:where(:not([data-lf-offer=""])) {
   cursor: pointer;
 }
-[data-lf-offer]:where(:not([data-lf-offer=""])):hover:where(
-    :not([aria-disabled="true"], :disabled)
-  ) {
-  box-shadow: var(--lf-offer-hover-shadow);
+/* The wash waits for a pointer that hovers: a finger leaves the last control it tapped
+   matching :hover until the next tap elsewhere, which would leave the wash on it. */
+@media (hover: hover) {
+  [data-lf-offer]:where(:not([data-lf-offer=""])):hover:where(
+      :not([aria-disabled="true"], :disabled)
+    ) {
+    box-shadow: var(--lf-offer-hover-shadow);
+  }
 }
 [data-lf-offer]:where(:not([data-lf-offer=""])):is([aria-disabled="true"], :disabled) {
   cursor: not-allowed;

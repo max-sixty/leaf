@@ -10,6 +10,7 @@
       "decide": { "record": { "attr": "verdict" } }
     },
     "awaits": { "value": "decide" },
+    "visual": { "prefixes": ["choice:"] },
     "example": "<lf-group id=\"release\" label=\"Ship 4.2 today?\"><lf-verdict id=\"verdict\"></lf-verdict></lf-group>"
   }
 }

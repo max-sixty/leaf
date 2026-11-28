@@ -284,7 +284,8 @@ once its view is open, Leaf reveals that place and lands there.
 ## Motion
 
 Animate with `motion(element, keyframes, ms, pseudoElement?)`; a disclosure can animate
-its `::details-content` without a wrapper. `motion` returns `null` for a user who asked
+its `::details-content` without a wrapper. It plays on the theme's curve,
+`--lf-motion-ease`, which a stylesheet's transition of a moving box names too. `motion` returns `null` for a user who asked
 for less motion, and before `body[data-lf-presented]`; treat that as a finished
 animation. Where a module must branch on the preference itself, as for the `behavior`
 of a smooth `scrollTo`, it reads the `prefers-reduced-motion` media query.

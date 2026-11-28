@@ -477,19 +477,23 @@
   .lf-margin-preview > .lf-surface-grip {
     z-index: 1;
   }
-  .lf-fab-bar:is(:has(> .lf-surface-grip:hover), [data-lf-carried]):not(
-      [data-lf-control-focus]
-    )
+  .lf-fab-bar[data-lf-carried]:not([data-lf-control-focus])
     > .lf-fab-ground
-    > .lf-box-ring {
+    > .lf-box-ring,
+  .lf-margin-preview[data-lf-carried] .lf-margin-preview-ground > .lf-box-ring {
     background: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
     transition: background-color 0.1s 0.15s;
   }
-  .lf-margin-preview:is(:has(> .lf-surface-grip:hover), [data-lf-carried])
-    .lf-margin-preview-ground
-    > .lf-box-ring {
-    background: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
-    transition: background-color 0.1s 0.15s;
+  @media (hover: hover) {
+    .lf-fab-bar:has(> .lf-surface-grip:hover):not([data-lf-control-focus])
+      > .lf-fab-ground
+      > .lf-box-ring,
+    .lf-margin-preview:has(> .lf-surface-grip:hover)
+      .lf-margin-preview-ground
+      > .lf-box-ring {
+      background: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
+      transition: background-color 0.1s 0.15s;
+    }
   }
   [data-lf-carried],
   [data-lf-carried] * {

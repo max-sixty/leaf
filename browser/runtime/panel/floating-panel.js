@@ -656,7 +656,7 @@ export function createFloatingPanel({
   // The panel's durations and curves, which its stylesheet declares on it and says why
   // each is what it is (floating-panel.css, "The panel's motion"), read live as every
   // `--lf-motion-*` is.
-  const ease = () => motionEasing("--lf-motion-box-ease", host);
+  const ease = () => motionEasing("--lf-motion-ease", host);
   const foldEase = () => motionEasing("--lf-motion-panel-fold-ease", host);
   const resizeMs = () => motionTime("--lf-motion-box-resize", host);
   const foldMs = () => motionTime("--lf-motion-panel-fold", host);

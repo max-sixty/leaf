@@ -113,7 +113,7 @@ def rollback_package_files(created: list) -> None:
 
 # The starter `package init --widget` writes is one working widget, a yes-or-no choice,
 # in the three parts a widget with behavior has: its declaration, its module and its
-# style rule. It holds the widget's one round trip with Leaf and nothing else: Leaf
+# styles. It holds the widget's one round trip with Leaf and nothing else: Leaf
 # sets `state`, the component's view draws it, and a press records an action. An
 # author reads all of it and changes it into the widget they need, so each key of the
 # declaration is one this widget uses, and `package check --render` finds nothing to
@@ -170,7 +170,9 @@ const Choice = Html.component({{
         .attr("aria-disabled", String(!choose?.available))
         .on("click", Message.Pressed({{ value }}))
         .children(label);
-    return h.div.children(button("yes", "Yes"), button("no", "No"));
+    return h.div
+      .class("choices")
+      .children(button("yes", "Yes"), button("no", "No"));
   }},
 }});
 
@@ -179,13 +181,19 @@ defineWidget("{tag}", Choice);
 
 
 def starter_widget_styles(tag: str) -> bytes:
-    """The starter's style rule: the box the module's row of buttons takes, held from
-    first paint."""
+    """The starter's styles: the box the module's row of buttons takes, held from
+    first paint, and the room between the buttons."""
     return f"""\
 /* The first box: references/packages.md, "Seeing it", in the Leaf skill. */
 {tag} {{
   display: block;
   min-block-size: var(--lf-line);
+}}
+
+{tag} .choices {{
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lf-sp-2);
 }}
 """.encode()
 

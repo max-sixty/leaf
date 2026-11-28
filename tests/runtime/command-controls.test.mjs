@@ -2646,6 +2646,264 @@ test("a view draws its keys: a row sends its message to the instance that drew t
   }
 });
 
+// A widget drawing `view(h, model, props)` as its root, with `Keys` where the view puts
+// them, each test's own tag, mounted on the page.
+let keyed = 0;
+/** @param {(h: any, model: any, props: any) => any} view @param {object} [more] */
+const keysWidget = async (view, more = {}) => {
+  const { Html, Schema, UiSchema } = await import("/vendor/effect-ui.js");
+  const { defineWidget, widgetProps } = await import("/runtime/effect-widget.js");
+  const Message = UiSchema.TaggedEnum({ Went: { step: Schema.Number } });
+  const Widget = Html.component({
+    name: "KeysWidget",
+    props: Schema.Struct({ ...widgetProps, target: Schema.optional(Schema.Unknown) }),
+    model: Schema.Struct({ step: Schema.Number }),
+    message: Message,
+  }).make({
+    init: () => ({ step: 0 }),
+    update: { Went: (_, { step }) => ({ step }) },
+    view: (h, model) => view(h, model, h.props),
+  });
+  const tag = `lf-keys-${++keyed}`;
+  defineWidget(tag, Widget, { properties: ["target"], ...more });
+  const el = /** @type {HTMLElement & {target?: unknown}} */ (
+    document.createElement(tag)
+  );
+  document.body.append(el);
+  await new Promise((resolve) => setTimeout(resolve));
+  return { el, Message };
+};
+const settle = () => new Promise((resolve) => setTimeout(resolve));
+const keydown = (/** @type {string} */ key) =>
+  new window.KeyboardEvent("keydown", { key, cancelable: true });
+
+test("keys a view draws on its own node answer on the widget's element too", async () => {
+  const { Keys } = await import("/runtime/effect-widget.js");
+  const { el } = await keysWidget((h, model) =>
+    h.div
+      .onMount(
+        Keys({
+          scope: {
+            title: "Stepping",
+            rows: [
+              {
+                id: "keys.home",
+                title: "First",
+                keys: ["Home"],
+                message: { _tag: "Went", step: 9 },
+              },
+            ],
+          },
+        }),
+      )
+      .children(h.output.children(String(model.step))),
+  );
+  el.tabIndex = 0;
+  try {
+    el.focus();
+    dispatchKey(keydown("Home"));
+    await settle();
+    assert.equal(el.querySelector("output")?.textContent, "9");
+  } finally {
+    el.remove();
+  }
+});
+
+test("Keys states each draw's keys once it commits, reports a refused one and reads the next", async () => {
+  const { Keys } = await import("/runtime/effect-widget.js");
+  /** @type {unknown[]} */
+  const failures = [];
+  const { el, Message } = await keysWidget((h, model) =>
+    h.div
+      .onMount(
+        Keys({
+          scope: {
+            title: "Stepping",
+            rows: [
+              {
+                id: "keys.later",
+                title: "Later",
+                // Read as the scope is stated: the node drawn after this one stands.
+                keys: () => (document.querySelector(".later") ? ["Alt+l"] : []),
+                ...(model.step === 1 && { run: () => {} }),
+                message: { _tag: "Went", step: model.step + 1 },
+              },
+            ],
+          },
+        }),
+      )
+      .children(
+        h.button
+          .class("act")
+          .on("click", { _tag: "Went", step: model.step + 1 })
+          .children("Go"),
+        model.step > 0 ? h.span.class("later").children("later") : null,
+      ),
+  );
+  el.addEventListener("error", (event) => {
+    failures.push(/** @type {ErrorEvent} */ (event).error.message);
+    event.stopPropagation();
+  });
+  const live = () =>
+    commandsWithin(el).map(({ row }) => [
+      row.id,
+      ...(typeof row.keys === "function" ? row.keys() : (row.keys ?? [])),
+    ]);
+  try {
+    assert.deepEqual(live(), [["keys.later"]]);
+    /** @type {HTMLElement} */ (el.querySelector(".act")).click();
+    await settle();
+    // A row that both runs and sends a message is refused, and the scope standing stays.
+    assert.equal(failures.length, 1);
+    assert.match(String(failures[0]), /both sends a message and runs/);
+    /** @type {HTMLElement} */ (el.querySelector(".act")).click();
+    await settle();
+    // The next draw is read: its key reads the node drawn after the Keys node.
+    assert.deepEqual(live(), [["keys.later", "Alt+l"]]);
+    void Message;
+  } finally {
+    el.remove();
+  }
+});
+
+test("Keys compares a node by itself and withdraws only the scope it stated", async () => {
+  const { Keys } = await import("/runtime/effect-widget.js");
+  // Two detached drawings, alike in every property: each is its own target.
+  const svg = "http://www.w3.org/2000/svg";
+  const targets = [
+    document.createElementNS(svg, "svg"),
+    document.createElementNS(svg, "svg"),
+  ];
+  const { el } = await keysWidget((h, _model, props) =>
+    props.target === undefined
+      ? h.div
+      : h.div.onMount(
+          Keys({
+            scope: {
+              title: "Targets",
+              rows: [
+                {
+                  id: "keys.target",
+                  title: "Target",
+                  keys: ["Alt+t"],
+                  control: targets[props.target],
+                  run: () => {},
+                },
+              ],
+            },
+          }),
+        ),
+  );
+  const said = () => el.lfCommands?.rows[0]?.control;
+  try {
+    el.target = 0;
+    await settle();
+    assert.equal(said(), targets[0]);
+    el.target = 1;
+    await settle();
+    assert.equal(said(), targets[1]);
+    // A scope another writer stated since stays when the Mount leaves.
+    const other = { title: "Other", rows: [] };
+    el.lfCommands = other;
+    el.target = undefined;
+    await settle();
+    assert.equal(el.lfCommands, other);
+  } finally {
+    el.remove();
+  }
+});
+
+test("a button a row names by selector answers its first click, before any frame", async () => {
+  const { Keys } = await import("/runtime/effect-widget.js");
+  const { el } = await keysWidget((h, model) =>
+    h.div
+      .onMount(
+        Keys({
+          scope: {
+            title: "Pressing",
+            rows: [
+              {
+                id: "keys.press",
+                title: "Press",
+                keys: ["Alt+p"],
+                control: ".press",
+                message: { _tag: "Went", step: model.step + 1 },
+              },
+            ],
+          },
+        }),
+      )
+      .children(
+        h.button.class("press").children("Press"),
+        h.output.children(String(model.step)),
+      ),
+  );
+  try {
+    /** @type {HTMLElement} */ (el.querySelector(".press")).click();
+    await settle();
+    assert.equal(el.querySelector("output")?.textContent, "1");
+  } finally {
+    el.remove();
+  }
+});
+
+test("an announcement of the rows a view wrote names the keys that run them", async () => {
+  const { Keys } = await import("/runtime/effect-widget.js");
+  /** @type {any[]} */
+  const rows = [];
+  const { el } = await keysWidget((h, model) => {
+    const row = {
+      id: "keys.said",
+      title: "go",
+      keys: ["F2"],
+      message: { _tag: "Went", step: model.step + 1 },
+    };
+    rows.push(row);
+    return h.div
+      .attr("tabindex", "0")
+      .onMount(Keys({ scope: { title: "Saying", rows: [row] } }));
+  });
+  try {
+    /** @type {HTMLElement} */ (el.querySelector("[tabindex]")).focus();
+    assert.equal(saying([rows.at(-1)]), "F2 go");
+  } finally {
+    el.remove();
+  }
+});
+
+test("a declaration said while another is being stood up leaves the one said last", () => {
+  const owner = document.createElement("section");
+  const rows = (/** @type {string} */ id) => [
+    { id, title: id, keys: ["Alt+9"], run: () => {} },
+  ];
+  const say = () =>
+    owner.dispatchEvent(
+      new CustomEvent("lf-commands", { bubbles: true, composed: true }),
+    );
+  const later = { title: "Later", rows: rows("race.later") };
+  // A watch on the element whose arrival is still to be heard says another declaration.
+  watchOwner(owner, {
+    connect() {
+      owner.lfCommands = later;
+      say();
+    },
+  });
+  document.body.append(owner);
+  try {
+    owner.lfCommands = { title: "First", rows: rows("race.first") };
+    say();
+    assert.deepEqual(
+      commandsWithin(owner).map(({ row }) => row.id),
+      ["race.later"],
+    );
+    owner.lfCommands = null;
+    say();
+    assert.deepEqual(commandsWithin(owner), []);
+  } finally {
+    owner.remove();
+  }
+});
+
 test("one stated object is one scope on each element and margin entry that holds it", async () => {
   const { registerContribution } = await import("/runtime/features/contributions.js");
   const { presentContributionEntry } =

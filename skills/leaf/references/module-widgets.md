@@ -130,8 +130,8 @@ outlets (`threadOutlets`), the component sets with
 `declare(node, {…})` from a Mount, Effect UI's hook on a node its view drew, where
 `node` is that node. The `DECLARED` list in `effect-widget.js` names those members, and
 `declare` refuses any other key. Each stands on the element until the root closes, and
-each call says `lf-commands` for keys and `lf-layout` for the rest, so Leaf reads it
-again; a preview already on screen reads again only on `lf-preview`
+each call says `lf-layout`, so Leaf reads it again; a preview already on screen reads
+again only on `lf-preview`
 (`module-previews.md`). A member Leaf reads off a node the view draws, such as
 `lfPreview` on a row or a child outlet's `lfHold`, the view sets on that node with
 `.prop()`.
@@ -271,16 +271,13 @@ element.dispatchEvent(hold);
   a gesture's progress from its Model, as a slider previewing its value does, and says
   no `lf-defer`. Where a Mount builds an editor in place of drawn words, the view draws
   nothing in the editor's box, so no set redraws over it.
-- **`lf-commands`.** A node's keys are its `lfCommands` property (`module-input.md`,
-  "Commands and keyboard routes"), which the view states on the node they apply in
-  with `.onMount(Keys({ scope }))`, building the rows from its Model: `Keys`
-  (`effect-widget.js`) states them after the draw commits and again on each draw whose
-  scope differs by value. A row presses a `control` the view drew, named by a
+- **`lf-commands`.** The widget's keys are the `lfCommands` scope its view states
+  with `Keys` on the node they apply in, built from its Model (`module-input.md`,
+  "Commands and keyboard routes"). A row presses a `control` the view drew, named by a
   selector, or sends a `message`, which reaches the `update` of the instance that drew
-  the node, as a click's message does. An element takes one Mount, so `Keys` goes on
-  a node no other Mount is on. After each draw a set of `state`, an input or a member
-  starts, the element says `lf-commands` with a `detail` of `{ within: true }`, so
-  Leaf reads again the rows of every scope declared on the element or inside it. `page check --render`
+  the row, as a click's message does. After each draw a set of `state`, an input or a
+  member starts, the element says `lf-commands` with a `detail` of `{ within: true }`,
+  so Leaf reads again the rows of every scope declared on the element or inside it. `page check --render`
   reports an element whose `lfCommands` Leaf never read (`unread-commands`). Leaf
   reports a declaration it refuses as the element's failure.
 - **`lf-walk`.** A widget whose keys step the user through something of its own, as a

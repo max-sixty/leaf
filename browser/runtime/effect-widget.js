@@ -60,21 +60,20 @@
    and `HtmlCommand.scrollIntoView` brings the node into view as Leaf's
    `scrollIntoView` does, within this document. Effect UI's own host does the rest.
 
-   Declarations. A widget sets each member Leaf reads off its element, such as its keys
-   (`lfCommands`) or its thread outlets (`threadOutlets`), with
-   `declare(node, declarations)` from a Mount, where `node` is one its view drew.
-   `DECLARED` lists those members, and `declare` refuses any other key. Each stands on
-   the element until the root closes. A Mount on a node the view drew for another
-   widget, such as a child widget's element, declares for this widget. Each call says
-   what it set (`lf-commands` for keys, `lf-layout` for the rest), so Leaf reads it
-   again. A widget gives the Mount, as its args, what its declarations read, and
-   declares on each change of them (the Mount's `changes`), the one hook Effect UI
-   gives on a draw the component's own Model starts. After a draw the adapter started,
-   from a set of `state`, an input or a member, the element also says `lf-commands`
-   for everything under it, and `lf-layout` where it declares parts. A member Leaf
-   reads off a node the view draws, such as a child outlet's `lfHold` or a row's
-   `lfPreview`, the view sets on that node with `.prop`. The keys that apply in a node
-   the view draws, the view states with `Keys` (below), from its Model.
+   Declarations. A widget's keys are a scope its view states with `Keys` (below), from
+   its Model. It sets each other member Leaf reads off its element, such as its thread
+   outlets (`threadOutlets`), with `declare(node, declarations)` from a Mount, where
+   `node` is one its view drew. `DECLARED` lists those members, and `declare` refuses
+   any other key. Each stands on the element until the root closes. A Mount on a node
+   the view drew for another widget, such as a child widget's element, declares for
+   this widget. Each call says `lf-layout`, so Leaf reads them again. A widget gives the
+   Mount, as its args, what its declarations read, and declares on each change of them
+   (the Mount's `changes`), the one hook Effect UI gives on a draw the component's own
+   Model starts. After a draw the adapter started, from a set of `state`, an input or a
+   member, the element also says `lf-commands` for every scope at or under it, and
+   `lf-layout` where it declares parts. A member Leaf reads off a node the view draws,
+   such as a child outlet's `lfHold` or a row's `lfPreview`, the view sets on that node
+   with `.prop`.
 
    Drawing follows the protocol's "Drawing" rule. The root mounts once the element has
    connected and the host has made its sets for this connection, so its first props
@@ -199,10 +198,11 @@ import {
 import { signal, effect as watch, untracked } from "/vendor/signals-core.js";
 import { focusDestination, holdFocus } from "./dom/focus.js";
 import { scrollIntoView } from "./readings/landing-scroll.js";
-import { failSoft, placesFailure } from "./lib/failure.js";
+import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import { leafServices } from "./widget-services.js";
+import { writtenRows } from "./base/command-declaration.js";
 
 /** The props every widget component gets: Leaf's reading of it, undefined until Leaf
  *  sets one and off a Leaf page. A component's own `props` Schema extends it. */
@@ -214,7 +214,6 @@ export const widgetProps = { state: Schema.optional(Schema.Unknown) };
 // included, which Leaf reads off the outlet a widget returns, the element itself where
 // the widget is its own outlet.
 const DECLARED = [
-  "lfCommands",
   "lfParts",
   "lfPreview",
   "lfCopy",
@@ -264,68 +263,126 @@ const drawerOf = (at) => {
   return at ? elementOf.get(at) : undefined;
 };
 
-/** A row of the keys a view draws (`Keys`): a command row as the keyboard reads one
- *  (dom/keyboard/bindings.js), which may also name its press as data: `message`, a
- *  message of the drawing component's own, which a press sends to the instance that
- *  drew the node, as a click's message reaches it; `control` as a selector, the first
- *  element at or under the node it matches when the row is read; and `when` as the
- *  boolean the Model gives. */
+/** A row of the keys a view draws with `Keys`: a command row as the keyboard reads one
+ *  (dom/keyboard/bindings.js), whose press the view names as data, since it holds no
+ *  node to close over. `message` is a message of the component's own, which a press
+ *  sends to the instance whose view drew the row, as a click's message reaches it;
+ *  `control` may be a selector, read as the first element at or under the node `Keys`
+ *  stands on; and `when` may be the boolean the Model gives. A row names at most one of
+ *  `message`, `run` and `runKey`. */
 
+// The rows Leaf reads, each bound to the node `Keys` stands on and to the instance that
+// sends its messages, and recorded against the row the view wrote (`writtenRows`).
 const bound = (keys, node, send) => ({
   ...keys,
-  rows: keys.rows.map(({ message, control, when, ...row }) => ({
-    ...row,
-    ...(message !== undefined && { run: () => send(message) }),
-    ...(when !== undefined && { when: typeof when === "boolean" ? () => when : when }),
-    ...(control !== undefined && {
-      control:
-        typeof control === "string"
-          ? // A malformed selector fails the mount here, not a press.
-            (node.matches(control),
-            () => (node.matches(control) ? node : node.querySelector(control)))
-          : control,
-    }),
-  })),
+  rows: keys.rows.map((written) => {
+    const { message, control, when, ...row } = written;
+    if (message !== undefined && (row.run || row.runKey))
+      throw new TypeError(`leaf: ${row.id} both sends a message and runs`);
+    // A malformed selector is refused here, with the scope, not at a press.
+    if (typeof control === "string") node.matches(control);
+    const read = {
+      ...row,
+      ...(message !== undefined && { run: () => send(message) }),
+      ...(when !== undefined && {
+        when: typeof when === "boolean" ? () => when : when,
+      }),
+      ...(control !== undefined && {
+        control:
+          typeof control === "string"
+            ? () => (node.matches(control) ? node : node.querySelector(control))
+            : control,
+      }),
+    };
+    writtenRows.set(read, written);
+    return read;
+  }),
 });
 
-/** The keys that apply in the node a view draws, from the view:
- *  `h.div.onMount(Keys({ scope }))`, where `scope` is the node's `lfCommands` as
- *  module-input.md, "Commands and keyboard routes", gives it, with rows a `DrawnRow`
- *  may write as data. The Mount runs after the draw commits, on the placed node, and
- *  states the scope again on each draw whose scope differs by value (`Equal.equals`), so
- *  rows written as data read the same and say nothing to Leaf; a function in a row,
- *  new on each draw, makes each draw state it again. The scope leaves with the Mount. */
-export const Keys = Mount.makeStream(
+// Whether a draw wrote the same keys: data by value, so a view that draws its rows as
+// data again states nothing, and a function, a node or any other object by itself,
+// since comparing a node by its properties would walk the document. Messages compare as
+// Effect's data does (`Equal`).
+const plain = (value) =>
+  typeof value === "object" &&
+  value !== null &&
+  [Object.prototype, null].includes(Object.getPrototypeOf(value));
+const sameDrawn = (a, b) => {
+  if (a === b) return true;
+  if (Equal.isEqual(a)) return Equal.equals(a, b);
+  if (Array.isArray(a))
+    return (
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, index) => sameDrawn(item, b[index]))
+    );
+  if (!plain(a) || !plain(b)) return false;
+  const names = Object.keys(a);
+  return (
+    names.length === Object.keys(b).length &&
+    names.every((name) => Object.hasOwn(b, name) && sameDrawn(a[name], b[name]))
+  );
+};
+
+// Effect UI hands a Mount a draw's args while it is still patching the nodes, so `Keys`
+// states them once that draw has committed, when every node it drew stands.
+const afterCommit = Effect.callback((resume) => {
+  queueMicrotask(() => resume(Effect.void));
+});
+
+const KeysMount = Mount.makeStream(
   "Keys",
-  { args: { scope: Schema.Any } },
-  // Its messages are the drawing component's own, so it ends with any message.
+  { args: { scope: Schema.Any.annotate({ toEquivalence: () => sameDrawn }) } },
   (node, _args, changes) =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
-        let standing;
+        // The view's own node stands for the whole widget, its element included, so
+        // the keys it draws there answer wherever the user is in the widget.
+        const at = elementOf.get(node.parentNode) ?? node;
+        let installed = null;
         const say = () =>
-          node.dispatchEvent(
+          at.dispatchEvent(
             new CustomEvent(COMMANDS, { bubbles: true, composed: true }),
           );
+        // Leaving withdraws the scope this Mount stated, and none another stated since.
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            node.lfCommands = null;
+            if (!installed || at.lfCommands !== installed) return;
+            at.lfCommands = null;
             say();
           }),
         );
         yield* Stream.runForEach(changes, ({ scope }) =>
-          Effect.sync(() => {
-            if (standing !== undefined && Equal.equals(scope, standing)) return;
-            standing = scope;
-            node.lfCommands = bound(scope, node, (message) =>
-              Queue.offerUnsafe(queue, message),
-            );
-            say();
-          }),
+          Effect.andThen(
+            afterCommit,
+            Effect.sync(() => {
+              try {
+                installed = bound(scope, node, (message) =>
+                  Queue.offerUnsafe(queue, message),
+                );
+              } catch (error) {
+                // Refused, the scope standing stays, and the next draw is read again.
+                reportFailure(at, error);
+                return;
+              }
+              at.lfCommands = installed;
+              say();
+            }),
+          ),
         ).pipe(Effect.forkScoped);
       }),
     ),
 );
+
+/** The keys that apply in a node a view draws: `h.div.onMount(Keys({ scope }))`, where
+ *  `scope` is the node's `lfCommands` as module-input.md, "Commands and keyboard
+ *  routes", gives it, with each row a `DrawnRow`. The view builds the scope from its
+ *  Model on each draw. `Keys` states it once the draw has committed, and again on each
+ *  draw whose scope differs (`sameDrawn`), so rows written as data state nothing while
+ *  they read the same, and a row holding a function made in the view states itself on
+ *  every draw. On the view's own node it stands for the widget, its element included;
+ *  on any other node, for that node. It leaves with the Mount. */
+export const Keys = KeysMount;
 
 /** State `declarations` on the widget whose root drew `node`, until that root closes,
  *  and say them, so Leaf reads them again. */
@@ -341,9 +398,7 @@ export function declare(node, declarations) {
   const declared = declaredOn.get(element) ?? new Set();
   for (const key of keys) declared.add(key);
   declaredOn.set(element, declared);
-  if (keys.includes("lfCommands"))
-    element.dispatchEvent(new CustomEvent(COMMANDS, { bubbles: true, composed: true }));
-  if (keys.some((key) => key !== "lfCommands")) layoutChanged(element);
+  layoutChanged(element);
 }
 
 /** Define `tag` as a widget that draws `component`, an Effect UI HTML component whose

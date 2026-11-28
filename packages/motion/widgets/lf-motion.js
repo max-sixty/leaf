@@ -56,11 +56,7 @@ import {
 import { Keys, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { KeepInTab } from "/runtime/widget-services.js";
 import { tabStore } from "/runtime/portable-api.js";
-import {
-  actionSymbol,
-  offerAttributes,
-  pressAttributes,
-} from "/runtime/lib/controls.js";
+import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 
@@ -363,16 +359,12 @@ export const Motion = Html.component({
           .children(
             // The play button wears the symbol role's face and names its action, which
             // its state turns.
-            h.button
-              .attrs(
-                pressAttributes("symbol", "lf-motion-play", word, {
-                  action: model.playing ? "pause" : "play",
-                }),
-              )
+            actionPress(h, "symbol", "lf-motion-play", word, {
+              action: model.playing ? "pause" : "play",
+            })
               .attr("part", "play")
               .attr("aria-disabled", playable(model, h.props) ? undefined : "true")
-              .on("click", MotionMessage.ClickedPlay())
-              .children(actionSymbol(h, "symbol", model.playing ? "pause" : "play")),
+              .on("click", MotionMessage.ClickedPlay()),
             h.input
               .attrs(offerAttributes("input", "lf-motion-time", { type: "range" }))
               .attr("part", "time")

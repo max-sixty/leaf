@@ -158,14 +158,34 @@ test("the settled disclosure opens from where this tab left it, and remembers", 
     s.send({ _tag: "ToggledSettled" })
       .expectExact(KeepInTab.make({ key: "lf-settled:choice", value: "0" }))
       .resolve(KeepInTab, Component.noop);
-    assert.deepEqual(s.model, { open: false, chose: null });
+    assert.equal(s.model.open, false);
   });
   tell({ settled: true }, (s) => {
     s.send({ _tag: "Revealed" })
       .expectExact(KeepInTab.make({ key: "lf-settled:choice", value: "1" }))
       .resolve(KeepInTab, Component.noop);
-    assert.deepEqual(s.model, { open: true, chose: null });
+    assert.equal(s.model.open, true);
     // A reveal inside an open group leaves it as it stands.
     s.send({ _tag: "Revealed" }).expectNone();
   });
 });
+
+test("a digit names an option for good: one added later takes the next, and keeps it", () =>
+  tell({ multiple: true }, (s) => {
+    // The author's options, another option and Done are numbered as the group mounts.
+    assert.deepEqual(s.model.numbered, ["choose:ship", "choose:hold", "write", "done"]);
+    s.send({ _tag: "Numbered", ids: ["choose:added-1", "choose:ship"] }).expectNone();
+    assert.deepEqual(s.model.numbered, [
+      "choose:ship",
+      "choose:hold",
+      "write",
+      "done",
+      "choose:added-1",
+    ]);
+  }));
+
+test("the key for another option asks the add field's mount for the field", () =>
+  tell({}, (s) => {
+    s.send({ _tag: "ReachedAnother" }).expectNone();
+    assert.equal(s.model.reached, 1);
+  }));

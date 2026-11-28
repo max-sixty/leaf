@@ -134,7 +134,7 @@ import {
 } from "/runtime/widget-api.js";
 import { RecordAction } from "/runtime/widget-services.js";
 import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { offerActionElement, offerAttributes, offer } from "/runtime/lib/controls.js";
+import { actionPress, offerAttributes, offer } from "/runtime/lib/controls.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
@@ -216,18 +216,6 @@ const PaintBody = Mount.make(
         keeps(body, "class", "lf-draft-body lf-markdown-body"); // NOT .lf-ui: anchoring and Δ must see this
         paintMarkdown(body, text, pageLinks);
         host.dispatchEvent(new PendingTaskEvent(dressCode(body)));
-      }),
-    ).pipe(Effect.as(Component.noop)),
-);
-
-// A toolbar mark: its face and the symbol of the action it names.
-const OfferMark = Mount.make(
-  "OfferMark",
-  { args: { action: Schema.String } },
-  (node, _args, changes) =>
-    Stream.runForEach(changes, ({ action }) =>
-      Effect.sync(() => {
-        offerActionElement(node, "mark", "", undefined, { action });
       }),
     ).pipe(Effect.as(Component.noop)),
 );
@@ -318,10 +306,14 @@ class DraftEditing {
     // Leaf stands Copy last in the toolbar (`lfBar`), so Tab from the editor reaches
     // Save first. It copies the source the box shows, the editor's while it is open.
     declare(room, {
-      lfCommands: this.#commands,
       lfCopy: () => this.#editor?.value ?? this.#args.saved,
       lfBar: tools,
     });
+    // The keys run the editor this class keeps, so they stand on the element as the
+    // keys of code that builds its own nodes do (module-input.md, "Commands and
+    // keyboard routes"), until the editor's work follows from the component's messages.
+    host.lfCommands = this.#commands;
+    this.#sayKeys(host);
     host.dataset.lfCopy = "Markdown";
     this.#listen();
     // A recovered edit outranks the authored text: the user typed it and never got it
@@ -450,16 +442,22 @@ class DraftEditing {
     if (this.#editor) this.#editor.readOnly = !args.available;
     if (!this.#rests) this.#holdText();
     // The toolbar has drawn the controls and title the rows name: Leaf reads them again.
-    if (drew) declare(this.#room, { lfCommands: this.#commands });
+    if (drew) this.#sayKeys(this.#host);
   }
 
   close() {
+    this.#host.lfCommands = null;
+    this.#sayKeys(this.#host);
     clearTimeout(this.#rests);
     this.#returnMotion?.cancel();
     this.#stopPressAway?.();
     for (const stop of this.#stops.splice(0)) stop();
     this.#host.removeAttribute("aria-busy");
     delete this.#host.dataset.lfCopy;
+  }
+
+  #sayKeys(at) {
+    at.dispatchEvent(new CustomEvent("lf-commands", { bubbles: true, composed: true }));
   }
 
   #control(key) {
@@ -512,9 +510,7 @@ class DraftEditing {
     this.#room.append(editor);
     this.#holdText();
     this.#send(DraftMessage.OpenedEditor());
-    editor.dispatchEvent(
-      new CustomEvent("lf-commands", { bubbles: true, composed: true }),
-    );
+    this.#sayKeys(editor);
     // Its toolbar stands inside the draft, so Discard and Copy are no press away.
     this.#stopPressAway = onPressAway(
       (path) => !path.includes(this.#host),
@@ -733,14 +729,14 @@ export const Draft = Html.component({
             .attr("hidden", failed ? undefined : "")
             .children(failed ? "Save failed. The edit is kept." : ""),
           ...TOOLS.map(([key, action]) =>
-            h.button
+            // A toolbar mark: its face and the symbol of the action it names.
+            actionPress(h, "mark", "", undefined, {
+              action: key === "save" && failed ? "retry" : action,
+            })
               .ref(Mark.at(key))
               .attr("data-lf-draft-action", key)
               .attr("hidden", (key === "edit" ? editing : !editing) ? "" : undefined)
-              .attr("aria-expanded", key === "edit" ? String(editing) : undefined)
-              .onMount(
-                OfferMark({ action: key === "save" && failed ? "retry" : action }),
-              ),
+              .attr("aria-expanded", key === "edit" ? String(editing) : undefined),
           ),
         ),
     );

@@ -39,9 +39,8 @@ import { Keys, declare, defineWidget, widgetProps } from "/runtime/effect-widget
 import { Announce, KeepInTab } from "/runtime/widget-services.js";
 import { tabStore } from "/runtime/portable-api.js";
 import {
-  actionSymbol,
+  actionPress,
   offerAttributes,
-  pressAttributes,
   selectableAttributes,
 } from "/runtime/lib/controls.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -538,13 +537,9 @@ export const Timeline = Html.component({
       : "No events";
     /** @param {"previous" | "next"} action @param {number} step @param {boolean} available */
     const stepButton = (action, step, available) =>
-      h.button
-        .attrs(
-          pressAttributes("symbol", `lf-timeline-${action}`, undefined, { action }),
-        )
+      actionPress(h, "symbol", `lf-timeline-${action}`, undefined, { action })
         .attr("aria-disabled", available ? undefined : "true")
-        .on("click", TimelineMessage.PressedStepControl({ step }))
-        .children(actionSymbol(h, "symbol", action));
+        .on("click", TimelineMessage.PressedStepControl({ step }));
     // Compared runs each take a column of the step list, named once in the list's
     // head, so a row shows every run at its moment without repeating a run's name. A
     // run number on each row would keep one column at any width, but the reader

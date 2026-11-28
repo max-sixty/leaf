@@ -140,8 +140,8 @@
  *   turns gestures into Leaf's services (`RecordAction`, `TakeBack`), and one Mount on
  *   its slot (`ShowChoice`) does what only a host's own code can: it writes the light
  *   DOM record above, gives each option its face (the `face` property, which the
- *   option's widget declares, as a host sets `state`), states the group's key
- *   scope and `choice` output on the host, and hears the host's events — a click on
+ *   option's widget declares, as a host sets `state`), states the group's `choice`
+ *   output on the host, and hears the host's events — a click on
  *   an option's own words, an invoker command, `beforematch` — as messages. The add
  *   field is an editor Leaf hosts, so a Mount of its own builds it
  *   (lf-options-addition.js). */
@@ -159,13 +159,11 @@ import {
   aimedAt,
   comparisonChanges,
   elementById,
-  focusDestination,
   named,
   nameOf,
-  scrollIntoView,
   tabStore,
 } from "/runtime/widget-api.js";
-import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { Keys, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { RecordAction, KeepInTab, TakeBack } from "/runtime/widget-services.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -245,6 +243,8 @@ const Authored = Schema.Struct({
 
 const OptionsProps = Schema.Struct({
   ...widgetProps,
+  // The element, whose options' marks and key badges the group's keys name.
+  host: Schema.Unknown,
   id: Schema.String,
   multiple: Schema.Boolean,
   settled: Schema.Boolean,
@@ -259,6 +259,8 @@ const OptionsProps = Schema.Struct({
 const OptionsMessage = UiSchema.TaggedEnum({
   Picked: { id: Schema.String },
   Asked: { value: Schema.String, words: Schema.String },
+  ReachedAnother: {},
+  Numbered: { ids: Schema.Array(Schema.String) },
   PressedDone: {},
   ToggledSettled: {},
   Revealed: {},
@@ -315,6 +317,96 @@ const choiceOutput = (options, picked, choosing) => {
 /** @param {any} model @param {any} props */
 const settledOpen = (model, props) => model.open ?? props.remembered;
 
+// Digits name identities, not places in the visible order: the author's choices and
+// the auxiliary actions take theirs first, each option the user adds takes the next as
+// it first appears, and a withdrawn option keeps its own, so undo never changes another
+// action's digit. The Model keeps the identities numbered so far (`numbered`), and one
+// not yet numbered takes the next digit after them until the slot's mount numbers it.
+/** @param {any} props */
+const firstNumbered = (props) =>
+  props.choosable
+    ? [
+        ...props.options.map((/** @type {any} */ option) => `choose:${option.id}`),
+        ...(props.offered ? ["write"] : []),
+        ...(props.multiple ? ["done"] : []),
+      ]
+    : [];
+
+// The group's keys (`lfCommands`): a numbered command for each option, another option
+// and Done, which the obligation view forwards. Each mark and key badge stands in its
+// option's own root, so its row reads it there when asked.
+/** @param {any} props @param {readonly string[]} identities
+ *  @param {readonly {id: string, title: string, recommended: boolean}[]} faces
+ *  @returns {import("/runtime/effect-widget.js").DrawnKeys<typeof OptionsMessage.Type>} */
+const groupKeys = (props, identities, faces) => {
+  const { state, offered, multiple } = props;
+  const host = /** @type {HTMLElement} */ (props.host);
+  /** @param {string} identity */
+  const digit = (identity) => {
+    const number = identities.indexOf(identity) + 1;
+    return number > 0 && number <= 9 ? [String(number)] : [];
+  };
+  /** @param {string} id */
+  const option = (id) => optionsOf(host).find((each) => each.id === id) ?? null;
+  const choosing = available(state, "choose");
+  return {
+    title: SECTION,
+    rows: [
+      ...faces.map(({ id, title, recommended }) => ({
+        id: `option.choose-${id}`,
+        contextKeys: digit(`choose:${id}`),
+        control: () => {
+          const at = option(id);
+          return at && markOf(at);
+        },
+        decision: true,
+        bindingBadge: () => {
+          const at = option(id);
+          return at && badgeOf(at);
+        },
+        title,
+        recommended,
+        when: choosing,
+        message: OptionsMessage.Picked({ id }),
+      })),
+      ...(offered
+        ? [
+            {
+              id: "option.write",
+              contextKeys: digit("write"),
+              control: () => fieldOf(host),
+              decision: true,
+              bindingBadge: () =>
+                host.shadowRoot?.querySelector(".lf-another > .lf-key-badge") ?? null,
+              title: "Another option",
+              when: choosing,
+              message: OptionsMessage.ReachedAnother(),
+            },
+          ]
+        : []),
+      ...(multiple
+        ? [
+            {
+              id: "option.done",
+              contextKeys: digit("done"),
+              control: ".lf-done",
+              decision: true,
+              commits: true,
+              bindingBadge: () =>
+                host.shadowRoot?.querySelector(".lf-done .lf-key-badge") ?? null,
+              title: "Done",
+              description: isAnswered(state)
+                ? "Take back Done and keep choosing"
+                : "Finish choosing options",
+              when: doneAvailable(state),
+              message: OptionsMessage.PressedDone(),
+            },
+          ]
+        : []),
+    ],
+  };
+};
+
 /** @param {string[]} next @param {string} says */
 const choose = (next, says) =>
   RecordAction.make({ verb: "choose", detail: { value: next }, says }).pipe(
@@ -337,11 +429,29 @@ export const Options = Html.component({
   model: Schema.Struct({
     open: Schema.NullOr(Schema.Boolean),
     chose: Schema.NullOr(Schema.Array(Schema.String)),
+    numbered: Schema.Array(Schema.String),
+    // How many times the user's key asked for the add field, which its mount answers.
+    reached: Schema.Number,
   }),
   message: OptionsMessage,
 }).make({
-  init: () => ({ open: null, chose: null }),
+  init: ($) => ({
+    open: null,
+    chose: null,
+    numbered: firstNumbered($.props),
+    reached: 0,
+  }),
   update: {
+    ReachedAnother: ($) =>
+      available($.props.state, "choose")
+        ? $.evolve({ reached: $.model.reached + 1 })
+        : $.model,
+    Numbered: ($, { ids }) => {
+      const fresh = ids.filter((id) => !$.model.numbered.includes(id));
+      return fresh.length
+        ? $.evolve({ numbered: [...$.model.numbered, ...fresh] })
+        : $.model;
+    },
     // Toggling is one gesture both ways, so a user who picked by mistake needn't pick
     // something else to get out of it. Without `multiple` the set the toggle starts
     // from is empty, which is what makes a pick replace rather than join.
@@ -417,81 +527,87 @@ export const Options = Html.component({
         },
       };
     });
+    const identities = [
+      ...model.numbered,
+      ...faces
+        .map(({ id }) => `choose:${id}`)
+        .filter((identity) => !model.numbered.includes(identity)),
+    ];
     // A view has one root, and this one takes no box, so the group's cells stand in
     // its grid as its light children do.
-    return h.div
-      .style({ display: "contents" })
-      .attr("data-lf-form", form)
-      .children(
-        settled
-          ? SettledRow(h, {
-              open,
-              names: options
-                .filter((option) => picked.has(option.id))
-                .map((option) => option.label)
-                .filter(Boolean),
-              changes: props.changes,
-              toggled: OptionsMessage.ToggledSettled(),
-            })
-          : null,
-        h.slot.onMount(
-          ShowChoice({
-            show: {
-              faces,
-              authored: props.options.map((option) => option.id),
-              added: additions(state),
-              collapsed,
-              multiple,
-              offered,
-              numbered: choosable,
-              choice: choiceOutput(options, picked, available(state, "choose")),
-            },
-          }),
-        ),
-        offered
-          ? h.form
-              .attrs(offerAttributes("form", "lf-another"))
-              .attr("part", "cell another")
-              .attr("data-lf-form", form)
-              .attr("hidden", collapsed ? "" : undefined)
-              .onMount(
-                AddField({
-                  picked: [...picked],
-                  chose: model.chose,
-                  added: additions(state).map(({ id }) => id),
-                  multiple,
-                }),
-              )
-          : null,
-        // The one statement a live channel can't derive: the set is whole. Done is a
-        // reversible gesture; its pressed state is the answer action in force. It
-        // records the user's answer, so it wears the commit face, which the user chose
-        // over the quiet word face every other worded press wears. Its digit is
-        // inside the button, as an option's is inside the option, so a press on it is
-        // a press on Done; the seat is out of flow, so it moves neither label nor
-        // edges. The key scope's row runs it, as a press on the button does.
-        choosable && multiple
-          ? h
-              .el("lf-options-done")
-              .attrs(offerAttributes("lf-options-done", "lf-options-done"))
-              .attr("part", "cell done")
-              .attr("data-lf-form", form)
-              .attr("data-lf-joined", "")
-              .attr("hidden", collapsed ? "" : undefined)
-              .children(
-                h.button
-                  .attrs(pressAttributes("commit", "lf-done"))
-                  .attr(
-                    "aria-label",
-                    answered
-                      ? "Take back Done: reopen these options"
-                      : "Done: these picks are complete",
-                  )
-                  .attr("aria-pressed", String(answered))
-                  .children("Done", KeyBadge(h)),
-              )
-          : null,
-      );
+    const root = h.div.style({ display: "contents" }).attr("data-lf-form", form);
+    return (
+      choosable
+        ? root.onMount(Keys({ scope: groupKeys(props, identities, faces) }))
+        : root
+    ).children(
+      settled
+        ? SettledRow(h, {
+            open,
+            names: options
+              .filter((option) => picked.has(option.id))
+              .map((option) => option.label)
+              .filter(Boolean),
+            changes: props.changes,
+            toggled: OptionsMessage.ToggledSettled(),
+          })
+        : null,
+      h.slot.onMount(
+        ShowChoice({
+          show: {
+            faces,
+            added: additions(state),
+            collapsed,
+            numbered: choosable ? model.numbered : null,
+            choice: choiceOutput(options, picked, available(state, "choose")),
+          },
+        }),
+      ),
+      offered
+        ? h.form
+            .attrs(offerAttributes("form", "lf-another"))
+            .attr("part", "cell another")
+            .attr("data-lf-form", form)
+            .attr("hidden", collapsed ? "" : undefined)
+            .onMount(
+              AddField({
+                picked: [...picked],
+                chose: model.chose,
+                added: additions(state).map(({ id }) => id),
+                multiple,
+                reached: model.reached,
+              }),
+            )
+        : null,
+      // The one statement a live channel can't derive: the set is whole. Done is a
+      // reversible gesture; its pressed state is the answer action in force. It
+      // records the user's answer, so it wears the commit face, which the user chose
+      // over the quiet word face every other worded press wears. Its digit is
+      // inside the button, as an option's is inside the option, so a press on it is
+      // a press on Done; the seat is out of flow, so it moves neither label nor
+      // edges. The group's key for Done presses it.
+      choosable && multiple
+        ? h
+            .el("lf-options-done")
+            .attrs(offerAttributes("lf-options-done", "lf-options-done"))
+            .attr("part", "cell done")
+            .attr("data-lf-form", form)
+            .attr("data-lf-joined", "")
+            .attr("hidden", collapsed ? "" : undefined)
+            .children(
+              h.button
+                .attrs(pressAttributes("commit", "lf-done"))
+                .attr(
+                  "aria-label",
+                  answered
+                    ? "Take back Done: reopen these options"
+                    : "Done: these picks are complete",
+                )
+                .attr("aria-pressed", String(answered))
+                .children("Done", KeyBadge(h)),
+            )
+        : null,
+    );
   },
 });
 
@@ -502,12 +618,6 @@ const drawnBy = new WeakMap();
 class GroupLight {
   /** @type {any} */
   args = null;
-  // Bindings name identities, not the current visible order. The authored choices and
-  // auxiliary actions are numbered before user-added options arrive, and a removed
-  // option keeps its number, so undo never changes another action's binding.
-  /** @type {Map<string, number>} */
-  #numbers = new Map();
-  #scopeKey = "";
   #choiceSaid = "null";
   // The options this group's `add`s drew and the marker after them, kept by the host
   // across mounts, since they stand in its light tree after its root closes: a group
@@ -517,11 +627,9 @@ class GroupLight {
    *  change. @type {WeakMap<Element, string>} */
   #faces = new WeakMap();
 
-  /** @param {HTMLElement} host @param {Node} slot the group's slot, which its view drew
-   *  and its keys are declared from @param {(message: any) => void} send */
-  constructor(host, slot, send) {
+  /** @param {HTMLElement} host @param {(message: any) => void} send */
+  constructor(host, send) {
     this.host = host;
-    this.slot = slot;
     this.send = send;
     this.#drawn = drawnBy.get(host) ?? {
       added: new Map(),
@@ -540,22 +648,15 @@ class GroupLight {
   }
 
   // A revision replaces an option it changed with a new node, which the args don't
-  // show: the new node needs its face and record, and the bindings name the node they
-  // reach. The slot says when the nodes it draws change.
+  // show: the new node needs its face and record. The slot says when the nodes it draws
+  // change.
   redraw() {
-    this.#scopeKey = "";
     if (this.args) this.show(this.args);
   }
 
   /** @param {any} args */
   show(args) {
-    const first = !this.args;
     this.args = args;
-    if (first && args.numbered) {
-      for (const id of args.authored) this.#keys(`choose:${id}`);
-      if (args.offered) this.#keys("write");
-      if (args.multiple) this.#keys("done");
-    }
     const drawn = this.#drawn;
     drawn.added = addedOptions(this.host, args.added, drawn.added, drawn.end, () =>
       this.show(this.args),
@@ -574,8 +675,13 @@ class GroupLight {
         option.removeAttribute("hidden");
     }
     this.#controls();
-    this.#declare();
     this.#hold(args.choice);
+    // An option the view numbered after the rest, now drawn, keeps its digit.
+    const fresh = args.faces
+      .map((/** @type {any} */ face) => `choose:${face.id}`)
+      .filter((/** @type {string} */ identity) => !args.numbered?.includes(identity));
+    if (args.numbered && fresh.length)
+      this.send(OptionsMessage.Numbered({ ids: fresh }));
   }
 
   // A settled row controls every option the group holds, the user's added ones too.
@@ -591,87 +697,6 @@ class GroupLight {
     const was = row.ariaControlsElements ?? [];
     if (was.length !== options.length || was.some((el, i) => el !== options[i]))
       row.ariaControlsElements = options;
-  }
-
-  /** @param {string} identity */
-  #keys(identity) {
-    let number = this.#numbers.get(identity);
-    if (number === undefined) {
-      number = this.#numbers.size + 1;
-      this.#numbers.set(identity, number);
-    }
-    return number <= 9 ? [String(number)] : [];
-  }
-
-  // The group owns stable numbered commands; the obligation view forwards those same
-  // declarations. The widget declares the number and its local face; the shared
-  // keyboard presenter paints whichever declared binding currently reaches the action.
-  #declare() {
-    const { host, args } = this;
-    if (!args.numbered) return;
-    const key = JSON.stringify([
-      args.faces.map((/** @type {any} */ f) => f.id),
-      args.offered,
-      args.multiple,
-    ]);
-    if (key === this.#scopeKey) return;
-    this.#scopeKey = key;
-    const state = () => /** @type {any} */ (host).state;
-    const titles = new Map(
-      args.faces.map((/** @type {any} */ { id, title, recommended }) => [
-        id,
-        { title, recommended },
-      ]),
-    );
-    /** @type {any[]} */
-    const rows = optionsOf(host)
-      .filter((option) => titles.has(option.id))
-      .map((option) => ({
-        id: `option.choose-${option.id}`,
-        contextKeys: this.#keys(`choose:${option.id}`),
-        control: () => markOf(option),
-        decision: true,
-        bindingBadge: () => badgeOf(option),
-        title: titles.get(option.id)?.title,
-        recommended: titles.get(option.id)?.recommended,
-        when: () => available(state(), "choose"),
-        run: () => this.send(OptionsMessage.Picked({ id: option.id })),
-      }));
-    if (args.offered)
-      rows.push({
-        id: "option.write",
-        contextKeys: this.#keys("write"),
-        control: () => fieldOf(host),
-        decision: true,
-        bindingBadge: () =>
-          host.shadowRoot?.querySelector(".lf-another > .lf-key-badge"),
-        title: "Another option",
-        when: () => available(state(), "choose"),
-        run: () => {
-          const input = fieldOf(host);
-          if (!input) return;
-          focusDestination(input, "move");
-          scrollIntoView(input, { block: "nearest" });
-        },
-      });
-    const done = host.shadowRoot?.querySelector(".lf-done");
-    if (done)
-      rows.push({
-        id: "option.done",
-        contextKeys: this.#keys("done"),
-        control: done,
-        decision: true,
-        commits: true,
-        bindingBadge: done.querySelector(".lf-key-badge"),
-        title: "Done",
-        description: () =>
-          isAnswered(state())
-            ? "Take back Done and keep choosing"
-            : "Finish choosing options",
-        when: () => doneAvailable(state()),
-        run: () => this.send(OptionsMessage.PressedDone()),
-      });
-    declare(this.slot, { lfCommands: { title: SECTION, rows } });
   }
 
   // The `choice` output, said with `change` each time it moves.
@@ -743,7 +768,7 @@ const ShowChoice = Mount.makeStream(
         const host = /** @type {HTMLElement} */ (
           /** @type {ShadowRoot} */ (slot.getRootNode()).host
         );
-        const light = new GroupLight(host, slot, (message) =>
+        const light = new GroupLight(host, (message) =>
           Queue.offerUnsafe(queue, message),
         );
         light.show(show);
@@ -825,6 +850,7 @@ defineWidget("lf-options", Options, {
     const named = new Set(authored.map((option) => option.getAttribute("for")));
     const settled = host.hasAttribute("settled");
     return {
+      host,
       id: host.id,
       multiple: host.hasAttribute("multiple"),
       settled,

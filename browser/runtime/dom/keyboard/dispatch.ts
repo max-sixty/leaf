@@ -115,6 +115,7 @@ import { EVERYTHING, nativeActivationAt, nativeClaimAt } from "./text-entry.js";
 import { takesLetters, focused, recoveredLabelFocus } from "../focus.js";
 import { runLanding, scopesAt, scopesFor, scopeIdentity } from "./scopes.js";
 import { nativeModes } from "./layer-stack.js";
+import { writtenRows } from "../../base/command-declaration.js";
 import {
   composedParentNode,
   renderedUnder,
@@ -546,8 +547,10 @@ export const escapeInvocation = () => invocationNow("Escape");
 export const escapeTakesAStep = () => Boolean(escapeInvocation());
 /** Whether pressing `binding` now would run `row`: what an announcement asks of each key
  * it names (control-keys.js, `saying`). */
-export const pressRuns = (binding: string, row: Command) =>
-  invocationNow(binding)?.row === row;
+export const pressRuns = (binding: string, row: Command) => {
+  const ran = invocationNow(binding)?.row;
+  return ran !== undefined && (writtenRows.get(ran) ?? ran) === row;
+};
 export function answerCloseRequest() {
   const matched = escapeInvocation();
   if (!matched) return;

@@ -144,30 +144,38 @@ const roleElement = (node, role, cls, label, pressable = false) => {
     keeps(node, "title", null);
   return node;
 };
-// A press's marks as attributes, for a button a view builds itself, such as an Effect
-// UI component's (runtime/effect-widget.js): the template's `offeredAction` with the
-// words left to the view. A symbol or a mark names its `action`, says the action's name
-// as its accessible name, and the view draws the action's symbol as its child
-// (`actionSymbol`).
-/** @param {LeafActionRole} role @param {string} [cls] @param {string} [label]
- *  @param {{action?: string}} [options] */
-export function pressAttributes(role, cls, label, { action } = {}) {
-  return roleAttributes("button", role, cls, actionFace(role, label, action).label);
+// A worded press's marks as attributes, for a button a view builds itself, such as an
+// Effect UI component's (runtime/effect-widget.js): the template's `offeredAction` with the
+// words left to the view. A symbol or a mark draws its symbol, so a view builds it with
+// `actionPress`.
+/** @param {LeafActionRole} role @param {string} [cls] @param {string} [label] */
+export function pressAttributes(role, cls, label) {
+  if (role === "symbol" || role === "mark")
+    throw new TypeError(`A ${role} draws its symbol: use actionPress`);
+  return roleAttributes("button", role, cls, label);
 }
-/** The symbol a symbol's or a mark's `action` shows, as a view draws it: `h` is the
- *  view's builder (`Html` in Effect UI), and the result is the press's child, as
- *  `offerAction` draws it.
- * @param {any} h @param {LeafActionRole} role @param {string} action */
-export const actionSymbol = (h, role, action) => {
-  const icon = actionIcon(action);
-  return h.svg
-    .attr("viewBox", "0 0 16 16")
-    .attr("focusable", "false")
-    .attr("aria-hidden", "true")
-    .attr("class", role === "mark" ? "lf-mark-icon" : "lf-action-icon")
-    .attr("data-lf-icon", icon)
-    .prop("innerHTML", iconMarkup(icon));
-};
+// A symbol's or a mark's press as a view builds it: `actionPress(h, role, className,
+// label, {action})` is the view's button (`h` is its builder, `Html`'s in Effect UI)
+// wearing the role's face and showing `action`'s symbol, whose name it says unless
+// `label` says more, as `offerAction` builds one. The action is named once, so what the
+// press shows and what it says can't drift apart.
+/** @param {any} h @param {LeafActionRole} role @param {string} [className]
+ *  @param {string} [label] @param {{action?: string}} [options] */
+export function actionPress(h, role, className, label, { action } = {}) {
+  if (role !== "symbol" && role !== "mark")
+    throw new TypeError(`A ${role} says its label: use pressAttributes`);
+  const face = actionFace(role, label, action);
+  const icon = actionIcon(/** @type {string} */ (face.action));
+  return h.button.attrs(roleAttributes("button", role, className, face.label)).children(
+    h.svg
+      .attr("viewBox", "0 0 16 16")
+      .attr("focusable", "false")
+      .attr("aria-hidden", "true")
+      .attr("class", role === "mark" ? "lf-mark-icon" : "lf-action-icon")
+      .attr("data-lf-icon", icon)
+      .prop("innerHTML", iconMarkup(icon)),
+  );
+}
 /** @param {LeafActionRole} role @param {string} [cls] @param {string} [label] */
 const buildAction = (role, cls, label) => {
   const node = roleElement(document.createElement("button"), role, cls, label);

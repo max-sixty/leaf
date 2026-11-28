@@ -194,6 +194,25 @@ class LivePage:
         )
 
 
+def _first_on_user(view: dict) -> str | None:
+    """The words naming On Me's first row in the served `view`, on one line: its
+    obligation's prompt, which holds a question asked in words or the name a widget's
+    group declares, else the title of the thread it stands in; None where On Me is
+    empty or neither has words. The panel's card names a row as these do, and by more
+    where they are empty (`queueTitle` in `panel/queue-title.js`), such as an
+    untitled thread's opening words, which it reads off the drawn page."""
+    rows = view["queues"]["on_user"]
+    if not rows:
+        return None
+    record = next(item for item in view["obligations"] if item["id"] == rows[0]["id"])
+    thread = next(
+        (item for item in view["thread"]["threads"] if item["id"] == record["thread"]),
+        None,
+    )
+    words = record["prompt"]["text"] or (thread or {}).get("title") or ""
+    return " ".join(words.split()) or None
+
+
 class PageStateService:
     """The state transaction every page route reads through.
 
@@ -239,7 +258,9 @@ class PageStateService:
         and reply bodies stay in the page's projection; the row carries their counts,
         never their copies.
         The user's counts are the active view's, as the Leaf panel's marks count
-        them: its On Me list, and its threads by `thread_counts`.
+        them: its On Me list, and its threads by `thread_counts`. Beside On Me's
+        count it carries the words naming its first row (`_first_on_user`), which
+        Leaf's Claude Code band shows.
         """
         with self.source.state_read() as (context, reading, _source_error):
             work = context.work
@@ -260,6 +281,7 @@ class PageStateService:
                 "session_cwd": context.presence["session_cwd"],
                 "activity": compact_activity(work.activity),
                 "on_user": len(view["queues"]["on_user"]) if view is not None else 0,
+                "on_user_first": _first_on_user(view) if view is not None else None,
                 "threads": thread_counts(threads),
             }
             live = {key: context.presence[key] for key in presence_model.LIVE_FACTS}

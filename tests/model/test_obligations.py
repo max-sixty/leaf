@@ -711,6 +711,47 @@ def test_on_me_lists_one_row_for_each_place_the_user_answers_at():
     ]
 
 
+def test_a_pages_row_names_the_first_row_on_me_holds():
+    """The row a page publishes, which Leaf's Claude Code band draws, carries the words
+    naming On Me's first row beside its count, on the one line the band gives it: a
+    widget's question by the name its group declares, a question asked in words by
+    its words, and a widget in a thread message that names nothing by the thread's
+    title, or by nothing while the thread has none."""
+    opened = {"kind": "comment", "id": "t", "author": "user", "text": "Why poll?"}
+
+    def reply(text, **fields):
+        return {
+            "kind": "reply",
+            "author": "agent",
+            "parent": "t",
+            "responds": "t",
+            "text": text,
+            **fields,
+        }
+
+    asked = [opened, reply("Can you\n\ntry it?", obligation=True)]
+    offered = [opened, reply("Which interval?\n\n" + OPTIONS.format(attrs=""))]
+    titled = {
+        "kind": "thread_title",
+        "author": "agent",
+        "thread": "t",
+        "title": "Poll interval",
+        "agent": "Claude",
+        "session": "s1",
+    }
+    plain = model.leaf_page("Questions", '<p id="intro">Context.</p>')
+
+    def first(document, events):
+        row = model.served_row(document, events)
+        return row["on_user"], row["on_user_first"]
+
+    assert first(page(context="route"), asked) == (2, "Which route?")
+    assert first(plain, asked) == (1, "Can you try it?")
+    assert first(plain, [*offered, titled]) == (1, "Poll interval")
+    assert first(plain, offered) == (1, None)
+    assert first(plain, []) == (0, None)
+
+
 FRAMED = model.leaf_page(
     "Questions",
     '<p id="intro">Context.</p><section id="case">'

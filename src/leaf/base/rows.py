@@ -75,6 +75,11 @@ ROW = Record(
                                 },
                             ),
                             "on_user": described("How many rows On Me holds.", COUNT),
+                            "on_user_first": described(
+                                "The words naming On Me's first row, or null "
+                                "(`service._first_on_user`).",
+                                {"type": ["string", "null"]},
+                            ),
                             "threads": described(
                                 "What the Leaf panel counts of the threads (`thread_counts`): "
                                 "the open threads, and of those the ones the user hasn't read.",
@@ -86,7 +91,7 @@ ROW = Record(
             }
         ),
     ),
-    since=54,
+    since=64,
 )
 
 

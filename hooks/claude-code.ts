@@ -62,11 +62,16 @@
  * its diagnostics through Claude Code's UI log.
  *
  * The band has a line for each live page the session holds: the word Leaf in the
- * tone the page's Leaf panel gives its leaf, a link to the page, what is On the
- * user, and its open threads with how many hold words the user hasn't read, the
- * counts the panel marks, then the agent's status. It goes above whatever other
- * plugins draw there. Claude Code keeps an empty row between the band and the
- * prompt (measured at 2.1.306); a negative margin to close it hides the band.
+ * tone the page's Leaf panel gives its leaf, a link to the page, how much is On the
+ * user with the words naming the first of it, the agent's status, and how many
+ * threads hold words the user hasn't read. These are the marks the panel makes, its
+ * count over the leaf and its dot for an unread reply; the panel makes no mark of
+ * the open threads, since On Me lists each thread message that waits on the user,
+ * which the user chose (`panel/floating-panel.js`, "The row"). The user ranked
+ * what waits on them over the status, and both over the threads, so a line cut
+ * short keeps them in that order. The band goes above whatever other plugins draw
+ * there. Claude Code keeps an empty row between the band and the prompt (measured
+ * at 2.1.306); a negative margin to close it hides the band.
  * `leaf-dev journey session` runs a session that draws it from this tree.
  *
  * In the terminal a click on the link opens the page wherever the terminal runs,
@@ -137,6 +142,7 @@ type Leaf = {
   url: string;
   title: string;
   on_user: number;
+  on_user_first: string | null;
   threads: { open: number; unread: number };
   activity: {
     presence: string;
@@ -740,22 +746,24 @@ export const register: Register = (on) => {
     if (e.surface === "terminal") remote ??= Boolean(await $.env.get("SSH_CONNECTION"));
     // What JSX would type; the module stays `.ts` for Node, which runs it in tests.
     const dim = (text: string) => h(Text, { dimColor: true }, text);
-    // A line keeps one row, its status cut first; only the counts that aren't zero
-    // show, and what waits on the user takes a color.
+    // A line keeps one row, cut from its end, so its order is what it keeps longest;
+    // only the counts that aren't zero show, and each takes a color.
     const line = (page: Leaf, index: number) => {
-      const { url, title, on_user, threads, activity } = page;
+      const { url, title, on_user, on_user_first, threads, activity } = page;
       const status = statusOf(activity);
       const leaf = h(Text, { color: toneOf(activity), weight: "semibold" }, "Leaf");
       const counts = [
         ...(on_user
-          ? [dim(" · "), h(Text, { color: "warning" }, `On Me ${on_user}`)]
-          : []),
-        // A resolved thread can still hold unread words.
-        ...(threads.open || threads.unread ? [dim(` · Threads ${threads.open}`)] : []),
-        ...(threads.unread
-          ? [dim(", "), h(Text, { color: "suggestion" }, `${threads.unread} new`)]
+          ? [
+              dim(" · "),
+              h(Text, { color: "warning" }, `On Me ${on_user}`),
+              ...(on_user_first ? [dim(": "), on_user_first] : []),
+            ]
           : []),
         ...(status ? [dim(` · ${status}`)] : []),
+        ...(threads.unread
+          ? [dim(" · "), h(Text, { color: "suggestion" }, `${threads.unread} unread`)]
+          : []),
       ];
       if (e.surface === "terminal") {
         // The button stays whole at the line's end while the text before it is cut.

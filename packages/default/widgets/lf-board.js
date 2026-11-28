@@ -19,9 +19,9 @@
  * card mid-gesture. A completed move reports as one ranked `move` action
  * (`RecordAction`), and the hold ends only once the move has reached Leaf, whose outbox
  * then keeps a revision waiting until the move is accounted for, so the revision finds
- * the card where the user put it. A refusal is restored
- * from the state Leaf sets again, never from the gesture's placement. Presentation is
- * theme CSS; authored content is never replaced, so there is no failure of its own.
+ * the card where the user put it. A refusal is restored from the state Leaf sets
+ * again, never from the gesture's placement. Presentation is theme CSS; authored
+ * content is never replaced, so there is no failure of its own.
  *
  * A card with `shows` is the board's view of another widget's pick, such as a
  * proposal's answer in its own section, and the pick stays that widget's. The card binds
@@ -146,7 +146,7 @@ import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { PRESS, rowArrows } from "/runtime/lib/keys.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
 import { ANNOUNCE, HOLD } from "/runtime/lib/widget-events.js";
-import { gripOf, ownerOf } from "./lf-card.js";
+import { CardFace, gripOf, ownerOf } from "./lf-card.js";
 
 /** A `choice` value, as the registry's `$data.contracts` declares it. */
 const Choice = Schema.Struct({
@@ -217,25 +217,25 @@ const Drag = Schema.Struct({
   ranks: Schema.Record(Schema.String, Schema.String),
 });
 
+const Reveal = Schema.Struct({
+  card: Schema.String,
+  column: Schema.String,
+  scroll: Schema.Boolean,
+  ask: Schema.Number,
+});
+
 const BoardModel = Schema.Struct({
   drag: Schema.NullOr(Drag),
   // A pointer pressing a grip, not yet moved far enough to drag its card.
   press: Schema.NullOr(Schema.Struct({ card: Schema.String, ...Press.fields })),
-  // The card whose grip the user is put on once it stands in `column`, and whether that
-  // brings the card into view, numbered so each ask is spent once.
   // The placement a move leaves, drawn from its drop until Leaf's reading of the board
   // next moves or the move's record settles. A drop draws before Leaf has set the state
   // the move gives, and drawing the state as it stood would put the card back for an
   // instant and place every card of its columns twice.
   landed: Schema.NullOr(Placement),
-  reveal: Schema.NullOr(
-    Schema.Struct({
-      card: Schema.String,
-      column: Schema.String,
-      scroll: Schema.Boolean,
-      ask: Schema.Number,
-    }),
-  ),
+  // The card whose grip the user is put on once it stands in `column`, and whether that
+  // brings the card into view, numbered so each ask is spent once.
+  reveal: Schema.NullOr(Reveal),
   asks: Schema.Number,
 });
 
@@ -733,6 +733,31 @@ export const Board = Html.component({
   },
 });
 
+// What the view hands `ShowBoard`, which acts only where a draw changes it, as each
+// pointer move draws the view. Its schema compares it field by field.
+const { rows: _rows, ...seen } = CardFace.fields;
+const Follow = Schema.Struct({
+  card: Schema.String,
+  pointer: Schema.Number,
+  dragging: Schema.Boolean,
+  takes: Schema.Array(Schema.String),
+});
+
+const Show = Schema.Struct({
+  exhibit: Schema.Boolean,
+  placement: Schema.NullOr(Placement),
+  faces: Schema.Record(Schema.String, Schema.Struct(seen)),
+  // The card a grab holds, and the card a pointer drags.
+  lifted: Schema.NullOr(Schema.String),
+  dragged: Schema.NullOr(Schema.String),
+  holding: Schema.Boolean,
+  reveal: Schema.NullOr(Reveal),
+  shows: Schema.Record(Schema.String, Schema.Boolean),
+  // The pointer pressing a card's grip, whose moves the board follows: which card and
+  // pointer, whether it drags yet, and the columns that take the card.
+  follow: Schema.NullOr(Follow),
+});
+
 // What a board is, said in roles: each column a labeled list, each card an item in it.
 // What says so visually is boxes side by side — geometry, which the accessibility tree
 // doesn't carry — so without this a board is one flat run of cards and Move buttons,
@@ -1141,7 +1166,7 @@ class BoardLight {
 
 const ShowBoard = Mount.makeStream(
   "ShowBoard",
-  { args: { show: Schema.Unknown } },
+  { args: { show: Show } },
   (node, _args, changes) =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
@@ -1192,7 +1217,15 @@ const HoldBoard = Mount.make(
 // page's reading, which every reader of the page's words would then make again.
 const AwaitReading = Mount.makeStream(
   "AwaitReading",
-  { args: { landed: Schema.Boolean, reading: Schema.Any } },
+  {
+    args: {
+      landed: Schema.Boolean,
+      // Leaf sets a new state for each reading, so a draw compares it by identity.
+      reading: Schema.Unknown.pipe(
+        Schema.overrideToEquivalence(() => (a, b) => a === b),
+      ),
+    },
+  },
   (_node, { reading }, changes) => {
     let last = reading;
     return changes.pipe(

@@ -18,9 +18,9 @@
  * card mid-gesture. A completed move reports as one ranked `move` action
  * (`RecordAction`), and the hold ends only once the move has reached Leaf, whose outbox
  * then keeps a revision waiting until the move is accounted for, so the revision finds
- * the card where the user put it. A refusal is restored
- * from the state Leaf sets again, never from the gesture's placement. Presentation is
- * theme CSS; authored content is never replaced, so there is no failure of its own.
+ * the card where the user put it. A refusal is restored from the state Leaf sets
+ * again, never from the gesture's placement. Presentation is theme CSS; authored
+ * content is never replaced, so there is no failure of its own.
  *
  * A card with `shows` is the board's view of another widget's pick, such as a
  * proposal's answer in its own section, and the pick stays that widget's. The card binds
@@ -145,7 +145,7 @@ import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { PRESS, rowArrows } from "/runtime/lib/keys.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
 import { ANNOUNCE, HOLD } from "/runtime/lib/widget-events.js";
-import { gripOf, ownerOf, type CardFace } from "./lf-card.js";
+import { CardFace, gripOf, ownerOf } from "./lf-card.js";
 
 /** A `choice` value, as the registry's `$data.contracts` declares it. */
 const Choice = Schema.Struct({
@@ -223,25 +223,25 @@ const Drag = Schema.Struct({
   ranks: Schema.Record(Schema.String, Schema.String),
 });
 
+const Reveal = Schema.Struct({
+  card: Schema.String,
+  column: Schema.String,
+  scroll: Schema.Boolean,
+  ask: Schema.Number,
+});
+
 const BoardModel = Schema.Struct({
   drag: Schema.NullOr(Drag),
   // A pointer pressing a grip, not yet moved far enough to drag its card.
   press: Schema.NullOr(Schema.Struct({ card: Schema.String, ...Press.fields })),
-  // The card whose grip the user is put on once it stands in `column`, and whether that
-  // brings the card into view, numbered so each ask is spent once.
   // The placement a move leaves, drawn from its drop until Leaf's reading of the board
   // next moves or the move's record settles. A drop draws before Leaf has set the state
   // the move gives, and drawing the state as it stood would put the card back for an
   // instant and place every card of its columns twice.
   landed: Schema.NullOr(Placement),
-  reveal: Schema.NullOr(
-    Schema.Struct({
-      card: Schema.String,
-      column: Schema.String,
-      scroll: Schema.Boolean,
-      ask: Schema.Number,
-    }),
-  ),
+  // The card whose grip the user is put on once it stands in `column`, and whether that
+  // brings the card into view, numbered so each ask is spent once.
+  reveal: Schema.NullOr(Reveal),
   asks: Schema.Number,
 });
 type Model = typeof BoardModel.Type;
@@ -681,7 +681,7 @@ export const Board = Html.component({
     const props = h.props;
     const placement = model.drag?.placement ?? model.landed ?? placementOf(props);
     const holding = model.drag !== null;
-    const faces: Record<string, Omit<CardFace, "rows">> = {};
+    const faces: Record<string, Show["faces"][string]> = {};
     const standing = new Map(
       Object.entries(placement ?? {}).flatMap(([column, cards]) =>
         cards.map((card) => [card, column] as const),
@@ -763,21 +763,31 @@ export const Board = Html.component({
   },
 });
 
-type Show = {
-  exhibit: boolean;
-  placement: Placement | null;
-  faces: Record<string, Omit<CardFace, "rows">>;
+// What the view hands `ShowBoard`, which acts only where a draw changes it, as each
+// pointer move draws the view. Its schema compares it field by field.
+const { rows: _rows, ...seen } = CardFace.fields;
+const Follow = Schema.Struct({
+  card: Schema.String,
+  pointer: Schema.Number,
+  dragging: Schema.Boolean,
+  takes: Schema.Array(Schema.String),
+});
+type Follow = typeof Follow.Type;
+const Show = Schema.Struct({
+  exhibit: Schema.Boolean,
+  placement: Schema.NullOr(Placement),
+  faces: Schema.Record(Schema.String, Schema.Struct(seen)),
   // The card a grab holds, and the card a pointer drags.
-  lifted: string | null;
-  dragged: string | null;
-  holding: boolean;
-  reveal: { card: string; column: string; scroll: boolean; ask: number } | null;
-  shows: Record<string, boolean>;
+  lifted: Schema.NullOr(Schema.String),
+  dragged: Schema.NullOr(Schema.String),
+  holding: Schema.Boolean,
+  reveal: Schema.NullOr(Reveal),
+  shows: Schema.Record(Schema.String, Schema.Boolean),
   // The pointer pressing a card's grip, whose moves the board follows: which card and
   // pointer, whether it drags yet, and the columns that take the card.
-  follow: Follow | null;
-};
-type Follow = { card: string; pointer: number; dragging: boolean; takes: string[] };
+  follow: Schema.NullOr(Follow),
+});
+type Show = typeof Show.Type;
 type Send = (message: Message) => void;
 
 // What a board is, said in roles: each column a labeled list, each card an item in it.
@@ -1193,7 +1203,7 @@ class BoardLight {
 
 const ShowBoard = Mount.makeStream(
   "ShowBoard",
-  { args: { show: Schema.Unknown } },
+  { args: { show: Show } },
   (node: HTMLElement, _args, changes) =>
     Stream.callback<Message>((queue) =>
       Effect.gen(function* () {
@@ -1203,7 +1213,7 @@ const ShowBoard = Mount.makeStream(
         yield* Effect.addFinalizer(() => Effect.sync(() => light.close()));
         yield* Effect.forkScoped(
           Stream.runForEach(changes, ({ show }) =>
-            Effect.sync(() => light.show(show as Show)),
+            Effect.sync(() => light.show(show)),
           ),
         );
       }),
@@ -1246,7 +1256,13 @@ const HoldBoard = Mount.make(
 // page's reading, which every reader of the page's words would then make again.
 const AwaitReading = Mount.makeStream(
   "AwaitReading",
-  { args: { landed: Schema.Boolean, reading: Schema.Any } },
+  {
+    args: {
+      landed: Schema.Boolean,
+      // Leaf sets a new state for each reading, so a draw compares it by identity.
+      reading: Schema.Unknown.pipe(Schema.overrideToEquivalence(() => (a, b) => a === b)),
+    },
+  },
   (_node: HTMLElement, { reading }, changes) => {
     let last = reading;
     return changes.pipe(

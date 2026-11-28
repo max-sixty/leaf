@@ -1090,6 +1090,9 @@ function drawnChildren(node) {
 // element, it climbs every ancestor.
 /** @param {Element} node @returns {Box | null} */
 function drawnSpan(node) {
+  // One that displays nothing draws nothing, whatever it holds, such as a widget's
+  // controls for a layout the page isn't in.
+  if (getComputedStyle(node).display === "none") return null;
   /** @type {Box[]} */
   const parts = [];
   eachRenderedChild(node, (child) => {

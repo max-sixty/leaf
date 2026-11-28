@@ -1663,7 +1663,7 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
     page = open_page(browser, url)
     gloss = page.locator("#gloss-path")
     mark = gloss.get_by_role("button", name="Explain “walking skeleton”")
-    bubble = page.locator("#lf-gloss-tip-1")
+    bubble = page.locator("#gloss-path > [popover]")
 
     expect(bubble).to_be_hidden()
     affordance = gloss.evaluate(
@@ -1697,6 +1697,10 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
     assert affordance["underline"] == affordance["accent"]
     preview = page.locator("#lf-preview")
     words = "A thin, end-to-end path through the real system."
+    assert mark.evaluate(
+        """button => button.ariaDescribedByElements?.[0] ===
+          button.closest("lf-gloss").querySelector(":scope > [popover]")"""
+    )
     gloss.hover()
     expect(preview).to_be_visible()
     expect(preview.locator(".lf-preview-word")).to_have_text("walking skeleton")
@@ -1765,7 +1769,7 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
     )
     touch = open_page(browser, url, context=context)
     touch_gloss = touch.locator("#gloss-path")
-    touch_bubble = touch.locator("#lf-gloss-tip-1")
+    touch_bubble = touch_gloss.locator(":scope > [popover]")
     touch_gloss.tap(position={"x": 20, "y": 8})
     expect(touch_bubble).to_be_visible()
     touch.locator("h1").tap()
@@ -1812,7 +1816,7 @@ def test_a_comment_on_a_gloss_reopens_its_explanation(browser, serve):
 """,
     )
     page = open_page(browser, serve(source, anchored=[("gloss-path", tip)]))
-    bubble = page.locator("#lf-gloss-tip-1")
+    bubble = page.locator("#gloss-path > [popover]")
 
     expect(bubble).to_be_hidden()
     choose_threads_in_panel(page)

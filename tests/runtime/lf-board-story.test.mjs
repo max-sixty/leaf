@@ -178,9 +178,7 @@ test("a pointer's press drags once it moves past a few pixels, and records where
     s.send(press("heater", at(100, 100)));
     s.send(pointer(at(102, 101), null));
     assert.equal(s.model.drag, null, "a press that stays put stays a press");
-    s.send(
-      pointer(at(140, 100), { column: "doing", index: 0 }),
-    );
+    s.send(pointer(at(140, 100), { column: "doing", index: 0 }));
     assert.deepEqual(s.model.drag.placement.doing, ["heater", "camera"]);
     assert.deepEqual(s.model.drag.pointer.at, at(140, 100));
     // The drag takes the user to the card's grip, so Escape can cancel it.
@@ -261,18 +259,12 @@ test("a press on a grip whose card can't move leaves a grab of another card stan
 test("a drag that ends where it began records nothing, and a cancelled one puts the card back", () =>
   tell({}, (s) => {
     s.send(press("heater", at()));
-    s.send(
-      pointer(at(0, 40), { column: "done", index: 0 }),
-    );
-    s.send(
-      pointer(at(0, 0), { column: "todo", index: 0 }),
-    );
+    s.send(pointer(at(0, 40), { column: "done", index: 0 }));
+    s.send(pointer(at(0, 0), { column: "todo", index: 0 }));
     s.send(BoardMessage.ReleasedPointer());
     assert.equal(s.model.drag, null);
     s.send(press("heater", at()));
-    s.send(
-      pointer(at(0, 40), { column: "done", index: 0 }),
-    );
+    s.send(pointer(at(0, 40), { column: "done", index: 0 }));
     s.send(BoardMessage.CancelledPointer())
       .expectExact(said("heater — move cancelled"))
       .resolve(Announce, Component.noop);
@@ -288,9 +280,7 @@ test("a drag of the grabbed card carries its steps into one move; a press on ano
       .expectExact(said("heater — Doing, position 1 of 2"))
       .resolve(Announce, Component.noop);
     s.send(press("heater", at()));
-    s.send(
-      pointer(at(0, 40), { column: "done", index: 0 }),
-    );
+    s.send(pointer(at(0, 40), { column: "done", index: 0 }));
     s.send(BoardMessage.ReleasedPointer())
       .expectExact(
         RecordAction.make({

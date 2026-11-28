@@ -204,7 +204,11 @@ const Hand = Schema.Struct({
 const Held = Schema.Struct({ at: Point, hand: Hand });
 /** A press on a grip: the pointer on the card, when it went down (the event's
  *  `timeStamp`), and whether a finger made it. */
-const Press = Schema.Struct({ ...Held.fields, time: Schema.Number, touch: Schema.Boolean });
+const Press = Schema.Struct({
+  ...Held.fields,
+  time: Schema.Number,
+  touch: Schema.Boolean,
+});
 
 const Drag = Schema.Struct({
   card: Schema.String,
@@ -374,7 +378,10 @@ export function placementOf(props: Props): Placement | null {
     if (target && target.id in value) chosen.set(card.id, target.id);
   }
   const columns: Record<string, string[]> = Object.fromEntries(
-    Object.entries(value).map(([id, cards]) => [id, cards.filter((c) => !chosen.has(c))]),
+    Object.entries(value).map(([id, cards]) => [
+      id,
+      cards.filter((c) => !chosen.has(c)),
+    ]),
   );
   for (const [card, column] of chosen) columns[column]!.push(card);
   for (const cards of Object.values(columns)) cards.sort(byRank(ranks));
@@ -661,7 +668,8 @@ export const Board = Html.component({
       );
     },
     ChangedReading: ($) => $.evolve({ landed: null }),
-    CompletedRecordAction: ($) => ($.model.landed ? $.evolve({ landed: null }) : $.model),
+    CompletedRecordAction: ($) =>
+      $.model.landed ? $.evolve({ landed: null }) : $.model,
     LeftGrip: ($, { card }) =>
       $.model.drag && !$.model.drag.pointer && $.model.drag.card === card
         ? cancel($, false)

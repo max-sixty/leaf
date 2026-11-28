@@ -90,13 +90,19 @@ export const iconMarkup = (icon: string) => {
   return markup;
 };
 
+/** The attributes of the `<svg>` that draws `icon`, whatever draws it. */
+export const iconAttributes = (icon: string, className: string) => ({
+  viewBox: "0 0 16 16",
+  focusable: "false",
+  "aria-hidden": "true",
+  class: className,
+  "data-lf-icon": icon,
+});
+
 export function iconElement(icon: string, className: string = "lf-margin-entry-icon") {
   const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", "0 0 16 16");
-  svg.setAttribute("focusable", "false");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("class", className);
-  svg.dataset.lfIcon = icon;
+  for (const [name, value] of Object.entries(iconAttributes(icon, className)))
+    svg.setAttribute(name, value);
   svg.innerHTML = iconMarkup(icon);
   return svg;
 }

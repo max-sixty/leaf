@@ -1,6 +1,6 @@
 """Leaf's client side of a Codex App Server: a connection to a local server, the
-request every client makes on one, and a private server this process starts and
-stops.
+request every client makes on one, the read of a turn to its end, and a private
+server this process starts and stops.
 
 Three programs talk to an App Server through this module: the leaf.page website's
 container (`worker/leaf_website`), which runs its hosted agent's turns on one; a page
@@ -194,6 +194,51 @@ def app_server_request(
             return message.get("result") or {}
         if on_notification is not None:
             on_notification(message)
+
+
+def follow_turn(
+    socket,
+    thread_id: str,
+    *,
+    turn_id: str | None = None,
+    buffered=(),
+    deadline: float | None = None,
+    silence: float | None = None,
+    on_notification=None,
+) -> dict:
+    """Read one thread's notifications until a turn of it ends, and return that turn.
+
+    The turn is `turn_id`, or without one whichever of the thread's turns ends
+    first. Notifications a request read while it waited (`buffered`, as
+    `app_server_request` hands them over) come first, in order. Each notification of
+    the thread reaches `on_notification`, the turn's completion included.
+
+    `deadline` (`time.monotonic`) bounds the whole wait and `silence` the wait for
+    each next notification, and past either this raises `TimeoutError`. A dropped
+    connection raises from the socket.
+    """
+    pending = list(buffered)
+    while True:
+        if pending:
+            message = pending.pop(0)
+        else:
+            waits = [] if deadline is None else [deadline - time.monotonic()]
+            if silence is not None:
+                waits.append(silence)
+            timeout = min(waits, default=None)
+            if timeout is not None and timeout <= 0:
+                raise TimeoutError("the Codex turn did not end in time")
+            message = json.loads(socket.recv(timeout=timeout))
+        params = message.get("params") or {}
+        if params.get("threadId") != thread_id:
+            continue
+        if on_notification is not None:
+            on_notification(message)
+        if message.get("method") == "turn/completed" and turn_id in (
+            None,
+            params["turn"]["id"],
+        ):
+            return params["turn"]
 
 
 def app_server_handshake(

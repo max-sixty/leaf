@@ -59,13 +59,18 @@ const FACE = {
 // left, like rebuilding both highlights from every suggestion for each one, would
 // cost the square of the ranges when a page removed or upgraded many suggestions. A
 // removal rebuilds each highlight once from the ranges it keeps, as
-// lf-text-document.js's `unpaint` does.
+// lf-text-document.js's `unpaint` does. The ranges are static, as lf-text-document.js's
+// are: a live range collapses when a move carries its nodes, as a card carries a
+// suggestion to another column, and the slots' words never change under one.
 const EMPHASIS = { del: "lf-sug-del", ins: "lf-sug-ins" };
-/** @type {Map<Element, Range[]>} */
+/** @type {Map<Element, StaticRange[]>} */
 const emphasized = new Map(); // suggestion element → its ranges in either highlight
 /** @type {{del: Highlight, ins: Highlight} | null} */
 let painted = null;
-const arriving = { del: /** @type {Range[]} */ ([]), ins: /** @type {Range[]} */ ([]) };
+const arriving = {
+  del: /** @type {StaticRange[]} */ ([]),
+  ins: /** @type {StaticRange[]} */ ([]),
+};
 /** @type {Set<AbstractRange>} */
 const leaving = new Set();
 let flushing = false;
@@ -144,7 +149,7 @@ function clearEmphasis(suggestion) {
   schedulePaint();
 }
 
-/** @param {Element} suggestion @param {{del: Range[], ins: Range[]}} ranges */
+/** @param {Element} suggestion @param {{del: StaticRange[], ins: StaticRange[]}} ranges */
 function emphasize(suggestion, ranges) {
   clearEmphasis(suggestion);
   arriving.del.push(...ranges.del);
@@ -166,10 +171,14 @@ function toRanges(segments, spans) {
       const start = Math.max(from - pos, 0);
       const end = Math.min(to - pos, len);
       if (start < end) {
-        const range = document.createRange();
-        range.setStart(seg.node, seg.start + start);
-        range.setEnd(seg.node, seg.start + end);
-        ranges.push(range);
+        ranges.push(
+          new StaticRange({
+            startContainer: seg.node,
+            startOffset: seg.start + start,
+            endContainer: seg.node,
+            endOffset: seg.start + end,
+          }),
+        );
       }
       pos += len;
       if (pos >= to) break;
@@ -199,16 +208,17 @@ customElements.define(
     /** @type {Outcome | null} */
     #presentedOutcome = null;
 
-    // Re-connection — a card dragged to another column, a replay moving one — must
-    // restore this target's contribution to the shared margin entry cluster.
+    // A move that keeps the element in the page (`moveBefore`, dom-move.js), as a card
+    // carried to another column makes, keeps its contribution to the shared margin
+    // entry cluster and its emphasis, which follow it there. A move that takes it out
+    // and puts it back, as where the browser lacks `moveBefore`, disconnects it, and
+    // connecting again restores both.
     connectedCallback() {
       super.connectedCallback();
       this.#offer();
+      if (this.hasUpdated) this.#emphasize();
     }
 
-    // A move that keeps the element in the page (`moveBefore`, dom-move.js) keeps its
-    // contribution, whose entry follows it there; only a move that takes it out and
-    // back, as where the browser lacks `moveBefore`, connects it again.
     connectedMoveCallback() {}
 
     setup() {

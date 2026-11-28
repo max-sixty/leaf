@@ -77,8 +77,10 @@
  *   draws the author's nodes, so one Mount does (`ShowBoard`): it places each card with
  *   Leaf's `move`, which keeps the user's focus in a card it carries to another column,
  *   says the headings and counts, and gives each card its face (lf-card.js, the `face`
- *   property). It also hears what only the host's nodes say: a press on a grip, a
- *   phone button's press and focus leaving a held grip.
+ *   property). It also hears what only the host's nodes and the document say: a press
+ *   on a grip and each move of that pointer, a phone button's press and focus leaving
+ *   a held grip, all through one queue, so the board hears a press, its moves and its
+ *   release in the order they came.
  * - The Model holds what the user is doing: the card held, where it was picked up and
  *   the placement drawn meanwhile, the card standing where it would land (`drag`), and
  *   a pointer's press on a grip not yet far enough to drag (`press`). The view draws
@@ -89,9 +91,9 @@
  *   user sees the card stay where they put it, though the drop's own draw, from the
  *   state as it stood, may put it back for an instant inside that frame.
  * - The view draws the label under the pointer, sized as its card was. While a pointer
- *   presses a grip, `FollowPointer` hears it move, works out the slot under it from the
- *   columns as they lay out, and scrolls the board or its scroller while the pointer
- *   stands at an edge. `HoldBoard` says the user's hold.
+ *   presses a grip, `ShowBoard` works out the slot under it from the column the browser
+ *   finds there, and scrolls the board or its scroller while the pointer stands at an
+ *   edge. `HoldBoard` says the user's hold.
  *
  * The drag is the platform's Pointer Events, with Leaf's `onPress` following each press
  * through its end or cancellation, as Leaf's own drags (a thread card's grip, a drawn
@@ -103,7 +105,7 @@
  * Firefox lets no one select words to comment on. Native drag and drop has the same
  * cost and draws its own image under the pointer. Pointer Events report and move
  * nothing; what they leave to the board is the slot under the pointer and the
- * autoscroll at an edge, about fifty lines.
+ * autoscroll at an edge.
  *
  * Keys. The grip's rows are the board's, since they read the gesture the board holds:
  * `ShowBoard` makes each card's rows once and the card seats them on its grip, where a
@@ -201,6 +203,9 @@ const Hand = Schema.Struct({
   height: Schema.Number,
 });
 const Held = Schema.Struct({ at: Point, hand: Hand });
+/** A press on a grip: the pointer on the card, when it went down (the event's
+ *  `timeStamp`), and whether a finger made it. */
+const Press = Schema.Struct({ ...Held.fields, time: Schema.Number, touch: Schema.Boolean });
 
 const Drag = Schema.Struct({
   card: Schema.String,
@@ -216,11 +221,16 @@ const Drag = Schema.Struct({
 const BoardModel = Schema.Struct({
   drag: Schema.NullOr(Drag),
   // A pointer pressing a grip, not yet moved far enough to drag its card.
-  press: Schema.NullOr(Schema.Struct({ card: Schema.String, ...Held.fields })),
-  // The card whose grip the next placement puts the user on, and whether it brings
-  // the card into view, numbered so each ask is spent once.
+  press: Schema.NullOr(Schema.Struct({ card: Schema.String, ...Press.fields })),
+  // The card whose grip the user is put on once it stands in `column`, and whether that
+  // brings the card into view, numbered so each ask is spent once.
   reveal: Schema.NullOr(
-    Schema.Struct({ card: Schema.String, scroll: Schema.Boolean, ask: Schema.Number }),
+    Schema.Struct({
+      card: Schema.String,
+      column: Schema.String,
+      scroll: Schema.Boolean,
+      ask: Schema.Number,
+    }),
   ),
   asks: Schema.Number,
 });
@@ -233,10 +243,10 @@ export const BoardMessage = UiSchema.TaggedEnum({
   PressedStep: { column: Schema.Number, row: Schema.Number, crosses: Schema.Boolean },
   PressedDrop: {},
   PressedCancel: {},
-  PressedGrip: { card: Schema.String, at: Point, hand: Hand },
+  PressedGrip: { card: Schema.String, ...Press.fields },
   // `to`: the slot under the pointer, null where it stands over no column that takes
-  // the card.
-  MovedPointer: { at: Point, to: Schema.NullOr(Slot) },
+  // the card; `time`, the event's `timeStamp`.
+  MovedPointer: { at: Point, to: Schema.NullOr(Slot), time: Schema.Number },
   ReleasedPointer: {},
   CancelledPointer: {},
   PressedDestination: { card: Schema.String, column: Schema.String },
@@ -245,8 +255,10 @@ export const BoardMessage = UiSchema.TaggedEnum({
 type Message = typeof BoardMessage.Type;
 
 // How far a pressed pointer moves before it drags its card, so a press that stays put
-// stays a press.
+// stays a press, and how long a finger rests on a grip before it can drag, in ms, so a
+// swipe that starts on a grip moves nothing.
 const TOLERANCE = 4;
+const REST = 120;
 
 const columnsOf = (host: Element) => [
   ...host.querySelectorAll<HTMLElement>(":scope > lf-column"),
@@ -416,8 +428,8 @@ const where = (props: Props, placement: Placement, card: string) => {
 
 const announce = (words: string) => Announce.make({ words }).pipe(Command.asNoop);
 
-const revealing = (model: Model, card: string, scroll: boolean) => ({
-  reveal: { card, scroll, ask: model.asks + 1 },
+const revealing = (model: Model, card: string, column: string, scroll: boolean) => ({
+  reveal: { card, column, scroll, ask: model.asks + 1 },
   asks: model.asks + 1,
 });
 
@@ -430,16 +442,23 @@ type Step = {
 };
 
 // One completed move, by any route: the card's rank among the destination's other
-// cards as the board shows them now, sent once, so the move stays put whichever other
-// moves stand. The gesture's name follows the branch the user can see — a card kept in
-// its column was reordered, not moved to where it already was. A card showing a choice
-// asks its owner instead, and a move within its column asks for nothing.
-function send($: Step, next: Partial<Model>, card: string, from: string, to: Slot) {
+// cards as the user saw them (`seen`), sent once, so the move stays put whichever other
+// moves stand, those another tab made during the gesture included. The gesture's name
+// follows the branch the user can see — a card kept in its column was reordered, not
+// moved to where it already was. A card showing a choice asks its owner instead, and a
+// move within its column asks for nothing.
+function send(
+  $: Step,
+  next: Partial<Model>,
+  card: string,
+  from: string,
+  to: Slot,
+  seen: Placement,
+) {
   const props = $.props;
   const label = labelOf(props, to.column);
   const step = $.evolve(next);
-  const current = placementOf(props);
-  if (!props.host || !current) return step;
+  if (!props.host || props.state === undefined) return step;
   if (cardOf(props, card)?.shows)
     return to.column === from
       ? step
@@ -458,7 +477,7 @@ function send($: Step, next: Partial<Model>, card: string, from: string, to: Slo
         unit: card,
         value: to.column,
         // Among the cards as the board shows them, those standing by a choice included.
-        rank: rankAt({ ...position(props), value: current }, to.column, to.index, card),
+        rank: rankAt({ ...position(props), value: seen }, to.column, to.index, card),
       },
       says: `${to.column === from ? "Reordered in" : "Moved to"} ${label}`,
     }).pipe(Command.asNoop),
@@ -472,7 +491,7 @@ function drop($: Step) {
   if (!drag || !to) return $.evolve(released);
   if (to.column === drag.from.column && to.index === drag.from.index)
     return $.evolve(released);
-  return send($, released, drag.card, drag.from.column, to);
+  return send($, released, drag.card, drag.from.column, to, drag.placement);
 }
 
 // The card held, returned to where it was picked up. Escape keeps the user on its grip
@@ -483,7 +502,9 @@ function cancel($: Step, refocus: boolean, next: Partial<Model> = released) {
   if (!drag) return $.evolve(next);
   return $.evolve({
     ...next,
-    ...(refocus ? revealing($.model, drag.card, true) : { reveal: null }),
+    ...(refocus
+      ? revealing($.model, drag.card, drag.from.column, true)
+      : { reveal: null }),
   }).run(announce(`${titleOf($.props, drag.card)} — move cancelled`));
 }
 
@@ -558,7 +579,7 @@ export const Board = Html.component({
       const placement = withCard(drag.placement, drag.card, { column: target, index });
       return $.evolve({
         drag: { ...drag, placement },
-        ...revealing($.model, drag.card, true),
+        ...revealing($.model, drag.card, target, true),
       }).run(announce(`${shown.title} — ${where(props, placement, drag.card)}`));
     },
     PressedDrop: ($) => ($.model.drag && !$.model.drag.pointer ? drop($) : $.model),
@@ -566,15 +587,16 @@ export const Board = Html.component({
     // A press on a grip becomes a drag once it moves. A press on the grabbed card's grip
     // folds the grab into the drag, so unsent arrow steps become part of the one
     // recorded move; a press on another card lets the grab go, as focus leaving would.
-    PressedGrip: ($, { card, at, hand }) => {
+    PressedGrip: ($, { card, ...pressed }) => {
       const { drag, press } = $.model;
       if (press || drag?.pointer) return $.model;
-      const pressed = { press: { card, at, hand } };
+      if (drag?.card !== card && !taken($.props, card)) return $.model;
+      const next = { press: { card, ...pressed } };
       return drag && drag.card !== card
-        ? cancel($, false, { drag: null, ...pressed })
-        : $.evolve(pressed);
+        ? cancel($, false, { drag: null, ...next })
+        : $.evolve(next);
     },
-    MovedPointer: ($, { at, to }) => {
+    MovedPointer: ($, { at, to, time }) => {
       const { drag, press } = $.model;
       if (drag?.pointer) {
         const placement = to ? withCard(drag.placement, drag.card, to) : drag.placement;
@@ -583,7 +605,10 @@ export const Board = Html.component({
         });
       }
       if (!press) return $.model;
-      if (Math.hypot(at.x - press.at.x, at.y - press.at.y) < TOLERANCE) return $.model;
+      const moved = Math.hypot(at.x - press.at.x, at.y - press.at.y) >= TOLERANCE;
+      if (press.touch && time - press.time < REST)
+        return moved ? $.evolve({ press: null }) : $.model;
+      if (!moved) return $.model;
       const held = drag?.card === press.card ? drag : taken($.props, press.card);
       if (!held) return $.evolve({ press: null });
       const placement = to ? withCard(held.placement, press.card, to) : held.placement;
@@ -592,7 +617,7 @@ export const Board = Html.component({
       return $.evolve({
         press: null,
         drag: { ...held, placement, pointer: { at, hand: press.hand } },
-        ...revealing($.model, press.card, false),
+        ...revealing($.model, press.card, held.from.column, false),
       });
     },
     ReleasedPointer: ($) =>
@@ -616,10 +641,14 @@ export const Board = Html.component({
       if (!held || !target || held.from.column === column) return model;
       if (!takesCard(cardOf(props, card)!, target)) return model;
       const index = (held.placement[column] ?? []).filter((c) => c !== card).length;
-      return send($, revealing(model, card, true), card, held.from.column, {
-        column,
-        index,
-      });
+      return send(
+        $,
+        revealing(model, card, column, true),
+        card,
+        held.from.column,
+        { column, index },
+        held.placement,
+      );
     },
     LeftGrip: ($, { card }) =>
       $.model.drag && !$.model.drag.pointer && $.model.drag.card === card
@@ -631,9 +660,14 @@ export const Board = Html.component({
     const placement = model.drag?.placement ?? placementOf(props);
     const holding = model.drag !== null;
     const faces: Record<string, Omit<CardFace, "rows">> = {};
+    const standing = new Map(
+      Object.entries(placement ?? {}).flatMap(([column, cards]) =>
+        cards.map((card) => [card, column] as const),
+      ),
+    );
     if (!props.exhibit && placement)
       for (const card of props.cards) {
-        const at = slotOf(placement, card.id)?.column ?? null;
+        const at = standing.get(card.id) ?? null;
         faces[card.id] = {
           title: card.title,
           column: at ? labelOf(props, at) : "",
@@ -662,25 +696,27 @@ export const Board = Html.component({
       shows: Object.fromEntries(
         props.cards.map((card) => [card.id, Boolean(card.shows)]),
       ),
+      follow:
+        pressing && pressed
+          ? {
+              card: pressed.id,
+              pointer: pressing.hand.pointer,
+              dragging: pointer !== null,
+              // A card always goes back to where it was picked up, though its choice
+              // names that column with an option another one shares.
+              takes: props.columns
+                .filter(
+                  (column) =>
+                    takesCard(pressed, column) ||
+                    column.id === (drag?.from.column ?? standing.get(pressed.id)),
+                )
+                .map((column) => column.id),
+            }
+          : null,
     };
     return h.div.style({ display: "contents" }).children(
       h.span.key("cards").attr("hidden", "").onMount(ShowBoard({ show })),
       h.span.key("hold").attr("hidden", "").onMount(HoldBoard({ holding })),
-      pressing && pressed
-        ? h.span
-            .key("pointer")
-            .attr("hidden", "")
-            .onMount(
-              FollowPointer({
-                card: pressed.id,
-                pointer: pressing.hand.pointer,
-                dragging: pointer !== null,
-                takes: props.columns
-                  .filter((column) => takesCard(pressed, column))
-                  .map((column) => column.id),
-              }),
-            )
-        : null,
       pointer
         ? h.div
             .key("label")
@@ -707,9 +743,13 @@ type Show = {
   lifted: string | null;
   dragged: string | null;
   holding: boolean;
-  reveal: { card: string; scroll: boolean; ask: number } | null;
+  reveal: { card: string; column: string; scroll: boolean; ask: number } | null;
   shows: Record<string, boolean>;
+  // The pointer pressing a card's grip, whose moves the board follows: which card and
+  // pointer, whether it drags yet, and the columns that take the card.
+  follow: Follow | null;
 };
+type Follow = { card: string; pointer: number; dragging: boolean; takes: string[] };
 type Send = (message: Message) => void;
 
 // What a board is, said in roles: each column a labeled list, each card an item in it.
@@ -755,11 +795,12 @@ function structure(host: HTMLElement) {
 // FLIP animates the resulting layout together, from where each card paints now, so a
 // reversal continues where the user sees the card. The card the user is put on is
 // revealed before FLIP puts its paint back at the old box; the reveal's glide and the
-// card's motion then run together.
+// card's motion then run together. Returns whether the card the reveal names stood in
+// its column, which spends the reveal.
 function arrange(
   host: HTMLElement,
   placement: Placement,
-  reveal: { card: string; scroll: boolean } | null,
+  reveal: { card: string; column: string; scroll: boolean } | null,
 ) {
   const columns = new Map(columnsOf(host).map((column) => [column.id, column]));
   const cards = new Map(cardsOf(host).map((card) => [card.id, card]));
@@ -785,23 +826,31 @@ function arrange(
   );
   for (const [id, column] of changed) {
     // Each card goes before the one standing where the next belongs, read once from
-    // the column's children rather than again for every card.
+    // the column's children rather than again for every card. A card leaving the
+    // column is passed over, so the cards that stay don't move for it, which would
+    // reset a selection in their words.
     const order = (placement[id] ?? []).flatMap((cardId) => cards.get(cardId) ?? []);
-    let next: Element | null = column.querySelector(":scope > lf-card");
+    const stays = new Set(order);
+    const following = (from: Element | null) => {
+      while (from && (from.localName !== "lf-card" || !stays.has(from as HTMLElement)))
+        from = from.nextElementSibling;
+      return from;
+    };
+    let next = following(column.firstElementChild);
     for (const card of order) {
       if (card !== next) move(column, card, next);
-      else next = card.nextElementSibling;
-      while (next && next.localName !== "lf-card") next = next.nextElementSibling;
+      else next = following(card.nextElementSibling);
     }
   }
   const shown = reveal && cards.get(reveal.card);
-  if (shown) {
+  const revealed = Boolean(shown && shown.parentElement?.id === reveal?.column);
+  if (shown && revealed) {
     const grip = gripOf(shown);
     const root = grip?.getRootNode() as Document | ShadowRoot | undefined;
     if (grip && root?.activeElement !== grip) focusDestination(grip, "return");
-    if (reveal.scroll) scrollIntoView(shown, { behavior: "smooth", block: "nearest" });
+    if (reveal?.scroll) scrollIntoView(shown, { behavior: "smooth", block: "nearest" });
   }
-  if (!first.size) return;
+  if (!first.size) return revealed;
   const movements: Promise<unknown>[] = [];
   for (const [card, before] of first) {
     const last = card.getBoundingClientRect();
@@ -820,6 +869,7 @@ function arrange(
     host.dispatchEvent(new CustomEvent("lf-layout", { bubbles: true, composed: true }));
   layout();
   if (movements.length) void Promise.allSettled(movements).then(layout);
+  return revealed;
 }
 
 // The grip's rows for one card, made once and reading the board's latest drawing when
@@ -913,6 +963,11 @@ class BoardLight {
   #marked = new Set<HTMLElement>();
   #revealed = 0;
   #stops: (() => void)[] = [];
+  #follow: Follow | null = null;
+  #at: Point | null = null;
+  // When the press went down, the event's `timeStamp`.
+  #since = 0;
+  #frame = 0;
 
   constructor(host: HTMLElement, send: Send) {
     this.host = host;
@@ -920,6 +975,7 @@ class BoardLight {
   }
 
   close() {
+    this.#following(null);
     for (const stop of this.#stops) stop();
     for (const card of this.#marked) card.classList.remove("lf-lift", "lf-ghost");
     this.#marked.clear();
@@ -936,8 +992,7 @@ class BoardLight {
     if (show.placement && !show.exhibit) {
       const reveal =
         show.reveal && show.reveal.ask !== this.#revealed ? show.reveal : null;
-      arrange(host, show.placement, reveal);
-      if (reveal) this.#revealed = reveal.ask;
+      if (arrange(host, show.placement, reveal) && reveal) this.#revealed = reveal.ask;
     }
     structure(host);
     if (show.exhibit) return;
@@ -953,6 +1008,7 @@ class BoardLight {
       this.#faces.set(card, said);
       (card as HTMLElement & { face?: CardFace }).face = { ...face, rows };
     }
+    this.#following(show.follow);
     // A grabbed card says so with its contour (`lf-lift`), and a dragged one also
     // stands as the slot the drop would fill (`lf-ghost`).
     for (const card of cards) {
@@ -964,6 +1020,74 @@ class BoardLight {
       else this.#marked.delete(card);
     }
   }
+
+  // While a pointer presses a grip, each move it makes, with the slot under it, and, at
+  // an edge of the board or its scroller while it drags, a scroll each frame, which
+  // moves the slot under a still pointer. A mouse that comes back over the page with
+  // its button up was let go where the page couldn't hear it, which cancels the press.
+  // These go through the one queue the press and its release take, so the board hears
+  // them in the order the pointer made them.
+  #following(follow: Follow | null) {
+    if (follow && !this.#follow)
+      document.addEventListener("pointermove", this.#move, true);
+    else if (!follow && this.#follow) {
+      document.removeEventListener("pointermove", this.#move, true);
+      cancelAnimationFrame(this.#frame);
+      this.#frame = 0;
+      this.#at = null;
+    }
+    this.#follow = follow;
+  }
+
+  #move = (event: PointerEvent) => {
+    if (event.pointerId !== this.#follow?.pointer) return;
+    // A move the browser held for its frame can arrive after the press with the button
+    // still up, from before it; only a later one says the release went unheard.
+    if (event.pointerType === "mouse" && !event.buttons) {
+      if (event.timeStamp > this.#since) this.send(BoardMessage.CancelledPointer());
+      return;
+    }
+    this.#at = { x: event.clientX, y: event.clientY };
+    this.#moved(event.timeStamp);
+    if (!this.#frame) this.#frame = requestAnimationFrame(this.#scrolled);
+  };
+
+  #moved(time: number) {
+    const follow = this.#follow;
+    const at = this.#at;
+    if (!follow || !at) return;
+    const to = slotAt(this.host, follow.card, new Set(follow.takes), at);
+    this.send(BoardMessage.MovedPointer({ at, to, time }));
+  }
+
+  // The board scrolls sideways where its columns run past its width, and its scroller,
+  // the document or a panel's list, scrolls down the page, each until it can go no
+  // further.
+  #scrolled = (time: number) => {
+    this.#frame = 0;
+    const { host } = this;
+    const at = this.#at;
+    if (!at || !this.#follow?.dragging) return;
+    const board = host.getBoundingClientRect();
+    const scroller = scrollerFor(host);
+    const { top, bottom } =
+      scroller === document.scrollingElement
+        ? { top: 0, bottom: innerHeight }
+        : scroller.getBoundingClientRect();
+    const left = within(
+      host.scrollLeft + edgeScroll(at.x, board.left, board.right),
+      host.scrollWidth - host.clientWidth,
+    );
+    const down = within(
+      scroller.scrollTop + edgeScroll(at.y, top, bottom),
+      scroller.scrollHeight - scroller.clientHeight,
+    );
+    if (left === host.scrollLeft && down === scroller.scrollTop) return;
+    if (left !== host.scrollLeft) host.scrollTo({ left, behavior: "instant" });
+    if (down !== scroller.scrollTop) scroller.scrollTo({ top: down, behavior: "instant" });
+    this.#moved(time);
+    this.#frame = requestAnimationFrame(this.#scrolled);
+  };
 
   // A press of a grip, a press of a phone button, and focus leaving a grip, each said
   // as a message.
@@ -985,9 +1109,12 @@ class BoardLight {
         const found = cardFrom(path, ".lf-grip");
         if (!found) return;
         const box = found.card.getBoundingClientRect();
+        this.#since = start.timeStamp;
         this.send(
           BoardMessage.PressedGrip({
             card: found.card.id,
+            time: start.timeStamp,
+            touch: start.pointerType === "touch",
             at: { x: start.clientX, y: start.clientY },
             hand: {
               pointer: start.pointerId,
@@ -1083,11 +1210,13 @@ const HoldBoard = Mount.make(
 const EDGE = 32;
 const SPEED = 12;
 
-// The slot under (x, y) for `card`, among the columns that take it, or null where the
-// pointer stands over none of them. A card is measured where it lays out, its motion
-// left out, since a card gliding to its new place would otherwise move under the
-// pointer. In the card's own column it passes a neighbour once the pointer passes that
-// neighbour's middle, so the slot holds still under a still pointer: after the pass the
+// The slot under (x, y) for `card`, in the column of this board the pointer is over,
+// or null where it is over none that takes the card. The column is the one the browser
+// finds at the point, so a column the panel covers, or the part of one scrolled out of
+// the board, takes nothing. A card is measured where it lays out, its motion left out,
+// since a card gliding to its new place would otherwise move under the pointer. In the
+// card's own column it passes a neighbour once the pointer passes that neighbour's
+// middle, so the slot holds still under a still pointer: after the pass the
 // neighbour's middle stands a card's height beyond it.
 function slotAt(
   host: HTMLElement,
@@ -1095,28 +1224,26 @@ function slotAt(
   takes: ReadonlySet<string>,
   { x, y }: Point,
 ): Slot | null {
-  for (const column of columnsOf(host)) {
-    if (!takes.has(column.id)) continue;
-    const box = column.getBoundingClientRect();
-    if (x < box.left || x > box.right || y < box.top || y > box.bottom) continue;
-    const cards = cardsIn(column);
-    const middle = (shown: HTMLElement) => {
-      const parent = shown.offsetParent ?? column;
-      const top = parent.getBoundingClientRect().top + parent.clientTop;
-      return top + shown.offsetTop + shown.offsetHeight / 2;
-    };
-    const at = cards.findIndex((shown) => shown.id === card);
-    if (at < 0) {
-      const index = cards.findIndex((shown) => middle(shown) > y);
-      return { column: column.id, index: index < 0 ? cards.length : index };
-    }
-    for (let i = 0; i < at; i++)
-      if (y < middle(cards[i]!)) return { column: column.id, index: i };
-    for (let i = cards.length - 1; i > at; i--)
-      if (y > middle(cards[i]!)) return { column: column.id, index: i };
-    return { column: column.id, index: at };
+  let column = (host.getRootNode() as Document | ShadowRoot).elementFromPoint(x, y);
+  while (column && !(column.localName === "lf-column" && column.parentElement === host))
+    column = column.parentElement;
+  if (!(column instanceof HTMLElement) || !takes.has(column.id)) return null;
+  const box = column.getBoundingClientRect();
+  // Layout offsets are the column's own px, which a transform around the board scales.
+  const scale = column.offsetHeight ? box.height / column.offsetHeight : 1;
+  const middle = (shown: HTMLElement) =>
+    box.top + (column.clientTop + shown.offsetTop + shown.offsetHeight / 2) * scale;
+  const cards = cardsIn(column);
+  const at = cards.findIndex((shown) => shown.id === card);
+  if (at < 0) {
+    const index = cards.findIndex((shown) => middle(shown) > y);
+    return { column: column.id, index: index < 0 ? cards.length : index };
   }
-  return null;
+  for (let i = 0; i < at; i++)
+    if (y < middle(cards[i]!)) return { column: column.id, index: i };
+  for (let i = cards.length - 1; i > at; i--)
+    if (y > middle(cards[i]!)) return { column: column.id, index: i };
+  return { column: column.id, index: at };
 }
 
 // How far to scroll `box` this frame along one axis, for a pointer at `at` between the
@@ -1127,79 +1254,8 @@ const edgeScroll = (at: number, low: number, high: number) =>
     : at > high - EDGE
       ? Math.ceil(SPEED * (1 - Math.max(0, high - at) / EDGE))
       : 0;
-
-/** The pointer pressing a card's grip, while it presses: each move, with the slot under
- *  it once it drags, and, at an edge of the board or its scroller, a scroll each frame,
- *  which moves the slot under a still pointer. */
-const FollowPointer = Mount.makeStream(
-  "FollowPointer",
-  {
-    args: {
-      card: Schema.String,
-      pointer: Schema.Number,
-      dragging: Schema.Boolean,
-      takes: Schema.Array(Schema.String),
-    },
-  },
-  (node: HTMLElement, args, changes) =>
-    Stream.callback<Message>((queue) =>
-      Effect.gen(function* () {
-        const host = hostOf(node);
-        let latest = args;
-        let at: Point | null = null;
-        let frame = 0;
-        const moved = () => {
-          if (!at) return;
-          const to = latest.dragging
-            ? slotAt(host, latest.card, new Set(latest.takes), at)
-            : null;
-          Queue.offerUnsafe(queue, BoardMessage.MovedPointer({ at, to }));
-        };
-        // The board scrolls sideways where its columns run past its width, and its
-        // scroller, the document or a panel's list, scrolls down the page.
-        const scrolled = () => {
-          frame = 0;
-          if (!at || !latest.dragging) return;
-          const board = host.getBoundingClientRect();
-          const sideways =
-            host.scrollWidth > host.clientWidth
-              ? edgeScroll(at.x, board.left, board.right)
-              : 0;
-          const scroller = scrollerFor(host);
-          const { top, bottom } =
-            scroller === document.scrollingElement
-              ? { top: 0, bottom: innerHeight }
-              : scroller.getBoundingClientRect();
-          const down = edgeScroll(at.y, top, bottom);
-          if (!sideways && !down) return;
-          host.scrollTo({ left: host.scrollLeft + sideways, behavior: "instant" });
-          scroller.scrollTo({ top: scroller.scrollTop + down, behavior: "instant" });
-          moved();
-          frame = requestAnimationFrame(scrolled);
-        };
-        const follow = (event: PointerEvent) => {
-          if (event.pointerId !== latest.pointer) return;
-          at = { x: event.clientX, y: event.clientY };
-          moved();
-          if (!frame) frame = requestAnimationFrame(scrolled);
-        };
-        document.addEventListener("pointermove", follow, true);
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            document.removeEventListener("pointermove", follow, true);
-            cancelAnimationFrame(frame);
-          }),
-        );
-        yield* Effect.forkScoped(
-          Stream.runForEach(changes, (next) =>
-            Effect.sync(() => {
-              latest = next;
-            }),
-          ),
-        );
-      }),
-    ),
-);
+// `offset` held between a scroller's start and its `end`.
+const within = (offset: number, end: number) => Math.min(Math.max(0, offset), end);
 
 // The board reads its cards again as one says its choice moved (lf-card.js).
 const hearing = new WeakSet<Element>();

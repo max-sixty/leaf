@@ -76,7 +76,7 @@ ROW = Record(
                             ),
                             "on_user": described("How many rows On Me holds.", COUNT),
                             "on_user_first": described(
-                                "The words naming On Me's first row, or null "
+                                "The name of On Me's first row, or null "
                                 "(`service._first_on_user`).",
                                 {"type": ["string", "null"]},
                             ),

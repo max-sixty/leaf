@@ -63,7 +63,7 @@
  *
  * The band has a line for each live page the session holds: the word Leaf in the
  * tone the page's Leaf panel gives its leaf, a link to the page, how much is On the
- * user with the words naming the first of it, the agent's status, and how many
+ * user with the name of the first of it, the agent's status, and how many
  * threads hold words the user hasn't read. These are the marks the panel makes, its
  * count over the leaf and its dot for an unread reply; the panel makes no mark of
  * the open threads, since On Me lists each thread message that waits on the user,

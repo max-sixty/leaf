@@ -2,8 +2,8 @@
 
 The document and log remain the authority. A server publishes their canonical
 activity fold to state-home rows/<page-key>.json, together with its title, its
-working directory, the user's counts its Leaf panel marks (On Me, open threads,
-threads with unread words) and the words naming On Me's first row, which neighbors and
+working directory, the user's counts its Leaf panel shows (On Me, open threads,
+threads with unread words) and the name of On Me's first row, which neighbors and
 Leaf's Claude Code band show. The record is bound to service.server_id, so another server
 incarnation cannot inherit it; the server lease decides whether any row exists.
 Deleting every row only hides neighbors until their next maintenance look. No

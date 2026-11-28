@@ -252,8 +252,12 @@ with nothing more to declare.
 
 ## Focus and layers
 
-Move focus with `focusDestination(element, cause)`. The cause tells Leaf why focus
-moved:
+A component moves focus to a node its view drew with Effect UI's `HtmlCommand.focus`
+on an `Html.ref` the view attached, returned from `update`; it lands once the draw
+has committed, as a `"move"`, which suits a move among the widget's own nodes.
+Elsewhere, as onto the widget's element, a node a Mount built, or a return outside the
+widget, move focus with `focusDestination(element, cause)`. The cause tells Leaf why
+focus moved:
 
 - `"move"`: a route taking the user somewhere, such as to the next row, whose landing
   previews nothing (`module-previews.md`);
@@ -265,8 +269,9 @@ moved:
 A return marked as a move looks like the user arriving, and can release held news or
 open options they never went to. An element that isn't a control gets a Tab stop while
 it has focus. `{caret: [start, end, direction]}` places a text field's caret. Moving
-focus never scrolls; reveal the destination with `scrollIntoView`
-(`module-scroll-and-motion.md`, "Scrolling to a destination").
+focus never scrolls; reveal the destination with `HtmlCommand.scrollIntoView` where the
+view drew it and the reveal needs no more than `block`, and otherwise with
+`scrollIntoView` (`module-scroll-and-motion.md`, "Scrolling to a destination").
 
 A component's view keeps the user's place by itself where a draw keeps their node:
 Effect UI patches that node, so focus, a field's typed words and its caret stay, and a
@@ -280,9 +285,10 @@ user's place by the `data-lf-datum` key of the datum they are in (`module-state.
 they last stood, if that is drawn again; else on their own node where it survived the
 draw; else on the widget's datum now carrying that key, else on the nearest one still
 drawn, on the datum itself rather than a control in it; and last, as where a removal
-empties the list, on the widget's own element. After a draw the component's own
-messages start, which has no such hold, a user whose node it removed or moved to
-another parent lands on the body.
+empties the list, on the widget's own element. A draw the component's own messages
+start has no such hold, so the update that removes the user's node or moves it to
+another parent says where they go with `HtmlCommand.focus`; otherwise they land on the
+body.
 
 Before code outside a view hides or replaces nodes the user may be in, as a Mount's own
 redraw that rebuilds or deletes a row does, call `const restore = holdFocus(scope)`, and
@@ -379,8 +385,8 @@ wait. After every wait, it moves focus or scroll only if `intent()` is still tru
 turns false once the user presses, types, scrolls, leaves the window or moves focus. If
 the navigation then opens or closes a surface that moves focus, wrap that change in
 `intent.handoff(() => changeSurface())` so the move doesn't count as the user's; it
-returns false if the change had already moved focus. `threadActions.open` handles this
-itself (`module-annotations.md`, "Reading and opening Threads from a widget").
+returns false if the change had already moved focus. `OpenThread` handles this itself
+(`module-annotations.md`, "Reading and opening Threads from a widget").
 
 ### Pointer presses
 

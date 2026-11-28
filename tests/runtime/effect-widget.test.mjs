@@ -9,6 +9,7 @@ import {
   Component,
   Effect,
   Html,
+  HtmlCommand,
   Mount,
   Schema,
   Stream,
@@ -17,6 +18,7 @@ import {
 import { signal } from "/vendor/signals-core.js";
 import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { RecordAction } from "/runtime/widget-services.js";
+import { onCurrentLocation } from "/runtime/dom/focus.js";
 
 let tags = 0;
 
@@ -675,4 +677,147 @@ test("what a widget declares stands on its element, said again on a draw its own
   el.remove();
   await Promise.resolve();
   assert.equal(el.lfCommands, undefined);
+});
+
+const Picked = UiSchema.TaggedEnum({
+  ClickedDone: { name: Schema.String },
+  ClickedLater: { name: Schema.String },
+  ClickedShow: { name: Schema.String },
+});
+// A control on each row, `Row.at(name)`.
+const Row = Html.ref("Rows.row", "button");
+const silent = () => Component.noop;
+
+// A list of rows whose own messages take the row the user pressed away, or move it to
+// the shelf after the list, and put the user where the update says, or bring a row
+// into view.
+const Rows = Html.component({
+  name: "Rows",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({
+    open: Schema.Array(Schema.String),
+    later: Schema.Array(Schema.String),
+  }),
+  message: Picked,
+}).make({
+  init: () => ({ open: ["a", "b", "c"], later: [] }),
+  update: {
+    ClickedDone: ($, { name }) => {
+      const open = $.model.open;
+      const next = open[open.indexOf(name) + 1] ?? open[open.indexOf(name) - 1];
+      return $.evolve({ open: open.filter((row) => row !== name) }).run(
+        HtmlCommand.focus(Row.at(next ?? ""), silent),
+      );
+    },
+    ClickedLater: ($, { name }) =>
+      $.evolve({
+        open: $.model.open.filter((row) => row !== name),
+        later: [...$.model.later, name],
+      }).run(HtmlCommand.focus(Row.at(name), silent)),
+    ClickedShow: ($, { name }) =>
+      $.run(HtmlCommand.scrollIntoView(Row.at(name), silent, { block: "nearest" })),
+  },
+  view: (h, /** @type {{open: string[], later: string[]}} */ model) =>
+    h.div.children(
+      h.section.children(
+        ...model.open.map((name) =>
+          h.button
+            .key(name)
+            .ref(Row.at(name))
+            .on("click", Picked.ClickedDone({ name }))
+            .on("keydown", (/** @type {{key: string}} */ { key }) =>
+              key === "l"
+                ? Picked.ClickedLater({ name })
+                : key === "s"
+                  ? Picked.ClickedShow({ name })
+                  : undefined,
+            )
+            .children(name),
+        ),
+      ),
+      h.section.children(
+        ...model.later.map((name) =>
+          h.button.key(name).ref(Row.at(name)).children(name),
+        ),
+      ),
+    ),
+});
+
+/** @returns {[HTMLElement, (name: string) => HTMLButtonElement | undefined]} */
+function rows() {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Rows);
+  const el = document.createElement(tag);
+  document.body.append(el);
+  const row = (/** @type {string} */ name) =>
+    [...el.querySelectorAll("button")].find((button) => button.textContent === name);
+  return [el, row];
+}
+
+test("a row its own message takes away leaves the user where its update's HtmlCommand.focus names, placed as Leaf places focus", async () => {
+  const [el, row] = rows();
+  /** @type {[Element | null, string][]} */
+  const heard = [];
+  const stop = onCurrentLocation((node, cause) => heard.push([node, cause]));
+  const { focus } = HTMLElement.prototype;
+  /** @type {[HTMLElement, FocusOptions | undefined][]} */
+  const asked = [];
+  HTMLElement.prototype.focus = function (options) {
+    asked.push([this, options]);
+    focus.call(this, options);
+  };
+  try {
+    row("b")?.focus();
+    heard.length = asked.length = 0;
+    row("b")?.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.equal(row("b"), undefined);
+    assert.equal(document.activeElement, row("c"));
+    // Through `focusDestination`: it says the move, and it never scrolls the page.
+    assert.deepEqual(heard.at(-1), [row("c"), "move"]);
+    assert.deepEqual(
+      asked.map(([node, options]) => [node, options?.preventScroll]),
+      [[row("c"), true]],
+    );
+  } finally {
+    HTMLElement.prototype.focus = focus;
+    stop();
+    el.remove();
+  }
+});
+
+test("a row its own message moves to another parent keeps the user on it, where it now stands", async () => {
+  const [el, row] = rows();
+  try {
+    const before = row("a");
+    before?.focus();
+    before?.dispatchEvent(new KeyboardEvent("keydown", { key: "l", bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.equal(row("a")?.parentElement, el.querySelectorAll("section")[1]);
+    assert.equal(document.activeElement, row("a"));
+  } finally {
+    el.remove();
+  }
+});
+
+test("a row its update brings into view moves by Leaf's reveal, never the browser's", async () => {
+  const [el, row] = rows();
+  const { scrollIntoView } = Element.prototype;
+  /** @type {Element[]} */
+  const native = [];
+  Element.prototype.scrollIntoView = function () {
+    native.push(this);
+  };
+  /** @type {unknown[]} */
+  const failed = [];
+  el.addEventListener("error", (event) => failed.push(event));
+  try {
+    row("c")?.dispatchEvent(new KeyboardEvent("keydown", { key: "s", bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.deepEqual(native, []);
+    assert.deepEqual(failed, []);
+  } finally {
+    Element.prototype.scrollIntoView = scrollIntoView;
+    el.remove();
+  }
 });

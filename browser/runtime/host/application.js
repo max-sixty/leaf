@@ -49,7 +49,7 @@ import { createSinceSeen } from "./since-seen.js";
 import { createMarginBars } from "../features/margin-bars.js";
 import { renderMarginThread } from "../records/thread/inline.js";
 import { showHeld, showHeldReadings } from "../records/thread/held-news.js";
-import { threadList } from "../records/thread/state.js";
+import { retainUserIntent } from "../dom/user-intent.js";
 import { isThreadEvent } from "../state/pending/model.js";
 import {
   placePageThreads as registerPageConsumer,
@@ -67,6 +67,8 @@ import { raiseError } from "../transport/errors.js";
 /** What host calls of the overlay. The boot entry reads the rest of it, which host hands
  * back whole (`mounted.overlay`), so its type is a parameter of the application's. */
 
+/** The application's routes under Leaf's widget services (host/mounted.js). */
+
 const commandDispatch = createCommandDispatch();
 
 let application = null;
@@ -81,9 +83,11 @@ export function mountApplication(dependencies) {
   application = mounted;
   setMounted({
     navigateToDatum,
-    obligationActions,
-    threadActions,
-    threadList,
+    openObligation: mounted.openObligation,
+    nextObligation: mounted.nextObligation,
+    openThread: mounted.openThread,
+    startThread: mounted.startThread,
+    postComment: mounted.postComment,
     showHeldReadings,
   });
   return mounted;
@@ -253,6 +257,19 @@ function createApplication(dependencies) {
     currentRevision: () => runtime.currentRevision,
     open: openPageThread,
   });
+  // A widget's `StartThread`: posts the comment, then lands the user on the thread it
+  // starts as a send from Leaf's own comment box does
+  // (annotations/composing/selection.js): once the thread presentation draws it, with
+  // the page left where it stands, and only while the user hasn't moved on.
+  const startThread = (command) => {
+    const intent = retainUserIntent();
+    const started = threadActions.create(command);
+    if (started)
+      void refreshThread().then(() =>
+        threadActions.open(started.key, { part: "thread", travel: false, intent }),
+      );
+    return started;
+  };
   const queueActions = createQueueActions({
     arrive: (item) => dependencies.arriveAtQueueItem(item),
   });
@@ -649,7 +666,6 @@ function createApplication(dependencies) {
     midComposition: engagement.midComposition,
     hasPending,
     invalidateDom,
-    landInThread: dependencies.landInThread,
     annotations,
     renderAnnotations,
     mountAnnotations,
@@ -673,6 +689,13 @@ function createApplication(dependencies) {
     watchThreadSurfaces,
     placePageThreads,
     threadActions,
+    // A widget's `OpenThread`, and the render gate's opening of a thread with the
+    // route's options (destination.js, `openPageThread`).
+    openThread: threadActions.open,
+    startThread,
+    // The comment post under `startThread`, which opens nothing, for the suite's
+    // publications that must leave the view where it stands.
+    postComment: threadActions.create,
     // The panel's On rows' own arrival, where `m` would arrive (state/queue-api.js).
     queueActions,
     // Goes to an obligation by its id, which is also its row's on an On list: an
@@ -705,22 +728,15 @@ export const dispatchWidget = commandDispatch.dispatchWidget;
 // it stands when the mount registers it, so the request has nothing to reach.
 export const invalidateDom = () =>
   application ? application.invalidateDom() : Promise.resolve();
-export const landInThread = (...args) => app().landInThread(...args);
 export const navigateToDatum = (...args) => app().navigateToDatum(...args);
 export const post = commandDispatch.post;
 export const placePageThreads = (...args) => app().placePageThreads(...args);
 export const registerThreadPresentation = (...args) =>
   app().registerThreadPresentation(...args);
 export const threadActions = Object.freeze({
-  open: (...args) => app().threadActions.open(...args),
-  create: (...args) => app().threadActions.create(...args),
   reply: (...args) => app().threadActions.reply(...args),
   resolve: (...args) => app().threadActions.resolve(...args),
   reopen: (...args) => app().threadActions.reopen(...args),
   setReaction: (...args) => app().threadActions.setReaction(...args),
-});
-export const obligationActions = Object.freeze({
-  open: (...args) => app().openObligation(...args),
-  next: (...args) => app().nextObligation(...args),
 });
 export const wireInput = (...args) => app().wireInput(...args);

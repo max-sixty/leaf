@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
-import { Effect } from "/vendor/effect-ui.js";
+import { Effect, HtmlCommand } from "/vendor/effect-ui.js";
 import { Draft } from "../../packages/default/widgets/lf-draft.js";
 
 const props = { exhibit: false, named: "the draft" };
@@ -36,7 +36,7 @@ test("a refused save shows Retry on the reopened editor until the user types", (
   story((s) => {
     s.send({ _tag: "OpenedEditor" })
       .send({ _tag: "StartedSave" })
-      .send({ _tag: "ClosedEditor" })
+      .send({ _tag: "ClosedEditor", focused: true })
       .send({ _tag: "RefusedSave" })
       .send({ _tag: "OpenedEditor" });
     assert.deepEqual(s.model, { ...rest, editing: true, failed: true });
@@ -49,6 +49,23 @@ test("closing the editor gives the toolbar back at rest", () =>
     s.send({ _tag: "OpenedEditor" })
       .send({ _tag: "TypedInEditor" })
       .send({ _tag: "PointedAtTools" })
-      .send({ _tag: "ClosedEditor" });
+      .send({ _tag: "ClosedEditor", focused: false });
     assert.deepEqual(s.model, rest);
+  }));
+
+test("closing the editor the user is in puts them on Edit, unless a save is in flight", () =>
+  story((s) => {
+    s.send({ _tag: "OpenedEditor" }).send({ _tag: "ClosedEditor", focused: true });
+    const [{ command }] = s.pending;
+    assert.deepEqual(
+      [command.name, command.args.ref.key],
+      ["HtmlCommand.focus", "Draft.mark[edit]"],
+    );
+    s.resolve(HtmlCommand.Focus, { found: true });
+    // Edit can't act while the save travels, so the editor's Mount puts the user on
+    // the draft itself.
+    s.send({ _tag: "OpenedEditor" })
+      .send({ _tag: "StartedSave" })
+      .send({ _tag: "ClosedEditor", focused: true });
+    assert.deepEqual(s.pending, []);
   }));

@@ -77,8 +77,10 @@ lf-activity a[href].lf-activity-target {
   text-underline-offset: var(--lf-link-underline-offset);
   text-decoration-color: var(--lf-link-underline);
 }
-lf-activity a[href].lf-activity-target:hover {
-  text-decoration-color: currentColor;
+@media (hover: hover) {
+  lf-activity a[href].lf-activity-target:hover {
+    text-decoration-color: currentColor;
+  }
 }
 lf-activity button.lf-activity-target {
   text-align: start;

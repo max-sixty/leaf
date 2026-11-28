@@ -50,6 +50,15 @@
    by its lowercased tag, with the event as `detail`, as `BrowserHost.defineElement`
    dispatches one.
 
+   Effects on its own nodes. The component focuses, scrolls, measures or selects a
+   node its view drew with Effect UI's `HtmlCommand`, on an `Html.ref` the view
+   attached, which runs once the draw its update caused has committed. The element
+   gives the component Leaf's `Html.Host` (`leafHost`), so `HtmlCommand.focus` puts the
+   user there as `focusDestination(node, "move")` does, which never scrolls the page,
+   lends a stop to a node that takes none and tells every reader of where the user is,
+   and `HtmlCommand.scrollIntoView` brings the node into view as Leaf's
+   `scrollIntoView` does, within this document. Effect UI's own host does the rest.
+
    Declarations. A widget sets each member Leaf reads off its element, such as its keys
    (`lfCommands`) or its thread outlets (`threadOutlets`), with
    `declare(node, declarations)` from a Mount, where `node` is one its view drew.
@@ -101,8 +110,9 @@
      control with their words and caret, it writes as a keep-alive child
      (`h.keepAlive`): its nodes move with it, and the hold puts the user back on theirs.
    - A draw the component's own message starts has no hold (Effect UI's limits,
-     below), so where it removes or moves the user's row, the user lands on the body
-     unless the component says where they go.
+     below), so where it removes or moves the user's row, the update that does it
+     says where the user goes, with `HtmlCommand.focus` on a ref to the control they
+     go to (`.ref(Row.at(key))`). Without it they land on the body.
    - A native disclosure's `open` is the browser's until a gesture makes the fold part
      of the page's state (root AGENTS.md). The view writes `open` as an attribute that
      doesn't change, which Effect UI writes only as the element arrives, hears folds
@@ -133,19 +143,25 @@
      and `setProps`, and the per-flush `commit` is the host's own. So the adapter
      hears only the draws it starts, and a draw from the component's own messages is
      said by the widget's Mount (Declarations), and holds the user's place by no key.
-     The idiom tried for that place: the update that removes or moves the user's row
-     issues `HtmlCommand.focus` on a ref to the control they go to (`Html.ref`,
-     `.ref(ref.at(key))`), which focuses it once the draw lands; a keep-alive row that
-     asks to move issues it on its own control, since a ref reaches only the instance
-     that issues the Command. It lands the user there in Chromium and Firefox, and
-     needs `HtmlCommand`, which `/vendor/effect-ui.js` doesn't export yet.
+     So the component says where the user goes (Focus, typed words and moves, above).
+     A keep-alive row that asks to move issues `HtmlCommand.focus` on its own control,
+     since a ref reaches only the instance that issues the Command.
+   - `HtmlCommand` reaches its node through a ref, so it can't name the widget's
+     element or a node a Mount built; a Mount puts the user on those with
+     `focusDestination`. Its focus takes only `preventScroll`, so every focus it makes
+     is a `move`, a return included. Its reveal takes only `block`, `inline` and
+     `behavior`, so a reveal kept within one box (`within`) or taking in more than the
+     node (`including`), as a tab strip's is, goes through `scrollIntoView` from a
+     Mount. Effect UI's `BrowserHost` mounts with its own `Html.Host`, merged over the
+     services the caller provides, so the element gives Leaf's to the component with
+     `Component.provide`, which wins over it.
    - The controlled `.open()` writes the Model's value on every draw and in the frame
      after each `toggle`. The browser reports a fold a task after making it, so a
      write in between undoes a fold whose `toggle` hasn't arrived, as a summary press,
      a script's reveal or find in page makes one, and the browser merges the queued
      `toggle` into one reporting no change, so the Model never hears of the fold. A
      Model that follows `toggle` loses the fold the same way. So a widget leaves
-     `open` to the browser (Focus, above).
+     `open` to the browser (Focus, typed words and moves, above).
    - A keep-alive child moved to another parent keeps its nodes and the words in them,
      but focus in it drops to the body: the kernel takes the nodes out of the old
      parent before it puts them in the new one, and `insert` uses `moveBefore` only
@@ -166,9 +182,12 @@
 import {
   BrowserHost,
   Cause,
+  Component,
   Effect,
   Equal,
   Exit,
+  Html,
+  Layer,
   Mount,
   Queue,
   Schema,
@@ -177,7 +196,8 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { signal, effect as watch, untracked } from "/vendor/signals-core.js";
-import { holdFocus } from "./dom/focus.js";
+import { focusDestination, holdFocus } from "./dom/focus.js";
+import { scrollIntoView } from "./readings/landing-scroll.js";
 import { failSoft, placesFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
@@ -233,6 +253,19 @@ let mounts = 0;
 // (AGENTS.md, "Responsiveness"). Without one, Effect UI posts them through its
 // time-sliced HtmlScheduler, as later tasks.
 const microtasks = new Scheduler.MixedScheduler("sync");
+
+// The element operations behind `HtmlCommand` (Effects on its own nodes, above):
+// Leaf's placement and reveal, and Effect UI's host for the rest. A focus never
+// scrolls, so `preventScroll` changes nothing, and a reveal moves the destination
+// sideways only as far as it must, so `inline` changes nothing either.
+const leafHost = Layer.succeed(Html.Host, {
+  ...BrowserHost.htmlHost,
+  focus: (element) => {
+    focusDestination(element, "move");
+  },
+  scrollIntoView: (element, { behavior = "auto", block = "start" }) =>
+    scrollIntoView(element, { behavior, block }),
+});
 
 // Each standing root's container, a shadow root or a light box, to its element, which
 // `declare` finds from a node the root drew.
@@ -354,6 +387,7 @@ export function defineWidget(
     members = {},
   }: WidgetOptions = {},
 ) {
+  const withLeafHost: any = Component.provide(component, leafHost);
   const Widget = class extends HTMLElement {
     static {
       for (const name of properties)
@@ -555,7 +589,7 @@ export function defineWidget(
       const container = (this.#container = this.shadowRoot ?? this.#box());
       elementOf.set(container, this);
       const mounting = BrowserHost.mountEffect(
-        component,
+        withLeafHost,
         this.#props(),
         container as unknown as Element,
         {

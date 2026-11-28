@@ -101,7 +101,6 @@ import { anchorLabel } from "./runtime/records/thread/messages.js";
 import { createThreadAddress } from "./runtime/records/thread/address.js";
 import {
   declareThreadKeys,
-  landIn,
   landInThread,
   landSent,
   scrollThreadIntoView,
@@ -151,6 +150,7 @@ import { acceptData, notifyDataSubscribers } from "./runtime/host/data.js";
 import {
   createGoToSequence,
   goToHintLayer,
+  goToJumps,
 } from "./runtime/panel/page-keys/go-to-sequence.js";
 // The page's own keyboard parts join the register as this module evaluates; every other
 // owner contributes its own as it is constructed below.
@@ -171,7 +171,11 @@ import {
 } from "./runtime/dom/keyboard/scopes.js";
 import { mountRepaint, repaint, repaintPage } from "./runtime/dom/repaint.js";
 import { openDocumentLayout } from "./runtime/readings/content-layout.js";
-import { createNavigation, placeThreadEdge } from "./runtime/panel/navigation.js";
+import {
+  createNavigation,
+  placeThreadEdge,
+  readingStepAt,
+} from "./runtime/panel/navigation.js";
 import { declareReading, focusDestination, releaseFocus } from "./runtime/dom/focus.js";
 import { announce, liveEl, notice } from "./runtime/transport/notifications.js";
 import { mediaViewer } from "./runtime/records/media.js";
@@ -557,7 +561,7 @@ async function boot() {
   responseSurface = createResponseSurface({
     rememberSelection: passageSelection.remember,
     createPlacement: annotationRenderer?.createFloatingResponsePlacement,
-    landIn,
+    landInThread,
     threadHere: () => app.threadDestinations.threadHere(),
     threadAtCurrentLocation: () => app.threadDestinations.threadAtCurrentLocation(),
     threadTarget: (id) => app.threadDestinations.threadTarget(id),
@@ -708,6 +712,7 @@ async function boot() {
     marginEntries: app.overlay ?? null,
     placeThreadEdge,
     stepReading: navigation.stepReading,
+    readingStepAt,
   });
   const currentLocationPainters = {
     markHere: items.markHere,
@@ -777,7 +782,12 @@ async function boot() {
     app.overlay?.mount();
     // Margin rows insert before the permanent foreground home, so these chips are laid
     // out after every target they name.
-    chromeForeground.append(goToHintLayer, commandHintLayer, targetPickerHintLayer);
+    chromeForeground.append(
+      goToJumps,
+      goToHintLayer,
+      commandHintLayer,
+      targetPickerHintLayer,
+    );
     app.mountRead();
     layout.mountLayoutObservers();
     goToSequence.mountGoToSequence();

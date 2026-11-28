@@ -3329,9 +3329,17 @@ def security_flow(page: Page) -> None:
 
 
 def go_to(page: Page) -> None:
-    """The Go-to sequence armed from the keyboard, its destinations on the line."""
+    """The Go-to sequence armed from the keyboard."""
     page.keyboard.press("g")
     page.wait_for_function("() => document.body.hasAttribute('data-lf-go-to-active')")
+
+
+def go_to_mid_page(page: Page) -> None:
+    """The Go-to sequence armed a reading page down, where the page's jumps to its top
+    and its bottom both stand, each wearing its key."""
+    page.keyboard.press("d")
+    scroll_settled(page)
+    go_to(page)
 
 
 def panel_go_to(page: Page) -> None:
@@ -4348,6 +4356,7 @@ STATES = (
     State("plan-panel", "review-a-plan", go_to_threads),
     State("plan-panel-keyboard", "review-a-plan", panel_by_keyboard),
     State("plan-go-to", "review-a-plan", go_to, window=Window((1024, 768))),
+    State("plan-go-to-mid-page", "review-a-plan", go_to_mid_page),
     State("plan-panel-go-to", "review-a-plan", panel_go_to),
     State("plan-menu-go-to", "review-a-plan", menu_go_to),
     State("plan-card-go-to", "review-a-plan", card_go_to),

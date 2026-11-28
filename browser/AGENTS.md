@@ -356,6 +356,14 @@ directly as in a terminal").
   about it, such as Before and After or a sample's note, stands on the page just above
   its frame or gutter. Inside, the word reads as part of the interface, which could
   have drawn a band or a heading of its own.
+- **A hover tint waits for a pointer that hovers.** A finger leaves the control it
+  tapped matching `:hover` until its next tap elsewhere, so a tint, wash or ink that
+  `:hover` draws stands under `@media (hover: hover)`, and a tapped control looks like
+  its neighbours. A rule pairing `:hover` with another state splits its hover half out.
+  A library's own hover fill, which Leaf can't wrap, is undone under
+  `@media not (hover: hover)` (controls.css, "Face: Word"). Checks:
+  `test_a_hover_tint_waits_for_a_pointer_that_hovers` for Leaf's sheets, and
+  `test_a_tapped_button_looks_like_its_neighbour` for the library's fill.
 - **One role, one face.** Two controls of one kind look the same, and a face used twice
   is a token or a shared rule ("Layouts, styles and controls", below, says how code
   keeps this).
@@ -1020,6 +1028,22 @@ rule:
 
 A view that can't meet this rule is the point to stop porting and raise it with the
 maintainer.
+
+A component's effects follow from its messages, so a Story test that sends a message
+sees every effect it has, as Elm's `Cmd`s follow from `update`:
+
+- Every effect is a Command its `update` returns: one of Leaf's services
+  (`runtime/widget-services.js`), or Effect UI's.
+- A key row it declares, and a listener a Mount adds, only send messages.
+- A Mount is only for nodes the view doesn't draw, or for reading them: an editor or
+  library that builds its own nodes, the author's light DOM, a fold the browser owns,
+  a measurement, and `declare`. Its effects on those nodes go through Leaf's
+  functions, such as `focusDestination`.
+- It focuses or scrolls a node its view drew with Effect UI's `HtmlCommand` on an
+  `Html.ref`, which Leaf's placement and reveal carry out
+  (`runtime/effect-widget.js`, "Effects on its own nodes"). A reveal that needs more
+  than `block`, such as one kept within its strip (`within`), goes through Leaf's
+  `scrollIntoView` from a Mount.
 
 Give each component's generated UI one renderer from first paint through live updates.
 When changing it, move its existing generated structure and changing bindings into

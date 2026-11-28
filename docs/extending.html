@@ -2012,18 +2012,20 @@ packages/callout/
             ><code class="language-bash">$ leaf package init packages/risk-notes --widget lf-risk-note</code></pre>
             <p>
               Leaf writes a working starter, a yes-or-no choice that records the user's
-              press: its element declaration, its browser module and its style rule. It
+              press: its element declaration, its browser module and its styles. It
               checks the complete candidate before changing the package, and each part
-              is there to be changed into the widget you need.
+              is there to be changed into the widget you need. The module defines an
+              Effect UI component and passes it to <code>defineWidget</code>. The
+              component asks Leaf for what only Leaf can do by issuing a Command of
+              Leaf's services, as the starter records a press with
+              <code>RecordAction</code>. A widget that adds keys lists each as a row of
+              its element's <code>lfCommands</code>, and a row's run only sends the
+              component a message. The same live rows feed keyboard dispatch, help,
+              accessibility shortcuts, and, for a row marked
+              <code>decision: true</code>, the controls shown inline for an obligation.
               <a href="/how-it-works/#example-widget">How it works</a> walks through a
-              widget of that shape line by line. The tutorial below stays with the
-              smaller CSS-only form so each contract remains visible. A module that
-              needs Leaf's functions imports them from
-              <code>/runtime/widget-api.js</code>, and one that adds keys declares each
-              command once, as the <code>lfCommands</code> of the element it applies in.
-              The same live command rows feed keyboard dispatch, help, accessibility
-              shortcuts, and—when <code>decision</code> names the action—the controls
-              shown inline for an obligation.
+              widget of that form line by line. The tutorial below stays with the
+              smaller CSS-only form so each contract remains visible.
             </p>
           </section>
           <section id="theme">

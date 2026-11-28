@@ -135,11 +135,10 @@ html[data-lf-draw-mode] {
 /* Everything below is private to the chrome: no widget or page class can match it. */
 @scope (.lf-chrome) {
   /* The tween a floating box's change of layout travels on (runtime/dom/box-motion.js),
-     every box's alike, which its motion reads off the box: the Codex panel's one
-     strong ease-out, at a length the user singled out as the panel's best motion for a
-     box growing as the words do (15 October). */
+     every box's alike, which its motion reads off the box: the theme's curve
+     (`--lf-motion-ease`, tokens.css), at a length the user singled out as the panel's
+     best motion for a box growing as the words do (15 October). */
   :scope {
-    --lf-motion-box-ease: cubic-bezier(0.23, 1, 0.32, 1);
     --lf-motion-box-resize: 300ms;
   }
   /* A floating box's surface (runtime/dom/box-motion.js): a layer behind the box, cut to
@@ -1002,6 +1001,17 @@ html[data-lf-draw-mode] {
   :is(.lf-target-picker-hints, .lf-go-to-hints) .lf-key-hint.lf-current {
     font-weight: 600;
     box-shadow: var(--lf-focus-shadow);
+  }
+  /* The page's jumps to its top and bottom, while Go-to stands (go-to-sequence.js,
+     `standPageJumps`): each in its corner of what the window shows of the box its step
+     moves, which the runtime gives as the corner's offsets, the same gap inside it at
+     each edge, as a thread's jumps stand in its box (surfaces.css). The gap is wider than a thread's,
+     clear of the thumb an overlay scrollbar draws along the page's edge. Over the page
+     and the margin's cards, under the floating panel. */
+  .lf-go-to-jumps > .lf-page-jump {
+    position: fixed;
+    z-index: var(--lf-z-margin-preview);
+    margin: var(--lf-sp-3);
   }
   /* Search has one active result, painted as a quiet wash rather than a second native
      selection. The real Selection is made only on Enter, when the ordinary comment

@@ -3,7 +3,9 @@
    loading it. `mountApplication` sets it once; a document Leaf doesn't serve never
    does. Effect UI widgets' services (widget-services.js) read it, so a widget there
    loads none of the application, and a call made on a Leaf page runs in the task of
-   the input that asked rather than after a module load. */
+   the input that asked rather than after a module load. The render gate and the suite
+   read it too (check-api.js), for the routes under those services with every option
+   the routes take. */
 
 let current = null;
 

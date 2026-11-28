@@ -807,6 +807,62 @@ def test_a_thread_s_jump_wears_the_key_that_moves_its_messages_while_go_to_stand
     assert re.fullmatch(r"[a-z]+", code := armed_chip()) and code != "g", code
 
 
+def test_a_control_a_page_key_presses_wears_that_key_while_go_to_stands(browser, serve):
+    """A target a page key presses from where the user stands wears that key, so Go-to
+    teaches the key that needs no `g`: in a thread, its Resolve wears `r`, as the leaf
+    wears `o`. No generated code uses either letter, and the map answers `r` as
+    Resolve's code, so `g` and then `r` resolves the thread, while behind a filter that
+    hides Resolve `r` takes nothing. From the page, `r` presses no Resolve, so the same
+    Resolve wears a generated letter."""
+    url = serve(PANEL_PAGE)
+    root = panel_comment(serve.page_dir, "Why forty?", {"section": "how-cap"})
+    page = open_page(browser, url)
+    view = open_panel_thread(page, root)
+    view.focus()
+
+    def armed_routes():
+        page.keyboard.press("g")
+        expect(page.locator(CHIPS).first).to_be_visible()
+        routes = heard_routes(page)
+        page.keyboard.press("Escape")
+        expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+        return routes
+
+    routes = armed_routes()
+    assert routes["Control, Resolve thread"] == "r", routes
+    assert "o" in routes.values(), routes
+    generated = [code for code in routes.values() if re.fullmatch(r"[a-z]+", code)]
+    assert all(
+        code in ("r", "o") or not {"r", "o"} & set(code) for code in generated
+    ), routes
+
+    page.keyboard.press("g")
+    page.keyboard.press("p")
+    on_page = armed_routes()
+    assert re.fullmatch(r"[a-z]+", code := on_page["Control, Resolve thread"]), on_page
+    assert code != "r", on_page
+
+    view.focus()
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+    page.keyboard.press("h")
+    page.keyboard.press("r")
+    expect(page.locator("body")).to_have_attribute("data-lf-go-to-active", "")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+
+    view.focus()
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+    page.keyboard.press("r")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    page.wait_for_function(
+        "(id) => window.__lfReadThreads().threads.find((t) => t.id === id)?.resolved",
+        arg=root,
+    )
+
+
 def test_the_g_chord_selects_a_visible_tab_hint(browser, serve):
     """A tab can be selected from elsewhere on the page through its generated hint.
 
@@ -1068,11 +1124,11 @@ def heard_routes(page):
     heard = []
     for _ in range(page.locator(CHIPS).count()):
         page.keyboard.press("Tab")
-        expect(live).to_have_text(re.compile(r"^Hint \w+: "))
+        expect(live).to_have_text(re.compile(r"^Hint \S+: "))
         if heard:
             expect(live).not_to_have_text(heard[-1])
         heard.append(live.text_content())
-    said = [re.fullmatch(r"Hint (\w+): (.+?)\.? Enter.*", one) for one in heard]
+    said = [re.fullmatch(r"Hint (\S+): (.+?)\.? Enter.*", one) for one in heard]
     assert all(said), heard
     return {match.group(2): match.group(1) for match in said if match}
 
@@ -1191,7 +1247,7 @@ def test_go_to_leaves_a_diffs_line_numbers_to_the_target_picker(browser, serve):
     heard = []
     for _ in range(page.locator(CHIPS).count()):
         page.keyboard.press("Tab")
-        expect(live).to_have_text(re.compile(r"^Hint \w+: "))
+        expect(live).to_have_text(re.compile(r"^Hint \S+: "))
         if heard:
             expect(live).not_to_have_text(heard[-1])
         heard.append(live.text_content())

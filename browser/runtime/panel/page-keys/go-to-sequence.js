@@ -5,10 +5,13 @@
    and a thread card's Resolve are. Links, tabs, folds, the presses a widget or Leaf
    built, visible margin entries and the ages an author wrote in the page (`pageAges`)
    are read together in screen order and receive short prefix-free labels. A target
-   whose press runs one of the named destinations below, as the floating panel's On Me
-   tab runs `g M`'s, says so (`data-lf-command`, which the command reference's rows
-   also carry) and wears that destination's key instead, so the chip on On Me says M,
-   the key the user learns once and presses from anywhere.
+   whose press does what a key of the sequence does now wears that key instead, so the
+   user learns the one key: one whose press runs a named destination below, as the
+   floating panel's On Me tab runs `g M`'s, says so (`data-lf-command`, which the
+   command reference's rows also carry), so the chip on On Me says M, the key the user
+   presses from anywhere; and a jump to an edge of its box wears `g` or `G` while that
+   key moves that box (`namedKey`). The user chose that rule: a set key, where one is
+   available, always stands in place of a generated letter.
    `readings/key-badges/hints.js` owns that map — the codes, the typed prefix, the audible walk, the scroll freeze, the revalidation before
    activation, and the paint — and this owner declares what the scene holds, what a chip
    says, and what taking one does. The lowercase kind mnemonics are separate commands
@@ -107,6 +110,7 @@ import { letGo, focusDestination, focused } from "../../dom/focus.js";
 import { addressableSays } from "../../readings/addressable-names.js";
 import { announce } from "../../transport/notifications.js";
 import { GENERATED, inPage, pageQueryAll } from "../../readings/passages.js";
+import { readingRegionFor } from "../../readings/reading-regions.js";
 
 import { claimsEsc } from "../../dom/keyboard/scopes.js";
 import { saying } from "../../dom/keyboard/control-keys.js";
@@ -300,8 +304,9 @@ export function createGoToSequence({
   // stand in its box (records/thread/thread-card.js, `#jumps`), wearing its key as its
   // chip (`namedKey`). A jump stands while the sequence does, on a box of the page's
   // own, and only where its step would move that box, as a thread's shows only while
-  // messages stand past its edge; in Leaf's own surfaces, as a thread's view, the
-  // surface's own controls say where it scrolls. A press on one does what its key does
+  // messages stand past its edge. In Leaf's own surfaces, as a thread's view, the
+  // surface's own jumps stand there already, and the one whose box the step moves wears
+  // the key in place of a generated letter. A press on one does what its key does
   // and keeps focus where it was. A pointer press is an act like any other, so it ends
   // the region the reading keys chose (readings/reading-regions.ts,
   // `chooseReadingRegion`), and where that region stood beside a page that scrolls, the
@@ -323,12 +328,16 @@ export function createGoToSequence({
     setGoToSequence(false); // before the travel, so the arrival's own scrolling paints nothing
     stepReading(edge.amount, "page");
   };
+  // The step each edge's key would take, read as the scene is (`standPageJumps`).
+  /** @type {Map<(typeof PAGE_EDGES)[number], ReturnType<typeof readingStepAt> | null>} */
+  let edgeSteps = new Map();
   const pageJumps = PAGE_EDGES.map((edge) => {
     const jump = offerAction("mark", "lf-page-jump", undefined, {
       action: edge.action,
     });
     jump.dataset.lfBar = "";
     jump.dataset.lfCommand = edge.id;
+    jump.dataset.lfJump = edge.amount < 0 ? "start" : "end";
     jump.hidden = true;
     jump.addEventListener("mousedown", (event) => event.preventDefault());
     jump.addEventListener("click", () => goToEdge(edge));
@@ -346,8 +355,11 @@ export function createGoToSequence({
   // moves them as it moves the chips.
   function standPageJumps() {
     const view = layoutWindow();
+    edgeSteps = new Map(
+      PAGE_EDGES.map((edge) => [edge, goToActive ? readingStepAt(edge.amount) : null]),
+    );
     for (const { edge, jump } of pageJumps) {
-      const step = goToActive ? readingStepAt(edge.amount) : null;
+      const step = edgeSteps.get(edge);
       const room = step && !inChrome(step.box) && jumpRoom(jump, step.shown);
       jump.toggleAttribute("hidden", !room);
       if (!room) continue;
@@ -534,11 +546,22 @@ export function createGoToSequence({
   /** @param {Element} member */
   function namedKey(member) {
     const id = member.getAttribute("data-lf-command");
-    const edge = PAGE_EDGES.find((one) => one.id === id);
+    const edge = PAGE_EDGES.find((one) => one.id === id) ?? edgeJumpedNow(member);
     if (edge) return spell(edge.binding);
     const destination = id && destinations.find((row) => row.id === id);
     const [binding] = destination && live(destination) ? bindings(destination) : [];
     return binding === undefined ? null : spell(binding);
+  }
+  // The page edge whose key now moves the box a jump moves (`data-lf-jump`), the body of
+  // the reading region it stands in, as a thread's jumps move its messages, which the
+  // key moves once the user is in that thread; or undefined, where the jump wears a
+  // generated letter.
+  /** @param {Element} member */
+  function edgeJumpedNow(member) {
+    const to = member.getAttribute("data-lf-jump");
+    const edge = to && PAGE_EDGES.find((one) => one.amount < 0 === (to === "start"));
+    const box = edge && readingRegionFor(member)?.body;
+    return box && edgeSteps.get(edge)?.box === box ? edge : undefined;
   }
 
   // Every complete route starts with the same stable prefix. A partial generated hint is
@@ -607,7 +630,7 @@ export function createGoToSequence({
         model: goToHintModel(candidate, candidate === current),
         target: candidate.rect,
         // A jump's chip stands beside it, where a corner chip would hide its symbol.
-        placement: candidate.kind === EDGE_TARGET_KIND ? "before" : "corner",
+        placement: candidate.member.hasAttribute("data-lf-jump") ? "before" : "corner",
         left: candidate.at.left,
         top: candidate.at.top,
       })),

@@ -1,5 +1,10 @@
 lf-verdict {
-  display: flex;
-  gap: var(--lf-sp-2);
+  display: block;
   min-block-size: var(--lf-line);
+}
+
+lf-verdict .choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lf-sp-2);
 }

@@ -63,7 +63,6 @@ type Interval = [number, number];
 type Feedback = {
   reply_id?: string | null;
   input_id?: string | null;
-  attempt?: string | null;
   reply_kind: string;
   presentation_kind: string;
   surface: string;
@@ -406,8 +405,6 @@ export function createReadTracking({
       id: string;
       version: string;
       author: string;
-      attempt: string | null;
-      provisional: boolean;
       failure: string | null;
     },
   ) {
@@ -417,13 +414,8 @@ export function createReadTracking({
         message.author === "agent"
           ? {
               reply_id: message.id,
-              attempt: message.attempt,
               presentation_kind: "message_words",
-              reply_kind: message.provisional
-                ? "stream"
-                : message.failure
-                  ? "failure"
-                  : "answer",
+              reply_kind: message.failure ? "failure" : "answer",
               surface: "margin",
             }
           : null,

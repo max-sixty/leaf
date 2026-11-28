@@ -20,7 +20,6 @@ import { PENDING } from "./identity.js";
 import { kept, keptEach } from "../kept.js";
 
 export const isReaction = (message) => Boolean(message.emoji);
-const isAddressable = (message) => message.addressable !== false;
 
 // The reactions the user may choose on one of the agent's messages, each with the
 // reaction of theirs in force on it that a press takes back (`inForce`).
@@ -54,10 +53,8 @@ export const turns = (thread) =>
 // answers.
 export const threadKey = (thread) => thread.root.attempt ?? thread.id;
 // The name a message is drawn under, which the log's answer does not change: the
-// server's `key` where it names one, as it does for an agent's answer to an input and
-// the provisional reply that stood for it (`served_state/thread.py`), else the user's
-// own attempt for a message this tab sent, else the id the log gave it.
-export const messageKey = (message) => message.key ?? message.attempt ?? message.id;
+// user's own attempt for a message this tab sent, else the id the log gave it.
+export const messageKey = (message) => message.attempt ?? message.id;
 
 // Every name that reaches a thread: its key (`threadKey`), its own id, the id of each
 // message in it, which a reply or settlement names as its `parent`, and the pending id
@@ -134,14 +131,14 @@ export function threadCounts(threads) {
  * rows by: a closed thread's closing, the event its row's age dates; an open thread's
  * latest turn as it last moved (`moved`), so a rewrite counts. The user's own reply,
  * rewrite or resolve on its way, which the log doesn't hold yet, is newer than all of
- * it. A reply still streaming counts once the log holds it. A message that reaches a closed thread without reopening it, as the
+ * it. A message that reaches a closed thread without reopening it, as the
  * agent's unannounced one does, leaves the thread where its closing put it, so a row's
  * place and its age agree. */
 export function lastChange(thread) {
   if (thread.resolved) return thread.resolved.seq ?? Infinity;
   let last = -Infinity;
   for (const message of thread.msgs)
-    if (!message.provisional) last = Math.max(last, moved(message).seq ?? Infinity);
+    last = Math.max(last, moved(message).seq ?? Infinity);
   return last;
 }
 /** `items` newest first by `at`, the later of two that tie first, as the later of two
@@ -302,10 +299,7 @@ export function foldThreads(threads, gestures) {
       const named = byName.get(gesture.parent);
       if (!named) continue;
       const thread = own(named);
-      // A reply still streaming stands last, where the log will take its answer, so the
-      // user's message joins the thread above it and its acceptance moves nothing.
-      const streaming = thread.msgs.at(-1)?.provisional ? 1 : 0;
-      thread.msgs = thread.msgs.toSpliced(thread.msgs.length - streaming, 0, gesture);
+      thread.msgs = [...thread.msgs, gesture];
       thread.resolved = null;
     } else if (gesture.kind === "edit") {
       // An edit shows as its message's new words, and is a turn as a reply is, under
@@ -519,15 +513,13 @@ const threadRecord = keptEach(
     // A user's reaction in force on each message, and the agent's newest message the
     // user may address, read once for the thread rather than once per message.
     const reacts = ready && emoji.length > 0 && !thread.resolved;
-    const latest = msgs.findLast(
-      (message) => message.author === "agent" && isAddressable(message),
-    );
+    const latest = msgs.findLast((message) => message.author === "agent");
     const reactionsOn = grouped(
       msgs.filter((message) => chip(message, thread)),
       (message) => message.parent,
     );
     const published = msgs.map((message) => {
-      const choosing = reacts && message.author === "agent" && isAddressable(message);
+      const choosing = reacts && message.author === "agent";
       return withReactions(
         message,
         key,

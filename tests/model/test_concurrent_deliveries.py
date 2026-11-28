@@ -67,10 +67,6 @@ def test_live_and_archived_readers_ignore_other_shapes_and_unknown_states(
         write_json(archived, record)
         assert codex_model.read_task_delivery("concurrent-task", identity) is None
         assert (
-            codex_model.delivery_stream_reply_target("concurrent-task", identity)
-            is None
-        )
-        assert (
             codex_model.accept_codex_delivery("concurrent-task", identity, None) == []
         )
         assert live.exists() and archived.exists()

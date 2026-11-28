@@ -88,18 +88,13 @@ function userObligations(items) {
 function responseFailures(workflows) {
   const failures = new Map();
   for (const workflow of workflows) {
-    if (
-      workflow.state !== "blocked" ||
-      (workflow.reason !== "failed" && workflow.reason !== "interrupted")
-    )
-      continue;
+    if (workflow.state !== "blocked" || workflow.reason !== "failed") continue;
     const source = workflow.response;
     if (!source) continue;
     const key = identity(source);
     if (!key) continue;
     failures.set(key, {
       key,
-      kind: workflow.reason,
       input: workflow.input,
       thread: workflow.thread,
       seq: workflow.seq,
@@ -142,7 +137,6 @@ export function observeSemanticNews(prior, reading) {
     if (!first && !observed.failures.has(failure.key))
       news.push({
         ...failure,
-        condition: failure.kind,
         kind: "response_failure",
         key: `response:${failure.key}`,
       });
@@ -175,10 +169,8 @@ export function currentSemanticNews(news, reading, observed) {
   const failures = responseFailures(reading.workflows);
   return news.flatMap((item) => {
     if (item.kind === "agent_content") return versions.has(item.version) ? [item] : [];
-    if (item.kind === "response_failure") {
-      const current = failures.get(item.key.slice("response:".length));
-      return current ? [{ ...item, condition: current.kind }] : [];
-    }
+    if (item.kind === "response_failure")
+      return failures.has(item.key.slice("response:".length)) ? [item] : [];
     if (item.kind === "on_me_empty") return reading.onMe === 0 ? [item] : [];
     return obligations.has(item.sourceKey) &&
       item.episode === observed.obligationEpisodes.get(item.sourceKey)
@@ -213,7 +205,6 @@ export function combineSemanticNews(older, newer) {
 const MESSAGE_WORDS = 60;
 export function semanticNewsNotice(news) {
   const content = news.filter((item) => item.kind === "agent_content");
-  const failures = news.filter((item) => item.kind === "response_failure");
   let obligations = news.filter((item) => item.kind === "user_obligation");
   const clauses = [];
 
@@ -240,18 +231,9 @@ export function semanticNewsNotice(news) {
       ),
     ]);
   }
-  const failed = failures.filter((item) => item.condition === "failed").length;
-  const interrupted = failures.filter(
-    (item) => item.condition === "interrupted",
-  ).length;
+  const failed = news.filter((item) => item.kind === "response_failure").length;
   if (failed)
     clauses.push([failed === 1 ? NOT_ANSWERED : leafSays(`${failed} not answered`)]);
-  if (interrupted)
-    clauses.push([
-      leafSays(
-        interrupted === 1 ? "Interrupted mid-answer" : `Interrupted on ${interrupted}`,
-      ),
-    ]);
   if (obligations.length)
     clauses.push([
       leafSays(

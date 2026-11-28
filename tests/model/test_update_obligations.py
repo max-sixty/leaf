@@ -41,7 +41,7 @@ def _owed_answers(page_dir, reading):
                 if key in {"kind", "parent", "responds", "action"}
             },
         )
-        for item in reading(state, watched=False)
+        for item in reading(state)
     ]
 
 

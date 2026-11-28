@@ -11,6 +11,7 @@ activity and identity, not the private brief.
 """
 
 import json
+import os
 import shutil
 import threading
 import time
@@ -20,8 +21,8 @@ from pathlib import Path
 
 from websockets.exceptions import ConnectionClosed
 
-from leaf.agents.codex import private_app_server
-from leaf_dev.codex_task import Task, trust_plugin_hooks
+from leaf.agents.app_server import private_app_server
+from leaf_dev.codex_task import Task, queue_to_server, trust_plugin_hooks
 
 
 def records_for(message: dict, session: str, final: str) -> list[dict]:
@@ -211,12 +212,9 @@ class CodexChild:
     entire session, including its idle delivery waits. The production detached
     adapter may open further turns until the driver closes this session.
 
-    Its turns take Leaf's App Server transport: the private server below sets
-    `LEAF_CODEX_APP_SERVER` (`private_app_server`). The queue transport the desktop
-    app and IDE use runs under `leaf-dev journey run codex-queue`.
+    Leaf's adapter queues its deliveries with `codex queue`, which the task's own
+    `codex` sends to this session's server (`codex_task.queue_to_server`).
     """
-
-    transport = "app-server"
 
     def __init__(
         self,
@@ -307,7 +305,9 @@ class CodexChild:
             )
             if part
         )
-        self.server = private_app_server(str(isolated), env=self.env, cwd=str(cwd))
+        program = queue_to_server(home, str(isolated))
+        self.env["PATH"] = f"{Path(program).parent}{os.pathsep}{self.env['PATH']}"
+        self.server = private_app_server(program, env=self.env, cwd=str(cwd))
 
     def _hear(self, message):
         self.raw.write(json.dumps(message) + "\n")

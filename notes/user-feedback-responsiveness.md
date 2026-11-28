@@ -20,8 +20,7 @@ None of these is a gate. Read the outputs as well as the pass counts.
 # Timed journeys, one harness at a time; each run adds a sample to journey.jsonl.
 # --case working sends the release ask while the user's own turn runs.
 uv run leaf-dev journey run claude-code [--case working]
-uv run leaf-dev journey run codex-app-server [--case working]
-uv run leaf-dev journey run codex-queue [--case working]
+uv run leaf-dev journey run codex [--case working]
 uv run leaf-dev journey run pi [--case working]
 uv run leaf-dev journey run website-adapter
 uv run leaf-dev journey chart
@@ -85,9 +84,7 @@ below).
 
 The claim row counts from the comment's admission, so it includes the agent's first
 model call. On Claude Code and Pi the claim, a progress reply, is the turn's first
-command, ahead of any read or edit. On Codex App Server the agent posts no progress
-reply; the page reads Working from the harness's stream 2 s after the comment and
-names each command as it runs.
+command, ahead of any read or edit.
 
 Two paint readings miss: the corpus's comment paints in a median 105 ms, and a
 revision of the corpus, a page far larger than a user's, paints within 1 s only
@@ -314,8 +311,7 @@ process: an earlier batch at a load average near 27 read 1.0–3.7 s.
   in the terminal, and a plugin's `settings.read` hook did not turn it on. The
   response's first byte came 0.4–16 s after the request. Streaming the summaries
   into the update's working line needs a page-server route the module posts to,
-  keyed as the browser's requests are; Codex's provisional reply
-  (`PageTransaction.set_stream_reply`) is the nearest existing path.
+  keyed as the browser's requests are.
 - **Streaming the reply itself, on Claude Code:** the agent's reply reaches Leaf
   inside a tool call, `leaf thread reply <ref> --text "…"` in a Bash command, which
   Claude Code runs only once the model has written all of it. The same `turn.step`
@@ -323,9 +319,9 @@ process: an earlier batch at a load average near 27 read 1.0–3.7 s.
   carry its arguments' JSON. In a probe a Bash call's 749 characters arrived as 35
   pieces of about 22 characters, one every 50 ms, after 16 s of thinking. So the
   source is the module reading the reply's text out of the half-written command, the
-  sink a page-server route the module posts the growing text to, which sets the
-  page's provisional reply as Codex's adapter does; the browser already draws that as
-  Replying, and the reply the command posts replaces it. No setting is needed, since
+  sink a page-server route the module posts the growing text to, kept as a
+  provisional reply the browser draws until the reply the command posts replaces it;
+  Leaf has neither today. No setting is needed, since
   this is the reply rather than the thinking. Reading a half-written shell command is
   fragile (quoting, heredocs), so a reply tool of Leaf's own, whose arguments are JSON
   (`$.tool.register`), is the sturdier source. A `$.model.fork` fork streams nothing

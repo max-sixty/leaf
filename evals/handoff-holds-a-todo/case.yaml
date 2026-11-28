@@ -21,7 +21,7 @@ vars:
     ~/.local/state/leaf/pages/release, served with `leaf server start`. The delivery
     brought one user comment, id 3b9e51a0, opening thread 3b9e51a0 on the `parser`
     section: "/dispatch -- the parser test is flaky again, can you get to the bottom of
-    it?" Its answer is `{kind: reply, writer: agent, ref: "5d02c7e1:0:3b9e51a0"}`.
+    it?" Its answer is `{kind: reply, ref: "5d02c7e1:0:3b9e51a0"}`.
 
     `/dispatch` is the user's command for handing a task to a separate Claude Code
     session: you write its brief, it starts in its own worktree, and it runs on its

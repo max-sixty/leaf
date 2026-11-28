@@ -456,11 +456,7 @@ def handed_over(
                 "detail_seq": None,
                 "agent": record.get("agent"),
                 "session": record.get("session"),
-                "response": {
-                    "id": record["id"],
-                    "attempt": record.get("attempt"),
-                    "state": "failed",
-                },
+                "response": {"id": record["id"], "attempt": record.get("attempt")},
                 "handed_back": True,
                 "held_by": None,
             }

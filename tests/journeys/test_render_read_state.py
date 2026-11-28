@@ -104,15 +104,6 @@ def _select_new_route(page):
     select(page, *points)
 
 
-def _agent_update_reply(page_dir, root, number, for_event=None):
-    return thread_model.post_reply(
-        page_dir,
-        {"parent": root, "responds": for_event},
-        f"Update {number}.\n\nCompleted steps: {number}.",
-        settlement=thread_model.ProviderFinal("test-final"),
-    )["id"]
-
-
 def test_read_converges_across_two_tabs(browser, serve):
     url = serve(PANEL_PAGE)
     panel_comment(serve.page_dir, "The earlier user thread.")

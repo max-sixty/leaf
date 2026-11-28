@@ -463,7 +463,7 @@ def page_state(
     }
     # Each answer owed names its update's record, in `obligations`; the workflows that
     # name the same record (`obligation`) carry each input's delivery and subject, and
-    # `response` the provisional response progress.
+    # `response` the failure record that answered it.
     state["workflows"] = served["workflows"]
     state["user_views"] = read_user_views(
         page_dir, active["revision"] if active is not None else None

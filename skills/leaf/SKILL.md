@@ -236,6 +236,5 @@ summary from before a compaction, doesn't carry its rules.
 
 ### Set up a Codex connection
 
-- `references/codex-setup.md`: when setting up a terminal App Server connection.
 - `references/codex-watcher.md`: only after the user explicitly authorizes a
   visible Codex watcher task. Follow it before handing over the page.

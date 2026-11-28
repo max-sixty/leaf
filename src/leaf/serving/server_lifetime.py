@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from typing import NoReturn
 
-from leaf.base.detached import starting_detached
+from leaf.base.detached import retry_delay, starting_detached
 from leaf.base.leases import end_if_terminated
 from leaf.base.refusals import Refused
 from leaf.base.schema import ORPHAN_GRACE_SECS
@@ -28,8 +28,8 @@ def exit_serving(status: int) -> NoReturn:
     can release the lease while a handler thread still owns an accepted connection.
 
     That exit runs no exit handler, so the App Servers the process started, each in
-    a session of its own, are stopped first (`codex.stop_private_app_servers`)."""
-    from leaf.agents.codex import stop_private_app_servers
+    a session of its own, are stopped first (`app_server.stop_private_app_servers`)."""
+    from leaf.agents.app_server import stop_private_app_servers
 
     stop_private_app_servers()
     os._exit(status)
@@ -135,17 +135,10 @@ def _follow_copy(page_dir: Path, server_id: str, root: Path) -> None:
     gone with its own copy, in a thread of its own, so the lifetime check goes on
     while the launcher builds the new copy's environment. A launch that fails, as
     one that can't build the environment does, is tried again on the retry ladder
-    (`codex.retry_delay`) for as long as this server serves.
+    (`detached.retry_delay`) for as long as this server serves.
 
     The child's environment names no session, as a server a hook starts runs; it
-    reads the session from the page's claim.
-
-    It loads no module the server has not: the server loads `leaf.agents.codex` before
-    it serves, as `exit_serving` relies on too, and processes that never serve, such
-    as hooks, load this module through `hosting`, so `codex` is imported here rather
-    than with it."""
-    from leaf.agents.codex import retry_delay
-
+    reads the session from the page's claim."""
     failures = 0
     while True:
         try:

@@ -105,10 +105,7 @@ class Harness:
       the same points of a run and starts the same watch as each run settles, and
       starts the turn the watch wakes itself.
     - Codex has a detached adapter that outlives the turn and proves itself by
-      holding the adapter lease. It queues each delivery with `codex queue`, or
-      starts its turn over the task's App Server when Leaf can reach one, and
-      only that start takes the input that arrives as a turn ends
-      (`codex_adapter.later_turn_takes_input`).
+      holding the adapter lease. It queues each delivery with `codex queue`.
     - An embedded harness drives Codex App Server itself and starts the turns;
       nothing outside it carries input in.
     """
@@ -624,7 +621,7 @@ _POLL_UNIFIED_EXEC = (
 
 class CodexHarness(EnvironmentHarness):
     """Codex: one detached adapter carries every page the task holds, over
-    `codex queue` or, when Leaf can reach the task's App Server, that server.
+    `codex queue`.
 
     LEAF_SESSION_ID outranks CODEX_THREAD_ID because a worker Codex launches
     with an id of its own means that id, and the thread it happens to run under
@@ -719,8 +716,8 @@ class CodexHarness(EnvironmentHarness):
 
     @classmethod
     def run_ack(cls, command: str) -> str:
-        """A Codex task's own wait lives in unified exec, the same session a
-        watcher task or a direct loop polls."""
+        """A Codex task's own wait lives in unified exec, the session its loop
+        polls."""
         return f"run `{command}` in unified exec and poll it with `write_stdin`"
 
     def nothing_listening(self, page_dir: Path, *, listening: bool) -> str:

@@ -121,7 +121,7 @@ def test_agent_sees_codex_watcher_recovery(codex_claimed_page, capsys, snapshot)
         assert "background" not in acknowledge
         # The adapter's second lease proves that the watcher can deliver into a
         # later turn. With that adapter alive, this turn may end normally.
-        adapter = adapter_lease("codex-thread", None)
+        adapter = adapter_lease("codex-thread")
         try:
             observations["adapter carries input"] = hook()
         finally:

@@ -115,8 +115,7 @@ Each shape of a record has a file of its own, named with its `since`
 shapes. So a Leaf finds a record of another shape as it finds none, and the Leaf that
 wrote it finds it as it left it, however the two run beside each other. A record that
 arbitrates between the Leaves on the machine, a page's claim with its session's
-lifecycle, a page's service, a grant or the Codex adapter's, holds while a file of any
-shape of it stands, whatever that file says: a Leaf refuses to act against it and
+lifecycle, a page's service or a grant, holds while a file of any shape of it stands, whatever that file says: a Leaf refuses to act against it and
 names the repair, and the acts that end one, a session's end, a stop, a withdrawal or
 a takeover of the page, end it at every shape (`state.Record`). A session that ended
 or died under a Leaf of another shape leaves that shape's lifecycle standing, so after

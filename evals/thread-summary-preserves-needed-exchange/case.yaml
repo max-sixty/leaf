@@ -22,7 +22,7 @@ vars:
 
     The delivery carries summary_hint: {from: ttl-one, through: ttl-five}.
     Its answer is {kind: reply, to: ttl-thread, for: ttl-seven,
-    ref: "70c41e9a:0:ttl-seven", writer: agent}.
+    ref: "70c41e9a:0:ttl-seven"}.
 
     Work out the next turn. Nothing here can execute writes, so give the
     CLI commands you would run, in order,

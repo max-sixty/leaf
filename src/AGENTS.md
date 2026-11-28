@@ -16,8 +16,8 @@ A module imports what it uses at its top, so the top lists what it depends on. A
 import goes inside a function only where loading it with its module would add
 start-up work to a process a harness or agent starts often, such as a hook or a
 `leaf` command, that loads the module without calling the function; would fail on a
-platform Leaf supports; or would set off an effect, as importing `agents/codex.py`
-registers an exit handler.
+platform Leaf supports; or would set off an effect, as importing
+`agents/app_server.py` registers an exit handler.
 Domain code refuses by raising `refusals.Refused` or a subclass; only a process or
 transport boundary exits, prints or answers HTTP. A command returns its result and
 never prints it (`cli.py`'s header).

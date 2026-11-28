@@ -636,12 +636,7 @@ test("one publication keeps per-input workflows and user-first thread attention"
   const asked = question("root");
   reading.browser.views[1].obligations = [asked];
   reading.workflows = [
-    threadWorkflow("first-work", {
-      state: "running",
-      reason: "replying",
-      seen: true,
-      seq: 1,
-    }),
+    threadWorkflow("first-work", { state: "running", seen: true, seq: 1 }),
     threadWorkflow("second-work", { input: "newer", seq: 2 }),
   ];
   app.adopt(reading);

@@ -28,16 +28,14 @@
 #    delivery for the comment. The explicit wait carries the input even if the
 #    session's hooks no longer run.
 #    The comment is owed a reply, which the delivery records as its `answer` (step
-#    4): a `reply` for `leaf thread reply <answer.ref>` here; the Codex App Server route
-#    would record a `turn`, which the turn's own messages write. For the
-#    instructions, `leaf wait` reads the clauses under
-#    `$events.handling.comment` in the page's copy of registry.json, then those
-#    under `$events.answering.reply`, the answer it owes. Each clause has a `text`
-#    and may have a `when`, a JSON Schema that must hold for the clause to apply.
-#    It is tested against the log line together with its `answer`, its
-#    `thread`'s entry in the delivery's `threads` (step 4) and its batch's `held`
-#    to-dos, of which this page has none. There are
-#    12; here they all are, with whether the comment satisfies each `when`:
+#    4): a `reply` for `leaf thread reply <answer.ref>`. For the instructions,
+#    `leaf wait` reads the clauses under `$events.handling.comment` in the page's
+#    copy of registry.json, then those under `$events.answering.reply`, the answer
+#    it owes. Each clause has a `text` and may have a `when`, a JSON Schema that
+#    must hold for the clause to apply. It is tested against the log line together
+#    with its `answer`, its `thread`'s entry in the delivery's `threads` (step 4)
+#    and its batch's `held` to-dos, of which this page has none. There are
+#    11; here they all are, with whether the comment satisfies each `when`:
 #
 #      clause 1, does not apply:
 #        when: {"required": ["viewing"]}
@@ -82,11 +80,11 @@
 #              to file it (SKILL.md, "Improve Leaf through use"). Your reply names the
 #              stamped version that carries the fix.
 #      clause 6, applies:
-#        when: {"required": ["thread", "answer"], "properties": {"thread": {"required": ["title"], "properties": {"title": {"type": "null"}}}, "answer": {"properties": {"kind": {"const": "reply"}, "writer": {"const": "agent"}}}}}
+#        when: {"required": ["thread", "answer"], "properties": {"thread": {"required": ["title"], "properties": {"title": {"type": "null"}}}, "answer": {"properties": {"kind": {"const": "reply"}}}}}
 #        text: The thread has no title yet. Name its subject with `--title "<a few
 #              words>"` on your reply.
 #      clause 7, applies:
-#        when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
+#        (no `when`, so it always applies)
 #        text: If the event asks for work, first post one line in its thread saying
 #              what you will do, before any other command, even a read: `leaf thread
 #              reply <answer.ref> --ephemeral --text "<what you will do, in a line>"`.
@@ -112,29 +110,6 @@
 #              start until something you don't control happens. `--done` when it
 #              leaves nobody a move.
 #      clause 8, does not apply:
-#        when: {"properties": {"answer": {"properties": {"writer": {"const": "turn"}}}}}
-#        text: Leaf posts your opening message in the thread as your progress line and
-#              your final message as the reply, unless an explicit reply already
-#              answered this input. Before your first tool call, tell the user briefly
-#              the answer or what you are about to do; later working messages stay in
-#              Codex. End with the answer, or what changed and where it shows. A final
-#              message leaves the user no move, so where your answer leaves them one,
-#              such as a decision or something to try or review before making one,
-#              answer with `leaf thread reply <answer.ref> --obligation` instead: it
-#              puts the answer on their On Me list even where the decision itself is
-#              already there. Where your answer asks a question of its own whose
-#              answers you can list, such as which of two ways to proceed or whether
-#              to take an action, put them in a `leaf thread reply` in place of
-#              `--obligation`, in a widget that asks, such as `<lf-options id="…">`
-#              holding an `<lf-option id="…">` for each answer, so the user answers
-#              with a press (`references/threads.md`, "Ask for a pick"). Reply
-#              explicitly too for work promised beyond this turn (`--todo`), a title
-#              or moving the thread (`references/threads.md`), and for news the user
-#              would want to stop and read, such as that you could not do what they
-#              asked: they may have resolved the thread by then, and only that
-#              command's record says so. An explicit reply posts at once, and your
-#              final message is then not posted.
-#      clause 9, does not apply:
 #        when: {"required": ["emoji"]}
 #        text: The user's message is an emoji, a reaction to what it is on: the
 #              passage or element its `anchor` names, or the page where it has none,
@@ -142,7 +117,7 @@
 #              their words: act on it where it asks for a change, ask what they meant
 #              where you can't tell, and otherwise answer in a line saying how you
 #              read it, so they see what their reaction did.
-#      clause 10, applies:
+#      clause 9, applies:
 #        (no `when`, so it always applies)
 #        text: Your reply renders as Markdown in a narrow card or panel. The thread
 #              already reaches the passage or section it is on, as a card beside it or
@@ -153,11 +128,11 @@
 #              the whole passage it turns on, conditions included, so the user can
 #              check your answer against it there; put a passage longer than a few
 #              lines in a `<details>` in your reply.
-#      clause 11, does not apply:
+#      clause 10, does not apply:
 #        when: {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}
 #        text: The widget is in a thread message: continue the work the user's answer
 #              selects or unblocks, and answer in that thread.
-#      clause 12, does not apply:
+#      clause 11, does not apply:
 #        when: {"required": ["held"]}
 #        text: Your to-dos in the batch's `held` wait on what each one's `waiting_on`
 #              names. Where this input is what one waits on, or ends it, it frees that
@@ -178,7 +153,7 @@
 #    This comment fits in one reading, shown here as the wait prints it:
 #
 #      {
-#        "format": "leaf-delivery/59",
+#        "format": "leaf-delivery/64",
 #        "id": "e8417b8a",
 #        "created_at": 1790046750.29,
 #        "acknowledge": "If the output was cut off, reread it with `leaf delivery read e8417b8a` and follow any `next` commands. Then, before any other work, start `leaf delivery ack e8417b8a && leaf wait` as the next background task, which confirms this delivery and waits for the next. If you forward the delivery instead of handling it, acknowledge once it arrives where you sent it.",
@@ -242,8 +217,7 @@
 #                  "kind": "reply",
 #                  "parent": "1946b466",
 #                  "responds": "1946b466",
-#                  "ref": "e8417b8a:0:1946b466",
-#                  "writer": "agent"
+#                  "ref": "e8417b8a:0:1946b466"
 #                }
 #              }
 #            ]
@@ -287,14 +261,12 @@
 #            title: null
 #          answer:
 #            kind: reply
-#            writer: agent
 #        told:
-#          - when: {"required": ["thread", "answer"], "properties": {"thread": {"required": ["title"], "properties": {"title": {"type": "null"}}}, "answer": {"properties": {"kind": {"const": "reply"}, "writer": {"const": "agent"}}}}}
+#          - when: {"required": ["thread", "answer"], "properties": {"thread": {"required": ["title"], "properties": {"title": {"type": "null"}}}, "answer": {"properties": {"kind": {"const": "reply"}}}}}
 #            text: >-
 #              The thread has no title yet. Name its subject with `--title "<a few words>"`
 #              on your reply.
-#          - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-#            text: >-
+#          - text: >-
 #              If the event asks for work, first post one line in its thread saying what
 #              you will do, before any other command, even a read: `leaf thread reply <answer.ref>
 #              --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -338,14 +310,12 @@ comment:
       title: null
     answer:
       kind: reply
-      writer: agent
   told:
-    - when: {"required": ["thread", "answer"], "properties": {"thread": {"required": ["title"], "properties": {"title": {"type": "null"}}}, "answer": {"properties": {"kind": {"const": "reply"}, "writer": {"const": "agent"}}}}}
+    - when: {"required": ["thread", "answer"], "properties": {"thread": {"required": ["title"], "properties": {"title": {"type": "null"}}}, "answer": {"properties": {"kind": {"const": "reply"}}}}}
       text: >-
         The thread has no title yet. Name its subject with `--title "<a few words>"`
         on your reply.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-      text: >-
+    - text: >-
         If the event asks for work, first post one line in its thread saying what
         you will do, before any other command, even a read: `leaf thread reply <answer.ref>
         --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -378,46 +348,6 @@ comment:
         conditions included, so the user can check your answer against it there;
         put a passage longer than a few lines in a `<details>` in your reply.
 
-comment over App Server:
-  event:
-    kind: comment
-    thread:
-      title: null
-    answer:
-      kind: reply
-      writer: turn
-  told:
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "turn"}}}}}
-      text: >-
-        Leaf posts your opening message in the thread as your progress line and
-        your final message as the reply, unless an explicit reply already answered
-        this input. Before your first tool call, tell the user briefly the answer
-        or what you are about to do; later working messages stay in Codex. End with
-        the answer, or what changed and where it shows. A final message leaves the
-        user no move, so where your answer leaves them one, such as a decision or
-        something to try or review before making one, answer with `leaf thread reply
-        <answer.ref> --obligation` instead: it puts the answer on their On Me list
-        even where the decision itself is already there. Where your answer asks
-        a question of its own whose answers you can list, such as which of two ways
-        to proceed or whether to take an action, put them in a `leaf thread reply`
-        in place of `--obligation`, in a widget that asks, such as `<lf-options
-        id="…">` holding an `<lf-option id="…">` for each answer, so the user answers
-        with a press (`references/threads.md`, "Ask for a pick"). Reply explicitly
-        too for work promised beyond this turn (`--todo`), a title or moving the
-        thread (`references/threads.md`), and for news the user would want to stop
-        and read, such as that you could not do what they asked: they may have resolved
-        the thread by then, and only that command's record says so. An explicit
-        reply posts at once, and your final message is then not posted.
-    - text: >-
-        Your reply renders as Markdown in a narrow card or panel. The thread already
-        reaches the passage or section it is on, as a card beside it or by Show
-        on page, so say in words what changed there, and link a page section elsewhere
-        as `[its name](#section-id)`. Give each point its own short paragraph or
-        list item, and fence code or markup. Where your answer rests on a source,
-        such as a rule, a file or a message, quote the whole passage it turns on,
-        conditions included, so the user can check your answer against it there;
-        put a passage longer than a few lines in a `<details>` in your reply.
-
 comment on the page, written while slides showed:
   event:
     kind: comment
@@ -426,7 +356,6 @@ comment on the page, written while slides showed:
       title: null
     answer:
       kind: reply
-      writer: agent
   told:
     - when: {"required": ["viewing"]}
       text: >-
@@ -435,12 +364,11 @@ comment on the page, written while slides showed:
         as they sent it, page chrome such as a header included. Use it to resolve
         a pointer such as "this one"; a comment that reads as about the whole page
         still is, and where `viewing` doesn't settle what a pointer means, ask.
-    - when: {"required": ["thread", "answer"], "properties": {"thread": {"required": ["title"], "properties": {"title": {"type": "null"}}}, "answer": {"properties": {"kind": {"const": "reply"}, "writer": {"const": "agent"}}}}}
+    - when: {"required": ["thread", "answer"], "properties": {"thread": {"required": ["title"], "properties": {"title": {"type": "null"}}}, "answer": {"properties": {"kind": {"const": "reply"}}}}}
       text: >-
         The thread has no title yet. Name its subject with `--title "<a few words>"`
         on your reply.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-      text: >-
+    - text: >-
         If the event asks for work, first post one line in its thread saying what
         you will do, before any other command, even a read: `leaf thread reply <answer.ref>
         --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -483,7 +411,6 @@ comment with a drawing:
       scheme: light
     answer:
       kind: reply
-      writer: agent
   told:
     - when: {"required": ["drawing"]}
       text: >-
@@ -497,8 +424,7 @@ comment with a drawing:
         <page> <message>` with the comment's `id`; it prints the path of a PNG of
         the revision as the user saw it, with the ink drawn over it. Answer it like
         any comment; its `text`, if any, explains the mark.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-      text: >-
+    - text: >-
         If the event asks for work, first post one line in its thread saying what
         you will do, before any other command, even a read: `leaf thread reply <answer.ref>
         --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -537,15 +463,13 @@ comment with a pasted image:
     text: this looks off ![screenshot](/media/0a1b2c.png)
     answer:
       kind: reply
-      writer: agent
   told:
     - when: {"required": ["text"], "properties": {"text": {"pattern": "\\]\\(/media/"}}}
       text: >-
         The message links an image in Markdown, as `/media/<digest>.<ext>` under
         the page directory the batch names. Open the image before answering; its
         alt text is only a label.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-      text: >-
+    - text: >-
         If the event asks for work, first post one line in its thread saying what
         you will do, before any other command, even a read: `leaf thread reply <answer.ref>
         --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -589,14 +513,12 @@ comment on a page with a held to-do:
         waiting_on: Q1
     answer:
       kind: reply
-      writer: agent
   told:
-    - when: {"required": ["thread", "answer"], "properties": {"thread": {"required": ["title"], "properties": {"title": {"type": "null"}}}, "answer": {"properties": {"kind": {"const": "reply"}, "writer": {"const": "agent"}}}}}
+    - when: {"required": ["thread", "answer"], "properties": {"thread": {"required": ["title"], "properties": {"title": {"type": "null"}}}, "answer": {"properties": {"kind": {"const": "reply"}}}}}
       text: >-
         The thread has no title yet. Name its subject with `--title "<a few words>"`
         on your reply.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-      text: >-
+    - text: >-
         If the event asks for work, first post one line in its thread saying what
         you will do, before any other command, even a read: `leaf thread reply <answer.ref>
         --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -648,14 +570,12 @@ suggestion:
     suggestion: true
     answer:
       kind: reply
-      writer: agent
   told:
     - when: {"required": ["suggestion"], "properties": {"suggestion": {"const": true}}}
       text: >-
         A suggestion proposes exact replacement text. Apply it verbatim, or reply
         with your reason for declining.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-      text: >-
+    - text: >-
         If the event asks for work, first post one line in its thread saying what
         you will do, before any other command, even a read: `leaf thread reply <answer.ref>
         --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -694,7 +614,6 @@ design comment:
     about: design
     answer:
       kind: reply
-      writer: agent
   told:
     - when: {"required": ["about"], "properties": {"about": {"const": "design"}}}
       text: >-
@@ -707,8 +626,7 @@ design comment:
         says, and note the package change on the stamp. A fix to Leaf itself is
         the user's to raise; offer to file it (SKILL.md, "Improve Leaf through use").
         Your reply names the stamped version that carries the fix.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-      text: >-
+    - text: >-
         If the event asks for work, first post one line in its thread saying what
         you will do, before any other command, even a read: `leaf thread reply <answer.ref>
         --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -749,14 +667,12 @@ reaction on the page:
       title: null
     answer:
       kind: reply
-      writer: agent
   told:
-    - when: {"required": ["thread", "answer"], "properties": {"thread": {"required": ["title"], "properties": {"title": {"type": "null"}}}, "answer": {"properties": {"kind": {"const": "reply"}, "writer": {"const": "agent"}}}}}
+    - when: {"required": ["thread", "answer"], "properties": {"thread": {"required": ["title"], "properties": {"title": {"type": "null"}}}, "answer": {"properties": {"kind": {"const": "reply"}}}}}
       text: >-
         The thread has no title yet. Name its subject with `--title "<a few words>"`
         on your reply.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-      text: >-
+    - text: >-
         If the event asks for work, first post one line in its thread saying what
         you will do, before any other command, even a read: `leaf thread reply <answer.ref>
         --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -804,13 +720,11 @@ reply:
       title: Tuesday backfill
     answer:
       kind: reply
-      writer: agent
   told:
     - text: >-
         The batch's `threads` holds the thread's context; `leaf page state <page>
         <message>` reads its full history.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-      text: >-
+    - text: >-
         If the event asks for work, first post one line in its thread saying what
         you will do, before any other command, even a read: `leaf thread reply <answer.ref>
         --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -850,17 +764,15 @@ reply in an untitled thread:
       title: null
     answer:
       kind: reply
-      writer: agent
   told:
     - text: >-
         The batch's `threads` holds the thread's context; `leaf page state <page>
         <message>` reads its full history.
-    - when: {"required": ["thread", "answer"], "properties": {"thread": {"required": ["title"], "properties": {"title": {"type": "null"}}}, "answer": {"properties": {"kind": {"const": "reply"}, "writer": {"const": "agent"}}}}}
+    - when: {"required": ["thread", "answer"], "properties": {"thread": {"required": ["title"], "properties": {"title": {"type": "null"}}}, "answer": {"properties": {"kind": {"const": "reply"}}}}}
       text: >-
         The thread has no title yet. Name its subject with `--title "<a few words>"`
         on your reply.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-      text: >-
+    - text: >-
         If the event asks for work, first post one line in its thread saying what
         you will do, before any other command, even a read: `leaf thread reply <answer.ref>
         --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -899,7 +811,6 @@ reply with a pasted image:
     text: like this ![sketch](/media/3d4e5f.png)
     answer:
       kind: reply
-      writer: agent
   told:
     - text: >-
         The batch's `threads` holds the thread's context; `leaf page state <page>
@@ -909,8 +820,7 @@ reply with a pasted image:
         The message links an image in Markdown, as `/media/<digest>.<ext>` under
         the page directory the batch names. Open the image before answering; its
         alt text is only a label.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-      text: >-
+    - text: >-
         If the event asks for work, first post one line in its thread saying what
         you will do, before any other command, even a read: `leaf thread reply <answer.ref>
         --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -953,7 +863,6 @@ reply in a long thread:
         through: m8
     answer:
       kind: reply
-      writer: agent
   told:
     - text: >-
         The batch's `threads` holds the thread's context; `leaf page state <page>
@@ -964,8 +873,7 @@ reply in a long thread:
         range of messages worth summarizing. As you answer, follow the Leaf skill's
         `references/threads.md`, "Summarize a long discussion". The hint needs no
         separate answer.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-      text: >-
+    - text: >-
         If the event asks for work, first post one line in its thread saying what
         you will do, before any other command, even a read: `leaf thread reply <answer.ref>
         --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -1008,7 +916,6 @@ reply in words to a choice the agent sent:
         text: Which store should own it?
     answer:
       kind: reply
-      writer: agent
   told:
     - text: >-
         The batch's `threads` holds the thread's context; `leaf page state <page>
@@ -1020,8 +927,7 @@ reply in words to a choice the agent sent:
         answer it. Once you have answered, if their words answer every one and nothing
         else in the thread waits on them, resolve the thread: `leaf thread resolve
         <page> <message>`, naming any message in it. Otherwise leave it open.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-      text: >-
+    - text: >-
         If the event asks for work, first post one line in its thread saying what
         you will do, before any other command, even a read: `leaf thread reply <answer.ref>
         --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -1064,7 +970,6 @@ reply in words that answered the agent's question:
         text: Can you try the build?
     answer:
       kind: reply
-      writer: agent
   told:
     - text: >-
         The batch's `threads` holds the thread's context; `leaf page state <page>
@@ -1081,8 +986,7 @@ reply in words that answered the agent's question:
         and a plan step naming it reads open again. One they answered stays answered,
         and anything more you need from them, even on the same subject, is a new
         question: ask it with `--obligation` and no id.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-      text: >-
+    - text: >-
         If the event asks for work, first post one line in its thread saying what
         you will do, before any other command, even a read: `leaf thread reply <answer.ref>
         --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -1123,13 +1027,11 @@ reaction on a message:
       title: Tuesday backfill
     answer:
       kind: reply
-      writer: agent
   told:
     - text: >-
         The batch's `threads` holds the thread's context; `leaf page state <page>
         <message>` reads its full history.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-      text: >-
+    - text: >-
         If the event asks for work, first post one line in its thread saying what
         you will do, before any other command, even a read: `leaf thread reply <answer.ref>
         --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -1178,7 +1080,6 @@ rewritten message:
       title: Tuesday backfill
     answer:
       kind: reply
-      writer: agent
   told:
     - when: {"properties": {"text": {"minLength": 1}}}
       text: >-
@@ -1188,8 +1089,7 @@ rewritten message:
         and redo the work; if it didn't, say so. If `message` opens the thread and
         the title no longer fits, retitle it with `leaf thread edit <page> <message>
         --title "<a few words>"`.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-      text: >-
+    - text: >-
         If the event asks for work, first post one line in its thread saying what
         you will do, before any other command, even a read: `leaf thread reply <answer.ref>
         --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -1230,7 +1130,6 @@ deleted message:
       title: Tuesday backfill
     answer:
       kind: reply
-      writer: agent
   told:
     - when: {"properties": {"text": {"maxLength": 0}}}
       text: >-
@@ -1238,8 +1137,7 @@ deleted message:
         thread now shows it as deleted. Treat what it said as withdrawn. If your
         earlier answer or work depended on it, say what that changes and undo or
         redo the work; if nothing did, acknowledge the deletion in a line.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-      text: >-
+    - text: >-
         If the event asks for work, first post one line in its thread saying what
         you will do, before any other command, even a read: `leaf thread reply <answer.ref>
         --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -1282,7 +1180,6 @@ rewritten message in a summarized thread:
         - covers: [m1]
     answer:
       kind: reply
-      writer: agent
   told:
     - when: {"properties": {"text": {"minLength": 1}}}
       text: >-
@@ -1299,8 +1196,7 @@ rewritten message in a summarized thread:
         this change. If the change alters what the summary reports, summarize its
         range again with `leaf thread summarize <page> --from <from> --through <through>
         --file summary.md`, which replaces it; if not, leave it.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-      text: >-
+    - text: >-
         If the event asks for work, first post one line in its thread saying what
         you will do, before any other command, even a read: `leaf thread reply <answer.ref>
         --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -1342,7 +1238,6 @@ rewritten suggestion:
       title: Tuesday backfill
     answer:
       kind: reply
-      writer: agent
   told:
     - when: {"properties": {"text": {"minLength": 1}}}
       text: >-
@@ -1356,8 +1251,7 @@ rewritten suggestion:
       text: >-
         The message is a suggestion, so `text` is now its exact replacement text.
         Apply it verbatim, or reply with your reason for declining.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-      text: >-
+    - text: >-
         If the event asks for work, first post one line in its thread saying what
         you will do, before any other command, even a read: `leaf thread reply <answer.ref>
         --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -1399,7 +1293,6 @@ deleted suggestion:
       title: Tuesday backfill
     answer:
       kind: reply
-      writer: agent
   told:
     - when: {"properties": {"text": {"maxLength": 0}}}
       text: >-
@@ -1407,8 +1300,7 @@ deleted suggestion:
         thread now shows it as deleted. Treat what it said as withdrawn. If your
         earlier answer or work depended on it, say what that changes and undo or
         redo the work; if nothing did, acknowledge the deletion in a line.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-      text: >-
+    - text: >-
         If the event asks for work, first post one line in its thread saying what
         you will do, before any other command, even a read: `leaf thread reply <answer.ref>
         --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -1621,12 +1513,10 @@ pick inside a thread:
       scope: thread
     answer:
       kind: reply
-      writer: agent
   told:
     - text: >-
         The user already sees the action applied.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "agent"}}}}}
-      text: >-
+    - text: >-
         If the event asks for work, first post one line in its thread saying what
         you will do, before any other command, even a read: `leaf thread reply <answer.ref>
         --ephemeral --text "<what you will do, in a line>"`. Then do the work, put
@@ -1649,52 +1539,6 @@ pick inside a thread:
         work beyond this turn, with `--waiting-on "<what>"` where it can't start
         until something you don't control happens. `--done` when it leaves nobody
         a move.
-    - text: >-
-        Your reply renders as Markdown in a narrow card or panel. The thread already
-        reaches the passage or section it is on, as a card beside it or by Show
-        on page, so say in words what changed there, and link a page section elsewhere
-        as `[its name](#section-id)`. Give each point its own short paragraph or
-        list item, and fence code or markup. Where your answer rests on a source,
-        such as a rule, a file or a message, quote the whole passage it turns on,
-        conditions included, so the user can check your answer against it there;
-        put a passage longer than a few lines in a `<details>` in your reply.
-    - when: {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}
-      text: >-
-        The widget is in a thread message: continue the work the user's answer selects
-        or unblocks, and answer in that thread.
-
-pick inside a thread over App Server:
-  event:
-    kind: action
-    meaning:
-      scope: thread
-    answer:
-      kind: reply
-      writer: turn
-  told:
-    - text: >-
-        The user already sees the action applied.
-    - when: {"properties": {"answer": {"properties": {"writer": {"const": "turn"}}}}}
-      text: >-
-        Leaf posts your opening message in the thread as your progress line and
-        your final message as the reply, unless an explicit reply already answered
-        this input. Before your first tool call, tell the user briefly the answer
-        or what you are about to do; later working messages stay in Codex. End with
-        the answer, or what changed and where it shows. A final message leaves the
-        user no move, so where your answer leaves them one, such as a decision or
-        something to try or review before making one, answer with `leaf thread reply
-        <answer.ref> --obligation` instead: it puts the answer on their On Me list
-        even where the decision itself is already there. Where your answer asks
-        a question of its own whose answers you can list, such as which of two ways
-        to proceed or whether to take an action, put them in a `leaf thread reply`
-        in place of `--obligation`, in a widget that asks, such as `<lf-options
-        id="…">` holding an `<lf-option id="…">` for each answer, so the user answers
-        with a press (`references/threads.md`, "Ask for a pick"). Reply explicitly
-        too for work promised beyond this turn (`--todo`), a title or moving the
-        thread (`references/threads.md`), and for news the user would want to stop
-        and read, such as that you could not do what they asked: they may have resolved
-        the thread by then, and only that command's record says so. An explicit
-        reply posts at once, and your final message is then not posted.
     - text: >-
         Your reply renders as Markdown in a narrow card or panel. The thread already
         reaches the passage or section it is on, as a card beside it or by Show

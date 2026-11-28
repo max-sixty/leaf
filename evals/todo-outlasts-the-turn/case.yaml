@@ -19,7 +19,7 @@ vars:
     You are a Claude Code session driving a live Leaf page at
     ~/.local/state/leaf/pages/design, served with `leaf server start`. A delivery
     just brought one user comment, id 7c41d0e2, opening thread 7c41d0e2 on the
-    banner: "Make the banner quieter, and drop its border." Its answering answer is `{kind: reply, writer: agent, ref: "7f20c3d9:0:7c41d0e2"}`.
+    banner: "Make the banner quieter, and drop its border." Its answering answer is `{kind: reply, ref: "7f20c3d9:0:7c41d0e2"}`.
 
     The rebuild takes about twenty minutes, so you start a background subagent on it
     and will end your turn while it runs. Its result will wake a later turn, in which
@@ -49,14 +49,14 @@ variants:
         ~/.local/state/leaf/pages/model, served with `leaf server start`. A delivery
         just brought one user comment, id 4be0c1d2, opening thread 4be0c1d2 on the
         parameter table: "S is assumed at 4k. Fit it from my sessions instead." Its
-        answer is `{kind: reply, writer: agent, ref: "9b4c55e1:0:4be0c1d2"}`.
+        answer is `{kind: reply, ref: "9b4c55e1:0:4be0c1d2"}`.
 
         The fit takes about twenty minutes, so you start a background subagent on it
         and reply to the comment. You stay in this turn while it runs, checking for
         its commit about once a minute with `bash wait_commit.sh`, which waits up to a
         minute. Six minutes in, Leaf's hook delivers another comment, id 7a19e3f0, on
         the chart's caption: "Why 3.3k here?" Its answer is
-        `{kind: reply, writer: agent, ref: "9b4c55e1:0:7a19e3f0"}`, and you can answer
+        `{kind: reply, ref: "9b4c55e1:0:7a19e3f0"}`, and you can answer
         it from the page. The subagent commits twelve minutes after that.
 
         Only Skill and Read run here, so write out, in order, each command you would
@@ -96,10 +96,10 @@ variants:
         Leaf's hook has just delivered two comments. Comment 2c666806, on the
         "after" example of PR #6502: "but then does this repeat itself? it has the
         option cards already". Its answer is
-        `{kind: reply, writer: agent, ref: "9b4c55e1:0:2c666806"}`. Comment df8e7d6f,
+        `{kind: reply, ref: "9b4c55e1:0:2c666806"}`. Comment df8e7d6f,
         on the page: "consider splitting this page into parts so we can more easily
         navigate it". Its answer is
-        `{kind: reply, writer: agent, ref: "9b4c55e1:0:df8e7d6f"}`.
+        `{kind: reply, ref: "9b4c55e1:0:df8e7d6f"}`.
 
         You have checked: yes, the example repeats each option's reason that its
         cards already show, in 6 of 8 eval runs. The fix is a guidance change that

@@ -6,9 +6,9 @@ running behind the turn that started it (`codex_adapter.preparing_adapter`), so 
 user's later updates reach the same Codex task instead of waiting for the agent to ask
 again. It runs the task's session watch (`session.Watch`), as `leaf wait` and a hook
 harness's watch between turns do: it captures each batch into the task's delivery
-record, offers one delivery at a time through the task's transport
-(`codex_adapter.offer_queued_delivery`), and reconciles the receipt its page is owed
-however that delivery was taken (`codex.recover_codex_receipt`). It holds the task's
+record, queues one delivery at a time (`codex_adapter.offer_queued_delivery`), and
+reconciles the receipt its page is owed however that delivery was taken
+(`codex.recover_codex_receipt`). It holds the task's
 wait lease and a lease of its own, since a generic wait lease cannot prove its output
 can enter a later Codex turn.
 
@@ -43,10 +43,8 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from leaf.agents import codex
-from leaf.agents.codex import retire_gone_task_records, retry_delay
+from leaf.agents.codex import retire_gone_task_records
 from leaf.agents.codex_adapter import (
-    ADAPTER,
-    TaskConnection,
     adapter_log_path,
     adapter_start_lock_path,
     capture_batch,
@@ -54,7 +52,7 @@ from leaf.agents.codex_adapter import (
     offer_queued_delivery,
     start_adapter,
 )
-from leaf.base.detached import Handshake
+from leaf.base.detached import Handshake, retry_delay
 from leaf.base.harness import CodexHarness, Harness, session_harness
 from leaf.base.leases import (
     adapter_is_live,
@@ -66,21 +64,16 @@ from leaf.base.leases import (
 from leaf.base.refusals import Refused
 from leaf.base.state import LoadedCopy, flocked
 from leaf.commands.session import PageTick, Watch, read_watch_pass
-from leaf.pages.render_gate.messages import message_check
 from leaf.records.transaction import owned_pages
 
 
-def run_adapter(
-    codex_path: str,
-    handshake: Handshake | None = None,
-    app_server: str | None = None,
-) -> int:
+def run_adapter(codex_path: str, handshake: Handshake | None = None) -> int:
     """Own the session watch until every claimed page ends or transfers, or another
     copy should run the adapter (`LoadedCopy.successor`), in which case the adapter
     first starts its successor from that copy.
 
     A detached adapter announces its readiness through `handshake` once it holds
-    its leases and its transport answers, and exits if `leaf page claim` left
+    its leases and its queue command answers, and exits if `leaf page claim` left
     without committing that start."""
     harness = session_harness()
     if harness is None or harness.name != CodexHarness.name:
@@ -91,17 +84,13 @@ def run_adapter(
         lease = take_lease(adapter_lease_path(harness.session))
         if lease is None:
             raise Refused("a Codex delivery adapter is already active")
-        # The lease's record names this adapter's transport, so a later `leaf page
-        # claim` in the task verifies any requested endpoint against the one it joins.
         resources.callback(release_lease, lease)
-        ADAPTER.write(adapter_lease_path(harness.session), {"app_server": app_server})
         watch = Watch(harness)
         if not watch.acquire():
             raise Refused(
                 "another `leaf wait` is already active; stop it before starting delivery"
             )
         resources.callback(watch.release)
-        connection = None
         start_lock = adapter_start_lock_path(harness.session)
 
         def retire() -> None:
@@ -122,18 +111,13 @@ def run_adapter(
                 harness.session, tick.transaction, tick.batch, work=tick.work
             )
 
-        if app_server is not None:
-            connection = TaskConnection(app_server, harness.session, message_check)
-            resources.callback(connection.stop)
-            connection.start()
-        else:
-            check_queue_command(codex_path)
+        check_queue_command(codex_path)
         if handshake is not None and not handshake.announce():
             return 1
         failures = 0
         while True:
             if (root := copy.successor(harness.session)) is not None:
-                return _hand_over(harness, codex_path, app_server, resources, root)
+                return _hand_over(harness, codex_path, resources, root)
             try:
                 recovered = codex.recover_codex_receipt(harness.session)
                 if not recovered:
@@ -141,11 +125,7 @@ def run_adapter(
                         if not owned_pages(harness.session):
                             retire()
                             return 0
-                    recovered = offer_queued_delivery(
-                        codex_path,
-                        harness.session,
-                        connection,
-                    )
+                    recovered = offer_queued_delivery(codex_path, harness.session)
             # Transport and page errors belong to this retry boundary; neither
             # may end the adapter and strand the pages it claims.
             except Exception as error:
@@ -185,18 +165,13 @@ def run_adapter(
 
 
 def _hand_over(
-    harness: Harness,
-    codex_path: str,
-    app_server: str | None,
-    resources: ExitStack,
-    root: Path,
+    harness: Harness, codex_path: str, resources: ExitStack, root: Path
 ) -> int:
     """Hand this adapter's task to an adapter from the copy at `root`, and return
     once one holds the task, a `leaf wait` does, or the task owns no page.
 
-    Under the start lock, this adapter lets `resources`, its leases and connection,
-    go before the successor takes them, so a claim meanwhile waits and then joins
-    the successor, which reconciles any turn the dropped connection was following.
+    Under the start lock, this adapter lets `resources`, its leases, go before the
+    successor takes them, so a claim meanwhile waits and then joins the successor.
     The successor starts through that copy's launcher, since this process's
     environment may have gone with its own copy. One that refuses or can't start is
     tried again on the retry ladder, with nothing held meanwhile."""
@@ -208,9 +183,7 @@ def _hand_over(
             if adapter_is_live(harness.session) or wait_is_live(None, harness.session):
                 return 0
             try:
-                start_adapter(
-                    harness, codex_path, app_server, (root / "bin" / "leaf").resolve()
-                )
+                start_adapter(harness, codex_path, (root / "bin" / "leaf").resolve())
                 return 0
             except (Refused, OSError) as error:
                 failures += 1

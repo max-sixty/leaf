@@ -1,14 +1,13 @@
-"""Score the hosted agent's actual replies, including the opening users see.
+"""Score the hosted agent's actual replies, including the progress lines users see.
 
-The arm's WebsiteCodexHarness owns the model, instructions, delivery and reply
-projection. A subprocess imports it normally from the arm's worker directory,
-with a private login home. The adapter's private page diagnostics retain published
-reply updates, native status and follower completion; the evaluator queries that
-evidence without replacing the adapter's classes or lifecycle.
+The arm's WebsiteCodexHarness owns the model, instructions and delivery. A subprocess
+imports it normally from the arm's worker directory, with a private login home. The
+page's log holds the replies and progress lines the agent posted; the adapter's
+private page diagnostics hold native status and follower completion. The evaluator
+reads both without replacing the adapter's classes or lifecycle.
 Promptfoo judges meaning, while fixed checks require completed exact-input replies.
-Each turn's time to its first words, to text showing in the reply, and to its
-completed answer joins the metadata as `timings`, read from the adapter's own
-records.
+Each turn's time to completion joins the metadata as `timings`, read from the
+adapter's own records.
 No Worker, browser or page-authoring task is needed for these response evals.
 """
 
@@ -119,31 +118,20 @@ def execute_scenario(
         return result
 
 
-# The milestones each hosted turn records (`HostedTurn.observe`, `.observe_reply`,
-# `.commit`), by the name `turn_timings` gives each.
-TURN_MILESTONES = {
-    "turn_first_model_message": "first_words",
-    "turn_reply_first_text_published": "shown",
-    "turn_stream_completed": "completed",
-}
-
-
 def turn_timings(log: Path) -> list[dict]:
-    """Each hosted turn's milestones in milliseconds from its start, read from the
-    adapter's own records: when the model's first words arrived and whether they
-    were an opening (`commentary`) or the answer (`final_answer`), when text first
-    showed in the user's reply, and when the turn completed with its answer."""
+    """Each hosted turn's time to completion in milliseconds from its start, read
+    from the adapter's own records (`HostedTurn.commit`)."""
     turns: dict[str, dict] = {}
     for line in log.read_text().splitlines():
         if not line.startswith('{"component":"leaf-agent"'):
             continue
         record = json.loads(line)
-        if (name := TURN_MILESTONES.get(record["event"])) is None:
+        if record["event"] != "turn_stream_completed":
             continue
-        turn = turns.setdefault(record["turnId"], {"turn": record["turnId"]})
-        turn[f"{name}_ms"] = record["durationMs"]
-        if name == "first_words":
-            turn["first_words_phase"] = record["phase"]
+        turns[record["turnId"]] = {
+            "turn": record["turnId"],
+            "completed_ms": record["durationMs"],
+        }
     return list(turns.values())
 
 
@@ -243,12 +231,19 @@ def run_hosted() -> None:
         for record in records
         if record["type"] == kinds["terminal"] and ended.get(record["turnId"])
     ]
+    # The progress lines the agent posted for each input (`--ephemeral`), each
+    # carrying the input it took in hand (`thread.post_reply`).
+    progress = [
+        {"text": event.get("text")}
+        for event in read_events(page)
+        if event["kind"] == "reply"
+        and event.get("ephemeral")
+        and event.get("start", {}).get("item") in inputs
+    ]
     output = {
         "model": leaf_website.HOSTED_MODEL,
         "turns": replies,
-        "shown_updates": [
-            record["reply"] for record in records if record["type"] == kinds["reply"]
-        ],
+        "progress": progress,
     }
     response = {
         "output": json.dumps(output),

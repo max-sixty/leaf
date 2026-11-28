@@ -1160,7 +1160,6 @@ def test_a_watch_does_not_reopen_for_answered_unreceived_input(
             claimed,
             {"parent": source["id"], "responds": source["id"]},
             "recovered answer",
-            settlement=thread_model.ProviderFinal("test-final"),
         )
     assert bool(
         thread_model.successful_replies(events_model.read_events(claimed), source["id"])

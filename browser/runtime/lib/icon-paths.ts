@@ -131,6 +131,10 @@ export const ACTIONS: Record<string, { name: string; icon: string }> = {
   // A thread's jumps over its messages (records/thread/thread-card.js, `#jumps`).
   "first-message": { name: "Go to the first message", icon: "up" },
   "latest-message": { name: "Go to the latest message", icon: "down" },
+  // The same jumps over the page, while Go-to stands (panel/page-keys/go-to-sequence.js,
+  // `pageJumps`).
+  top: { name: "Go to the top", icon: "up" },
+  bottom: { name: "Go to the bottom", icon: "down" },
   "collapse-all": { name: "Collapse all", icon: "fold" },
   "expand-all": { name: "Expand all", icon: "unfold" },
   fit: { name: "Fit", icon: "fit" },

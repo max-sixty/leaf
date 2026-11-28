@@ -280,10 +280,6 @@ lf-worktree dd {
   }
 }
 
-:host(lf-worktree-diffs) > slot {
-  display: contents;
-}
-
 lf-worktree:not(:defined) {
   display: block;
   padding-inline: var(--lf-sp-4);

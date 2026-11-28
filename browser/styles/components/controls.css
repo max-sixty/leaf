@@ -33,8 +33,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.lf-resolved-summary:hover {
-  color: var(--lf-ink-2);
+@media (hover: hover) {
+  .lf-resolved-summary:hover {
+    color: var(--lf-ink-2);
+  }
 }
 .lf-page-thread .lf-btn {
   font: inherit;
@@ -91,14 +93,19 @@
   border-color: transparent;
   background: transparent;
 }
-:where(.lf-reaction):is(.lf-reaction, .lf-response-face[aria-pressed]):is(
-    :hover,
-    [data-lf-focus]
-  ),
-.lf-response-face[aria-pressed]:is(:hover, [data-lf-focus]) {
+:where(.lf-reaction):is(.lf-reaction, .lf-response-face[aria-pressed])[data-lf-focus],
+.lf-response-face[aria-pressed][data-lf-focus] {
   color: var(--lf-ink-2);
   border-color: var(--lf-border);
   background: var(--lf-chip);
+}
+@media (hover: hover) {
+  :where(.lf-reaction):is(.lf-reaction, .lf-response-face[aria-pressed]):hover,
+  .lf-response-face[aria-pressed]:hover {
+    color: var(--lf-ink-2);
+    border-color: var(--lf-border);
+    background: var(--lf-chip);
+  }
 }
 /* A reaction the user added is an answer they gave, so it wears the settled colour, as
    a chosen answer does (tokens.css, `--lf-ink-2`), and its border reads as given even
@@ -109,11 +116,13 @@
   border-color: var(--lf-ink-2);
   background: var(--lf-chip);
 }
-:is(.lf-reaction, .lf-response-face[aria-pressed])[aria-pressed="true"]:is(
-    :hover,
-    [data-lf-focus]
-  ) {
+:is(.lf-reaction, .lf-response-face[aria-pressed])[aria-pressed="true"][data-lf-focus] {
   background: color-mix(in srgb, var(--lf-ink-2) 20%, var(--lf-card));
+}
+@media (hover: hover) {
+  :is(.lf-reaction, .lf-response-face[aria-pressed])[aria-pressed="true"]:hover {
+    background: color-mix(in srgb, var(--lf-ink-2) 20%, var(--lf-card));
+  }
 }
 /* A reaction surface offers one quiet trigger. A reaction in force remains visible
    in a closed message strip as the user's receipt and eraser. */
@@ -700,7 +709,7 @@ wa-input[data-lf-voice="leaf"]::part(input)::placeholder {
 }
 @media (prefers-reduced-motion: no-preference) {
   .lf-disclosure-marker::before {
-    transition: rotate var(--lf-motion-disclosure) ease-out;
+    transition: rotate var(--lf-motion-disclosure) var(--lf-motion-ease);
   }
 }
 /* The faces of Leaf's control roles, one face each. A widget builds a control by its
@@ -1077,7 +1086,6 @@ wa-copy-button.lf-icon-action {
   background: linear-gradient(to left, var(--lf-disc-ground), transparent);
 }
 .lf-icon-action[data-lf-disc]:is(
-    :hover,
     [data-lf-focus-visible],
     [aria-expanded="true"],
     [aria-pressed="true"],
@@ -1087,18 +1095,35 @@ wa-copy-button.lf-icon-action {
   background: var(--lf-disc-ground, transparent);
   box-shadow: none;
 }
-.lf-icon-action[data-lf-disc]:not([data-lf-tone]):is(:hover, [aria-expanded="true"]) {
+@media (hover: hover) {
+  .lf-icon-action[data-lf-disc]:hover {
+    border-color: transparent;
+    background: var(--lf-disc-ground, transparent);
+    box-shadow: none;
+  }
+}
+.lf-icon-action[data-lf-disc]:not([data-lf-tone])[aria-expanded="true"] {
   color: var(--lf-ink);
 }
-.lf-icon-action[data-lf-disc]:not(:disabled, [aria-disabled="true"]):is(
-    :hover,
-    [data-lf-focus-visible]
-  )::before,
+@media (hover: hover) {
+  .lf-icon-action[data-lf-disc]:not([data-lf-tone]):hover {
+    color: var(--lf-ink);
+  }
+}
+.lf-icon-action[data-lf-disc]:not(
+    :disabled,
+    [aria-disabled="true"]
+  )[data-lf-focus-visible]::before,
 .lf-icon-action[data-lf-disc]:is(
     [aria-pressed="true"],
     [aria-expanded="true"]
   )::before {
   background: var(--lf-accent-tint);
+}
+@media (hover: hover) {
+  .lf-icon-action[data-lf-disc]:not(:disabled, [aria-disabled="true"]):hover::before {
+    background: var(--lf-accent-tint);
+  }
 }
 .lf-icon-action[data-lf-disc][aria-pressed="true"] {
   color: var(--lf-accent);
@@ -1109,8 +1134,16 @@ wa-copy-button.lf-icon-action {
 .lf-icon-action[data-lf-disc][data-lf-tone="ink"]:not(
     :disabled,
     [aria-disabled="true"]
-  ):is(:hover, [data-lf-focus-visible])::before {
+  )[data-lf-focus-visible]::before {
   background: var(--lf-chip);
+}
+@media (hover: hover) {
+  .lf-icon-action[data-lf-disc][data-lf-tone="ink"]:not(
+      :disabled,
+      [aria-disabled="true"]
+    ):hover::before {
+    background: var(--lf-chip);
+  }
 }
 .lf-icon-action[data-lf-disc][data-lf-tone="positive"] {
   color: var(--lf-ink);
@@ -1122,17 +1155,27 @@ wa-copy-button.lf-icon-action {
 .lf-icon-action[data-lf-disc][data-lf-tone="positive"]:not(
     :disabled,
     [aria-disabled="true"]
-  ):is(:hover, [data-lf-focus-visible])::before {
+  )[data-lf-focus-visible]::before {
   background: color-mix(in srgb, var(--lf-ink) 18%, var(--lf-chip));
+}
+@media (hover: hover) {
+  .lf-icon-action[data-lf-disc][data-lf-tone="positive"]:not(
+      :disabled,
+      [aria-disabled="true"]
+    ):hover::before {
+    background: color-mix(in srgb, var(--lf-ink) 18%, var(--lf-chip));
+  }
 }
 .lf-icon-action[data-lf-disc][data-lf-tone="negative"] {
   color: var(--lf-danger-ink);
 }
-.lf-icon-action[data-lf-disc][data-lf-tone="negative"]:is(
-    :hover,
-    [data-lf-focus-visible]
-  )::before {
+.lf-icon-action[data-lf-disc][data-lf-tone="negative"][data-lf-focus-visible]::before {
   background: var(--lf-danger-tint);
+}
+@media (hover: hover) {
+  .lf-icon-action[data-lf-disc][data-lf-tone="negative"]:hover::before {
+    background: var(--lf-danger-tint);
+  }
 }
 .lf-icon-action[data-lf-disc]:is(:disabled, [aria-disabled="true"]) {
   opacity: 1;
@@ -1285,8 +1328,10 @@ wa-copy-button.lf-icon-action {
   align-self: center;
   margin: 0;
 }
-.lf-fold:hover {
-  border-color: var(--lf-border);
+@media (hover: hover) {
+  .lf-fold:hover {
+    border-color: var(--lf-border);
+  }
 }
 /* The proxy face: a pixel out of flow, out of the selection and transparent, taking no
    pointer, since what it stands for takes the pointer and is what the user sees. Its
@@ -1398,10 +1443,12 @@ wa-copy-button.lf-icon-action {
   ):not([aria-disabled="true"]) {
   cursor: pointer;
 }
-.lf-margin-face:is(button, [role="button"]):not([data-lf-behavior="status"]):hover:not(
-    [aria-disabled="true"]
-  ) {
-  background: var(--lf-entry-tint, var(--lf-chip));
+@media (hover: hover) {
+  .lf-margin-face:is(button, [role="button"]):not(
+      [data-lf-behavior="status"]
+    ):hover:not([aria-disabled="true"]) {
+    background: var(--lf-entry-tint, var(--lf-chip));
+  }
 }
 /* A disclosure says on its own contour and ink that it is about to open, or is open.
    The keyboard says it too: the Page Map walk lands with [data-lf-focus], and a
@@ -1415,12 +1462,19 @@ wa-copy-button.lf-icon-action {
    exactly as many, so it loses on this sheet being adopted. One home for the state,
    and both say the same thing. */
 .lf-margin-face[data-lf-behavior="disclosure"]:is(button, [role="button"]):is(
-    :hover,
     [data-lf-focus],
     [aria-expanded="true"]
   ):not([aria-disabled="true"]) {
   border-color: var(--lf-accent);
   color: var(--lf-entry-ink, var(--lf-ink));
+}
+@media (hover: hover) {
+  .lf-margin-face[data-lf-behavior="disclosure"]:is(button, [role="button"]):hover:not(
+      [aria-disabled="true"]
+    ) {
+    border-color: var(--lf-accent);
+    color: var(--lf-entry-ink, var(--lf-ink));
+  }
 }
 /* The entry of the reading the user stands in and its compact Page Map projection
    share the user's ink (`--lf-ok`), as the location ring round that reading does.
@@ -1559,12 +1613,17 @@ wa-copy-button.lf-icon-action {
 }
 [data-lf-place="pin"]
   .lf-margin-face:not([data-lf-behavior="status"]):is(button, [role="button"]):is(
-    :hover,
     [data-lf-focus],
     [aria-expanded="true"],
     [data-lf-target-selected]
   ) {
   border-color: var(--lf-border);
+}
+@media (hover: hover) {
+  [data-lf-place="pin"]
+    .lf-margin-face:not([data-lf-behavior="status"]):is(button, [role="button"]):hover {
+    border-color: var(--lf-border);
+  }
 }
 /* A draft's entry, words the user wrote here and hasn't sent (the `draft` kind,
    base/contribution-model.js), draws its symbol in the muted grey, in the rail and as a
@@ -1640,9 +1699,11 @@ wa-copy-button.lf-icon-action {
   white-space: nowrap;
   cursor: pointer;
 }
-.lf-response-face:hover {
-  border-color: color-mix(in srgb, var(--lf-accent) 45%, var(--lf-card));
-  background: var(--lf-card);
+@media (hover: hover) {
+  .lf-response-face:hover {
+    border-color: color-mix(in srgb, var(--lf-accent) 45%, var(--lf-card));
+    background: var(--lf-card);
+  }
 }
 .lf-response-face:not([aria-pressed]):hover {
   box-shadow: none;
@@ -1691,9 +1752,11 @@ wa-copy-button.lf-icon-action {
   cursor: pointer;
   outline-offset: 0px;
 }
-:where(button).lf-mark-action:hover,
-.lf-mark-action.lf-ui::part(button):hover {
-  color: var(--lf-ink);
+@media (hover: hover) {
+  :where(button).lf-mark-action:hover,
+  .lf-mark-action.lf-ui::part(button):hover {
+    color: var(--lf-ink);
+  }
 }
 /* It declines the wash every generated press takes under the pointer (surfaces.css),
    since the face the user chose for marks shows the pointer by its ink alone. A

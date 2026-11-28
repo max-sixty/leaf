@@ -144,8 +144,8 @@ details[data-lf-dial-ghost="comes"] > summary,
   /* The tallest sheet with its padding and border, and the frame around it. */
   block-size: calc(var(--tall) + 13px);
   transition:
-    translate var(--lf-motion-disclosure) ease-out,
-    opacity var(--lf-motion-disclosure) ease-out;
+    translate var(--lf-motion-disclosure) var(--lf-motion-ease),
+    opacity var(--lf-motion-disclosure) var(--lf-motion-ease);
   @starting-style {
     translate: 0 -4px;
     opacity: 0;
@@ -216,9 +216,9 @@ details[data-lf-dial-ghost="comes"] > summary,
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--lf-accent) 14%, transparent);
   pointer-events: none;
   transition:
-    inset-inline-start var(--lf-motion-fold) ease-out,
-    inline-size var(--lf-motion-fold) ease-out,
-    block-size var(--lf-motion-fold) ease-out;
+    inset-inline-start var(--lf-motion-fold) var(--lf-motion-ease),
+    inline-size var(--lf-motion-fold) var(--lf-motion-ease),
+    block-size var(--lf-motion-fold) var(--lf-motion-ease);
 }
 @media (prefers-reduced-motion: reduce) {
   [data-lf-dial-ghost="goes"],

@@ -356,6 +356,14 @@ directly as in a terminal").
   about it, such as Before and After or a sample's note, stands on the page just above
   its frame or gutter. Inside, the word reads as part of the interface, which could
   have drawn a band or a heading of its own.
+- **A hover tint waits for a pointer that hovers.** A finger leaves the control it
+  tapped matching `:hover` until its next tap elsewhere, so a tint, wash or ink that
+  `:hover` draws stands under `@media (hover: hover)`, and a tapped control looks like
+  its neighbours. A rule pairing `:hover` with another state splits its hover half out.
+  A library's own hover fill, which Leaf can't wrap, is undone under
+  `@media not (hover: hover)` (controls.css, "Face: Word"). Checks:
+  `test_a_hover_tint_waits_for_a_pointer_that_hovers` for Leaf's sheets, and
+  `test_a_tapped_button_looks_like_its_neighbour` for the library's fill.
 - **One role, one face.** Two controls of one kind look the same, and a face used twice
   is a token or a shared rule ("Layouts, styles and controls", below, says how code
   keeps this).

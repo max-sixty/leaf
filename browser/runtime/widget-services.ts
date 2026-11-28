@@ -190,7 +190,9 @@ export const leafServices =
             ...(anchor && { anchor: anchor as Anchor }),
           });
           if (!started) return "unrecorded" as const;
-          return (await started.delivery) ? ("admitted" as const) : ("refused" as const);
+          return (await started.delivery)
+            ? ("admitted" as const)
+            : ("refused" as const);
         }),
       ),
       Effect.provideService(ShowHeld, () =>

@@ -1020,8 +1020,13 @@ rule:
   grow the widget.
 - **A port benches a page full of its widget** with `leaf-dev bench`, base beside
   head, and keeps the budgets and growth root `AGENTS.md` sets under
-  "Responsiveness". Where no page the bench generates holds the widget, the port adds
-  one to `COLLECTIONS` (`dev/leaf_dev/commands/bench.py`).
+  "Responsiveness". It reports the load's fixed part and its part per widget apart,
+  from sizes far enough apart to fit both. The fixed part holds evaluating Effect UI
+  and its first mount, which a page pays once whichever widget brings it, so the move
+  pays it once rather than each port. The part per widget holds what `defineWidget`
+  itself costs, so the port names what its widget adds beyond the ported widgets'.
+  Where no page the bench generates holds the widget, the port adds one to
+  `COLLECTIONS` (`dev/leaf_dev/commands/bench.py`).
 - **A widget that decorates the author's children draws in a light-DOM part beside
   them first**, as a `LeafElement` can and `defineWidget` does by default, and takes a
   shadow root only where that part fails. What it draws sits in that part's box

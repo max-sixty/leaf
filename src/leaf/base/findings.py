@@ -776,10 +776,10 @@ _TEXT = {
     "unread-commands": _fails(
         _WORKS,
         lambda at, v: (
-            f"{at} sets lfCommands, but no lf-commands event from it reached Leaf, so"
-            " its keys bind nothing and the buttons its rows name do nothing; dispatch"
-            " a bubbling, composed lf-commands event on the element once it stands in"
-            " the page (module-widgets.md, lf-commands)"
+            f"{at} holds lfCommands as a property of its own, as a class field or"
+            " defineProperty makes, which hides the one Leaf hears, so its keys bind"
+            " nothing and the buttons its rows name do nothing; assign lfCommands"
+            " instead (module-input.md, Commands and keyboard routes)"
         ),
     ),
     "unmarkable": _fails(

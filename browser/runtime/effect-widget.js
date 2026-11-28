@@ -64,7 +64,11 @@
    from a set of `state`, an input or a member, the element also says `lf-commands`
    for everything under it, and `lf-layout` where it declares parts. A member Leaf
    reads off a node the view draws, such as a child outlet's `lfHold` or a row's
-   `lfPreview`, the view sets on that node with `.prop`.
+   `lfPreview`, the view sets on that node with `.prop`, and so are its keys: Leaf hears
+   each write of a node's `lfCommands` (dom/keyboard/scopes.js), so a view that draws
+   them from its Model declares them on every draw that changes them, with no Mount. A
+   row the view draws names its press as data: a `control` selector, or a `message`,
+   which a press of the row sends to this root, as a click's message would.
 
    Drawing follows the protocol's "Drawing" rule. The root mounts once the element has
    connected and the host has made its sets for this connection, so its first props
@@ -177,7 +181,7 @@ import { signal, effect as watch, untracked } from "/vendor/signals-core.js";
 import { holdFocus } from "./dom/focus.js";
 import { failSoft, placesFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
-import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
+import { COMMAND, COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import { leafServices } from "./widget-services.js";
 
 /** The props every widget component gets: Leaf's reading of it, undefined until Leaf
@@ -338,6 +342,15 @@ export function defineWidget(
       // its root, so the element that connected is read off the path.
       this.addEventListener(CONNECT, (event) => {
         if (inputs && this.#root && event.composedPath()[0] !== this) this.#reread();
+      });
+      // A key row's message, pressed on a scope this root drew, goes to this root and
+      // no widget around it (Declarations), even where the scope stands among another
+      // widget's children.
+      this.addEventListener(COMMAND, (event) => {
+        const origin = event.composedPath()[0];
+        if (!this.#root || drawerOf(origin.parentNode) !== this) return;
+        event.stopPropagation();
+        this.#root.send(event.detail);
       });
     }
 

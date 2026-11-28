@@ -8,4 +8,8 @@
    the scope it opens, which name the keyboard's register.
 */
 
+// A row of an element's `lfCommands`, which may also name its press as data a view
+// draws: its control as a selector, and a message its press sends
+// (dom/keyboard/scopes.js, `statedScope`).
+
 export {};

@@ -118,16 +118,15 @@ question on On Me and marks no comment target. Among the bundled widgets, `lf-ta
 in the default package is a short one that reads a page reading through
 `options.inputs`, and `lf-options` decorates its authored children from a shadow root.
 
-Each method or property Leaf reads off the widget's element, such as its keys
-(`lfCommands`) or its thread outlets (`threadOutlets`), the component sets with
-`declare(node, {…})` from a Mount, Effect UI's hook on a node its view drew, where
-`node` is that node. The `DECLARED` list in `effect-widget.js` names those members, and
+Each method or property Leaf reads off the widget's element, such as its thread
+outlets (`threadOutlets`), the component sets with `declare(node, {…})` from a Mount,
+Effect UI's hook on a node its view drew, where `node` is that node. The `DECLARED` list in `effect-widget.js` names those members, and
 `declare` refuses any other key. Each stands on the element until the root closes, and
 each call says `lf-commands` for keys and `lf-layout` for the rest, so Leaf reads it
 again; a preview already on screen reads again only on `lf-preview`
 (`module-previews.md`). A member Leaf reads off a node the view draws, such as
-`lfPreview` on a row or a child outlet's `lfHold`, the view sets on that node with
-`.prop()`.
+`lfPreview` on a row, a child outlet's `lfHold` or the keys that apply in the node
+(`lfCommands`), the view sets on that node with `.prop()`.
 
 The component's own events, which its `events` schema declares and its `update` emits,
 are for the page around it: each reaches the page as a bubbling, composed `CustomEvent`
@@ -264,20 +263,17 @@ element.dispatchEvent(hold);
   a gesture's progress from its Model, as a slider previewing its value does, and says
   no `lf-defer`. Where a Mount builds an editor in place of drawn words, the view draws
   nothing in the editor's box, so no set redraws over it.
-- **`lf-commands`.** An element's keys are its `lfCommands` property
-  (`module-input.md`, "Commands and keyboard routes"). A component states them with
-  `declare(node, {lfCommands})` from a Mount, where `node` is a node its view drew:
-  the scope stands on the element while the root does, and each call says
-  `lf-commands`, so Leaf reads them again. The Mount takes as its args what the rows
-  read, such as the step a row's `when` reads, and declares on each change of them
-  (the Mount's `changes`), the one hook Effect UI gives on a draw the component's own
-  messages start. After each draw a set of `state`, an input or a member starts, the
-  element says `lf-commands` with a `detail` of `{ within: true }`, so Leaf reads again
-  the rows of every scope declared on the element or inside it. One of those can be a
-  drawn node's own scope, such as a control's, which a Mount sets as that node's
-  `lfCommands` and says `lf-commands` on. `page check --render`
-  reports an element whose `lfCommands` Leaf never read (`unread-commands`). Leaf
-  reports a declaration it refuses as the element's failure.
+- **`lf-commands`.** A node's keys are its `lfCommands` property (`module-input.md`,
+  "Commands and keyboard routes"), which the view draws on the node they apply in with
+  `.prop("lfCommands", scope)`, from the Model, so each draw that changes what the
+  rows read writes them again. Leaf hears each write. A row presses a `control` the
+  view drew, named by a selector, or sends a `message`, which reaches the component's
+  `update` as a click's message does. After each draw a set of `state`, an input or a
+  member starts, the element says `lf-commands` with a `detail` of `{ within: true }`,
+  so Leaf reads again the rows of every scope declared on the element or inside it.
+  `page check --render` reports an element whose `lfCommands` Leaf never read
+  (`unread-commands`). Leaf reports a declaration it refuses as the element's
+  failure.
 - **`lf-walk`.** A widget whose keys step the user through something of its own, as a
   diff's do through its hunks, says where each step landed with an `lf-walk` event from
   the step's `run` (`module-input.md`, "Walks").

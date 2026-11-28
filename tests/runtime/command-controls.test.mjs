@@ -2495,41 +2495,33 @@ test("an announced scope says no key on a touchscreen", (t) => {
   assert.equal(saying([{ id: "fixture.top", keys: ["g"], title: "top" }]), "");
 });
 
-test("a widget's commands stand from when it says them until it withdraws them", () => {
+test("a widget's commands stand from when it writes them until it withdraws them", () => {
   const owner = document.createElement("section");
   const inner = owner.attachShadow({ mode: "open" });
   const part = inner.appendChild(document.createElement("div"));
   const declared = (/** @type {Element} */ at) =>
     commandsWithin(at).map(({ row }) => row.id);
-  const say = (/** @type {Element} */ at) =>
-    at.dispatchEvent(new CustomEvent("lf-commands", { bubbles: true, composed: true }));
   const rows = [{ id: "declared.run", title: "run", keys: ["Alt+1"], run: () => {} }];
-  // Nothing hears an element out of the page, so its keys are read once it says them
-  // from inside it.
+  // Leaf hears the write itself, so keys written before their element is placed stand
+  // once it is, with no event said.
   owner.lfCommands = { title: "Declared", rows };
-  say(owner);
   document.body.append(owner);
   try {
-    assert.deepEqual(declared(owner), []);
-    assert.equal(commandsUnread(owner), true);
-    say(owner);
     assert.deepEqual(declared(owner), ["declared.run"]);
     assert.equal(commandsUnread(owner), false);
     assert.equal(commandsUnread(part), false);
     owner.lfCommands = null;
-    say(owner);
     assert.deepEqual(declared(owner), []);
-    // The element read is the one the event began at, inside a shadow root too.
+    // Inside a shadow root too.
     part.lfCommands = { title: "Declared", rows };
-    say(part);
     assert.deepEqual(
       commandsWithin(owner).map(({ source }) => source),
       [part],
     );
     part.lfCommands = null;
-    say(part);
     assert.deepEqual(declared(owner), []);
-    // A malformed declaration is refused, and reported as the element's failure.
+    // A malformed declaration is refused at the write, and reported as the element's
+    // failure.
     /** @type {unknown[]} */
     const failures = [];
     const hear = (/** @type {ErrorEvent} */ event) => {
@@ -2541,21 +2533,89 @@ test("a widget's commands stand from when it says them until it withdraws them",
       title: "Declared",
       rows: [{ id: "Not an id", title: "run", keys: ["Alt+1"], run: () => {} }],
     };
-    say(owner);
     owner.removeEventListener("error", hear);
     assert.equal(failures.length, 1);
     // A declaration Leaf refused is one it read: the failure says what is wrong.
     const fresh = inner.appendChild(document.createElement("div"));
-    fresh.lfCommands = owner.lfCommands;
     fresh.addEventListener("error", hear);
-    say(fresh);
+    fresh.lfCommands = owner.lfCommands;
     assert.equal(failures.length, 2);
     assert.equal(commandsUnread(fresh), false);
     assert.equal(failures[0][0], owner);
     assert.match(failures[0][1], /not a stable command id/);
     assert.deepEqual(declared(owner), []);
+    // A plain property hiding Leaf's accessor, as one set before Leaf loaded is, is
+    // never read, which the render check reports.
+    const hidden = inner.appendChild(document.createElement("div"));
+    Object.defineProperty(hidden, "lfCommands", {
+      value: { title: "Hidden", rows },
+      writable: true,
+    });
+    assert.equal(commandsUnread(hidden), true);
   } finally {
     owner.remove();
+  }
+});
+
+test("a view draws its keys: a row sends its message to the root, or presses the control its selector names", async () => {
+  const { Html, Schema, UiSchema } = await import("/vendor/effect-ui.js");
+  const { defineWidget, widgetProps } = await import("/runtime/effect-widget.js");
+  const Message = UiSchema.TaggedEnum({ Went: { step: Schema.Number } });
+  const Stepper = Html.component({
+    name: "Stepper",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({ step: Schema.Number }),
+    message: Message,
+  }).make({
+    init: () => ({ step: 1 }),
+    update: { Went: (_, { step }) => ({ step }) },
+    view: (h, /** @type {{step: number}} */ model) =>
+      h.div
+        .attr("tabindex", "0")
+        .prop("lfCommands", {
+          title: "Stepping",
+          rows: [
+            {
+              id: "step.first",
+              title: "First",
+              keys: ["Home"],
+              when: () => model.step > 0,
+              message: Message.Went({ step: 0 }),
+            },
+            { id: "step.next", title: "Next", keys: ["ArrowRight"], control: ".next" },
+          ],
+        })
+        .children(
+          h.output.children(String(model.step)),
+          h.button
+            .class("next")
+            .on("click", Message.Went({ step: model.step + 1 }))
+            .children("Next"),
+        ),
+  });
+  const tag = "lf-view-keys";
+  defineWidget(tag, Stepper);
+  const el = document.createElement(tag);
+  document.body.append(el);
+  const drawn = () => new Promise((resolve) => setTimeout(resolve));
+  const press = (/** @type {string} */ key) =>
+    new window.KeyboardEvent("keydown", { key, cancelable: true });
+  const step = () => el.querySelector("output")?.textContent;
+  const live = () => commandsWithin(el).map(({ row }) => row.id);
+  try {
+    // The first draw declares them, with no Mount and no event.
+    assert.deepEqual(live(), ["step.first", "step.next"]);
+    /** @type {HTMLElement} */ (el.querySelector("[tabindex]")).focus();
+    dispatchKey(press("ArrowRight"));
+    await drawn();
+    assert.equal(step(), "2");
+    dispatchKey(press("Home"));
+    await drawn();
+    assert.equal(step(), "0");
+    // Each draw wrote the rows it drew, so First reads the step it stands at.
+    assert.deepEqual(live(), ["step.next"]);
+  } finally {
+    el.remove();
   }
 });
 

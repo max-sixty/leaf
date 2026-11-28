@@ -9,7 +9,7 @@
  * Its own tag and module, since the registry declares its root (`shadow`) as it does
  * the group's: the page's readings, such as Go-to's list of controls, search the roots
  * the registry declares. */
-import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
+import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   elementById,
   landInThread,
@@ -73,51 +73,42 @@ const replyOf = (host) => (fieldOf(host) ? null : threadInput(host));
 // rather than a preview of "choose one", the word its shape stands for.
 const noPreview = () => false;
 
-// From a mark, arrows walk the options and Space toggles. Declared on the mark rather
-// than the group, because the group holds the option's own argument too — a link, a
-// say-box, a tabbed exhibit — and a scope over the whole subtree would promise local
-// mechanics from any of them.
-const MarkKeys = Mount.make("MarkKeys", {}, (/** @type {HTMLElement} */ mark) =>
-  Effect.sync(() => {
-    const option = /** @type {ShadowRoot} */ (mark.getRootNode()).host;
-    const host = /** @type {HTMLElement} */ (option.parentElement);
-    /** @type {any} */ (mark).lfCommands = {
-      title: SECTION,
-      rows: [
-        {
-          id: "option.reply",
-          keys: ["Enter"],
-          title: "reply",
-          when: () => Boolean(replyOf(host)),
-          // The box hands the user back to the thread it belongs to, and to this option
-          // where that thread is nowhere to stand — the route `landInThread` records
-          // for exactly that case, and the one Escape out of a text box reads.
-          run: () => {
-            const reply = replyOf(host);
-            if (reply)
-              landInThread(reply, { target: mark, line: "back to the options" });
-          },
+// From a mark, arrows walk the options and Space presses the mark. Declared on the
+// mark rather than the group, because the group holds the option's own argument too —
+// a link, a say-box, a tabbed exhibit — and a scope over the whole subtree would
+// promise local mechanics from any of them.
+/** @param {Element} option */
+const markKeys = (option) => {
+  const host = /** @type {HTMLElement} */ (option.parentElement);
+  return {
+    title: SECTION,
+    rows: [
+      {
+        id: "option.reply",
+        keys: ["Enter"],
+        title: "reply",
+        when: () => Boolean(replyOf(host)),
+        // The box hands the user back to the thread it belongs to, and to this option
+        // where that thread is nowhere to stand — the route `landInThread` records
+        // for exactly that case, and the one Escape out of a text box reads.
+        run: () => {
+          const reply = replyOf(host);
+          const mark = markOf(option);
+          if (reply && mark)
+            landInThread(reply, { target: mark, line: "back to the options" });
         },
-        ...rowWalk({
-          id: "option",
-          noun: "Option",
-          plural: "options",
-          rows: () => optionsOf(host).flatMap((o) => markOf(o) ?? []),
-        }),
-        { id: "option.toggle", keys: [" "], title: "toggle", run: () => mark.click() },
-        { id: "option.reach", keys: [], label: "⇥", title: "Reach an option's mark" },
-      ],
-    };
-    mark.dispatchEvent(
-      new CustomEvent("lf-commands", { bubbles: true, composed: true }),
-    );
-    // The group's scope names this mark as its option's control.
-    host.dispatchEvent(
-      new CustomEvent("lf-commands", { bubbles: true, composed: true }),
-    );
-    return Component.noop;
-  }),
-);
+      },
+      ...rowWalk({
+        id: "option",
+        noun: "Option",
+        plural: "options",
+        rows: () => optionsOf(host).flatMap((o) => markOf(o) ?? []),
+      }),
+      { id: "option.toggle", keys: [" "], title: "toggle", control: ".lf-pick" },
+      { id: "option.reach", keys: [], label: "⇥", title: "Reach an option's mark" },
+    ],
+  };
+};
 
 const OptionFace = Html.component({
   name: "OptionFace",
@@ -161,7 +152,7 @@ const OptionFace = Html.component({
       .attr("data-lf-settled", face?.settled ? "" : undefined)
       .children(
         pressable ? KeyBadge(h).key("key") : null,
-        mark && pressable ? mark.onMount(MarkKeys({})) : mark,
+        mark && pressable ? mark.prop("lfCommands", markKeys(option)) : mark,
         h.slot.key("slot"),
         face?.ref ? Reference(h, face.ref, option).key("ref") : null,
       );

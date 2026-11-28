@@ -3,15 +3,16 @@
  * keep comments attached across refreshes; HeldReading protects reading place.
  */
 import { html, nothing, repeat, unsafeHTML } from "/vendor/lit.js";
+import { Effect } from "/vendor/effect-ui.js";
 import {
   clockValue,
   whileConnected,
   tabStore,
   HeldReading,
-  threadActions,
   readThreads,
   pageLinks,
 } from "/runtime/widget-api.js";
+import { OpenThread, StartThread, leafServices } from "/runtime/widget-services.js";
 import { LeafElement } from "/runtime/lib/leaf-element.js";
 import { offered } from "/runtime/lib/controls.js";
 import { loadMarkdown, markdownReady, renderMarkdown } from "/runtime/lib/markdown.js";
@@ -234,15 +235,15 @@ class RepoFeed extends LeafElement {
         thread.anchor?.datum === item.id &&
         !thread.resolved,
     );
-    if (existing) {
-      void threadActions.open(existing.key, { part: "reply" });
-      return;
-    }
-    const created = threadActions.create({
-      text: `How does “${item.title}” in ${item.repo} connect to my work?\n\n${item.url}`,
-      anchor: { section: this.id, datum: item.id },
-    });
-    if (created) void threadActions.open(created.key, { part: "thread" });
+    // The feed draws with Lit, outside Effect UI's runtime, so it runs the Command a
+    // component would issue with Leaf's services for this element.
+    const command = existing
+      ? OpenThread.make({ thread: existing.key, part: "reply" })
+      : StartThread.make({
+          text: `How does “${item.title}” in ${item.repo} connect to my work?\n\n${item.url}`,
+          anchor: { section: this.id, datum: item.id },
+        });
+    void Effect.runPromise(Effect.provide(command.effect, leafServices(this)));
   }
 
   render() {

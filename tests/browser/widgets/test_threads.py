@@ -20,6 +20,7 @@ from render_harness import (
     compare_with,
     open_page,
     page_comment,
+    panel_settled,
     resized,
     round_trip,
     select,
@@ -211,6 +212,65 @@ def test_a_drag_across_an_obligation_in_a_reply_is_not_a_passage_of_the_page(
     # The release raises the button from the rendering it queues (`nextRender`).
     rendered(page)
     expect(page.locator(".lf-fab-input")).to_be_hidden()
+
+
+@pytest.mark.parametrize("reader", ["panel", "card", "on-me"])
+def test_enter_on_an_option_in_a_reply_continues_in_its_threads_box(
+    browser, serve, reader
+):
+    """Enter on an option's mark in an agent's reply puts the user in the reply box of
+    the thread the reply stands in, the panel's or the card's, and Escape from the box
+    goes back to that thread, as from any reply box. On Me's card draws the reply with
+    no box under it, so Enter there opens the thread in the panel on its box."""
+    url = serve(REPLY_HOST_PAGE)
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "id": "c-store",
+            "author": "user",
+            "revision": 1,
+            "text": "Which store?",
+            **({"anchor": {"section": "intro"}} if reader == "card" else {}),
+        },
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "parent": "c-store",
+            "revision": 1,
+            "text": "Depends what you want to keep:\n\n"
+            '<lf-options id="ps-decision">'
+            '<lf-option id="ps-redis">Redis</lf-option>'
+            '<lf-option id="ps-cookie">A signed cookie</lf-option>'
+            "</lf-options>",
+        },
+    )
+    page = open_page(browser, url)
+    resized(page, 1200, 900)
+    if reader == "card":
+        page.locator('[data-lf-margin-for="intro"] .lf-margin-marker').click()
+        thread = page.locator(".lf-margin-preview .lf-page-thread")
+        box = thread.locator(".lf-thread-reply leaf-text")
+    else:
+        if reader == "panel":
+            open_panel_thread(page, "c-store")
+        thread = page.locator(PANEL_THREAD)
+        box = page.locator('.lf-fp-field leaf-text[name="reply"]')
+    if reader == "on-me":
+        page.locator(".lf-fp-leaf").click()
+        panel_settled(page, view="queue")
+        mark = page.locator(f"{PANEL} #ps-redis").get_by_role("checkbox")
+    else:
+        mark = thread.locator("#ps-redis").get_by_role("checkbox")
+    mark.focus()
+    expect(mark).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(box).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(thread).to_be_focused()
 
 
 def test_a_thread_seated_in_a_widget_is_not_a_change_to_the_document(browser, serve):

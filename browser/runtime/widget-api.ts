@@ -28,8 +28,8 @@ export * from "./portable-api.js";
 // `elementById(address, from)`: the element an id, a widget's `id:key` or a fragment
 // names, in the message `from` was written in first, then on the page.
 export { elementNamed as elementById } from "./readings/anchor-resolution.js";
-// `nameOf(thing)`: the name Leaf gives an element, the page, a thread or an On list
-// row, in words.
+// `nameOf(thing)`: the name Leaf gives an element, the page, a thread or an
+// obligation, in words.
 export { nameOf } from "./panel/names.js";
 // `titledElement(heading)`: the element a heading titles, its hgroup and the section or
 // article that opens with it, which a count per heading counts under that heading.
@@ -56,8 +56,6 @@ export { readObligations } from "./records/obligations/place.js";
 export { comparisonChanges } from "./features/version.js";
 export { answerWords } from "./records/obligations/answer.js";
 export { readWork } from "./host/work.js";
-export { obligationActions } from "./host/application.js";
-export { readQueues } from "./state/queue-api.js";
 export {
   placePageThreads,
   registerThreadPresentation,
@@ -132,8 +130,6 @@ export async function mountSample(
   }
 }
 export { wear } from "./dom/dress.js";
-export { landInThread } from "./host/application.js";
-export { threadInput } from "./records/thread/landing.js";
 // What the page calls its agent, as On <agent> names it, for `lf-tally`'s words.
 export { agentName } from "./state/semantic-state.js";
 // The page node the user's current location stands for, through a margin entry or a

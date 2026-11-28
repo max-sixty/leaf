@@ -28,7 +28,7 @@
  * carries it. Where neither the address nor the tab names a card, the deck opens on the
  * first that waits once the first reading is in. Inactive cards are
  * `hidden="until-found"`, so find-in-page, a fragment and the On walk (`m`,
- * `obligationActions.next`) open the card holding what they reach (`beforematch`); `m`
+ * `NextOnMe`) open the card holding what they reach (`beforematch`); `m`
  * is therefore the keyboard's Later, and a card the walk leaves behind stays waiting
  * for the end of the pass. Leaf's Undo opens the card holding the answer it takes back
  * the same way, where the card stood, so the deck has no Undo of its own.
@@ -85,24 +85,24 @@
  * is in it, which let the page drop once the user left the deck, and moving the bar
  * below the card, which a shorter card carried up mid-page. */
 import { html, nothing, render, repeat } from "/vendor/lit.js";
+import { Effect } from "/vendor/effect-ui.js";
 import {
   agentName,
   answerWords,
   focusDestination,
   keepView,
   motion,
-  obligationActions,
   onUserInput,
   placeOf,
   openingView,
   viewMembers,
   nameOf,
   readObligations,
-  readQueues,
   retainUserIntent,
   scrollIntoView,
   whileConnected,
 } from "/runtime/widget-api.js";
+import { OpenObligation, leafServices } from "/runtime/widget-services.js";
 import { LeafElement } from "/runtime/lib/leaf-element.js";
 import { nameAction, offer, offerAction } from "/runtime/lib/controls.js";
 import { rowArrows } from "/runtime/lib/keys.js";
@@ -577,7 +577,15 @@ customElements.define(
       }
       const items = readObligations(card);
       const waiting = items.phase === "ready" ? items.user[0] : undefined;
-      if (waiting) obligationActions.open(waiting.id);
+      // The deck draws with Lit, outside Effect UI's runtime, so it runs the Command a
+      // component would issue with Leaf's services for this element.
+      if (waiting)
+        Effect.runFork(
+          Effect.provide(
+            OpenObligation.make({ id: waiting.id }).effect,
+            leafServices(this),
+          ),
+        );
       else focusDestination(card, "move");
     }
 
@@ -709,7 +717,7 @@ customElements.define(
     // The end frame once the pass is over: how many still wait, the step back in (a
     // retained node), and the record of the pass, a row for each card that asks
     // something. A row names its question as On Me does, by the runtime's own rule
-    // (`nameOf` on the question's row there), so the two lists never call one
+    // (`nameOf` on the question's obligation), so the two lists never call one
     // question two things: a widget set among words, such as a suggestion, asks in no
     // group and so has no prompt words, and On Me names it by the words it suggests. The row
     // links to where the user answers it (`prompt.target`), so a card with no id of
@@ -720,22 +728,12 @@ customElements.define(
         ? this.#cards.filter((each) => waitsOn(readings(each))).length
         : 0;
       const asked = readings ? this.#cards.filter((each) => readings(each).length) : [];
-      const queues = readQueues();
-      const listed = new Map(
-        queues.phase === "ready"
-          ? [...queues.on_user, ...queues.on_agent, ...queues.done].map((item) => [
-              item.id,
-              item,
-            ])
-          : [],
-      );
       const row = (/** @type {HTMLElement} */ each) => {
         const held = readings?.(each) ?? [];
         const [first] = held;
         if (!first) return nothing;
         const target = first.prompt.target ?? each.id;
-        const item = listed.get(first.id);
-        const question = (item && nameOf(item)) || first.prompt.text || target;
+        const question = nameOf(first);
         const [words, voice] = this.#ending(held);
         return html`<li>
           <a href=${target ? `#${target}` : nothing}>${question}</a

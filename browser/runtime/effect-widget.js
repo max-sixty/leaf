@@ -8,15 +8,16 @@
    the author put them, for Leaf's revisions and for `inputs` to read, and the root
    draws beside them:
 
-   - By default it draws in a box of its own after the authored children: a
-     `display: contents` `div` marked as words the source lacks (`data-lf-gen`). A
-     widget that draws its authored children in their place hides them from its
-     stylesheet while it draws.
+   - By default it draws in a box of its own before the authored children: a
+     `display: contents` `div` marked as words the source lacks (`data-lf-gen`), so
+     what it draws comes first in reading and focus order, as a tab strip comes before
+     its panels. A widget that draws its authored children in their place hides them
+     from its stylesheet while it draws.
    - With `shadow: true` it draws in an open shadow root of its own, where a `<slot>`
-     the view draws shows the authored children in place. A widget that decorates
-     those children draws its controls around the slot and exposes them to the theme as
-     shadow parts (`part=` / `::part`), as lf-options.js's header says ("How it is
-     drawn: a decorating widget").
+     the view draws shows the authored children in place. A widget that draws on both
+     sides of those children, or around them, draws its controls around the slot and
+     exposes them to the theme as shadow parts (`part=` / `::part`), as lf-options.js's
+     header says ("How it is drawn: a decorating widget").
 
    Props. The component's Model holds only what the user is doing in the widget, such
    as an open disclosure; what Leaf knows arrives as props:
@@ -521,12 +522,13 @@ export function defineWidget(
     }
 
     // The box a light widget draws in, since Effect UI empties the container it mounts
-    // into.
+    // into. It stands first, where a revision's patch keeps the runtime's nodes as it
+    // places the authored ones after them (dom/dom-children.js, `order`).
     #box() {
       const box = document.createElement("div");
       box.setAttribute("data-lf-gen", "1");
       box.style.display = "contents";
-      this.append(box);
+      this.prepend(box);
       return box;
     }
 

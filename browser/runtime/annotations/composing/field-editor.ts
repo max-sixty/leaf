@@ -2788,8 +2788,8 @@ function fieldEditor(
   // own bindings, after these, would go on to the ends of a wrapped line. On a line's
   // first row, a press toward the start stops at the first word the line shows, past
   // its markers and a heading's `#`, and the next press goes to the line's start, where
-  // they show. A row that starts on a line above, where a file's soft break joins the
-  // two (`joints`), has no markers to stop at.
+  // they show. A line a file's soft break joins to the one above (`joints`) shows no
+  // markers to stop at, and its words may start mid-row.
   const rowEdge =
     (
       edge: "start" | "end" | "left" | "right",
@@ -2806,7 +2806,7 @@ function fieldEditor(
           if (!forward) {
             const line = state.doc.lineAt(range.head);
             const { words } = lineParts(state, line);
-            if (line.from <= moved.head && moved.head <= words)
+            if (moved.head <= words && !jointBefore(state, line))
               moved = EditorSelection.cursor(range.head > words ? words : line.from, 1);
           }
           return extend ? headTo(range, moved) : moved;

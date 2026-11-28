@@ -67,9 +67,6 @@ from leaf.log.event_log import (
 if TYPE_CHECKING:
     from leaf.base.harness import Harness
 
-# A repeated live detail carries only liveness. Renew it comfortably before the
-# fifteen-minute activity boundary without turning tool output into file churn.
-
 
 def commit_provider() -> ModuleType | None:
     """The module a host names in `LEAF_PAGE_COMMIT` to keep each page outside this

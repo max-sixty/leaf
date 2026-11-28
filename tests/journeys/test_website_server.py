@@ -1,9 +1,11 @@
 """The website route adapter preserves Leaf's canonical served-page contract."""
 
 import os
+from datetime import datetime, timedelta
 
 import pytest
 from browser.threads import open_panel_thread
+from interact_support import declare_work
 from playwright.sync_api import expect
 from process.website_server import (
     _no_harness_outlives_its_test_fixture,  # noqa: F401 (fixtures)
@@ -23,8 +25,8 @@ from render_harness import (
 import leaf_website as website_server
 from leaf.agents.delivery import current_responses, response_addresses
 from leaf.agents.thread import cmd_resolve, post_response
-from leaf.base.leases import take_wait_lease, waiter_lease_path
 from leaf.log.event_log import read_events
+from leaf.records.activity import WORKING_GRACE
 from leaf.source.render_checks import rendered
 from leaf_dev import website
 from leaf_dev.browser import PANEL_THREAD
@@ -32,7 +34,7 @@ from leaf_dev.browser import PANEL_THREAD
 
 @pytest.mark.parametrize("read_elsewhere", [False, True], ids=["here", "elsewhere"])
 def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
-    browser, serve, read_elsewhere, request
+    browser, serve, read_elsewhere
 ):
     """A resolve during a turn cannot hide the agent's answer from Open Threads.
 
@@ -59,11 +61,6 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
     [address] = response_addresses(prepared.payload)
     harness = website_server.WebsiteCodexHarness("codex")
     turn = hosted_follower(harness, page_dir, prepared)
-    lease_path = waiter_lease_path(page_dir, "hosted-thread")
-    assert lease_path is not None
-    watcher = take_wait_lease(lease_path)
-    assert watcher is not None
-    request.addfinalizer(watcher.close)
     # The send opens the new thread's view in the panel and leaves the user on it.
     thread = page.locator(f'{PANEL_THREAD}[data-lf-thread="{comment["id"]}"]')
     expect(thread).to_be_focused()
@@ -99,9 +96,13 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
     # the head is read where the box comes to rest.
     panel_settled(page, view="thread")
     head = metadata.bounding_box()
-    # Losing the provider watcher changes On it to the longer stale receipt while its
-    # answer still waits. The words spend their own retained box.
-    watcher.close()
+    # The agent's progress line, last renewed longer ago than the working grace,
+    # changes On it to the longer stale receipt while its answer still waits. The
+    # words spend their own retained box.
+    renewed = datetime.now().astimezone() - WORKING_GRACE - timedelta(minutes=1)
+    declare_work(
+        page_dir, "Looking at the page.", item=comment["id"], ts=renewed.isoformat()
+    )
     told(page)
     rendered(page)
     expect(receipt).to_have_text("Gone quiet")

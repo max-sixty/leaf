@@ -62,7 +62,7 @@ const Verdict = Html.component({
   },
   view: (h) => {
     const decide = h.props.state?.decide;
-    return h.div.children(
+    return h.div.class("choices").children(
       ...CHOICES.map(([value, label]) =>
         h.button
           .attrs(pressAttributes("answer"))
@@ -102,12 +102,19 @@ and admits the ids its buttons mark:
 ```
 
 Its package's stylesheet gives the element the box its row of buttons takes before the
-module draws (`packages.md`, "Seeing it"):
+module draws (`packages.md`, "Seeing it"), and spaces the buttons by the class the view
+writes on their row:
 
 ```css
 lf-verdict {
   display: block;
   min-block-size: var(--lf-line);
+}
+
+lf-verdict .choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lf-sp-2);
 }
 ```
 

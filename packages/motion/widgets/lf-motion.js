@@ -37,8 +37,8 @@
  * It imports only helpers that load in any document, so a plain HTML page that maps
  * `/runtime/` and `/vendor/` plays it too, by its own controls. Play is the widget's own
  * button: its click plays, and the transport draws it `aria-disabled` while there is
- * nothing to play. Leaf reads the Play command, which binds no key, from `lfCommands`,
- * and names the button by it in its command reference. A playback failure says so in
+ * nothing to play. Leaf reads the Play command, which binds no key, from the
+ * `lfCommands` the view draws, and names the button by it in its command reference. A playback failure says so in
  * the clock's place and reaches Leaf as the element's `error` event. A frame that
  * throws shows the failure box under the transport, with the study still standing, and
  * stops the clock: the box stays until a frame draws. */
@@ -53,10 +53,10 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { Keys, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { KeepInTab } from "/runtime/widget-services.js";
 import { tabStore } from "/runtime/portable-api.js";
-import { offerActionElement, offerAttributes } from "/runtime/lib/controls.js";
+import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 
@@ -109,31 +109,13 @@ const playable = (model, props) =>
 /** @param {number} time @param {number} duration */
 const clamp = (time, duration) => Math.max(0, Math.min(duration, time));
 
-// The play button wears the symbol role's face and names its action, which its state
-// turns, and the element declares it as the study's Play command.
-const OfferPlay = Mount.make(
-  "OfferPlay",
-  { args: { action: Schema.String, label: Schema.String } },
-  (/** @type {HTMLButtonElement} */ node, _args, changes) => {
-    // A row with no run names the press its control makes (dom/keyboard/bindings.js).
-    const lfCommands = {
-      title: "In a motion study",
-      rows: [
-        {
-          id: "motion.play",
-          title: () => node.getAttribute("aria-label") ?? "",
-          control: node,
-        },
-      ],
-    };
-    return Stream.runForEach(changes, ({ action, label }) =>
-      Effect.sync(() => {
-        offerActionElement(node, "symbol", "lf-motion-play", label, { action });
-        declare(node, { lfCommands });
-      }),
-    ).pipe(Effect.as(Component.noop));
-  },
-);
+// The study's Play command, named by the word its button says now. A row with no run
+// names the press its control makes (dom/keyboard/bindings.js).
+/** @param {string} word */
+const motionKeys = (word) => ({
+  title: "In a motion study",
+  rows: [{ id: "motion.play", title: word, control: ".lf-motion-play" }],
+});
 
 // What the slot shows, after each commit: the author's frame at the clock's time, and
 // the recordings, which it seeks while the clock stands, plays while it runs and reads
@@ -367,6 +349,7 @@ export const Motion = Html.component({
     return h.div
       .class("lf-motion-study")
       .attr("part", "study")
+      .onMount(Keys({ scope: motionKeys(word) }))
       .children(
         h.div
           .attrs(offerAttributes("div", "lf-motion-controls"))
@@ -374,12 +357,13 @@ export const Motion = Html.component({
           .attr("role", "group")
           .attr("aria-label", label)
           .children(
-            h.button
+            // The play button wears the symbol role's face and names its action, which
+            // its state turns.
+            actionPress(h, "symbol", "lf-motion-play", word, {
+              action: model.playing ? "pause" : "play",
+            })
               .attr("part", "play")
               .attr("aria-disabled", playable(model, h.props) ? undefined : "true")
-              .onMount(
-                OfferPlay({ action: model.playing ? "pause" : "play", label: word }),
-              )
               .on("click", MotionMessage.ClickedPlay()),
             h.input
               .attrs(offerAttributes("input", "lf-motion-time", { type: "range" }))

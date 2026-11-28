@@ -211,7 +211,7 @@ script", lists.
   puts it: record what the user makes with `RecordAction`, keep what they are doing in
   the widget in the component's Model, and keep how they look at the widget in
   `tabStore`.
-- Declare commands with `declare`, as the element's `lfCommands` (`module-input.md`,
+- Declare keys from the view with `Keys`, on the node they apply in (`module-input.md`,
   "Commands and keyboard routes").
 - Move focus with `focusDestination`, never `element.focus()` (`module-input.md`,
   "Focus and layers").

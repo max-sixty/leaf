@@ -6,7 +6,7 @@ import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { RecordAction, KeepInTab, TakeBack } from "/runtime/widget-services.js";
-import { Options } from "../../packages/default/widgets/lf-options.js";
+import { Options, ReachAnother } from "../../packages/default/widgets/lf-options.js";
 
 /** @param {string} id @param {string} label */
 const option = (id, label, value = id) => ({
@@ -184,8 +184,9 @@ test("a digit names an option for good: one added later takes the next, and keep
     ]);
   }));
 
-test("the key for another option asks the add field's mount for the field", () =>
+test("the key for another option puts the user in the add field", () =>
   tell({}, (s) => {
-    s.send({ _tag: "ReachedAnother" }).expectNone();
-    assert.equal(s.model.reached, 1);
+    s.send({ _tag: "ReachedAnother" })
+      .expectExact(ReachAnother.make({ host: undefined }))
+      .resolve(ReachAnother, Component.noop);
   }));

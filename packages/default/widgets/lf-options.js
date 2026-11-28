@@ -159,8 +159,10 @@ import {
   aimedAt,
   comparisonChanges,
   elementById,
+  focusDestination,
   named,
   nameOf,
+  scrollIntoView,
   tabStore,
 } from "/runtime/widget-api.js";
 import { Keys, defineWidget, widgetProps } from "/runtime/effect-widget.js";
@@ -333,6 +335,75 @@ const identitiesOf = (props, options) =>
       ]
     : [];
 
+// Each option element of a group by its id, which the slot's mount keeps as it reads
+// the group's children (`GroupLight`), and the readers of each option's mark and key
+// badge, one pair per option, so a draw that changes nothing a row names writes the
+// same rows and states nothing.
+/** @type {WeakMap<Element, Map<string, HTMLElement>>} */
+const optionsBy = new WeakMap();
+/** @type {WeakMap<Element, Map<string, {mark: () => Element | null, badge: () => Element | null}>>} */
+const readersBy = new WeakMap();
+/** @param {Element} host @param {string} id */
+const readersOf = (host, id) => {
+  let readers = readersBy.get(host);
+  if (!readers) readersBy.set(host, (readers = new Map()));
+  let pair = readers.get(id);
+  if (!pair) {
+    const option = () => optionsBy.get(host)?.get(id) ?? null;
+    pair = {
+      mark: () => {
+        const at = option();
+        return at && markOf(at);
+      },
+      badge: () => {
+        const at = option();
+        return at && badgeOf(at);
+      },
+    };
+    readers.set(id, pair);
+  }
+  return pair;
+};
+// The add field, and the key badges of another option and Done, one reader each per
+// group.
+/** @type {WeakMap<Element, {field: () => Element | null, another: () => Element | null, done: () => Element | null}>} */
+const groupReaders = new WeakMap();
+/** @param {Element} host */
+const groupReadersOf = (host) => {
+  let readers = groupReaders.get(host);
+  if (!readers)
+    groupReaders.set(
+      host,
+      (readers = {
+        field: () => fieldOf(host),
+        another: () =>
+          host.shadowRoot?.querySelector(".lf-another > .lf-key-badge") ?? null,
+        done: () => host.shadowRoot?.querySelector(".lf-done .lf-key-badge") ?? null,
+      }),
+    );
+  return readers;
+};
+/** @param {Element} host */
+const fieldReader = (host) => groupReadersOf(host).field;
+/** @param {Element} host */
+const anotherBadge = (host) => groupReadersOf(host).another;
+/** @param {Element} host */
+const doneBadge = (host) => groupReadersOf(host).done;
+
+// The key for another option puts the user in the add field, which its own mount builds
+// (`AddField`), so Leaf's functions focus and reveal it.
+export const ReachAnother = Command.make(
+  "ReachAnother",
+  { args: { host: Schema.Any } },
+  ({ host }) =>
+    Effect.sync(() => {
+      const field = host && fieldOf(host);
+      if (!field) return;
+      focusDestination(field, "move");
+      scrollIntoView(field, { block: "nearest" });
+    }),
+);
+
 // The group's keys (`lfCommands`): a numbered command for each option, another option
 // and Done, which the obligation view forwards. Each mark and key badge stands in its
 // option's own root, so its row reads it there when asked.
@@ -348,16 +419,6 @@ const groupKeys = (props, identities, faces) => {
     const number = numbers.get(identity) ?? 0;
     return number > 0 && number <= 9 ? [String(number)] : [];
   };
-  // The option elements by id, read once and again only once one has left the group,
-  // as a revision replacing it does.
-  /** @type {Map<string, HTMLElement>} */
-  let options = new Map();
-  /** @param {string} id */
-  const option = (id) => {
-    if (options.get(id)?.parentElement !== host)
-      options = new Map(optionsOf(host).map((each) => [each.id, each]));
-    return options.get(id) ?? null;
-  };
   const choosing = available(state, "choose");
   // An exhibited group takes no pick, so it answers no key.
   if (!props.choosable) return { title: SECTION, rows: [] };
@@ -367,15 +428,9 @@ const groupKeys = (props, identities, faces) => {
       ...faces.map(({ id, title, recommended }) => ({
         id: `option.choose-${id}`,
         contextKeys: digit(`choose:${id}`),
-        control: () => {
-          const at = option(id);
-          return at && markOf(at);
-        },
+        control: readersOf(host, id).mark,
         decision: true,
-        bindingBadge: () => {
-          const at = option(id);
-          return at && badgeOf(at);
-        },
+        bindingBadge: readersOf(host, id).badge,
         title,
         recommended,
         when: choosing,
@@ -386,10 +441,9 @@ const groupKeys = (props, identities, faces) => {
             {
               id: "option.write",
               contextKeys: digit("write"),
-              control: () => fieldOf(host),
+              control: fieldReader(host),
               decision: true,
-              bindingBadge: () =>
-                host.shadowRoot?.querySelector(".lf-another > .lf-key-badge") ?? null,
+              bindingBadge: anotherBadge(host),
               title: "Another option",
               when: choosing,
               message: OptionsMessage.ReachedAnother(),
@@ -405,8 +459,7 @@ const groupKeys = (props, identities, faces) => {
               control: ".lf-done",
               decision: true,
               commits: true,
-              bindingBadge: () =>
-                host.shadowRoot?.querySelector(".lf-done .lf-key-badge") ?? null,
+              bindingBadge: doneBadge(host),
               title: "Done",
               description: isAnswered(state)
                 ? "Take back Done and keep choosing"
@@ -442,8 +495,6 @@ export const Options = Html.component({
     open: Schema.NullOr(Schema.Boolean),
     chose: Schema.NullOr(Schema.Array(Schema.String)),
     numbered: Schema.Array(Schema.String),
-    // How many times the user's key asked for the add field, which its mount answers.
-    reached: Schema.Number,
   }),
   message: OptionsMessage,
 }).make({
@@ -454,12 +505,11 @@ export const Options = Html.component({
       $.props,
       $.props.options.map((/** @type {any} */ option) => option.id),
     ),
-    reached: 0,
   }),
   update: {
     ReachedAnother: ($) =>
       available($.props.state, "choose")
-        ? $.evolve({ reached: $.model.reached + 1 })
+        ? $.run(ReachAnother.make({ host: $.props.host }).pipe(Command.asNoop))
         : $.model,
     Numbered: ($, { ids }) => {
       const fresh = ids.filter((id) => !$.model.numbered.includes(id));
@@ -542,10 +592,11 @@ export const Options = Html.component({
         },
       };
     });
+    const numbered = new Set(model.numbered);
     const fresh = identitiesOf(
       props,
       faces.map(({ id }) => id),
-    ).filter((identity) => !model.numbered.includes(identity));
+    ).filter((identity) => !numbered.has(identity));
     const identities = [...model.numbered, ...fresh];
     // A view has one root, and this one takes no box, so the group's cells stand in
     // its grid as its light children do.
@@ -589,7 +640,6 @@ export const Options = Html.component({
                   chose: model.chose,
                   added: additions(state).map(({ id }) => id),
                   multiple,
-                  reached: model.reached,
                 }),
               )
           : null,
@@ -678,7 +728,9 @@ class GroupLight {
       this.show(this.args),
     );
     const faces = new Map(args.faces.map((/** @type {any} */ f) => [f.id, f.face]));
-    for (const option of optionsOf(this.host)) {
+    const options = optionsOf(this.host);
+    optionsBy.set(this.host, new Map(options.map((option) => [option.id, option])));
+    for (const option of options) {
       const face = faces.get(option.id);
       if (face) option.toggleAttribute("selected", face.checked);
       const said = JSON.stringify(face);

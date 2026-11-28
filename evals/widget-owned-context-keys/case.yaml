@@ -29,13 +29,14 @@ assert:
       declares one command per existing action.
       Pass and Keep have stable dotted ids, concise titles, ordinary ArrowLeft and
       ArrowRight keys, explicit contextKeys 1 and 2, decision: true, their real
-      controls, requested bindingBadge seats or explicit null, canClassify availability,
-      and direct invocation of classify("pass") / classify("keep") from run. The command
-      declaration owns native button clicks and disabled state, so the response removes
-      the separate click listeners and disabled painters instead of calling click(). Where
-      availability changes, the scope is declared again or `lf-commands` is dispatched
-      again, unless `when` reads only what a set of the component's props changes,
-      after which its element says the event itself.
+      controls, requested bindingBadge seats or explicit null, and canClassify
+      availability. A declaration set by the widget's own code invokes
+      classify("pass") / classify("keep") directly from run and owns native button
+      clicks and disabled state, so the response removes the separate click listeners
+      and disabled painters instead of calling click(); where availability changes,
+      the scope is set again or `lf-commands` is dispatched again. A component's view
+      with `Keys` may instead keep each button's own click, which classifies, draw its
+      `aria-disabled`, and name the button as the row's control with no run.
       It does not attach the complete local-arrow scope to the section around it, assign numbers
       from live actions, duplicate callbacks into a second row list, install
       keydown listeners, or calculate focus/hint visibility itself. It leaves native

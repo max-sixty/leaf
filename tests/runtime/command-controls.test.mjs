@@ -2878,6 +2878,60 @@ test("a button a row names by selector answers its first click, before any frame
   }
 });
 
+test("a declaration whose control can't be read is refused before it touches a button", () => {
+  const owner = document.createElement("section");
+  const button = owner.appendChild(document.createElement("button"));
+  button.disabled = true;
+  document.body.append(owner);
+  const say = () =>
+    owner.dispatchEvent(
+      new CustomEvent("lf-commands", { bubbles: true, composed: true }),
+    );
+  /** @type {unknown[]} */
+  const failures = [];
+  owner.addEventListener("error", (event) => {
+    failures.push(event);
+    event.stopPropagation();
+  });
+  try {
+    owner.lfCommands = {
+      title: "Standing",
+      rows: [{ id: "refuse.standing", title: "Stand", keys: ["Alt+8"], run: () => {} }],
+    };
+    say();
+    owner.lfCommands = {
+      title: "Refused",
+      rows: [
+        {
+          id: "refuse.button",
+          title: "Button",
+          keys: ["Alt+7"],
+          control: () => button,
+          run: () => {},
+        },
+        {
+          id: "refuse.broken",
+          title: "Broken",
+          keys: ["Alt+6"],
+          control: () => {
+            throw new Error("no control");
+          },
+          run: () => {},
+        },
+      ],
+    };
+    say();
+    assert.equal(failures.length, 1);
+    assert.deepEqual(
+      commandsWithin(owner).map(({ row }) => row.id),
+      ["refuse.standing"],
+    );
+    assert.equal(button.disabled, true);
+  } finally {
+    owner.remove();
+  }
+});
+
 test("a declaration said while another is being stood up leaves the one said last", () => {
   const owner = document.createElement("section");
   const rows = (/** @type {string} */ id) => [

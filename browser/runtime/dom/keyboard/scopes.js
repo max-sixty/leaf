@@ -427,19 +427,26 @@ function wireButton(control) {
 // clicked a Resolve the paint had not yet wired, and nothing happened. So a declaration
 // wires the buttons it names as elements when it is made; the press reads its command
 // from the declaration's reading. A control a getter names is wired too where it
-// already stands; one that doesn't yet is wired at the element's reading.
-function wireDeclaredButtons(scope) {
-  if (scope.contextual || scope.sequence) return;
+// already stands; one that doesn't yet is wired at the element's reading. The buttons
+// are all read before any is wired (`declaredButtons`), since a getter can throw.
+function declaredButtons(scope) {
+  const found = [];
+  if (scope.contextual || scope.sequence) return found;
   for (const row of scope.rows) {
     if ((!row.run && !row.runKey) || typeof row.routes === "function") continue;
     for (const entry of row.routes?.length ? row.routes : [row]) {
       const control = word(entry.control ?? row.control);
-      if (control instanceof HTMLButtonElement && !projectedOnto(control, scope)) {
-        wireButton(control);
-        // The pass reads whether the declaration names it after all.
-        dirtyButtons.add(control);
-      }
+      if (control instanceof HTMLButtonElement && !projectedOnto(control, scope))
+        found.push(control);
     }
+  }
+  return found;
+}
+function wireButtons(buttons) {
+  for (const control of buttons) {
+    wireButton(control);
+    // The pass reads whether the declaration names it after all.
+    dirtyButtons.add(control);
   }
 }
 
@@ -674,11 +681,15 @@ function forgetScopedElement(el) {
 // from it once (`localContext`), so a new reading is a new scope.
 function attachScope(where, declaration, stated) {
   const scope = { ...declaration, el: where, validated: false, stated };
-  // Read first, since naming its buttons can fail, which leaves the scope standing.
-  wireDeclaredButtons(scope);
+  // Read before anything changes, since a getter can throw, which leaves the scope
+  // standing as it was, or say a newer declaration on the element, which then stands.
+  const buttons = declaredButtons(scope);
+  if (stated !== undefined && where.lfCommands !== stated)
+    return elementScopes.get(where) ?? scope;
   unpainted.delete(where);
   elementScopes.set(where, scope);
   unpainted.set(where, scope);
+  wireButtons(buttons);
   rememberScopedElement(where);
   stand(where);
   reread(where);
@@ -893,7 +904,7 @@ export function projectCommandScope(control, projector, capability = null) {
   } else {
     projections.set(projector, capability.scope);
     projectedScopes.set(control, projections);
-    wireDeclaredButtons(capability.scope);
+    wireButtons(declaredButtons(capability.scope));
     rememberScopedElement(control);
     stand(control);
   }

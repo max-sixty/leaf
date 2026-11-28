@@ -10,10 +10,8 @@
 import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
   draft,
-  focusDestination,
   move,
   pageLinks,
-  scrollIntoView,
   whileConnected,
   wireInput,
 } from "/runtime/widget-api.js";
@@ -32,7 +30,7 @@ const available = (host, verb) =>
   Boolean(/** @type {any} */ (host).state?.[verb]?.available);
 
 class OptionAddition {
-  /** @type {{picked: readonly string[], chose: readonly string[] | null, added: readonly string[], multiple: boolean, reached: number}} */
+  /** @type {{picked: readonly string[], chose: readonly string[] | null, added: readonly string[], multiple: boolean}} */
   args;
   #stop;
 
@@ -80,15 +78,9 @@ class OptionAddition {
   show(args) {
     const chose =
       args.chose !== null && args.chose.join(" ") !== this.args.chose?.join(" ");
-    // The group's key for another option asked for the field.
-    const reached = args.reached !== this.args.reached;
     this.args = args;
     if (chose) this.remember(args.chose);
     this.sync();
-    if (reached) {
-      focusDestination(this.input, "move");
-      scrollIntoView(this.input, { block: "nearest" });
-    }
   }
 
   close() {
@@ -182,8 +174,6 @@ export const AddField = Mount.make(
       chose: Schema.NullOr(Schema.Array(Schema.String)),
       added: Schema.Array(Schema.String),
       multiple: Schema.Boolean,
-      // How many times the group's key asked for the field, which each change answers.
-      reached: Schema.Number,
     },
   },
   (/** @type {HTMLFormElement} */ form, args, changes) =>

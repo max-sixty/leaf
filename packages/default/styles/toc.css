@@ -147,9 +147,13 @@ lf-toc a {
   text-decoration: none;
   padding-block: max(2px, (var(--lf-aim-floor) - 1lh) / 2);
 }
-lf-toc a:hover,
 lf-toc a[data-lf-focus] {
   color: var(--lf-accent);
+}
+@media (hover: hover) {
+  lf-toc a:hover {
+    color: var(--lf-accent);
+  }
 }
 /* A section's mark (lf-toc.js) says it holds an On Me item, in the user's turn's
  * colour, or else an open thread, in a thread's (tokens.css, "Leaf's own marks"); its link's

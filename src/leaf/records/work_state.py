@@ -1,6 +1,6 @@
 """Semantic work with the live claim/turn evidence used by every transport.
 
-The durable reading remains separate from activity's liveness and reply reservations.
+The durable reading remains separate from activity's liveness.
 Delivery and status never need browser serialization or history: they read
 it from the page directory (`presence.read_work`). A serving context holds this
 result once (`served_state.context.PageRead`); its browser selects the same objects.
@@ -9,15 +9,13 @@ result once (`served_state.context.PageRead`); its browser selects the same obje
 from datetime import datetime
 from typing import NamedTuple
 
-from leaf.base.service import no_stream
 from leaf.base.standing import strength
 from leaf.log.events import owed_turns
 from leaf.log.projection import ThreadMarkupReading, page_reading
 from leaf.records.activity import (
     Turn,
     canonical_activity,
-    canonical_stream_reply,
-    current_turn,
+    claimant_turn,
     declared_at,
 )
 from leaf.records.todos import TodoReading
@@ -33,9 +31,8 @@ class WorkState(NamedTuple):
     activity: dict
     workflows: list[dict]
     records: list[dict]
-    live_reply: dict | None
     presence: dict
-    # The claimant's turn as activity reads it (`activity.current_turn`), which says
+    # The claimant's turn as activity reads it (`activity.claimant_turn`), which says
     # whether the turn that wrote a progress message still runs (`activity.turn_runs`).
     turn: Turn
 
@@ -103,12 +100,11 @@ def work_state(
     revision,
     present,
     now,
-    live_stream=None,
     *,
     revisions=(),
     revision_reader=None,
 ) -> WorkState:
-    """Fold exact admitted inputs, then enrich once with claim and stream evidence."""
+    """Fold exact admitted inputs, then enrich once with claim evidence."""
     log = TodoReading(events)
     page = (
         page_reading(
@@ -122,16 +118,11 @@ def work_state(
         else None
     )
     durable = WorkReading(events, source.registry if source else {}, page, log=log)
-    stream = live_stream or no_stream()
-    reply = canonical_stream_reply(present, now, stream["reply"])
     activity = canonical_activity(
         present,
         durable.workflows,
         events,
         now,
-        stream["activity"],
-        reply,
-        stream["reply_reservations"],
         todo_reading=log,
         updates=durable.updates,
         # With no live claimant, no progress message speaks for the page.
@@ -144,11 +135,8 @@ def work_state(
         if source
         else activity["workflows"]
     )
-    turn, _ = current_turn(
-        present,
-        declared_at(present, events),
-        stream["activity"],
-        datetime.fromisoformat(now),
+    turn = claimant_turn(
+        present, declared_at(present, events), datetime.fromisoformat(now)
     )
     # An open to-do stands where `activity` read it; one a widget in a message opened
     # stands in that message's thread.
@@ -169,7 +157,6 @@ def work_state(
         activity,
         workflows,
         activity["records"] + todos,
-        reply,
         present,
         turn,
     )

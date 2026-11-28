@@ -9,8 +9,8 @@ Leaving the parent's `with` block normally accepts the start, and an exception
 abandons it. Only after acceptance does the child run the `commit` callback it gave
 `announce`, then send a confirmation. The page server writes its service record and
 claim in that callback, so an abandoned start publishes nothing. The Codex adapter
-passes no callback: it starts its connection before announcing and exits if
-abandoned.
+passes no callback: it checks its queue command before announcing and exits if
+abandoned. A child that fails and starts again holds off on `retry_delay`'s ladder.
 
 A missing confirmation raises `StartUnconfirmed`, though the child may have
 committed. `hosting.claim_and_start` then stops the server only while the page still
@@ -31,6 +31,16 @@ from pathlib import Path
 from leaf.base.harness import Harness, detached_environment
 from leaf.base.machine import sandbox_refusal
 from leaf.base.refusals import Refused
+
+
+def retry_delay(failures: int) -> int:
+    """Seconds to hold off after this many consecutive failures, the first being 1.
+
+    Every retrying process holds off on one ladder: a second after the first,
+    doubling to a half-minute ceiling. The first retry is prompt because the common
+    failure is a restart that is already over by the time anything noticed.
+    """
+    return min(30, 2 ** min(failures - 1, 5))
 
 
 class StartRefused(Refused):

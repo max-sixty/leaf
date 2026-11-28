@@ -34,7 +34,6 @@ from interact_support import (
 )
 
 from leaf.agents import clerk as clerk_model
-from leaf.agents import codex as codex_model
 from leaf.agents import presence as presence_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
@@ -333,7 +332,7 @@ def test_a_server_has_the_copy_its_session_runs_restart_it(
         raise Stopped
 
     monkeypatch.setattr(lifetime_model, "starting_detached", starting)
-    monkeypatch.setattr(codex_model, "retry_delay", lambda _failures: 0)
+    monkeypatch.setattr(lifetime_model, "retry_delay", lambda _failures: 0)
     monkeypatch.setattr(lifetime_model, "threading", SimpleNamespace(Thread=Inline))
     monkeypatch.setattr(
         lifetime_model, "time", SimpleNamespace(sleep=next_pass, monotonic=lambda: 0)

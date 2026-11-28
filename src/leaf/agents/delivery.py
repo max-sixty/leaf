@@ -32,24 +32,12 @@ is submitted again as a new turn, what the transcript does not show is input
 again (`deliverable`), and that prompt, a waking watch or the server's nudge
 brings it back.
 
-A reply reservation lets a Codex App Server turn's final message become the reply
-to one delivered update. Freezing with `turn_replies` marks each reply answer
-`writer: "turn"`, and the harness reserves the reply's address before it starts the
-turn (`thread.reserve_delivery_reply`). The page's stream lists open reservations
-under `reply_reservations` (`service.STREAM`), and session-lifetime.md says when one is
-released. While a reservation is open, no other delivery can reserve the address,
-the turn's final message commits as the reply, and failure receipts and other
-turns' finals are refused or write nothing. A `leaf thread reply` still commits at
-once, so its refusals reach the agent while it can still fix them, and the turn's
-final then yields to it. `writer` is only the hint captured at freeze; the open
-reservation decides who writes.
-
 `freeze_delivery` gives each owed answer an `answer.ref` naming its delivery, batch
 and input, and only the envelope holds what a ref points to. Receipt copies each
 batch's refs into the page log (`record_pickup`'s `refs`), so a reader of the page
 alone, such as a refusal naming the update a thread owes, can name the ref. An
-update no delivery has carried has no ref. `leaf thread reply` and a turn's final
-both resolve a ref with `response_address`, and `thread.post_reply` then checks,
+update no delivery has carried has no ref. `leaf thread reply` resolves a ref with
+`response_address`, and `thread.post_reply` then checks,
 under the page lock, that the claim the batch was captured under still owns the
 page and the input is still owed. The agent may pass a ref to a worker, which
 writes as the same author. Once another session claims the page, the ref stops
@@ -255,9 +243,7 @@ _THREAD_DIGEST = object_schema(
 _ANSWER = {
     "anyOf": [
         described(
-            "A thread reply under `parent` answering the input `responds`, written "
-            "by the agent or, for a Codex App Server turn, by the turn's final "
-            "message.",
+            "A thread reply under `parent` answering the input `responds`.",
             object_schema(
                 {
                     "kind": {"const": "reply"},
@@ -265,11 +251,6 @@ _ANSWER = {
                     "responds": STRING,
                     "ref": described(
                         "The delivery reference identifying this answer.", STRING
-                    ),
-                    "writer": described(
-                        "Who is to write the reply when the delivery was frozen: the "
-                        "agent, or the final message of the turn carrying it.",
-                        {"enum": ["agent", "turn"]},
                     ),
                 }
             ),
@@ -379,8 +360,7 @@ _BATCH = object_schema(
             {"type": ["string", "null"]},
         ),
         "through_seq": described(
-            "The log position the batch was captured through; a correction keeps its "
-            "original batch's.",
+            "The log position the batch was captured through.",
             _INTEGER,
         ),
         "threads": described(
@@ -442,48 +422,9 @@ DELIVERY = Record(
                     "One per page.", {"type": "array", "items": _BATCH}
                 ),
             },
-            {
-                "correction": described(
-                    "Asks again for one answer whose Codex turn final Leaf refused to "
-                    "post (`codex.prepare_reply_correction`).",
-                    object_schema(
-                        {
-                            "delivery": described(
-                                "The delivery whose answer was refused.", STRING
-                            ),
-                            "turn": described(
-                                "The turn whose final was refused.", STRING
-                            ),
-                            "claim": described(
-                                "The claim the refused final was written under.",
-                                object_schema(
-                                    {
-                                        "id": described(
-                                            "The claimant session.", STRING
-                                        ),
-                                        "generation": described(
-                                            "The session generation the claim named.",
-                                            STRING,
-                                        ),
-                                        "acquisition": described(
-                                            "The claim's own identity.", STRING
-                                        ),
-                                    }
-                                ),
-                            ),
-                            "diagnostic": described("Why Leaf refused it.", STRING),
-                            "instruction": described(
-                                "What the agent is to do: fix the failure and answer the "
-                                "same input again.",
-                                STRING,
-                            ),
-                        }
-                    ),
-                )
-            },
         ),
     ),
-    since=59,
+    since=64,
 )
 DELIVERY_ID = re.compile(r"[0-9a-f]{16}")
 
@@ -746,34 +687,18 @@ def response_address(reference: str) -> dict:
     raise Refused(f"unknown response reference {reference!r}")
 
 
-def stream_reply_target(payload: dict) -> dict | None:
-    """The delivery's sole turn-written reply address, including its capture fences."""
-    targets = [
-        address
-        for address in response_addresses(payload)
-        if address.get("writer") == "turn"
-    ]
-    return targets[0] if len(targets) == 1 else None
-
-
 def handled(
     batch: dict,
     registry: dict | None,
     delivery_id: str,
     batch_index: int,
-    *,
-    turn_replies: bool,
-    preserve_refs: bool = False,
 ) -> dict:
-    """One captured batch with exact references, writer hints and handling, the
-    clauses its page's `registry` declares.
+    """One captured batch with exact references and handling, the clauses its
+    page's `registry` declares.
 
     A clause's `when` reads the event, the answer it owes, its thread's digest
     and the batch's `held`, so each event is told only its own case and the answer
-    it owes. The
-    answer's address is a fact of the freeze, not of the capture: a Codex record
-    collects batches before it knows which transport will offer it, and only the
-    freeze does."""
+    it owes."""
     from leaf.source.registry.contract import event_clauses
 
     # A clause asking the agent to act on a thread (name it, summarize it) rides the
@@ -793,18 +718,7 @@ def handled(
             {
                 "answer": {
                     **event["answer"],
-                    "ref": event["answer"]["ref"]
-                    if preserve_refs
-                    else f"{delivery_id}:{batch_index}:{event['id']}",
-                    **(
-                        {
-                            "writer": "turn"
-                            if turn_replies
-                            else event["answer"].get("writer", "agent")
-                        }
-                        if event["answer"]["kind"] == "reply"
-                        else {}
-                    ),
+                    "ref": f"{delivery_id}:{batch_index}:{event['id']}",
                 }
             }
             if "answer" in event
@@ -833,7 +747,6 @@ def envelope(
     batches: list[dict],
     *,
     acknowledge: str | None = None,
-    correction: dict | None = None,
 ) -> dict:
     """The envelope `freeze_delivery` stores, around `batches` as `handled` left
     them, each kept to the fields a delivered batch declares."""
@@ -841,7 +754,6 @@ def envelope(
         "id": delivery_id,
         "created_at": created_at,
         "acknowledge": acknowledge,
-        **({"correction": correction} if correction is not None else {}),
         "batches": [
             {field: batch[field] for field in _BATCH["properties"] if field in batch}
             for batch in batches
@@ -853,19 +765,15 @@ def freeze_delivery(
     batches: Iterable[dict],
     *,
     acknowledge: Callable[[str], str] | None = None,
-    turn_replies: bool = False,
     delivery_id: str | None = None,
     created_at: float | None = None,
-    correction: dict | None = None,
 ) -> dict:
     """Persist and return one immutable delivery envelope, as its transport hands
     it over.
 
     `acknowledge` supplies the delivery-specific instruction for reader
     confirmation after the complete envelope reaches context. When the harness
-    establishes receipt directly, omit it and the envelope records `null`.
-    `turn_replies` is set where the turn the delivery opens writes its thread
-    reply with its own messages. A caller that supplies `delivery_id`, as a Codex
+    establishes receipt directly, omit it and the envelope records `null`. A caller that supplies `delivery_id`, as a Codex
     task's record does, may freeze it again with the same input, and serializes
     its own freezes."""
     supplied = delivery_id is not None
@@ -880,13 +788,10 @@ def freeze_delivery(
                 _registry(Path(batch["page"])),
                 delivery_id,
                 index,
-                turn_replies=turn_replies,
-                preserve_refs=correction is not None,
             )
             for index, batch in enumerate(batches)
         ],
         acknowledge=acknowledge(delivery_id) if acknowledge else None,
-        correction=correction,
     )
     if supplied and DELIVERY.file(path).exists():
         if DELIVERY.read(path) != payload:

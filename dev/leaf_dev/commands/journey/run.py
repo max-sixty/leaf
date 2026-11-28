@@ -9,9 +9,8 @@ TARGET names what answers the user's release ask and the steps around it, which
 
 - `claude-code`: an interactive Claude Code session in a tmux pane
   (`_claude_code`);
-- `codex-app-server` or `codex-queue`: a Codex task reaching Leaf through that
-  transport (`_codex`): App Server's, as `leaf codex launch` and leaf.page run
-  Codex, or the queue, as the desktop app and IDE extension do;
+- `codex`: a Codex task reaching Leaf through its hooks and the queue, as the
+  desktop app, an IDE extension and a terminal do (`_codex`);
 - `pi`: a Pi session in RPC mode (`_pi`);
 - `website-adapter`: the website's adapter on this machine, against the host's
   Codex login, with no Worker, container limits, credential proxy or Docker;
@@ -91,7 +90,7 @@ def target_session(
     output (`target` the same across runs, as a local server's `origin` is not), and
     the journey's steps."""
     if target in HARNESS_TARGETS:
-        _, harness, transport = HARNESS_TARGETS[target]
+        _, harness = HARNESS_TARGETS[target]
         named: dict = {"target": target, "harness": harness}
         if harness == "claude-code":
             from leaf_dev.commands.journey._claude_code import answering
@@ -105,9 +104,7 @@ def target_session(
         else:
             from leaf_dev.commands.journey._codex import answering
 
-            assert transport is not None
-            answered = answering(browser, transport, sandbox=sandbox)
-            named |= {"transport": transport}
+            answered = answering(browser, sandbox=sandbox)
             named |= {"sandbox": True} if sandbox else {}
         with answered as (user, run):
             yield user, named, run
@@ -184,7 +181,7 @@ def journey(
     """Run the user's journey against TARGET, checking each step, and print its
     timed sample.
 
-    TARGET is `claude-code`, `codex-app-server`, `codex-queue` or `pi` for a session
+    TARGET is `claude-code`, `codex` or `pi` for a session
     of that harness on this working tree, `website-adapter` for the website's adapter
     on this machine, `website-worker` for the built site through the local Worker,
     or a website origin. A harness's user posts its comments over HTTP unless

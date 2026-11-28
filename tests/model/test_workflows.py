@@ -752,7 +752,7 @@ def test_thread_attention_names_the_record_the_thread_waits_on():
     """A thread's attention is the record that speaks for it (`standing.leading`), an
     update ahead of a to-do, and an update's record stands where the strongest
     workflow serving it does, which it names. An input a newer one covers serves the
-    newer one's record, so its pickup or a reply streaming to it keeps reading on the
+    newer one's record, so its pickup or the work started on it keeps reading on the
     thread; a thread move that owes nothing serves none, so how far it got never
     stands in for the owed reply's."""
 
@@ -775,12 +775,10 @@ def test_thread_attention_names_the_record_the_thread_waits_on():
     cases = [
         (
             [
-                workflow(
-                    "older", 1, "running", "replying", seen=True, obligation=serves
-                ),
+                workflow("older", 1, "running", seen=True, obligation=serves),
                 workflow("newer", 2, "waiting", obligation=serves),
             ],
-            ("older", "running", "replying", True),
+            ("older", "running", None, True),
         ),
         (
             [
@@ -916,76 +914,6 @@ def test_quiet_exact_workflow_reads_blocked_quiet(claimed):
 
     [workflow] = page_state(claimed)["workflows"]
     assert (workflow["state"], workflow["reason"]) == ("blocked", "quiet")
-
-
-def test_fresh_exact_reply_supersedes_an_older_quiet_start():
-    now = datetime.now().astimezone()
-    started = (now - timedelta(minutes=20)).isoformat()
-    workflow = {
-        "id": "input-1",
-        "input": "input-1",
-        "seq": 1,
-        "coordinate": ["thread", "input-1"],
-        "obligation": "update:input-1",
-        "pickup": "opened",
-        "ts": started,
-        "delivery_seq": None,
-        "delivery_session": "session-1",
-        "delivery_turn": "turn-1",
-        "detail": "Old work",
-        "agent": "Leaf guide",
-        "session": "session-1",
-        "response": None,
-        "handed_back": False,
-        "held_by": {
-            "id": "start-1",
-            "item": "input-1",
-            "text": "Old work",
-            "seq": 2,
-            "ts": started,
-            "agent": "Leaf guide",
-            "session": "session-1",
-            "turn": "turn-1",
-        },
-    }
-    present = {
-        "status": {"state": "idle", "ts": now.isoformat()},
-        "claim_session": "session-1",
-        "turn": "turn-1",
-        "cursor": 0,
-        "turn_closed": None,
-        "listening": True,
-        "session_alive": True,
-    }
-    reply = {
-        "state": "active",
-        "session": "session-1",
-        "turn": "turn-1",
-        "parent": "input-1",
-        "responds": "input-1",
-        "settles": False,
-        "text": "Fresh response",
-        "attempt": "reply-attempt",
-        "updated_at": now.isoformat(),
-    }
-
-    record = obligations_model.update_obligation(
-        "input-1",
-        {"kind": "thread", "id": "input-1"},
-        "input-1",
-        "input-1",
-        next_actor="agent",
-    )
-    activity = activity_model.canonical_activity(
-        present,
-        [workflow],
-        [],
-        now.isoformat(),
-        reply=reply,
-        updates=obligations_model.collection([record]),
-    )
-    [projected] = activity["workflows"]
-    assert (projected["state"], projected["reason"]) == ("running", "replying")
 
 
 def test_pickup_from_an_older_turn_reads_blocked_quiet(claimed, capsys):
@@ -1137,24 +1065,6 @@ def test_a_reply_and_a_pick_in_one_thread_owe_one_answer(page_dir, pick_first):
     assert owed(after) == []
     assert after["workflows"] == []
 
-    # A turn that reserved the older input's address before the newer arrived
-    # commits its final message there; the answer settled that input too, so the
-    # final yields rather than answering twice.
-    stale = {
-        "parent": asked["id"] if pick_first else older["id"],
-        "responds": older["id"],
-    }
-    assert (
-        thread_model.post_reply(
-            page_dir,
-            stale,
-            "Filing it.",
-            settlement=thread_model.ProviderFinal("older-turn"),
-        )
-        is None
-    )
-    assert events_model.read_events(page_dir)[-1]["text"] == "Filed it."
-
 
 @pytest.mark.parametrize("resolved", [False, True], ids=["open", "agent-resolved"])
 def test_a_pick_an_undo_brings_back_is_the_threads_newest_input(page_dir, resolved):
@@ -1212,8 +1122,7 @@ def test_a_reply_at_a_pick_the_user_took_back_is_refused(page_dir, changed):
     """The user takes back the pick the agent holds a reference to before it
     answers: a change of pick, which brings the first pick back, or their only
     pick. The reference names a pick that no longer stands, so a reply there is
-    refused and what stands stays owed. A turn's final there goes in, answering the
-    pick it was written for, which leaves what stands owed all the same."""
+    refused and what stands stays owed."""
     offer_choice(page_dir)
     first = choose(page_dir, "file")
     taken = choose(page_dir, "skip") if changed else first
@@ -1226,13 +1135,6 @@ def test_a_reply_at_a_pick_the_user_took_back_is_refused(page_dir, changed):
     with pytest.raises(Rejected) as refused:
         thread_model.post_reply(page_dir, answer["answer"], "Leaving it.")
     assert refused.value.findings[0].code == "superseded-reply"
-    late = thread_model.post_reply(
-        page_dir,
-        answer["answer"],
-        "Leaving it.",
-        settlement=thread_model.ProviderFinal("turn"),
-    )
-    assert late is not None and late["responds"] == taken["id"]
     assert [item["input"] for item in owed(state_json(page_dir))] == (
         [first["id"]] if changed else []
     )

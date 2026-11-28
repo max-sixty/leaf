@@ -33,12 +33,11 @@ for (const { id, events, turns } of TURN_CASES)
   });
 
 // Where a workflow stands (`standing.py`) at each step of its update's way: no turn has
-// taken it in, one has, the agent is at work on it or streaming its reply, it is
-// answered, or the harness gave up on it and handed it back.
+// taken it in, one has, the agent is at work on it, it is answered, or the harness gave
+// up on it and handed it back.
 const SENT = { state: "waiting", reason: null, seen: false };
 const DELIVERED = { state: "waiting", reason: null, seen: true };
 const WORKING = { state: "running", reason: null, seen: true };
-const REPLYING = { state: "running", reason: "replying", seen: true };
 const ANSWERED = { state: "done", reason: null, seen: true };
 const HANDED_BACK = { state: "blocked", reason: "failed", seen: true };
 const blocked = (reason) => ({ state: "blocked", reason, seen: true });
@@ -127,13 +126,8 @@ const said = (workflowAt) => {
 };
 
 test("workflow words say each step of an input and why it is blocked", () => {
-  assert.deepEqual(said(workflow("a", REPLYING)), ["Replying", "agent"]);
   assert.deepEqual(said(workflow("ended", blocked("stopped"))), ["Stopped", "leaf"]);
   assert.deepEqual(said(workflow("stale", blocked("quiet"))), ["Gone quiet", "leaf"]);
-  assert.deepEqual(said(workflow("cut", blocked("interrupted"))), [
-    "Interrupted",
-    "leaf",
-  ]);
   assert.deepEqual(said(workflow("dialog", blocked("terminal"))), [
     "Waiting in the terminal",
     "leaf",
@@ -150,7 +144,7 @@ test("workflow words say each step of an input and why it is blocked", () => {
 // Until the agent has an update it can say nothing of it, so Leaf says the update waits
 // for the agent, sent or still sending, and again once it is late. Leaf says everything
 // it observes of the update's way, in its own voice; the agent's voice relays what it
-// reliably did: starting the update, streaming its reply and answering it.
+// reliably did: starting the update and answering it.
 test("Leaf says what it observes of an update, and the agent only what it did", () => {
   const late = workflow("late", { ...blocked("undelivered"), seen: false });
   const words = Object.fromEntries(
@@ -159,7 +153,6 @@ test("Leaf says what it observes of an update, and the agent only what it did", 
       sent: workflow("sent", SENT),
       delivered: workflow("delivered", DELIVERED),
       working: workflow("working", WORKING),
-      replying: workflow("replying", REPLYING),
     }).map(([step, at]) => [step, said(at)]),
   );
   assert.deepEqual(words, {
@@ -167,7 +160,6 @@ test("Leaf says what it observes of an update, and the agent only what it did", 
     sent: ["Queued for Claude", "leaf"],
     delivered: ["Delivered", "leaf"],
     working: ["On it", "agent"],
-    replying: ["Replying", "agent"],
   });
   // An answer says nothing on its message, which already shows it, but names its word
   // where it is asked for, as a title does.
@@ -520,19 +512,12 @@ test("the press leaves a sent message's place Deleted, as the log's answer does 
   });
   assert.deepEqual(folded.msgs.map(place), taken.msgs.map(place));
   // Whether anything stands on a message is the log's to say, so the press leaves the
-  // place of one nothing answers, or one a reply still streams to, and of a comment
-  // alone in its thread, which the server's reading then takes away.
+  // place of one nothing answers, and of a comment alone in its thread, which the
+  // server's reading then takes away.
   const loose = { ...answered.msgs[2], id: "loose", parent: "e4", text: "And this?" };
-  const stream = {
-    ...answered.msgs[3],
-    id: "stream:t1",
-    parent: "loose",
-    provisional: true,
-  };
   const alone = { ...answered, msgs: [answered.root] };
   for (const [thread, undoes] of [
     [{ ...answered, msgs: [...answered.msgs, loose] }, "loose"],
-    [{ ...answered, msgs: [...answered.msgs, loose, stream] }, "loose"],
     [alone, "e1"],
   ]) {
     const [pressed] = foldThreads([thread], [{ kind: "undo", undoes }]);

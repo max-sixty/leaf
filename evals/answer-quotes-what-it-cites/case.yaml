@@ -30,7 +30,7 @@ vars:
 
     ```json
     {
-     "format": "leaf-delivery/59",
+     "format": "leaf-delivery/64",
      "id": "3710e4d1",
      "created_at": 1794814489.3594618,
      "acknowledge": null,
@@ -98,8 +98,7 @@ vars:
           "kind": "reply",
           "parent": "4271192f",
           "responds": "4271192f",
-          "ref": "3710e4d1:0:4271192f",
-          "writer": "agent"
+          "ref": "3710e4d1:0:4271192f"
          }
         }
        ]
@@ -209,7 +208,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/59",
+         "format": "leaf-delivery/64",
          "id": "a81f2c07",
          "created_at": 1794814489.3594618,
          "acknowledge": null,
@@ -271,8 +270,7 @@ variants:
               "kind": "reply",
               "parent": "5c0e91a2",
               "responds": "5c0e91a2",
-              "ref": "a81f2c07:0:5c0e91a2",
-              "writer": "agent"
+              "ref": "a81f2c07:0:5c0e91a2"
              }
             }
            ]
@@ -432,7 +430,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/59",
+         "format": "leaf-delivery/64",
          "id": "4be02c19",
          "created_at": 1794814489.3594618,
          "acknowledge": null,
@@ -500,8 +498,7 @@ variants:
               "kind": "reply",
               "parent": "9d3e7b10",
               "responds": "9d3e7b10",
-              "ref": "4be02c19:0:9d3e7b10",
-              "writer": "agent"
+              "ref": "4be02c19:0:9d3e7b10"
              }
             }
            ]

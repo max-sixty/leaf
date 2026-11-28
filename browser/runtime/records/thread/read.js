@@ -372,13 +372,8 @@ export function createReadTracking({ markRead, openThread }) {
         message.author === "agent"
           ? {
               reply_id: message.id,
-              attempt: message.attempt,
               presentation_kind: "message_words",
-              reply_kind: message.provisional
-                ? "stream"
-                : message.failure
-                  ? "failure"
-                  : "answer",
+              reply_kind: message.failure ? "failure" : "answer",
               surface: "margin",
             }
           : null,

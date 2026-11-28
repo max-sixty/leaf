@@ -227,7 +227,7 @@ lf-suggestion:has(
     padding: var(--lf-clear) 10px;
     margin-top: 10px;
     --lf-block-frame: 1;
-    transition: padding var(--lf-motion-fold) ease;
+    transition: padding var(--lf-motion-fold) var(--lf-motion-ease);
   }
 }
 /* Decided: the surviving slot is plain prose, the other one gone. The retired one is

@@ -11,7 +11,7 @@ vars:
   prompt: |
     You own a live Leaf page at ~/.local/state/leaf/pages/cache-plan, a plan for the
     session cache. A `leaf wait` just printed a delivery. Its one event is a user
-    reply, id 7c41d0e2, in thread 3fa1c2d9, which has no title yet. Its answer is `{kind: reply, writer: agent, ref: "7f20c3d9:0:7c41d0e2"}`. The thread is
+    reply, id 7c41d0e2, in thread 3fa1c2d9, which has no title yet. Its answer is `{kind: reply, ref: "7f20c3d9:0:7c41d0e2"}`. The thread is
     long: the delivery's digest of it shows the opening comment and the last few
     messages, with `elided: 9`. The user wrote:
 

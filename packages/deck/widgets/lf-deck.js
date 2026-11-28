@@ -28,7 +28,7 @@
  * carries it. Where neither the address nor the tab names a card, the deck opens on the
  * first that waits once the first reading is in. Inactive cards are
  * `hidden="until-found"`, so find-in-page, a fragment and the On walk (`m`,
- * `obligationActions.next`) open the card holding what they reach (`beforematch`); `m`
+ * `NextOnMe`) open the card holding what they reach (`beforematch`); `m`
  * is therefore the keyboard's Later, and a card the walk leaves behind stays waiting
  * for the end of the pass. Leaf's Undo opens the card holding the answer it takes back
  * the same way, where the card stood, so the deck has no Undo of its own.
@@ -70,8 +70,9 @@
  * scrolls up until its options clear it, the bar still above it, since a deck below the
  * page's opening brought a tall card back with its options out of reach. A touch drag
  * across the card sends it either way, flying on from
- * where the finger let go: left is Later, right is Next once the card no longer waits,
- * and a short or early drag settles back. A mouse or pen drag stays text selection,
+ * where the finger let go: left is Later, right is Next once the card no longer waits.
+ * A flick sends it however short, a short slow drag settles back, and a drag right on a
+ * card that still waits resists the finger. A mouse or pen drag stays text selection,
  * which comments start from. Unupgraded, and on paper, the cards stand one after
  * another.
  *
@@ -85,24 +86,24 @@
  * is in it, which let the page drop once the user left the deck, and moving the bar
  * below the card, which a shorter card carried up mid-page. */
 import { html, nothing, render, repeat } from "/vendor/lit.js";
+import { Effect } from "/vendor/effect-ui.js";
 import {
   agentName,
   answerWords,
   focusDestination,
   keepView,
   motion,
-  obligationActions,
   onUserInput,
   placeOf,
   openingView,
   viewMembers,
   nameOf,
   readObligations,
-  readQueues,
   retainUserIntent,
   scrollIntoView,
   whileConnected,
 } from "/runtime/widget-api.js";
+import { OpenObligation, leafServices } from "/runtime/widget-services.js";
 import { LeafElement } from "/runtime/lib/leaf-element.js";
 import { nameAction, offer, offerAction } from "/runtime/lib/controls.js";
 import { rowArrows } from "/runtime/lib/keys.js";
@@ -111,19 +112,27 @@ import { keeps, keepsText, layoutPx } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { tally, tallyWords } from "/runtime/lib/obligation-tally.js";
 
-// How far a touch drag travels before a release sends the card; how long a card takes
-// to leave, and the next to come up; and how long a card that came up takes no press.
-// A leaving card accelerates away and an arriving one decelerates into place, on
-// Material 3's emphasized curves, so the motion starts at once and lands softly.
+// How far a touch drag travels before a release sends the card, or how fast a shorter
+// flick of at least a quarter of that goes, in pixels a millisecond over the finger's
+// latest move, the speed at which Vaul's drawers close, unless the finger rested longer
+// than REST_MS before it let go; how long a card takes to leave, the next to come up,
+// and a card a short drag let go to settle back; and how long a card that came up takes
+// no press. Every move plays on the theme's curve, so a card leaves and arrives at
+// speed from its first frame, as a flicked card is already moving.
 const SWIPE = 80;
+const FLICK = 0.11;
+const REST_MS = 100;
 const LEAVE_MS = 200;
 const ARRIVE_MS = 260;
+const RETURN_MS = 200;
 const FADE_MS = 140;
 const SETTLE_MS = 250;
+// A drag toward a side the card can't go, as right on a card that still waits, moves
+// it less the further the finger goes, so the card resists rather than stopping dead.
+/** @param {number} dx */
+const resisted = (dx) => 24 * Math.log1p(dx / 24);
 // The inputs that aim a gesture at the deck, as against a wheel that reads past it.
 const GESTURES = new Set(["pointerdown", "keydown"]);
-const LEAVE = "cubic-bezier(0.3, 0, 0.8, 0.15)";
-const ARRIVE = "cubic-bezier(0.05, 0.7, 0.1, 1)";
 
 // Whether a card's obligations, by the reading, wait on the user, as the tally counts
 // them.
@@ -172,8 +181,15 @@ customElements.define(
     // Ends the motion in flight at once, landing every element where it belongs.
     /** @type {((upcoming?: HTMLElement | null) => void) | null} */
     #landing = null;
-    /** @type {{id: number, x: number, y: number, dx: number, moving: boolean, held?: PromiseWithResolvers<void>} | null} */
+    // A touch drag, owned by the card it began on and the finger that began it: where
+    // it began, how far the finger has gone (`dx`) and the card with it (`shown`), the
+    // finger's speed over its latest move and when that was (`vx`, `t`), and whether
+    // the card still waits, so it can't go right (`stays`).
+    /** @type {{card: HTMLElement, id: number, x: number, y: number, t: number, vx: number, dx: number, shown: number, stays: boolean, moving: boolean, held?: PromiseWithResolvers<void>} | null} */
     #drag = null;
+    // A card a short drag let go, settling back.
+    /** @type {Animation | null} */
+    #returning = null;
     // Whether the deck opened on its first card only because this tab kept no card
     // and the address named none, so the first reading may open the first that waits.
     #defaulted = false;
@@ -258,7 +274,22 @@ customElements.define(
         this.addEventListener("pointerdown", (event) => this.#press(event), options);
         this.addEventListener("pointermove", (event) => this.#follow(event), options);
         this.addEventListener("pointerup", (event) => this.#release(event), options);
-        this.addEventListener("pointercancel", () => this.#settle(), options);
+        // A drag ends if its finger is cancelled, or its card no longer holds the finger.
+        // Taking the finger from the element a touch captures by itself loses that
+        // element's capture, which the card then holds.
+        this.addEventListener(
+          "pointercancel",
+          (event) => event.pointerId === this.#drag?.id && this.#settle(),
+          options,
+        );
+        this.addEventListener(
+          "lostpointercapture",
+          (event) =>
+            event.pointerId === this.#drag?.id &&
+            !this.#drag.card.hasPointerCapture(event.pointerId) &&
+            this.#settle(),
+          options,
+        );
         return () => this.#settle();
       });
     }
@@ -277,6 +308,8 @@ customElements.define(
       // Arriving at the open card, as `m` does at the card a motion is bringing up,
       // leaves that motion to finish.
       if (card === this.#open) return;
+      // A drag on the card that goes ends with it, as a fragment's card under a finger.
+      this.#settle();
       this.#landing?.();
       const before = parseFloat(getComputedStyle(this).height);
       keepView(this, card);
@@ -324,6 +357,8 @@ customElements.define(
       this.#landing?.(next);
       const card = this.#open;
       if (next === card) return this.#show(next);
+      // A drag on the card that goes ends with it, as a key's Later under a finger does.
+      this.#settle();
       // Once the pass is over the forward control goes too, the end frame's step back in
       // standing for it.
       const carry = this.#carry([card ?? this.#end, ...(next ? [] : [this.#forward])]);
@@ -341,7 +376,7 @@ customElements.define(
         motion(
           card,
           [
-            { transform: from, easing: LEAVE },
+            { transform: from },
             { transform: `translateX(${toward * 40}%) rotate(${toward * 3}deg)` },
           ],
           LEAVE_MS,
@@ -353,7 +388,6 @@ customElements.define(
             transform: back
               ? "translateX(-40%) rotate(-3deg)"
               : `translateY(12px) scale(${edge})`,
-            easing: ARRIVE,
           },
           { transform: "none" },
         ],
@@ -426,7 +460,7 @@ customElements.define(
         const resize = motion(
           this,
           [
-            { height: `${before}px`, minBlockSize: `${before}px`, easing: ARRIVE },
+            { height: `${before}px`, minBlockSize: `${before}px` },
             { height: `${after}px`, minBlockSize: `${after}px` },
           ],
           ARRIVE_MS,
@@ -577,7 +611,15 @@ customElements.define(
       }
       const items = readObligations(card);
       const waiting = items.phase === "ready" ? items.user[0] : undefined;
-      if (waiting) obligationActions.open(waiting.id);
+      // The deck draws with Lit, outside Effect UI's runtime, so it runs the Command a
+      // component would issue with Leaf's services for this element.
+      if (waiting)
+        Effect.runFork(
+          Effect.provide(
+            OpenObligation.make({ id: waiting.id }).effect,
+            leafServices(this),
+          ),
+        );
       else focusDestination(card, "move");
     }
 
@@ -608,11 +650,14 @@ customElements.define(
       this.#go(waiting ?? this.#cards[0], "rise");
     }
 
-    // A touch drag on the open card, begun anywhere but on a control inside it.
+    // A touch drag on the open card, begun anywhere but on a control inside it. A deck
+    // inside a card takes the touches begun in it, so the deck around it doesn't drag
+    // the card too.
     /** @param {PointerEvent} event */
     #press(event) {
       const card = this.#open;
       if (!(event.target instanceof Element) || !card?.contains(event.target)) return;
+      if (event.target.closest("lf-deck") !== this) return;
       if (event.pointerType !== "touch") return;
       if (
         event.target.closest(
@@ -623,11 +668,18 @@ customElements.define(
       // A second finger leaves a swipe under way to the first, whose hold it would
       // otherwise take with it unsettled.
       if (this.#drag?.moving) return;
+      // A finger that takes the card as it settles back takes it at rest.
+      if (this.#returning?.playState === "running") this.#returning.finish();
       this.#drag = {
+        card,
         id: event.pointerId,
         x: event.clientX,
         y: event.clientY,
+        t: event.timeStamp,
+        vx: 0,
         dx: 0,
+        shown: 0,
+        stays: false,
         moving: false,
       };
     }
@@ -635,15 +687,20 @@ customElements.define(
     /** @param {PointerEvent} event */
     #follow(event) {
       const drag = this.#drag;
-      const card = this.#open;
-      if (drag?.id !== event.pointerId || !card) return;
-      drag.dx = event.clientX - drag.x;
+      if (drag?.id !== event.pointerId) return;
+      const { card } = drag;
+      const dx = event.clientX - drag.x;
+      drag.vx = (dx - drag.dx) / Math.max(1, event.timeStamp - drag.t);
+      drag.t = event.timeStamp;
+      drag.dx = dx;
       if (!drag.moving) {
         // A vertical move is the page scrolling (`touch-action: pan-y`).
         if (Math.abs(event.clientY - drag.y) > Math.abs(drag.dx))
           return (this.#drag = null);
         if (Math.abs(drag.dx) < 8) return;
         drag.moving = true;
+        const readings = this.#readings();
+        drag.stays = Boolean(readings && waitsOn(readings(card)));
         card.setPointerCapture(event.pointerId);
         // The user holds the card until the swipe settles, so no revision or undo
         // replaces it under the finger.
@@ -654,8 +711,9 @@ customElements.define(
           }),
         );
       }
-      card.style.translate = `${drag.dx}px`;
-      card.style.rotate = `${drag.dx / 30}deg`;
+      drag.shown = drag.dx > 0 && drag.stays ? resisted(drag.dx) : drag.dx;
+      card.style.translate = `${drag.shown}px`;
+      card.style.rotate = `${drag.shown / 30}deg`;
     }
 
     /** @param {PointerEvent} event */
@@ -664,21 +722,47 @@ customElements.define(
       if (drag?.id !== event.pointerId) return;
       if (!drag.moving) return (this.#drag = null);
       const readings = this.#readings();
-      const card = this.#open;
-      const from = `translateX(${drag.dx}px) rotate(${drag.dx / 30}deg)`;
+      const { card } = drag;
+      const from = `translateX(${drag.shown}px) rotate(${drag.shown / 30}deg)`;
+      const reach = Math.abs(drag.dx);
+      // A finger that rested before it let go flicked nothing.
+      const speed = event.timeStamp - drag.t > REST_MS ? 0 : drag.vx;
+      const sent =
+        reach >= SWIPE ||
+        (reach >= SWIPE / 4 &&
+          Math.sign(speed) === Math.sign(drag.dx) &&
+          Math.abs(speed) > FLICK);
+      const side =
+        sent && drag.dx < 0
+          ? "left"
+          : sent && !(readings && waitsOn(readings(card)))
+            ? "right"
+            : null;
       this.#settle();
-      if (drag.dx <= -SWIPE) this.#onward("left", from);
-      else if (drag.dx >= SWIPE && !(readings && card && waitsOn(readings(card))))
-        this.#onward("right", from);
+      if (side) return this.#onward(side, from);
+      const back = motion(
+        card,
+        [{ transform: from }, { transform: "none" }],
+        RETURN_MS,
+      );
+      this.#returning = back;
+      const done = () => {
+        if (this.#returning === back) this.#returning = null;
+      };
+      back?.finished.then(done, done);
     }
 
     #settle() {
-      const card = this.#open;
-      this.#drag?.held?.resolve();
+      const drag = this.#drag;
       this.#drag = null;
-      if (!card?.style.translate) return;
-      card.style.removeProperty("translate");
-      card.style.removeProperty("rotate");
+      if (!drag) return;
+      drag.held?.resolve();
+      // A reading the drag held off, such as an answer given in another window, applies
+      // now (`updated`).
+      if (drag.moving) this.requestUpdate();
+      if (!drag.card.style.translate) return;
+      drag.card.style.removeProperty("translate");
+      drag.card.style.removeProperty("rotate");
     }
 
     render() {
@@ -709,7 +793,7 @@ customElements.define(
     // The end frame once the pass is over: how many still wait, the step back in (a
     // retained node), and the record of the pass, a row for each card that asks
     // something. A row names its question as On Me does, by the runtime's own rule
-    // (`nameOf` on the question's row there), so the two lists never call one
+    // (`nameOf` on the question's obligation), so the two lists never call one
     // question two things: a widget set among words, such as a suggestion, asks in no
     // group and so has no prompt words, and On Me names it by the words it suggests. The row
     // links to where the user answers it (`prompt.target`), so a card with no id of
@@ -720,22 +804,12 @@ customElements.define(
         ? this.#cards.filter((each) => waitsOn(readings(each))).length
         : 0;
       const asked = readings ? this.#cards.filter((each) => readings(each).length) : [];
-      const queues = readQueues();
-      const listed = new Map(
-        queues.phase === "ready"
-          ? [...queues.on_user, ...queues.on_agent, ...queues.done].map((item) => [
-              item.id,
-              item,
-            ])
-          : [],
-      );
       const row = (/** @type {HTMLElement} */ each) => {
         const held = readings?.(each) ?? [];
         const [first] = held;
         if (!first) return nothing;
         const target = first.prompt.target ?? each.id;
-        const item = listed.get(first.id);
-        const question = (item && nameOf(item)) || first.prompt.text || target;
+        const question = nameOf(first);
         const [words, voice] = this.#ending(held);
         return html`<li>
           <a href=${target ? `#${target}` : nothing}>${question}</a
@@ -782,7 +856,9 @@ customElements.define(
       keeps(this.#forward, "hidden", this.#open ? null : "");
       const readings = this.#readings();
       this.#end.toggleAttribute("hidden", Boolean(this.#open));
-      if (!readings || this.#drag) return;
+      // A card under a moving finger waits for it (`#settle`); a touch that hasn't
+      // moved yet holds nothing.
+      if (!readings || this.#drag?.moving) return;
       const card = this.#open;
       const waiting = this.#cards.filter((each) => waitsOn(readings(each)));
       // The edges under the open card are the cards still waiting after it.

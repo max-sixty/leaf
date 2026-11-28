@@ -31,7 +31,8 @@ from model.interact_contract import declare_vocabulary, vocabulary
 
 
 def test_new_words_reopen_a_thread_without_settling_a_newer_user_turn(page_dir):
-    """Late answers keep their exact scope; a failure receipt stays closed."""
+    """A failure receipt leaves the thread the agent resolved closed, and the answer
+    after it reopens it; the user's new words reopen it again and stay owed."""
     publish(page_dir)
     append_carried_log_record(
         page_dir,
@@ -56,7 +57,6 @@ def test_new_words_reopen_a_thread_without_settling_a_newer_user_turn(page_dir):
         page_dir,
         {"parent": "question", "responds": "question"},
         "Here is the completed answer.",
-        settlement=thread_model.ProviderFinal("test-final"),
     )
     assert answer["responds"] == "question"
     threads = event_folds_model.build_threads(events_model.read_events(page_dir), {})
@@ -80,12 +80,6 @@ def test_new_words_reopen_a_thread_without_settling_a_newer_user_turn(page_dir):
     )
     threads = event_folds_model.build_threads(events_model.read_events(page_dir), {})
     assert threads["question"]["resolved"] is None
-    thread_model.post_reply(
-        page_dir,
-        {"parent": "question", "responds": "question"},
-        "Additional detail on the original question.",
-        settlement=thread_model.ProviderFinal("test-final"),
-    )
     assert delivery_model.current_responses(
         page_dir, events_model.read_events(page_dir)
     ) == {
@@ -138,7 +132,6 @@ def test_late_answer_to_a_thread_widget_reopens_without_repeating_its_obligation
         page_dir,
         {"parent": question["id"], "responds": choice["id"]},
         "I applied your choice.",
-        settlement=thread_model.ProviderFinal("test-final"),
     )
     assert answer["responds"] == choice["id"]
     threads = event_folds_model.build_threads(events_model.read_events(page_dir), {})

@@ -18,7 +18,6 @@ from render_harness import (
     panel_settled,
     resized,
     round_trip,
-    sending,
     told,
     write,
 )
@@ -26,10 +25,8 @@ from render_harness import (
 from browser.threads import (
     IN_LANDING_BAND,
     append_agent_reply,
-    claim_for_codex,
     open_panel_thread,
     seed_panel_threads,
-    stream_reply,
 )
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
@@ -37,47 +34,6 @@ from leaf.source.render_checks import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
-
-
-@pytest.mark.watch_shifts
-def test_a_reply_sent_while_the_agent_streams_moves_nothing_when_accepted(
-    browser, serve, request
-):
-    """The user's message joins the thread above the reply still streaming, where the
-    log will take that reply's answer, so the log accepting it moves nothing, and the
-    stream's growth in the same readings is its arrival, not an edit.
-
-    A panel drawing the user's pending message below the streaming reply would see the
-    accepted reading, whose live reply stands after every logged message, move the
-    reply below it.
-    """
-    url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Record the release", {"section": "h-how"})
-    claim_for_codex(serve.page_dir, request)
-    stream_reply(serve.page_dir, root, "First words")
-
-    page = open_page(browser, url)
-    thread = open_panel_thread(page, root)
-    streamed = thread.locator(".lf-msg[data-lf-author=agent]")
-    expect(streamed.locator(".lf-msg-text")).to_have_text("First words")
-    write(panel_field(page), "And note the date")
-    # The shift watch holds the acceptance to moving nothing; the order is where the
-    # send drew it.
-    with sending(page, "the reply"):
-        page.keyboard.press("ControlOrMeta+Enter")
-    told(page)
-    messages = thread.locator(".lf-msg")
-    expect(messages).to_have_count(3)
-    expect(messages.nth(1)).to_contain_text("And note the date")
-    expect(messages.nth(2)).to_contain_text("First words")
-
-    page.evaluate(RELEASE_FOCUS)
-    stream_reply(serve.page_dir, root, "First words and more of them")
-    told(page)
-    expect(streamed.locator(".lf-msg-text")).to_have_text(
-        "First words and more of them"
-    )
-    expect(page.locator(".lf-fp-head .lf-thread-news:visible")).to_have_count(0)
 
 
 # Where a panel thread's message stands: its offset within the view, the view's scroll,

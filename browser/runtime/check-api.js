@@ -174,3 +174,7 @@ export { colourableAs, colouredAs } from "./readings/syntax.js";
 
 export { pageRange } from "./dom/native-selection.js";
 export { leavesOffered } from "./host/live-leaves.js";
+// The mounted application's routes under Leaf's widget services, with every option they
+// take: the render gate opens each thread that holds markup without moving focus or
+// the page (`openThread`).
+export { mounted } from "./host/mounted.js";

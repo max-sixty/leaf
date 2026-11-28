@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from functools import cached_property
 from pathlib import Path
 
-from leaf.agents.presence import presence_with_activity
+from leaf.agents.presence import presence
 from leaf.base.files import (
     document_descriptor,
     latest_revision,
@@ -47,7 +47,6 @@ class PageRead:
     bound_files: Callable[[], dict[str, dict[str, str]]]
     versions: tuple[dict, ...]
     presence: dict
-    live_stream: dict | None
     now: str
     taken: float
 
@@ -62,7 +61,6 @@ class PageRead:
             active["revision"] if active else None,
             self.presence,
             self.now,
-            self.live_stream,
             revisions=self.revisions,
             revision_reader=self.revision,
         )
@@ -90,7 +88,7 @@ class PageRead:
 
     def through(self, sequence: int) -> PageRead:
         """The read as it stood once event `sequence` was appended: the log and the
-        versions it had stamped by then, without a live streaming reply.
+        versions it had stamped by then.
 
         A browser compares a document view at the boundary its state was read at, and
         `leaf page picture` serves a page as it stood when a comment was posted."""
@@ -114,7 +112,6 @@ class PageRead:
             active=active,
             events=events,
             versions=tuple(version_descriptors(events, self.revisions)),
-            live_stream=None,
         )
 
 
@@ -155,7 +152,7 @@ def read_page(
     except RegistryError:
         registry = None
     revisions = frozenset(list_revisions(page_dir))
-    present, live_stream = presence_with_activity(page_dir, events)
+    present = presence(page_dir, events)
     return PageRead(
         active=active,
         events=events,
@@ -175,7 +172,6 @@ def read_page(
         bound_files=lambda: bound_files(page_dir),
         versions=tuple(version_descriptors(events, revisions)),
         presence=present,
-        live_stream=live_stream,
         now=now or now_iso(),
         taken=time.time(),
     )

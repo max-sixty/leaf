@@ -333,36 +333,15 @@ def session_end() -> None:
     main()
 
 
-@cli.group(short_help="Launch the experimental Codex terminal.")
+@cli.group(hidden=True)
 def codex() -> None:
-    """Launch Codex or run Leaf's delivery adapter."""
-
-
-@codex.command(
-    "launch",
-    cls=PrintsItself,
-    short_help="Launch an experimental streaming Codex terminal.",
-)
-@click.option("--codex-path", hidden=True)
-def codex_launch(codex_path: str | None) -> int:
-    """Run Codex with a private local App Server for Leaf delivery and activity.
-
-    This integration is experimental.
-    """
-    from leaf.agents.codex_adapter import cmd_codex_launch
-
-    return cmd_codex_launch(codex_path)
+    """Run Leaf's Codex delivery adapter."""
 
 
 @codex.command("run", cls=PrintsItself, hidden=True)
 @click.option("--codex-path", required=True)
 @click.option("--handshake", type=int, required=True)
-@click.option("--app-server", hidden=True)
-def codex_run(
-    codex_path: str,
-    handshake: int,
-    app_server: str | None,
-) -> None:
+def codex_run(codex_path: str, handshake: int) -> None:
     """Run the detached adapter child."""
     from leaf.base.detached import Handshake
     from leaf.base.leases import release_on_termination
@@ -371,7 +350,7 @@ def codex_run(
     release_on_termination()
     # Exiting inside the handshake tells a parent still waiting on it the status.
     with Handshake(handshake) as answer:
-        sys.exit(run_adapter(codex_path, answer, app_server))
+        sys.exit(run_adapter(codex_path, answer))
 
 
 @cli.group(short_help="Create, check, stamp, and read pages.")

@@ -208,6 +208,15 @@ def served_view(
     return sent
 
 
+def served_row(
+    documents: dict[int, str] | str, events: tuple[dict, ...] | list[dict] = ()
+) -> dict:
+    """The row the page's server publishes for its neighbours and Leaf's Claude Code
+    band (`PageStateService.activity_row`), from the inputs `served_reading` folds."""
+    folded = _fold(documents, events)
+    return PageStateService(Path(), source=_FoldedPage(folded)).activity_row()[0]
+
+
 class _FoldedPage(LivePage):
     """A live page whose transaction reads a fold's inputs rather than a directory:
     no other page is live, and the news token names the fold's log."""
@@ -283,7 +292,6 @@ def _fold(
         bound_files=dict,
         versions=tuple(version_descriptors(log, parsed)),
         presence=presence or UNCLAIMED,
-        live_stream=None,
         now=NOW,
         taken=float(len(log) + 1),
     )

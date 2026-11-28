@@ -85,8 +85,7 @@ In [module-reading.md](module-reading.md):
 - "Markdown": `pageLinks`.
 - "Code": `langForPath`, `dressCode` and `copyControl`.
 - "Media URLs": `scopedMediaUrl`.
-- "Reading obligations and the On lists": `readObligations`, `readQueues`,
-  `answerWords` and `obligationActions`.
+- "Reading and opening obligations": `readObligations` and `answerWords`.
 - "Work hierarchies": `readWork`.
 - "Page history and reports": `readHistory` and `readReports`.
 - "Reading version changes": `comparisonChanges`.
@@ -114,8 +113,8 @@ In [module-scroll-and-motion.md](module-scroll-and-motion.md):
 In [module-annotations.md](module-annotations.md):
 
 - "Margin contributions": `registerContribution` and `presentContributionEntry`.
-- "Reading and opening Threads from a widget": `readThreads`, `threadActions`,
-  `threadInput`, `landInThread` and `agentName`.
+- "Reading and opening Threads from a widget": `readThreads`, `threadActions` and
+  `agentName`.
 - "Owning the primary conversation presentation": `registerThreadPresentation`.
 - "Widget-local Thread placement": `threadSurface`.
 - "Page annotation presentation": `placePageThreads`.
@@ -162,8 +161,8 @@ does without them, on a Leaf page too:
   page"). It takes no other words from an element the author wrote: on a Leaf page
   that element can also hold words Leaf wrote, which its `textContent` or a copy of
   its nodes would carry along.
-- In place of `motion`, it moves a box with a transition in its stylesheet, as
-  `lf-timeline` moves its playhead (`module-scroll-and-motion.md`, "Motion").
+- In place of `motion`, it moves a box with a transition in its stylesheet
+  (`module-scroll-and-motion.md`, "Motion").
 
 `effect-widget.js` and `widget-services.js` load there too. Leaf adds its services
 through the element's props, Commands and declarations (`module-widgets.md`), and a

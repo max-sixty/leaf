@@ -888,7 +888,7 @@ export function createAnnotationInventory({
             ),
             workflowReceipt: workflowReceipt(group.items),
             // Whether the agent is at work on this target, and not stalled: an update
-            // here it is working on or replying to, or a to-do with a start running.
+            // here it is working on, or a to-do with a start running.
             atWork:
               progressFace(workflowReceipt(group.items)) === "working" ||
               group.items.some((item) => item.atWork),

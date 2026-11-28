@@ -27,10 +27,6 @@ envelope's JSON in `text`, which you join in order, and its `next` is the comman
 that reads the following part, or null on the last. Only the last part carries
 `acknowledge`.
 
-An envelope with `correction` retries one answer Leaf refused to post: its
-`diagnostic` says why, and its `instruction` asks you to fix that failure and answer
-the same input again, keeping the work you already did.
-
 Events keep their stored fields and log order, and add:
 
 - `subject`: the page, thread, or widget the event changes.
@@ -59,8 +55,8 @@ Events keep their stored fields and log order, and add:
   obligation `id` and the `text` that asked it. Their next message answers these by
   rule, whatever it says, so its `handling` says how to reopen one it left standing.
 - `answer`: the response the event owes. A `kind: "reply"` answer is a thread reply,
-  written with `leaf thread reply <answer.ref>` ([threads](threads.md)), or by your
-  turn's final message where its `writer` is `"turn"`. A `kind: "markup"` answer is the
+  written with `leaf thread reply <answer.ref>` ([threads](threads.md)). A
+  `kind: "markup"` answer is the
   page revision its `handling` names, and a reply does not replace it. Until the
   answer is written, `leaf page close` refuses, and the Stop hook holds the turn
   open unless the turn started the update (`references/conversation-loop.md`,

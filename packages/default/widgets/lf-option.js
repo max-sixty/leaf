@@ -9,15 +9,23 @@
  * Its own tag and module, since the registry declares its root (`shadow`) as it does
  * the group's: the page's readings, such as Go-to's list of controls, search the roots
  * the registry declares. */
-import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
+import {
+  Effect,
+  Html,
+  Mount,
+  Queue,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import {
   elementById,
-  landInThread,
   placePreview,
+  readObligations,
   rowWalk,
-  threadInput,
 } from "/runtime/widget-api.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { OpenThread } from "/runtime/widget-services.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 
 // The title of the keys a mark and its group answer.
@@ -63,9 +71,15 @@ export const fieldOf = (host) =>
     host.shadowRoot?.querySelector(".lf-another leaf-text") ?? null
   );
 // A page obligation owns the ordinary add form below its options. An obligation already
-// inside a thread has no second form; its surrounding thread owns the reply.
+// inside a thread has no second form; its surrounding thread owns the reply, the thread
+// the group's obligation names.
 /** @param {Element} host */
-const replyOf = (host) => (fieldOf(host) ? null : threadInput(host));
+const replyThread = (host) =>
+  fieldOf(host)
+    ? null
+    : (readObligations(host).all.find((item) => item.thread)?.thread ?? null);
+
+const OptionMessage = UiSchema.TaggedEnum({ Replied: { thread: Schema.String } });
 
 // Pointing at the mark reads nothing: its round or square corner says whether the group
 // takes one option or any, the option's words stand beside it, and the digit drawn on
@@ -76,47 +90,50 @@ const noPreview = () => false;
 // From a mark, arrows walk the options and Space toggles. Declared on the mark rather
 // than the group, because the group holds the option's own argument too — a link, a
 // say-box, a tabbed exhibit — and a scope over the whole subtree would promise local
-// mechanics from any of them.
-const MarkKeys = Mount.make("MarkKeys", {}, (/** @type {HTMLElement} */ mark) =>
-  Effect.sync(() => {
-    const option = /** @type {ShadowRoot} */ (mark.getRootNode()).host;
-    const host = /** @type {HTMLElement} */ (option.parentElement);
-    /** @type {any} */ (mark).lfCommands = {
-      title: SECTION,
-      rows: [
-        {
-          id: "option.reply",
-          keys: ["Enter"],
-          title: "reply",
-          when: () => Boolean(replyOf(host)),
-          // The box hands the user back to the thread it belongs to, and to this option
-          // where that thread is nowhere to stand — the route `landInThread` records
-          // for exactly that case, and the one Escape out of a text box reads.
-          run: () => {
-            const reply = replyOf(host);
-            if (reply)
-              landInThread(reply, { target: mark, line: "back to the options" });
+// mechanics from any of them. Enter replies in the thread holding the group, which the
+// component asks Leaf to open on its reply box, so the mount sends it the press.
+const MarkKeys = Mount.makeStream("MarkKeys", {}, (/** @type {HTMLElement} */ mark) =>
+  Stream.callback((queue) =>
+    Effect.sync(() => {
+      const option = /** @type {ShadowRoot} */ (mark.getRootNode()).host;
+      const host = /** @type {HTMLElement} */ (option.parentElement);
+      /** @type {any} */ (mark).lfCommands = {
+        title: SECTION,
+        rows: [
+          {
+            id: "option.reply",
+            keys: ["Enter"],
+            title: "reply",
+            when: () => Boolean(replyThread(host)),
+            run: () => {
+              const thread = replyThread(host);
+              if (thread) Queue.offerUnsafe(queue, OptionMessage.Replied({ thread }));
+            },
           },
-        },
-        ...rowWalk({
-          id: "option",
-          noun: "Option",
-          plural: "options",
-          rows: () => optionsOf(host).flatMap((o) => markOf(o) ?? []),
-        }),
-        { id: "option.toggle", keys: [" "], title: "toggle", run: () => mark.click() },
-        { id: "option.reach", keys: [], label: "⇥", title: "Reach an option's mark" },
-      ],
-    };
-    mark.dispatchEvent(
-      new CustomEvent("lf-commands", { bubbles: true, composed: true }),
-    );
-    // The group's scope names this mark as its option's control.
-    host.dispatchEvent(
-      new CustomEvent("lf-commands", { bubbles: true, composed: true }),
-    );
-    return Component.noop;
-  }),
+          ...rowWalk({
+            id: "option",
+            noun: "Option",
+            plural: "options",
+            rows: () => optionsOf(host).flatMap((o) => markOf(o) ?? []),
+          }),
+          {
+            id: "option.toggle",
+            keys: [" "],
+            title: "toggle",
+            run: () => mark.click(),
+          },
+          { id: "option.reach", keys: [], label: "⇥", title: "Reach an option's mark" },
+        ],
+      };
+      mark.dispatchEvent(
+        new CustomEvent("lf-commands", { bubbles: true, composed: true }),
+      );
+      // The group's scope names this mark as its option's control.
+      host.dispatchEvent(
+        new CustomEvent("lf-commands", { bubbles: true, composed: true }),
+      );
+    }),
+  ),
 );
 
 const OptionFace = Html.component({
@@ -127,10 +144,12 @@ const OptionFace = Html.component({
     option: Schema.Unknown,
   }),
   model: Schema.Struct({}),
-  message: Schema.Never,
+  message: OptionMessage,
 }).make({
   init: () => ({}),
-  update: {},
+  update: {
+    Replied: ($, { thread }) => $.run(OpenThread.make({ thread, part: "reply" })),
+  },
   view: (h) => {
     const { face } = h.props;
     const option = /** @type {Element} */ (h.props.option);

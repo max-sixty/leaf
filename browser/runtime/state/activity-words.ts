@@ -7,7 +7,7 @@
 import { capitalized, counted } from "../lib/words.js";
 import { ago } from "./presence.js";
 import { itemNoun } from "./queues.js";
-import { agentSays, leafSays, saidBy, wordsText } from "../base/voice.js";
+import { agentSays, leafSays, wordsText } from "../base/voice.js";
 import type {
   ServedActivity,
   ServedLivePage,
@@ -67,16 +67,10 @@ const atWork = ({ state, reason }: Pick<Activity, "state" | "reason">) =>
   state === "running" || reason === "terminal";
 // Every step the server may report (`ServedWorkKind`) has its words here, in Leaf's
 // voice, since the harness observed the step and the agent said none of them
-// (glossary.md, "Reader-facing words"), but for a reply being written, the agent's own
-// act, which Threads says as Replying in its voice too (records/thread/workflow.js).
+// (glossary.md, "Reader-facing words").
 const WORK_WORDS: Record<ServedWorkKind, string> = {
   working: "Working",
-  thinking: "Thinking",
-  tool: "Using a tool",
-  awaiting_approval: "Approval needed",
-  awaiting_input: "Input needed",
   awaiting_user: "Question waiting",
-  replying: "Writing a reply",
 };
 // What each canonical count says the agent owes, in the order a reader is told: the
 // answers by where their update stands, and those no turn has taken in. The server
@@ -99,12 +93,11 @@ const phrased = (counts: Activity["counts"], kinds: (keyof typeof COUNT_PHRASES)
 //
 // - `working` says the agent's turn is at work, or held by a dialog in its own window
 //   (`waits`), which only the user's answer there frees.
-// - `left` says the turn's ending retired the belief (reason `stopped`, or
-//   `interrupted`), and `silentSince` dates the silence by the reading's own `ts`,
-//   which the server already sets to that ending.
-// - `work` names the step, said by whoever says it, and where a dialog in the agent's
-//   own window holds it, that the user answers it in the terminal, since nothing on
-//   the page does.
+// - `left` says the turn's ending retired the belief (reason `stopped`), and
+//   `silentSince` dates the silence by the reading's own `ts`, which the server
+//   already sets to that ending.
+// - `work` names the step, and where a dialog in the agent's own window holds it,
+//   that the user answers it in the terminal, since nothing on the page does.
 // - `waiting` phrases the updates no turn has taken in, and `owed` the answers by
 //   where their update stands, for a seat with room to say them beside `waiting`.
 export function activityFacts({ activity }: { activity: ServedLivePage["activity"] }) {
@@ -114,12 +107,11 @@ export function activityFacts({ activity }: { activity: ServedLivePage["activity
     tone: toneOf(activity),
     working: atWork(activity),
     waits,
-    work: saidBy(
-      activity.observed_kind === "replying" ? "agent" : "leaf",
+    work: leafSays(
       WORK_WORDS[activity.observed_kind ?? "working"] +
         (waits ? " in the terminal" : ""),
     ),
-    left: activity.reason === "stopped" || activity.reason === "interrupted",
+    left: activity.reason === "stopped",
     silentSince: ago(activity.ts),
     waiting: Object.freeze(phrased(counts, ["unseen"])),
     owed: Object.freeze(phrased(counts, ["running", "waiting", "blocked"])),
@@ -236,9 +228,7 @@ function statusWords({
   // harness, in Leaf's voice, and the agent's sentence takes its place: the words in
   // the agent's voice are the agent's to choose. The user asked for the row not to go
   // blank until then, and rejected Leaf's guess at the agent's words ("Got your
-  // comment", "Working on it"), which puts Leaf's words in the agent's mouth. The row
-  // keeps the one word while the step the harness observed changes, as Codex's does
-  // every few seconds, and the disclosure names that step.
+  // comment", "Working on it"), which puts Leaf's words in the agent's mouth.
   if (working) {
     const sentence = detail ? [agentLine(detail, detailSource)] : [];
     // A wait the user answers in the terminal leads, ahead of the sentence it
@@ -248,8 +238,7 @@ function statusWords({
       return [said, said, ""];
     }
     if (detail) return [sentence, sentence, ""];
-    const working = WORK_WORDS.working;
-    return [working, work, work.text === working ? "" : work];
+    return [work, work, ""];
   }
   // The stock words say the agent awaits the user; they report and ask nothing. An
   // update still on its way says so on its own label and in the explanation's count,
@@ -585,7 +574,7 @@ export function leafRow(entry: { activity: ServedLivePage["activity"] }) {
             ? stated(facts.work)
             : detail
               ? own
-              : [leafSays(WORK_WORDS.working)]
+              : [facts.work]
           : presence === "here"
             ? blocked
               ? stated(leafSays(silence))

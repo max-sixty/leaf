@@ -70,7 +70,7 @@ helpers save work; `module-authoring.md` is for writing widgets. For text that c
 during an interaction, read `page-layout.md`, "Space for changing text".
 
 A page module that shows the obligations in each card or section of its own layout reads them
-from Leaf (`module-reading.md`, "Reading obligations and the On lists").
+from Leaf (`module-reading.md`, "Reading and opening obligations").
 
 `leaf page check` opens the page once in the host's browser when it has code of its own,
 such as a script or a page widget, or places a widget whose module reads what no static

@@ -656,7 +656,7 @@ export function createFloatingPanel({
   // The panel's durations and curves, which its stylesheet declares on it and says why
   // each is what it is (floating-panel.css, "The panel's motion"), read live as every
   // `--lf-motion-*` is.
-  const ease = () => motionEasing("--lf-motion-box-ease", host);
+  const ease = () => motionEasing("--lf-motion-ease", host);
   const foldEase = () => motionEasing("--lf-motion-panel-fold-ease", host);
   const resizeMs = () => motionTime("--lf-motion-box-resize", host);
   const foldMs = () => motionTime("--lf-motion-panel-fold", host);
@@ -2382,7 +2382,7 @@ export function createFloatingPanel({
   //
   // The agent's answer to the user's own last turn is the one news the reader hands the
   // view at once (`answersAtOnce`): the user is waiting for it. The view grows to hold
-  // it, work under way and a reply streaming included, up to its cap: the field stays
+  // it, work under way included, up to its cap: the field stays
   // put and the view's top edge rises, carrying its head line and the user's own turn
   // up with it. Past its cap the thread follows the answer into sight or says New reply
   // at the view's foot, the view being the box it names as its scroller
@@ -4382,7 +4382,7 @@ export function createFloatingPanel({
             : threadName(message.thread)))
         : asking && thread
           ? threadName(thread)
-          : queueTitle(item);
+          : queueTitle(item.obligation);
     const said = message
       ? ""
       : asking
@@ -4636,7 +4636,8 @@ export function createFloatingPanel({
     } else if (answered && !opened)
       end = html`<span class="lf-fp-value">${voiced(obligationEnding(record))}</span>`;
     else if (where) end = html`<span class="lf-fp-value">${where}</span>`;
-    const name = heading || (thread ? threadHeading(thread) : queueTitle(item));
+    const name =
+      heading || (thread ? threadHeading(thread) : queueTitle(item.obligation));
     // An opened line draws a card under it only where the card holds something, such
     // as Discuss. A to-do on the whole page has nothing there, so opening it only shows
     // its running line whole.
@@ -4962,7 +4963,7 @@ export function createFloatingPanel({
           ? html`<p>
               ${voiced([
                 leafSays("Last done: "),
-                agentSays(excerptWords(queueTitle(last), 60)),
+                agentSays(excerptWords(queueTitle(last.obligation), 60)),
               ])}${
                 itemEnding(last).ended
                   ? html`${voiced(leafSays(", "))}${panelAge(/** @type {string} */ (itemEnding(last).ended), { spoken: true, long: true })}`

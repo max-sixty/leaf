@@ -14,7 +14,7 @@ turn is open only once it has an id, so `turn_open` and `turn_closed` read a rec
 and a claim's view of it (`service.claim_reading`) alike, and `session_live` says
 whether the generation may open another. Code that holds a record or a claim asks
 these rather than reading its stamps. The page's served reading carries the claim's
-turn and stamps under the record's names (`presence.presence_with_activity`), so its
+turn and stamps under the record's names (`presence.presence`), so its
 readers ask these too, and activity folds the stamps as dated evidence. Every
 opening passes through `advance_turn`, which keeps the one rule the transitions
 share: a turn id the record holds closed never reopens.
@@ -502,7 +502,7 @@ _RecordValue = TypeVar("_RecordValue", bound=Mapping[str, object])
 
 class Record(Generic[_RecordValue]):
     """One kind of JSON object Leaf keeps outside a page's log and document, such as
-    a page's stream, a claim or a session's lifecycle.
+    a page's drafts, a claim or a session's lifecycle.
 
     Each kind is declared once, beside the module that owns it, whose functions are
     its only writers, and `schema` declares the object. Leaf alone writes these files,
@@ -525,8 +525,7 @@ class Record(Generic[_RecordValue]):
     the build could check only for the keys.
 
     A record that arbitrates between the Leaves on the machine, a page's claim with
-    its session's lifecycle, a page's service, a grant or the Codex adapter's,
-    holds while a file of any shape of it stands (`others`), whatever that file
+    its session's lifecycle, a page's service or a grant, holds while a file of any shape of it stands (`others`), whatever that file
     says, as a lifetime of a kind this Leaf doesn't know does
     (`service.session_lives`): this Leaf refuses to act against it and names the
     repair. So the acts that end one end it at every shape: a session's end, a

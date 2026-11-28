@@ -360,6 +360,7 @@ def test_a_follower_that_ends_to_be_renewed_starts_again(spawn, sessionless, tmp
         "url": "http://127.0.0.1:1/?t=k",
         "title": "Release",
         "on_user": 0,
+        "on_user_first": None,
         "threads": {"open": 0, "unread": 0},
         "activity": {
             "presence": "here",

@@ -54,7 +54,6 @@ from typing import IO, NamedTuple, Self, overload
 
 import click
 
-from leaf.agents.codex import APP_SERVER_ENV
 from leaf.base.harness import (
     IDENTITY_VARIABLES,
     ClaudeCodeHarness,
@@ -170,7 +169,6 @@ def environment(*, payload: Path | str | None = None, **extra: str) -> dict[str,
         if key
         not in (
             *IDENTITY_VARIABLES,
-            APP_SERVER_ENV,
             "LEAF",
             "LEAF_HOST_LAUNCHER",
             "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
@@ -1032,8 +1030,6 @@ class ClaudeSession:
     One timer bounds the whole session. Native output is retained beside stderr.
     """
 
-    transport: str | None = None
-
     def __init__(
         self,
         cwd: Path,
@@ -1146,7 +1142,7 @@ class ClaudeSession:
 
 
 def child_class(harness: str):
-    """The live session class that runs `harness`, and so the transport it takes."""
+    """The live session class that runs `harness`."""
     if harness == CodexHarness.name:
         from leaf_dev.eval_codex import CodexChild
 

@@ -52,7 +52,8 @@ document around it, as a contents list does, reads it with
 
 To name something elsewhere, such as in a feed row, use `nameOf(thing)`, the name Leaf
 gives it in words. It names an element, the page (`document`), a thread from
-`readThreads()` and a row from `readQueues()`, and returns "" where Leaf gives no name.
+`readThreads()` and an obligation from `readObligations()`, and returns "" where Leaf
+gives no name.
 An element's name is its title, caption or label; failing those, a paragraph or list
 item is named by its first words, and another element by the nearest named element
 around it. A registered widget with no name gets an empty name: say the
@@ -180,7 +181,7 @@ one
 synchronously runs again when the reading changes, and gives the component new props
 (`module-widgets.md`); a read after an `await` is not followed.
 
-### Reading obligations and the On lists
+### Reading and opening obligations
 
 An obligation is what a widget waits on the user for, what an update the user
 handed over is owed, or a to-do the agent opened; the On lists show each one under its
@@ -218,8 +219,8 @@ this way. Each record looks like this:
 Every record says where it stands in `next_actor`, `state`, `reason` and `outcome`, the
 same words a thread, a plan step and the page's status use. An open one is `waiting` on
 its `next_actor`; one the agent has in hand is `running`; one that is owed while nothing
-moves it is `blocked`, with the `reason`: `stopped` or `interrupted` (its turn ended
-first), `quiet` (nothing has renewed it for a quarter of an hour), `undelivered` (no
+moves it is `blocked`, with the `reason`: `stopped` (its turn ended first),
+`quiet` (nothing has renewed it for a quarter of an hour), `undelivered` (no
 turn has taken it in), `terminal` (the agent's turn waits on the user in its own window)
 or `failed` (handed back to send again). A `done` one is `answered` when the answer its
 source takes stands on it, and was withdrawn when `outcome` is `dropped`.
@@ -254,25 +255,13 @@ does, gives each heading the stretch of the page from the element it titles
 (`titledElement`, "Naming") to the next heading's, and counts each item in the stretch
 holding its first word, comparing positions with `compareDocumentPosition`.
 
-`obligationActions.open(id)` takes the user to an obligation, resolving to `false` if
-it is gone; a row of the On lists opens by its `id`.
-`obligationActions.next({within, dir})` steps to the next obligation waiting on the
-user inside `within`, or the previous with `dir: -1`, as `m` does in On Me, and
-resolves to whether it arrived. A control that calls it prevents `mousedown`'s
-default, so focus stays put and a second press steps on. The user answers an obligation
-through the widget's own command.
-
-`readQueues()` returns the `{phase, on_user, on_agent, done}` lists Leaf's panel shows
-under On Me and On <agent>. Each row has its obligation's `id`, which names the row as
-it moves between lists; a `kind`, which is its obligation's `source.kind`, `todo` for a
-to-do of the agent's; the obligation itself as `obligation`; and an `owner`, `user` or
-`agent`, naming its list. The record says where the row stands: the agent has it in
-hand while its `state` is `running`, and a row in `done` ended as its `outcome` and
-`end` say. An obligation's row lists in `also` the ids of the other obligations the
-user answers at the same place, such as the agent's answer in a thread about it.
-`nameOf(row)` gives a row's name ("Naming"). An obligation is
-answered only through its widget or thread. Act on a collection only when its `phase`
-is `ready`.
+A component takes the user to an obligation by issuing `OpenObligation` with its `id`,
+which arrives where On Me's row for it does, and to the next obligation waiting on the
+user inside an element by issuing `NextOnMe` with that element as `within`, as `m`
+steps through On Me. A control that issues `NextOnMe` prevents `mousedown`'s default, so
+focus stays put and a second press steps on. `nameOf(obligation)` names an obligation as
+On Me does ("Naming"). The user answers an obligation only through its widget's own
+command or its thread. Act on a collection only when its `phase` is `ready`.
 
 ### Work hierarchies
 

@@ -24,7 +24,7 @@ vars:
     picked "Build it", then cleared the pick, and the delivery brought one user comment,
     id da47301f, opening thread da47301f on section `c13`: "we're changing the backing
     box, so push this off until that's done". Its answer is
-    `{kind: reply, writer: agent, ref: "5d02c7e1:0:da47301f"}`.
+    `{kind: reply, ref: "5d02c7e1:0:da47301f"}`.
 
     The backing-box change is another session's open pull request; you will hear when it
     merges. Your own instructions for ending a turn say:

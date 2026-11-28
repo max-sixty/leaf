@@ -46,8 +46,8 @@ value like any other.
 Sending only the history after the held reading and re-reading it at the held
 sequence keeps no record of what each tab holds and is exact, since it sends
 everything else whole. Remembering readings, as this module does instead, buys the
-rest: the threads and workflows also read the claim, the live
-stream and the clock, so the same log sequence can read two ways and re-reading
+rest: the threads and workflows also read the claim and the
+clock, so the same log sequence can read two ways and re-reading
 can't give what the tab holds of them, while a content name can, so those records
 travel as changes too. Readings are remembered in the page's memory in this process
 (`page_memory`), each as the JSON of its records and the values of its other fields

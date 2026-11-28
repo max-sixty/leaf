@@ -356,6 +356,14 @@ directly as in a terminal").
   about it, such as Before and After or a sample's note, stands on the page just above
   its frame or gutter. Inside, the word reads as part of the interface, which could
   have drawn a band or a heading of its own.
+- **A hover tint waits for a pointer that hovers.** A finger leaves the control it
+  tapped matching `:hover` until its next tap elsewhere, so a tint, wash or ink that
+  `:hover` draws stands under `@media (hover: hover)`, and a tapped control looks like
+  its neighbours. A rule pairing `:hover` with another state splits its hover half out.
+  A library's own hover fill, which Leaf can't wrap, is undone under
+  `@media not (hover: hover)` (controls.css, "Face: Word"). Checks:
+  `test_a_hover_tint_waits_for_a_pointer_that_hovers` for Leaf's sheets, and
+  `test_a_tapped_button_looks_like_its_neighbour` for the library's fill.
 - **One role, one face.** Two controls of one kind look the same, and a face used twice
   is a token or a shared rule ("Layouts, styles and controls", below, says how code
   keeps this).
@@ -379,6 +387,16 @@ Motion helps the eye follow a change, and costs the user time whenever they wait
   theme's for the document, and a runtime surface's own sheet for that surface, as
   `floating-panel.css` does for the panel. A script reads one with
   `runtime/lib/motion-timing.js`.
+- **How often an act repeats decides whether it moves, not what started it.** What the
+  user does in runs, such as stepping through a list, a timeline or a tab strip, or
+  holding a key that repeats, shows each result at once, since motion trails every
+  step after the first: a tab strip's line travels for a pointer and lands at once
+  under the arrow keys, and a preview fades in only when no other stood just before.
+  Motion that shows where something came from or went plays for a key as for a
+  pointer, as a sent message rises from the field, a panel view grows from its row, a
+  resolved thread folds away and the page glides by a paging key. It plays over a
+  result already in place, as `runtime/dom/box-motion.js` sets out for a floating box,
+  and the user finds those acts fluid with it and jerky without it.
 - **Animations are restrained and finite, and acknowledge state changes.** The one continuous animation
   is the sheen (`@keyframes lf-sheen` in `styles/components/surfaces.css`), which marks
   agent work in progress. It stops when the work ends and is static under reduced

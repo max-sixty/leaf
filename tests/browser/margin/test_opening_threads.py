@@ -564,8 +564,9 @@ def test_a_card_quotes_the_words_a_revision_rewrote_under_its_head_line(browser,
         "Reword the plan",
     )
     wait_for_revision(page, 2)
-    expect(card).to_be_hidden()
-    assert open_where_the_user_stands(page, "plan") is True
+    # The card keeps to its thread as the revision moves it to its section's row
+    # (margin-projection.js, `followCardThread`).
+    expect(card).to_be_visible()
     # The bracket says where the words stood, so the label names no place.
     expect(head.locator(".lf-quote-label")).to_have_text("Changed")
     expect(head.locator(".lf-thread-quote")).to_have_text("Manual review first.")

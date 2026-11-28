@@ -80,6 +80,8 @@ import { stageOf, watchOwner } from "../arrivals.js";
 import { COMMANDS } from "../../lib/widget-events.js";
 import { reportFailure } from "../../lib/failure.js";
 
+// `stated` is the `lfCommands` object the scope was read from, where it was.
+
 // The scopes still owed a first paint. A declaration joins here and `reflectFirstScopes`
 // takes it out again, so one reading is owed per declaration whether that reading stands
 // or refuses it. Transient by construction: `attachScope` schedules the frame that drains
@@ -424,20 +426,27 @@ function wireButton(control) {
 // paints its declaration: a key run in the same task that focused a new thread card
 // clicked a Resolve the paint had not yet wired, and nothing happened. So a declaration
 // wires the buttons it names as elements when it is made; the press reads its command
-// from the declaration's reading. A control named by a getter may not exist yet, and is
-// wired at the element's reading as before.
-function wireDeclaredButtons(scope) {
-  if (scope.contextual || scope.sequence) return;
+// from the declaration's reading. A control a getter names is wired too where it
+// already stands; one that doesn't yet is wired at the element's reading. The buttons
+// are all read before any is wired (`declaredButtons`), since a getter can throw.
+function declaredButtons(scope) {
+  const found = [];
+  if (scope.contextual || scope.sequence) return found;
   for (const row of scope.rows) {
     if ((!row.run && !row.runKey) || typeof row.routes === "function") continue;
     for (const entry of row.routes?.length ? row.routes : [row]) {
-      const control = entry.control ?? row.control;
-      if (control instanceof HTMLButtonElement && !projectedOnto(control, scope)) {
-        wireButton(control);
-        // The pass reads whether the declaration names it after all.
-        dirtyButtons.add(control);
-      }
+      const control = word(entry.control ?? row.control);
+      if (control instanceof HTMLButtonElement && !projectedOnto(control, scope))
+        found.push(control);
     }
+  }
+  return found;
+}
+function wireButtons(buttons) {
+  for (const control of buttons) {
+    wireButton(control);
+    // The pass reads whether the declaration names it after all.
+    dirtyButtons.add(control);
   }
 }
 
@@ -670,12 +679,17 @@ function forgetScopedElement(el) {
 // Stand a declaration on `where` in place of whatever stood there, owed its first
 // reading. A scope is never changed once it stands: its contextual aliases are built
 // from it once (`localContext`), so a new reading is a new scope.
-function attachScope(where, declaration) {
-  const scope = { ...declaration, el: where, validated: false };
+function attachScope(where, declaration, stated) {
+  const scope = { ...declaration, el: where, validated: false, stated };
+  // Read before anything changes, since a getter can throw, which leaves the scope
+  // standing as it was, or say a newer declaration on the element, which then stands.
+  const buttons = declaredButtons(scope);
+  if (stated !== undefined && where.lfCommands !== stated)
+    return elementScopes.get(where) ?? scope;
   unpainted.delete(where);
   elementScopes.set(where, scope);
   unpainted.set(where, scope);
-  wireDeclaredButtons(scope);
+  wireButtons(buttons);
   rememberScopedElement(where);
   stand(where);
   reread(where);
@@ -779,7 +793,10 @@ export const commandsOn = directive(
 // page without Leaf, which hears nothing, binds no key. The element is the one the event
 // began at, read off its path, since the window sees a shadow host as the target of an
 // event from inside its root; a closed root hides the element, and its host is read in
-// its place. A declaration other than the one standing stands in its
+// its place. The scope standing on an element records the object it was read from
+// (`stated`), in the one record of what stands there, which `attachScope` writes before
+// it runs anything that can say another declaration on the element meanwhile. A
+// declaration other than the one standing stands in its
 // place, and none withdraws it; the same one standing means a row's reading moved, so
 // the element reads its rows again (`mark`), and so does every reader of the register's
 // availability. An element that says it drew (`detail.within`) has every scope at or
@@ -798,7 +815,6 @@ export const commandsOn = directive(
 // every page at every mutation, and would still leave a later change to be said. So
 // the element says it, and the render check walks once for one never heard
 // (`commandsUnread`).
-const declared = new WeakMap();
 const heard = new WeakSet();
 /** Whether `element` holds an `lfCommands` this module never read. */
 export const commandsUnread = (element) =>
@@ -808,22 +824,21 @@ addEventListener(COMMANDS, (event) => {
   if (!(element instanceof Element)) return;
   const declaration = element.lfCommands ?? null;
   if (declaration !== null) heard.add(element);
-  const standing = declared.get(element);
-  if (declaration === (standing?.declaration ?? null)) {
+  const standing = elementScopes.get(element);
+  const stated = standing?.stated ? standing : undefined;
+  if (declaration === (stated?.stated ?? null)) {
     if (event.detail?.within) return paintKeysWithin(element);
-    if (standing) mark(element);
+    if (stated) mark(element);
     availabilityDirty = true;
     repaint();
     return;
   }
   if (!declaration) {
-    declared.delete(element);
-    if (detachScope(element, standing.scope)) repaint();
+    if (detachScope(element, stated)) repaint();
     return;
   }
   try {
-    const scope = attachScope(element, statedScope(declaration).scope);
-    declared.set(element, { declaration, scope });
+    attachScope(element, statedScope(declaration).scope, declaration);
   } catch (error) {
     reportFailure(element, error);
   }
@@ -889,7 +904,7 @@ export function projectCommandScope(control, projector, capability = null) {
   } else {
     projections.set(projector, capability.scope);
     projectedScopes.set(control, projections);
-    wireDeclaredButtons(capability.scope);
+    wireButtons(declaredButtons(capability.scope));
     rememberScopedElement(control);
     stand(control);
   }

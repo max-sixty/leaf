@@ -327,9 +327,13 @@ lf-option::part(press) {
  * mark the next toggle takes. */
 @media screen {
   lf-options:not(:where([data-lf-exhibit]) *)
-    > lf-option:not([selected]):hover::part(mark)::before,
-  lf-options:not(:where([data-lf-exhibit]) *)
     > lf-option:not([selected])::part(mark lf-focus)::before {
+    border-color: var(--lf-ink-2);
+  }
+}
+@media screen and (hover: hover) {
+  lf-options:not(:where([data-lf-exhibit]) *)
+    > lf-option:not([selected]):hover::part(mark)::before {
     border-color: var(--lf-ink-2);
   }
 }
@@ -480,8 +484,13 @@ lf-options::part(done) {
      * than the wash, and washing it deeper would take its muted words below 4.5:1
      * (tokens.css, `--lf-muted`). The fill is not transitioned, since the tokens
      * change when the palette flips and every cell would animate between them. */
-    & > lf-option:not([selected]):is(:hover, [data-lf-control-focus]) {
+    & > lf-option:not([selected])[data-lf-control-focus] {
       --lf-ground: color-mix(in srgb, var(--lf-fill) 92%, var(--lf-ink));
+    }
+    @media (hover: hover) {
+      & > lf-option:not([selected]):hover {
+        --lf-ground: color-mix(in srgb, var(--lf-fill) 92%, var(--lf-ink));
+      }
     }
     /* The pick fills the cell with the picked ground and rings it inside its edge
      * (above). */

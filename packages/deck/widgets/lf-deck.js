@@ -113,13 +113,15 @@ import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { tally, tallyWords } from "/runtime/lib/obligation-tally.js";
 
 // How far a touch drag travels before a release sends the card, or how fast a shorter
-// flick of at least a quarter of that goes, in pixels a millisecond over the whole
-// drag, the speed at which Vaul's drawers close; how long a card takes to leave, the
-// next to come up, and a card a short drag let go to settle back; and how long a card
-// that came up takes no press. Every move plays on the theme's curve, so a card leaves
-// and arrives at speed from its first frame, as a flicked card is already moving.
+// flick of at least a quarter of that goes, in pixels a millisecond over the finger's
+// latest move, the speed at which Vaul's drawers close, unless the finger rested longer
+// than REST_MS before it let go; how long a card takes to leave, the next to come up,
+// and a card a short drag let go to settle back; and how long a card that came up takes
+// no press. Every move plays on the theme's curve, so a card leaves and arrives at
+// speed from its first frame, as a flicked card is already moving.
 const SWIPE = 80;
 const FLICK = 0.11;
+const REST_MS = 100;
 const LEAVE_MS = 200;
 const ARRIVE_MS = 260;
 const RETURN_MS = 200;
@@ -179,10 +181,11 @@ customElements.define(
     // Ends the motion in flight at once, landing every element where it belongs.
     /** @type {((upcoming?: HTMLElement | null) => void) | null} */
     #landing = null;
-    // A touch drag on the open card: where and when it began, how far the finger has
-    // gone (`dx`) and the card with it (`shown`), and whether the card still waits, so
-    // it can't go right (`stays`).
-    /** @type {{id: number, x: number, y: number, at: number, dx: number, shown: number, stays: boolean, moving: boolean, held?: PromiseWithResolvers<void>} | null} */
+    // A touch drag, owned by the card it began on and the finger that began it: where
+    // it began, how far the finger has gone (`dx`) and the card with it (`shown`), the
+    // finger's speed over its latest move and when that was (`vx`, `t`), and whether
+    // the card still waits, so it can't go right (`stays`).
+    /** @type {{card: HTMLElement, id: number, x: number, y: number, t: number, vx: number, dx: number, shown: number, stays: boolean, moving: boolean, held?: PromiseWithResolvers<void>} | null} */
     #drag = null;
     // A card a short drag let go, settling back.
     /** @type {Animation | null} */
@@ -271,7 +274,11 @@ customElements.define(
         this.addEventListener("pointerdown", (event) => this.#press(event), options);
         this.addEventListener("pointermove", (event) => this.#follow(event), options);
         this.addEventListener("pointerup", (event) => this.#release(event), options);
-        this.addEventListener("pointercancel", () => this.#settle(), options);
+        this.addEventListener(
+          "pointercancel",
+          (event) => event.pointerId === this.#drag?.id && this.#settle(),
+          options,
+        );
         return () => this.#settle();
       });
     }
@@ -337,6 +344,8 @@ customElements.define(
       this.#landing?.(next);
       const card = this.#open;
       if (next === card) return this.#show(next);
+      // A drag on the card that goes ends with it, as a key's Later under a finger does.
+      this.#settle();
       // Once the pass is over the forward control goes too, the end frame's step back in
       // standing for it.
       const carry = this.#carry([card ?? this.#end, ...(next ? [] : [this.#forward])]);
@@ -636,12 +645,14 @@ customElements.define(
       // otherwise take with it unsettled.
       if (this.#drag?.moving) return;
       // A finger that takes the card as it settles back takes it at rest.
-      this.#returning?.finish();
+      if (this.#returning?.playState === "running") this.#returning.finish();
       this.#drag = {
+        card,
         id: event.pointerId,
         x: event.clientX,
         y: event.clientY,
-        at: event.timeStamp,
+        t: event.timeStamp,
+        vx: 0,
         dx: 0,
         shown: 0,
         stays: false,
@@ -652,9 +663,12 @@ customElements.define(
     /** @param {PointerEvent} event */
     #follow(event) {
       const drag = this.#drag;
-      const card = this.#open;
-      if (drag?.id !== event.pointerId || !card) return;
-      drag.dx = event.clientX - drag.x;
+      if (drag?.id !== event.pointerId) return;
+      const { card } = drag;
+      const dx = event.clientX - drag.x;
+      drag.vx = (dx - drag.dx) / Math.max(1, event.timeStamp - drag.t);
+      drag.t = event.timeStamp;
+      drag.dx = dx;
       if (!drag.moving) {
         // A vertical move is the page scrolling (`touch-action: pan-y`).
         if (Math.abs(event.clientY - drag.y) > Math.abs(drag.dx))
@@ -684,30 +698,38 @@ customElements.define(
       if (drag?.id !== event.pointerId) return;
       if (!drag.moving) return (this.#drag = null);
       const readings = this.#readings();
-      const card = this.#open;
+      const { card } = drag;
       const from = `translateX(${drag.shown}px) rotate(${drag.shown / 30}deg)`;
       const reach = Math.abs(drag.dx);
+      // A finger that rested before it let go flicked nothing.
+      const speed = event.timeStamp - drag.t > REST_MS ? 0 : drag.vx;
       const sent =
         reach >= SWIPE ||
-        (reach >= SWIPE / 4 && reach / (event.timeStamp - drag.at) > FLICK);
+        (reach >= SWIPE / 4 &&
+          Math.sign(speed) === Math.sign(drag.dx) &&
+          Math.abs(speed) > FLICK);
       const side =
         sent && drag.dx < 0
           ? "left"
-          : sent && !(readings && card && waitsOn(readings(card)))
+          : sent && !(readings && waitsOn(readings(card)))
             ? "right"
             : null;
       this.#settle();
-      if (side) this.#onward(side, from);
-      else if (card)
-        this.#returning = motion(
-          card,
-          [{ transform: from }, { transform: "none" }],
-          RETURN_MS,
-        );
+      if (side) return this.#onward(side, from);
+      const back = motion(
+        card,
+        [{ transform: from }, { transform: "none" }],
+        RETURN_MS,
+      );
+      this.#returning = back;
+      const done = () => {
+        if (this.#returning === back) this.#returning = null;
+      };
+      back?.finished.then(done, done);
     }
 
     #settle() {
-      const card = this.#open;
+      const card = this.#drag?.card;
       this.#drag?.held?.resolve();
       this.#drag = null;
       if (!card?.style.translate) return;

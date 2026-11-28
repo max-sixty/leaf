@@ -519,9 +519,11 @@ def test_a_swipe_stays_held_until_the_fingers_lift(browser, serve):
 
 
 def test_a_flick_sends_the_card_where_a_slow_drag_as_short_settles_back(browser, serve):
-    """A drag a third of the way to sending the card, let go after a second, settles the
-    card back; the same drag flicked in a twentieth of a second sends it Later. Each
-    touch carries its own time, so the runner's speed decides neither."""
+    """A drag a third of the way to sending the card, made over a second, settles the
+    card back; the same drag flicked in a twentieth of a second after the finger has
+    rested a second on the card sends it Later, since a flick is judged by the finger's
+    latest move. Each touch carries its own time, so the runner's speed decides
+    neither."""
     context = browser.new_context(
         has_touch=True, viewport={"width": 900, "height": 800}
     )
@@ -531,12 +533,12 @@ def test_a_flick_sends_the_card_where_a_slow_drag_as_short_settles_back(browser,
     box = page.locator("#store-ask-h").bounding_box()
     x, y = box["x"] + 200, box["y"] + box["height"] / 2
 
-    def drag(seconds):
+    def drag(rest, seconds):
         start = datetime.now(UTC).timestamp()
         for kind, dx, at in [
             ("touchStart", 0, 0),
-            ("touchMove", -15, seconds / 2),
-            ("touchMove", -30, seconds),
+            ("touchMove", -15, rest + seconds / 2),
+            ("touchMove", -30, rest + seconds),
         ]:
             cdp.send(
                 "Input.dispatchTouchEvent",
@@ -549,13 +551,17 @@ def test_a_flick_sends_the_card_where_a_slow_drag_as_short_settles_back(browser,
         wait_for_check_api(page, "(api) => api.dragHeld()")
         cdp.send(
             "Input.dispatchTouchEvent",
-            {"type": "touchEnd", "touchPoints": [], "timestamp": start + seconds},
+            {
+                "type": "touchEnd",
+                "touchPoints": [],
+                "timestamp": start + rest + seconds,
+            },
         )
         wait_for_check_api(page, "(api) => !api.dragHeld()")
 
-    drag(1)
+    drag(0, 1)
     assert page.evaluate(OPEN) == "store-ask"
-    drag(0.05)
+    drag(1, 0.05)
     page.wait_for_function(f"() => ({OPEN})() !== 'store-ask'")
 
 

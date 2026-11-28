@@ -72,8 +72,6 @@ In [module-state.md](module-state.md):
   which Leaf remembers, names in the address and returns the user to their place in.
 - "Time readings": `clockValue` reads the server's time.
 - "Editing a bound file": `boundFile`.
-- "Authenticated HTTP connections": `connection`.
-- "LLM generation": `generate`.
 
 In [module-reading.md](module-reading.md):
 
@@ -166,8 +164,9 @@ does without them, on a Leaf page too:
 `effect-widget.js` and `widget-services.js` load there too. Leaf adds its services
 through the element's props, Commands and declarations (`module-widgets.md`), and a
 plain host ignores them all: there the widget's `state` is never set, a Command of
-Leaf's records nothing, and the widget binds no key, shows no preview, offers no
-comment target and says nothing aloud. Off Leaf:
+Leaf's records nothing, a request to the page's server fails (`module-state.md`,
+"Requests to the page's server"), and the widget binds no key, shows no preview,
+offers no comment target and says nothing aloud. Off Leaf:
 
 - A button that must work there makes its own press, from its own click listener: its
   command row names it as `control` and has no `run`, and the widget draws it

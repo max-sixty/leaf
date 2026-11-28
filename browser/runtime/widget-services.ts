@@ -10,8 +10,8 @@
    imports nothing, and it imports nothing dynamically. A service either speaks the
    widget protocol, which a page without Leaf hears nothing of, or calls what portable-
    api.js exports, or reads the application `mounted()` gives, as `mountApplication`
-   sets it, and does nothing where that is null. Each runs in the task of the input
-   that asked.
+   sets it, and where that is null does nothing, or fails where it asks for an
+   answer. Each runs in the task of the input that asked.
 
    Each service makes one of the widget protocol's calls (module-widgets.md) or
    does what a function of Leaf's does, as its entry says:
@@ -64,17 +64,47 @@
      `unrecorded` where Leaf sent nothing, as for a reaction that already stands as
      asked or one the message doesn't take.
    - `ShowHeld` shows what the element's `HeldReading`s hold back, since the reader
-     asked to see it (held-news.js, `showHeldReadings`). */
+     asked to see it (held-news.js, `showHeldReadings`).
+
+   Four services ask the page's server for an answer and send once, never retrying,
+   since a request may have had its effect, as a generation its charge. Each
+   succeeds with the answer, and fails in the error channel with an `Error` whose
+   message says why in words a widget can show, as where the page isn't live or Leaf
+   doesn't serve it:
+
+   - `Generate` asks the host's model for a response to `input`, under
+     `instructions`, matching the JSON Schema `schema` (llm-api.js).
+   - `FetchFromConnection` reads `path` from the origin the host granted the page as
+     `connection`, and succeeds with the upstream's `{status, headers, body}`, an
+     HTTP error included (http-api.js).
+   - `ReadFile` reads the file the page binds as `binding` (file-api.js, `readFile`).
+   - `SaveFile` writes `text` to that file only while it is still at `revision`. A
+     refusal in the server's words, which wrote nothing, is a success,
+     `{refused, current}`, and a failure means the save may have reached the file
+     (file-api.js, `saveFile`). */
 import { Command, Effect, Schema } from "/vendor/effect-ui.js";
 import { mounted, type MountedApplication } from "./host/mounted.js";
 import { tabStore } from "./state/tab-store.js";
 import { ANNOUNCE, sendGesture } from "./lib/widget-events.js";
+import { exceptionError } from "./lib/exception.js";
 
 /** Where a thread a widget starts stands (`events.md`, "Anchors"). */
 type Anchor = NonNullable<Parameters<MountedApplication["startThread"]>[0]["anchor"]>;
+/** The JSON Schema a generation's response matches. */
+type GenerationSchema = Parameters<MountedApplication["generate"]>[0]["schema"];
 
 /** What became of a recorded gesture. */
 const Delivery = Schema.Literals(["admitted", "refused", "unrecorded"]);
+
+/** Why a request got no answer, in words a widget can show. */
+const Failure = Schema.instanceOf(Error);
+
+/** A file the page binds, as its server answers it. */
+const BoundFile = Schema.Struct({
+  label: Schema.String,
+  text: Schema.String,
+  revision: Schema.String,
+});
 
 export class RecordAction extends Command.Service<RecordAction>()("leaf/RecordAction", {
   args: {
@@ -165,6 +195,52 @@ export class ReactToMessage extends Command.Service<ReactToMessage>()(
 
 export class ShowHeld extends Command.Service<ShowHeld>()("leaf/ShowHeld", {}) {}
 
+export class Generate extends Command.Service<Generate>()("leaf/Generate", {
+  args: {
+    input: Schema.String,
+    instructions: Schema.optional(Schema.String),
+    schema: Schema.Record(Schema.String, Schema.Unknown),
+  },
+  success: Schema.Struct({
+    value: Schema.Unknown,
+    model: Schema.String,
+    usage: Schema.Struct({
+      inputTokens: Schema.NullOr(Schema.Number),
+      outputTokens: Schema.NullOr(Schema.Number),
+    }),
+    durationMs: Schema.Number,
+  }),
+  error: Failure,
+}) {}
+
+export class FetchFromConnection extends Command.Service<FetchFromConnection>()(
+  "leaf/FetchFromConnection",
+  {
+    args: { connection: Schema.String, path: Schema.String },
+    success: Schema.Struct({
+      status: Schema.Number,
+      headers: Schema.Record(Schema.String, Schema.String),
+      body: Schema.String,
+    }),
+    error: Failure,
+  },
+) {}
+
+export class ReadFile extends Command.Service<ReadFile>()("leaf/ReadFile", {
+  args: { binding: Schema.String },
+  success: BoundFile,
+  error: Failure,
+}) {}
+
+export class SaveFile extends Command.Service<SaveFile>()("leaf/SaveFile", {
+  args: { binding: Schema.String, revision: Schema.String, text: Schema.String },
+  success: Schema.Union([
+    BoundFile,
+    Schema.Struct({ refused: Schema.String, current: Schema.NullOr(BoundFile) }),
+  ]),
+  error: Failure,
+}) {}
+
 /** Send what `sent` sends, and wait for what became of it: Leaf's answer is a promise
  *  of the admitted event, or of null where the server refused it, and none where Leaf
  *  sent nothing. */
@@ -173,6 +249,18 @@ const delivered = (sent: () => Promise<unknown> | null | undefined) =>
     const answer = sent();
     if (!answer) return "unrecorded" as const;
     return (await answer) ? ("admitted" as const) : ("refused" as const);
+  });
+
+/** What `asked` answers of the mounted application, or why it gave no answer. Off Leaf,
+ *  nothing can answer. */
+const requested = <A>(asked: (application: MountedApplication) => Promise<A>) =>
+  Effect.tryPromise({
+    try: () => {
+      const application = mounted();
+      if (!application) throw new Error("Leaf isn't serving this page.");
+      return asked(application);
+    },
+    catch: exceptionError,
   });
 
 /** Provide Leaf's services for the widget `element` to an effect, as
@@ -251,6 +339,24 @@ export const leafServices =
         Effect.sync(() => {
           mounted()?.showHeldReadings(element);
         }),
+      ),
+      Effect.provideService(Generate, ({ input, instructions, schema }) =>
+        requested((application) =>
+          application.generate({
+            input,
+            ...(instructions !== undefined && { instructions }),
+            schema: schema as GenerationSchema,
+          }),
+        ),
+      ),
+      Effect.provideService(FetchFromConnection, ({ connection, path }) =>
+        requested((application) => application.fetchConnection(connection, path)),
+      ),
+      Effect.provideService(ReadFile, ({ binding }) =>
+        requested((application) => application.readFile(binding)),
+      ),
+      Effect.provideService(SaveFile, ({ binding, revision, text }) =>
+        requested((application) => application.saveFile(binding, { revision, text })),
       ),
     );
 

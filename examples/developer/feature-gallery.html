@@ -176,78 +176,7 @@
       ]
     </script>
     <script type="module">
-      import {
-        afterPresentation,
-        connection,
-        generate,
-        readObligations,
-        whileConnected,
-      } from "/runtime/widget-api.js";
-      import { once } from "/runtime/lib/once.js";
-      import { keepsText } from "/runtime/lib/keeps.js";
-
-      document.addEventListener("lf-page-interface", () => {
-        const section = document.querySelector("#bg-http");
-        if (!section || section.matches("[data-lf-exhibit] *") || !once(section))
-          return;
-        const button = section.querySelector("button");
-        const output = section.querySelector("[role=status]");
-        whileConnected(section, (signal) => {
-          button.addEventListener(
-            "click",
-            async () => {
-              button.disabled = true;
-              keepsText(output, "Reading…");
-              try {
-                const response = await connection("example").fetch("/items");
-                keepsText(
-                  output,
-                  `HTTP ${response.status}: ${response.body.slice(0, 500)}`,
-                );
-              } catch (error) {
-                keepsText(output, error.message);
-              } finally {
-                button.disabled = false;
-              }
-            },
-            { signal },
-          );
-        });
-      });
-
-      document.addEventListener("lf-page-interface", () => {
-        const section = document.querySelector("#bg-llm");
-        if (!section || section.matches("[data-lf-exhibit] *") || !once(section))
-          return;
-        const button = section.querySelector("button");
-        const output = section.querySelector("[role=status]");
-        whileConnected(section, (signal) => {
-          button.addEventListener(
-            "click",
-            async () => {
-              button.disabled = true;
-              keepsText(output, "Generating…");
-              try {
-                const result = await generate({
-                  input: "Write a five-word headline: A library now opens on Sundays.",
-                  schema: {
-                    type: "object",
-                    properties: { headline: { type: "string" } },
-                    required: ["headline"],
-                    additionalProperties: false,
-                  },
-                });
-                keepsText(output, `${result.value.headline} (${result.model})`);
-              } catch (error) {
-                keepsText(output, error.message);
-              } finally {
-                button.disabled = false;
-              }
-            },
-            { signal },
-          );
-        });
-      });
+      import { afterPresentation, readObligations } from "/runtime/widget-api.js";
 
       document.querySelector("#bg-read-question").addEventListener("click", () => {
         const item = readObligations().all.find((q) => q.id === "widget:bg-choice");
@@ -3450,8 +3379,7 @@ switch --readers checkout-api,orders-api</code></pre>
               status and text once connected. Each read consumes one request from its
               allowance; the result is not saved.
             </p>
-            <button id="bg-http-read" type="button">Read</button>
-            <p id="bg-http-result" role="status">No HTTP read requested.</p>
+            <lf-connection-read id="bg-http-read"></lf-connection-read>
             <p>
               The <a href="/examples/github-discoveries/">GitHub discoveries page</a>
               composes this capability with LLM generation. Its queries and editorial
@@ -3467,8 +3395,7 @@ switch --readers checkout-api,orders-api</code></pre>
               a claim is required. Each press can incur model usage; the result is not
               saved.
             </p>
-            <button id="bg-llm-generate" type="button">Generate</button>
-            <p id="bg-llm-result" role="status">No generation requested.</p>
+            <lf-headline-generation id="bg-llm-generate"></lf-headline-generation>
           </section>
           <section id="bg-external-data">
             <hgroup>

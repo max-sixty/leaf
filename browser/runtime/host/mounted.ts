@@ -7,10 +7,17 @@
    the routes take. */
 import type { navigateToDatum, ServiceRoutes } from "./application.js";
 import type { showHeldReadings } from "../records/thread/held-news.js";
+import type { readFile, saveFile } from "./file-api.js";
+import type { fetchConnection } from "./http-api.js";
+import type { generate } from "./llm-api.js";
 
 export type MountedApplication = ServiceRoutes & {
   navigateToDatum: typeof navigateToDatum;
   showHeldReadings: typeof showHeldReadings;
+  generate: typeof generate;
+  fetchConnection: typeof fetchConnection;
+  readFile: typeof readFile;
+  saveFile: typeof saveFile;
 };
 
 let current: MountedApplication | null = null;

@@ -76,8 +76,6 @@ export {
 export { named, phrasing, says } from "./readings/passages.js";
 export { clockValue } from "./state/presence.js";
 export { boundFile } from "./host/file-api.js";
-export { generate } from "./host/llm-api.js";
-export { connection } from "./host/http-api.js";
 export { draft } from "./records/drafts.js";
 export { backgroundFlash, motion } from "./dom/motion.js";
 // A package's routes past presentation all declare the arrival, so a widget cannot

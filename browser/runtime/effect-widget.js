@@ -69,13 +69,16 @@
    the element until the root closes. A Mount on a node the view drew for another
    widget, such as a child widget's element, declares for this widget. Each call says
    what it set (`lf-commands` for keys, `lf-layout` for the rest), so Leaf reads it
-   again. A widget gives the Mount, as its args, what its declarations read, and
-   declares on each change of them (the Mount's `changes`), the one hook Effect UI
-   gives on a draw the component's own Model starts. After a draw the adapter started,
-   from a set of `state`, an input or a member, the element also says `lf-commands`
-   for everything under it, and `lf-layout` where it declares parts. A member Leaf
-   reads off a node the view draws, such as a child outlet's `lfHold` or a row's
-   `lfPreview`, the view sets on that node with `.prop`.
+   again, except `lfPreview`, which Leaf reads at each aim: `lf-layout` would wake
+   every geometry reader on the page for nothing, and `lf-preview` would show a
+   preview under a pointer that hasn't moved, so a widget whose standing preview
+   changes says `lf-preview` itself. A widget gives the Mount, as its args, what its
+   declarations read, and declares on each change of them (the Mount's `changes`), the
+   one hook Effect UI gives on a draw the component's own Model starts. After a draw
+   the adapter started, from a set of `state`, an input or a member, the element also
+   says `lf-commands` for everything under it, and `lf-layout` where it declares
+   parts. A member Leaf reads off a node the view draws, such as a child outlet's
+   `lfHold` or a row's `lfPreview`, the view sets on that node with `.prop`.
 
    Drawing follows the protocol's "Drawing" rule. The root mounts once the element has
    connected and the host has made its sets for this connection, so its first props
@@ -278,7 +281,8 @@ export function declare(node, declarations) {
   declaredOn.set(element, declared);
   if (keys.includes("lfCommands"))
     element.dispatchEvent(new CustomEvent(COMMANDS, { bubbles: true, composed: true }));
-  if (keys.some((key) => key !== "lfCommands")) layoutChanged(element);
+  if (keys.some((key) => key !== "lfCommands" && key !== "lfPreview"))
+    layoutChanged(element);
 }
 
 /** Define `tag` as a widget that draws `component`, an Effect UI HTML component whose
@@ -501,7 +505,7 @@ export function defineWidget(
       });
       const root = (this.#root = Effect.runSync(
         mounting.pipe(
-          Effect.provide(leafServices(this)),
+          leafServices(this),
           Effect.provideService(Scheduler.Scheduler, microtasks),
           Scope.provide(scope),
         ),

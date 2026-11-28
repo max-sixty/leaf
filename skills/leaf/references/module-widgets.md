@@ -133,10 +133,11 @@ Each method or property Leaf reads off the widget's element, such as its keys
 (`lfCommands`) or its thread outlets (`threadOutlets`), the component sets with
 `declare(node, {…})` from a Mount, Effect UI's hook on a node its view drew, where
 `node` is that node. The `DECLARED` list in `effect-widget.js` names those members, and
-`declare` refuses any other key. Each stands on the element until the root closes, and
-each call says `lf-commands` for keys and `lf-layout` for the rest, so Leaf reads it
-again; a preview already on screen reads again only on `lf-preview`
-(`module-previews.md`). A member Leaf reads off a node the view draws, such as
+`declare` refuses any other key. Each stands on the element until the root closes.
+Each call says `lf-commands` for keys and `lf-layout` for the rest, so Leaf reads them
+again, apart from `lfPreview`, which Leaf reads each time the user aims; a preview
+already on screen reads again only on `lf-preview` (`module-previews.md`). A member
+Leaf reads off a node the view draws, such as
 `lfPreview` on a row or a child outlet's `lfHold`, the view sets on that node with
 `.prop()`.
 
@@ -295,8 +296,8 @@ element.dispatchEvent(hold);
 - **`lf-layout`.** When the element says it, Leaf reads again whatever it measured or
   read inside the element, such as which parts are comment targets and which outlets the
   element offers its threads (`module-annotations.md`, "Widget-local Thread placement").
-  `declare` says it for each member but keys, such as `lfParts`, and the element says
-  it after each draw a set starts where the component declares parts. After a draw of
+  `declare` says it for each member but keys and `lfPreview`, such as `lfParts`, and
+  the element says it after each draw a set starts where the component declares parts. After a draw of
   its own messages that rearranges what it holds without changing its size, as a view
   swap does, the component says it from the Mount that hears the draw.
 - **`error`.** A root that fails, or an `options.inputs` that throws, reports the

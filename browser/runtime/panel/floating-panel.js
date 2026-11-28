@@ -4382,7 +4382,7 @@ export function createFloatingPanel({
             : threadName(message.thread)))
         : asking && thread
           ? threadName(thread)
-          : queueTitle(item);
+          : queueTitle(item.obligation);
     const said = message
       ? ""
       : asking
@@ -4636,7 +4636,8 @@ export function createFloatingPanel({
     } else if (answered && !opened)
       end = html`<span class="lf-fp-value">${voiced(obligationEnding(record))}</span>`;
     else if (where) end = html`<span class="lf-fp-value">${where}</span>`;
-    const name = heading || (thread ? threadHeading(thread) : queueTitle(item));
+    const name =
+      heading || (thread ? threadHeading(thread) : queueTitle(item.obligation));
     // An opened line draws a card under it only where the card holds something, such
     // as Discuss. A to-do on the whole page has nothing there, so opening it only shows
     // its running line whole.
@@ -4962,7 +4963,7 @@ export function createFloatingPanel({
           ? html`<p>
               ${voiced([
                 leafSays("Last done: "),
-                agentSays(excerptWords(queueTitle(last), 60)),
+                agentSays(excerptWords(queueTitle(last.obligation), 60)),
               ])}${
                 itemEnding(last).ended
                   ? html`${voiced(leafSays(", "))}${panelAge(/** @type {string} */ (itemEnding(last).ended), { spoken: true, long: true })}`

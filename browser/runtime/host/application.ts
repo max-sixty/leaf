@@ -48,7 +48,7 @@ import { createSinceSeen } from "./since-seen.js";
 import { createMarginBars } from "../features/margin-bars.js";
 import { renderMarginThread } from "../records/thread/inline.js";
 import { showHeld, showHeldReadings } from "../records/thread/held-news.js";
-import { threadList } from "../records/thread/state.js";
+import { retainUserIntent } from "../dom/user-intent.js";
 import { isThreadEvent } from "../state/pending/model.js";
 import {
   placePageThreads as registerPageConsumer,
@@ -74,6 +74,7 @@ import type { MessageCommands } from "../records/thread/messages.js";
 import type { DraftRoute } from "../records/drafts.js";
 import type { DeliveryHandle } from "../records/pending/state.js";
 import type { scrollThreadIntoView } from "../records/thread/reply-landing.js";
+import type { CreateComment } from "../records/thread/actions.js";
 import type { landSent } from "../records/thread/landing.js";
 
 type ThreadPresentationOptions = Parameters<typeof createThreadPresentation>[0];
@@ -172,6 +173,12 @@ type ApplicationDependencies<Overlay extends MarginOverlay = MarginOverlay> = {
   createMarginProjection?: ((options: MarginProjectionOptions) => Overlay) | undefined;
 };
 
+/** The application's routes under Leaf's widget services (host/mounted.js). */
+export type ServiceRoutes = Pick<
+  ReturnType<typeof createApplication>,
+  "openObligation" | "nextObligation" | "openThread" | "startThread" | "postComment"
+>;
+
 const commandDispatch = createCommandDispatch();
 
 let application: ReturnType<typeof createApplication> | null = null;
@@ -188,9 +195,11 @@ export function mountApplication<Overlay extends MarginOverlay>(
   application = mounted;
   setMounted({
     navigateToDatum,
-    obligationActions,
-    threadActions,
-    threadList,
+    openObligation: mounted.openObligation,
+    nextObligation: mounted.nextObligation,
+    openThread: mounted.openThread,
+    startThread: mounted.startThread,
+    postComment: mounted.postComment,
     showHeldReadings,
   });
   return mounted;
@@ -363,6 +372,19 @@ function createApplication<Overlay extends MarginOverlay>(
     currentRevision: () => runtime.currentRevision,
     open: openPageThread,
   });
+  // A widget's `StartThread`: posts the comment, then lands the user on the thread it
+  // starts as a send from Leaf's own comment box does
+  // (annotations/composing/selection.js): once the thread presentation draws it, with
+  // the page left where it stands, and only while the user hasn't moved on.
+  const startThread = (command: CreateComment) => {
+    const intent = retainUserIntent();
+    const started = threadActions.create(command);
+    if (started)
+      void refreshThread().then(() =>
+        threadActions.open(started.key, { part: "thread", travel: false, intent }),
+      );
+    return started;
+  };
   const queueActions = createQueueActions({
     arrive: (item) => dependencies.arriveAtQueueItem(item),
   });
@@ -774,7 +796,6 @@ function createApplication<Overlay extends MarginOverlay>(
     midComposition: engagement.midComposition,
     hasPending,
     invalidateDom,
-    landInThread: dependencies.landInThread,
     annotations,
     renderAnnotations,
     mountAnnotations,
@@ -799,6 +820,13 @@ function createApplication<Overlay extends MarginOverlay>(
     watchThreadSurfaces,
     placePageThreads,
     threadActions,
+    // A widget's `OpenThread`, and the render gate's opening of a thread with the
+    // route's options (destination.js, `openPageThread`).
+    openThread: threadActions.open,
+    startThread,
+    // The comment post under `startThread`, which opens nothing, for the suite's
+    // publications that must leave the view where it stands.
+    postComment: threadActions.create,
     // The panel's On rows' own arrival, where `m` would arrive (state/queue-api.js).
     queueActions,
     // Goes to an obligation by its id, which is also its row's on an On list: an
@@ -837,9 +865,6 @@ export const invalidateDom: ReturnType<
   typeof createApplication
 >["invalidateDom"] = () =>
   application ? application.invalidateDom() : Promise.resolve();
-export const landInThread: ReturnType<typeof createApplication>["landInThread"] = (
-  ...args
-) => app().landInThread(...args);
 export const navigateToDatum: ReturnType<
   typeof createApplication
 >["navigateToDatum"] = (...args) => app().navigateToDatum(...args);
@@ -852,12 +877,6 @@ export const registerThreadPresentation: ReturnType<
 >["registerThreadPresentation"] = (...args) =>
   app().registerThreadPresentation(...args);
 export const threadActions = Object.freeze({
-  open: (
-    ...args: Parameters<ReturnType<typeof createApplication>["threadActions"]["open"]>
-  ) => app().threadActions.open(...args),
-  create: (
-    ...args: Parameters<ReturnType<typeof createApplication>["threadActions"]["create"]>
-  ) => app().threadActions.create(...args),
   reply: (
     ...args: Parameters<ReturnType<typeof createApplication>["threadActions"]["reply"]>
   ) => app().threadActions.reply(...args),
@@ -874,11 +893,5 @@ export const threadActions = Object.freeze({
       ReturnType<typeof createApplication>["threadActions"]["setReaction"]
     >
   ) => app().threadActions.setReaction(...args),
-});
-export const obligationActions = Object.freeze({
-  open: (...args: Parameters<ReturnType<typeof createApplication>["openObligation"]>) =>
-    app().openObligation(...args),
-  next: (...args: Parameters<ReturnType<typeof createApplication>["nextObligation"]>) =>
-    app().nextObligation(...args),
 });
 export const wireInput: WireInput = (...args) => app().wireInput(...args);

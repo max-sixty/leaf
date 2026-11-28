@@ -512,7 +512,7 @@ function beginIn(composition: Composition) {
   adopt(composition.context, composition);
   composition.changed();
 }
-// A command that takes the user into a box says so as it lands (landing.js, `landIn`).
+// A command that takes the user into a box says so as it lands (landing.js, `landInThread`).
 export const beginReplyAt = (node: Element | null) => {
   const composition = compositionOf(node);
   if (composition?.binding) beginIn(composition);

@@ -16,6 +16,7 @@ from render_harness import (
     consume_browser_errors,
     holding,
     http_error_console,
+    issue,
     leaf_page,
     open_page,
     page_comment,
@@ -40,7 +41,7 @@ from browser.threads import (
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.source.render_checks import one_frame, rendered, wait_for_probe
-from leaf_dev.browser import text_field
+from leaf_dev.browser import PANEL_THREAD, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -519,6 +520,36 @@ def test_a_pressed_send_leaves_the_user_where_enter_does(browser, serve, surface
     )
     sent = events_model.read_events(serve.page_dir)
     assert any(event.get("text") == "Sent from the box." for event in sent), sent
+
+
+def test_a_thread_a_widget_starts_leaves_the_user_on_it(browser, serve):
+    """A thread a widget starts (`StartThread`) is sent through Leaf's own path, about
+    the passage the widget names or the whole page, and leaves the user on it as a send
+    from Leaf's own comment box does: a passage's on its card, the page's on the panel's
+    view of it. Words to send are owed to start one, so none starts nothing."""
+    page = open_page(browser, serve(PANEL_PAGE))
+    assert issue(page, "StartThread", {"text": ""}) == "unrecorded"
+    with sending(page, "a thread a widget starts about a passage"):
+        started = issue(
+            page,
+            "StartThread",
+            {"text": "Why a queue?", "anchor": {"section": "how-store"}},
+        )
+    assert started == "admitted"
+    card = page.locator(".lf-margin-preview .lf-page-thread")
+    expect(card).to_be_focused()
+    expect(card.locator(".lf-msg")).to_contain_text("Why a queue?")
+    with sending(page, "a thread a widget starts about the page"):
+        assert issue(page, "StartThread", {"text": "Ship it?"}) == "admitted"
+    view = page.locator(PANEL_THREAD)
+    expect(view).to_be_focused()
+    expect(view.locator(".lf-msg")).to_contain_text("Ship it?")
+    comments = [
+        (event["text"], event.get("anchor", {}).get("section"))
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    assert comments == [("Why a queue?", "how-store"), ("Ship it?", None)]
 
 
 def test_a_pointer_send_finishes_the_words_an_input_method_holds(browser, serve):

@@ -101,7 +101,6 @@ import { anchorLabel } from "./runtime/records/thread/messages.js";
 import { createThreadAddress } from "./runtime/records/thread/address.js";
 import {
   declareThreadKeys,
-  landIn,
   landInThread,
   landSent,
   scrollThreadIntoView,
@@ -562,7 +561,7 @@ async function boot() {
   responseSurface = createResponseSurface({
     rememberSelection: passageSelection.remember,
     createPlacement: annotationRenderer?.createFloatingResponsePlacement,
-    landIn,
+    landInThread,
     threadHere: () => app.threadDestinations.threadHere(),
     threadAtCurrentLocation: () => app.threadDestinations.threadAtCurrentLocation(),
     threadTarget: (id) => app.threadDestinations.threadTarget(id),

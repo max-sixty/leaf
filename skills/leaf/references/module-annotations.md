@@ -177,52 +177,30 @@ and after the quote, which tell two copies of the same words apart.
 `agentName()` returns the page's current agent name, or "the agent" when none is
 supplied. Use it when a package attributes agent activity.
 
-`threadInput(element)` returns the reply editor of the Thread containing that element,
-or `null` outside one. `landInThread(editor, {target, line})` enters an existing reply
-editor and records where Escape returns when the Thread has no own focus destination:
-`target` is the package's return element and `line` is its accessible return label.
-It returns whether it could land. Use `threadActions.open` below when starting from a
-Thread key rather than an editor already present.
+A component opens a Thread by issuing `OpenThread` with `{thread, part}`: `thread` is
+the Thread's `key` or `id`, and `part` is `"thread"` to put the user on the Thread or
+`"reply"` to put them in its reply box. Leaf opens it wherever a margin mark would: in
+the page's primary reader ("Owning the primary conversation presentation"), which is
+the Leaf panel unless a package registers one. A component starts a Thread by issuing
+`StartThread` with `{text, anchor}`, where `anchor` says what the Thread is about, as
+above, and is left out for the whole page. Leaf leaves the user on the new Thread, with
+the page where it stands, as a send from Leaf's own comment box does. It succeeds with
+`admitted`, `refused` or `unrecorded`, as `RecordAction` does.
 
-`threadActions` acts on Threads through Leaf's own path, showing the result at once:
+`threadActions` acts on a Thread through Leaf's own path, showing the result at once:
 
 ```js
-threadActions.create({ text, anchor, attempt });
-threadActions.open(thread.key, { part: "thread" });
 threadActions.reply(thread.key, text);
 threadActions.resolve(thread.key);
 threadActions.reopen(thread.key);
 threadActions.setReaction(thread.key, agentMessage.key, emoji, true);
 ```
 
-`open(key, {part, focus, travel, message})` takes the user to the Thread wherever a
-margin mark would: the page's primary reader ("Owning the primary conversation
-presentation"), which is the Leaf panel unless a package registers one. `part` is
-`"thread"` for the card, `"reply"` for the reply editor, or `"message"` with
-`message: message.key` for one message; with none it lands as opening a thread does, in
-the reply after a press and on the thread after a key. `travel: false` keeps the page where it is, and
-`focus: false` leaves focus alone. It resolves to the element it landed on, or `null` if
-the Thread is gone or the user has done something else. To act on that element
-afterwards, such as selecting the reply text, check it still has focus:
-
-```js
-const editor = await threadActions.open(thread.key, { part: "reply" });
-if (editor?.matches(":focus") && editor.setSelectionRange) {
-  editor.setSelectionRange(0, editor.value.length);
-}
-```
-
-Don't test a `retainUserIntent` predicate taken before the call (`module-input.md`,
-"Delayed work"): the route's own move to the editor turns it false.
-
-`reply`, `resolve`, `reopen` and `setReaction` return `null` when the Thread doesn't
-offer the action, and otherwise a promise of the admitted event, or of `null` if the
-server refused. A reply needs text, and reopens a resolved Thread. `setReaction` takes
-the state you want, not a toggle, so a stale control can't undo another change. `create`
-takes `text`, optionally with `anchor`, `attempt`, `holds`, `about`, `drawing` and
-`suggestion`; empty text needs a drawing. It returns `{key, delivery}` at once. A
-package's own input keeps its draft as `module-input.md`, "Text entry and drafts",
-describes.
+Each returns `null` when the Thread doesn't offer the action, and otherwise a promise
+of the admitted event, or of `null` if the server refused. A reply needs text, and
+reopens a resolved Thread. `setReaction` takes the state you want, not a toggle, so a
+stale control can't undo another change. A package's own input keeps its draft as
+`module-input.md`, "Text entry and drafts", describes.
 
 ### Owning the primary conversation presentation
 

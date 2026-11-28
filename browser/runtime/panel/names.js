@@ -1,5 +1,5 @@
 /* The name Leaf gives a thing in words, for packages (`nameOf`): an element's, the
-   page's, a thread's or an On list row's. Each owner keeps its rule, and the runtime's
+   page's, a thread's or an obligation's. Each owner keeps its rule, and the runtime's
    surfaces call the owner; this module only chooses among them by what it is handed, so
    a widget names any of these as Leaf does without knowing which rule names it.
 
@@ -19,10 +19,10 @@ import { authoredTitle } from "../base/tab-title.js";
 import { threadName } from "../records/thread/messages.js";
 
 /** @typedef {import("../records/thread/workflow.js").ThreadRecord} Thread */
-/** @typedef {import("../state/queue-api.js").CurrentQueueItem} Row */
+/** @typedef {import("../state/semantic-application.js").ObligationRecord} Obligation */
 
 /** The name Leaf gives `thing` in words, or "" where it gives none.
-    @param {Element | Document | Thread | Row | null | undefined} thing */
+    @param {Element | Document | Thread | Obligation | null | undefined} thing */
 export function nameOf(thing) {
   if (!thing) return "";
   if ("nodeType" in thing)

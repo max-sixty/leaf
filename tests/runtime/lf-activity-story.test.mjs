@@ -70,6 +70,6 @@ test("a notice announcing held news opens onto it rather than closing", () =>
 test("a thread's row asks Leaf to open that thread", () =>
   story((s) => {
     s.send({ _tag: "ClickedThread", id: "thread-a" })
-      .expectExact(OpenThread.make({ id: "thread-a" }))
+      .expectExact(OpenThread.make({ thread: "thread-a", part: "thread" }))
       .resolve(OpenThread, Component.noop);
   }));

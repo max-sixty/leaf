@@ -180,7 +180,7 @@ import type { Signal } from "@preact/signals-core";
 import type { CapturedAnchor } from "../../readings/anchor-resolution.js";
 import type { PressRecords } from "../../dom/focus.js";
 import type { SelectionEnd } from "../../dom/native-selection.js";
-import type { landIn } from "../../records/thread/landing.js";
+import type { landInThread } from "../../records/thread/landing.js";
 
 export type FabFocusHandoff = { intent: ReturnType<typeof retainUserIntent> };
 
@@ -211,7 +211,7 @@ type ResponseOptions = Pick<
   | "drawingEdits"
 > & {
   rememberSelection: ReturnType<typeof createPassageSelection>["remember"];
-  landIn: typeof landIn;
+  landInThread: typeof landInThread;
   threadHere: ThreadDestinations["threadHere"];
   threadAtCurrentLocation: ThreadDestinations["threadAtCurrentLocation"];
   threadTarget: ThreadDestinations["threadTarget"];
@@ -239,7 +239,7 @@ type ResponseOptions = Pick<
 };
 export function createResponseSurface({
   rememberSelection,
-  landIn,
+  landInThread,
   threadHere,
   threadAtCurrentLocation,
   threadTarget,
@@ -1567,7 +1567,7 @@ export function createResponseSurface({
         onWords: true,
         go: () => {
           composer.leaveForThread();
-          landIn(said);
+          landInThread(said.box);
         },
       };
     if (subject)
@@ -1581,7 +1581,7 @@ export function createResponseSurface({
           });
           if (!destination) return;
           composer.leaveForThread();
-          landIn({ box: destination });
+          landInThread(destination);
         },
       };
     // The bar opens beside the target the user stands on. While the bar stands beside

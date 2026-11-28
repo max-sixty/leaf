@@ -205,15 +205,6 @@ lf-event::before {
   margin-inline-start: -1px;
   background: var(--lf-accent);
 }
-/* Step changes move the retained line to its new time. Leaf holds this transition
- * until the page is presented. The reader's preference is asked here, since a page
- * without Leaf has no guard for it (module-authoring.md, "A widget that also runs off
- * Leaf"). */
-@media screen and (prefers-reduced-motion: no-preference) {
-  .lf-timeline-playhead-line {
-    transition: left var(--lf-motion-mark) var(--lf-motion-ease);
-  }
-}
 
 .lf-timeline-steps {
   /* The list's columns (controls.css, `.lf-rows`) are the time and then one column

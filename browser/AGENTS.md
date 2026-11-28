@@ -387,6 +387,16 @@ Motion helps the eye follow a change, and costs the user time whenever they wait
   theme's for the document, and a runtime surface's own sheet for that surface, as
   `floating-panel.css` does for the panel. A script reads one with
   `runtime/lib/motion-timing.js`.
+- **How often an act repeats decides whether it moves, not what started it.** What the
+  user does in runs, such as stepping through a list, a timeline or a tab strip, or
+  holding a key that repeats, shows each result at once, since motion trails every
+  step after the first: a tab strip's line travels for a pointer and lands at once
+  under the arrow keys, and a preview fades in only when no other stood just before.
+  Motion that shows where something came from or went plays for a key as for a
+  pointer, as a sent message rises from the field, a panel view grows from its row, a
+  resolved thread folds away and the page glides by a paging key. It plays over a
+  result already in place, as `runtime/dom/box-motion.js` sets out for a floating box,
+  and the user finds those acts fluid with it and jerky without it.
 - **Animations are restrained and finite, and acknowledge state changes.** The one continuous animation
   is the sheen (`@keyframes lf-sheen` in `styles/components/surfaces.css`), which marks
   agent work in progress. It stops when the work ends and is static under reduced

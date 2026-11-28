@@ -134,40 +134,49 @@ export function commandBindingsNow(id: string) {
 /** Those bindings, each spelled as a key chip spells it. */
 export const commandKeysNow = (id: string) => commandBindingsNow(id).map(spell);
 
-type Reaching = {
-  revision: number;
-  available: ReturnType<typeof availableCommandRoutes>;
-  controls: Map<Element, string[]>;
-};
-let reading: Reaching | null = null;
-/** The dispatcher's reachable bindings from where the user is now, and each control they
- * press, read once per task and place unless `fresh`. Read untracked: a reflection that
- * asks it subscribes to none of the page's rows, and `paintCoreControls` reflects what
- * moved. */
-export function reachingNow({ fresh = false } = {}) {
-  const revision = untracked(focusRevision);
-  if (reading && !fresh && reading.revision === revision) return reading;
-  const made = untracked(() => {
+/** The dispatcher's reachable bindings from where the user is now, each control they
+ * press and the bindings that run each command, by its id, read afresh and kept by no
+ * one. A surface about to take the keyboard reads it first, as the command reference
+ * reads the routes before it opens (dispatch.js, `availableCommandRoutes`), and as
+ * Go-to reads the keys that put it away and keep their meaning
+ * (panel/page-keys/go-to-sequence.js, `pageKeys`). */
+export function readReaching() {
+  return untracked(() => {
     const available = availableCommandRoutes();
     // On a control, its own Enter and Space are the platform's press, which every
     // control of its kind takes, and no shortcut of its own.
     const on = focused();
     const activation = on && nativeActivationAt(on);
     const controls = new Map<Element, string[]>();
+    const commands = new Map<string, string[]>();
+    const add = <K>(map: Map<K, string[]>, key: K, binding: string) => {
+      const keys = map.get(key) ?? [];
+      if (!keys.includes(binding)) keys.push(binding);
+      map.set(key, keys);
+    };
     for (const [row, reached] of available)
       for (const binding of reached) {
         if (binding === undefined) continue;
-        for (const { route } of commandEntries(row, [binding])) {
+        for (const { id, route } of commandEntries(row, [binding])) {
+          add(commands, id, binding);
           const control = word(route?.control ?? row.control);
           if (!(control instanceof Element) || !control.isConnected) continue;
           if (control === on && activation?.(binding)) continue;
-          const keys = controls.get(control) ?? [];
-          if (!keys.includes(binding)) keys.push(binding);
-          controls.set(control, keys);
+          add(controls, control, binding);
         }
       }
-    return { revision, available, controls };
+    return { available, controls, commands };
   });
+}
+type Reaching = ReturnType<typeof readReaching> & { revision: number };
+let reading: Reaching | null = null;
+/** That reading, made once per task and place unless `fresh`. Read untracked: a
+ * reflection that asks it subscribes to none of the page's rows, and
+ * `paintCoreControls` reflects what moved. */
+export function reachingNow({ fresh = false } = {}) {
+  const revision = untracked(focusRevision);
+  if (reading && !fresh && reading.revision === revision) return reading;
+  const made = { revision, ...readReaching() };
   reading = made;
   queueMicrotask(() => {
     if (reading === made) reading = null;

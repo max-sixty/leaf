@@ -7,8 +7,9 @@
  * Model's `current`, never a page event: two readers stepping the same page don't
  * disagree about anything Leaf records. It is kept for the tab (`KeepInTab`) by the
  * time it stands at, so a revision that adds a step before it keeps the reader at
- * the same moment. A step moves only the playhead, which glides to its new time
- * unless the reader asked for less motion; every other box keeps its place. A step
+ * the same moment. A step moves only the playhead, which stands at its new time at
+ * once, since a reader steps in runs and a held arrow repeats (browser/AGENTS.md,
+ * "Motion is brief and keeps the user oriented"); every other box keeps its place. A step
  * by Previous, Next, Home or End is said aloud (`Announce`).
  *
  * Each event is a visual part `event:<id>`, so a comment names the event however the

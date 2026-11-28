@@ -127,9 +127,12 @@
 
    Resolve moves the card on to the next open thread at its passage, the one after the
    resolved thread in the card's count ("1/3"), else the one before, and stands the user
-   on it, so the page never moves; at a passage with no other thread the card closes
-   and leaves the user on its target (`landing`). Undo opens the thread again in the
-   card where it was resolved (records/undo.js, the page's reader). The user chose this
+   on it, so the page never moves. Where its passage holds no other thread, the card
+   moves on to one on another passage of the same target, the one a keyboard arrival at
+   the target shows (margin-projection.js, `showNextAtTarget`); at a target with no other
+   thread the card closes and leaves the user on the target (`landing`). Undo opens the
+   thread again in the card where it was resolved (records/undo.js, the page's reader).
+   The user chose this
    over closing the card onto its passage whatever else stands there, which
    leaves the card and the floating panel doing different things, and over moving on to
    the next open thread on the page, as the panel does, which scrolls the page under the
@@ -1340,8 +1343,10 @@ export function createThreadPreview({
       // (dom/scrolling.js, `followEnd`).
       standsAtEnd: () => Boolean(session.end?.standsAtEnd()),
       // Resolve stands the user on the thread that took the resolved one's place in the
-      // card (`buildThreadCard`), or, where the passage held no other, on the target
-      // the closed card stood by, since a resolved thread has no margin card (header).
+      // card, from its passage (`buildThreadCard`) or another passage of its target
+      // (margin-projection.js, `showNextAtTarget`), or, where the target held no other,
+      // on the target the closed card stood by, since a resolved thread has no margin
+      // card (header).
       // Reopen lands as the thread's own does.
       landing: (resolved) => {
         if (resolved) return null;

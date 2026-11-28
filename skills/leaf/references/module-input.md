@@ -492,6 +492,15 @@ the draft kept under `ctx`, a string unique on the page such as `option:` and it
 
 `lf-options`' box for adding an option (`lf-options-addition.js`) is the worked example.
 
+A component's update sends a draft's words as one action by issuing `SendDraft` with
+`{draft, verb, detail, says}`, where `draft` is the draft's `ctx`. Leaf records it as
+`RecordAction` does (`module-widgets.md`, "`lf-action`"), under the attempt of the words
+the draft holds, and the draft reads empty while the action travels. The Command
+succeeds with `admitted` once the server admits the action, which settles the draft;
+with `refused` where the words are back in the draft, as after the server refuses the
+action; and with `unrecorded` where the draft holds no words to send, as once another
+tab sent or discarded them. `lf-draft` saves its editor's words this way.
+
 For a CodeMirror editor, construct the class `leafEditorView(codemirror)` returns in
 place of `EditorView`, so focus and reveals go through Leaf. Pass the namespace of the
 CodeMirror 6 bundle your package ships (`import * as codemirror from

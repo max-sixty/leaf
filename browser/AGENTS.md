@@ -1048,7 +1048,8 @@ sees every effect it has, as Elm's `Cmd`s follow from `update`:
 - A Mount is only for nodes the view doesn't draw, or for reading them: an editor or
   library that builds its own nodes, the author's light DOM, a fold the browser owns,
   a measurement, and `declare`. Its effects on those nodes go through Leaf's
-  functions, such as `focusDestination`.
+  functions, such as `focusDestination`. It keeps no copy of the Model's state, which
+  it reads from its args as each draw changes them.
 - It focuses or scrolls a node its view drew with Effect UI's `HtmlCommand` on an
   `Html.ref`, which Leaf's placement and reveal carry out
   (`runtime/effect-widget.js`, "Effects on its own nodes"). A reveal that needs more

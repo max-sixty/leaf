@@ -22,6 +22,14 @@
      because the verb is unavailable or the page runs without Leaf. Leaf has set the
      new `state` before the Command runs to its end, so a component that draws from
      `state` maps the delivery to nothing.
+   - `SendDraft` is `RecordAction` for words the draft named `draft` holds
+     (records/drafts.js, `draft`): the action goes under the attempt of the draft's
+     current generation, so a resend after a reload is the same gesture, and the
+     draft reads empty while it travels. Admission settles that generation, and the
+     service succeeds with `admitted`; `refused` where the words are back in the
+     draft, as after the server refuses the action or Leaf can't send it; and
+     `unrecorded` where the draft holds no words, as once another tab sent or
+     discarded them, or off Leaf.
    - `TakeBack` is `lf-undo`: it takes back the action in force for `verb`, or for
      one of its units, and succeeds with the delivery as `RecordAction` does.
    - `OpenObligation` takes the user to the obligation whose id is `id` where it is
@@ -68,6 +76,16 @@ export class RecordAction extends Command.Service<RecordAction>()("leaf/RecordAc
     detail: Schema.Record(Schema.String, Schema.Unknown),
     says: Schema.optional(Schema.String),
     attempt: Schema.optional(Schema.String),
+  },
+  success: Delivery,
+}) {}
+
+export class SendDraft extends Command.Service<SendDraft>()("leaf/SendDraft", {
+  args: {
+    draft: Schema.String,
+    verb: Schema.String,
+    detail: Schema.Record(Schema.String, Schema.Unknown),
+    says: Schema.optional(Schema.String),
   },
   success: Delivery,
 }) {}
@@ -137,6 +155,19 @@ const send = (
 export const leafServices = (element: Element) =>
   Layer.mergeAll(
     RecordAction.toLayer((args) => send(element, "lf-action", stripUndefined(args))),
+    SendDraft.toLayer(({ draft, ...action }) =>
+      Effect.promise(async () => {
+        const words = mounted()?.draft(draft);
+        if (!words) return "unrecorded" as const;
+        const sent = await words.send(
+          () => true,
+          (attempt) =>
+            sendGesture(element, "lf-action", stripUndefined({ ...action, attempt })),
+        );
+        if (sent) return "admitted" as const;
+        return words.read() ? ("refused" as const) : ("unrecorded" as const);
+      }),
+    ),
     TakeBack.toLayer((args) => send(element, "lf-undo", stripUndefined(args))),
     OpenObligation.toLayer(({ id }) =>
       Effect.sync(() => {

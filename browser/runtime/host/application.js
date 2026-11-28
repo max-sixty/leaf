@@ -88,6 +88,7 @@ export function mountApplication(dependencies) {
     openThread: mounted.openThread,
     startThread: mounted.startThread,
     postComment: mounted.postComment,
+    threadActions: mounted.threadActions,
     showHeldReadings,
   });
   return mounted;
@@ -688,6 +689,8 @@ function createApplication(dependencies) {
     presentThread,
     watchThreadSurfaces,
     placePageThreads,
+    // Leaf's own thread controls, and a widget's `ReplyInThread`, `ResolveThread` and
+    // `ReactToMessage`.
     threadActions,
     // A widget's `OpenThread`, and the render gate's opening of a thread with the
     // route's options (destination.js, `openPageThread`).
@@ -733,10 +736,4 @@ export const post = commandDispatch.post;
 export const placePageThreads = (...args) => app().placePageThreads(...args);
 export const registerThreadPresentation = (...args) =>
   app().registerThreadPresentation(...args);
-export const threadActions = Object.freeze({
-  reply: (...args) => app().threadActions.reply(...args),
-  resolve: (...args) => app().threadActions.resolve(...args),
-  reopen: (...args) => app().threadActions.reopen(...args),
-  setReaction: (...args) => app().threadActions.setReaction(...args),
-});
 export const wireInput = (...args) => app().wireInput(...args);

@@ -42,14 +42,28 @@
    - `OpenThread` opens the thread `thread` names, by its id or its `key`, where Leaf
      opens it, as a margin mark does: inline, in the page's primary reader or in
      Threads. `part` puts the user on the thread (`"thread"`) or in its reply box
-     (`"reply"`), which a reader drawing no box for it, as a resolved card draws
-     none, leaves them on the thread. A thread Threads no longer lists opens
-     nothing.
+     (`"reply"`); a reader that draws no box for it leaves them on the thread. A
+     thread Threads no longer lists opens nothing.
    - `StartThread` starts a thread with `text`, about `anchor` (`events.md`,
      "Anchors"), or about the whole page without one, and leaves the user on it as a
      send from Leaf's own comment box does, with the page where it stands. It
      succeeds with the delivery as `RecordAction` does, `unrecorded` where Leaf
      started nothing, as for empty `text` or off Leaf.
+   - `ReplyInThread` replies `text` in the thread `thread` names, by its id or its
+     `key`, as a send from its reply box does, which reopens a resolved thread.
+     `attempt` is a draft's, as for `RecordAction`. It succeeds with the delivery as
+     `RecordAction` does, `unrecorded` where Leaf sent nothing, as for empty `text`, a
+     thread the page doesn't hold, or off Leaf.
+   - `ResolveThread` resolves the thread `thread` names, or reopens it where
+     `resolved` is false, as its Resolve and Reopen do. It succeeds with the delivery
+     as `RecordAction` does, `unrecorded` where Leaf sent nothing, as for a thread
+     that already stands as asked.
+   - `ReactToMessage` puts the reaction `emoji` on the message whose `key` is
+     `message` in the thread `thread` names, or takes it off where `on` is false: the
+     state asked for, not a toggle, so a control drawn from a stale reading can't
+     undo another change. It succeeds with the delivery as `RecordAction` does,
+     `unrecorded` where Leaf sent nothing, as for a reaction that already stands as
+     asked or one the message doesn't take.
    - `ShowHeld` shows what the element's `HeldReading`s hold back, since the reader
      asked to see it (held-news.js, `showHeldReadings`). */
 import { Command, Effect, Schema } from "/vendor/effect-ui.js";
@@ -115,14 +129,40 @@ export class StartThread extends Command.Service()("leaf/StartThread", {
   success: Delivery,
 }) {}
 
+export class ReplyInThread extends Command.Service()("leaf/ReplyInThread", {
+  args: {
+    thread: Schema.String,
+    text: Schema.String,
+    attempt: Schema.optional(Schema.String),
+  },
+  success: Delivery,
+}) {}
+
+export class ResolveThread extends Command.Service()("leaf/ResolveThread", {
+  args: { thread: Schema.String, resolved: Schema.Boolean },
+  success: Delivery,
+}) {}
+
+export class ReactToMessage extends Command.Service()("leaf/ReactToMessage", {
+  args: {
+    thread: Schema.String,
+    message: Schema.String,
+    emoji: Schema.String,
+    on: Schema.Boolean,
+  },
+  success: Delivery,
+}) {}
+
 export class ShowHeld extends Command.Service()("leaf/ShowHeld", {}) {}
 
-/** Send a gesture on `element` and wait for what became of it. */
-const send = (element, type, detail) =>
+/** Send what `sent` sends, and wait for what became of it: Leaf's answer is a promise
+ *  of the admitted event, or of null where the server refused it, and none where Leaf
+ *  sent nothing. */
+const delivered = (sent) =>
   Effect.promise(async () => {
-    const delivery = sendGesture(element, type, detail);
-    if (!delivery) return "unrecorded";
-    return (await delivery) ? "admitted" : "refused";
+    const answer = sent();
+    if (!answer) return "unrecorded";
+    return (await answer) ? "admitted" : "refused";
   });
 
 /** Provide Leaf's services for the widget `element` to an effect, as
@@ -132,10 +172,10 @@ const send = (element, type, detail) =>
 export const leafServices = (element) => (effect) =>
   effect.pipe(
     Effect.provideService(RecordAction, (args) =>
-      send(element, "lf-action", stripUndefined(args)),
+      delivered(() => sendGesture(element, "lf-action", stripUndefined(args))),
     ),
     Effect.provideService(TakeBack, (args) =>
-      send(element, "lf-undo", stripUndefined(args)),
+      delivered(() => sendGesture(element, "lf-undo", stripUndefined(args))),
     ),
     Effect.provideService(OpenObligation, ({ id }) =>
       Effect.sync(() => {
@@ -174,14 +214,24 @@ export const leafServices = (element) => (effect) =>
       }),
     ),
     Effect.provideService(StartThread, ({ text, anchor }) =>
-      Effect.promise(async () => {
-        const started = mounted()?.startThread({
-          text,
-          ...(anchor && { anchor: anchor }),
-        });
-        if (!started) return "unrecorded";
-        return (await started.delivery) ? "admitted" : "refused";
-      }),
+      delivered(
+        () =>
+          mounted()?.startThread({
+            text,
+            ...(anchor && { anchor: anchor }),
+          })?.delivery,
+      ),
+    ),
+    Effect.provideService(ReplyInThread, ({ thread, text, attempt }) =>
+      delivered(() =>
+        mounted()?.threadActions.reply(thread, text, attempt ? { attempt } : {}),
+      ),
+    ),
+    Effect.provideService(ResolveThread, ({ thread, resolved }) =>
+      delivered(() => mounted()?.threadActions.setResolved(thread, resolved)),
+    ),
+    Effect.provideService(ReactToMessage, ({ thread, message, emoji, on }) =>
+      delivered(() => mounted()?.threadActions.setReaction(thread, message, emoji, on)),
     ),
     Effect.provideService(ShowHeld, () =>
       Effect.sync(() => {

@@ -1493,7 +1493,7 @@ export class ThreadView {
 
   // A press means what its control drew, and shows what the thread holds; where the
   // thread already stands as the press means, as one resolved elsewhere whose news
-  // waits, it sends nothing (actions.js, `settle`).
+  // waits, it sends nothing (actions.js, `setResolved`).
   #settle = () => {
     const model = this.#model;
     const { landing } = this.#outlets;

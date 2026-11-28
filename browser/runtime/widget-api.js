@@ -57,11 +57,7 @@ export { readObligations } from "./records/obligations/place.js";
 export { comparisonChanges } from "./features/version.js";
 export { answerWords } from "./records/obligations/answer.js";
 export { readWork } from "./host/work.js";
-export {
-  placePageThreads,
-  registerThreadPresentation,
-  threadActions,
-} from "./host/application.js";
+export { placePageThreads, registerThreadPresentation } from "./host/application.js";
 export { readThreads } from "./records/thread/state.js";
 // Holding a region's rows the log or the clock decides while their growth would be seen
 // (browser/AGENTS.md, "The page holds still under the user's aim").

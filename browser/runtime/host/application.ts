@@ -176,7 +176,12 @@ type ApplicationDependencies<Overlay extends MarginOverlay = MarginOverlay> = {
 /** The application's routes under Leaf's widget services (host/mounted.js). */
 export type ServiceRoutes = Pick<
   ReturnType<typeof createApplication>,
-  "openObligation" | "nextObligation" | "openThread" | "startThread" | "postComment"
+  | "openObligation"
+  | "nextObligation"
+  | "openThread"
+  | "startThread"
+  | "postComment"
+  | "threadActions"
 >;
 
 const commandDispatch = createCommandDispatch();
@@ -200,6 +205,7 @@ export function mountApplication<Overlay extends MarginOverlay>(
     openThread: mounted.openThread,
     startThread: mounted.startThread,
     postComment: mounted.postComment,
+    threadActions: mounted.threadActions,
     showHeldReadings,
   });
   return mounted;
@@ -819,6 +825,8 @@ function createApplication<Overlay extends MarginOverlay>(
     presentThread,
     watchThreadSurfaces,
     placePageThreads,
+    // Leaf's own thread controls, and a widget's `ReplyInThread`, `ResolveThread` and
+    // `ReactToMessage`.
     threadActions,
     // A widget's `OpenThread`, and the render gate's opening of a thread with the
     // route's options (destination.js, `openPageThread`).
@@ -876,22 +884,4 @@ export const registerThreadPresentation: ReturnType<
   typeof createApplication
 >["registerThreadPresentation"] = (...args) =>
   app().registerThreadPresentation(...args);
-export const threadActions = Object.freeze({
-  reply: (
-    ...args: Parameters<ReturnType<typeof createApplication>["threadActions"]["reply"]>
-  ) => app().threadActions.reply(...args),
-  resolve: (
-    ...args: Parameters<
-      ReturnType<typeof createApplication>["threadActions"]["resolve"]
-    >
-  ) => app().threadActions.resolve(...args),
-  reopen: (
-    ...args: Parameters<ReturnType<typeof createApplication>["threadActions"]["reopen"]>
-  ) => app().threadActions.reopen(...args),
-  setReaction: (
-    ...args: Parameters<
-      ReturnType<typeof createApplication>["threadActions"]["setReaction"]
-    >
-  ) => app().threadActions.setReaction(...args),
-});
 export const wireInput: WireInput = (...args) => app().wireInput(...args);

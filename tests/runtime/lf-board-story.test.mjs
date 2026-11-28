@@ -223,17 +223,24 @@ test("a drop ranks the card among the neighbours the user saw, though another ta
     s.send(step(0, 1))
       .expectExact(said("heater — Doing, position 2 of 2"))
       .resolve(Announce, Component.noop);
-    // Another tab puts baffle ahead of camera; the user still sees heater after camera.
+    // Another tab puts baffle ahead of camera and camera at the column's end; the user
+    // still sees heater after camera, ranked as camera stood.
     s.props({
       ...props,
-      state: reading({ todo: ["heater"], doing: ["baffle", "camera"], done: [] }),
+      state: {
+        move: {
+          available: true,
+          value: { todo: ["heater"], doing: ["baffle", "camera"], done: [] },
+          ranks: { heater: "a", baffle: "a", camera: "z" },
+        },
+      },
     });
     assert.deepEqual(s.model.drag.placement.doing, ["camera", "heater"]);
     s.send(BoardMessage.PressedDrop())
       .expectExact(
         RecordAction.make({
           verb: "move",
-          detail: { unit: "heater", value: "doing", rank: "c" },
+          detail: { unit: "heater", value: "doing", rank: "b" },
           says: "Moved to Doing",
         }),
       )

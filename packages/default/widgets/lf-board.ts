@@ -141,6 +141,7 @@ import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { Announce, RecordAction } from "/runtime/widget-services.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
+import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { PRESS, rowArrows } from "/runtime/lib/keys.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
 import { ANNOUNCE, HOLD } from "/runtime/lib/widget-events.js";
@@ -214,6 +215,8 @@ const Drag = Schema.Struct({
   placement: Placement,
   // The pointer holding the card; null for a grab.
   pointer: Schema.NullOr(Held),
+  // Each card's rank as the gesture began, which the drop ranks the card among.
+  ranks: Schema.Record(Schema.String, Schema.String),
 });
 
 const BoardModel = Schema.Struct({
@@ -364,20 +367,16 @@ const columnFor = (columns: readonly Column[], value: string) =>
 export function placementOf(props: Props): Placement | null {
   if (props.state === undefined) return null;
   const { value, ranks } = position(props);
-  const columns: Record<string, string[]> = Object.fromEntries(
-    Object.entries(value).map(([id, cards]) => [id, [...cards]]),
-  );
+  const chosen = new Map<string, string>();
   for (const card of props.cards) {
     const target =
       card.shows && card.choice && columnFor(props.columns, card.choice.value);
-    const destination = target && columns[target.id];
-    if (!destination) continue;
-    for (const cards of Object.values(columns)) {
-      const index = cards.indexOf(card.id);
-      if (index >= 0) cards.splice(index, 1);
-    }
-    destination.push(card.id);
+    if (target && target.id in value) chosen.set(card.id, target.id);
   }
+  const columns: Record<string, string[]> = Object.fromEntries(
+    Object.entries(value).map(([id, cards]) => [id, cards.filter((c) => !chosen.has(c))]),
+  );
+  for (const [card, column] of chosen) columns[column]!.push(card);
   for (const cards of Object.values(columns)) cards.sort(byRank(ranks));
   return columns;
 }
@@ -460,7 +459,7 @@ function send(
   card: string,
   from: string,
   to: Slot,
-  seen: Placement,
+  seen: { placement: Placement; ranks: Readonly<Record<string, string>> },
 ) {
   const props = $.props;
   const label = labelOf(props, to.column);
@@ -476,14 +475,19 @@ function send(
             says: `Moved “${titleOf(props, card)}” to ${label}`,
           }),
         );
-  return $.evolve({ ...next, landed: withCard(seen, card, to) }).run(
+  return $.evolve({ ...next, landed: withCard(seen.placement, card, to) }).run(
     RecordAction.make({
       verb: "move",
       detail: {
         unit: card,
         value: to.column,
         // Among the cards as the board shows them, those standing by a choice included.
-        rank: rankAt({ ...position(props), value: seen }, to.column, to.index, card),
+        rank: rankAt(
+          { value: seen.placement, ranks: seen.ranks },
+          to.column,
+          to.index,
+          card,
+        ),
       },
       says: `${to.column === from ? "Reordered in" : "Moved to"} ${label}`,
     }).pipe(Command.as(BoardMessage.CompletedRecordAction())),
@@ -497,7 +501,7 @@ function drop($: Step) {
   if (!drag || !to) return $.evolve(released);
   if (to.column === drag.from.column && to.index === drag.from.index)
     return $.evolve(released);
-  return send($, released, drag.card, drag.from.column, to, drag.placement);
+  return send($, released, drag.card, drag.from.column, to, drag);
 }
 
 // The card held, returned to where it was picked up. Escape keeps the user on its grip
@@ -521,7 +525,7 @@ function taken(props: Props, card: string) {
   const shown = cardOf(props, card);
   const from = placement && slotOf(placement, card);
   if (!placement || !shown || !from || !movable(props, shown, from.column)) return null;
-  return { card, from, placement };
+  return { card, from, placement, ranks: position(props).ranks };
 }
 
 export const Board = Html.component({
@@ -623,7 +627,7 @@ export const Board = Html.component({
       return $.evolve({
         press: null,
         drag: { ...held, placement, pointer: { at, hand: press.hand } },
-        ...revealing($.model, press.card, held.from.column, false),
+        ...revealing($.model, press.card, to?.column ?? held.from.column, false),
       });
     },
     ReleasedPointer: ($) =>
@@ -653,7 +657,7 @@ export const Board = Html.component({
         card,
         held.from.column,
         { column, index },
-        held.placement,
+        held,
       );
     },
     ChangedReading: ($) => $.evolve({ landed: null }),
@@ -665,8 +669,7 @@ export const Board = Html.component({
   },
   view: (h, model) => {
     const props = h.props;
-    const recorded = placementOf(props);
-    const placement = model.drag?.placement ?? model.landed ?? recorded;
+    const placement = model.drag?.placement ?? model.landed ?? placementOf(props);
     const holding = model.drag !== null;
     const faces: Record<string, Omit<CardFace, "rows">> = {};
     const standing = new Map(
@@ -726,11 +729,11 @@ export const Board = Html.component({
     return h.div.style({ display: "contents" }).children(
       h.span.key("cards").attr("hidden", "").onMount(ShowBoard({ show })),
       h.span.key("hold").attr("hidden", "").onMount(HoldBoard({ holding })),
-      model.landed && recorded
+      model.landed
         ? h.span
             .key("landing")
             .attr("hidden", "")
-            .onMount(AwaitReading({ reading: recorded }))
+            .onMount(AwaitReading({ reading: props.state }))
         : null,
       pointer
         ? h.div
@@ -1043,10 +1046,12 @@ class BoardLight {
   // These go through the one queue the press and its release take, so the board hears
   // them in the order the pointer made them.
   #following(follow: Follow | null) {
-    if (follow && !this.#follow)
+    if (follow && !this.#follow) {
       document.addEventListener("pointermove", this.#move, true);
-    else if (!follow && this.#follow) {
+      document.addEventListener("scroll", this.#scroll, true);
+    } else if (!follow && this.#follow) {
       document.removeEventListener("pointermove", this.#move, true);
+      document.removeEventListener("scroll", this.#scroll, true);
       cancelAnimationFrame(this.#frame);
       this.#frame = 0;
       this.#at = null;
@@ -1066,6 +1071,8 @@ class BoardLight {
     this.#moved(event.timeStamp);
     if (!this.#frame) this.#frame = requestAnimationFrame(this.#scrolled);
   };
+
+  #scroll = (event: Event) => this.#moved(event.timeStamp);
 
   #moved(time: number) {
     const follow = this.#follow;
@@ -1089,17 +1096,13 @@ class BoardLight {
       scroller === document.scrollingElement
         ? { top: 0, bottom: innerHeight }
         : scroller.getBoundingClientRect();
-    const left = within(
-      host.scrollLeft + edgeScroll(at.x, board.left, board.right),
-      host.scrollWidth - host.clientWidth,
-    );
-    const down = within(
-      scroller.scrollTop + edgeScroll(at.y, top, bottom),
-      scroller.scrollHeight - scroller.clientHeight,
-    );
-    if (left === host.scrollLeft && down === scroller.scrollTop) return;
-    if (left !== host.scrollLeft) host.scrollTo({ left, behavior: "instant" });
-    if (down !== scroller.scrollTop) scroller.scrollTo({ top: down, behavior: "instant" });
+    const left = host.scrollLeft + edgeScroll(at.x, board.left, board.right);
+    const down = scroller.scrollTop + edgeScroll(at.y, top, bottom);
+    const sideways = scrollMoves(host, { left });
+    const downwards = scrollMoves(scroller, { top: down });
+    if (!sideways && !downwards) return;
+    if (sideways) host.scrollTo({ left, behavior: "instant" });
+    if (downwards) scroller.scrollTo({ top: down, behavior: "instant" });
     this.#moved(time);
     this.#frame = requestAnimationFrame(this.#scrolled);
   };
@@ -1220,11 +1223,11 @@ const HoldBoard = Mount.make(
     }),
 );
 
-// Says when Leaf's reading of the board moves after a drop, the first change of the
-// placement its state gives once the drop has drawn.
+// Says when Leaf sets the board's state after a drop has drawn: its next reading, the
+// move's own or one an undo or another tab brings.
 const AwaitReading = Mount.makeStream(
   "AwaitReading",
-  { args: { reading: Placement } },
+  { args: { reading: Schema.Any } },
   (_node: HTMLElement, _args, changes) =>
     changes.pipe(
       Stream.drop(1),
@@ -1281,8 +1284,6 @@ const edgeScroll = (at: number, low: number, high: number) =>
     : at > high - EDGE
       ? Math.ceil(SPEED * (1 - Math.max(0, high - at) / EDGE))
       : 0;
-// `offset` held between a scroller's start and its `end`.
-const within = (offset: number, end: number) => Math.min(Math.max(0, offset), end);
 
 // The board reads its cards again as one says its choice moved (lf-card.js).
 const hearing = new WeakSet<Element>();

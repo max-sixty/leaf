@@ -9,6 +9,7 @@ import {
   Component,
   Effect,
   Html,
+  HtmlCommand,
   Mount,
   Schema,
   Stream,
@@ -16,7 +17,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
 import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { Focus, RecordAction } from "/runtime/widget-services.js";
+import { RecordAction } from "/runtime/widget-services.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
 
 let tags = 0;
@@ -681,13 +682,15 @@ test("what a widget declares stands on its element, said again on a draw its own
 const Picked = UiSchema.TaggedEnum({
   ClickedDone: { name: Schema.String },
   ClickedLater: { name: Schema.String },
+  ClickedShow: { name: Schema.String },
 });
-// A control on each row, `Row.at(name)`, and the shelf the rows stand on.
+// A control on each row, `Row.at(name)`.
 const Row = Html.ref("Rows.row", "button");
+const silent = () => Component.noop;
 
 // A list of rows whose own messages take the row the user pressed away, or move it to
-// the shelf after the list, and put the user where the update says: on the next row,
-// or on the widget once none is left.
+// the shelf after the list, and put the user where the update says, or bring a row
+// into view.
 const Rows = Html.component({
   name: "Rows",
   props: Schema.Struct({ ...widgetProps }),
@@ -703,14 +706,16 @@ const Rows = Html.component({
       const open = $.model.open;
       const next = open[open.indexOf(name) + 1] ?? open[open.indexOf(name) - 1];
       return $.evolve({ open: open.filter((row) => row !== name) }).run(
-        Focus.make(next ? { ref: Row.at(next), cause: "return" } : { cause: "return" }),
+        HtmlCommand.focus(Row.at(next ?? ""), silent),
       );
     },
     ClickedLater: ($, { name }) =>
       $.evolve({
         open: $.model.open.filter((row) => row !== name),
         later: [...$.model.later, name],
-      }).run(Focus.make({ ref: Row.at(name), cause: "return" })),
+      }).run(HtmlCommand.focus(Row.at(name), silent)),
+    ClickedShow: ($, { name }) =>
+      $.run(HtmlCommand.scrollIntoView(Row.at(name), silent, { block: "nearest" })),
   },
   view: (h, /** @type {{open: string[], later: string[]}} */ model) =>
     h.div.children(
@@ -721,7 +726,11 @@ const Rows = Html.component({
             .ref(Row.at(name))
             .on("click", Picked.ClickedDone({ name }))
             .on("keydown", (/** @type {{key: string}} */ { key }) =>
-              key === "l" ? Picked.ClickedLater({ name }) : undefined,
+              key === "l"
+                ? Picked.ClickedLater({ name })
+                : key === "s"
+                  ? Picked.ClickedShow({ name })
+                  : undefined,
             )
             .children(name),
         ),
@@ -745,25 +754,33 @@ function rows() {
   return [el, row];
 }
 
-test("a row its own message takes away leaves the user where its update's Focus names, as a return", async () => {
+test("a row its own message takes away leaves the user where its update's HtmlCommand.focus names, placed as Leaf places focus", async () => {
   const [el, row] = rows();
   /** @type {[Element | null, string][]} */
   const heard = [];
   const stop = onCurrentLocation((node, cause) => heard.push([node, cause]));
+  const { focus } = HTMLElement.prototype;
+  /** @type {[HTMLElement, FocusOptions | undefined][]} */
+  const asked = [];
+  HTMLElement.prototype.focus = function (options) {
+    asked.push([this, options]);
+    focus.call(this, options);
+  };
   try {
     row("b")?.focus();
-    heard.length = 0;
+    heard.length = asked.length = 0;
     row("b")?.click();
     await new Promise((resolve) => setTimeout(resolve));
     assert.equal(row("b"), undefined);
     assert.equal(document.activeElement, row("c"));
-    assert.deepEqual(heard.at(-1), [row("c"), "return"]);
-    row("c")?.click();
-    await new Promise((resolve) => setTimeout(resolve));
-    row("a")?.click();
-    await new Promise((resolve) => setTimeout(resolve));
-    assert.equal(document.activeElement, el);
+    // Through `focusDestination`: it says the move, and it never scrolls the page.
+    assert.deepEqual(heard.at(-1), [row("c"), "move"]);
+    assert.deepEqual(
+      asked.map(([node, options]) => [node, options?.preventScroll]),
+      [[row("c"), true]],
+    );
   } finally {
+    HTMLElement.prototype.focus = focus;
     stop();
     el.remove();
   }
@@ -779,6 +796,28 @@ test("a row its own message moves to another parent keeps the user on it, where 
     assert.equal(row("a")?.parentElement, el.querySelectorAll("section")[1]);
     assert.equal(document.activeElement, row("a"));
   } finally {
+    el.remove();
+  }
+});
+
+test("a row its update brings into view moves by Leaf's reveal, never the browser's", async () => {
+  const [el, row] = rows();
+  const { scrollIntoView } = Element.prototype;
+  /** @type {Element[]} */
+  const native = [];
+  Element.prototype.scrollIntoView = function () {
+    native.push(this);
+  };
+  /** @type {unknown[]} */
+  const failed = [];
+  el.addEventListener("error", (event) => failed.push(event));
+  try {
+    row("c")?.dispatchEvent(new KeyboardEvent("keydown", { key: "s", bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.deepEqual(native, []);
+    assert.deepEqual(failed, []);
+  } finally {
+    Element.prototype.scrollIntoView = scrollIntoView;
     el.remove();
   }
 });

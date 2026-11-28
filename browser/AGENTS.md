@@ -1021,6 +1021,22 @@ rule:
 A view that can't meet this rule is the point to stop porting and raise it with the
 maintainer.
 
+A component's effects follow from its messages, so a Story test that sends a message
+sees every effect it has, as Elm's `Cmd`s follow from `update`:
+
+- Every effect is a Command its `update` returns: one of Leaf's services
+  (`runtime/widget-services.js`), or Effect UI's.
+- A key row it declares, and a listener a Mount adds, only send messages.
+- A Mount is only for nodes the view doesn't draw, or for reading them: an editor or
+  library that builds its own nodes, the author's light DOM, a fold the browser owns,
+  a measurement, and `declare`. Its effects on those nodes go through Leaf's
+  functions, such as `focusDestination`.
+- It focuses or scrolls a node its view drew with Effect UI's `HtmlCommand` on an
+  `Html.ref`, which Leaf's placement and reveal carry out
+  (`runtime/effect-widget.js`, "Effects on its own nodes"). A reveal that needs more
+  than `block`, such as one kept within its strip (`within`), goes through Leaf's
+  `scrollIntoView` from a Mount.
+
 Give each component's generated UI one renderer from first paint through live updates.
 When changing it, move its existing generated structure and changing bindings into
 that renderer together; a Lit or Effect UI child inside a manually updated view leaves

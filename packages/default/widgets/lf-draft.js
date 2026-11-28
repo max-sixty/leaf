@@ -100,9 +100,12 @@
  *   save as messages. The editor's words and caret live only in the editor and the
  *   store, so no redraw, new reading or revision touches them.
  * - The Model is what the toolbar draws: whether the editor stands, a save is in
- *   flight or was refused, and the typing rest above. As the editor the user was in
- *   closes, the update puts them back on Edit, or on the draft while a save is in
- *   flight (`Focus`).
+ *   flight or was refused, and the typing rest above.
+ *
+ * As the editor the user was in closes, they go back to Edit, so a keyboard user isn't
+ * dropped at the page top: the update focuses it once the toolbar draws it
+ * (`HtmlCommand.focus`). While a save is in flight Edit can't act, so `EditDraft`
+ * puts them on the draft itself, a node no ref names.
  *
  * A new reading while the editor stands repaints the hidden body and leaves the
  * editor's words alone, so the widget holds no drawing back for it. */
@@ -110,6 +113,7 @@ import {
   Component,
   Effect,
   Html,
+  HtmlCommand,
   Mount,
   Queue,
   Schema,
@@ -128,7 +132,7 @@ import {
   onPressAway,
   pageLinks,
 } from "/runtime/widget-api.js";
-import { Focus, RecordAction } from "/runtime/widget-services.js";
+import { RecordAction } from "/runtime/widget-services.js";
 import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { offerActionElement, offerAttributes, offer } from "/runtime/lib/controls.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -555,6 +559,7 @@ class DraftEditing {
     this.#arming.reset();
     this.#typing = false;
     this.#failed = false;
+    if (focused && this.#sending) focusDestination(this.#host, "return");
     this.#send(DraftMessage.ClosedEditor({ focused }));
   }
 
@@ -679,8 +684,6 @@ export const Draft = Html.component({
   }),
   update: {
     OpenedEditor: ($) => $.evolve({ editing: true }),
-    // So a keyboard user isn't dropped at the page top. Edit can't act while a save is
-    // in flight.
     ClosedEditor: ($, { focused }) => {
       const closed = $.evolve({
         editing: false,
@@ -688,14 +691,9 @@ export const Draft = Html.component({
         typing: false,
         pointed: false,
       });
-      if (!focused) return closed;
-      return closed.run(
-        Focus.make(
-          $.model.sending
-            ? { cause: "return" }
-            : { ref: Mark.at("edit"), cause: "return" },
-        ),
-      );
+      return focused && !$.model.sending
+        ? closed.run(HtmlCommand.focus(Mark.at("edit"), () => Component.noop))
+        : closed;
     },
     TypedInEditor: ($) => $.evolve({ typing: true, pointed: false, failed: false }),
     KeptTools: ($) => $.evolve({ typing: false, pointed: false }),

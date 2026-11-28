@@ -274,9 +274,20 @@ customElements.define(
         this.addEventListener("pointerdown", (event) => this.#press(event), options);
         this.addEventListener("pointermove", (event) => this.#follow(event), options);
         this.addEventListener("pointerup", (event) => this.#release(event), options);
+        // A drag ends if its finger is cancelled, or its card loses the finger. The
+        // card's own capture is the one that counts: taking it from the element a touch
+        // captures by itself loses that one.
         this.addEventListener(
           "pointercancel",
           (event) => event.pointerId === this.#drag?.id && this.#settle(),
+          options,
+        );
+        this.addEventListener(
+          "lostpointercapture",
+          (event) =>
+            event.pointerId === this.#drag?.id &&
+            event.target === this.#drag.card &&
+            this.#settle(),
           options,
         );
         return () => this.#settle();
@@ -297,6 +308,8 @@ customElements.define(
       // Arriving at the open card, as `m` does at the card a motion is bringing up,
       // leaves that motion to finish.
       if (card === this.#open) return;
+      // A drag on the card that goes ends with it, as a fragment's card under a finger.
+      this.#settle();
       this.#landing?.();
       const before = parseFloat(getComputedStyle(this).height);
       keepView(this, card);
@@ -629,11 +642,14 @@ customElements.define(
       this.#go(waiting ?? this.#cards[0], "rise");
     }
 
-    // A touch drag on the open card, begun anywhere but on a control inside it.
+    // A touch drag on the open card, begun anywhere but on a control inside it. A deck
+    // inside a card takes the touches begun in it, so the deck around it doesn't drag
+    // the card too.
     /** @param {PointerEvent} event */
     #press(event) {
       const card = this.#open;
       if (!(event.target instanceof Element) || !card?.contains(event.target)) return;
+      if (event.target.closest("lf-deck") !== this) return;
       if (event.pointerType !== "touch") return;
       if (
         event.target.closest(
@@ -729,12 +745,16 @@ customElements.define(
     }
 
     #settle() {
-      const card = this.#drag?.card;
-      this.#drag?.held?.resolve();
+      const drag = this.#drag;
       this.#drag = null;
-      if (!card?.style.translate) return;
-      card.style.removeProperty("translate");
-      card.style.removeProperty("rotate");
+      if (!drag) return;
+      drag.held?.resolve();
+      // A reading the drag held off, such as an answer given in another window, applies
+      // now (`updated`).
+      if (drag.moving) this.requestUpdate();
+      if (!drag.card.style.translate) return;
+      drag.card.style.removeProperty("translate");
+      drag.card.style.removeProperty("rotate");
     }
 
     render() {

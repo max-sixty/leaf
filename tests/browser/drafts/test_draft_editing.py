@@ -1026,10 +1026,13 @@ def test_first_draft_save_and_refusal_keep_the_local_editor_controls(browser, se
     press_draft_control(page, "save", "first-draft")
     holding(page, held, 1, "the refused first draft Save")
     expect(draft.locator(".lf-draft-body")).to_have_text("Changed words.")
+    # Edit can't act while the save travels, so the user waits on the draft itself.
+    expect(draft).to_be_focused()
     held[0].fulfill(
         status=400, json={"ok": False, "final": True, "error": "refused first edit"}
     )
     expect(draft.locator("leaf-text")).to_have_js_property("value", "Changed words.")
+    expect(draft.locator("leaf-text")).to_be_focused()
     expect(draft.locator(".lf-draft-body")).to_have_text("Original words.")
     expect(draft_control(page, "retry", "first-draft")).to_have_accessible_name(
         re.compile(r"\bRetry\b")

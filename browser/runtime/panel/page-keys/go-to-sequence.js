@@ -5,10 +5,13 @@
    and a thread card's Resolve are. Links, tabs, folds, the presses a widget or Leaf
    built, visible margin entries and the ages an author wrote in the page (`pageAges`)
    are read together in screen order and receive short prefix-free labels. A target
-   whose press runs one of the named destinations below, as the floating panel's On Me
-   tab runs `g M`'s, says so (`data-lf-command`, which the command reference's rows
-   also carry) and wears that destination's key instead, so the chip on On Me says M,
-   the key the user learns once and presses from anywhere.
+   whose press does what a key of the sequence does now wears that key instead, so the
+   user learns the one key: one whose press runs a named destination below, as the
+   floating panel's On Me tab runs `g M`'s, says so (`data-lf-command`, which the
+   command reference's rows also carry), so the chip on On Me says M, the key the user
+   presses from anywhere; and a jump to an edge of its box wears `g` or `G` while that
+   key moves that box (`namedKey`). The user chose that rule: a set key, where one is
+   available, always stands in place of a generated letter.
    `readings/key-badges/hints.js` owns that map — the codes, the typed prefix, the audible walk, the scroll freeze, the revalidation before
    activation, and the paint — and this owner declares what the scene holds, what a chip
    says, and what taking one does. The lowercase kind mnemonics are separate commands
@@ -76,7 +79,7 @@ import {
   spell,
 } from "../../dom/keyboard/bindings.js";
 import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
-import { drawnBox } from "../../dom/geometry.js";
+import { drawnBox, layoutWindow, shownWindow } from "../../dom/geometry.js";
 import {
   createHintSession,
   HINT_KEYS,
@@ -93,6 +96,10 @@ import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { drawnByWidget, PRESSABLE } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
 import { actionClass } from "../../lib/control-faces.js";
+import { offerAction } from "../../lib/controls.js";
+import { actionName } from "../../lib/icon-paths.js";
+import { layoutPx } from "../../lib/keeps.js";
+import { inChrome } from "../../base/ui-marks.js";
 import {
   allButCommandReference,
   pageCommand,
@@ -103,6 +110,7 @@ import { letGo, focusDestination, focused } from "../../dom/focus.js";
 import { addressableSays } from "../../readings/addressable-names.js";
 import { announce } from "../../transport/notifications.js";
 import { GENERATED, inPage, pageQueryAll } from "../../readings/passages.js";
+import { readingRegionFor } from "../../readings/reading-regions.js";
 
 import { claimsEsc } from "../../dom/keyboard/scopes.js";
 import { saying } from "../../dom/keyboard/control-keys.js";
@@ -115,6 +123,10 @@ import { closestAcross } from "../../lib/shadow-tree.js";
 // Tab walk provide the same map without asking a screen reader to traverse paint chrome.
 export const goToHintLayer = el("div", "lf-ui lf-key-chips lf-go-to-hints");
 goToHintLayer.setAttribute("aria-hidden", "true");
+// The page's jumps to its top and bottom, which stand only while the sequence does
+// (`standPageJumps`). Boot places them before the hint layer, so the chips naming them
+// can anchor to them.
+export const goToJumps = el("div", "lf-ui lf-go-to-jumps");
 
 // Construct the command vocabulary once; boot mounts the viewport listeners after
 // the chrome is attached. All travel and auxiliary-surface effects are explicit capabilities.
@@ -134,6 +146,7 @@ goToHintLayer.setAttribute("aria-hidden", "true");
  * @property {{visibleMarginEntries: () => HTMLElement[], activateMarginEntry: (element: HTMLElement) => unknown, marginEntryKind: (element: Element) => string | null} | null} marginEntries
  * @property {typeof import("../navigation.js").placeThreadEdge} placeThreadEdge
  * @property {ReturnType<typeof import("../navigation.js").createNavigation>["stepReading"]} stepReading
+ * @property {typeof import("../navigation.js").readingStepAt} readingStepAt
  */
 /** @param {GoToOptions} options */
 export function createGoToSequence({
@@ -146,6 +159,7 @@ export function createGoToSequence({
   marginEntries,
   placeThreadEdge,
   stepReading,
+  readingStepAt,
 }) {
   // ---------- the g sequence: visible targets ----------
   // These queries declare which actions join the generated namespace, read across the
@@ -285,7 +299,94 @@ export function createGoToSequence({
     nativePress(control)?.();
   }
 
+  // `g g` and `g G` take the box the user reads to its edges, and the page shows each
+  // where it goes: a jump at that box's corner, as a thread's jumps over its messages
+  // stand in its box (records/thread/thread-card.js, `#jumps`), wearing its key as its
+  // chip (`namedKey`). A jump stands while the sequence does, on a box of the page's
+  // own, and only where its step would move that box, as a thread's shows only while
+  // messages stand past its edge. In Leaf's own surfaces, as a thread's view, the
+  // surface's own jumps stand there already, and the one whose box the step moves wears
+  // the key in place of a generated letter. A press on one does what its key does
+  // and keeps focus where it was. A pointer press is an act like any other, so it ends
+  // the region the reading keys chose (readings/reading-regions.ts,
+  // `chooseReadingRegion`), and where that region stood beside a page that scrolls, the
+  // press may take another box than the one the jump stood at. That rare path keeps the
+  // press to the key's one route. Rejected: a press stepping the box the jump stood at,
+  // which needed care of its own where that box had since stopped scrolling, and
+  // skipped the region choice the key records.
+  const PAGE_EDGES = [
+    { id: "navigation.page.top", binding: "g", amount: -Infinity, action: "top" },
+    {
+      id: "navigation.page.bottom",
+      binding: "Shift+g",
+      amount: Infinity,
+      action: "bottom",
+    },
+  ];
+  /** @param {(typeof PAGE_EDGES)[number]} edge */
+  const goToEdge = (edge) => {
+    setGoToSequence(false); // before the travel, so the arrival's own scrolling paints nothing
+    stepReading(edge.amount, "page");
+  };
+  // The step each edge's key would take, read as the scene is (`standPageJumps`).
+  /** @type {Map<(typeof PAGE_EDGES)[number], ReturnType<typeof readingStepAt> | null>} */
+  let edgeSteps = new Map();
+  const pageJumps = PAGE_EDGES.map((edge) => {
+    const jump = offerAction("mark", "lf-page-jump", undefined, {
+      action: edge.action,
+    });
+    jump.dataset.lfBar = "";
+    jump.dataset.lfCommand = edge.id;
+    jump.dataset.lfJump = edge.amount < 0 ? "start" : "end";
+    jump.hidden = true;
+    jump.addEventListener("mousedown", (event) => event.preventDefault());
+    jump.addEventListener("click", () => goToEdge(edge));
+    goToJumps.append(jump);
+    return { edge, jump };
+  });
+  // Stands each jump at its corner of what the window shows of the box its step would
+  // move, in the room the chrome leaves in the jump's column, as the writing beacon
+  // stands (annotations/annotation-overlay/writing-beacon.js): one margin in from each
+  // edge, the top's below the head room and any sticky header the page declares
+  // (`--lf-top-covered`) and the bottom's above the device's safe area, so the bottom's
+  // sits over the floating panel only where the panel covers that column. A jump stands
+  // only where that room holds it, margin included. Hides the rest. Read with the scene
+  // the sequence maps (`visibleCandidates`), so a scroll or a resize under the sequence
+  // moves them as it moves the chips.
+  function standPageJumps() {
+    const view = layoutWindow();
+    edgeSteps = new Map(
+      PAGE_EDGES.map((edge) => [edge, goToActive ? readingStepAt(edge.amount) : null]),
+    );
+    for (const { edge, jump } of pageJumps) {
+      const step = edgeSteps.get(edge);
+      const room = step && !inChrome(step.box) && jumpRoom(jump, step.shown);
+      jump.toggleAttribute("hidden", !room);
+      if (!room) continue;
+      jump.style.right = layoutPx(view.right - room.right);
+      if (edge.amount < 0)
+        jump.style.top = `max(var(--lf-top-covered), ${layoutPx(room.top)})`;
+      else
+        jump.style.bottom = `max(var(--lf-safe-bottom), ${layoutPx(view.bottom - room.bottom)})`;
+    }
+  }
+  // The room `jump` has at the corners of `shown`, or null where it can't hold the jump.
+  /** @param {HTMLElement} jump @param {NonNullable<ReturnType<typeof readingStepAt>>["shown"]} shown */
+  function jumpRoom(jump, shown) {
+    const style = getComputedStyle(jump);
+    const reach =
+      parseFloat(style.width) +
+      parseFloat(style.marginLeft) +
+      parseFloat(style.marginRight);
+    const room = shownWindow({
+      within: shown,
+      across: { left: shown.right - reach, right: shown.right },
+    });
+    return room.height >= reach ? room : null;
+  }
+
   const MARGIN_TARGET_KIND = "Margin entry";
+  const EDGE_TARGET_KIND = "Page edge";
   /** Each declaration binds native activation to its actual selected element before
    * heterogeneous target families join the shared map.
    * @template {Element} E @param {string} kind @param {() => E[]} list
@@ -295,6 +396,15 @@ export function createGoToSequence({
       list().map((member) => ({ kind, member, go: () => go(member), exposure })),
   });
   const TARGET_KINDS = [
+    targetKind(
+      EDGE_TARGET_KIND,
+      () => pageJumps.flatMap(({ jump }) => (jump.hidden ? [] : [jump])),
+      // Taking a target has put the sequence away already (`take`).
+      (jump) => {
+        const edge = pageJumps.find((one) => one.jump === jump)?.edge;
+        if (edge) stepReading(edge.amount, "page");
+      },
+    ),
     ...(marginEntries
       ? [
           targetKind(
@@ -345,7 +455,7 @@ export function createGoToSequence({
   ];
   const THREAD_EDGE_KEYS = ["k", "j"];
   const PAGE_RETURN_KEYS = ["p"];
-  const PAGE_EDGE_KEYS = ["g", "Shift+g"];
+  const PAGE_EDGE_KEYS = PAGE_EDGES.map(({ binding }) => binding);
   const FILTER_KEYS = TARGET_FILTERS.map(({ key }) => key);
   const STRUCTURAL_KEYS = new Set(
     [
@@ -372,6 +482,7 @@ export function createGoToSequence({
       : "";
 
   function visibleCandidates() {
+    standPageJumps();
     const placement = keyBadgePlacement();
     /** @type {Set<Element>} */
     const seen = new Set();
@@ -427,17 +538,30 @@ export function createGoToSequence({
       ),
     ].sort(screenOrder);
   }
-  // The key of the named destination a target's press runs, or null. It is read from the
-  // destination's declaration rather than from the keys reachable now, which a typed
+  // The key of the named destination or page edge a target's press runs, or null. It is
+  // read from the declaration rather than from the keys reachable now, which a typed
   // letter or a filter stands down, so reading the map again mid-route recodes nothing.
   // A destination's key is a capital or one the generated alphabet leaves out, so no
   // generated code begins with it.
   /** @param {Element} member */
   function namedKey(member) {
     const id = member.getAttribute("data-lf-command");
+    const edge = PAGE_EDGES.find((one) => one.id === id) ?? edgeJumpedNow(member);
+    if (edge) return spell(edge.binding);
     const destination = id && destinations.find((row) => row.id === id);
     const [binding] = destination && live(destination) ? bindings(destination) : [];
     return binding === undefined ? null : spell(binding);
+  }
+  // The page edge whose key now moves the box a jump moves (`data-lf-jump`), the body of
+  // the reading region it stands in, as a thread's jumps move its messages, which the
+  // key moves once the user is in that thread; or undefined, where the jump wears a
+  // generated letter.
+  /** @param {Element} member */
+  function edgeJumpedNow(member) {
+    const to = member.getAttribute("data-lf-jump");
+    const edge = to && PAGE_EDGES.find((one) => one.amount < 0 === (to === "start"));
+    const box = edge && readingRegionFor(member)?.body;
+    return box && edgeSteps.get(edge)?.box === box ? edge : undefined;
   }
 
   // Every complete route starts with the same stable prefix. A partial generated hint is
@@ -505,7 +629,8 @@ export function createGoToSequence({
         candidate,
         model: goToHintModel(candidate, candidate === current),
         target: candidate.rect,
-        placement: "corner",
+        // A jump's chip stands beside it, where a corner chip would hide its symbol.
+        placement: candidate.member.hasAttribute("data-lf-jump") ? "before" : "corner",
         left: candidate.at.left,
         top: candidate.at.top,
       })),
@@ -535,6 +660,7 @@ export function createGoToSequence({
     targetFilter = null;
     if (!on) {
       hints.disarm();
+      standPageJumps();
       return repaint();
     }
     // The chips are the eye's copy; the sequence itself is spoken, or the context change is silent
@@ -729,26 +855,20 @@ export function createGoToSequence({
         id: "navigation.page.edge",
         touch: false,
         keys: PAGE_EDGE_KEYS,
-        routes: [
-          {
-            id: "navigation.page.top",
-            binding: "g",
-            title: "Go to the top",
-          },
-          {
-            id: "navigation.page.bottom",
-            binding: "Shift+g",
-            title: "Go to the bottom",
-          },
-        ],
+        routes: pageJumps.map(({ edge: { id, binding, action }, jump }) => ({
+          id,
+          binding,
+          title: actionName(action),
+          control: jump,
+        })),
         title: "top / bottom",
         travels: true,
         when: atGoToTargets,
+        // A step no box can outrun stops at the edge of the box that takes it, so an
+        // edge moves what `u` and `d` move, chosen and chained the same way.
         runKey: (binding) => {
-          setGoToSequence(false); // before the travel, so the arrival's own scrolling paints nothing
-          // A step no box can outrun stops at the edge of the box that takes it, so an
-          // edge moves what `u` and `d` move, chosen and chained the same way.
-          stepReading(binding === "g" ? -Infinity : Infinity, "page");
+          const edge = PAGE_EDGES.find((one) => one.binding === binding);
+          if (edge) goToEdge(edge);
         },
       },
       {

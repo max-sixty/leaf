@@ -30,7 +30,7 @@
       overflow: clip;
       --lf-fold-time: inherit;
       transition:
-        block-size var(--lf-fold-time) ease,
+        block-size var(--lf-fold-time) var(--lf-motion-ease),
         content-visibility var(--lf-fold-time) allow-discrete;
     }
     .lf-diff-fold:not([open])::details-content,

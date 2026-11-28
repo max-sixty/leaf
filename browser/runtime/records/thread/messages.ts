@@ -88,7 +88,7 @@ import { ReactionStripView } from "./reaction-strips.js";
 import { keeps } from "../../lib/keeps.js";
 import { loadDraft } from "../drafts.js";
 import { showsContents } from "../../dom/geometry.js";
-import { motion } from "../../dom/motion.js";
+import { playMotion } from "../../dom/motion.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { agentName, pageClaimed } from "../../state/semantic-state.js";
 import { copyControl } from "../../transport/copy-control.js";
@@ -799,9 +799,13 @@ export type MessageCommands = {
 // one phase drives every paint of its ground (surfaces.css, `--lf-msg-arrival`).
 // CSS resolves the tint and resting colour at the node after insertion; Firefox's Web
 // Animations interpolates a var() colour keyframe discretely. The shared motion gate
-// answers for restoration and reduced motion.
+// answers for restoration and reduced motion. It fades on a flash's curve
+// (dom/motion.js, `backgroundFlash`).
 export const arrivalTint = (node: Element) =>
-  motion(node, [{ "--lf-msg-arrival": 1, offset: 0 }], motionTime("--lf-motion-flash"));
+  playMotion(node, [{ "--lf-msg-arrival": 1, offset: 0 }], {
+    duration: motionTime("--lf-motion-flash"),
+    easing: "ease",
+  });
 
 export class MessageView {
   declare node: HTMLDivElement;
@@ -819,7 +823,7 @@ export class MessageView {
   // The island this view last dressed (`prepareAuthoredMessage`'s `nodes`), which an
   // edit replaces.
   #dressed: readonly ChildNode[] | null = null;
-  #arrivalMotion: ReturnType<typeof motion> | null = null;
+  #arrivalMotion: ReturnType<typeof playMotion> | null = null;
   #stopRead: (() => void) | null = null;
   #editor: MessageEditor | null = null;
   #kept = false;

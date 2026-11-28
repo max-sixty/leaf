@@ -333,11 +333,13 @@ lf-trace[hidden="until-found"] {
   inset-block: 2px;
   background: var(--lf-trace-mark);
 }
-.lf-trace-call-bar:hover,
-.lf-trace-input-label:hover,
-.lf-trace-moment-pin:hover {
-  z-index: 1;
-  filter: brightness(0.94);
+@media (hover: hover) {
+  .lf-trace-call-bar:hover,
+  .lf-trace-input-label:hover,
+  .lf-trace-moment-pin:hover {
+    z-index: 1;
+    filter: brightness(0.94);
+  }
 }
 .lf-trace-input-bar[data-lf-current] {
   background: color-mix(in srgb, var(--lf-accent) 35%, transparent);

@@ -318,15 +318,16 @@ const choiceOutput = (options, picked, choosing) => {
 const settledOpen = (model, props) => model.open ?? props.remembered;
 
 // Digits name identities, not places in the visible order: the author's choices and
-// the auxiliary actions take theirs first, each option the user adds takes the next as
-// it first appears, and a withdrawn option keeps its own, so undo never changes another
-// action's digit. The Model keeps the identities numbered so far (`numbered`), and one
-// not yet numbered takes the next digit after them until the slot's mount numbers it.
-/** @param {any} props */
-const firstNumbered = (props) =>
+// the auxiliary actions take theirs first, and a command that appears later, an option
+// the user adds or Done, takes the next, while a withdrawn option keeps its own, so undo
+// never changes another action's digit. The Model keeps the identities numbered so far
+// (`numbered`), and one not yet numbered takes the next digit after them until the
+// slot's mount numbers it.
+/** @param {any} props @param {readonly string[]} options */
+const identitiesOf = (props, options) =>
   props.choosable
     ? [
-        ...props.options.map((/** @type {any} */ option) => `choose:${option.id}`),
+        ...options.map((id) => `choose:${id}`),
         ...(props.offered ? ["write"] : []),
         ...(props.multiple ? ["done"] : []),
       ]
@@ -341,14 +342,25 @@ const firstNumbered = (props) =>
 const groupKeys = (props, identities, faces) => {
   const { state, offered, multiple } = props;
   const host = /** @type {HTMLElement} */ (props.host);
+  const numbers = new Map(identities.map((identity, index) => [identity, index + 1]));
   /** @param {string} identity */
   const digit = (identity) => {
-    const number = identities.indexOf(identity) + 1;
+    const number = numbers.get(identity) ?? 0;
     return number > 0 && number <= 9 ? [String(number)] : [];
   };
+  // The option elements by id, read once and again only once one has left the group,
+  // as a revision replacing it does.
+  /** @type {Map<string, HTMLElement>} */
+  let options = new Map();
   /** @param {string} id */
-  const option = (id) => optionsOf(host).find((each) => each.id === id) ?? null;
+  const option = (id) => {
+    if (options.get(id)?.parentElement !== host)
+      options = new Map(optionsOf(host).map((each) => [each.id, each]));
+    return options.get(id) ?? null;
+  };
   const choosing = available(state, "choose");
+  // An exhibited group takes no pick, so it answers no key.
+  if (!props.choosable) return { title: SECTION, rows: [] };
   return {
     title: SECTION,
     rows: [
@@ -386,6 +398,7 @@ const groupKeys = (props, identities, faces) => {
         : []),
       ...(multiple
         ? [
+            // Done is the view's own button, which its digit presses.
             {
               id: "option.done",
               contextKeys: digit("done"),
@@ -399,7 +412,6 @@ const groupKeys = (props, identities, faces) => {
                 ? "Take back Done and keep choosing"
                 : "Finish choosing options",
               when: doneAvailable(state),
-              message: OptionsMessage.PressedDone(),
             },
           ]
         : []),
@@ -438,7 +450,10 @@ export const Options = Html.component({
   init: ($) => ({
     open: null,
     chose: null,
-    numbered: firstNumbered($.props),
+    numbered: identitiesOf(
+      $.props,
+      $.props.options.map((/** @type {any} */ option) => option.id),
+    ),
     reached: 0,
   }),
   update: {
@@ -527,87 +542,88 @@ export const Options = Html.component({
         },
       };
     });
-    const identities = [
-      ...model.numbered,
-      ...faces
-        .map(({ id }) => `choose:${id}`)
-        .filter((identity) => !model.numbered.includes(identity)),
-    ];
+    const fresh = identitiesOf(
+      props,
+      faces.map(({ id }) => id),
+    ).filter((identity) => !model.numbered.includes(identity));
+    const identities = [...model.numbered, ...fresh];
     // A view has one root, and this one takes no box, so the group's cells stand in
     // its grid as its light children do.
-    const root = h.div.style({ display: "contents" }).attr("data-lf-form", form);
-    return (
-      choosable
-        ? root.onMount(Keys({ scope: groupKeys(props, identities, faces) }))
-        : root
-    ).children(
-      settled
-        ? SettledRow(h, {
-            open,
-            names: options
-              .filter((option) => picked.has(option.id))
-              .map((option) => option.label)
-              .filter(Boolean),
-            changes: props.changes,
-            toggled: OptionsMessage.ToggledSettled(),
-          })
-        : null,
-      h.slot.onMount(
-        ShowChoice({
-          show: {
-            faces,
-            added: additions(state),
-            collapsed,
-            numbered: choosable ? model.numbered : null,
-            choice: choiceOutput(options, picked, available(state, "choose")),
-          },
-        }),
-      ),
-      offered
-        ? h.form
-            .attrs(offerAttributes("form", "lf-another"))
-            .attr("part", "cell another")
-            .attr("data-lf-form", form)
-            .attr("hidden", collapsed ? "" : undefined)
-            .onMount(
-              AddField({
-                picked: [...picked],
-                chose: model.chose,
-                added: additions(state).map(({ id }) => id),
-                multiple,
-                reached: model.reached,
-              }),
-            )
-        : null,
-      // The one statement a live channel can't derive: the set is whole. Done is a
-      // reversible gesture; its pressed state is the answer action in force. It
-      // records the user's answer, so it wears the commit face, which the user chose
-      // over the quiet word face every other worded press wears. Its digit is
-      // inside the button, as an option's is inside the option, so a press on it is
-      // a press on Done; the seat is out of flow, so it moves neither label nor
-      // edges. The group's key for Done presses it.
-      choosable && multiple
-        ? h
-            .el("lf-options-done")
-            .attrs(offerAttributes("lf-options-done", "lf-options-done"))
-            .attr("part", "cell done")
-            .attr("data-lf-form", form)
-            .attr("data-lf-joined", "")
-            .attr("hidden", collapsed ? "" : undefined)
-            .children(
-              h.button
-                .attrs(pressAttributes("commit", "lf-done"))
-                .attr(
-                  "aria-label",
-                  answered
-                    ? "Take back Done: reopen these options"
-                    : "Done: these picks are complete",
-                )
-                .attr("aria-pressed", String(answered))
-                .children("Done", KeyBadge(h)),
-            )
-        : null,
-    );
+    return h.div
+      .style({ display: "contents" })
+      .attr("data-lf-form", form)
+      .onMount(Keys({ scope: groupKeys(props, identities, faces) }))
+      .children(
+        settled
+          ? SettledRow(h, {
+              open,
+              names: options
+                .filter((option) => picked.has(option.id))
+                .map((option) => option.label)
+                .filter(Boolean),
+              changes: props.changes,
+              toggled: OptionsMessage.ToggledSettled(),
+            })
+          : null,
+        h.slot.onMount(
+          ShowChoice({
+            show: {
+              faces,
+              added: additions(state),
+              collapsed,
+              numbered: choosable,
+              fresh,
+              choice: choiceOutput(options, picked, available(state, "choose")),
+            },
+          }),
+        ),
+        offered
+          ? h.form
+              .attrs(offerAttributes("form", "lf-another"))
+              .attr("part", "cell another")
+              .attr("data-lf-form", form)
+              .attr("hidden", collapsed ? "" : undefined)
+              .onMount(
+                AddField({
+                  picked: [...picked],
+                  chose: model.chose,
+                  added: additions(state).map(({ id }) => id),
+                  multiple,
+                  reached: model.reached,
+                }),
+              )
+          : null,
+        // The one statement a live channel can't derive: the set is whole. Done is a
+        // reversible gesture; its pressed state is the answer action in force. It
+        // records the user's answer, so it wears the commit face, which the user chose
+        // over the quiet word face every other worded press wears. Its digit is
+        // inside the button, as an option's is inside the option, so a press on it is
+        // a press on Done; the seat is out of flow, so it moves neither label nor
+        // edges. The group's key for Done presses it.
+        choosable && multiple
+          ? h
+              .el("lf-options-done")
+              .attrs(offerAttributes("lf-options-done", "lf-options-done"))
+              .attr("part", "cell done")
+              .attr("data-lf-form", form)
+              .attr("data-lf-joined", "")
+              .attr("hidden", collapsed ? "" : undefined)
+              .children(
+                h.button
+                  .attrs(pressAttributes("commit", "lf-done"))
+                  .attr(
+                    "aria-label",
+                    answered
+                      ? "Take back Done: reopen these options"
+                      : "Done: these picks are complete",
+                  )
+                  .attr("aria-pressed", String(answered))
+                  .attr("aria-disabled", doneAvailable(state) ? undefined : "true")
+                  .on("click", OptionsMessage.PressedDone())
+                  .children("Done", KeyBadge(h)),
+              )
+          : null,
+      );
   },
 });
 
@@ -676,12 +692,8 @@ class GroupLight {
     }
     this.#controls();
     this.#hold(args.choice);
-    // An option the view numbered after the rest, now drawn, keeps its digit.
-    const fresh = args.faces
-      .map((/** @type {any} */ face) => `choose:${face.id}`)
-      .filter((/** @type {string} */ identity) => !args.numbered?.includes(identity));
-    if (args.numbered && fresh.length)
-      this.send(OptionsMessage.Numbered({ ids: fresh }));
+    // A command the view numbered after the rest, now drawn, keeps its digit.
+    if (args.fresh.length) this.send(OptionsMessage.Numbered({ ids: args.fresh }));
   }
 
   // A settled row controls every option the group holds, the user's added ones too.

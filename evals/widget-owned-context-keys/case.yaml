@@ -24,10 +24,9 @@ assert:
     value: |
       Pass only if the snippet declares the classifier's commands through the public
       interface: the scope is an object set as the classifier's `lfCommands`, either
-      with `declare(node, { lfCommands })` from a Mount, imported from
-      /runtime/effect-widget.js, which sets it and says `lf-commands`, or by setting it
-      and dispatching an `lf-commands` event on the classifier. It declares one command
-      per existing action.
+      from a component's view with `Keys`, imported from /runtime/effect-widget.js,
+      or by setting it and dispatching an `lf-commands` event on the classifier. It
+      declares one command per existing action.
       Pass and Keep have stable dotted ids, concise titles, ordinary ArrowLeft and
       ArrowRight keys, explicit contextKeys 1 and 2, decision: true, their real
       controls, requested bindingBadge seats or explicit null, canClassify availability,

@@ -69,7 +69,7 @@ export const fieldOf = (host) =>
 const groupThread = (host) =>
   readObligations(host).all.find((item) => item.thread)?.thread ?? null;
 
-const OptionMessage = UiSchema.TaggedEnum({ Replied: { thread: Schema.String } });
+const OptionMessage = UiSchema.TaggedEnum({ PressedReply: {} });
 
 // Pointing at the mark reads nothing: its round or square corner says whether the group
 // takes one option or any, the option's words stand beside it, and the digit drawn on
@@ -88,17 +88,13 @@ const markKeys = (option, thread) => {
   return {
     title: SECTION,
     rows: [
-      ...(thread
-        ? [
-            {
-              id: "option.reply",
-              keys: ["Enter"],
-              title: "reply",
-              when: () => !fieldOf(host),
-              message: OptionMessage.Replied({ thread }),
-            },
-          ]
-        : []),
+      {
+        id: "option.reply",
+        keys: ["Enter"],
+        title: "reply",
+        when: () => thread !== null && !fieldOf(host),
+        message: OptionMessage.PressedReply(),
+      },
       ...rowWalk({
         id: "option",
         noun: "Option",
@@ -124,7 +120,10 @@ const OptionFace = Html.component({
 }).make({
   init: () => ({}),
   update: {
-    Replied: ($, { thread }) => $.run(OpenThread.make({ thread, part: "reply" })),
+    PressedReply: ($) =>
+      $.props.thread
+        ? $.run(OpenThread.make({ thread: $.props.thread, part: "reply" }))
+        : $.model,
   },
   view: (h) => {
     const { face } = h.props;

@@ -202,7 +202,7 @@ import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import { leafServices } from "./widget-services.js";
-import { writtenRows } from "./base/command-declaration.js";
+import { share } from "./base/snapshot.js";
 
 /** The props every widget component gets: Leaf's reading of it, undefined until Leaf
  *  sets one and off a Leaf page. A component's own `props` Schema extends it. */
@@ -268,20 +268,22 @@ const drawerOf = (at) => {
  *  node to close over. `message` is a message of the component's own, which a press
  *  sends to the instance whose view drew the row, as a click's message reaches it;
  *  `control` may be a selector, read as the first element at or under the node `Keys`
- *  stands on; and `when` may be the boolean the Model gives. A row names at most one of
- *  `message`, `run` and `runKey`. */
+ *  stands on; and `when` may be the boolean the Model gives. A row names one of
+ *  `message`, `run` and `runKey` at most. */
 
 // The rows Leaf reads, each bound to the node `Keys` stands on and to the instance that
-// sends its messages, and recorded against the row the view wrote (`writtenRows`).
+// sends its messages.
 const bound = (keys, node, send) => ({
   ...keys,
   rows: keys.rows.map((written) => {
     const { message, control, when, ...row } = written;
-    if (message !== undefined && (row.run || row.runKey))
-      throw new TypeError(`leaf: ${row.id} both sends a message and runs`);
+    if ([message !== undefined, row.run, row.runKey].filter(Boolean).length > 1)
+      throw new TypeError(
+        `leaf: ${row.id} names more than one of message, run and runKey`,
+      );
     // A malformed selector is refused here, with the scope, not at a press.
     if (typeof control === "string") node.matches(control);
-    const read = {
+    return {
       ...row,
       ...(message !== undefined && { run: () => send(message) }),
       ...(when !== undefined && {
@@ -294,38 +296,17 @@ const bound = (keys, node, send) => ({
             : control,
       }),
     };
-    writtenRows.set(read, written);
-    return read;
   }),
 });
 
-// Whether a draw wrote the same keys: data by value, so a view that draws its rows as
-// data again states nothing, and a function, a node or any other object by itself,
-// since comparing a node by its properties would walk the document. Messages compare as
-// Effect's data does (`Equal`).
-const plain = (value) =>
-  typeof value === "object" &&
-  value !== null &&
-  [Object.prototype, null].includes(Object.getPrototypeOf(value));
-const sameDrawn = (a, b) => {
-  if (a === b) return true;
-  if (Equal.isEqual(a)) return Equal.equals(a, b);
-  if (Array.isArray(a))
-    return (
-      Array.isArray(b) &&
-      a.length === b.length &&
-      a.every((item, index) => sameDrawn(item, b[index]))
-    );
-  if (!plain(a) || !plain(b)) return false;
-  const names = Object.keys(a);
-  return (
-    names.length === Object.keys(b).length &&
-    names.every((name) => Object.hasOwn(b, name) && sameDrawn(a[name], b[name]))
-  );
-};
+// Whether a draw wrote the same keys, as Leaf's snapshots compare (`share`): data by
+// value, so a view that draws its rows as data again states nothing, and a function or a
+// node by itself, since comparing a node by its properties would walk the document.
+const sameDrawn = (a, b) => share(a, b) === a;
 
-// Effect UI hands a Mount a draw's args while it is still patching the nodes, so `Keys`
-// states them once that draw has committed, when every node it drew stands.
+// Effect UI starts a Mount once its first draw has committed, but hands it a later
+// draw's args while it is still patching the nodes, so `Keys` states those once that
+// draw has committed, when every node it drew stands.
 const afterCommit = Effect.callback((resume) => {
   queueMicrotask(() => resume(Effect.void));
 });
@@ -333,7 +314,7 @@ const afterCommit = Effect.callback((resume) => {
 const KeysMount = Mount.makeStream(
   "Keys",
   { args: { scope: Schema.Any.annotate({ toEquivalence: () => sameDrawn }) } },
-  (node, _args, changes) =>
+  (node, args, changes) =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
         // The view's own node stands for the whole widget, its element included, so
@@ -352,22 +333,26 @@ const KeysMount = Mount.makeStream(
             say();
           }),
         );
-        yield* Stream.runForEach(changes, ({ scope }) =>
+        const state = (scope) => {
+          try {
+            installed = bound(scope, node, (message) =>
+              Queue.offerUnsafe(queue, message),
+            );
+          } catch (error) {
+            // Refused, the scope standing stays, and the next draw is read again.
+            reportFailure(at, error);
+            return;
+          }
+          at.lfCommands = installed;
+          say();
+        };
+        // The Mount starts once its first draw has committed, so that draw's scope
+        // stands at once; a later draw's waits for its commit.
+        state(args.scope);
+        yield* Stream.runForEach(Stream.drop(changes, 1), ({ scope }) =>
           Effect.andThen(
             afterCommit,
-            Effect.sync(() => {
-              try {
-                installed = bound(scope, node, (message) =>
-                  Queue.offerUnsafe(queue, message),
-                );
-              } catch (error) {
-                // Refused, the scope standing stays, and the next draw is read again.
-                reportFailure(at, error);
-                return;
-              }
-              at.lfCommands = installed;
-              say();
-            }),
+            Effect.sync(() => state(scope)),
           ),
         ).pipe(Effect.forkScoped);
       }),

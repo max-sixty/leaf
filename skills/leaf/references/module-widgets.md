@@ -125,8 +125,8 @@ question on On Me and marks no comment target. Among the bundled widgets, `lf-ta
 in the default package is a short one that reads a page reading through
 `options.inputs`, and `lf-options` decorates its authored children from a shadow root.
 
-Each method or property Leaf reads off the widget's element, such as its thread
-outlets (`threadOutlets`), the component sets with
+Each method or property Leaf reads off the widget's element but its keys, such as its
+thread outlets (`threadOutlets`), the component sets with
 `declare(node, {…})` from a Mount, Effect UI's hook on a node its view drew, where
 `node` is that node. The `DECLARED` list in `effect-widget.js` names those members, and
 `declare` refuses any other key. Each stands on the element until the root closes, and

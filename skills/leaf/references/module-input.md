@@ -173,11 +173,14 @@ roles), letters and digits reach no scope around it. Escape pressed in an open p
 goes no further than the popover. In a modal dialog no key but the command reference's
 reaches the page.
 
-Give a native button's row both `control` and `run`, and Leaf runs `run` for its click
-and its key alike. Don't add a click listener, and don't call the button's own `click()`
-from `run`. Put every condition in `when`: Leaf shows the button disabled with
-`aria-disabled` and refuses the press while keeping focus there. Native inputs keep
-their own activation and editing.
+A button a view draws carries its own press, `.on("click", message)`, and its row names
+it as the `control` with no `run` or `message`, so its key presses the button as a
+click does; the view draws its `aria-disabled` from the Model, which Leaf reads as the
+row's availability. A native button that other code builds takes a row with both
+`control` and `run`, and Leaf runs `run` for its click and its key alike. Don't add a
+click listener, and don't call the button's own `click()` from `run`. Put every
+condition in `when`: Leaf shows the button disabled with `aria-disabled` and refuses the
+press while keeping focus there. Native inputs keep their own activation and editing.
 
 A disclosure needs no row. On every `details > summary` and every button with
 `aria-expanded` on the page, a widget's included, Leaf answers Enter, Space and the

@@ -28,7 +28,13 @@
 import { Directive, PartType, directive, nothing } from "/vendor/lit.js";
 import { keeps } from "./keeps.js";
 import { actionClass } from "./control-faces.js";
-import { actionIcon, actionName, iconMarkup, showAction } from "./icon-paths.js";
+import {
+  actionIcon,
+  actionName,
+  iconAttributes,
+  iconMarkup,
+  showAction,
+} from "./icon-paths.js";
 import "./role-button-press.js";
 
 // Whether this document runs without Leaf's runtime, where a symbol's `title` is the only
@@ -166,15 +172,15 @@ export function actionPress(h, role, className, label, { action } = {}) {
     throw new TypeError(`A ${role} says its label: use pressAttributes`);
   const face = actionFace(role, label, action);
   const icon = actionIcon(/** @type {string} */ (face.action));
-  return h.button.attrs(roleAttributes("button", role, className, face.label)).children(
-    h.svg
-      .attr("viewBox", "0 0 16 16")
-      .attr("focusable", "false")
-      .attr("aria-hidden", "true")
-      .attr("class", role === "mark" ? "lf-mark-icon" : "lf-action-icon")
-      .attr("data-lf-icon", icon)
-      .prop("innerHTML", iconMarkup(icon)),
-  );
+  return h.button
+    .attrs(roleAttributes("button", role, className, face.label))
+    .children(
+      h.svg
+        .attrs(
+          iconAttributes(icon, role === "mark" ? "lf-mark-icon" : "lf-action-icon"),
+        )
+        .prop("innerHTML", iconMarkup(icon)),
+    );
 }
 /** @param {LeafActionRole} role @param {string} [cls] @param {string} [label] */
 const buildAction = (role, cls, label) => {

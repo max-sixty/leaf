@@ -712,10 +712,11 @@ function forgetScopedElement(el: Element) {
 // from it once (`localContext`), so a new reading is a new scope.
 function attachScope(where: Element, declaration: Scope, stated?: object) {
   const scope = { ...declaration, el: where, validated: false, stated };
+  // Read first, since naming its buttons can fail, which leaves the scope standing.
+  wireDeclaredButtons(scope);
   unpainted.delete(where);
   elementScopes.set(where, scope);
   unpainted.set(where, scope);
-  wireDeclaredButtons(scope);
   rememberScopedElement(where);
   stand(where);
   reread(where);

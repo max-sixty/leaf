@@ -2677,6 +2677,37 @@ const settle = () => new Promise((resolve) => setTimeout(resolve));
 const keydown = (/** @type {string} */ key) =>
   new window.KeyboardEvent("keydown", { key, cancelable: true });
 
+test("a widget's first keys stand as it connects, before anything else runs", async () => {
+  const { Html, Schema } = await import("/vendor/effect-ui.js");
+  const { Keys, defineWidget, widgetProps } = await import("/runtime/effect-widget.js");
+  const Plain = Html.component({
+    name: "Plain",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) =>
+      h.div.onMount(
+        Keys({
+          scope: {
+            title: "Now",
+            rows: [{ id: "keys.now", title: "Now", keys: ["Alt+n"] }],
+          },
+        }),
+      ),
+  });
+  defineWidget("lf-keys-now", Plain);
+  const el = document.createElement("lf-keys-now");
+  document.body.append(el);
+  try {
+    assert.equal(el.lfCommands?.title, "Now");
+  } finally {
+    el.remove();
+  }
+});
+
 test("keys a view draws on its own node answer on the widget's element too", async () => {
   const { Keys } = await import("/runtime/effect-widget.js");
   const { el } = await keysWidget((h, model) =>
@@ -2755,7 +2786,7 @@ test("Keys states each draw's keys once it commits, reports a refused one and re
     await settle();
     // A row that both runs and sends a message is refused, and the scope standing stays.
     assert.equal(failures.length, 1);
-    assert.match(String(failures[0]), /both sends a message and runs/);
+    assert.match(String(failures[0]), /names more than one of message, run and runKey/);
     /** @type {HTMLElement} */ (el.querySelector(".act")).click();
     await settle();
     // The next draw is read: its key reads the node drawn after the Keys node.
@@ -2842,30 +2873,6 @@ test("a button a row names by selector answers its first click, before any frame
     /** @type {HTMLElement} */ (el.querySelector(".press")).click();
     await settle();
     assert.equal(el.querySelector("output")?.textContent, "1");
-  } finally {
-    el.remove();
-  }
-});
-
-test("an announcement of the rows a view wrote names the keys that run them", async () => {
-  const { Keys } = await import("/runtime/effect-widget.js");
-  /** @type {any[]} */
-  const rows = [];
-  const { el } = await keysWidget((h, model) => {
-    const row = {
-      id: "keys.said",
-      title: "go",
-      keys: ["F2"],
-      message: { _tag: "Went", step: model.step + 1 },
-    };
-    rows.push(row);
-    return h.div
-      .attr("tabindex", "0")
-      .onMount(Keys({ scope: { title: "Saying", rows: [row] } }));
-  });
-  try {
-    /** @type {HTMLElement} */ (el.querySelector("[tabindex]")).focus();
-    assert.equal(saying([rows.at(-1)]), "F2 go");
   } finally {
     el.remove();
   }

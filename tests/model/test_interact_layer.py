@@ -2734,6 +2734,36 @@ def test_no_rule_rounds_a_box_edged_on_one_side(tmp_path):
     assert not found, "a rounded box edged on one side:\n" + "\n".join(found)
 
 
+def test_a_hover_tint_waits_for_a_pointer_that_hovers():
+    """A tint, wash or ink that a rule of Leaf's sheets draws under `:hover` stands
+    under `@media (hover: hover)` (browser/AGENTS.md, "Visual treatment carries
+    meaning"): a finger leaves the control it tapped matching `:hover` until its next
+    tap elsewhere, so an unguarded tint stays on the tapped control and reads as a
+    state. A rule that pairs `:hover` with another state, such as a focus mark, splits
+    its hover half out. A reveal (opacity, pointer events), a raise (z-index) and a
+    rule that takes a paint away (`none`, `transparent`) are no tint, since a tap that
+    leaves them standing shows nothing false."""
+    paints = re.compile(
+        r"color|background(?:-color|-image)?|border(?:-[a-z-]+)?-color|border|"
+        r"box-shadow|outline(?:-color)?|text-decoration(?:-color)?|filter|fill|stroke"
+    )
+    found = [
+        f"{sheet.relative_to(ROOT)}: {selector}"
+        for sheet in shipped_sheets()
+        for conditions, _enclosing, selector, declarations in _style_rules(sheet)
+        if ":hover" in selector
+        and not any(
+            "hover: hover" in condition and "not" not in condition
+            for condition in conditions
+        )
+        and any(
+            paints.fullmatch(name) and value not in ("none", "transparent")
+            for name, value in declarations
+        )
+    ]
+    assert not found, "a hover tint a tap would leave standing:\n" + "\n".join(found)
+
+
 def test_every_token_a_sheet_reads_is_set_somewhere():
     """A `var(--name)` with no fallback that Leaf's own sheets reach reads a property something
     sets: a sheet's declaration or `@property`, or a module or delivery writing it by

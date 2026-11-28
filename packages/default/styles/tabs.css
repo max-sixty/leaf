@@ -77,11 +77,15 @@ lf-tabs[data-lf-views] > lf-tab {
   cursor: pointer;
 }
 .lf-tabstrip .lf-tab-btn:hover {
-  color: var(--lf-ink-2);
   box-shadow: none;
 }
-.lf-tabstrip .lf-tab-btn:not([aria-selected="true"]):hover > .lf-tab-name {
-  box-shadow: var(--lf-offer-hover-shadow);
+@media (hover: hover) {
+  .lf-tabstrip .lf-tab-btn:hover {
+    color: var(--lf-ink-2);
+  }
+  .lf-tabstrip .lf-tab-btn:not([aria-selected="true"]):hover > .lf-tab-name {
+    box-shadow: var(--lf-offer-hover-shadow);
+  }
 }
 /* Focus follows the name, as in the ARIA tabs example: selection and keyboard focus
  * remain separate marks on one compact face. The containing tab keeps its larger aim
@@ -134,9 +138,9 @@ lf-tabs[data-lf-views] > lf-tab {
 @media (prefers-reduced-motion: no-preference) {
   .lf-tabstrip[data-lf-selection-travel] > .lf-tab-selection {
     transition:
-      left var(--lf-motion-mark) ease,
-      top var(--lf-motion-mark) ease,
-      width var(--lf-motion-mark) ease;
+      left var(--lf-motion-mark) var(--lf-motion-ease),
+      top var(--lf-motion-mark) var(--lf-motion-ease),
+      width var(--lf-motion-mark) var(--lf-motion-ease);
   }
 }
 .lf-tabstrip .lf-tab-btn[aria-selected="true"] {
@@ -741,8 +745,10 @@ lf-tabs[data-lf-views] > lf-tab {
     .lf-tabstrip[data-lf-more-after] > .lf-tabstrip-scroll[data-lf-to="end"] {
       display: block;
     }
-    .lf-tabstrip-scroll > span:hover {
-      color: var(--lf-ink);
+    @media (hover: hover) {
+      .lf-tabstrip-scroll > span:hover {
+        color: var(--lf-ink);
+      }
     }
     .lf-tabstrip-scroll[data-lf-to="start"] > span {
       inset-inline-start: 0;

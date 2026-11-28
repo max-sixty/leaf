@@ -219,9 +219,11 @@ lf-call-diff {
 
 /* Only where there is somewhere to go: a row that names its location without linking it
  * must not answer the pointer as though it did. */
-.lf-call-location[href]:hover {
-  color: var(--lf-accent);
-  text-decoration-color: currentColor;
+@media (hover: hover) {
+  .lf-call-location[href]:hover {
+    color: var(--lf-accent);
+    text-decoration-color: currentColor;
+  }
 }
 
 .lf-call-missing {

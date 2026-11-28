@@ -16,7 +16,7 @@
 // final layout. A widget whose drag moves its own nodes defers its correction.
 
 import { pagePresented } from "../base/page-paint.js";
-import { motionTime } from "../lib/motion-timing.js";
+import { motionEasing, motionTime } from "../lib/motion-timing.js";
 
 // The theme's reduced-motion guard covers CSS animation and transitions; motion
 // driven from JS — smooth scrolls here, Web-Animations moves in widgets — checks
@@ -60,15 +60,16 @@ export const motion = (
   pseudoElement: string | null = null,
 ) => playMotion(el, keyframes, { duration: ms, pseudoElement });
 
-// The same door with the runtime's own surfaces' further timing: the one ease unless
-// the caller names its surface's curve (`easing`, read with lib/motion-timing.js's
-// `motionEasing`).
+// The same door with the runtime's own surfaces' further timing: the theme's one curve
+// (`--lf-motion-ease`, styles/tokens.css) unless the caller names another (`easing`), as
+// a tint does and a surface reading its own curve with lib/motion-timing.js's
+// `motionEasing` does.
 export function playMotion(
   el: Element,
   keyframes: Keyframe[] | PropertyIndexedKeyframes,
   {
     duration,
-    easing = "ease",
+    easing,
     pseudoElement = null,
   }: { duration: number; easing?: string; pseudoElement?: string | null },
 ) {
@@ -76,7 +77,7 @@ export function playMotion(
   const played = el.animate(keyframes, {
     duration,
     pseudoElement,
-    easing,
+    easing: easing ?? motionEasing("--lf-motion-ease", el),
     fill: "both",
   });
   active.add(played);
@@ -105,11 +106,16 @@ export function playMotion(
 // row, would cover the element's tint, so it takes the tint too, and the whole element
 // reads as one tinted box. Theirs end with the element's, which is the one returned.
 // A flash lasts as long as the theme sets (`--lf-motion-flash`), whoever asks for it,
-// so the page marks each arrival and change alike.
+// so the page marks each arrival and change alike. It holds its tint a moment and then
+// fades, on `ease`, where the curve a box moves on would take most of it in the
+// first frames.
 export function backgroundFlash(el: Element) {
   const ms = motionTime("--lf-motion-flash");
   const tint = (box: Element) =>
-    motion(box, [{ backgroundColor: "var(--lf-hi-tint)", offset: 0 }], ms);
+    playMotion(box, [{ backgroundColor: "var(--lf-hi-tint)", offset: 0 }], {
+      duration: ms,
+      easing: "ease",
+    });
   const own = tint(el);
   if (!own) return own;
   const grounds = [...el.querySelectorAll("*")]

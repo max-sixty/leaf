@@ -113,8 +113,10 @@ lf-worktree-diffs > lf-worktree + lf-worktree {
   color: var(--lf-muted);
 }
 
-.lf-worktree-summary:hover {
-  background: color-mix(in srgb, var(--lf-ink) 3%, var(--lf-paper));
+@media (hover: hover) {
+  .lf-worktree-summary:hover {
+    background: color-mix(in srgb, var(--lf-ink) 3%, var(--lf-paper));
+  }
 }
 
 .lf-worktree-identity {

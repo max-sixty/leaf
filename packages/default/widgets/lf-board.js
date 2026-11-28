@@ -711,12 +711,10 @@ export const Board = Html.component({
     return h.div.style({ display: "contents" }).children(
       h.span.key("cards").attr("hidden", "").onMount(ShowBoard({ show })),
       h.span.key("hold").attr("hidden", "").onMount(HoldBoard({ holding })),
-      model.landed
-        ? h.span
-            .key("landing")
-            .attr("hidden", "")
-            .onMount(AwaitReading({ reading: props.state }))
-        : null,
+      h.span
+        .key("landing")
+        .attr("hidden", "")
+        .onMount(AwaitReading({ landed: model.landed !== null, reading: props.state })),
       pointer
         ? h.div
             .key("label")
@@ -1188,16 +1186,24 @@ const HoldBoard = Mount.make(
     }),
 );
 
-// Says when Leaf sets the board's state after a drop has drawn: its next reading, the
-// move's own or one an undo or another tab brings.
+// Says when Leaf sets the board's state while a drop's placement stands: its next
+// reading, the move's own or one an undo or another tab brings. It stands for as long
+// as the board, since a node the view adds or takes away inside the board changes the
+// page's reading, which every reader of the page's words would then make again.
 const AwaitReading = Mount.makeStream(
   "AwaitReading",
-  { args: { reading: Schema.Any } },
-  (_node, _args, changes) =>
-    changes.pipe(
-      Stream.drop(1),
+  { args: { landed: Schema.Boolean, reading: Schema.Any } },
+  (_node, { reading }, changes) => {
+    let last = reading;
+    return changes.pipe(
+      Stream.filter((next) => {
+        const moved = next.reading !== last;
+        last = next.reading;
+        return next.landed && moved;
+      }),
       Stream.map(() => BoardMessage.ChangedReading()),
-    ),
+    );
+  },
 );
 
 // How near an edge of a scroller the pointer brings it to scroll, and how far it

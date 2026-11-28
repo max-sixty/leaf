@@ -283,13 +283,19 @@ export function placeThreadEdge(thread, edge) {
 // their boxes clipped to the window, which no region shows more of, and measures what a
 // region shows only down to the first box smaller than the most a region has shown, so
 // the regions off screen are passed over by their boxes alone.
+//
+// The step a press would take is a reading of its own (`readingStepAt`), so Go-to can
+// show where `g g` and `g G` go before the user presses them; the press takes the step
+// that reading finds.
 /** @param {Element} box @param {import("../dom/geometry.js").ClipCache} clips */
 const readingStep = (box, clips) => {
   const shown = shownRect(box, clips);
-  const band = shown && landingBand(box);
-  if (!shown || !band) return null;
-  const { top, bottom } = intersect(shown, band, { y: true });
-  return bottom > top ? { box, height: bottom - top } : null;
+  const landing = shown && landingBand(box);
+  if (!shown || !landing) return null;
+  const band = intersect(shown, landing, { y: true });
+  return band.bottom > band.top
+    ? { box, shown, band, height: band.bottom - band.top }
+    : null;
 };
 /** @param {ReturnType<typeof userReadingRegion>} region */
 const stepStart = (region) => {
@@ -360,38 +366,62 @@ const mainFits = () => {
   const view = layoutWindow();
   return top >= view.top - SCROLL_SLACK && bottom <= view.bottom + SCROLL_SLACK;
 };
-/** @param {number} amount @param {"page" | "pixel"} unit */
-const stepReading = (amount, unit) => {
+// Where a step starts, and the region it chooses on the way, if any.
+/** @param {number} amount */
+const stepOrigin = (amount) => {
   const named = userReadingRegion();
   const chosen = chosenReadingRegion();
-  if (named && named.id !== chosen?.id)
-    return stepAlong(stepStart(named), amount, unit);
-  if (takesStep(pageScroller, amount)) return stepAlong(pageScroller, amount, unit);
+  if (named && named.id !== chosen?.id) return { from: stepStart(named), choose: null };
+  if (takesStep(pageScroller, amount)) return { from: pageScroller, choose: null };
   const choosing = !chosen && (amount > 0 || mainFits());
   const region = chosen ?? (choosing ? regionForStep(amount) : undefined);
-  if (region && !chosen) chooseReadingRegion(region);
-  stepAlong(region ? region.body : pageScroller, amount, unit);
+  return {
+    from: region ? region.body : pageScroller,
+    choose: region && !chosen ? region : null,
+  };
 };
-// The step walks the chain from `from` to the first box that shows and can take it. A
-// box that contains its overscroll, or one an open modal leaves outside, ends the walk.
-// A sample's chain runs on past its document into the containing page, as the wheel's
-// does, so a chain spent without either boundary passes the step on, and the
-// containing page's navigation takes it up from the frame; outside a sample the notice
-// goes nowhere.
-/** @param {Element} from @param {number} amount @param {"page" | "pixel"} unit */
-function stepAlong(from, amount, unit) {
+/** @param {number} amount @param {"page" | "pixel"} unit */
+const stepReading = (amount, unit) => {
+  const { from, choose } = stepOrigin(amount);
+  if (choose) chooseReadingRegion(choose);
+  stepAlong(from, amount, unit);
+};
+// The step a press of `amount` would take now: the box it moves, what the window shows
+// of that box (`shown`) and the band of it a landing reads (`band`), or null where it
+// would move nothing.
+/** @param {number} amount */
+export const readingStepAt = (amount) =>
+  chainStep(stepOrigin(amount).from, amount) || null;
+// The step walks the chain from `from` to the first box that shows and can take it, and
+// answers that box's reading step. A box that contains its overscroll, or one an open
+// modal leaves outside, ends the walk with false, as does a box `waits` takes up; a
+// chain spent without either answers null.
+/** @param {Element} from @param {number} amount @param {(box: Element) => boolean} [waits] */
+function chainStep(from, amount, waits = () => false) {
   const clips = new Map();
   for (const box of scrollChainOf(from)) {
-    if (!nativeModalAdmits(box)) return;
-    if (afterBrowserScroll(box, () => stepAlong(from, amount, unit))) return;
+    if (!nativeModalAdmits(box) || waits(box)) return false;
     const step = readingStep(box, clips);
-    if (step && takesStep(box, amount)) {
-      glideTo(box, scrollGoal(box) + (unit === "page" ? amount * step.height : amount));
-      return;
-    }
-    if (getComputedStyle(box).overscrollBehaviorY !== "auto") return;
+    if (step && takesStep(box, amount)) return step;
+    if (getComputedStyle(box).overscrollBehaviorY !== "auto") return false;
   }
-  sampleNotice({ type: "step", detail: { amount, unit } });
+  return null;
+}
+// A browser scroll in flight on a box of the chain takes the step up once it lands. A
+// sample's chain runs on past its document into the containing page, as the wheel's
+// does, so a chain spent passes the step on, and the containing page's navigation takes
+// it up from the frame; outside a sample the notice goes nowhere.
+/** @param {Element} from @param {number} amount @param {"page" | "pixel"} unit */
+function stepAlong(from, amount, unit) {
+  const step = chainStep(from, amount, (box) =>
+    afterBrowserScroll(box, () => stepAlong(from, amount, unit)),
+  );
+  if (step)
+    glideTo(
+      step.box,
+      scrollGoal(step.box) + (unit === "page" ? amount * step.height : amount),
+    );
+  else if (step === null) sampleNotice({ type: "step", detail: { amount, unit } });
 }
 
 /** @param {{threadDestinations: ThreadDestinations, placedAt: PlacedAt, savedAt: PlacedAt, showDraft: ShowDraft}} dependencies */

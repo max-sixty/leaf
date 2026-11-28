@@ -709,6 +709,48 @@ def test_an_armed_go_to_is_named_beside_the_way_out_that_closes_it_from_any_step
     expect(leave).to_have_count(0)
 
 
+def test_go_to_stands_a_jump_wearing_its_key_at_each_edge_the_page_can_reach(
+    browser, serve
+):
+    """Go-to stands a jump at each edge of the page that `g g` or `g G` would take it
+    to, with its key beside it: only the bottom's at the top of the page, both in its
+    middle, and only the top's at its foot. The key takes its step, and so does a press
+    on the jump, each putting Go-to and its jumps away."""
+    page = open_page(browser, serve(LONG_PAGE))
+    jumps = page.locator(".lf-page-jump")
+    keys = page.locator(f'{CHIPS}[data-lf-go-to-kind="Page edge"]')
+    foot = "() => scrollY >= document.scrollingElement.scrollHeight - innerHeight - 2"
+
+    def armed(*shown):
+        page.keyboard.press("g")
+        expect(keys).to_have_text(list(shown))
+        expect(jumps.locator("visible=true")).to_have_count(len(shown))
+        for key in shown:
+            chip = keys.filter(has_text=re.compile(f"^{key}$")).bounding_box()
+            jump = jumps.locator("visible=true").nth(shown.index(key)).bounding_box()
+            assert chip and jump
+            assert chip["x"] + chip["width"] <= jump["x"], (key, chip, jump)
+            assert (
+                abs(chip["y"] + chip["height"] / 2 - (jump["y"] + jump["height"] / 2))
+                <= 1
+            ), (key, chip, jump)
+
+    armed("G")
+    page.keyboard.press("Escape")
+    page.keyboard.press("d")
+    scroll_settled(page)
+    armed("g", "G")
+    page.keyboard.press("Shift+g")
+    page.wait_for_function(foot)
+    expect(jumps.locator("visible=true")).to_have_count(0)
+    scroll_settled(page)
+    armed("g")
+    jumps.locator("visible=true").click()
+    page.wait_for_function("() => scrollY === 0")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(jumps.locator("visible=true")).to_have_count(0)
+
+
 def test_the_g_chord_selects_a_visible_tab_hint(browser, serve):
     """A tab can be selected from elsewhere on the page through its generated hint.
 

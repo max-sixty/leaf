@@ -1272,13 +1272,17 @@ function fieldEditor(
   // passes over the line beside the caret's, the caret goes to that line instead, at
   // the goal column CodeMirror aimed for, found in its own map of line heights.
   // Without Shift, a selection collapses to its end that way, as CodeMirror's own step
-  // does.
+  // does, the caret standing where the selection's highlight ended: at a wrap, the end
+  // of the row above for its last end, and the start of the next for its first.
   const lineStep = (forward, extend) => (view) => {
     const { selection, doc } = view.state;
     const moved = EditorSelection.create(
       selection.ranges.map((range) => {
         if (!extend && !range.empty)
-          return EditorSelection.cursor(forward ? range.to : range.from);
+          return EditorSelection.cursor(
+            forward ? range.to : range.from,
+            forward ? -1 : 1,
+          );
         let step = view.moveVertically(range, forward);
         const here = view.lineBlockAt(range.head);
         const at = forward ? here.to + 1 : here.from - 1;
@@ -2618,8 +2622,8 @@ function fieldEditor(
         if (!forward) {
           const line = state.doc.lineAt(range.head);
           const { words } = lineParts(state, line);
-          if (range.head > words && line.from <= moved.head && moved.head < words)
-            moved = EditorSelection.cursor(words, 1);
+          if (line.from <= moved.head && moved.head <= words)
+            moved = EditorSelection.cursor(range.head > words ? words : line.from, 1);
         }
         return extend ? headTo(range, moved) : moved;
       }),

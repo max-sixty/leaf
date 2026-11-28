@@ -4,6 +4,7 @@ import base64
 import io
 import json
 import re
+import sys
 from itertools import pairwise
 from types import SimpleNamespace
 from urllib.parse import urljoin
@@ -2364,17 +2365,28 @@ CARET_ROW = """async box => {
   return box.selectionStart;
 }"""
 
+# The keys that take the caret to its row's start and end: Cmd+Left and Cmd+Right on a
+# Mac, Home and End elsewhere.
+ROW_START, ROW_END = (
+    ("Meta+ArrowLeft", "Meta+ArrowRight")
+    if sys.platform == "darwin"
+    else ("Home", "End")
+)
+
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_line_keys_step_by_the_rows_a_wrapped_line_shows(
     engine, request, serve, subtests
 ):
-    """Home goes to the start of the row the caret stands on and draws the caret there,
-    and a second press of Home or End leaves the caret at its row's edge, as a
-    textarea's does. With Shift, Home, Up and Down move the selection's end one row at
-    a time. Where a line wraps, one offset ends a row and starts the next, and each
-    key's motion says which of the two the caret stands at; the caret is drawn there,
-    and the next key steps from that row."""
+    """The key to a row's start goes to the start of the row the caret stands on and
+    draws the caret there, and a second press of it or of the key to the row's end
+    leaves the caret at its row's edge, as a textarea's does. With Shift, those keys, Up
+    and Down move the selection's end one row at a time. Where a line wraps, one offset
+    ends a row and starts the next, and each key's motion says which of the two the
+    caret stands at; the caret is drawn there, and the next key steps from that row.
+    Down collapses a selection to where its highlight ended. On a line's first row,
+    the key to the row's start stops at the line's first word, and a second press goes
+    on to its list or quote marker."""
     page = open_page(
         request.getfixturevalue(engine), serve(LONG_PAGE), init_script=KEEP_ROOTS
     )
@@ -2405,20 +2417,20 @@ def test_line_keys_step_by_the_rows_a_wrapped_line_shows(
             landed.append(end())
         return landed
 
-    with subtests.test("Home goes to the start of the caret's row and draws it there"):
-        # End leaves the caret ending a row, where Firefox keeps drawing a caret at a
-        # row's edge until something says otherwise.
+    with subtests.test("the key to a row's start goes there and draws the caret there"):
+        # The key to a row's end leaves the caret ending a row, where Firefox keeps
+        # drawing a caret at a row's edge until something says otherwise.
         select(rows[1] + 5, rows[1] + 5)
-        page.keyboard.press("End")
+        page.keyboard.press(ROW_END)
         select(rows[2] + 5, rows[2] + 5)
-        assert pressed(["Home"]) == [rows[2]], rows
+        assert pressed([ROW_START]) == [rows[2]], rows
         assert field.evaluate(CARET_ROW) == rows[2], rows
 
-    with subtests.test("a second Home or End leaves the caret at its row's edge"):
+    with subtests.test("a second press leaves the caret at its row's edge"):
         select(rows[2] + 5, rows[2] + 5)
-        assert pressed(["Home", "Home"]) == [rows[2], rows[2]], rows
+        assert pressed([ROW_START, ROW_START]) == [rows[2], rows[2]], rows
         select(rows[1] + 5, rows[1] + 5)
-        first, second = pressed(["End", "End"])
+        first, second = pressed([ROW_END, ROW_END])
         # A row ends before the space it wraps at in Chromium, after it in Firefox.
         assert rows[2] - 1 <= first == second <= rows[2], (rows, first, second)
 
@@ -2430,13 +2442,27 @@ def test_line_keys_step_by_the_rows_a_wrapped_line_shows(
             rows[2],
         ], rows
 
-    with subtests.test("Shift+Home ends a selection at its row's start"):
+    with subtests.test("Shift and the key to a row's start end a selection there"):
         select(rows[0], rows[2] + 5)
-        assert pressed(["Shift+Home", "Shift+Home", "Shift+ArrowUp"]) == [
+        start = f"Shift+{ROW_START}"
+        assert pressed([start, start, "Shift+ArrowUp"]) == [
             rows[2],
             rows[2],
             rows[1],
         ], rows
+
+    with subtests.test("Down collapses a selection to where its highlight ended"):
+        select(rows[1] + 5, rows[1] + 5)
+        page.keyboard.press(ROW_END)
+        page.keyboard.press("Shift+ArrowLeft")
+        page.keyboard.press("ArrowDown")
+        assert pressed([ROW_START]) == [rows[1]], rows
+
+    with subtests.test("a second press goes on to a line's marker"):
+        for source in ("- First line", "> First line"):
+            write(field, source)
+            select(8, 8)
+            assert pressed([ROW_START, ROW_START, ROW_START]) == [2, 0, 0], source
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

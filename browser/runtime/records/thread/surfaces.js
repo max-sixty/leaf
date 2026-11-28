@@ -5,8 +5,11 @@
    stands upgraded and has the method: `watchThreadSurfaces` registers it once its
    module has defined it and retires it when it leaves, over the same arrival lifetime
    every element owner holds (`watchArrivals`, dom/arrivals.js), so a move within one
-   batch keeps it. A widget that sets or removes the method later says `lf-layout`, as
-   `declare` does (effect-widget.js), and is registered or retired then. The runtime asks
+   batch keeps it. A widget that says `lf-connect` is registered as it says it, before
+   Leaf's sets for that connection (host/element-integration.js), so the draw those sets
+   start, as on a return, already reads its opener. A widget that sets or removes the
+   method later says `lf-layout`, as `declare` does (effect-widget.js), and is
+   registered or retired then. The runtime asks
    the widget itself for outlets with
    `owner.threadOutlets(targets, {signal, collection, onCommit})` on every thread pass.
    The widget says its seats changed as it says any change in what it holds, with
@@ -43,7 +46,7 @@ import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { drawnThreadId, drawnThreadsWithId } from "./selectors.js";
 import { registry } from "../../state/registry.js";
 import { watchArrivals } from "../../dom/arrivals.js";
-import { LAYOUT } from "../../lib/widget-events.js";
+import { CONNECT, LAYOUT } from "../../lib/widget-events.js";
 import { renderThreadSurface, clearThreadSurface } from "./inline.js";
 import { readThreads, threadIdNamed, threadNamed } from "./state.js";
 import { seatOf, seatRoot } from "../../state/thread/model.js";
@@ -113,11 +116,15 @@ export function watchThreadSurfaces(commands) {
     );
   };
   const upgraded = new Set(tags);
-  watchArrivals(tags.join(","), [], {
+  const arrived = watchArrivals(tags.join(","), [], {
     arrive: offer,
     leave(owner) {
       registrations.get(owner)?.handle.unregister();
     },
+  });
+  document.addEventListener(CONNECT, (event) => {
+    const [owner] = event.composedPath();
+    if (owner instanceof Element && upgraded.has(owner.localName)) arrived(owner);
   });
   // A widget may declare its outlets after it arrives, or take them away, and says so
   // with `lf-layout` (effect-widget.js, `declare`).

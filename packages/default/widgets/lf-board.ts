@@ -194,7 +194,11 @@ type Slot = typeof Slot.Type;
 /** A pointer on a card: where it stands, and how it holds the card: which pointer,
  *  the press's offset from the card's corner, and the card's width, which the label
  *  under the pointer keeps. */
-const Hand = Schema.Struct({ pointer: Schema.Number, offset: Point, width: Schema.Number });
+const Hand = Schema.Struct({
+  pointer: Schema.Number,
+  offset: Point,
+  width: Schema.Number,
+});
 const Held = Schema.Struct({ at: Point, hand: Hand });
 
 const Drag = Schema.Struct({
@@ -573,12 +577,13 @@ export const Board = Html.component({
       const { drag, press } = $.model;
       if (drag?.pointer) {
         const placement = to ? withCard(drag.placement, drag.card, to) : drag.placement;
-        return $.evolve({ drag: { ...drag, pointer: { ...drag.pointer, at }, placement } });
+        return $.evolve({
+          drag: { ...drag, pointer: { ...drag.pointer, at }, placement },
+        });
       }
       if (!press) return $.model;
       if (Math.hypot(at.x - press.at.x, at.y - press.at.y) < TOLERANCE) return $.model;
-      const held =
-        drag?.card === press.card ? drag : taken($.props, press.card);
+      const held = drag?.card === press.card ? drag : taken($.props, press.card);
       if (!held) return $.evolve({ press: null });
       const placement = to ? withCard(held.placement, press.card, to) : held.placement;
       // The held card owns the keyboard too, through its grip's scope, so Escape can
@@ -610,13 +615,10 @@ export const Board = Html.component({
       if (!held || !target || held.from.column === column) return model;
       if (!takesCard(cardOf(props, card)!, target)) return model;
       const index = (held.placement[column] ?? []).filter((c) => c !== card).length;
-      return send(
-        $,
-        revealing(model, card, true),
-        card,
-        held.from.column,
-        { column, index },
-      );
+      return send($, revealing(model, card, true), card, held.from.column, {
+        column,
+        index,
+      });
     },
     LeftGrip: ($, { card }) =>
       $.model.drag && !$.model.drag.pointer && $.model.drag.card === card
@@ -740,7 +742,10 @@ function structure(host: HTMLElement) {
       column.prepend(heading);
       heading.after(count);
     }
-    keepsText(column.querySelector(":scope > .lf-column-count"), cardsIn(column).length);
+    keepsText(
+      column.querySelector(":scope > .lf-column-count"),
+      cardsIn(column).length,
+    );
   }
 }
 
@@ -991,7 +996,9 @@ class BoardLight {
         );
         return (_end, completed) => {
           this.send(
-            completed ? BoardMessage.ReleasedPointer() : BoardMessage.CancelledPointer(),
+            completed
+              ? BoardMessage.ReleasedPointer()
+              : BoardMessage.CancelledPointer(),
           );
         };
       }),
@@ -1162,8 +1169,8 @@ const FollowPointer = Mount.makeStream(
               : scroller.getBoundingClientRect();
           const down = edgeScroll(at.y, top, bottom);
           if (!sideways && !down) return;
-          host.scrollLeft += sideways;
-          scroller.scrollTop += down;
+          host.scrollTo({ left: host.scrollLeft + sideways });
+          scroller.scrollTo({ top: scroller.scrollTop + down });
           moved();
           frame = requestAnimationFrame(scrolled);
         };

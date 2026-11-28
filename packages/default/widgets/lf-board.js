@@ -1119,8 +1119,8 @@ const FollowPointer = Mount.makeStream(
               : scroller.getBoundingClientRect();
           const down = edgeScroll(at.y, top, bottom);
           if (!sideways && !down) return;
-          host.scrollLeft += sideways;
-          scroller.scrollTop += down;
+          host.scrollTo({ left: host.scrollLeft + sideways });
+          scroller.scrollTo({ top: scroller.scrollTop + down });
           moved();
           frame = requestAnimationFrame(scrolled);
         };

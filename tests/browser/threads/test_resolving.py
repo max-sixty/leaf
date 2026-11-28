@@ -709,6 +709,52 @@ def test_resolve_in_a_card_moves_on_to_the_next_thread_at_its_passage(browser, s
     assert page.evaluate("scrollY") == scrolled
 
 
+def test_resolve_in_a_card_moves_on_across_the_passages_of_its_target(browser, serve):
+    """A thread on a whole paragraph and one on a phrase in it stand in two margin rows,
+    but are one place to the user. Resolving the first moves the card on to the second,
+    the thread a keyboard arrival at the paragraph shows, and stands the user on it, as
+    Resolve does within a row; the page doesn't move (margin-projection.js,
+    `showNextAtTarget`)."""
+    comment = {"kind": "comment", "author": "user", "revision": 1}
+    page = open_page(
+        browser,
+        serve(
+            OBLIGATION_PAGE,
+            events=[
+                {
+                    **comment,
+                    "text": "Is one mount enough?",
+                    "anchor": {"section": "mounts-p"},
+                },
+                {
+                    **comment,
+                    "text": "Which January?",
+                    "anchor": {"section": "mounts-p", "quote": "January"},
+                },
+            ],
+        ),
+    )
+    resized(page, 1440, 900)
+    card = page.locator(".lf-margin-preview")
+    thread = card.locator(".lf-page-thread")
+    page.keyboard.press("t")
+    expect(card).to_contain_text("Is one mount enough?")
+    expect(thread).to_be_focused()
+    scroll_settled(page)
+    scrolled = page.evaluate("scrollY")
+
+    with sending(page, "the resolve"):
+        page.keyboard.press("r")
+    expect(card).to_contain_text("Which January?")
+    expect(thread).to_be_focused()
+    # The card's face draws the ring the user sees (test_threads.py,
+    # `test_an_inline_thread_rings_its_card_for_keyboard_focus`).
+    expect(card.locator(".lf-margin-preview-card")).to_have_css(
+        "outline-style", "solid"
+    )
+    assert page.evaluate("scrollY") == scrolled
+
+
 def test_a_card_repaint_keeps_the_user_on_the_control_they_reached(browser, serve):
     """A repaint of an open card leaves the user's press where they aimed it.
 

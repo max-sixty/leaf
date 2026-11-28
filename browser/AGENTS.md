@@ -1024,7 +1024,9 @@ rule:
   one to `COLLECTIONS` (`dev/leaf_dev/commands/bench.py`).
 - **A widget that decorates the author's children draws in a light-DOM part beside
   them first**, as a `LeafElement` can and `defineWidget` does by default, and takes a
-  shadow root only where that part fails.
+  shadow root only where that part fails. What it draws sits in that part's box
+  (`data-lf-gen`), so a stylesheet's or test's child selector from the widget's
+  element no longer reaches it.
 
 A view that can't meet this rule is the point to stop porting and raise it with the
 maintainer.
@@ -1033,12 +1035,14 @@ A component's effects follow from its messages, so a Story test that sends a mes
 sees every effect it has, as Elm's `Cmd`s follow from `update`:
 
 - Every effect is a Command its `update` returns: one of Leaf's services
-  (`runtime/widget-services.js`), or Effect UI's.
+  (`runtime/widget-services.js`), one of Effect UI's, or, for what neither does, one
+  of its own (`Command.make`), which takes the nodes it acts on as arguments, as the
+  author's children reach it through `inputs`.
 - A key row it declares, and a listener a Mount adds, only send messages.
 - A Mount is only for nodes the view doesn't draw, or for reading them: an editor or
   library that builds its own nodes, the author's light DOM, a fold the browser owns,
-  a measurement, and `declare`. Its effects on those nodes go through Leaf's
-  functions, such as `focusDestination`.
+  a measurement, and `declare`. An effect on a node only the Mount holds, such as an
+  editor it built, goes through Leaf's functions, such as `focusDestination`.
 - It focuses or scrolls a node its view drew with Effect UI's `HtmlCommand` on an
   `Html.ref`, which Leaf's placement and reveal carry out
   (`runtime/effect-widget.js`, "Effects on its own nodes"). A reveal that needs more

@@ -19,7 +19,11 @@ it asks of Leaf, and declares what Leaf reads off the element. The header of
 `widget-services.js` says what each Command does, which can be less than the function
 or event a reference describes, as `Announce` carries no `rows`. Where no Command of
 Leaf's does what a widget needs, it calls the function or dispatches the event itself,
-from a Command of its own (`Command.make`) or a Mount. The component's
+from a Command of its own (`Command.make`) that its `update` returns, so a Story that
+sends the message sees the effect. Such a Command takes the nodes it acts on as
+arguments, such as the authored children `inputs` read. A Mount, Effect UI's hook on a
+node the view drew, listens and sends messages, reads and declares, and acts itself
+only on a node no prop carries, such as an editor it built. The component's
 Model holds only what the user is doing in the widget, such as a drag under way; a
 native disclosure's `open` is the browser's, which the view writes once, as an attribute
 that doesn't change, and which a Mount reads off the live `<details>`, and folds there,

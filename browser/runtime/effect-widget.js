@@ -11,7 +11,9 @@
    - By default it draws in a box of its own after the authored children: a
      `display: contents` `div` marked as words the source lacks (`data-lf-gen`). A
      widget that draws its authored children in their place hides them from its
-     stylesheet while it draws.
+     stylesheet while it draws. lf-gloss.js decorates its authored children from
+     here: `inputs` hands it the author's nodes, a Mount listens to them, and
+     Commands of its own act on them.
    - With `shadow: true` it draws in an open shadow root of its own, where a `<slot>`
      the view draws shows the authored children in place. A widget that decorates
      those children draws its controls around the slot and exposes them to the theme as

@@ -93,14 +93,19 @@
   border-color: transparent;
   background: transparent;
 }
-:where(.lf-reaction):is(.lf-reaction, .lf-response-face[aria-pressed]):is(
-    :hover,
-    [data-lf-focus]
-  ),
-.lf-response-face[aria-pressed]:is(:hover, [data-lf-focus]) {
+:where(.lf-reaction):is(.lf-reaction, .lf-response-face[aria-pressed])[data-lf-focus],
+.lf-response-face[aria-pressed][data-lf-focus] {
   color: var(--lf-ink-2);
   border-color: var(--lf-border);
   background: var(--lf-chip);
+}
+@media (hover: hover) {
+  :where(.lf-reaction):is(.lf-reaction, .lf-response-face[aria-pressed]):hover,
+  .lf-response-face[aria-pressed]:hover {
+    color: var(--lf-ink-2);
+    border-color: var(--lf-border);
+    background: var(--lf-chip);
+  }
 }
 /* A reaction the user added is an answer they gave, so it wears the settled colour, as
    a chosen answer does (tokens.css, `--lf-ink-2`), and its border reads as given even
@@ -111,11 +116,13 @@
   border-color: var(--lf-ink-2);
   background: var(--lf-chip);
 }
-:is(.lf-reaction, .lf-response-face[aria-pressed])[aria-pressed="true"]:is(
-    :hover,
-    [data-lf-focus]
-  ) {
+:is(.lf-reaction, .lf-response-face[aria-pressed])[aria-pressed="true"][data-lf-focus] {
   background: color-mix(in srgb, var(--lf-ink-2) 20%, var(--lf-card));
+}
+@media (hover: hover) {
+  :is(.lf-reaction, .lf-response-face[aria-pressed])[aria-pressed="true"]:hover {
+    background: color-mix(in srgb, var(--lf-ink-2) 20%, var(--lf-card));
+  }
 }
 /* A reaction surface offers one quiet trigger. A reaction in force remains visible
    in a closed message strip as the user's receipt and eraser. */
@@ -1079,7 +1086,6 @@ wa-copy-button.lf-icon-action {
   background: linear-gradient(to left, var(--lf-disc-ground), transparent);
 }
 .lf-icon-action[data-lf-disc]:is(
-    :hover,
     [data-lf-focus-visible],
     [aria-expanded="true"],
     [aria-pressed="true"],
@@ -1089,18 +1095,35 @@ wa-copy-button.lf-icon-action {
   background: var(--lf-disc-ground, transparent);
   box-shadow: none;
 }
-.lf-icon-action[data-lf-disc]:not([data-lf-tone]):is(:hover, [aria-expanded="true"]) {
+@media (hover: hover) {
+  .lf-icon-action[data-lf-disc]:hover {
+    border-color: transparent;
+    background: var(--lf-disc-ground, transparent);
+    box-shadow: none;
+  }
+}
+.lf-icon-action[data-lf-disc]:not([data-lf-tone])[aria-expanded="true"] {
   color: var(--lf-ink);
 }
-.lf-icon-action[data-lf-disc]:not(:disabled, [aria-disabled="true"]):is(
-    :hover,
-    [data-lf-focus-visible]
-  )::before,
+@media (hover: hover) {
+  .lf-icon-action[data-lf-disc]:not([data-lf-tone]):hover {
+    color: var(--lf-ink);
+  }
+}
+.lf-icon-action[data-lf-disc]:not(
+    :disabled,
+    [aria-disabled="true"]
+  )[data-lf-focus-visible]::before,
 .lf-icon-action[data-lf-disc]:is(
     [aria-pressed="true"],
     [aria-expanded="true"]
   )::before {
   background: var(--lf-accent-tint);
+}
+@media (hover: hover) {
+  .lf-icon-action[data-lf-disc]:not(:disabled, [aria-disabled="true"]):hover::before {
+    background: var(--lf-accent-tint);
+  }
 }
 .lf-icon-action[data-lf-disc][aria-pressed="true"] {
   color: var(--lf-accent);
@@ -1111,8 +1134,16 @@ wa-copy-button.lf-icon-action {
 .lf-icon-action[data-lf-disc][data-lf-tone="ink"]:not(
     :disabled,
     [aria-disabled="true"]
-  ):is(:hover, [data-lf-focus-visible])::before {
+  )[data-lf-focus-visible]::before {
   background: var(--lf-chip);
+}
+@media (hover: hover) {
+  .lf-icon-action[data-lf-disc][data-lf-tone="ink"]:not(
+      :disabled,
+      [aria-disabled="true"]
+    ):hover::before {
+    background: var(--lf-chip);
+  }
 }
 .lf-icon-action[data-lf-disc][data-lf-tone="positive"] {
   color: var(--lf-ink);
@@ -1124,17 +1155,27 @@ wa-copy-button.lf-icon-action {
 .lf-icon-action[data-lf-disc][data-lf-tone="positive"]:not(
     :disabled,
     [aria-disabled="true"]
-  ):is(:hover, [data-lf-focus-visible])::before {
+  )[data-lf-focus-visible]::before {
   background: color-mix(in srgb, var(--lf-ink) 18%, var(--lf-chip));
+}
+@media (hover: hover) {
+  .lf-icon-action[data-lf-disc][data-lf-tone="positive"]:not(
+      :disabled,
+      [aria-disabled="true"]
+    ):hover::before {
+    background: color-mix(in srgb, var(--lf-ink) 18%, var(--lf-chip));
+  }
 }
 .lf-icon-action[data-lf-disc][data-lf-tone="negative"] {
   color: var(--lf-danger-ink);
 }
-.lf-icon-action[data-lf-disc][data-lf-tone="negative"]:is(
-    :hover,
-    [data-lf-focus-visible]
-  )::before {
+.lf-icon-action[data-lf-disc][data-lf-tone="negative"][data-lf-focus-visible]::before {
   background: var(--lf-danger-tint);
+}
+@media (hover: hover) {
+  .lf-icon-action[data-lf-disc][data-lf-tone="negative"]:hover::before {
+    background: var(--lf-danger-tint);
+  }
 }
 .lf-icon-action[data-lf-disc]:is(:disabled, [aria-disabled="true"]) {
   opacity: 1;
@@ -1421,12 +1462,19 @@ wa-copy-button.lf-icon-action {
    exactly as many, so it loses on this sheet being adopted. One home for the state,
    and both say the same thing. */
 .lf-margin-face[data-lf-behavior="disclosure"]:is(button, [role="button"]):is(
-    :hover,
     [data-lf-focus],
     [aria-expanded="true"]
   ):not([aria-disabled="true"]) {
   border-color: var(--lf-accent);
   color: var(--lf-entry-ink, var(--lf-ink));
+}
+@media (hover: hover) {
+  .lf-margin-face[data-lf-behavior="disclosure"]:is(button, [role="button"]):hover:not(
+      [aria-disabled="true"]
+    ) {
+    border-color: var(--lf-accent);
+    color: var(--lf-entry-ink, var(--lf-ink));
+  }
 }
 /* The entry of the reading the user stands in and its compact Page Map projection
    share the user's ink (`--lf-ok`), as the location ring round that reading does.
@@ -1565,12 +1613,17 @@ wa-copy-button.lf-icon-action {
 }
 [data-lf-place="pin"]
   .lf-margin-face:not([data-lf-behavior="status"]):is(button, [role="button"]):is(
-    :hover,
     [data-lf-focus],
     [aria-expanded="true"],
     [data-lf-target-selected]
   ) {
   border-color: var(--lf-border);
+}
+@media (hover: hover) {
+  [data-lf-place="pin"]
+    .lf-margin-face:not([data-lf-behavior="status"]):is(button, [role="button"]):hover {
+    border-color: var(--lf-border);
+  }
 }
 /* A draft's entry, words the user wrote here and hasn't sent (the `draft` kind,
    base/contribution-model.js), draws its symbol in the muted grey, in the rail and as a

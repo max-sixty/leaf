@@ -825,9 +825,11 @@ lf-option::part(ref) {
   text-decoration: none;
   white-space: nowrap;
 }
-lf-option::part(ref):hover {
-  color: var(--lf-accent);
-  text-decoration: underline;
+@media (hover: hover) {
+  lf-option::part(ref):hover {
+    color: var(--lf-accent);
+    text-decoration: underline;
+  }
 }
 /* The reference floats to the end of the words' last line where it fits there and
  * drops under them where it doesn't, so the words keep the row's whole width and never

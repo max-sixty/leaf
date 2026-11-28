@@ -618,7 +618,9 @@ export const Board = Html.component({
       if (drag?.pointer) {
         const was = slotOf(drag.placement, drag.card);
         const stays = !to || (was?.column === to.column && was.index === to.index);
-        const placement = stays ? drag.placement : withCard(drag.placement, drag.card, to);
+        const placement = stays
+          ? drag.placement
+          : withCard(drag.placement, drag.card, to);
         return $.evolve({
           drag: { ...drag, pointer: { ...drag.pointer, at }, placement },
         });
@@ -1212,9 +1214,7 @@ const ShowBoard = Mount.makeStream(
         );
         yield* Effect.addFinalizer(() => Effect.sync(() => light.close()));
         yield* Effect.forkScoped(
-          Stream.runForEach(changes, ({ show }) =>
-            Effect.sync(() => light.show(show)),
-          ),
+          Stream.runForEach(changes, ({ show }) => Effect.sync(() => light.show(show))),
         );
       }),
     ),
@@ -1260,7 +1260,9 @@ const AwaitReading = Mount.makeStream(
     args: {
       landed: Schema.Boolean,
       // Leaf sets a new state for each reading, so a draw compares it by identity.
-      reading: Schema.Unknown.pipe(Schema.overrideToEquivalence(() => (a, b) => a === b)),
+      reading: Schema.Unknown.pipe(
+        Schema.overrideToEquivalence(() => (a, b) => a === b),
+      ),
     },
   },
   (_node: HTMLElement, { reading }, changes) => {

@@ -70,8 +70,9 @@
  * scrolls up until its options clear it, the bar still above it, since a deck below the
  * page's opening brought a tall card back with its options out of reach. A touch drag
  * across the card sends it either way, flying on from
- * where the finger let go: left is Later, right is Next once the card no longer waits,
- * and a short or early drag settles back. A mouse or pen drag stays text selection,
+ * where the finger let go: left is Later, right is Next once the card no longer waits.
+ * A flick sends it however short, a short slow drag settles back, and a drag right on a
+ * card that still waits resists the finger. A mouse or pen drag stays text selection,
  * which comments start from. Unupgraded, and on paper, the cards stand one after
  * another.
  *
@@ -111,19 +112,25 @@ import { keeps, keepsText, layoutPx } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { tally, tallyWords } from "/runtime/lib/obligation-tally.js";
 
-// How far a touch drag travels before a release sends the card; how long a card takes
-// to leave, and the next to come up; and how long a card that came up takes no press.
-// A leaving card accelerates away and an arriving one decelerates into place, on
-// Material 3's emphasized curves, so the motion starts at once and lands softly.
+// How far a touch drag travels before a release sends the card, or how fast a shorter
+// flick of at least a quarter of that goes, in pixels a millisecond over the whole
+// drag, the speed at which Vaul's drawers close; how long a card takes to leave, the
+// next to come up, and a card a short drag let go to settle back; and how long a card
+// that came up takes no press. Every move plays on the theme's curve, so a card leaves
+// and arrives at speed from its first frame, as a flicked card is already moving.
 const SWIPE = 80;
+const FLICK = 0.11;
 const LEAVE_MS = 200;
 const ARRIVE_MS = 260;
+const RETURN_MS = 200;
 const FADE_MS = 140;
 const SETTLE_MS = 250;
+// A drag toward a side the card can't go, as right on a card that still waits, moves
+// it less the further the finger goes, so the card resists rather than stopping dead.
+/** @param {number} dx */
+const resisted = (dx) => 24 * Math.log1p(dx / 24);
 // The inputs that aim a gesture at the deck, as against a wheel that reads past it.
 const GESTURES = new Set(["pointerdown", "keydown"]);
-const LEAVE = "cubic-bezier(0.3, 0, 0.8, 0.15)";
-const ARRIVE = "cubic-bezier(0.05, 0.7, 0.1, 1)";
 
 // Whether a card's obligations, by the reading, wait on the user, as the tally counts
 // them.
@@ -172,8 +179,14 @@ customElements.define(
     // Ends the motion in flight at once, landing every element where it belongs.
     /** @type {((upcoming?: HTMLElement | null) => void) | null} */
     #landing = null;
-    /** @type {{id: number, x: number, y: number, dx: number, moving: boolean, held?: PromiseWithResolvers<void>} | null} */
+    // A touch drag on the open card: where and when it began, how far the finger has
+    // gone (`dx`) and the card with it (`shown`), and whether the card still waits, so
+    // it can't go right (`stays`).
+    /** @type {{id: number, x: number, y: number, at: number, dx: number, shown: number, stays: boolean, moving: boolean, held?: PromiseWithResolvers<void>} | null} */
     #drag = null;
+    // A card a short drag let go, settling back.
+    /** @type {Animation | null} */
+    #returning = null;
     // Whether the deck opened on its first card only because this tab kept no card
     // and the address named none, so the first reading may open the first that waits.
     #defaulted = false;
@@ -341,7 +354,7 @@ customElements.define(
         motion(
           card,
           [
-            { transform: from, easing: LEAVE },
+            { transform: from },
             { transform: `translateX(${toward * 40}%) rotate(${toward * 3}deg)` },
           ],
           LEAVE_MS,
@@ -353,7 +366,6 @@ customElements.define(
             transform: back
               ? "translateX(-40%) rotate(-3deg)"
               : `translateY(12px) scale(${edge})`,
-            easing: ARRIVE,
           },
           { transform: "none" },
         ],
@@ -426,7 +438,7 @@ customElements.define(
         const resize = motion(
           this,
           [
-            { height: `${before}px`, minBlockSize: `${before}px`, easing: ARRIVE },
+            { height: `${before}px`, minBlockSize: `${before}px` },
             { height: `${after}px`, minBlockSize: `${after}px` },
           ],
           ARRIVE_MS,
@@ -623,11 +635,16 @@ customElements.define(
       // A second finger leaves a swipe under way to the first, whose hold it would
       // otherwise take with it unsettled.
       if (this.#drag?.moving) return;
+      // A finger that takes the card as it settles back takes it at rest.
+      this.#returning?.finish();
       this.#drag = {
         id: event.pointerId,
         x: event.clientX,
         y: event.clientY,
+        at: event.timeStamp,
         dx: 0,
+        shown: 0,
+        stays: false,
         moving: false,
       };
     }
@@ -644,6 +661,8 @@ customElements.define(
           return (this.#drag = null);
         if (Math.abs(drag.dx) < 8) return;
         drag.moving = true;
+        const readings = this.#readings();
+        drag.stays = Boolean(readings && waitsOn(readings(card)));
         card.setPointerCapture(event.pointerId);
         // The user holds the card until the swipe settles, so no revision or undo
         // replaces it under the finger.
@@ -654,8 +673,9 @@ customElements.define(
           }),
         );
       }
-      card.style.translate = `${drag.dx}px`;
-      card.style.rotate = `${drag.dx / 30}deg`;
+      drag.shown = drag.dx > 0 && drag.stays ? resisted(drag.dx) : drag.dx;
+      card.style.translate = `${drag.shown}px`;
+      card.style.rotate = `${drag.shown / 30}deg`;
     }
 
     /** @param {PointerEvent} event */
@@ -665,11 +685,25 @@ customElements.define(
       if (!drag.moving) return (this.#drag = null);
       const readings = this.#readings();
       const card = this.#open;
-      const from = `translateX(${drag.dx}px) rotate(${drag.dx / 30}deg)`;
+      const from = `translateX(${drag.shown}px) rotate(${drag.shown / 30}deg)`;
+      const reach = Math.abs(drag.dx);
+      const sent =
+        reach >= SWIPE ||
+        (reach >= SWIPE / 4 && reach / (event.timeStamp - drag.at) > FLICK);
+      const side =
+        sent && drag.dx < 0
+          ? "left"
+          : sent && !(readings && card && waitsOn(readings(card)))
+            ? "right"
+            : null;
       this.#settle();
-      if (drag.dx <= -SWIPE) this.#onward("left", from);
-      else if (drag.dx >= SWIPE && !(readings && card && waitsOn(readings(card))))
-        this.#onward("right", from);
+      if (side) this.#onward(side, from);
+      else if (card)
+        this.#returning = motion(
+          card,
+          [{ transform: from }, { transform: "none" }],
+          RETURN_MS,
+        );
     }
 
     #settle() {

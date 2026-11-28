@@ -798,7 +798,7 @@ lf-options:not(:has(> lf-option:where([label])))::part(another) {
 /* An opened settled group's option answers the pointer with the aim's wash a live cell
  * takes (above), without moving its words, and its pick keeps its ground as a live
  * cell's does. */
-@media screen {
+@media screen and (hover: hover) {
   lf-options[settled]:not(:where([data-lf-exhibit]) *)
     > lf-option:not([selected]):hover {
     --lf-ground: color-mix(in srgb, var(--lf-card) 92%, var(--lf-ink));

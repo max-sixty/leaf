@@ -135,11 +135,10 @@ html[data-lf-draw-mode] {
 /* Everything below is private to the chrome: no widget or page class can match it. */
 @scope (.lf-chrome) {
   /* The tween a floating box's change of layout travels on (runtime/dom/box-motion.js),
-     every box's alike, which its motion reads off the box: the Codex panel's one
-     strong ease-out, at a length the user singled out as the panel's best motion for a
-     box growing as the words do (15 October). */
+     every box's alike, which its motion reads off the box: the theme's curve
+     (`--lf-motion-ease`, tokens.css), at a length the user singled out as the panel's
+     best motion for a box growing as the words do (15 October). */
   :scope {
-    --lf-motion-box-ease: cubic-bezier(0.23, 1, 0.32, 1);
     --lf-motion-box-resize: 300ms;
   }
   /* A floating box's surface (runtime/dom/box-motion.js): a layer behind the box, cut to

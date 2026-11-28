@@ -727,7 +727,7 @@ export function boxMotion({
   function follow(
     {
       duration = motionTime("--lf-motion-box-resize", box),
-      easing = motionEasing("--lf-motion-box-ease", box),
+      easing = motionEasing("--lf-motion-ease", box),
     } = {},
     compact = false,
   ) {

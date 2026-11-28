@@ -55,7 +55,7 @@ const said = (/** @type {string} */ words) => Announce.make({ words });
 const step = (column = 0, row = 0, crosses = false) =>
   BoardMessage.PressedStep({ column, row, crosses });
 const at = (x = 0, y = 0) => ({ x, y });
-const hand = { pointer: 1, offset: at(10, 10), width: 200 };
+const hand = { pointer: 1, offset: at(10, 10), width: 200, height: 120 };
 
 /** Grab `id` by its keys, past the announcement of where it starts. */
 const grab = (

@@ -2484,6 +2484,23 @@ def card_grabbed(page: Page) -> None:
     page.keyboard.press("ArrowLeft")
 
 
+def card_dragged(page: Page) -> None:
+    """A board card dragged by its grip into the column left of it and held there: the
+    card stands as the slot the drop would fill, and its label follows the pointer."""
+    grip = page.locator("#card-tz .lf-grip").bounding_box()
+    blocking = page.locator("#col-blocking").bounding_box()
+    assert grip and blocking
+    page.mouse.move(grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(
+        blocking["x"] + blocking["width"] / 2,
+        blocking["y"] + blocking["height"] - 8,
+        steps=12,
+    )
+    expect(page.locator("#col-blocking #card-tz.lf-ghost")).to_be_visible()
+    expect(page.locator("lf-board .lf-motion-preview")).to_be_visible()
+
+
 def card_moved(page: Page) -> None:
     """A board card carried one column left by keyboard and dropped, its receipt pinned
     by it, where the next column's card stands across the gap."""
@@ -4552,6 +4569,7 @@ STATES = (
         region="#security-vendor-table",
     ),
     State("triage-grabbed", "triage-board", card_grabbed),
+    State("triage-dragged", "triage-board", card_dragged),
     State("triage-moved", "triage-board", card_moved, region="#release-board"),
     State(
         "triage-moved-touch",

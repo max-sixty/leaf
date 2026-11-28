@@ -300,7 +300,7 @@ lf-card.lf-lift {
   border-color: var(--lf-accent);
 }
 /* The label under the pointer carries a compact card label without duplicating its live
- * controls. The board sets its place and its card's width; this face stays bounded. */
+ * controls. The board sets its place and its card's size; this face stays bounded. */
 lf-board .lf-motion-preview {
   position: fixed;
   z-index: var(--lf-z-page-paint);

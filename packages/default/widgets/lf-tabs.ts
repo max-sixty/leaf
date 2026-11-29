@@ -127,7 +127,6 @@ import {
   Command,
   Component,
   Effect,
-  Equal,
   Html,
   Mount,
   Option,
@@ -954,8 +953,6 @@ export const tabSetInputs =
         : main.querySelector(":scope > lf-tabs") === host);
     const down = side || (parts && root);
     const panels = viewMembers(host).map((node) => {
-      // A node is the same input only as itself (effect-widget.js).
-      Equal.byReferenceUnsafe(node);
       const template = node.firstElementChild;
       // A row whose panel's markup asks the user something keeps the answer line's room.
       const held = down ? readObligations(node) : null;

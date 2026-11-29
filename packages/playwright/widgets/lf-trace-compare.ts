@@ -11,7 +11,6 @@ import {
   Command,
   Component,
   Effect,
-  Equal,
   Html,
   Mount,
   Queue,
@@ -273,8 +272,8 @@ defineWidget("lf-trace-compare", TraceComparison, {
         );
       return {
         id: recording.id,
-        view: Equal.byReferenceUnsafe(view),
-        recording: Equal.byReferenceUnsafe(recording),
+        view,
+        recording,
         label: recording.getAttribute("label") ?? recording.getAttribute("source"),
       };
     });

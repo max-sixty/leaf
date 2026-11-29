@@ -106,10 +106,10 @@
  *   the draft, where `EditDraft` hears them and opens the editor on them again, and
  *   the update shows Retry.
  *
- * As the editor the user was in closes, they go back to Edit, so a keyboard user isn't
- * dropped at the page top: the update focuses it once the toolbar draws it
- * (`HtmlCommand.focus`). While a save is in flight Edit can't act, so `EditDraft`
- * puts them on the draft itself, a node no ref names.
+ * As the editor the user was in closes, the update says where they go, so a keyboard
+ * user isn't dropped at the page top: back to Edit, once the toolbar draws it
+ * (`HtmlCommand.focus`), or, while a save is in flight and Edit can't act, the draft
+ * itself, which no ref names (`FocusDraft`).
  *
  * A new reading while the editor stands repaints the hidden body and leaves the
  * editor's words alone, so the widget holds no drawing back for it. */
@@ -157,6 +157,7 @@ const PAUSE = 500;
 
 const DraftProps = Schema.Struct({
   ...widgetProps,
+  host: Schema.instanceOf(HTMLElement),
   exhibit: Schema.Boolean,
   named: Schema.String,
   // The key of the draft that keeps the editor's unsent words (`draft`).
@@ -580,8 +581,6 @@ class DraftEditing {
     this.#editor = null;
     this.#holdText(submitted ?? this.#args.submitted);
     this.#arming.reset();
-    // Edit can't act while the save travels, so the user waits on the draft itself.
-    if (focused && submitted !== null) focusDestination(this.#host, "return");
     this.#send(DraftMessage.ClosedEditor({ focused }));
   }
 
@@ -619,20 +618,26 @@ const EditDraft = Mount.makeStream(
   (room, args, changes) =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
-        const editing = yield* Effect.acquireRelease(
-          Effect.sync(
-            () =>
-              new DraftEditing(room, args, (message) =>
-                Queue.offerUnsafe(queue, message),
-              ),
-          ),
-          (editing) => Effect.sync(() => editing.close()),
+        const editing = new DraftEditing(room, args, (message) =>
+          Queue.offerUnsafe(queue, message),
         );
+        yield* Effect.addFinalizer(() => Effect.sync(() => editing.close()));
         yield* Stream.runForEach(changes, (next) =>
           Effect.sync(() => editing.show(next)),
-        ).pipe(Effect.forkScoped);
+        );
       }),
     ),
+);
+
+// Puts the user on the draft itself, which no ref names, as Leaf returns them there.
+export const FocusDraft = Command.make(
+  "FocusDraft",
+  { args: { host: Schema.instanceOf(HTMLElement) } },
+  ({ host }) =>
+    Effect.sync(() => {
+      focusDestination(host, "return");
+      return Component.noop;
+    }),
 );
 
 const TOOLS = [
@@ -658,6 +663,8 @@ export const Draft = Html.component({
   }),
   update: {
     OpenedEditor: ($) => $.evolve({ editing: true }),
+    // The user goes back to Edit, or waits on the draft while Edit can't act, as a save
+    // travels.
     ClosedEditor: ($, { focused }) => {
       const closed = $.evolve({
         editing: false,
@@ -665,9 +672,12 @@ export const Draft = Html.component({
         typing: false,
         pointed: false,
       });
-      return focused && $.model.submitted === null
-        ? closed.run(HtmlCommand.focus(Mark.at("edit"), () => Component.noop))
-        : closed;
+      if (!focused) return closed;
+      return closed.run(
+        $.model.submitted === null
+          ? HtmlCommand.focus(Mark.at("edit"), () => Component.noop)
+          : FocusDraft.make({ host: $.props.host }),
+      );
     },
     TypedInEditor: ($) => $.evolve({ typing: true, pointed: false, failed: false }),
     KeptTools: ($) => $.evolve({ typing: false, pointed: false }),
@@ -751,6 +761,7 @@ defineWidget("lf-draft", Draft, {
   inputs: (element) => {
     const label = nameOf(element);
     return {
+      host: element,
       exhibit: element.matches("[data-lf-exhibit] *"),
       named: label ? `“${label}”` : `the ${addressableWord(element)}`,
       draft: `edit:${element.id}`,

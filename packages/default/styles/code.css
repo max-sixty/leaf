@@ -83,7 +83,8 @@ lf-code {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-:is(.lf-code-line, .lf-code-elided)::before {
+.lf-code-line::before,
+.lf-code-elided::before {
   content: attr(data-lf-line);
   display: inline-block;
   width: var(--lf-code-gutter);

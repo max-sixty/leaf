@@ -250,6 +250,20 @@ def test_pointing_at_a_depth_hangs_each_depth_s_page_under_its_button(
     expect(page.get_by_role("radio", name=re.compile("^Everything"))).to_be_focused()
 
 
+def test_pointing_at_read_after_turning_to_skim_outlines_the_gaps(browser, serve):
+    page = open_page(clocked(browser), serve(DIAL_PAGE))
+    resized(page, 1200, 900)
+    depth(page, "Skim")
+    gaps = page.locator(".lf-dial-more")
+    expect(gaps).to_have_count(len(SECTIONS))
+
+    page.locator('lf-dial .lf-dial-depth[value="read"]').hover()
+    expect(page.locator(".lf-dial-hang-panel")).to_have_attribute("data-lf-open", "")
+    expect(gaps.and_(page.locator('[data-lf-dial-ghost="comes"]'))).to_have_count(
+        len(SECTIONS)
+    )
+
+
 def test_a_folded_block_that_sets_its_own_height_takes_no_room(browser, serve):
     """A folded `lf-diagram` kept the 170px its package's `min-block-size` reserved, so
     Skim left a blank gap where the drawing was. A block Skim folds takes no room

@@ -242,6 +242,30 @@ def boxed_tab_by_keyboard(page: Page) -> None:
     page.locator("#bg-tabs .lf-tab-btn").first.focus()
 
 
+def queue_step_by_keyboard(page: Page) -> None:
+    """A queue walked one step down by key: the next item open, its tab focused and in
+    view, and the panel saying the step's place."""
+    keyboard_modality(page)
+    page.locator('#ar-queue [role="tab"][aria-selected="true"]').focus()
+    page.keyboard.press("ArrowDown")
+    expect(page.locator('#ar-queue [role="tab"]:focus')).to_have_attribute(
+        "aria-selected", "true"
+    )
+    scroll_settled(page)
+
+
+def boxed_tab_pressed_while_pinned(page: Page) -> None:
+    """A boxed set's tab pressed while its strip is pinned over a tall panel, which
+    opens the new panel at its start."""
+    page.evaluate(
+        """() => scrollBy(0,
+          document.getElementById('pr-impact-views').getBoundingClientRect().top + 240)"""
+    )
+    scroll_settled(page)
+    page.locator("#pr-impact-views").get_by_role("tab", name="CallDiff").click()
+    scroll_settled(page)
+
+
 def boxed_tab_panel_by_keyboard(page: Page) -> None:
     """A boxed tab set's open panel focused by keyboard, ringed inside its border."""
     boxed_tab_by_keyboard(page)
@@ -3427,7 +3451,7 @@ def overflowing_tabs(page: Page) -> None:
     page.locator("#bg-gallery-tabs").get_by_role(
         "tab", name="Page & layout", exact=True
     ).click()
-    strip = page.locator("#bg-rollout-tabs > .lf-tabstrip")
+    strip = page.locator("#bg-rollout-tabs [role=tablist]").first
     strip.scroll_into_view_if_needed()
     strip.locator('.lf-tabstrip-scroll[data-lf-to="end"] > span').click()
     scroll_settled(page)
@@ -4171,6 +4195,8 @@ STATES = (
         region="#bg-tabs",
     ),
     State("side-tab-focus", "alert-review", tab_by_keyboard),
+    State("queue-step-keyboard", "alert-review", queue_step_by_keyboard),
+    State("boxed-tab-pinned-press", "pr-walkthrough", boxed_tab_pressed_while_pinned),
     State("frame-edges", "feature-gallery", frame_edges),
     State("gallery-metrics", "feature-gallery", gallery_metrics),
     State("chart-preview", "feature-gallery", chart_preview, region="#bg-chart"),

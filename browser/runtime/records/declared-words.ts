@@ -41,7 +41,8 @@ import { watchArrivals } from "../dom/arrivals.js";
 import { focused } from "../dom/focus.js";
 import { dressCode } from "../readings/code-dressing.js";
 import { keeps } from "../lib/keeps.js";
-import { under } from "../lib/shadow-tree.js";
+import { renderedUnder } from "../lib/shadow-tree.js";
+import { tabStore } from "../state/tab-store.js";
 import { move } from "../dom/dom-move.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks } from "../state/kernel-facts.js";
@@ -136,19 +137,42 @@ export function watchPanes() {
 export const opensElsewhere = (href: string | null) =>
   window.lfLinks.opensElsewhere(href);
 
-// Whether focus is inside a disclosure and outside its summary, the part a closed
-// disclosure hides.
-const holdsUser = (tree: HTMLDetailsElement) => {
+// A disclosure a widget draws keeps its fold for the tab under the key its
+// `data-lf-open-key` names, restored as it arrives and kept at each toggle against its
+// first `open` (module-state.md, "State only this tab keeps", owns the rules).
+const keptFolds = new WeakSet<HTMLDetailsElement>();
+function keepFold(tree: HTMLDetailsElement) {
+  const key = tree.dataset.lfOpenKey;
+  if (!key || tree.name || keptFolds.has(tree)) return;
+  keptFolds.add(tree);
+  const first = window.lfStorage.initialDisclosureOpen(tree);
+  const keep = () =>
+    tabStore.set(key, tree.open === first ? null : tree.open ? "open" : "closed");
+  const kept = tabStore.get(key);
+  const open = kept === "open";
+  if (kept !== null && tree.open !== open)
+    if (open || !hidesFocus(tree)) tree.open = open;
+    else keep();
+  tree.addEventListener("toggle", keep);
+}
+// Whether closing `tree` would hide focus: it is rendered inside the disclosure and
+// outside its summary.
+const hidesFocus = (tree: HTMLDetailsElement) => {
   const at = focused();
-  return under(at, tree) && !under(at, tree.querySelector(":scope > summary"));
+  return (
+    renderedUnder(at, tree) &&
+    !renderedUnder(at, tree.querySelector(":scope > summary"))
+  );
 };
 
 export function watchNativeContent() {
-  const { keepDisclosure, finishEarlyContent } = window.lfStorage;
+  const { noteDisclosure, finishEarlyContent } = window.lfStorage;
   watchArrivals("a, details", ["href"], {
     arrive: (element) => {
-      if (element instanceof HTMLDetailsElement) keepDisclosure(element, holdsUser);
-      else window.lfLinks.markExternalLink(element);
+      if (element instanceof HTMLDetailsElement) {
+        noteDisclosure(element);
+        keepFold(element);
+      } else window.lfLinks.markExternalLink(element);
     },
     leave: (element) => element.removeAttribute(PAGE_PAINT_ATTRIBUTE.external),
   });

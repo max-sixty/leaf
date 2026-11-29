@@ -8,6 +8,7 @@ import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Announce, NavigateToDatum } from "/runtime/widget-services.js";
+import { watchNativeContent } from "/runtime/records/declared-words.js";
 import { CallDiff, CallDiffMessage } from "../../packages/diff/widgets/lf-call-diff.js";
 
 /** @param {string} label @param {number} line */
@@ -98,6 +99,8 @@ test("Expand all and Collapse all read the roots' folds as pressed, and say the 
 });
 
 test("a root the reader closed stays closed when the element leaves and comes back", async () => {
+  // Leaf keeps a keyed fold from the arrival watch its runtime starts.
+  watchNativeContent();
   const el = /** @type {HTMLElement & {value: unknown}} */ (
     document.createElement("lf-call-diff")
   );

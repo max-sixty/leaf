@@ -152,10 +152,7 @@ interface Window {
     placesUser(): boolean;
     /** What this document hands on as it goes from now on (prepaint.js). */
     handOnWith(handingOn: () => object | null): void;
-    keepDisclosure(
-      node: HTMLDetailsElement,
-      holdsUser?: (node: HTMLDetailsElement) => boolean,
-    ): void;
+    noteDisclosure(node: HTMLDetailsElement): void;
     finishEarlyContent(): void;
   };
   lfKeyboard: { readonly quick: boolean; setQuick(on: boolean): void };

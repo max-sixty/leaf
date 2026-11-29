@@ -162,58 +162,6 @@ def open_library_select(page):
     page.mouse.move(0, 0)
 
 
-def test_keyed_disclosures_in_one_group_each_keep_the_fold_the_reader_left(
-    browser, serve
-):
-    """A widget's keyed disclosures in one `name` group close one another as one opens.
-    Each keeps the fold the reader left it in for the tab, so restoring the open one
-    as the widget draws them again doesn't erase what the other kept."""
-    page = open_page(browser, serve(leaf_page("Group", "<h1>Group</h1>")))
-    group = page.locator("#group details")
-
-    def draw():
-        # As a widget draws them, after the page has started.
-        page.evaluate("""() => {
-          const box = Object.assign(document.createElement('div'), { id: 'group' });
-          box.innerHTML =
-            '<details name="g" data-lf-open-key="group:b"><summary>B</summary>' +
-            '<p>Second words.</p></details>' +
-            '<details name="g" open data-lf-open-key="group:a"><summary>A</summary>' +
-            '<p>First words.</p></details>';
-          document.querySelector('main').append(box);
-        }""")
-
-    def press(index):
-        # The reader's press; the reload waits for the toggles it sets off.
-        page.evaluate("""() => {
-          window.folded = new Promise((resolve) => {
-            document.addEventListener('toggle', () => setTimeout(resolve), {
-              capture: true, once: true,
-            });
-          });
-        }""")
-        group.nth(index).locator(":scope > summary").click()
-        page.evaluate("() => window.folded")
-
-    draw()
-    expect(group.nth(1)).to_have_attribute("open", "")
-    press(0)
-    expect(group.nth(0)).to_have_attribute("open", "")
-    expect(group.nth(1)).not_to_have_attribute("open", "")
-    page.reload()
-    wait_until_ready(page)
-    draw()
-    expect(group.nth(0)).to_have_attribute("open", "")
-    expect(group.nth(1)).not_to_have_attribute("open", "")
-    press(0)
-    expect(group.nth(0)).not_to_have_attribute("open", "")
-    page.reload()
-    wait_until_ready(page)
-    draw()
-    expect(group.nth(0)).not_to_have_attribute("open", "")
-    expect(group.nth(1)).not_to_have_attribute("open", "")
-
-
 def test_webawesome_chrome_loads_without_optional_controls(browser, serve):
     plain = open_page(browser, serve(leaf_page("Plain", "<h1>Plain page</h1>")))
     assert (

@@ -45,9 +45,7 @@
    open panel, a step or a filter's words, in the tab, and the next root starts from
    it (module-state.md, "State only this tab keeps"). In `options.inputs` a component
    reads the choice the tab kept, and its `init` starts the Model from that prop, as
-   lf-code.ts does with its wrap. A native disclosure's fold is Leaf's to keep, where
-   the view gives the disclosure `data-lf-open-key`.
-   What Leaf knows arrives as props:
+   lf-code.ts does with its wrap. What Leaf knows arrives as props:
 
    - `state`, the reading Leaf sets on a widget whose tag declares `verbs`, as the
      `state` property every widget gets (`widgetProps`). A new reading reaches the

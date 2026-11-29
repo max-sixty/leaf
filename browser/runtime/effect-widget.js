@@ -1,7 +1,6 @@
 // Compiled from effect-widget.ts by build/typescript.mjs; edit that file.
 /* A widget written as an Effect UI component, on the protocol any custom element has
-   with its host (module-widgets.md): properties in, events out. This header is
-   the contract a widget builds against.
+   with its host (module-widgets.md): properties in, events out.
 
    `defineWidget(tag, component, options)` defines `tag` as a plain custom element that
    mounts `component` with `BrowserHost.mountEffect`. The authored children stay where
@@ -28,20 +27,17 @@
    as an open disclosure; what Leaf knows arrives as props:
 
    - `state`, the reading Leaf sets on a widget whose tag declares `verbs`, as the
-     `state` property every widget gets (`widgetProps`).
+     `state` property every widget gets (`widgetProps`). A new reading reaches the
+     component even when its fields have the same values as the previous reading.
    - What `options.inputs(element, reread, signal)` returns. It is called inside a
      signal effect, so a signal-backed reader it calls, such as `readObligations`,
      gives the component new props when it moves. It reads the element's attributes
      too, and only there does the component see its element. `reread()` asks for it
      to be read again, for an input no signal carries, such as a media query, an event
      on the author's nodes or a reading Leaf holds back (`HeldReading`) until it lets
-     it go. `signal` aborts before the next reading and as the root closes, so a
-     listener or observer whose only effect is `reread()` takes it, and lasts as long
-     as the reading that added it, whose nodes it hears. A listener that tells
-     `update` something is a Mount's instead, which takes the author's node as an arg
-     (browser/AGENTS.md, "Renderers"). A DOM node it returns, at any depth of the
-     arrays and plain records it returns, is the same input only as itself, and so is
-     it in a Mount's args.
+     it go. `module-widgets.md`, "Effect lifetimes", describes when to use the signal.
+     DOM nodes returned in arrays and plain records compare by identity, including
+     when passed as Mount args.
    - `options.properties`, names of properties the page's own code sets on the
      element, which keeps what is set. Each is a prop of that name.
 
@@ -292,14 +288,24 @@ const declaredOn = new WeakMap();
 // two DOM nodes by every property they reach, a walk that covers the document and
 // throws on a getter such as an SVG length's. So each node in `value`, or in the arrays
 // and plain records it holds, is compared as itself.
-function asItself(value) {
-  if (value instanceof Node) Equal.byReferenceUnsafe(value);
-  else if (Array.isArray(value)) for (const item of value) asItself(item);
-  else if (value && typeof value === "object") {
-    const prototype = Object.getPrototypeOf(value);
-    if (prototype === Object.prototype || prototype === null)
-      for (const field of Object.values(value)) asItself(field);
+function markInputNodes(value) {
+  const seen = new WeakSet();
+  function visit(value) {
+    if (value === null || typeof value !== "object" || seen.has(value)) return;
+    seen.add(value);
+    if (value instanceof Node) {
+      Equal.byReferenceUnsafe(value);
+    } else if (Array.isArray(value)) {
+      for (let index = 0; index < value.length; index++) visit(value[index]);
+    } else {
+      const prototype = Object.getPrototypeOf(value);
+      if (prototype === Object.prototype || prototype === null) {
+        const record = value;
+        for (const key of Reflect.ownKeys(record)) visit(record[key]);
+      }
+    }
   }
+  visit(value);
 }
 
 // The widget whose root drew the nodes at `at` and below.
@@ -640,6 +646,7 @@ export function defineWidget(
       return this.#state;
     }
     set state(value) {
+      if (value !== null && typeof value === "object") Equal.byReferenceUnsafe(value);
       this.#state = value;
       this.#fresh = this.isConnected;
       if (this.#root) this.#update();
@@ -689,7 +696,7 @@ export function defineWidget(
       try {
         void this.#asked.value;
         const next = inputs?.(this, this.#reread, signal);
-        asItself(next);
+        markInputNodes(next);
         if (!this.#failed) untracked(() => this.#mended());
         return next;
       } catch (error) {

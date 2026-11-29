@@ -251,18 +251,14 @@ const FollowResize = Mount.make("FollowResize", {}, (node) =>
 );
 ```
 
-A listener or observer whose only effect is to have `options.inputs` read again, as
-one on the author's children that calls `reread()`, takes the `signal` that is the
-third argument of `inputs(element, reread, signal)`. It aborts before `inputs` runs
-again and as the root closes, so `inputs` adds the listener on every run and it hears
-the nodes that run read. A listener that tells the component something is a Mount's,
-on a node the view draws, with the author's node as an arg (`module-widgets.md`).
+See [Effect lifetimes](module-widgets.md#effect-lifetimes) for component listeners
+and observers.
 
 Other code that holds something outside a Mount, such as a registration, registers
-`whileConnected(element, start)` once for what a connection holds. Leaf calls `start(signal)` now and on each return. When the element
-leaves, Leaf aborts the signal and runs the cleanup `start` returned. If `start`
-throws, Leaf never calls it again. `whileConnected` returns a function that ends the
-registration for good.
+`whileConnected(element, start)` once for what a connection holds. Leaf calls
+`start(signal)` now and on each return. When the element leaves, Leaf aborts the
+signal and runs the cleanup `start` returned. If `start` throws, Leaf never calls it
+again. `whileConnected` returns a function that ends the registration for good.
 
 Moving an element within the page doesn't count as leaving. When a revision replaces a
 widget, the old element's cleanup runs before the new one's `start`, so a registration

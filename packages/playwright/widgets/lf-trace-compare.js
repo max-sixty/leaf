@@ -27,9 +27,7 @@ import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { Trace } from "./lf-trace.js";
 
-const Host = Schema.instanceOf(HTMLElement).pipe(
-  Schema.overrideToEquivalence(() => (a, b) => a === b),
-);
+const Host = Schema.instanceOf(HTMLElement);
 const View = Schema.instanceOf(Element);
 const Recording = Schema.instanceOf(Trace);
 const Member = Schema.Struct({

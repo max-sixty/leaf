@@ -6,6 +6,7 @@ from html import escape
 import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
+from render_cases_widgets import HOLD_DIFF_RENDER
 from render_harness import (
     leaf_page,
     open_page,
@@ -748,18 +749,9 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
         expect(folds.last).not_to_be_visible()
         expect(row).to_have_attribute("aria-selected", "true")
         expect(other).to_have_attribute("aria-selected", "false")
-        # Preparing new evidence does not take ownership of a selection made while
-        # that preparation is in flight. Hold one boundary to make the ordering exact.
-        page.evaluate("""() => {
-          const diff = document.getElementById('patch');
-          const prepareEntry = diff.prepareEntry.bind(diff);
-          const held = new Promise(resolve => window.releaseEvidence = resolve);
-          diff.prepareEntry = async (...args) => {
-            window.evidenceHeld = true;
-            await held;
-            return prepareEntry(...args);
-          };
-        }""")
+        # Drawing new evidence does not take ownership of a selection made while that
+        # drawing is in flight. Hold the drawing to make the ordering exact.
+        page.evaluate(HOLD_DIFF_RENDER, None)
         page_data_model.cmd_data_set(
             serve.page_dir,
             "change",
@@ -768,9 +760,9 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
                 + patch("tests/importer.py", "assert new_names")
             ),
         )
-        page.wait_for_function("window.evidenceHeld === true")
+        page.wait_for_function("window.__leafDiffHeld.length > 0")
         folds.first.locator("summary").press("}")
-        page.evaluate("window.releaseEvidence()")
+        page.evaluate("window.__leafReleaseDiffs()")
         expect(folds.last.locator("pre")).to_contain_text("assert new_names")
         expect(folds.last).to_be_visible()
         expect(folds.first).not_to_be_visible()

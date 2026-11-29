@@ -29,13 +29,9 @@ h.div.onMount(
 
 On the view's outermost node the scope stands for the whole widget, its element
 included; on any other node, such as a mark inside a row, for that node alone. `Keys`
-states the scope once the draw has committed, and again whenever it differs, comparing
-data by value and a function or node by itself, so rows written as data say nothing
-while they read the same. An element takes one Mount, so `Keys` goes on a node no other
+states the scope once the draw has committed, and again whenever it differs
+(`effect-widget.js`, `Keys`). An element takes one Mount, so `Keys` goes on a node no other
 Mount stands on. The scope leaves with the Mount.
-
-Code that draws its own nodes, such as a library's rows or a page's script, sets the
-element's `lfCommands` and dispatches `lf-commands` on it.
 
 The scope holds `title`,
 the heading the command reference lists it under, and `rows` ("Command rows"). It may
@@ -50,17 +46,18 @@ without Leaf reads nothing, so a widget that also runs there (`module-authoring.
 widget that also runs off Leaf") binds no key.
 
 Stating a new object replaces the scope, and Leaf checks the new rows then, reporting
-a malformed one as the element's failure, while the scope standing stays. `null` withdraws the scope. Leaf checks an object once, the first
-time it is given. Saying the event with that object again, standing or given back after
-`null`, only has Leaf read its rows' titles and availability again, so a row or title
-edited in place goes unchecked; give a new object to change them.
+a malformed one as the element's failure while the scope standing stays; `null`
+withdraws the scope. Leaf checks an object only the first time it is given, and saying
+the event with it again rereads only its rows' titles and availability, so give a new
+object to change a row or title rather than editing it in place.
 
 One object is one scope wherever it is given. Where the same commands apply in several
 elements, such as a widget and the editor it opens, set the one object as the
 `lfCommands` of each and dispatch the event on each, and Leaf lists and runs the
 commands once. Each `Keys` states a scope of its own. A margin entry a key reaches
-sends the key's message (`module-annotations.md`, "Margin contributions"). A
-classifier's own code states its scope:
+sends the key's message (`module-annotations.md`, "Margin contributions"). Code that
+draws its own nodes, such as a library's rows or a page's script, sets the element's
+`lfCommands` and dispatches `lf-commands` on it, as a classifier's does:
 
 ```javascript
 const actions = {
@@ -90,9 +87,8 @@ classifier.dispatchEvent(
 A row's `id` is a stable, lowercase dotted name such as `draft.save`; keep it when keys
 or words change. `title` names the command and may be a function where state changes
 it, and `label` replaces the keycap. `description` is the command reference's tooltip
-for it and the line under its title where a touch menu or an On Me card offers it. A
-`decision: true` row answers an obligation, `recommended: true` marks the answer
-the page advises, which an On Me card names, and `commits: true` marks the press that
+for it and the line under its title where a touch menu or an On Me card offers it.
+`recommended: true` marks the answer the page advises, which an On Me card names, and `commits: true` marks the press that
 commits an answer the user composed, such as an `lf-options`' Done, which an On Me
 card draws as that commit rather than as one more answer.
 
@@ -140,6 +136,18 @@ such as the threads. For any other state a row reads, such as the widget's `stat
 a view draws the row from it, and other code says `lf-commands` again after the
 change.
 
+A row that names a native button as its `control`, with a `run` or a `message`,
+runs it for the button's click as for its key, so the button takes no click handler
+of its own and `run` doesn't call its `click()`; a native button that other code
+builds takes such a row. A button a view draws may instead carry its
+own `.on("click", message)` and `aria-disabled`, with a row that names it as the
+`control` and nothing to run, so its key presses it; one condition then sets the row's
+`when`, the button's `aria-disabled` and whether its click sends the message. Any
+other control keeps its own pointer activation. For a row that
+runs its button's click, put every condition in `when`: Leaf shows the button disabled
+with `aria-disabled` and refuses the press while keeping focus there. Native inputs
+keep their own activation and editing.
+
 ### How scopes compose
 
 A key reaches listeners on the focused element and around it before Leaf's scopes: the
@@ -164,14 +172,6 @@ a menu, or another widget whose ARIA pattern types ahead (`page-behavior.md` nam
 roles), letters and digits reach no scope around it. Escape pressed in an open popover
 goes no further than the popover. In a modal dialog no key but the command reference's
 reaches the page.
-
-A button a view draws carries its own `.on("click", message)` and `aria-disabled`, and
-its row names it as the `control` with no handler, so its key presses it. A native
-button that other code builds takes a row with both
-`control` and `run`, and Leaf runs `run` for its click and its key alike. Don't add a
-click listener, and don't call the button's own `click()` from `run`. Put every
-condition in `when`: Leaf shows the button disabled with `aria-disabled` and refuses the
-press while keeping focus there. Native inputs keep their own activation and editing.
 
 A disclosure needs no row. On every `details > summary` and every button with
 `aria-expanded` on the page, a widget's included, Leaf answers Enter, Space and the
@@ -248,16 +248,13 @@ nothing, since the focus ring shows where the step landed among stops the user s
 without `list` it says every step. The place goes sooner if focus leaves the stop, once
 the stop or something inside it has held focus. It also goes if the element it was said
 on leaves the page, as when a redraw replaces it, so a widget whose stops are not
-elements of their own dispatches on the part of its drawing that holds the stop. Leaf
-hears an element leave the page or a shadow stage it builds (`shadowStage`), not a
-shadow root the widget attaches itself, where the place stays its few seconds. A widget
+elements of their own dispatches on the part of its drawing that holds the stop. A widget
 whose stops take no focus, as a chart's points take none, tells Leaf when its user
 leaves a stop without stepping, as when the chart's pointer takes its reader to another
 point. It dispatches `lf-walk` with no `detail` on the element the place was said on,
 and the place goes at once. The panel shows the
 place and says nothing aloud: the widget announces it, with what else a listener
 should hear of the stop (`module-scroll-and-motion.md`, "Notices and spoken words").
-Off Leaf, nothing hears the event.
 
 ### Go-to targets
 
@@ -296,12 +293,10 @@ the view writes it as a keep-alive child (`h.keepAlive`, which takes a keyed chi
 component), whose nodes move with it and keep their words. Around each draw a set of
 `state`, an input or a member starts, the element `defineWidget` defines holds the
 user's place by the `data-lf-datum` key of the datum they are in (`module-state.md`,
-"Marking drawn data"), and puts them back only where the draw lost their focus: where
-they last stood, if that is drawn again; else on their own node where it survived the
-draw; else on the widget's datum now carrying that key, else on the nearest one still
-drawn, on the datum itself rather than a control in it; and last, as where a removal
-empties the list, on the widget's own element. A draw the component's own messages
-start has no such hold, so the update that removes the user's node or moves it to
+"Marking drawn data"), and puts them back where the draw lost their focus, in the
+order the header of [`effect-widget.js`](../../../browser/runtime/effect-widget.js)
+gives. A draw the
+component's own messages start has no such hold, so the update that removes the user's node or moves it to
 another parent says where they go with `HtmlCommand.focus`; otherwise they land on the
 body.
 
@@ -357,7 +352,10 @@ The current location is marked by `data-lf-focus`, and its composed ancestry by
 `data-lf-focus-visible-within` instead. Controls and reading destinations follow the
 browser's `:focus-visible`, and keyboard routes request visible focus, so a
 pointer-focused control can reveal its actions without a keyboard ring; text editors
-show their entry cue. The same names without `data-` are public shadow parts.
+show their entry cue. On an element in a shadow root that already declares `part`,
+Leaf adds the same names without `data-` as part names, so a rule rings that part by
+its own name, as `::part(handle lf-focus-visible)` does, never by an ancestor's mark,
+which makes Chromium restyle every part under it at each focus move.
 
 A box that shows the focus of a control inside it, as a row rings its checkbox, is
 named by the control: declare `--lf-focus-box` in the control's rule, as a selector,

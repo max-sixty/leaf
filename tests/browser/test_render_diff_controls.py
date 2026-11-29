@@ -5,6 +5,7 @@ from html import escape
 from itertools import pairwise
 
 import pytest
+from interact_support import wait_for
 from playwright.sync_api import expect
 from render_harness import (
     before_landing_frame,
@@ -17,6 +18,7 @@ from render_harness import (
     sending,
 )
 
+from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_checks import one_frame, rendered, wait_until_ready
 from leaf_dev.example_data import patch_manifest
@@ -216,9 +218,9 @@ def test_reloading_a_picked_file_reopens_it_in_a_one_file_view(browser, serve):
 @pytest.mark.parametrize("bound", [False, True], ids=["inline", "bound"])
 def test_a_patch_that_failed_stays_failed_when_its_diff_returns(browser, serve, bound):
     """A refusal stands while its patch is unchanged: a diff that leaves the page and
-    returns, as document reconciliation moves it, renders its patch again only when
-    the departure cut that rendering short, and does not tell the author twice.
-    Both inline and bound patches use the widget's render lifecycle."""
+    returns, as document reconciliation moves it, shows the same refusal, and the author
+    is told of it once. Both inline and bound patches use the widget's render
+    lifecycle."""
     one = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-x\n+y\n"
     diff = (
         '<lf-diff id="d-bad" source="bad-patch"></lf-diff>'
@@ -232,18 +234,26 @@ def test_a_patch_that_failed_stays_failed_when_its_diff_returns(browser, serve, 
     expect(page.locator("#d-bad .lf-error")).to_contain_text("repeats file path")
     returned = page.evaluate("""async () => {
         const diff = document.getElementById('d-bad');
-        const failure = diff.shadowRoot.querySelector('.lf-error');
         const parent = diff.parentNode;
         const next = diff.nextSibling;
         diff.remove();
         await new Promise((resolve) => setTimeout(resolve));
         parent.insertBefore(diff, next);
         for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
-        return diff.shadowRoot.querySelector('.lf-error') === failure;
+        return diff.shadowRoot.querySelector('.lf-error')?.textContent ?? null;
     }""")
-    assert returned, "the returning diff cleared its completed refusal"
-    errors = consume_browser_errors(page, '<lf-diff id="d-bad"> failed: ')
-    assert len(errors) == 1, errors
+    assert returned and "repeats file path" in returned, returned
+    reported = wait_for(
+        lambda: [
+            event["text"]
+            for event in events_model.read_events(serve.page_dir)
+            if event["kind"] == "error"
+        ],
+        lambda texts: len(texts) >= 1,
+        failure="the refusal never reached the log as an error",
+    )
+    consume_browser_errors(page, '<lf-diff id="d-bad"> failed: ')
+    assert len(reported) == 1, reported
     if bound:
         page_data_model.cmd_data_set(serve.page_dir, "bad-patch", one)
         expect(page.locator("#d-bad [data-line]").last).to_contain_text("y")
@@ -251,10 +261,10 @@ def test_a_patch_that_failed_stays_failed_when_its_diff_returns(browser, serve, 
 
 
 @pytest.mark.parametrize("bound", [False, True], ids=["inline", "bound"])
-def test_a_patch_resumes_preparation_on_return_and_keeps_its_finished_rows(
+def test_a_patch_draws_again_on_a_return_that_cut_its_drawing_short(
     browser, serve, bound
 ):
-    """A departure cuts short preparation, but a settled return keeps its native rows."""
+    """A departure cuts short the drawing under way, and the return draws the patch."""
     patch = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n"
     diff = (
         '<lf-diff id="patch" source="patch-data"></lf-diff>'
@@ -266,9 +276,9 @@ def test_a_patch_resumes_preparation_on_return_and_keeps_its_finished_rows(
         page_data_model.cmd_data_set(serve.page_dir, "patch-data", patch)
     page = browser.new_page()
     held = []
-    page.route("**/vendor/pierre-parser.esm.js", lambda route: held.append(route))
+    page.route("**/vendor/pierre-diffs.esm.js", lambda route: held.append(route))
     page.goto(url)
-    holding(page, held, 1, "the inline patch parser")
+    holding(page, held, 1, "the diff renderer")
     page.evaluate("""async () => {
         const diff = document.getElementById('patch');
         const parent = diff.parentNode;
@@ -277,26 +287,12 @@ def test_a_patch_resumes_preparation_on_return_and_keeps_its_finished_rows(
         // Cross the departure task boundary; preparation stays held by the route.
         await new Promise((resolve) => setTimeout(resolve));
         parent.insertBefore(diff, next);
-        // updateComplete includes the parser we are holding; let the arrival run
-        // without waiting for that preparation before releasing its response.
+        // Let the return mount before the renderer's response arrives.
         await new Promise((resolve) => setTimeout(resolve));
     }""")
     held[0].continue_()
     wait_until_ready(page)
     expect(page.locator("#patch [data-line]").last).to_contain_text("new")
-    assert page.evaluate("""async () => {
-        const diff = document.getElementById('patch');
-        const row = diff.shadowRoot.querySelector('[data-line]');
-        const parent = diff.parentNode;
-        const next = diff.nextSibling;
-        diff.remove();
-        // A separate task makes this a departure and return, not an in-page move.
-        await new Promise((resolve) => setTimeout(resolve));
-        parent.insertBefore(diff, next);
-        await diff.updateComplete;
-        await diff.sourceRendering;
-        return row !== null && row === diff.shadowRoot.querySelector('[data-line]');
-    }"""), "a completed patch replaced its rows on return"
 
 
 def test_phone_diff_headers_keep_distinguishing_parent_folder_readable(browser, serve):
@@ -323,24 +319,11 @@ def test_phone_diff_headers_keep_distinguishing_parent_folder_readable(browser, 
     )
     page = open_page(browser, url, context=context)
     page.evaluate("document.fonts.ready")
-    # Hold the first file's preparation after the native disclosure opens. This orders
-    # insertion after the tap's settled frame without a delay.
-    page.evaluate("""() => {
-      const diff = document.querySelector('#patch');
-      const original = diff.prepareEntry;
-      let release;
-      window.lfDiffPreparation = {
-        release: () => release(),
-      };
-      diff.prepareEntry = async function(...args) {
-        if (args[0].path.endsWith('/dispatch/CLAUDE.md')) {
-          const held = new Promise(resolve => { release = resolve; });
-          window.lfDiffPreparationStarted = true;
-          await held;
-        }
-        return original.apply(this, args);
-      };
-    }""")
+    # Hold the first file's drawing after the native disclosure opens: its Markdown
+    # grammar, which no file has loaded yet. This orders insertion after the tap's
+    # settled frame without a delay.
+    held = []
+    page.route("**/vendor/syntax/markdown.js", lambda route: held.append(route))
     headers = page.locator("#patch .lf-diff-head")
     expect(headers).to_have_count(3)
     for head, name in zip(headers.all(), names, strict=True):
@@ -364,9 +347,9 @@ def test_phone_diff_headers_keep_distinguishing_parent_folder_readable(browser, 
         file = head.locator("..")
         expect(file).to_have_attribute("open", "")
         if name == "dispatch":
-            page.wait_for_function("window.lfDiffPreparationStarted === true")
+            holding(page, held, 1, "the Markdown grammar")
             one_frame(page)
-            page.evaluate("window.lfDiffPreparation.release()")
+            held[0].continue_()
         expect(file.locator("[data-line]").last).to_contain_text("new = True")
         head.tap()
         expect(file).not_to_have_attribute("open", "")

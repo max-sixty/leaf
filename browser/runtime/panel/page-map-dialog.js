@@ -82,7 +82,8 @@ import { iconAttributes, iconMarkup } from "../lib/icon-paths.js";
 import { keys, paintKeys, paintKeysWithin } from "../dom/keyboard/scopes.js";
 import { coarsePointer } from "../base/pointer.js";
 import { rowWalk } from "../records/walk-position.js";
-import { asSearchField, searchFieldMarks } from "../dom/control-labels.js";
+import { asSearchField } from "../dom/control-labels.js";
+import { searchFieldMarks } from "../lib/controls.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import {

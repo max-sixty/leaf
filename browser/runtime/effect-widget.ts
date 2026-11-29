@@ -10,8 +10,9 @@
      `display: contents` `div` marked as words the source lacks (`data-lf-gen`), so
      what it draws comes first in reading and focus order, as a tab strip comes before
      its panels. The box passes on the height the widget is told to fill
-     (`--lf-full-height`), so what the view draws fills it as the widget would. A widget that draws its authored children in their place hides them
-     from its stylesheet while it draws. lf-gloss.js decorates its authored children from
+     (`--lf-full-height`), so what the view draws fills it as the widget would. A
+     widget that draws its authored children in their place hides them from its
+     stylesheet while it draws. lf-gloss.js decorates its authored children from
      here: `inputs` hands it the author's nodes, and a Mount listens to them and tells
      `update` what the user and the browser did to them. A view that places the
      author's nodes among what it draws, as lf-playground.js places the author's form
@@ -26,12 +27,32 @@
      document, so a widget in a page's `page/` styles what its root draws through
      those parts or a sheet it adopts into the root.
 
+   The slotted children stay in the document's tree, and what the root draws stands in
+   another, so nothing the browser keeps within one tree crosses between them: a
+   selection stops at the slot (Firefox selects only the slotted node, and Leaf can
+   quote another range than the one painted), a `<form>` the root draws owns no
+   slotted field, and an id the root names, as `for` or `aria-labelledby` does, finds no
+   authored node. So a widget whose words stand among the author's, where the user
+   selects across both, draws in the light box, as lf-code.ts moves its authored notes
+   between the lines it draws (module-authoring.md, "Retained nodes"). Authored words
+   moved into the box read as words the widget wrote (module-widgets.md, "Words it
+   writes").
+
    Props. The component's Model holds only what the user is doing in the widget, such
-   as an open disclosure; what Leaf knows arrives as props:
+   as a drag under way or the panel they opened, and belongs to the root. A move keeps
+   the root, but an element still out of the document a microtask after it left
+   closes its root, and its next connection mounts a fresh one from `init` (Lifecycle,
+   below), as a reload does, and as a thread view's close and reopen do for the widgets
+   in an agent's message. So the Model takes how the user set the widget to look,
+   such as a collapsed group, an open panel, a step or a filter's words, from the tab,
+   and keeps it there (module-state.md, "State only this tab keeps"), as lf-code.ts
+   keeps its wrap. What Leaf knows arrives as props:
 
    - `state`, the reading Leaf sets on a widget whose tag declares `verbs`, as the
      `state` property every widget gets (`widgetProps`). A new reading reaches the
      component even when its fields have the same values as the previous reading.
+     Leaf owns the element's `state` property, so `inputs`, `properties` and `members`
+     name none.
    - What `options.inputs(element, reread, signal)` returns. It is called inside a
      signal effect, so a signal-backed reader it calls, such as `readObligations`,
      gives the component new props when it moves. It reads the element's attributes
@@ -48,8 +69,11 @@
 
    `options.members` are properties that read and write the Model instead: reading one
    gives what its `get` reads off the Model, and setting one sends the root the message
-   its `set` returns. Out of the document a member reads the Model the closed root ended
-   with, and a set waits for the next root. A property or member the page set before
+   its `set` returns. A writable member takes back the value its getter gives, and a
+   `set` throws a value the widget won't take, which the script hears at its
+   assignment, as lf-sample.ts's read-only readings do; a message the Model ignores
+   would tell it nothing. Out of the document a member reads the Model the closed root
+   ended with, and a set waits for the next root. A property or member the page set before
    the tag was defined counts, so either module may load first.
 
    `options.statics` are the class's static members Leaf reads off a widget's class,
@@ -65,9 +89,9 @@
    dispatches one.
 
    Types. `defineWidget` takes the component's own types, so the type check holds a
-   widget to the props and calls above. `inputs` returns the props as the `props`
-   Schema types them, and may leave out only optional ones, such as `state` and the
-   `properties`. A prop named in `properties` that the Schema requires still comes
+   widget to the props and calls above. `inputs` returns every prop except `state`,
+   as the `props` Schema types them, and may leave out only optional ones, such as
+   the `properties`. A prop named in `properties` that the Schema requires still comes
    from `inputs`. A widget may have no `inputs` where every prop is optional. A
    member's `get` reads the Model, and its `set` returns a message. Each Command and
    Mount whose requirement the component's type carries asks only for Leaf's services
@@ -117,7 +141,16 @@
    would take Leaf's cards and the user's comment box with them. The Mount that
    declares `threadOutlets` answers Leaf's call with outlets the view drew, as a task
    row's Mount answers every target with its one outlet
-   (examples/command-hub.page/widgets/lf-atlas-task.js).
+   (examples/command-hub.page/widgets/lf-atlas-task.js). Where the outlets depend on
+   the targets, as a diff's outlet under each line does, the Mount sends the keys the
+   targets name that it doesn't draw yet as a message, the Model keeps which outlets to
+   draw, and the Mount answers once that draw commits, or with nulls as it leaves.
+   Leaf's `onCommit` sends the keys its placement kept, and the outlets it no longer
+   uses go then, once Leaf has moved its composer and cards out of them. Releasing
+   from the outlet's own Mount would come in time, since Effect UI closes a node's
+   Mounts before it removes the node, but `threadSurface(…).release` brings the
+   composer back through a hide that blurs it, and moves no card
+   (packages/diff/widgets/lf-diff.ts).
 
    Drawing follows the protocol's "Drawing" rule. The root mounts once the element has
    connected and the host has made its sets for this connection, so its first props
@@ -271,9 +304,15 @@ export const widgetProps = { state: Schema.optional(Schema.Unknown) };
 // `Html.Host` its mount gives it (host/effect-root.ts).
 type Provided = LeafServices | Html.Host;
 
+// What `inputs` returns: every prop except `state`, which Leaf sets, for each member
+// of a union of props.
+type Inputs<Props> = Props extends unknown
+  ? Omit<Props, "state"> & { state?: never }
+  : never;
+
 // The options of a widget whose component takes `Props`, holds `Model` and hears `Msg`.
-// `inputs` returns the props and may leave out optional ones, such as `state`, which
-// Leaf sets, and the `properties`, which the page's code may set.
+// `inputs` may leave out optional props, such as the `properties`, which the page's
+// code may set. No member is named `state`, whose setter Leaf's sets reach.
 type WidgetOptions<Props, Model, Msg> = {
   shadow?: boolean;
   statics?: Record<string, unknown>;
@@ -281,12 +320,12 @@ type WidgetOptions<Props, Model, Msg> = {
     element: HTMLElement,
     reread: () => void,
     signal: AbortSignal,
-  ) => NoInfer<Props>;
+  ) => NoInfer<Inputs<Props>>;
   properties?: readonly Exclude<keyof Props & string, "state">[];
   members?: Record<
     string,
     { get: (model: Model) => unknown; set: (value: unknown) => Msg }
-  >;
+  > & { state?: never };
 };
 
 // A widget leaves its options out, or `inputs` out of them, only where every prop is
@@ -776,7 +815,7 @@ export function defineWidget<Props extends object, Model, Msg>(
         });
     }
     #state: unknown = undefined;
-    #inputs: Partial<Props> = {};
+    #inputs: Partial<Inputs<Props>> = {};
     #properties: Record<string, unknown> = {};
     #root: Renderer.Root<Model, Msg, Props> | undefined = undefined;
     // The Model the last root ended with, which `members` read while none stands.

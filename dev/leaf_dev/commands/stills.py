@@ -87,7 +87,13 @@ from leaf.source.render_checks import open_render_context, open_render_page
 from leaf.source.revision_artifact import resource_type
 from leaf.source.runtime_selection import read_runtime
 from leaf_dev import ROOT, gallery, geometry
-from leaf_dev.arms import base_option, choose_arms, describe, run_directory
+from leaf_dev.arms import (
+    authored_option,
+    base_option,
+    choose_arms,
+    describe,
+    run_directory,
+)
 from leaf_dev.browser import (
     Window,
     chosen_window,
@@ -470,11 +476,7 @@ def crop(
     multiple=True,
     help="Capture a state of leaf_dev.states; repeat for more. Defaults to them all.",
 )
-@click.option(
-    "--authored",
-    is_flag=True,
-    help="Build the base's pages from its own authored sources.",
-)
+@authored_option
 @tab_options
 @engine_option
 def stills(

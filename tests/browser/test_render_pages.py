@@ -94,7 +94,7 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 
 def test_sort_film_readout_and_narration(browser, serve):
-    """Changing step numbers hold their space, and narration renders inline Markdown."""
+    """Changing step numbers hold their space, and narration renders code and emphasis."""
     example = named_source("rust-sort")
     page = open_page(browser, serve(example))
     assert (
@@ -122,8 +122,10 @@ def test_sort_film_readout_and_narration(browser, serve):
               tail.getBoundingClientRect().left - moment.getBoundingClientRect().left,
             ]);
           }
-          const comparison = steps.find(step => step.note.includes('≤') && step.note.includes('buf'));
-          const run = steps.find(step => step.note.startsWith('A natural run'));
+          const comparison = steps.find(({note}) => Array.isArray(note)
+            && note.some(part => part.tag === 'strong' && part.text.includes('≤'))
+            && note.some(part => part.tag === 'code' && part.text === 'buf'));
+          const run = steps.find(step => step.kind === 'run');
           return {
             widths,
             comparisonTime: comparison.start + comparison.dur - 0.01,
@@ -135,7 +137,7 @@ def test_sort_film_readout_and_narration(browser, serve):
         max(values) - min(values) < 0.1
         for values in zip(*readings["widths"], strict=True)
     )
-    note = page.locator("#sort-film .sort-narration > span:first-of-type")
+    note = page.locator("#sort-film .sort-note")
     scrub = page.locator("#sort-film .sort-scrub")
     scrub.evaluate(
         "(element, time) => { element.value = time; element.dispatchEvent(new Event('input', {bubbles: true})); }",

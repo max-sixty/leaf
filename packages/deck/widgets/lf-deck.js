@@ -254,6 +254,9 @@ const MoveCards = Command.make(
       next: Schema.NullOr(Card),
       end: Schema.NullOr(Card),
       forward: Schema.NullOr(Card),
+      recapBox: Schema.NullOr(
+        Schema.Struct({ height: Schema.Number, above: Schema.Boolean }),
+      ),
       side: Side,
       from: Schema.String,
       focus: Schema.NullOr(Schema.instanceOf(Element)),
@@ -269,6 +272,7 @@ const MoveCards = Command.make(
     next,
     end,
     forward,
+    recapBox,
     side,
     from,
     focus: here,
@@ -306,8 +310,8 @@ const MoveCards = Command.make(
     return Stream.callback((queue) =>
       Effect.gen(function* () {
         motions.get(host)?.();
-        const before = parseFloat(getComputedStyle(host).height);
-        const above = host.getBoundingClientRect().top < 0;
+        const before = recapBox?.height ?? parseFloat(getComputedStyle(host).height);
+        const above = recapBox?.above ?? host.getBoundingClientRect().top < 0;
         const canMove = answered
           ? (aims.get(host) ?? (() => false))
           : retainUserIntent({ source: here });
@@ -644,6 +648,14 @@ function requestMove($, open, side, answered = false) {
     host.querySelector(`:scope > [data-lf-gen] > .lf-deck-drawing ${selector}`);
   const opened = openCard($, open);
   const focus = focused();
+  // The model's next draw hides the generated recap. Authored cards stay in flow
+  // until the Command measures and moves them.
+  const recapBox = previous
+    ? null
+    : {
+        height: parseFloat(getComputedStyle(host).height),
+        above: host.getBoundingClientRect().top < 0,
+      };
   const moving = opened.run(
     MoveCards.make({
       host,
@@ -655,6 +667,7 @@ function requestMove($, open, side, answered = false) {
       serial: opened.model.serial,
       end: generated(".lf-deck-end"),
       forward: next ? null : generated(".lf-deck-forward"),
+      recapBox,
       from: drag?.moving ? dragTransform(drag) : "none",
       focus,
       focusedByKey: !!focus?.matches(":focus-visible"),

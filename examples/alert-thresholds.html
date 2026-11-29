@@ -378,8 +378,16 @@
       };
       const playground = document.getElementById("alert-playground");
       whileInterfaceConnected(playground, {
-        declare: () => playground.registerInstructionProvider(instruction),
-        connect: () => playground.subscribe((values) => paint(values, today)),
+        connect: (signal) => {
+          const draw = () => {
+            const { values } = playground;
+            if (!values) return;
+            paint(values, today);
+            playground.instruction = instruction(values);
+          };
+          playground.addEventListener("change", draw, { signal });
+          draw();
+        },
       });
     </script>
   </head>

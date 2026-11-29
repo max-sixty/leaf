@@ -114,12 +114,19 @@
 import {
   isNode,
   closestAcross,
-  overIn,
   shadowHost,
   under,
   upFrom,
 } from "../lib/shadow-tree.js";
-import { inChrome, SAID, UI_MARKS, inUi, uiInside } from "../base/ui-marks.js";
+import {
+  AUTHORED,
+  inChrome,
+  markedOver,
+  SAID,
+  UI_MARKS,
+  inUi,
+  uiInside,
+} from "../base/ui-marks.js";
 import { keptEach, unkept, version } from "../state/kept.js";
 import { liveStages } from "../dom/arrivals.js";
 import {
@@ -543,7 +550,8 @@ const ISLAND = "[data-lf-markdown-words]";
 // A popover's words, such as a gloss's explanation, stand apart from the words around
 // them until shown, so they name nothing (`named`), though the author wrote them.
 const POPOVER = "[popover]";
-const MARKS = [UI_MARKS, GENERATED, ISLAND, POPOVER].join(", ");
+const OWN = `[${AUTHORED}]`;
+const MARKS = [UI_MARKS, GENERATED, ISLAND, POPOVER, OWN].join(", ");
 const BLOCK_TAGS = new Set(TEXT_BLOCK.split(","));
 // A projected datum is independently addressable, even when its rows share one pre.
 // A closer paragraph or other text block still supplies the datum's reading grain.
@@ -610,13 +618,17 @@ function enter(
   const apart = !phrasing(el);
   if (!marked && !block && !cell && !silent && !apart) return ctx;
   const chrome = (marked && inFrame ? chromeMark(el) : null) ?? ctx.chrome;
-  const generated = ctx.generated || (marked && inFrame && el.matches(GENERATED));
+  // An outlet holding the author's nodes in a widget's generated box starts the
+  // author's words again (`AUTHORED`), unless it is marked generated itself.
+  const own = marked && el.matches(OWN);
+  const generated =
+    (!own && ctx.generated) || (marked && inFrame && el.matches(GENERATED));
   return {
     chrome,
     silenced: ctx.silenced || silent,
     generated,
     popover: ctx.popover || (marked && inFrame && el.matches(POPOVER)),
-    gen: marked && el.matches(GEN) ? el : ctx.gen,
+    gen: marked && el.matches(GEN) ? el : own ? null : ctx.gen,
     block: block ? el : ctx.block,
     textBlock: textBlock ? el : ctx.textBlock,
     words: apart ? el : ctx.words,
@@ -679,8 +691,13 @@ const READINGS = {
 // with the selector `enter`'s generated test is the element form of.
 export const authored = (root: Node) => {
   const frame = frameOf(root);
-  return (n: Node) => !overIn(isElement(n) ? n : elementOver(n), GENERATED, frame);
+  return (n: Node) => !generatedOver(isElement(n) ? n : elementOver(n), frame);
 };
+// The generated element `el` stands in, within `frame`: the nearest one marked
+// generated (`GENERATED`), unless an outlet holding the author's nodes stands nearer
+// (`AUTHORED`), which keeps the author's words what they are.
+export const generatedOver = (el: Element, frame: Element | null | undefined) =>
+  markedOver(el, GENERATED, OWN, frame);
 // The composed tree, not the light one: a widget that renders the page's words into an
 // open shadow root (`shadow`) shows the user what its shadow tree holds, and a
 // host's own children stop rendering the moment it has one. A TreeWalker sees none of
@@ -1803,6 +1820,7 @@ const READING_MARKERS = [
   marks.content.attribute,
   "data-lf-said",
   "data-lf-gen",
+  AUTHORED,
   "data-lf-projection",
   "data-lf-datum",
   "popover",

@@ -17,6 +17,7 @@ from render_harness import (
     open_page,
     post_event,
     put_preview_away,
+    reported_browser_errors,
     resized,
     round_trip,
     scroll_settled,
@@ -57,21 +58,29 @@ CONTRIBUTOR_PAGE = leaf_page(
   <lf-playground-output>Implement the selected query.</lf-playground-output>
 </lf-playground></lf-group>
 <script type="module">
-document.addEventListener("lf-page-interface", event => {
-  event.detail.present(Promise.resolve().then(() => {
-    if (sessionStorage.getItem('delay-query-contributors')) return;
-    const playground = document.querySelector('#query-config');
-    const input = document.querySelector('#region-filter');
-    const filters = playground.registerContributor(
-      'filters', {region: input.value}, document.querySelector('#query-editor'));
-    input.addEventListener('input', () => filters.set({region: input.value}));
-    playground.subscribe(values => {
-      if (input.value !== values.filters.region) input.value = values.filters.region;
-    });
-    playground.registerInstructionProvider(values =>
-      `Implement ${values.stream} alerts for region ${values.filters.region}.`);
-  }));
-});
+import { whileInterfaceConnected } from "/runtime/widget-api.js";
+const playground = document.querySelector('#query-config');
+const input = document.querySelector('#region-filter');
+// A reconnected playground starts from its markup and the log, so each connection
+// declares the slice again.
+if (!sessionStorage.getItem('delay-query-contributors'))
+  whileInterfaceConnected(playground, {
+    connect: (signal) => {
+      playground.slices = {
+        ...playground.slices,
+        filters: {default: {region: input.defaultValue}, editor: 'query-editor'},
+      };
+      input.addEventListener('input', () => playground.values = {filters: {region: input.value}}, {signal});
+      const draw = () => {
+        const values = playground.values;
+        if (input.value !== values.filters.region) input.value = values.filters.region;
+        playground.instruction =
+          `Implement ${values.stream} alerts for region ${values.filters.region}.`;
+      };
+      playground.addEventListener('change', draw, {signal});
+      draw();
+    },
+  });
 </script>
 """,
 )
@@ -586,7 +595,9 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     changes = playground.evaluate(
         """root => {
           window.playgroundChanges = [];
-          root.subscribe(values => window.playgroundChanges.push(values));
+          root.addEventListener('change', event => {
+            if (event.target === root) window.playgroundChanges.push(root.values);
+          });
           return root.values;
         }"""
     )
@@ -736,33 +747,32 @@ def test_narrow_playground_keeps_complete_preset_labels_operable(browser, serve)
     expect(page.get_by_role("slider", name="Threshold")).to_have_value("5")
 
 
-def test_a_playground_reports_a_contributor_view_that_cannot_draw_its_edit(
-    browser, serve
-):
-    """A required view's failed local draw belongs to its playground, just as a
-    failed drawing of a restored choice does."""
+def test_a_page_reports_a_preview_that_cannot_draw_an_edit(browser, serve):
+    """A script's failed draw of an edit reaches the agent as the page's error, and the
+    playground goes on holding the edit, which its instruction states."""
     source = CONTRIBUTOR_PAGE.replace(
-        "playground.subscribe(values => {",
-        """playground.subscribe(values => {
-      if (values.filters.region === 'broken-region')
-        throw new Error('The query preview cannot draw broken-region');""",
+        "playground.addEventListener('change', draw, {signal});",
+        """playground.addEventListener('change', () => {
+        draw();
+        if (playground.values.filters.region === 'broken-region')
+          throw new Error('The query preview cannot draw broken-region');
+      }, {signal});""",
     )
+    assert source != CONTRIBUTOR_PAGE
     page = open_page(browser, serve(source))
     field = page.get_by_role("textbox", name="Region filter")
-    expect(page.locator("#query-config lf-playground-output")).to_have_text(
-        "Implement checkout alerts for region eu-west-1."
-    )
-    with sending(page, "the playground drawing failure"):
+    output = page.locator("#query-config lf-playground-output")
+    expect(output).to_have_text("Implement checkout alerts for region eu-west-1.")
+    with sending(page, "the preview's drawing failure"):
         field.fill("broken-region")
-    expect(page.locator("#query-config .lf-error")).to_contain_text(
-        "The query preview cannot draw broken-region"
-    )
-    report = '<lf-playground id="query-config"> failed: '
+    expect(output).to_have_text("Implement checkout alerts for region broken-region.")
+    failure = "The query preview cannot draw broken-region"
     assert any(
-        event["kind"] == "error" and event["text"].startswith(report)
+        event["kind"] == "error" and failure in event["text"]
         for event in events_model.read_events(serve.page_dir)
     )
-    consume_browser_errors(page, report)
+    # The browser reports the uncaught failure, and Leaf reports it to the agent.
+    reported_browser_errors(page, failure, failure)
 
 
 SHORT_WORKSPACE_PLAYGROUND = leaf_page(
@@ -1012,7 +1022,9 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
     source = named_source("notification-playground")
     page = open_page(browser, serve(source))
     playground = page.locator("#notification-playground")
-    controls = playground.locator(".lf-playground-controls-region > aside")
+    controls = playground.locator(
+        ".lf-playground-controls-region > .lf-playground-asides"
+    )
     preview = playground.locator(".lf-playground-preview-body")
     presets = playground.get_by_role("group", name="Starting points")
     actions = playground.locator(".lf-playground-actions")
@@ -1020,7 +1032,7 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
       const leaf = await Promise.all([window.__lfWidgetApi(), window.__lfCheckApi()]).then(parts => Object.assign({}, ...parts));
       const {readingRegionFor} = leaf;
       const playground = document.querySelector('#notification-playground');
-      const controls = playground.querySelector('.lf-playground-controls-region > aside');
+      const controls = playground.querySelector('.lf-playground-controls-region > .lf-playground-asides');
       const preview = playground.querySelector('.lf-playground-preview-body');
       const instruction = playground.querySelector('.lf-playground-actions');
       const region = (body) => readingRegionFor(body);
@@ -1085,7 +1097,7 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
           return [style.borderBottomStyle, style.paddingBottom];
         }"""
     ) == ["solid", "14px"]
-    first_control = controls.locator(":scope > *").first
+    first_control = controls.locator(":scope > aside > *").first
     control_box = first_control.bounding_box()
     controls_box = controls.bounding_box()
     assert control_box["y"] >= controls_box["y"] and (
@@ -1418,7 +1430,7 @@ def test_a_playground_field_written_in_the_preview_stands_beside_its_item(
     source = named_source("alert-thresholds")
     page = open_page(browser, serve(source))
     playground = page.locator("#alert-playground")
-    rail = playground.locator(".lf-playground-controls-region > aside")
+    rail = playground.locator(".lf-playground-controls-region > .lf-playground-asides")
     expect(rail.locator("input")).to_have_count(2)
     expect(rail.get_by_role("slider", name="On-call page budget")).to_be_visible()
 
@@ -1482,18 +1494,24 @@ customElements.define("tile-tool", class extends HTMLElement {
     const grow = button("Grow");
     const save = this.querySelector(".tile-save"), reset = this.querySelector('[type="reset"]');
     const tools = document.createElement("div");
+    tools.id = "tile-tools";
     tools.setAttribute("data-lf-gen", "1");
     tools.toggleAttribute("data-lf-said", true);
     tools.append(grow, save, reset);
     this.append(tools);
     const playground = this.closest("lf-playground");
+    grow.addEventListener("click", () =>
+      playground.values = {tile: {size: playground.values.tile.size + 1}});
     whileInterfaceConnected(this, {
-      declare: () => {
-        const tile = playground.registerContributor("tile", {size: 2}, tools);
-        playground.registerInstructionProvider(v => `Make tiles ${v.tile.size} units.`);
-        grow.addEventListener("click", () => tile.set({size: tile.get().size + 1}));
+      connect: (signal) => {
+        const draw = () => {
+          const size = playground.values?.tile?.size;
+          if (size) playground.instruction = `Make tiles ${size} units.`;
+        };
+        playground.addEventListener("change", draw, {signal});
+        playground.slices = {tile: {default: {size: 2}, editor: "tile-tools"}};
+        draw();
       },
-      connect: () => playground.subscribe(() => {}),
     });
   }
 });
@@ -1671,7 +1689,7 @@ def test_a_rail_taller_than_the_window_keeps_its_bar_whole_under_its_controls(
     resized(page, 1280, 700)
     rail = page.locator("#tall-rail .lf-playground-rail")
     reading = rail.evaluate("""rail => {
-      const controls = rail.querySelector('.lf-playground-controls-region > aside');
+      const controls = rail.querySelector('.lf-playground-controls-region > .lf-playground-asides');
       const bar = rail.querySelector('.lf-playground-instruction-region');
       return {
         bounded: getComputedStyle(rail).maxBlockSize !== 'none',

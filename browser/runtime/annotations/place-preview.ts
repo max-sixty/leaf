@@ -74,6 +74,7 @@ import {
   drawsWithin,
   excerpt,
   GENERATED,
+  generatedOver,
   headed,
   HEADING,
   inPage,
@@ -85,7 +86,6 @@ import {
 } from "../readings/passages.js";
 import { declarationFor, registry } from "../state/registry.js";
 import { readPart } from "../state/semantic-state.js";
-import { overIn } from "../lib/shadow-tree.js";
 import {
   conversationsAbout,
   headingAfter,
@@ -160,7 +160,7 @@ export function linkedPlace(link: Element) {
   if (!link.matches('a[href^="#"]')) return null;
   const scope = authoredScope(link);
   const authored =
-    (scope !== pageDocument() || inPage(link)) && !overIn(link, GENERATED, scope);
+    (scope !== pageDocument() || inPage(link)) && !generatedOver(link, scope);
   return authored ? fragmentTarget(link.getAttribute("href")) : null;
 }
 

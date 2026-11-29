@@ -8,7 +8,6 @@ import {
   Effect,
   Html,
   Mount,
-  Option,
   Queue,
   Schema,
   Stream,
@@ -97,7 +96,6 @@ const Lane = Schema.Struct({
   error: Schema.String,
   generatedAt: Schema.Number,
   finishedAt: Schema.Number,
-  previewErrorAt: Schema.Number,
 });
 const Props = Schema.Struct({
   form: Form,
@@ -119,7 +117,6 @@ const idle = {
   error: "",
   generatedAt: 0,
   finishedAt: 0,
-  previewErrorAt: 0,
 };
 /** @param {typeof Lane.Type} lane */
 const waiting = ({ phase }) => phase === "generating" || phase === "rendering";
@@ -170,15 +167,13 @@ const Display = Schema.Struct({
 function displayOf({ request, start, now, lanes }) {
   const busy = comparing(lanes);
   const { leaf, html } = lanes;
-  const previewErrorAt = Math.max(leaf.previewErrorAt, html.previewErrorAt);
-  const status =
-    previewErrorAt > Math.max(leaf.finishedAt, html.finishedAt)
-      ? "A preview encountered an error."
-      : busy
-        ? "Comparing the same request…"
-        : request === null
-          ? "Ready when you are."
-          : "Comparison finished.";
+  const status = names.some((name) => lanes[name].phase === "preview-error")
+    ? "A preview encountered an error."
+    : busy
+      ? "Comparing the same request…"
+      : request === null
+        ? "Ready when you are."
+        : "Comparison finished.";
   /** @param {typeof Lane.Type} lane */
   const displayLane = (lane) => {
     const { phase, output, error, generatedAt, finishedAt } = lane;
@@ -258,8 +253,10 @@ const PresentBuilder = Mount.makeStream(
         const { signal } = controller;
         yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
         if (initialRequest !== null) form.field.value = initialRequest;
-        for (const name of names)
+        for (const name of names) {
           holdDocument(regions[name].instructions, approaches[name].instructions);
+          holdDocument(regions[name].request, "No generation yet.");
+        }
         form.field.addEventListener(
           "input",
           () => {
@@ -281,32 +278,25 @@ const PresentBuilder = Mount.makeStream(
           },
           { signal },
         );
-        yield* Stream.runForEach(
-          Stream.zipWithPrevious(changes),
-          ([previous, { display }]) =>
-            Effect.sync(() => {
-              const before = Option.getOrUndefined(previous)?.display;
-              form.button.toggleAttribute("disabled", display.busy);
-              keepsText(form.status, display.status);
-              for (const name of names) {
-                const region = regions[name];
-                const lane = display.lanes[name];
-                if (before?.request !== display.request)
-                  holdDocument(region.request, display.request ?? "No generation yet.");
-                if (
-                  display.request !== null &&
-                  (before?.request === null ||
-                    before?.lanes[name].output !== lane.output)
-                )
-                  writeListings(region, lane.output);
-                keepsText(region.status, lane.status);
-                keepsText(region.clock, lane.clock);
-                keepsText(region.metrics, lane.metrics);
-                keepsText(region.error, lane.error);
-                region.error.toggleAttribute("hidden", !lane.error);
-                region.empty.toggleAttribute("hidden", lane.ready);
+        yield* Stream.runForEach(changes, ({ display }) =>
+          Effect.sync(() => {
+            form.button.toggleAttribute("disabled", display.busy);
+            keepsText(form.status, display.status);
+            for (const name of names) {
+              const region = regions[name];
+              const lane = display.lanes[name];
+              if (display.request !== null) {
+                holdDocument(region.request, display.request);
+                writeListings(region, lane.output);
               }
-            }),
+              keepsText(region.status, lane.status);
+              keepsText(region.clock, lane.clock);
+              keepsText(region.metrics, lane.metrics);
+              keepsText(region.error, lane.error);
+              region.error.toggleAttribute("hidden", !lane.error);
+              region.empty.toggleAttribute("hidden", lane.ready);
+            }
+          }),
         );
       }),
     ),
@@ -322,10 +312,8 @@ const Preview = Mount.makeStream(
   },
   (_marker, { name, container, output, start }) =>
     Stream.callback((queue) => {
-      let active = true;
       /** @param {unknown} error */
       const failed = (error) => {
-        if (!active) return;
         Queue.offerUnsafe(
           queue,
           Message.PreviewFailed({
@@ -347,7 +335,6 @@ const Preview = Mount.makeStream(
                   failed,
                 );
           staged.ready.then(() => {
-            if (!active) return;
             staged.frame.removeAttribute("data-staging");
             staged.frame.inert = false;
             staged.frame.removeAttribute("aria-hidden");
@@ -358,11 +345,7 @@ const Preview = Mount.makeStream(
           }, failed);
           return staged;
         }),
-        (staged) =>
-          Effect.sync(() => {
-            active = false;
-            staged.dispose();
-          }),
+        (staged) => Effect.sync(() => staged.dispose()),
       );
     }),
 );
@@ -483,7 +466,7 @@ export const WidgetBuilder = Html.component({
     PreviewFailed: ($, { name, start, error, at }) => {
       if (start !== $.model.start) return $.model;
       return $.model.lanes[name].phase === "ready"
-        ? changeLane($, name, { phase: "preview-error", error, previewErrorAt: at })
+        ? changeLane($, name, { phase: "preview-error", error })
         : changeLane($, name, { phase: "failed", error, finishedAt: at });
     },
   },

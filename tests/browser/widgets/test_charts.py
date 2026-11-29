@@ -493,7 +493,9 @@ def test_a_chart_keeps_its_stated_height_beside_a_taller_one(browser, serve):
 def test_a_chart_that_fails_on_a_redraw_recovers_on_a_fresh_connection(browser, serve):
     """A failed drawing leaves its source readable. The failure stands until the
     adapter starts a fresh drawing, which may now have room for the chart."""
-    body = '{ariaLabel: "merged", marks: [width < 560 ? Plot.barz() : Plot.dot([[1, 2]])]}'
+    body = (
+        '{ariaLabel: "merged", marks: [width < 560 ? Plot.barz() : Plot.dot([[1, 2]])]}'
+    )
     source = leaf_page(
         "narrow chart",
         f'<h1 id="t">Narrow</h1>\n<lf-chart id="c-narrow"><pre>\n{body}\n</pre></lf-chart>',

@@ -258,7 +258,7 @@ const PresentFeed = Mount.makeStream(
                 prefix.every((item, index) => item.id === incoming[index]?.id)
               )
                 held.release();
-              const next = held.hold(value, shown);
+              const next = held.hold(value);
               return M.ReadFeed({
                 shown: next,
                 pending: next === value ? null : value,

@@ -23,14 +23,19 @@ from interact_support import (
 from interact_support import append_carried_log_record as append_event
 
 import leaf_website as website_server
-from leaf.agents.delivery import current_responses
+from leaf.agents import codex as codex_model
+from leaf.agents.codex import confirm_codex_pointer, delivery_owed_updates
+from leaf.agents.delivery import current_responses, read_delivery
+from leaf.base.json_block import read_json_block
 from leaf.base.state import session_record
+from leaf.commands import hooks as hooks_model
 from leaf.commands.session import set_status
 from leaf.log.event_log import read_events
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.records.transaction import PageTransaction
 from process.website_server import (
     accept_in_turn,
+    answer_as_the_agent,
     get,
     hosted_follower,
     post,
@@ -128,6 +133,135 @@ def _message(page_dir: Path) -> dict:
             "text": "Add the camera as the first job.",
         },
     )
+
+
+@pytest.mark.parametrize("acknowledgement", ["whole", "cut_short"])
+def test_a_comment_the_turn_took_while_it_ran_is_receipted_with_it(
+    page_dir, capsys, monkeypatch, acknowledgement
+):
+    """A comment the user sends while a turn runs reaches it through the plugin's
+    tool hook, and the agent acknowledges it there. A turn that then fails without
+    answering it leaves that comment as it would leave the one that started the
+    turn: picked up by a turn that is gone, which no later turn will deliver again.
+    So does an acknowledgement cut short after it accepted the offer and before it
+    wrote the pickup, and the visitor's next comment still starts a turn. The
+    turn's record counts only the receipts it couldn't write as outstanding, not
+    the comment the agent did answer."""
+    append_event(
+        page_dir, {"kind": "comment", "author": "user", "text": "edit the page"}
+    )
+    prepared = website_server.prepare_codex_delivery(
+        page_dir,
+        website_server.website_harness("hosted-thread", os.getpid()),
+    )
+    harness = website_server.WebsiteCodexHarness("codex")
+    turn = hosted_follower(harness, page_dir, prepared)
+    turn.begin()
+    later = append_event(
+        page_dir, {"kind": "comment", "author": "user", "text": "and keep the colours"}
+    )
+    hooks_model.cmd_hook(
+        "codex",
+        {
+            "hook_event_name": "PostToolUse",
+            "session_id": "hosted-thread",
+            "turn_id": "app-server-turn",
+        },
+    )
+    # The follower's records print before the hook's output.
+    *_, hook_output = capsys.readouterr().out.splitlines()
+    context = json.loads(hook_output)["hookSpecificOutput"]["additionalContext"]
+    offered, _ = read_json_block(context)
+    if acknowledgement == "whole":
+        confirm_codex_pointer("hosted-thread", read_delivery(offered["id"]))
+    else:
+
+        def cut_short(*args):
+            raise KeyboardInterrupt
+
+        with monkeypatch.context() as patch:
+            patch.setattr(codex_model, "finish_codex_batch", cut_short)
+            with pytest.raises(KeyboardInterrupt):
+                confirm_codex_pointer("hosted-thread", read_delivery(offered["id"]))
+    answer_as_the_agent(prepared.payload["id"], "Done.")
+
+    turn.commit({"id": "app-server-turn", "status": "failed", "error": None})
+
+    receipts = [
+        event["responds"]
+        for event in read_events(page_dir)
+        if event["kind"] == "reply" and event.get("failure") == "turn_failed"
+    ]
+    assert receipts == [later["id"]]
+    assert owed_answers(page_dir) == []
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    [reported] = [r for r in records if r["event"] == "turn_failure_reported"]
+    assert (reported["settled"], reported["outstanding"]) == (1, 0)
+    newest = append_event(
+        page_dir, {"kind": "comment", "author": "user", "text": "now the footer"}
+    )
+    following = website_server.prepare_codex_delivery(
+        page_dir,
+        website_server.website_harness("hosted-thread", os.getpid()),
+    )
+    owed = delivery_owed_updates(following.payload)
+    assert [update["responds"] for update in owed] == [newest["id"]]
+
+
+@pytest.mark.parametrize("held", ["offered", "collected"])
+def test_a_comment_turned_away_mid_turn_is_not_asked_of_the_turn(
+    page_dir, capsys, held
+):
+    """The Worker can turn a comment away, as its rate limiter does, while the
+    running turn's tool hook holds it unacknowledged: offered to the agent, or
+    collected behind an earlier offer the agent has not acknowledged yet. The
+    agent is not then asked to answer it, and the visitor's next comment still
+    reaches the turn at its next tool call, rather than waiting behind the offer
+    for the turn to end."""
+    append_event(
+        page_dir, {"kind": "comment", "author": "user", "text": "edit the page"}
+    )
+    prepared = website_server.prepare_codex_delivery(
+        page_dir,
+        website_server.website_harness("hosted-thread", os.getpid()),
+    )
+    harness = website_server.WebsiteCodexHarness("codex")
+    turn = hosted_follower(harness, page_dir, prepared)
+    turn.begin()
+    tool_hook = {
+        "hook_event_name": "PostToolUse",
+        "session_id": "hosted-thread",
+        "turn_id": "app-server-turn",
+    }
+
+    def offered_at_tool_hook() -> dict:
+        hooks_model.cmd_hook("codex", tool_hook)
+        *_, hook_output = capsys.readouterr().out.splitlines()
+        context = json.loads(hook_output)["hookSpecificOutput"]["additionalContext"]
+        offered, _ = read_json_block(context)
+        return offered
+
+    if held == "collected":
+        append_event(
+            page_dir, {"kind": "comment", "author": "user", "text": "and the title"}
+        )
+        taken = offered_at_tool_hook()
+    denied = append_event(
+        page_dir, {"kind": "comment", "author": "user", "text": "and the colours"}
+    )
+    hooks_model.cmd_hook("codex", tool_hook)
+    capsys.readouterr()
+    assert website_server.write_failure_receipt(page_dir, denied["id"], "rate_limited")
+    if held == "collected":
+        confirm_codex_pointer("hosted-thread", read_delivery(taken["id"]))
+    later = append_event(
+        page_dir, {"kind": "comment", "author": "user", "text": "and the footer"}
+    )
+
+    offered = offered_at_tool_hook()
+
+    owed = delivery_owed_updates(offered)
+    assert [update["responds"] for update in owed] == [later["id"]]
 
 
 @pytest.mark.parametrize(

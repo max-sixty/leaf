@@ -400,7 +400,7 @@ turns false once the user presses, types, scrolls, leaves the window or moves fo
 the navigation then opens or closes a surface that moves focus, wrap that change in
 `intent.handoff(() => changeSurface())` so the move doesn't count as the user's; it
 returns false if the change had already moved focus. `OpenThread` handles this itself
-(`module-annotations.md`, "Reading and opening Threads from a widget").
+(`module-annotations.md`, "Reading and acting on Threads from a widget").
 
 ### Pointer presses
 

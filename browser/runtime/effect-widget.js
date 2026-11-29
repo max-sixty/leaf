@@ -12,7 +12,9 @@
      `display: contents` `div` marked as words the source lacks (`data-lf-gen`), so
      what it draws comes first in reading and focus order, as a tab strip comes before
      its panels. A widget that draws its authored children in their place hides them
-     from its stylesheet while it draws.
+     from its stylesheet while it draws. lf-gloss.js decorates its authored children from
+     here: `inputs` hands it the author's nodes, a Mount listens to them, and
+     Commands of its own act on them.
    - With `shadow: true` it draws in an open shadow root of its own, where a `<slot>`
      the view draws shows the authored children in place. A widget that draws on both
      sides of those children, or around them, draws its controls around the slot and
@@ -85,7 +87,11 @@
    `node` is one its view drew. `DECLARED` lists those members, and `declare` refuses
    any other key. Each stands on the element until the root closes. A Mount on a node
    the view drew for another widget, such as a child widget's element, declares for
-   this widget. Each call says `lf-layout`, so Leaf reads them again. A widget gives the
+   this widget. Each call says `lf-layout`, so Leaf reads them again, except
+   `lfPreview`, which Leaf reads at each aim: `lf-layout` would wake every geometry
+   reader on the page for nothing, and `lf-preview` would show a preview under a
+   pointer that hasn't moved, so a widget whose standing preview changes says
+   `lf-preview` itself. A widget gives the
    Mount, as its args, what its declarations read, and declares on each change of them
    (the Mount's `changes`), the one hook Effect UI gives on a draw the component's own
    Model starts. After a draw the adapter started, from a set of `state`, an input or a
@@ -384,7 +390,7 @@ export function declare(node, declarations) {
   const declared = declaredOn.get(element) ?? new Set();
   for (const key of keys) declared.add(key);
   declaredOn.set(element, declared);
-  layoutChanged(element);
+  if (keys.some((key) => key !== "lfPreview")) layoutChanged(element);
 }
 
 /** Define `tag` as a widget that draws `component`, an Effect UI HTML component whose
@@ -608,7 +614,7 @@ export function defineWidget(
             queueMicrotask(() => failSoft(this, Cause.squash(failure.cause)));
             return this.shadowRoot ? h.slot : h.span;
           },
-        }).pipe(Effect.provide(leafServices(this)), Scope.provide(scope)),
+        }).pipe(Scope.provide(scope), leafServices(this)),
       ));
       const held = this.#held.splice(0);
       for (const message of held) root.send(message);

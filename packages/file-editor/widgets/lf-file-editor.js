@@ -21,7 +21,7 @@
  * navigator beside it lists them, and the open file's name and its text as the reader
  * has it, saved or not, as its `text` output, so a reading bound to it, such as a
  * Markdown preview, follows their typing once it rests (`holdText`). A reveal of a
- * binding (`navigateToDatum`, a link to `#<editor>:<binding>`) opens that file. Which
+ * binding (`NavigateToDatum`, a link to `#<editor>:<binding>`) opens that file. Which
  * file is open is how this tab looks at the files, not a change to them, so it enters
  * no log; a reload opens the one its address names, else the first. Each file keeps
  * its own text, selection, history and scroll while another is open, and leaving a
@@ -78,6 +78,7 @@
  * history and in-flight receipt.
  */
 import { html, nothing, render } from "/vendor/lit.js";
+import { Effect } from "/vendor/effect-ui.js";
 import {
   afterPresentation,
   boundFile,
@@ -88,6 +89,7 @@ import {
   tabStore,
   whileConnected,
 } from "/runtime/widget-api.js";
+import { ReadFile, SaveFile, leafServices } from "/runtime/widget-services.js";
 import { LeafElement } from "/runtime/lib/leaf-element.js";
 import { rove } from "/runtime/lib/roving.js";
 import { el } from "/runtime/lib/elements.js";
@@ -720,10 +722,13 @@ customElements.define(
           }, 1000);
         if (of === file) paint();
         try {
-          const saved = await of.api.save({
-            revision: against.revision,
-            text: submitted,
-          });
+          const saved = await Effect.runPromise(
+            SaveFile.make({
+              binding: of.binding,
+              revision: against.revision,
+              text: submitted,
+            }).effect.pipe(leafServices(element)),
+          );
           // An answer ends the save: it wrote the file, or, refused in the server's own
           // words, wrote nothing.
           of.sent = null;
@@ -787,7 +792,9 @@ customElements.define(
               waited.resolve();
             }, 1000);
         try {
-          const current = await of.api.read();
+          const current = await Effect.runPromise(
+            ReadFile.make({ binding: of.binding }).effect.pipe(leafServices(element)),
+          );
           if (
             !of.base ||
             (!of.recovering && !unsettled(of) && seenGeneration === of.generation)

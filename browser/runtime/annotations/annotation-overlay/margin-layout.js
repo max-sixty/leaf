@@ -105,6 +105,7 @@ import {
   eachRenderedElement,
   isText,
   labelledBy,
+  openRoot,
   skipped,
   skipper,
   untilFound,
@@ -855,7 +856,8 @@ function heardPage(records) {
     page.some(
       (record) =>
         record.type === "attributes" ||
-        (record.target instanceof Element && wantedGeometry.has(record.target)),
+        (record.target instanceof Element && wantedGeometry.has(record.target)) ||
+        covered.has(record.target.getRootNode()),
     )
   )
     afterScript(layoutMovedPage);
@@ -882,6 +884,10 @@ function heardPage(records) {
   }
 }
 const pageChanges = new MutationObserver(heardPage);
+// The shadow trees of the standing rows' own targets, which `coverIn` reads within,
+// stated by each pass as it states the boxes it watches.
+/** @type {Set<Node>} */
+let covered = new Set();
 
 // Neither scroll events nor mutation records leave their shadow tree, so a target
 // inside one is heard on each tree holding it as well as on the document.
@@ -1090,6 +1096,9 @@ function drawnChildren(node) {
 // element, it climbs every ancestor.
 /** @param {Element} node @returns {Box | null} */
 function drawnSpan(node) {
+  // One that displays nothing draws nothing, whatever it holds, such as a widget's
+  // controls for a layout the page isn't in.
+  if (getComputedStyle(node).display === "none") return null;
   /** @type {Box[]} */
   const parts = [];
   eachRenderedChild(node, (child) => {
@@ -1267,10 +1276,13 @@ function coverIn(root, band, target, bands, stop, standing, children, subject) {
           : by;
       if (!boxless && !holds && node !== target) boxes.push({ node, box, by: at });
       const control = node.matches(CONTROL);
+      // A shadow tree is read whole as cover unless the pin stands on its host: the
+      // walk crosses the target's own tree, as it crosses those of the hosts holding it.
+      const sealed = node.shadowRoot !== null && node !== target;
       if (
         !boxless &&
         !holds &&
-        (node.shadowRoot || node.matches(OPAQUE) || control) &&
+        (sealed || node.matches(OPAQUE) || control) &&
         node.checkVisibility()
       ) {
         const clipped = clippedRect(box, node, bands, stop);
@@ -1372,8 +1384,8 @@ function standFolded(row, fold, on) {
 // Prepares each pin's seats and what they must keep off (`entry.pin`), which `seatEntry`
 // seats in the shared seating order, avoiding the final rows and held labels already
 // placed. A row this pass keeps from its record (`seatings`) is prepared already. The
-// walk crosses the shadow hosts holding the target, so their words and controls bound its
-// seat just as the document's do.
+// walk crosses the target's own shadow tree and those of the hosts holding it, so their
+// words and controls bound its seat just as the document's do.
 //
 // A pin's seats, in the order it takes them, all touch its target (`seatRow`): just
 // outside the target's top-right corner; for a run of text or a quoted passage, whose
@@ -2063,6 +2075,7 @@ function layoutMountedRows(layer) {
   // row gone stays watched until a pass reads every row, at the cost of a pass should one
   // of its boxes resize meanwhile.
   const geometry = new Set(seatings.size ? wantedGeometry : []);
+  const crossed = new Set(seatings.size ? covered : []);
   const parents = new Set();
   // What a picture draws (a tag declaring `visual`) is the picture's to report as it
   // moves (state/visual-parts.js, `update`), and the picture may draw it afresh inside a size
@@ -2091,6 +2104,13 @@ function layoutMountedRows(layer) {
         if (root instanceof ShadowRoot) hearTargetChanges(root);
       }
       if (at.parentNode) around.push(at.parentNode);
+    }
+    // The walk that keeps a pin off what it covers crosses the target's own shadow tree
+    // (`coverIn`), so any change there places the pins again (`heardPage`).
+    const own = openRoot(target);
+    if (own) {
+      crossed.add(own);
+      hearTargetChanges(own);
     }
     for (const box of boxes) geometry.add(box);
     for (const parent of around) {
@@ -2585,6 +2605,7 @@ function layoutMountedRows(layer) {
   if (rows.size) geometry.add(document.body).add(main);
   for (const scroller of layer.lanes.keys()) geometry.add(scroller);
   watchGeometry(geometry, layer);
+  covered = crossed;
 
   // A push says where a seated row stands, so a row that no longer stands has none.
   for (const row of pushes.keys()) if (!taken.has(row)) pushes.delete(row);

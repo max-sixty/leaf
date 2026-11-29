@@ -243,6 +243,7 @@ WORD = "value"
 # bound to a source, by the ids the page gives them, which the inputs find the other
 # tabs and documents by.
 DOCUMENTS = "#docs #d0[source]"
+BENCH_GLOSS = "#bench-gloss"
 
 # Leave nothing focused, put the scroller under the window's centre halfway down, less
 # half of `band`: the page, then any scroller inside it there, as a text document's
@@ -469,6 +470,20 @@ def draft_sections(n: int) -> str:
             "- Writes nothing.\n\n"
             f"See **section {g}** for the flags it takes.</pre></lf-draft>"
             "</lf-group></section>"
+            for g in range(1, n + 1)
+        ),
+    )
+
+
+def gloss_paragraphs(n: int) -> str:
+    """`n` paragraphs with one inline gloss each."""
+    return page(
+        "Glosses",
+        "".join(
+            f"<p>Step {g} starts with a <lf-gloss{' id=bench-gloss' if g == 1 else ''}>"
+            "walking skeleton"
+            "<span popover>A narrow end-to-end path through the real system.</span>"
+            "</lf-gloss> before the full rollout.</p>"
             for g in range(1, n + 1)
         ),
     )
@@ -820,6 +835,19 @@ COLLECTIONS: dict[str, Collection] = {
         lambda n: [move(1, j, j) for j in range(1, n + 1)],
     ),
     "drafts": Collection(draft_sections),
+    "glosses": Collection(gloss_paragraphs),
+    "diagrams": Collection(
+        lambda n: page(
+            "Diagrams",
+            "".join(
+                f'<lf-diagram id="diagram-{d}"><pre>flowchart LR\n'
+                "  Read[Read request] --&gt; Check{Valid?}\n"
+                "  Check --&gt;|yes| Run[Run request]\n"
+                "  Check --&gt;|no| Reject[Reject request]</pre></lf-diagram>"
+                for d in range(n)
+            ),
+        )
+    ),
     "calldiffs": Collection(
         call_diff_sections,
         data=lambda n: {f"c{g}": call_diff(g) for g in range(1, n + 1)},
@@ -1163,11 +1191,11 @@ def discard_edit(tab: Tab) -> None:
     tab.page.keyboard.press("Escape")
 
 
-def aim_at_root(tab: Tab) -> Goals:
-    """Rest the mouse over the first call diff's root, whose press folds or opens it."""
-    root = tab.page.locator("lf-call-diff .lf-call-group-summary").first
-    root.scroll_into_view_if_needed()
-    box = root.bounding_box()
+def aim_at_press(tab: Tab, selector: str) -> Goals:
+    """Rest the mouse on the first press target, so the reading times only the press."""
+    target = tab.page.locator(selector).first
+    target.scroll_into_view_if_needed()
+    box = target.bounding_box()
     assert box is not None
     tab.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     tab.quiet(600)
@@ -1421,7 +1449,7 @@ def lift_card(tab: Tab) -> Goals:
     if found is None:
         raise click.ClickException("no card on the page has a column left of it")
     card, to = found
-    tab.page.locator(f"#{card} > .lf-grip").focus()
+    tab.page.locator(f"#{card} .lf-grip").focus()
     tab.page.keyboard.press("Enter")
     tab.page.keyboard.press("ArrowLeft")
     return {
@@ -1763,7 +1791,22 @@ INPUTS: dict[str, Input] = {
         type_letter, 20, open_draft, leave=drop_draft, each=False, after=60, needs="h1"
     ),
     "open": Input(press, 4, aim_at_line, paints=True, after=400, needs="#patch"),
-    "fold": Input(press, 4, aim_at_root, each=False, after=100, needs="lf-call-diff"),
+    "fold": Input(
+        press,
+        4,
+        partial(aim_at_press, selector="lf-call-diff .lf-call-group-summary"),
+        each=False,
+        after=100,
+        needs="lf-call-diff",
+    ),
+    "gloss": Input(
+        press,
+        4,
+        partial(aim_at_press, selector=BENCH_GLOSS),
+        each=False,
+        after=100,
+        needs=BENCH_GLOSS,
+    ),
     "comment": Input(send, ready=write_comment, paints=True, after=400, needs="h1"),
     "resolve": Input(press, ready=aim_at_resolve, paints=True, after=400, needs="h1"),
     "move": Input(drop_card, ready=lift_card, paints=True, after=400, needs="lf-card"),

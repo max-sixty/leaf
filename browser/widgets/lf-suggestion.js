@@ -19,13 +19,16 @@
  * reads rendered descendants when a project makes the target `display: contents`. A suggestion never creates a second RHS surface or
  * geometry model of its own. */
 import { nothing } from "/vendor/lit.js";
-import { says } from "/runtime/widget-api.js";
 import { LeafElement } from "/runtime/lib/leaf-element.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { foldBlock } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
-import { renderRetired, textNodesUnder } from "../runtime/readings/passages.js";
+import {
+  elementReading,
+  renderRetired,
+  textNodesUnder,
+} from "../runtime/readings/passages.js";
 import { alignText } from "/runtime/lib/text-alignment.js";
 import { shownParts } from "../runtime/dom/geometry.js";
 
@@ -34,6 +37,10 @@ import { shownParts } from "../runtime/dom/geometry.js";
 /** @typedef {ReturnType<typeof textNodesUnder>[number]} TextSegment */
 /** @typedef {import("../runtime/features/contribution-controls.js").EntryInput} EntryInput */
 const WORDS = { accept: "Accept", reject: "Reject" };
+// A slot's words as its author wrote them, which name the change whatever was decided:
+// the decision in force retires a slot from what the page says (`says`).
+/** @param {Element} slot */
+const proposed = (slot) => elementReading(slot, "wrote");
 // The outcome of the decision in force, or null while the suggestion is undecided or
 // has no reading.
 /** @param {SuggestionState | undefined} state */
@@ -397,15 +404,15 @@ customElements.define(
     #label() {
       const slot =
         this.querySelector(":scope > lf-new") || this.querySelector(":scope > lf-old");
-      const text = (slot && says(slot)) || this.id;
+      const text = (slot && proposed(slot)) || this.id;
       return text.length > 48 ? text.slice(0, 48) + "…" : text;
     }
 
     #subject() {
       const cut = this.querySelector(":scope > lf-old");
       const put = this.querySelector(":scope > lf-new");
-      const before = cut ? says(cut) : "";
-      const after = put ? says(put) : "";
+      const before = cut ? proposed(cut) : "";
+      const after = put ? proposed(put) : "";
       if (before && after) return `${before} → ${after}`;
       return before || after || this.id;
     }
@@ -423,9 +430,6 @@ customElements.define(
     #decide(outcome, focus = null) {
       if (this.#outcome()) return;
       if (!this.state?.decide?.available) return;
-      // Read before deciding: deciding retires a slot, a retired slot leaves the page's
-      // reading, and `says` on what has left the reading answers nothing — the
-      // announcement then named the widget's id instead of the words the user just judged.
       const label = this.#label();
       // This decision replaces words the user may still have selected. Clear that
       // page range before moving its nodes, independent of whether activation came from

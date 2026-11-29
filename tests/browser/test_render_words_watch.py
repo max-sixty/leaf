@@ -105,6 +105,48 @@ def test_words_a_handler_clears_in_their_own_turn_fail(browser, announced):
     consume_browser_errors(page, {"code": "words-left-screen", "words": "x"})
 
 
+def test_words_native_submit_inherits_its_press_but_passive_submit_does_not(browser):
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote("""<form id="compose">
+          <input id="field" name="comment"><button id="send">Send</button>
+        </form><script>
+          compose.addEventListener('submit', (event) => {
+            event.preventDefault();
+            queueMicrotask(() => { field.value = ''; });
+          });
+        </script>""")
+    )
+    field = page.locator("#field")
+    field.fill("Sent by pointer")
+    page.locator("#send").click()
+    expect(field).to_have_value("")
+    judge_watches()
+
+    field.fill("Sent by keyboard")
+    field.press("Enter")
+    expect(field).to_have_value("")
+    judge_watches()
+
+    field.fill("Still the user's words")
+    page.evaluate("""() => {
+      // A passive continuation can run before the click's default. Its explicitly
+      // requested submit matches the same form and button as the native one would.
+      send.addEventListener('click', async (event) => {
+        await 0;
+        compose.requestSubmit(send);
+        event.preventDefault();
+      }, {once:true});
+    }""")
+    page.locator("#send").click()
+    expect(field).to_have_value("")
+    judge_watches()
+    consume_browser_errors(
+        page, {"code": "words-left-screen", "words": "Still the user's words"}
+    )
+
+
 def test_words_a_native_paste_observes_only_its_actual_editor_edit(browser, serve):
     """The closed editor's paste is an edit; unused paste cannot hide later loss. Each
     operation pastes into its own field, in turn on one page."""

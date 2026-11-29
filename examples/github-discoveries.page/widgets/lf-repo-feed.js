@@ -9,13 +9,10 @@
  */
 import {
   Command,
-  Component,
   Effect,
   Html,
   Mount,
-  Option,
   Queue,
-  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -35,7 +32,6 @@ import {
   OpenThread,
   ShowHeld,
   StartThread,
-  leafServices,
 } from "/runtime/widget-services.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { loadMarkdown, renderMarkdown } from "/runtime/lib/markdown.js";
@@ -65,37 +61,12 @@ const date = new Intl.DateTimeFormat("en-US", {
 
 const byIdentity = () => (/** @type {unknown} */ left, /** @type {unknown} */ right) =>
   left === right;
-const Host = Schema.instanceOf(HTMLElement).pipe(
-  Schema.overrideToEquivalence(byIdentity),
+const Host = Schema.instanceOf(HTMLElement);
+// The registry owns the story fields and the metadata it delivers with the collection.
+const Feed = Schema.StructWithRest(
+  Schema.Struct({ items: Schema.Array(Schema.Unknown) }),
+  [Schema.Record(Schema.String, Schema.Unknown)],
 );
-const StoryItem = Schema.Struct({
-  id: Schema.String,
-  repo: Schema.String,
-  title: Schema.String,
-  body: Schema.String,
-  url: Schema.String,
-  at: Schema.String,
-  author: Schema.String,
-  kind: Schema.Literals(["pull_request", "release", "project"]),
-  additions: Schema.Number,
-  deletions: Schema.Number,
-  files: Schema.Number,
-  distance: Schema.String,
-  topic: Schema.String,
-  commentary: Schema.String,
-  reason: Schema.String,
-  headline: Schema.String,
-  angle: Schema.String,
-  retrieval_score: Schema.Number,
-  score_components: Schema.Array(Schema.String),
-  source_url: Schema.String,
-});
-const Feed = Schema.Struct({
-  fetched_at: Schema.String,
-  method: Schema.String,
-  coverage: Schema.String,
-  items: Schema.Array(StoryItem),
-});
 // Leaf identifies the bound delivery by object identity, even for equal data.
 const Reading = Schema.NullOr(Feed).pipe(Schema.overrideToEquivalence(byIdentity));
 const Filter = Schema.Literals(["distance", "topic"]);
@@ -158,18 +129,6 @@ const filtered = (value, { distance, topic }) =>
       (topic === "all" || item.topic === topic),
   ) ?? [];
 
-const FeedRegion = Html.ref("RepoFeed.region", "div");
-
-// The held reading belongs to the drawn region and ends with its Mount.
-export const ShowFeed = Command.make("ShowRepoFeed", {}, () =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const region = Option.getOrNull(yield* refs.lookup(FeedRegion));
-    if (region) yield* ShowHeld.make().effect.pipe(leafServices(region));
-    return Component.noop;
-  }),
-);
-
 const PresentFeed = Mount.makeStream(
   "PresentFeed",
   {
@@ -198,27 +157,6 @@ const PresentFeed = Mount.makeStream(
           let output = null;
           /** @type {Map<string, PromiseWithResolvers<void>>} */
           const reveals = new Map();
-          const read = () => {
-            const { value, shown, limit } = current;
-            const incoming = filtered(value, current);
-            const prefix = filtered(shown, current).slice(0, limit);
-            if (
-              !value ||
-              prefix.every((item, index) => item.id === incoming[index]?.id)
-            )
-              held.release();
-            const next = held.hold(value);
-            Queue.offerUnsafe(
-              queue,
-              M.ReadFeed({ shown: next, pending: next === value ? null : value }),
-            );
-          };
-
-          const held = new HeldReading(
-            node,
-            () => Array.from(node.querySelectorAll(".feed-list")),
-            read,
-          );
           yield* Effect.addFinalizer(() =>
             Effect.sync(() => {
               for (const reveal of reveals.values()) reveal.resolve();
@@ -240,33 +178,69 @@ const PresentFeed = Mount.makeStream(
             },
           });
 
-          yield* Stream.runForEach(changes, (args) =>
-            Effect.sync(() => {
-              current = args;
-              const { live, shown, visible } = args;
-              if (live && live !== output) {
-                output = live;
-                Reflect.set(host, "stories", live);
-                host.dispatchEvent(new Event("change"));
-              }
-              if (shown) {
-                host.dispatchEvent(
-                  new CustomEvent("drawn", {
-                    detail: { value: shown === live ? null : shown },
-                  }),
-                );
-              }
-              for (const [key, reveal] of reveals) {
-                if (
-                  visible.includes(key) ||
-                  !shown?.items.some((item) => item.id === key)
-                ) {
-                  reveal.resolve();
-                  reveals.delete(key);
+          const presentations = changes.pipe(
+            Stream.tap((args) =>
+              Effect.sync(() => {
+                current = args;
+                const { live, shown, visible } = args;
+                if (live && live !== output) {
+                  output = live;
+                  Reflect.set(host, "stories", live);
+                  host.dispatchEvent(new Event("change"));
                 }
-              }
-              read();
-            }),
+                if (shown) {
+                  host.dispatchEvent(
+                    new CustomEvent("drawn", {
+                      detail: { value: shown === live ? null : shown },
+                    }),
+                  );
+                }
+                for (const [key, reveal] of reveals) {
+                  if (
+                    visible.includes(key) ||
+                    !shown?.items.some((item) => item.id === key)
+                  ) {
+                    reveal.resolve();
+                    reveals.delete(key);
+                  }
+                }
+              }),
+            ),
+          );
+          const wakes = yield* Queue.sliding(1);
+          /** @type {HeldReading<typeof Reading.Type>} */
+          const held = yield* Effect.acquireRelease(
+            Effect.sync(
+              () =>
+                new HeldReading(
+                  host,
+                  () => [...node.querySelectorAll(".feed-list")],
+                  () => Queue.offerUnsafe(wakes, undefined),
+                ),
+            ),
+            (reading) => Effect.sync(reading.dispose),
+          );
+          const readings = Stream.zipLatestWith(
+            presentations,
+            Stream.fromQueue(wakes).pipe(Stream.prepend([undefined])),
+            (args) => {
+              const { value, shown, limit } = args;
+              const incoming = filtered(value, args);
+              const prefix = filtered(shown, args).slice(0, limit);
+              if (
+                !value ||
+                prefix.every((item, index) => item.id === incoming[index]?.id)
+              )
+                held.release();
+              const next = held.hold(value);
+              return M.ReadFeed({
+                shown: next,
+                pending: next === value ? null : value,
+              });
+            },
+          );
+          yield* Stream.runForEach(readings, (reading) =>
+            Effect.sync(() => Queue.offerUnsafe(queue, reading)),
           );
         }),
     ),
@@ -318,7 +292,6 @@ export const CollectStories = Command.make(
   {
     stream: true,
     args: {
-      host: Host,
       scan: Scan,
       value: Feed,
       distance: Schema.String,
@@ -326,62 +299,58 @@ export const CollectStories = Command.make(
       reveal: Schema.Boolean,
     },
   },
-  ({ host, scan, value, distance, refresh, reveal }) =>
+  ({ scan, value, distance, refresh, reveal }) =>
     Stream.callback(
       (
         /** @type {Queue.Queue<typeof RepoFeedMessage.Type, import("/vendor/effect-ui.js").Cause.Done>} */ queue,
       ) =>
-        Effect.promise(async (signal) => {
-          const provide = leafServices(host);
-          const github = new GitHubFeed(
-            scan,
-            (path) =>
-              Effect.runPromise(
-                FetchFromConnection.make({ connection: "github", path }).effect.pipe(
-                  provide,
-                ),
-                { signal },
-              ),
-            (request) =>
-              Effect.runPromise(Generate.make(request).effect.pipe(provide), {
-                signal,
-              }),
-          );
-          try {
-            if (refresh) {
-              github.scanned.clear();
-              github.exhausted = false;
-              await github.discover();
+        Effect.gen(function* () {
+          const run = Effect.runPromiseWith(yield* Effect.context());
+          yield* Effect.promise(async (signal) => {
+            const github = new GitHubFeed(
+              scan,
+              (path) =>
+                run(FetchFromConnection.make({ connection: "github", path }).effect, {
+                  signal,
+                }),
+              (request) => run(Generate.make(request).effect, { signal }),
+            );
+            try {
+              if (refresh) {
+                github.scanned.clear();
+                github.exhausted = false;
+                await github.discover();
+              }
+              const stories = await github.collect(value.items, distance, (stage) =>
+                Queue.offerUnsafe(queue, M.ProgressedCollection({ stage })),
+              );
+              Queue.offerUnsafe(
+                queue,
+                M.SucceededCollection({
+                  live: {
+                    ...value,
+                    fetched_at: new Date().toISOString(),
+                    items: refresh
+                      ? [...stories, ...value.items]
+                      : [...value.items, ...stories],
+                  },
+                  scan: github.snapshot(),
+                  added: stories.length,
+                  reveal: !refresh && reveal,
+                }),
+              );
+            } catch (error) {
+              Queue.offerUnsafe(
+                queue,
+                M.FailedCollection({
+                  error: error instanceof Error ? error.message : String(error),
+                  scan: github.snapshot(),
+                }),
+              );
+            } finally {
+              Queue.endUnsafe(queue);
             }
-            const stories = await github.collect(value.items, distance, (stage) =>
-              Queue.offerUnsafe(queue, M.ProgressedCollection({ stage })),
-            );
-            Queue.offerUnsafe(
-              queue,
-              M.SucceededCollection({
-                live: {
-                  ...value,
-                  fetched_at: new Date().toISOString(),
-                  items: refresh
-                    ? [...stories, ...value.items]
-                    : [...value.items, ...stories],
-                },
-                scan: github.snapshot(),
-                added: stories.length,
-                reveal: !refresh && reveal,
-              }),
-            );
-          } catch (error) {
-            Queue.offerUnsafe(
-              queue,
-              M.FailedCollection({
-                error: error instanceof Error ? error.message : String(error),
-                scan: github.snapshot(),
-              }),
-            );
-          } finally {
-            Queue.endUnsafe(queue);
-          }
+          });
         }),
     ),
 );
@@ -390,12 +359,11 @@ export const CollectStories = Command.make(
 const canCollect = ({ liveEnabled, loading, error, exhausted }) =>
   liveEnabled && !loading && !error && !exhausted;
 
-/** @param {typeof RepoFeedProps.Type} props
- *  @param {typeof RepoFeedModel.Type} model
+/** @param {typeof RepoFeedModel.Type} model
  *  @param {boolean} refresh @param {boolean} reveal */
-function collect({ host }, { live, reading, scan, distance }, refresh, reveal) {
+function collect({ live, reading, scan, distance }, refresh, reveal) {
   const value = live ?? reading.shown;
-  return value && CollectStories.make({ host, value, scan, distance, refresh, reveal });
+  return value && CollectStories.make({ value, scan, distance, refresh, reveal });
 }
 
 const collecting = {
@@ -405,9 +373,9 @@ const collecting = {
   stage: "Reading GitHub…",
 };
 
-/** @param {typeof RepoFeedProps.Type} props @param {typeof RepoFeedModel.Type} model
+/** @param {typeof RepoFeedModel.Type} model
  *  @param {boolean} automatic */
-function advance(props, model, automatic) {
+function advance(model, automatic) {
   const count = filtered(model.reading.shown, model).length;
   if (automatic && (model.paused || (model.limit >= count && !canCollect(model))))
     return { changes: {}, command: null };
@@ -417,13 +385,13 @@ function advance(props, model, automatic) {
       changes: { limit },
       command:
         canCollect(model) && limit >= count - BATCH
-          ? collect(props, model, false, false)
+          ? collect(model, false, false)
           : null,
     };
   }
   return {
     changes: {},
-    command: model.loading ? null : collect(props, model, false, true),
+    command: model.loading ? null : collect(model, false, true),
   };
 }
 
@@ -484,21 +452,21 @@ export const RepoFeed = Html.component({
         !$.model.loading &&
         !exhausted &&
         filtered(next.reading.shown, next).length <= 2 * BATCH
-          ? collect($.props, next, false, false)
+          ? collect(next, false, false)
           : null;
       return command ? step.evolve(collecting).run(command) : step;
     },
     ClickedRefresh: ($) => {
-      const command = $.model.loading ? null : collect($.props, $.model, true, false);
+      const command = $.model.loading ? null : collect($.model, true, false);
       return command ? $.evolve(collecting).run(command) : $;
     },
     ClickedMore: ($) => {
-      const { changes, command } = advance($.props, $.model, false);
+      const { changes, command } = advance($.model, false);
       const step = $.evolve(changes);
       return command ? step.evolve(collecting).run(command) : step;
     },
     ReachedMore: ($) => {
-      const { changes, command } = advance($.props, $.model, true);
+      const { changes, command } = advance($.model, true);
       const step = $.evolve(changes);
       return command ? step.evolve(collecting).run(command) : step;
     },
@@ -507,7 +475,7 @@ export const RepoFeed = Html.component({
       if (!pending) return $;
       const prior = new Set(shown?.items.map((item) => item.id));
       const added = pending.items.filter((item) => !prior.has(item.id)).length;
-      return $.evolve({ limit: $.model.limit + added }).run(ShowFeed.make());
+      return $.evolve({ limit: $.model.limit + added }).run(ShowHeld.make());
     },
     ClickedDiscuss: ($, { id }) => {
       const thread = Object.hasOwn($.props.threads, id) ? $.props.threads[id] : null;
@@ -553,24 +521,21 @@ export const RepoFeed = Html.component({
     const { shown, pending } = reading;
     const rows = filtered(shown, model);
     const visible = rows.slice(0, limit);
-    const root = h.div
-      .style({ display: "contents" })
-      .ref(FeedRegion)
-      .onMount(
-        PresentFeed({
-          host: h.props.host,
-          value: live ?? h.props.value ?? null,
-          live,
-          shown,
-          presented: h.props.presented,
-          distance,
-          topic,
-          limit,
-          visible: visible.map((item) => item.id),
-          opened,
-          markdown,
-        }),
-      );
+    const root = h.div.style({ display: "contents" }).onMount(
+      PresentFeed({
+        host: h.props.host,
+        value: live ?? h.props.value ?? null,
+        live,
+        shown,
+        presented: h.props.presented,
+        distance,
+        topic,
+        limit,
+        visible: visible.map((item) => item.id),
+        opened,
+        markdown,
+      }),
+    );
     if (!shown)
       return root.children(
         h.p
@@ -804,7 +769,6 @@ function footer(h, model, count) {
 }
 
 // Markdown stays source evidence; resolve its relative links against its own home.
-/** @param {typeof StoryItem.Type} item */
 function sourceMarkdown(item) {
   const imageBase =
     item.kind === "project"
@@ -841,7 +805,7 @@ const ANGLES = new Map([
 const externalLink = (h, href) =>
   h.a.attr("href", href).attr("target", "_blank").attr("rel", "noreferrer");
 
-/** @param {FeedView} h @param {typeof StoryItem.Type} item
+/** @param {FeedView} h
  *  @param {number | undefined} index @param {boolean} opened @param {boolean} markdown
  *  @param {string | undefined} age @param {boolean} exhibit */
 function card(h, item, index, opened, markdown, age, exhibit) {
@@ -876,7 +840,6 @@ function card(h, item, index, opened, markdown, age, exhibit) {
         h.div.class("feed-meta").children(
           externalLink(h, repository).class("feed-repo").children(item.repo),
           h.time
-            .class("feed-age")
             .attr("datetime", item.at)
             .attr("title", day)
             .children(project ? `Updated ${when}` : when),
@@ -911,7 +874,7 @@ function card(h, item, index, opened, markdown, age, exhibit) {
     );
 }
 
-/** @param {FeedView} h @param {typeof StoryItem.Type} item @param {string} day
+/** @param {FeedView} h @param {string} day
  *  @param {boolean} opened @param {boolean} markdown */
 function sourceDetails(h, item, day, opened, markdown) {
   const project = item.kind === "project";
@@ -961,15 +924,6 @@ function sourceDetails(h, item, day, opened, markdown) {
     );
 }
 
-// The clock follows the captions on the drawn cards, including an older reading
-// HeldReading still shows. A clock pulse only wakes this widget if a caption changes.
-/** @param {HTMLElement} host */
-const drawnDates = (host) =>
-  Array.from(
-    host.querySelectorAll("time[datetime].feed-age"),
-    (node) => node.getAttribute("datetime") ?? "",
-  );
-
 /** @param {number} now @param {number} at */
 function ageAt(now, at) {
   const days = Math.floor((now - at) / DAY);
@@ -984,15 +938,20 @@ defineWidget("lf-repo-feed", RepoFeed, {
     // HeldReading needs the first ready drawing even when the source stayed equal.
     if (!presented)
       page.addEventListener("lf-presentation", reread, { once: true, signal });
-    const dates = drawnDates(host);
-    const fingerprint = dates.join("\n");
+    const { value, stories } = host;
+    // A property setter updates the view. Its draw reports when to read a new source.
     host.addEventListener(
       "drawn",
       () => {
-        if (drawnDates(host).join("\n") !== fingerprint) reread();
+        if (host.value !== value || host.stories !== stories) reread();
       },
       { signal },
     );
+    const dates = [
+      ...new Set(
+        [...(value?.items ?? []), ...(stories?.items ?? [])].map(({ at }) => at),
+      ),
+    ];
     const times = dates.map((at) => Date.parse(at));
     const ages = clockValue((now) =>
       times.map((at) => ageAt(now, at)).join("\n"),

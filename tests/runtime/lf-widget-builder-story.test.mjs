@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
-import { Component, Effect } from "/vendor/effect-ui.js";
+import { Effect } from "/vendor/effect-ui.js";
 import { Generate } from "/runtime/widget-services.js";
 import { WidgetBuilder } from "../../examples/dynamic-widgets.page/widgets/lf-widget-builder.js";
 
@@ -32,17 +32,10 @@ test("One request starts two independent arms and a failed arm leaves the other 
         status: node(),
       },
       regions: { leaf: region(), html: region() },
-      saved: null,
+      initialRequest: null,
       exhibit: false,
     });
-    const pending = (name) =>
-      story.pending.find(({ command }) => command.name === name).command;
-    const finish = (name) => story.resolve(pending(name), Component.noop);
-    finish("SeedWidgetBuilder");
     story.send({ _tag: "Submitted", input: "Build a picker", at: 12 });
-    finish("PaintWidgetComparison");
-    finish("PaintWidgetLane");
-    finish("PaintWidgetLane");
     const [leaf, html] = story.pending.map(({ command }) => command);
     assert.deepEqual(
       [leaf, html].map(({ args }) => args.input),
@@ -56,9 +49,11 @@ test("One request starts two independent arms and a failed arm leaves the other 
 
     story.keepPending(Generate).send({ _tag: "Submitted", input: "Try again", at: 13 });
     assert.equal(story.pending.length, 2);
+    story.keepPending(Generate).send({ _tag: "Ticked", at: 42 });
+    assert.equal(story.model.now, 42);
+    assert.equal(story.pending.length, 2);
 
     story.fail(html, { message: "Provider refused" });
-    finish("PaintWidgetLane");
     assert.equal(story.model.lanes.html.error, "Provider refused");
     assert.equal(story.model.lanes.leaf.phase, "generating");
 
@@ -74,28 +69,19 @@ test("One request starts two independent arms and a failed arm leaves the other 
       usage: { inputTokens: 20, outputTokens: 8 },
       durationMs: 50,
     });
-    finish("PaintWidgetLane");
     assert.equal(story.model.lanes.leaf.phase, "rendering");
     assert.match(story.model.lanes.leaf.output.compiled, /Leaf result/);
     assert.match(
       story.model.lanes.leaf.output.compiled,
-      /<lf-group [^>]*label="Which storage plan\?"><lf-options /,
+      /<lf-group [^>]*label="Which storage plan\?"><h2 [^>]*>Which storage plan\?<\/h2><lf-options /,
     );
 
     story.send({
       _tag: "PreviewReady",
       name: "leaf",
       start: 12,
-      frame: node(),
       at: story.model.lanes.leaf.generatedAt + 25,
     });
     assert.equal(story.model.lanes.leaf.phase, "ready");
-    const settled = story.pending.find(
-      ({ command }) => command.name === "PaintWidgetComparison",
-    );
-    assert.equal(settled.command.args.busy, false);
-    assert.equal(settled.command.args.status, "Comparison finished.");
-    finish("PaintWidgetLane");
-    finish("PaintWidgetComparison");
-    finish("RevealWidgetPreview");
+    story.expectNone();
   }).pipe(Effect.scoped, Effect.runSync));

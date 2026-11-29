@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 from jsonschema import Draft202012Validator
 
@@ -153,14 +154,26 @@ def bindings_file(source: Path) -> Path:
     return source.with_suffix(".files.json")
 
 
+class FileCompanions(NamedTuple):
+    page: Path
+    editable: Path
+    bindings: Path
+
+
+def file_companions(source: Path) -> FileCompanions:
+    """A source's page modules, editable files and binding map, whether present or not."""
+    return FileCompanions(
+        page_files(source), bound_files(source), bindings_file(source)
+    )
+
+
 def file_bindings(source: Path) -> dict[str, str]:
     """Each binding the example's editors name, by its file's path under the
     `.files/` companion, from the `.files.json` beside it; nothing without one."""
-    companion = bindings_file(source)
+    _, files, companion = file_companions(source)
     if not companion.exists():
         return {}
     bindings = json.loads(companion.read_text(encoding="utf-8"))
-    files = bound_files(source)
     for binding, path in bindings.items():
         if not (files / path).is_file():
             raise ValueError(f"{companion}: {binding} names {path}, not in {files}")

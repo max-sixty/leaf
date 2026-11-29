@@ -59,9 +59,8 @@ A widget says its own drawing under way, such as a renderer loading, with a
 tab, such as which groups the user collapsed; set `null` to remove it. A component
 reads it in `options.inputs` for its first draw (`module-authoring.md`, "First paint").
 The store tells nothing of a change, so the component keeps the current choice in its
-Model, which the view draws, and saves it for reopening with the `KeepInTab` Command,
-which takes only a string, as `lf-options` keeps whether its settled group stands
-open. `tabStore.keys()` lists the keys
+Model, which the view draws. The `KeepInTab` Command takes a string to keep the
+choice or `null` to remove it. `tabStore.keys()` lists the keys
 set, and `tabStore.read(key)` answers `{available, value}`, which tells a key never set
 from a store the browser has switched off; `tabStore.where(key)` names the browser's
 storage entry behind a key.

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { OpenThread, ShowHeld } from "/runtime/widget-services.js";
+import { OpenThread } from "/runtime/widget-services.js";
 import { Activity } from "../../packages/default/widgets/lf-activity.js";
 
 /** @param {string} id */
@@ -25,8 +25,8 @@ const props = {
   ready: true,
   printing: false,
   current: first,
-  held: first,
-  baseline: first,
+  host: document.createElement("div"),
+  initialRows: first,
   targets: [],
   initialOpen: false,
 };
@@ -37,21 +37,17 @@ const story = (steps, given = {}) =>
     steps(yield* Story.make(Activity, { ...props, ...given }));
   }).pipe(Effect.scoped, Effect.runSync);
 
-test("the notice opens a shut feed and asks Leaf to show what it holds", () =>
+test("the notice opens a shut feed onto the latest rows", () =>
   story((s) => {
-    s.send({ _tag: "ClickedNotice" })
-      .expectExact(ShowHeld.make())
-      .resolve(ShowHeld, Component.noop);
+    s.send({ _tag: "ClickedNotice" });
     assert.equal(s.model.open, true);
   }));
 
 test("closing an open feed remembers the rows it showed, to count arrivals against", () =>
   story(
     (s) => {
-      s.send({ _tag: "ClickedNotice" })
-        .expectExact(ShowHeld.make())
-        .resolve(ShowHeld, Component.noop);
-      assert.deepEqual(s.model, { open: false, seen: first });
+      s.send({ _tag: "ClickedNotice" });
+      assert.deepEqual(s.model, { open: false, shown: first });
     },
     { initialOpen: true },
   ));
@@ -59,10 +55,8 @@ test("closing an open feed remembers the rows it showed, to count arrivals again
 test("a notice announcing held news opens onto it rather than closing", () =>
   story(
     (s) => {
-      s.send({ _tag: "ClickedNotice" })
-        .expectExact(ShowHeld.make())
-        .resolve(ShowHeld, Component.noop);
-      assert.deepEqual(s.model, { open: true, seen: null });
+      s.send({ _tag: "ClickedNotice" });
+      assert.deepEqual(s.model, { open: true, shown: [row("b"), ...first] });
     },
     { initialOpen: true, current: [row("b"), ...first] },
   ));

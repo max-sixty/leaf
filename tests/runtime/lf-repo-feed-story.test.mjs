@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { KeepInTab, OpenThread, StartThread } from "/runtime/widget-services.js";
+import {
+  KeepInTab,
+  OpenThread,
+  ShowHeld,
+  StartThread,
+} from "/runtime/widget-services.js";
 import {
   CollectStories,
   RepoFeed,
-  ShowFeed,
 } from "../../examples/github-discoveries.page/widgets/lf-repo-feed.js";
 
 const value = {
@@ -88,8 +92,8 @@ test("only an explicit request starts live exploration and a held refresh stays 
     assert.equal(s.model.reading.shown, value);
     const previousLimit = s.model.limit;
     s.send({ _tag: "ClickedNews" })
-      .expectExact(ShowFeed)
-      .resolve(ShowFeed, Component.noop);
+      .expectExact(ShowHeld.make())
+      .resolve(ShowHeld, Component.noop);
     assert.equal(s.model.limit, previousLimit + 1);
     s.send({ _tag: "ReadFeed", shown: live, pending: null }).expectNone();
     assert.equal(s.model.reading.shown, live);

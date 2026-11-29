@@ -108,10 +108,11 @@ export function compile(spec) {
       case "options":
         return element(
           "lf-group",
-          element(
-            "lf-options",
-            node.items.map((value) => element("lf-option", escape(value))).join(""),
-          ),
+          element("h2", escape(node.label)) +
+            element(
+              "lf-options",
+              node.items.map((value) => element("lf-option", escape(value))).join(""),
+            ),
           { label: node.label },
         );
       case "tabs":

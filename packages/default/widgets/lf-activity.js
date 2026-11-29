@@ -27,16 +27,16 @@
  *
  * History has no authored size. Its fixed disclosure stands from first paint; rows
  * appear only when the reader opens it. An Effect UI component (runtime/effect-widget.js)
- * draws it: its Model is what the reader did, whether the feed is open and the rows it
- * showed when they closed it, and its props are what Leaf reads. Open, the rows it
- * draws are the reading `HeldReading` gives, which keeps visible history behind the
- * same disclosure until the reader asks to see the change (`ShowHeld`) or leaves it off
- * screen; shut, the list is hidden, so nothing holds it. Closed, the notice counts the
- * rows that arrived since the reader closed it, or since the feed's first reading.
+ * draws it. Its Model keeps whether the feed is open and the rows last shown on screen.
+ * Its props carry the current history. While the open feed is being read, its notice
+ * offers new rows until the reader asks to see them or leaves the feed out of sight.
+ * When closed, the notice counts arrivals since the reader closed it, or since the
+ * feed's first reading.
  * Targets stay live: a held row keeps its historical words, but its fragment link
  * follows only a destination in the current document, and a departed destination
  * leaves historical text in the same node, without an active link. Paper shows the
- * complete current history, open or not.
+ * complete current history, open or not. A held row the server's history no longer
+ * holds keeps its words without a link until the reader shows the latest.
  *
  * Tab memory keeps the drawn presentation through a fresh document: the feed draws it
  * until the first ready reading, which `HeldReading` then compares with it. This never
@@ -46,6 +46,7 @@ import {
   Effect,
   Html,
   Mount,
+  Queue,
   Schema,
   Stream,
   UiSchema,
@@ -59,7 +60,7 @@ import {
   readThreads,
   readHistory,
 } from "/runtime/widget-api.js";
-import { KeepInTab, OpenThread, ShowHeld } from "/runtime/widget-services.js";
+import { KeepInTab, OpenThread } from "/runtime/widget-services.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
@@ -201,11 +202,9 @@ const ActivityProps = Schema.Struct({
   key: Schema.String,
   ready: Schema.Boolean,
   printing: Schema.Boolean,
-  // The authoritative reading, the one `HeldReading` gives an open feed, and the one
-  // a closed feed counts arrivals against until the reader first closes it.
+  host: Schema.instanceOf(HTMLElement),
   current: Rows,
-  held: Rows,
-  baseline: Rows,
+  initialRows: Schema.NullOr(Rows),
   // The fragments of the rows' widgets that stand in this document.
   targets: Schema.Array(Schema.String),
   initialOpen: Schema.Boolean,
@@ -215,28 +214,24 @@ const ActivityProps = Schema.Struct({
 
 const ActivityModel = Schema.Struct({
   open: Schema.Boolean,
-  seen: Schema.NullOr(Rows),
+  shown: Schema.NullOr(Rows),
 });
 /** @typedef {typeof ActivityModel.Type} ActivityModelType */
 
 const ActivityMessage = UiSchema.TaggedEnum({
+  ShowCurrent: {},
   ClickedNotice: {},
   ClickedThread: { id: Schema.String },
 });
 
-/** @param {readonly ActivityRowType[]} rows */
-const keyOf = (rows) => rows.map((row) => JSON.stringify(row)).join("\n");
+const sameRows = Schema.toEquivalence(Rows);
 
 // What the feed draws from its Model and props: its rows, the notice's words, and
 // whether the rows differ from the authoritative reading.
 /** @param {ActivityModelType} model @param {ActivityPropsType} props */
 export function reading(model, props) {
-  const rows = props.printing
-    ? props.current
-    : model.open
-      ? props.held
-      : (model.seen ?? props.baseline);
-  const news = props.ready && keyOf(rows) !== keyOf(props.current);
+  const rows = props.printing ? props.current : (model.shown ?? props.current);
+  const news = props.ready && !sameRows(rows, props.current);
   const known = new Set(rows.map(({ id }) => id));
   const arrived = props.current.filter(({ id }) => !known.has(id)).length;
   const label = !props.ready
@@ -250,6 +245,38 @@ export function reading(model, props) {
         : "Hide activity";
   return { rows, news, label };
 }
+
+// While newer rows are pending, wait until drawing them would leave the reader's
+// place alone. The result admits whatever history is current at that point.
+const HoldRows = Mount.makeStream(
+  "HoldActivityRows",
+  { args: { host: ActivityProps.fields.host, current: Rows, shown: Rows } },
+  (/** @type {HTMLElement} */ node, { host }, changes) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const wakes = yield* Queue.sliding(1);
+        /** @type {HeldReading<readonly ActivityRowType[]>} */
+        const held = yield* Effect.acquireRelease(
+          Effect.sync(
+            () =>
+              new HeldReading(
+                host,
+                () => [
+                  ...node.querySelectorAll(".lf-activity-list, .lf-activity-empty"),
+                ],
+                () => Queue.offerUnsafe(wakes, undefined),
+              ),
+          ),
+          (reading) => Effect.sync(reading.dispose),
+        );
+        return Stream.zipLatestWith(
+          changes,
+          Stream.fromQueue(wakes).pipe(Stream.prepend([undefined])),
+          ({ current, shown }) => held.hold(current, shown) === current,
+        ).pipe(Stream.filter(Boolean), Stream.as(ActivityMessage.ShowCurrent()));
+      }),
+    ),
+);
 
 // Keep the drawn presentation in the tab (`KeepInTab`), for the fresh document that
 // follows. What it keeps moves with the props as well as the Model, so a mount follows
@@ -282,8 +309,12 @@ export const Activity = Html.component({
   model: ActivityModel,
   message: ActivityMessage,
 }).make({
-  init: ($) => ({ open: $.props.initialOpen, seen: null }),
+  init: ({ props }) => ({
+    open: props.initialOpen,
+    shown: props.initialRows ?? (props.ready ? props.current : null),
+  }),
   update: {
+    ShowCurrent: ($) => $.evolve({ shown: $.props.current }),
     // A notice announcing news opens the feed onto it; otherwise it opens or closes the
     // feed. Either way the reader asked to see what the feed holds back.
     ClickedNotice: ($) => {
@@ -291,8 +322,8 @@ export const Activity = Html.component({
       const open = news || !$.model.open;
       return $.evolve({
         open,
-        seen: open ? $.model.seen : $.props.held,
-      }).run(ShowHeld.make());
+        shown: $.props.ready ? $.props.current : $.model.shown,
+      });
     },
     ClickedThread: ($, { id }) =>
       $.run(OpenThread.make({ thread: id, part: "thread" })),
@@ -330,18 +361,27 @@ export const Activity = Html.component({
         .children(row.label ?? "");
     };
     // A view has one root: a plain block around the notice, the list and the empty line.
-    const feed = h.div;
-    return (
-      ready && !printing
-        ? feed.onMount(
+    const screen = ready && !printing;
+    const feed =
+      ready && (model.shown === null || (model.open && news))
+        ? h.div.onMount(
+            HoldRows({
+              host: h.props.host,
+              current: h.props.current,
+              shown: model.shown ?? rows,
+            }),
+          )
+        : h.div;
+    return feed.children(
+      (screen
+        ? h.button.onMount(
             RememberReading({
               key,
               saved: JSON.stringify({ open: model.open, shown: rows, label }),
             }),
           )
-        : feed
-    ).children(
-      h.button
+        : h.button
+      )
         .attrs(pressAttributes("inline", "lf-activity-news"))
         .attr("data-lf-carry", "notice")
         .attr("aria-expanded", String(model.open))
@@ -397,38 +437,12 @@ export const Activity = Html.component({
   },
 });
 
-/** @typedef {{held: HeldReading<string>, shown: string, restored: string | null, baseline: string | null}} Feed */
-/** @type {WeakMap<HTMLElement, Feed>} */
-const feeds = new WeakMap();
-
-/** @param {HTMLElement} element @param {() => void} reread @returns {Feed} */
-function feedOf(element, reread) {
-  let feed = feeds.get(element);
-  if (feed) return feed;
-  const saved = tabStore.get(STORED + element.id);
-  const initial = saved ? JSON.parse(saved) : null;
-  feed = {
-    // The rows growth could move what the reader sees; the notice is a fixed box.
-    held: new HeldReading(
-      element,
-      () => [...element.querySelectorAll(".lf-activity-list, .lf-activity-empty")],
-      reread,
-    ),
-    shown: JSON.stringify(initial?.shown ?? []),
-    restored: initial && JSON.stringify(initial.shown),
-    baseline: initial && JSON.stringify(initial.shown),
-  };
-  feeds.set(element, feed);
-  return feed;
-}
-
 defineWidget("lf-activity", Activity, {
   inputs: (element, reread, signal) => {
-    const feed = feedOf(element, reread);
     // What the tab kept last: a feed drawn again after it left the page opens as the
     // reader left it.
     const stored = tabStore.get(STORED + element.id);
-    /** @type {{open: boolean, label: string} | null} */
+    /** @type {{open: boolean, shown: ActivityRowType[], label: string} | null} */
     const kept = stored ? JSON.parse(stored) : null;
     const paper = matchMedia("print");
     paper.addEventListener("change", reread, { signal });
@@ -457,21 +471,8 @@ defineWidget("lf-activity", Activity, {
         undone: served.undone,
       };
     });
-    // One string per reading, so a reading equal to the one drawn is the same value.
-    const wanted = JSON.stringify(current);
-    if (ready) {
-      // The first ready reading compares with the presentation the tab kept.
-      if (feed.restored !== null) {
-        feed.held.hold(feed.restored);
-        feed.restored = null;
-      }
-      feed.baseline ??= wanted;
-      // Paper draws the current reading and leaves what the screen holds as it stands.
-      if (!printing) feed.shown = feed.held.hold(wanted);
-    }
-    /** @type {ActivityRowType[]} */
-    const held = JSON.parse(feed.shown);
-    const targets = [...current, ...held]
+    const rows = ready || printing ? current : (kept?.shown ?? []);
+    const targets = rows
       .map(({ widget }) => (widget ? `#${encodeURIComponent(widget)}` : null))
       .filter((fragment) => fragment !== null)
       .filter((fragment) => elementById(fragment));
@@ -479,9 +480,9 @@ defineWidget("lf-activity", Activity, {
       key: STORED + element.id,
       ready,
       printing,
-      current: ready || printing ? current : held,
-      held,
-      baseline: JSON.parse(feed.baseline ?? wanted),
+      host: element,
+      current: rows,
+      initialRows: kept?.shown ?? null,
       targets: [...new Set(targets)],
       initialOpen: kept?.open ?? false,
       ...(kept && { initialLabel: kept.label }),

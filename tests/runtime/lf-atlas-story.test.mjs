@@ -61,7 +61,6 @@ test("Show latest releases the plan's stopped work and requests the latest from 
           stopped: 1,
         },
         stopped: [["parse", "Parser review"]],
-        pending: true,
       },
     });
     s.send({ _tag: "PressedLatest" }).expectExact(ShowHeld, ShowAtlasChildren);
@@ -75,7 +74,6 @@ test("a worker asked for the latest releases its own held report", () =>
     const s = yield* Story.make(AtlasWorker, {
       host,
       stateWord: "working",
-      pending: true,
       quiet: false,
       report: { text: "Checking declarations.", heard: null },
     });

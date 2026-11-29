@@ -33,8 +33,9 @@
      gives the component new props when it moves. It reads the element's attributes
      too, and only there does the component see its element. `reread()` asks for it
      to be read again, for an input no signal carries, such as a media query, an event
-     on the author's nodes or a reading Leaf holds back (`HeldReading`) until it lets
-     it go. `module-widgets.md`, "Effect lifetimes", describes when to use the signal.
+     on the author's nodes. `module-widgets.md`, "Effect lifetimes", describes when to
+     use the signal. To hold a reading, give it to a Mount that follows its args and
+     disposes its `HeldReading` when the scope closes.
      DOM nodes from this window compare by identity, including as Mount args, when
      `inputs` returns them in arrays or enumerable string-keyed fields of plain records.
    - `options.properties`, names of properties the page's own code sets on the
@@ -155,6 +156,9 @@
      below), so where it removes or moves the user's row, the update that does it
      says where the user goes, with `HtmlCommand.focus` on a ref to the control they
      go to (`.ref(Row.at(key))`). Without it they land on the body.
+   - On a retained move, the adapter restores the selection of a focused Leaf
+     editor inside the widget. The browser keeps focus and collapses the native
+     selection, so the editor writes back the caret it holds.
    - A native disclosure's `open` is the browser's until a gesture makes the fold part
      of the page's state (root AGENTS.md). The view writes `open` as an attribute that
      doesn't change, which Effect UI writes only as the element arrives, hears folds
@@ -234,6 +238,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { signal, effect as watch, untracked } from "/vendor/signals-core.js";
+import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
 import { holdFocus } from "./dom/focus.js";
 import { afterDraw, mountRoot } from "./host/effect-root.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
@@ -752,7 +757,9 @@ export function defineWidget<Props extends object, Model, Msg>(
     }
 
     // With `moveBefore()`, a move calls only this, so the root stays.
-    connectedMoveCallback() {}
+    connectedMoveCallback() {
+      placeFocusedEditorSelection(this);
+    }
 
     disconnectedCallback() {
       this.#connected = this.#fresh = false;

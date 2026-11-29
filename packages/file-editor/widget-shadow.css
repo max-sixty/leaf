@@ -3,7 +3,13 @@
  * of them. Normal writes and completion paint no status at all. Only this widget's
  * shadow stage receives these rules; CodeMirror owns its editing presentation. */
 :host(lf-file-editor) .lf-file-editor-view {
-  display: contents;
+  display: grid;
+  block-size: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+:host(lf-file-editor) .lf-file-editor-split {
+  grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
 }
 :host(lf-file-editor) .lf-file-editor-head {
   --lf-file-editor-head-pad: 0.5rem;

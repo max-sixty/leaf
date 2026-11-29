@@ -19,7 +19,7 @@ def test_merge_film_phone_holds_readable_outcomes_and_preserves_them_on_reflow(
     )
     page = open_page(browser, serve(source), context=context)
     film = page.locator("#merge-film")
-    expect(film).to_have_attribute("data-phone", "")
+    expect(film.locator(".film-phone")).to_be_visible()
     labels = page.locator(".film-phone svg text")
     sizes = labels.evaluate_all(
         "nodes => nodes.filter(n => n.textContent !== 'fork').map(n => "
@@ -42,17 +42,16 @@ def test_merge_film_phone_holds_readable_outcomes_and_preserves_them_on_reflow(
     expect(page.locator("#step-merge")).to_have_attribute("data-now", "")
     expect(page.locator('.film-phone [data-label="commit cc2c26f"]')).to_be_visible()
     expect(page.locator(".film-phone-latest")).to_contain_text("Merged to main")
-    page.locator(".film-settings summary").tap()
 
     position = page.locator(".film-scrub").input_value()
     resized(page, 1440, 900)
-    expect(film).not_to_have_attribute("data-phone", "")
+    expect(film.locator(".film-phone")).to_be_hidden()
     assert page.locator(".film-scrub").input_value() == position
     expect(page.locator("#step-merge")).to_have_attribute("data-now", "")
     resized(page, 320, 844)
-    expect(film).to_have_attribute("data-phone", "")
+    expect(film.locator(".film-phone")).to_be_visible()
     assert page.locator(".film-scrub").input_value() == position
-    # The focused settings control remains exposed across the round trip.
+    # The browser keeps the settings disclosure open across the round trip.
     expect(page.locator(".film-settings")).to_have_attribute("open", "")
     page.locator("input[name=film-flag-hookFails]").tap()
     page.locator(".film-scrub").focus()

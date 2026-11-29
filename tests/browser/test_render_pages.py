@@ -94,7 +94,7 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 
 def test_sort_film_readout_and_narration(browser, serve):
-    """Changing step numbers hold their space, and narration renders inline Markdown."""
+    """Changing step numbers hold their space, and narration renders code and emphasis."""
     example = named_source("rust-sort")
     page = open_page(browser, serve(example))
     assert (
@@ -122,8 +122,10 @@ def test_sort_film_readout_and_narration(browser, serve):
               tail.getBoundingClientRect().left - moment.getBoundingClientRect().left,
             ]);
           }
-          const comparison = steps.find(step => step.note.includes('≤') && step.note.includes('buf'));
-          const run = steps.find(step => step.note.startsWith('A natural run'));
+          const comparison = steps.find(({note}) => Array.isArray(note)
+            && note.some(part => part.tag === 'strong' && part.text.includes('≤'))
+            && note.some(part => part.tag === 'code' && part.text === 'buf'));
+          const run = steps.find(step => step.kind === 'run');
           return {
             widths,
             comparisonTime: comparison.start + comparison.dur - 0.01,
@@ -135,7 +137,7 @@ def test_sort_film_readout_and_narration(browser, serve):
         max(values) - min(values) < 0.1
         for values in zip(*readings["widths"], strict=True)
     )
-    note = page.locator("#sort-film .sort-narration > span:first-of-type")
+    note = page.locator("#sort-film .sort-note")
     scrub = page.locator("#sort-film .sort-scrub")
     scrub.evaluate(
         "(element, time) => { element.value = time; element.dispatchEvent(new Event('input', {bubbles: true})); }",
@@ -217,10 +219,10 @@ def test_sort_source_lights_the_line_each_step_runs_and_holds_under_the_reader(
     expect(marked).to_be_in_viewport(ratio=1)
     scroll_settled(page, "#sort-source")
     # Brought in with room for the lines before it and after.
-    room = page.evaluate(
-        """() => {
+    room = marked.evaluate(
+        """node => {
           const pane = document.getElementById('sort-source').getBoundingClientRect();
-          const line = document.querySelector('#sort-source [data-lf-at]').getBoundingClientRect();
+          const line = node.getBoundingClientRect();
           return {above: line.top - pane.top, below: pane.bottom - line.bottom, pane: pane.height};
         }"""
     )
@@ -284,7 +286,7 @@ def test_sort_source_lights_the_line_each_step_runs_and_holds_under_the_reader(
         }"""
     )
     arrival = page.locator("#code-arrival")
-    expect(arrival).to_have_class(re.compile(r"\blf-rendered\b"))
+    expect(arrival.locator(".lf-code-line")).to_have_count(3)
     arrival.evaluate("block => { block.playhead = '2'; }")
     expect(arrival.locator("[data-lf-at]")).to_have_attribute("data-lf-line", "2")
     rendered(page)
@@ -2928,7 +2930,7 @@ def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
     a box that paints keeps what it holds whatever draws it. That reaches what no list
     of tags could name: the page's own div, a nested task's rail drawn by
     `.nested-frame > .nested-frame` only where it is nested, and a code note's box
-    drawn by `lf-code > pre > lf-note`, a rule on where the code block's module docks it.
+    drawn where the code block docks an `lf-note` among its lines.
 
     The row form is the declaration's limit, and the reason the sizing is asserted
     too. A row option is a table hugging its words, and legacy table sizing answers
@@ -2960,7 +2962,7 @@ def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
                  boardCard: box('#ek1'), inBoardCard: box('#in-board-card'),
                  metric: box('#me1'), inMetric: box('#in-metric'),
                  task: box('#t-inner'), inTask: box('#in-task'),
-                 note: box('lf-code pre > lf-note'), inNote: box('#in-note'),
+                 note: box('lf-code .lf-code-source lf-note'), inNote: box('#in-note'),
                  rowGroup: box('#row-pick'), rowCell: box('#row-a'),
                  inRow: box('#in-row'), rowPick: box(document.querySelector('#row-a').shadowRoot
                      .querySelector('.lf-pick')),

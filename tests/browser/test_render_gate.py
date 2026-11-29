@@ -1969,7 +1969,7 @@ def surface_findings(page):
 RESIZE_PATH = (*range(1200, 439, -160), 440)
 
 
-def resize_findings(page, path):
+def resize_findings(page, path, engine_gap=None):
     """What a page says at a width depends on the width, not on the widths it passed
     through: a page taken through a resize and back says at each width on the way back
     what it said there on the way out, including accessible controls and their layout,
@@ -1984,7 +1984,11 @@ def resize_findings(page, path):
 
     Unlike a scroll, a resize lays the whole page out again and repaints it, so what it
     writes at each step costs nothing beside that; a write that restates what stood is
-    failed wherever it happens (`write_watch.js`)."""
+    failed wherever it happens (`write_watch.js`).
+
+    `engine_gap`, a pattern, leaves out each changed line it matches: a difference
+    `notes/browser-support.md` records as the engine's own, which the comparison at
+    each later width still runs past."""
     assert page.viewport_size["width"] == path[0]
 
     def at_width(width):
@@ -2022,7 +2026,12 @@ def resize_findings(page, path):
     resized(page, path[0], 900)
     said = {width: at_width(width) for width in path}
     for width in path[-2::-1]:
-        if changes := state_changes(said[width], at_width(width)):
+        changes = [
+            line
+            for line in state_changes(said[width], at_width(width))
+            if not (engine_gap and engine_gap.fullmatch(line[1:].strip()))
+        ]
+        if changes:
             # Hand the page on at the width it opened at, as a whole journey does.
             resized(page, path[0], 900)
             return [

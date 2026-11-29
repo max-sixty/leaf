@@ -2,6 +2,7 @@
 
 import itertools
 import json
+import re
 from html import escape
 from urllib.parse import urlsplit
 
@@ -549,6 +550,18 @@ def test_rest_watches_a_frame_created_by_contained_arrival(browser, serve):
     assert any("data-late" in finding for finding in at_rest(page))
 
 
+# Chromium keeps or drops the collapsed space before an option's slotted title by the
+# widths the page was laid out at, after its `::before` chip floated in the row form
+# (`notes/browser-support.md`, "A collapsed space after a floated chip in a slotted
+# option, in Chromium"). The `browser` fixture is Chromium. The gap needs
+# `lf-option`'s shadow root, so this entry goes when #7437 removes it.
+CHROMIUM_RESIZE_GAPS = {
+    "alert-review": re.compile(
+        r"- strong \[box=[\d.,]+\]: Require three failed probes in a row"
+    ),
+}
+
+
 @pytest.mark.parametrize("source", authored_sources(), ids=lambda p: p.stem)
 def test_page_fixture_renders(browser, serve, source):
     """Every shipped example and developer page passes the render gate, and a
@@ -637,7 +650,9 @@ def test_page_fixture_renders(browser, serve, source):
     findings |= {
         "scrolled": scroll_findings(page),
         "closed surfaces": surface_findings(page),
-        "resized from the widest": resize_findings(page, RESIZE_PATH),
+        "resized from the widest": resize_findings(
+            page, RESIZE_PATH, CHROMIUM_RESIZE_GAPS.get(source.stem)
+        ),
         "typed boxes": typed_box_findings(page),
         "unshown context keys": unshown_key_findings(page, source),
         "held scrollers": held_scroller_findings(page, source),
@@ -647,7 +662,9 @@ def test_page_fixture_renders(browser, serve, source):
         ],
         "axe": axe_findings(page),
         "resized from the narrowest": resize_findings(
-            still_page(browser, url, width=RESIZE_PATH[-1]), RESIZE_PATH[::-1]
+            still_page(browser, url, width=RESIZE_PATH[-1]),
+            RESIZE_PATH[::-1],
+            CHROMIUM_RESIZE_GAPS.get(source.stem),
         ),
         "narrowed untouched": untouched_resize_findings(
             still_page(browser, url, width=RESIZE_PATH[0])

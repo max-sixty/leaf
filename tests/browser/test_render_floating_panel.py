@@ -73,7 +73,6 @@ from leaf.agents import thread as thread_model
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.log import interaction_log as interaction_model
-from leaf.records import transaction as transaction_model
 from leaf.source.render_checks import one_frame, rendered, wait_until_ready
 from leaf_dev import browser as dev_browser
 from leaf_dev.browser import choose_threads_in_panel, open_on_me, panel_tab
@@ -2204,72 +2203,6 @@ def test_a_reply_that_lands_mid_carry_continues_it(browser, serve):
         told(page)
         expect(press).to_have_text(says)
     settled(page)
-
-
-def test_a_streaming_answer_grows_the_view_until_it_outgrows_its_cap(
-    browser, serve, request
-):
-    """An answer the user waits for that streams in grows the view at each step, the
-    thread's name rising with it and the field and the controls staying put, with the
-    answer's end in sight; a
-    step past the view's cap, such as the durable answer completing it with longer
-    words, leaves New reply at the view's foot."""
-    # The threads suite imports this one, so its stream helpers come in at run time.
-    from browser.threads import claim_for_codex, stream_reply
-
-    url = serve(LONG_PAGE)
-    root = panel_comment(
-        serve.page_dir,
-        "Record the release on the board: "
-        + "which build shipped, which checks passed, and who signed it off. " * 3,
-    )
-    claim_for_codex(serve.page_dir, request)
-    stream_reply(serve.page_dir, root, "")
-    page = floating(browser, url)
-    page.locator("body").focus()
-    page.keyboard.press("t")
-    view = page.locator(panel_view("thread"))
-    messages = view.locator(".lf-msg")
-    expect(messages).to_have_count(1)
-    settled(page)
-    seats = page.evaluate(SEATS)
-    stood = page.evaluate(GROWTH)
-
-    def streamed(text):
-        stream_reply(serve.page_dir, root, text)
-        told(page)
-        expect(messages.last.locator(".lf-msg-text")).to_have_text(text)
-        settled(page)
-        grown = page.evaluate(GROWTH)
-        assert (grown["field"], grown["bottom"]) == (stood["field"], stood["bottom"])
-        assert risen(seats, page.evaluate(SEATS), grown["view"] - stood["view"])
-        shown, box = messages.last.bounding_box(), view.bounding_box()
-        assert shown["y"] + shown["height"] <= box["y"] + box["height"] + 0.5
-        return grown
-
-    assert streamed("I'll")["view"] < stood["view"]
-    streamed("I'll record it on the board now. " + "Then the totals. " * 12)
-    expect(view.locator(".lf-new-reply")).to_have_count(0)
-
-    # The durable answer completes the streamed message with longer words.
-    thread_model.post_reply(
-        serve.page_dir,
-        {"responds": root},
-        "Recorded the release on the board. " + "Then I checked the totals. " * 200,
-        attempt="leaf-response-explicit",
-        identity={"agent": "Codex", "session": "codex-thread"},
-    )
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        transaction.clear_stream_reply("codex-thread", "leaf-turn")
-    told(page)
-    expect(messages.last.locator(".lf-msg-text")).to_contain_text(
-        "Recorded the release"
-    )
-    expect(view.locator(".lf-new-reply")).to_have_text("New reply")
-    settled(page)
-    capped = page.evaluate(GROWTH)
-    assert abs(capped["height"] - capped["cap"]) < 1, capped
-    assert capped["field"] == stood["field"]
 
 
 def agent_said(page_dir, root, text, **fields):
@@ -6378,10 +6311,10 @@ def test_a_draft_draws_a_list_as_the_message_will(browser, serve):
     assert [item["marker"] for item in away] == ["disc", "disc", "circle", "decimal"]
     assert not any(item["source"] for item in away), away
     assert away[0]["wrapped"] == away[0]["words"], away
+    # Down lands before the item's words, and Home goes on to the line's start.
     page.keyboard.press("ControlOrMeta+Home")
     page.keyboard.press("ArrowDown")
     page.keyboard.press("Home")
-    page.keyboard.press("ArrowLeft")
     near = drafted()
     assert (near[0]["marker"], near[0]["source"]) == (None, True), near
     assert near[0]["words"] == away[0]["words"]

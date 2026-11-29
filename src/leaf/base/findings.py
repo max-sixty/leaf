@@ -291,7 +291,6 @@ _NAMES = "each write acts on the item its id names"
 _STANDS = "each step of the agent's plan reads where its work stands"
 _PUBLISHES = "a reply reaches the user with the page edits saved before it"
 _PASSAGE = "each comment anchors to the one passage its quote or id names"
-_RESERVED = "each update gets one answer, from the writer that reserved it"
 _VERSION_ANSWERS = "a decision on the page is answered by the version that writes it in"
 _IN_THREAD = "what a message asks, promises or changes stays shown in its thread"
 _PLAIN = "a command does only what its arguments plainly say"
@@ -2463,18 +2462,6 @@ _TEXT = {
     "owed-response": lambda at, v: (
         f"thread {v['thread']!r} still owes the user an answer, which this message"
         f" doesn't give; {v['answer']} answers it"
-    ),
-    "reserved-answer": _refuses(
-        _RESERVED,
-        lambda at, v: (
-            f"event {v['event']!r} is answered by this turn's messages; "
-            + (
-                "failure receipts wait for this turn to release the answer; answer in your"
-                f" final message or with {v['command']}"
-                if v["failure"]
-                else f"use {v['command']} to commit an explicit answer"
-            )
-        ),
     ),
     "not-a-reply": _refuses(
         _VERSION_ANSWERS,

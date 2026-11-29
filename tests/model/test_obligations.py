@@ -711,6 +711,45 @@ def test_on_me_lists_one_row_for_each_place_the_user_answers_at():
     ]
 
 
+def test_a_pages_row_names_the_rows_on_me_holds():
+    """The row a page publishes, which Leaf's Claude Code band draws, carries the names
+    of On Me's rows beside its count, in On Me's order, as the panel's cards head
+    them: a widget's question by the name its group declares, and a question in a
+    thread by the thread's title, never by the Markdown it was asked in, and by none
+    while the thread has no title."""
+    asked = [
+        {"kind": "comment", "id": "t", "author": "user", "text": "Why poll?"},
+        {
+            "kind": "reply",
+            "author": "agent",
+            "parent": "t",
+            "responds": "t",
+            "text": "Use **5 s** or `30 s`?\n\n- fewer reads\n- fresher",
+            "obligation": True,
+        },
+    ]
+    titled = {
+        "kind": "thread_title",
+        "author": "agent",
+        "thread": "t",
+        "title": "Poll interval",
+        "agent": "Claude",
+        "session": "s1",
+    }
+    plain = model.leaf_page("Questions", '<p id="intro">Context.</p>')
+
+    def on_me(document, events):
+        row = model.served_row(document, events)
+        return row["on_user"], row["on_user_names"]
+
+    assert on_me(page(context="route"), asked) == (2, ["Which route?"])
+    assert on_me(page(context="route"), [*asked, titled]) == (
+        2,
+        ["Which route?", "Poll interval"],
+    )
+    assert on_me(plain, []) == (0, [])
+
+
 FRAMED = model.leaf_page(
     "Questions",
     '<p id="intro">Context.</p><section id="case">'

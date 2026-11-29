@@ -13,7 +13,6 @@ import { servedState, servedWorkflow } from "../served.mjs";
 
 // Where a workflow stands (`standing.py`), with the line the agent last wrote on it.
 const RUNNING = { state: "running" };
-const REPLYING = { state: "running", reason: "replying" };
 const DELIVERED = { state: "waiting", seen: true };
 const workflow = (standing) =>
   servedWorkflow({
@@ -43,16 +42,13 @@ test("margin workflow paint distinguishes live work from blocked work", () => {
   assert.equal(control.hasAttribute("data-lf-agent-workflow"), false);
 });
 
-test("a reply streaming paints the working face under its own word", () => {
-  // Threads says Replying for this receipt (`workflowWord`); the margin and Page Map
-  // control carrying it says the same, under the face it shares with work.
+test("a receipt paints its face and says its workflow's word with its line", () => {
+  // Threads says the workflow's word (`workflowWord`); the margin and Page Map control
+  // carrying it says the same, under the face that word's standing takes.
   const control = document.createElement("button");
-  presentContributionReceipts(control, workflow(REPLYING), false);
+  presentContributionReceipts(control, workflow(RUNNING), false);
   assert.equal(control.getAttribute("data-lf-agent-workflow"), "working");
-  assert.equal(
-    control.getAttribute("aria-description"),
-    "Replying · Preparing an update",
-  );
+  assert.equal(control.getAttribute("aria-description"), "On it · Preparing an update");
   presentContributionReceipts(control, workflow(DELIVERED), false);
   assert.equal(control.getAttribute("data-lf-agent-workflow"), "delivered");
   assert.equal(

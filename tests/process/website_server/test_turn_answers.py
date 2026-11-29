@@ -1,5 +1,5 @@
-"""What a finished hosted turn leaves on the page: the agent's reply, a correction for a
-rejected one, and a receipt for each move it left unanswered."""
+"""What a finished hosted turn leaves on the page: the agent's own answers, and a
+receipt for each move it left unanswered."""
 
 import json
 import os
@@ -7,7 +7,6 @@ import shutil
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from interact_support import (
@@ -24,9 +23,7 @@ from interact_support import (
 from interact_support import append_carried_log_record as append_event
 
 import leaf_website as website_server
-from leaf.agents.codex import delivery_records
 from leaf.agents.delivery import current_responses
-from leaf.base.service import read_stream
 from leaf.base.state import session_record
 from leaf.commands.session import set_status
 from leaf.log.event_log import read_events
@@ -46,8 +43,8 @@ def test_a_turn_that_completes_without_an_answer_is_still_receipted(
 ):
     """A turn can end well and still leave the user with nothing.
 
-    App Server reports a turn completed whether or not it wrote a final answer, so
-    the move it was given can outlive it settled by nobody. The follower that took
+    App Server reports a turn completed whether or not the agent answered, so the
+    move it was given can outlive it settled by nobody. The follower that took
     it is the only writer the pickup leaves, and it reads the same question at
     every ending: is this move still owed a reply.
     """
@@ -330,9 +327,6 @@ def test_an_unanswered_widget_gesture_is_receipted_on_its_thread(page_dir, monke
         "hosted-thread",
         type("Process", (), {"pid": os.getpid()})(),
     )
-    assert follow.reply_target is not None
-    assert follow.reply_target["parent"] != follow.reply_target["responds"]
-
     monkeypatch.setattr(harness, "_interrupt", lambda *args, **kwargs: None)
     follow.follow()
     harness.close()
@@ -340,65 +334,6 @@ def test_an_unanswered_widget_gesture_is_receipted_on_its_thread(page_dir, monke
     [receipt] = [event for event in read_events(page_dir) if event["kind"] == "reply"]
     assert (receipt["parent"], receipt["responds"]) == (asked["id"], chose["id"])
     assert receipt["failure"] == "turn_failed"
-
-
-def test_an_empty_final_is_not_logged_as_visible_reply(page_dir, capsys):
-    append_event(
-        page_dir,
-        {"kind": "comment", "author": "user", "text": "edit the page"},
-    )
-    prepared = website_server.prepare_codex_delivery(
-        page_dir,
-        website_server.website_harness("hosted-thread", os.getpid()),
-    )
-
-    class Socket:
-        def __init__(self):
-            self.closed = False
-            self.messages = iter(
-                [
-                    {
-                        "method": "item/completed",
-                        "params": {
-                            "threadId": "hosted-thread",
-                            "turnId": "app-server-turn",
-                            "startedAtMs": 1,
-                            "completedAtMs": 2,
-                            "item": {
-                                "id": "empty-answer",
-                                "type": "agentMessage",
-                                "phase": "final_answer",
-                                "text": "",
-                            },
-                        },
-                    },
-                    {
-                        "method": "turn/completed",
-                        "params": {
-                            "threadId": "hosted-thread",
-                            "turn": {
-                                "id": "app-server-turn",
-                                "status": "completed",
-                                "items": [],
-                            },
-                        },
-                    },
-                ]
-            )
-
-        def recv(self, timeout):
-            return json.dumps(next(self.messages))
-
-        def close(self):
-            self.closed = True
-
-    socket = Socket()
-    harness = website_server.WebsiteCodexHarness("codex")
-    hosted_follower(harness, page_dir, prepared, socket).follow()
-
-    logs = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    assert "turn_reply_first_text_published" not in {record["event"] for record in logs}
-    assert socket.closed
 
 
 def test_a_native_final_message_never_becomes_a_leaf_reply(page_dir):
@@ -427,139 +362,6 @@ def test_a_native_final_message_never_becomes_a_leaf_reply(page_dir):
     assert [
         obligation["input"] for obligation in activity_reading(page_dir)["obligations"]
     ] == [comment["id"]]
-
-
-@pytest.mark.parametrize(
-    "restart", ["started", "refused", "offline", "transferred", "reacquired"]
-)
-def test_a_rejected_streamed_reply_starts_a_website_correction(
-    page_dir, monkeypatch, restart
-):
-    append_event(
-        page_dir,
-        {"kind": "comment", "author": "user", "text": "edit the page"},
-    )
-    prepared = website_server.prepare_codex_delivery(
-        page_dir,
-        website_server.website_harness("hosted-thread", os.getpid()),
-    )
-
-    class Socket:
-        closed = False
-
-        def recv(self, timeout):
-            # The turn's own work left the page unopenable, which is what the
-            # commit below meets when it tries to close the turn on it.
-            (page_dir / "index.html").write_text("<main>unfinished")
-            return json.dumps(
-                {
-                    "method": "turn/completed",
-                    "params": {
-                        "threadId": "hosted-thread",
-                        "turn": {
-                            "id": "app-server-turn",
-                            "status": "completed",
-                            "items": [
-                                {
-                                    "id": "answer",
-                                    "type": "agentMessage",
-                                    "phase": "final_answer",
-                                    "text": "Done.",
-                                }
-                            ],
-                        },
-                    },
-                }
-            )
-
-        def close(self):
-            self.closed = True
-
-    socket = Socket()
-    harness = website_server.WebsiteCodexHarness("codex")
-    restarted = []
-
-    def server():
-        if restart == "offline":
-            raise RuntimeError("provider unavailable")
-        return SimpleNamespace(pid=os.getpid())
-
-    monkeypatch.setattr(harness, "_ensure_server", server)
-
-    def resume(target, session, process, event_id):
-        repair = website_server.prepare_codex_delivery(
-            target, website_server.website_harness(session, process.pid)
-        )
-        restarted.append(repair.payload)
-        return restart == "started"
-
-    if restart not in {"transferred", "reacquired"}:
-        monkeypatch.setattr(harness, "_resume_and_start", resume)
-    else:
-        monkeypatch.setattr(
-            harness,
-            "_request",
-            lambda *_: (Socket(), {"thread": {"status": {"type": "idle"}}}, []),
-        )
-
-        def send(socket, method, params, pending):
-            restarted.append(json.loads(params["toolOutput"]["output"]))
-            return {"turn": {"id": "repair-turn"}}
-
-        monkeypatch.setattr(harness, "_send", send)
-        monkeypatch.setattr(harness, "_follow", lambda *_: None)
-    turn = hosted_follower(harness, page_dir, prepared, socket)
-    if restart in {"transferred", "reacquired"}:
-        follow = turn.follow
-
-        def transfer_after_final():
-            follow()
-            assert turn.correction is not None
-            session = "successor" if restart == "transferred" else "hosted-thread"
-            with website_server.PageTransaction(page_dir) as page:
-                page.take_claim(website_server.website_harness(session, os.getpid()))
-            replacement.append(website_server.page_claim(page_dir))
-
-        replacement = []
-        monkeypatch.setattr(turn, "follow", transfer_after_final)
-    harness.following_threads.add("hosted-thread")
-    harness._run_follow_turn(turn)
-    if restart in {"transferred", "reacquired"}:
-        claim = website_server.page_claim(page_dir)
-        replacement_claim = replacement[0]
-        assert claim is not None and replacement_claim is not None
-        assert all(
-            claim[key] == replacement_claim[key]
-            for key in ("id", "generation", "acquisition")
-        )
-        assert restarted == []
-        assert delivery_records("hosted-thread") == []
-        assert socket.closed
-        return
-    if restart != "offline":
-        [repair] = restarted
-        assert repair["correction"]["delivery"] == prepared.payload["id"]
-        assert "unclosed tags" in repair["correction"]["diagnostic"]
-        assert website_server.stream_reply_target(repair) == turn.reply_target
-
-    claim = website_server.page_claim(page_dir)
-    assert claim is not None
-    assert claim["turn_closed"] is not None
-    reply = read_stream(page_dir)["reply"]
-    assert (reply["state"], reply["text"], reply["settles"]) == (
-        "failed",
-        "Done.",
-        False,
-    )
-    replies = [event for event in read_events(page_dir) if event["kind"] == "reply"]
-    if restart == "started":
-        # A rejected final remains outstanding while its correction runs.
-        assert replies == []
-    else:
-        assert len(replies) == 1
-        assert replies[0]["failure"] == "turn_failed"
-        assert delivery_records("hosted-thread") == []
-    assert socket.closed
 
 
 @pytest.mark.parametrize("phase", ["queued", "opened", "failed"])

@@ -15,6 +15,7 @@ from types import MappingProxyType
 from typing import Protocol
 
 from leaf.agents import presence as presence_model
+from leaf.agents.thread import fit_title
 from leaf.base.files import (
     latest_revision,
     missing_revision,
@@ -194,6 +195,32 @@ class LivePage:
         )
 
 
+def _on_user_names(view: dict) -> list[str]:
+    """The names of On Me's rows in the served `view`, in On Me's order, each fitted
+    as a thread's title is (`thread.fit_title`); a row with no name yet has none
+    here. A row in a thread is named by the thread's title, as the panel's card
+    heads it (`onItemCard` in `panel/floating-panel.js`), since the prompt of a
+    question asked in words is the message's whole Markdown; the card names an
+    untitled thread by its opening words as drawn, which this leaves out. Any other
+    row is named by its obligation's prompt, the name a widget's group declares."""
+    records = {item["id"]: item for item in view["obligations"]}
+    titles = {item["id"]: item["title"] for item in view["thread"]["threads"]}
+    names = []
+    for row in view["queues"]["on_user"]:
+        record = records[row["id"]]
+        name = fit_title(
+            (
+                record["prompt"]["text"]
+                if record["thread"] is None
+                else titles.get(record["thread"])
+            )
+            or ""
+        )
+        if name:
+            names.append(name)
+    return names
+
+
 class PageStateService:
     """The state transaction every page route reads through.
 
@@ -239,7 +266,9 @@ class PageStateService:
         and reply bodies stay in the page's projection; the row carries their counts,
         never their copies.
         The user's counts are the active view's, as the Leaf panel's marks count
-        them: its On Me list, and its threads by `thread_counts`.
+        them: its On Me list, and its threads by `thread_counts`. Beside On Me's
+        count it carries the names of its rows (`_on_user_names`), which Leaf's
+        Claude Code band shows.
         """
         with self.source.state_read() as (context, reading, _source_error):
             work = context.work
@@ -260,6 +289,7 @@ class PageStateService:
                 "session_cwd": context.presence["session_cwd"],
                 "activity": compact_activity(work.activity),
                 "on_user": len(view["queues"]["on_user"]) if view is not None else 0,
+                "on_user_names": _on_user_names(view) if view is not None else [],
                 "threads": thread_counts(threads),
             }
             live = {key: context.presence[key] for key in presence_model.LIVE_FACTS}

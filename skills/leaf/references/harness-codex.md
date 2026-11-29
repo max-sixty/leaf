@@ -27,9 +27,9 @@ context limit (`event-batches.md`, "Handle the input"). Follow the delivery's
 `acknowledge` instruction before handling the input.
 
 When the task is idle, or a hook's input wasn't confirmed before the turn ended, the
-adapter either queues a `leaf-delivery` pointer as the task's next user message or
-starts a turn with a `leaf_delivery` tool output, over App Server or through the
-desktop app.
+adapter queues a `leaf-delivery` pointer as the task's next user message. In a chat
+the desktop app has open, and on leaf.page, a turn starts with a `leaf_delivery` tool
+output instead.
 Leaf acknowledges input it queues or starts. A pointer still needs complete reading
 and its confirmation (`event-batches.md`, "Handle the input"); inline tool output
 needs no acknowledgement command.
@@ -37,51 +37,14 @@ Run no `leaf wait`.
 The same delivery id can come back in a later turn; its `leaf delivery ack` then says an earlier turn already picked it up and
 names any answer it still owes. Don't redo that turn's work.
 
-The desktop app's own App Server exposes no endpoint Leaf can use. A terminal can
-connect to a separate App Server (`codex-setup.md`). A Codex without `codex queue`
-refuses a queue connection because it can't receive later turns.
+A Codex without `codex queue` refuses a queue connection because it can't receive
+later turns.
 
 ## Replies
 
-Follow every event's `handling`. For a thread reply, use its supplied `answer.writer`:
-
-- `"agent"`: post with `leaf thread reply <answer.ref>`. Your final message stays
-  in the Codex chat and never reaches the page.
-- `"turn"`: the delivery reserves at most one thread reply for this turn. Before
-  your first tool call, write a short message to the user: the answer, or what you
-  are about to do. Leaf posts this opening in the thread as your progress line once
-  you finish it; later working messages stay in Codex. When the turn completes,
-  your final message posts as the reply and folds the opening behind it. A turn
-  with no final message posts no reply.
-
-For a `"turn"` reply that carries widgets, leaves the user the next move
-(`--obligation`), promises work beyond this turn (`--todo`), or sets a title or a
-changed anchor, use
-`leaf thread reply <answer.ref>` with the options in `threads.md`. The command
-checks the reply and posts it at once, and your final message then posts nothing.
-
-If the user resolves the thread before the turn completes, the reserved reply still
-posts, into the thread, which stays resolved. A final message prints nothing back to
-you, so post news they would want to stop and read, such as that you could not do
-what they asked, with `leaf thread reply <answer.ref>`: the record that command
-prints says whether the thread stayed closed, and `threads.md` says when to reopen it.
-
-Your final message publishes your saved page edits with it, so end the turn without
-running `leaf page check` first. If Leaf refuses to post it, as it does over a saved edit with errors, it starts a correction turn with the error
-and the same reply address; fix the problem and complete the answer. Leaf also
-withholds the final message of a turn that carries a message the user sent in Codex,
-since that answer was written for the user's message too, and starts a correction
-turn for the delivery the same way.
-
-A hook or queued pointer can carry an `"agent"` reply even in a task connected to
-App Server. The supplied writer determines the reply route for that delivery.
-
-## Activity
-
-When connected to App Server, Leaf shows the task's current step, such as a tool
-call or a wait for approval, in the status of Leaf's panel as what the agent is doing on the page as a whole.
-If you started an update or to-do with `leaf task start`, the panel keeps showing that
-line, and the step appears in the full text the user reads by pointing at it.
+Follow every event's `handling`, and post each thread reply with
+`leaf thread reply <answer.ref>`. Your final message stays in the Codex chat and
+never reaches the page.
 
 ## Sandbox
 

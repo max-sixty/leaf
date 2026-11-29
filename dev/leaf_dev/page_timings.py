@@ -4,8 +4,8 @@ input's milestones (`page_timings`) and their spread over many inputs
 `leaf-dev journey run` and the delivery eval time their inputs by it.
 
 Each attention-bearing user message version is an input. Pickup, work starts and
-failure receipts are separate milestones. Progress, published provisional words and
-answers count as first replies; answer time does not claim the task is finished.
+failure receipts are separate milestones. Progress and answers count as first
+replies; answer time does not claim the task is finished.
 `titled` is when the input's thread got its first title, for an input admitted while
 it had none. `published` is when the page published the revision the input's answer
 stands on, where that came after the input. Nothing records which input a revision
@@ -103,8 +103,7 @@ def visible_feedback(
 
     Retry copies are removed by read_interactions. The first observed submit for
     an attempt in one tab anchors that tab's measurement; a viewer in another tab
-    cannot provide its endpoint. Stream attempts resolve through publication markers
-    or a subsequently admitted answer. Streams without an exact input remain unjoined.
+    cannot provide its endpoint.
     """
     browser = sorted(
         (
@@ -133,11 +132,7 @@ def visible_feedback(
     for row in browser:
         if row["type"] != "reply_visible" or row["visibility"] != "visible":
             continue
-        identity = (
-            row.get("input_id")
-            or reply_inputs.get(row.get("reply_id"))
-            or reply_inputs.get(row.get("attempt"))
-        )
+        identity = row.get("input_id") or reply_inputs.get(row.get("reply_id"))
         origin = origins.get(identity)
         if origin is None or row["session"] != origin["session"]:
             continue
@@ -207,7 +202,6 @@ def page_timings(
             "event",
             "event_submit",
             "reply_visible",
-            "reply_stream_words",
             "run_context",
             "leaf_command",
             "watch",
@@ -316,8 +310,6 @@ def page_timings(
         if reply_kind is not None:
             [replied] = marks
             reply_inputs[identity] = replied
-            if "attempt" in event:
-                reply_inputs[event["attempt"]] = replied
         # A thread's first title, from the page server or in the agent's own message
         # (`events.build_threads`), titles each input that waited for one.
         named = (
@@ -372,35 +364,6 @@ def page_timings(
                 **rows[input_id]["agent_sessions"][answer["id"]],
                 "clock": "server_wall",
             }
-    for observation in observations:
-        if (
-            observation["source"] != "server"
-            or observation["type"] != "reply_stream_words"
-        ):
-            continue
-        input_id = observation["input_id"]
-        if input_id not in rows:
-            continue
-        row = rows[input_id]
-        identity = observation["attempt"]
-        stamp = interaction_time(observation["ts"])
-        actor = _agent_context(
-            observation["session"], observation["turn"], observation["context"] or {}
-        )
-        row["agent_sessions"].setdefault(identity, actor)
-        reply_inputs[identity] = input_id
-        previous = row["milestones"].get("first_reply")
-        if previous is None or stamp < interaction_time(previous["at"]):
-            row["milestones"]["first_reply"] = {
-                "event_id": None,
-                "attempt": identity,
-                "at": observation["ts"],
-                "elapsed_s": (stamp - admitted_times[input_id]).total_seconds(),
-                **actor,
-                "clock": "server_wall",
-            }
-            row["first_reply_kind"] = "stream"
-            row["first_reply_agent"] = observation["agent"]
     for identity, observation in visible_feedback(
         observations, input_attempts, reply_inputs
     ).items():

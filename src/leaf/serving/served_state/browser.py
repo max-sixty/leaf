@@ -59,7 +59,6 @@ def browser_state(
     active: dict,
     view_revisions: set[int],
     now: str,
-    live_stream: dict | None = None,
     revisions: RevisionReader | None = None,
     *,
     work: WorkState | None = None,
@@ -82,7 +81,6 @@ def browser_state(
         active_revision,
         present,
         now,
-        live_stream,
         revisions=revision_ids if revision_ids is not None else readings,
         revision_reader=revisions or readings.__getitem__,
     )
@@ -118,7 +116,6 @@ def browser_state(
         reading = viewed.document
         thread, thread_reading = browser_thread(
             viewed,
-            work.live_reply,
             lambda event: turn_runs(event, work.presence, work.turn),
         )
         # The view's obligations are its own document's beside its threads', and
@@ -215,7 +212,6 @@ def project_browser_state(
         active,
         wanted,
         context.now,
-        context.live_stream,
         context.revision,
         work=context.work,
         revision_ids=context.revisions,

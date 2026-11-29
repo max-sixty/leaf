@@ -12,6 +12,8 @@ from interact_support import route_answer_error
 import leaf_website as website_server
 from leaf.agents.codex import accept_codex_delivery, delivery_records
 from leaf.agents.codex_state import delivery_lock_path
+from leaf.agents.delivery import read_delivery, response_addresses
+from leaf.agents.thread import post_response
 from leaf.base.state import flocked, session_record, start_session_turn, turn_open
 
 
@@ -104,7 +106,6 @@ def hosted_follower(
     *,
     turn_id: str = "app-server-turn",
     thread_id: str = "hosted-thread",
-    reply_target=None,
 ):
     """Build the follower a dispatch builds, for a delivery a test prepared.
 
@@ -127,13 +128,16 @@ def hosted_follower(
         ),
         turn_id,
         socket,
-        reply_target=(
-            website_server.stream_reply_target(prepared.payload)
-            if reply_target is None
-            else reply_target
-        ),
         lifecycle=admitted,
     )
+
+
+def answer_as_the_agent(delivery_id: str, text: str) -> None:
+    """Answer each update a delivery owes as the hosted agent does during its turn:
+    with Leaf's reply writer at the update's `answer.ref`, which is what
+    `leaf thread reply <answer.ref> --done` calls."""
+    for address in response_addresses(read_delivery(delivery_id)):
+        post_response(address["ref"], text)
 
 
 class FakeCodexHarness:

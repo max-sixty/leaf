@@ -17,9 +17,7 @@ from interact_support import STATED_TIMEOUT, Prose, yaml_document
 from interact_support import append_carried_log_record as append_event
 
 import leaf_website as website_server
-from leaf.agents.codex import APP_SERVER_ENV
 from leaf.base.machine import pid_alive
-from leaf.base.service import delivery_reply_attempt
 from process.website_server import (
     write_manifest,
 )
@@ -56,16 +54,11 @@ def test_hosted_agent_receives_the_response_instructions_and_delivery(
         == "hosted-thread"
     )
     payload = json.loads(outgoing["turn/start"]["toolOutput"]["output"])
-    [delivered] = payload["batches"][0]["events"]
-    # Frozen for App Server, a reply is the turn's to write with its messages.
-    assert delivered["answer"]["writer"] == "turn"
     replacements = {
         str(page_dir): "/page",
         event["id"]: "user-event",
         event["ts"]: "2026-09-22T10:00:00-07:00",
         payload["id"]: "00000001",
-        # The turn's reply attempt is derived from the delivery id.
-        delivery_reply_attempt(payload["id"]): delivery_reply_attempt("00000001"),
         str(payload["created_at"]): "1790096400.0",
     }
     serialized = json.dumps(outgoing)
@@ -152,7 +145,7 @@ def test_the_website_task_is_a_scoped_leaf_codex_thread(page_dir, monkeypatch):
 
 
 def test_the_website_app_server_inherits_the_ready_leaf_cli(tmp_path, monkeypatch):
-    """A hosted task inherits the installed Leaf CLI and selects its App Server contract."""
+    """A hosted task inherits the installed Leaf CLI."""
     site_root = tmp_path / "site"
     site_root.mkdir()
     monkeypatch.setenv("LEAF_SITE_ROOT", str(site_root))
@@ -191,10 +184,6 @@ def test_the_website_app_server_inherits_the_ready_leaf_cli(tmp_path, monkeypatc
     assert "LEAF_REPLY" not in launched["options"]["env"]
     assert "LEAF_REPLY_TOKEN" not in launched["options"]["env"]
     assert launched["options"]["cwd"] == str(site_root)
-    assert launched["options"]["env"][APP_SERVER_ENV] == harness.endpoint
-    assert (
-        launched["options"]["env"]["LEAF_HOST_LAUNCHER"] == website_server.LEAF_COMMAND
-    )
     assert launched["command"] == [
         "codex",
         "app-server",
@@ -203,10 +192,9 @@ def test_the_website_app_server_inherits_the_ready_leaf_cli(tmp_path, monkeypatc
     ]
     # Adding a "declare each step" instruction here can make the turn run a closing
     # `resolve` and never reply, which `leaf-dev journey run website-adapter` catches.
-    # The hosted page's sentence comes from the steps App Server watches
-    # instead, which the activity fold prefers over Leaf's own claim wording for
-    # exactly this reason. The shared contract describes `leaf page open`, so what the
-    # agent receives has to hand the status to the harness.
+    # The shared contract describes `leaf page open`, and here the harness declares
+    # the page waiting after each turn (`_finish_turn`), so what the agent receives
+    # has to hand the status to the harness.
     instructions = " ".join(website_server.CODEX_INSTRUCTIONS.split())
     assert "Leave status to the harness" in instructions
 

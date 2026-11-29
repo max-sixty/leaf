@@ -32,7 +32,7 @@ vars:
 
     ```json
     {
-     "format": "leaf-delivery/59",
+     "format": "leaf-delivery/64",
      "id": "42e90c8c",
      "created_at": 1793492930.0903082,
      "acknowledge": null,
@@ -94,8 +94,7 @@ vars:
           "kind": "reply",
           "parent": "6988cfa8",
           "responds": "6988cfa8",
-          "ref": "42e90c8c:0:6988cfa8",
-          "writer": "agent"
+          "ref": "42e90c8c:0:6988cfa8"
          }
         }
        ]
@@ -171,7 +170,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/59",
+         "format": "leaf-delivery/64",
          "id": "d97658bb",
          "created_at": 1793492930.747287,
          "acknowledge": null,
@@ -233,8 +232,7 @@ variants:
               "kind": "reply",
               "parent": "e024424b",
               "responds": "e024424b",
-              "ref": "d97658bb:0:e024424b",
-              "writer": "agent"
+              "ref": "d97658bb:0:e024424b"
              }
             }
            ]
@@ -279,7 +277,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/59",
+         "format": "leaf-delivery/64",
          "id": "42e90c8c",
          "created_at": 1793492930.0903082,
          "acknowledge": null,
@@ -341,8 +339,7 @@ variants:
               "kind": "reply",
               "parent": "6988cfa8",
               "responds": "6988cfa8",
-              "ref": "42e90c8c:0:6988cfa8",
-              "writer": "agent"
+              "ref": "42e90c8c:0:6988cfa8"
              }
             }
            ]
@@ -383,7 +380,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/59",
+         "format": "leaf-delivery/64",
          "id": "c41d9a07",
          "created_at": 1793492930.747287,
          "acknowledge": null,
@@ -445,8 +442,7 @@ variants:
               "kind": "reply",
               "parent": "5b1e07d2",
               "responds": "5b1e07d2",
-              "ref": "c41d9a07:0:5b1e07d2",
-              "writer": "agent"
+              "ref": "c41d9a07:0:5b1e07d2"
              }
             }
            ]
@@ -492,7 +488,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/59",
+         "format": "leaf-delivery/64",
          "id": "7e20b4d9",
          "created_at": 1793492930.747287,
          "acknowledge": null,
@@ -554,8 +550,7 @@ variants:
               "kind": "reply",
               "parent": "a8f3c51e",
               "responds": "a8f3c51e",
-              "ref": "7e20b4d9:0:a8f3c51e",
-              "writer": "agent"
+              "ref": "7e20b4d9:0:a8f3c51e"
              }
             }
            ]

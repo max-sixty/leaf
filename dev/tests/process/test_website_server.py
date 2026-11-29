@@ -598,9 +598,9 @@ def test_the_journey_chart_draws_each_targets_latest_version_from_kept_samples()
     adapter = "website-adapter"
     samples = [
         sample("claude-code", old, 1800, 7000, None, 17500),
-        sample("codex-app-server", old, 4700, 200, None, 69600),
+        sample("codex", old, 4700, 200, None, 69600),
         sample("claude-code", new, 1300, 7000, 6900, 18600),
-        sample("codex-app-server", old, 4600, 300, None, 102900),
+        sample("codex", old, 4600, 300, None, 102900),
         # A user end over HTTP is a row of its own, at its own latest version.
         sample("claude-code", old, 1300, 7000, 6900, 15000, userEnd="http"),
         # Each local run serves on a port of its own, but is the same target.
@@ -609,7 +609,7 @@ def test_the_journey_chart_draws_each_targets_latest_version_from_kept_samples()
     ]
     # A sample kept before the journey read its milestones as response-times does
     # is left out.
-    unread = sample("codex", new, 900, 300, None, 9000)
+    unread = sample("pi", new, 900, 300, None, 9000)
     unread["comment"] = {"sinceAdmissionMs": {"replied": 9000}}
     path = journey.samples_path()
     path.parent.mkdir(parents=True)
@@ -622,7 +622,7 @@ def test_the_journey_chart_draws_each_targets_latest_version_from_kept_samples()
     assert {r["row"] for r in rows} == {
         "Claude Code at bbbbbbbb+working-tree",
         "Claude Code over HTTP at aaaaaaaa",
-        "Codex App Server at aaaaaaaa",
+        "Codex at aaaaaaaa",
         "website-adapter at bbbbbbbb+working-tree",
     }
     # Older versions are left out; Codex's two runs of one version stay.
@@ -1643,7 +1643,6 @@ def test_the_local_adapter_owns_its_process_and_disposable_codex_home(
         "home = Path(os.environ['CODEX_HOME'])\n"
         "assert (home / 'auth.json').read_text() == '{\"test\": \"login\"}'\n"
         "assert (home / 'config.toml').read_text() == 'model = \"test\"'\n"
-        "assert os.environ.get('LEAF_CODEX_APP_SERVER') is None\n"
         "record = home / 'plugin-install.jsonl'\n"
         "args = sys.argv[1:]\n"
         "if args[:3] == ['plugin', 'marketplace', 'add']:\n"
@@ -1677,7 +1676,7 @@ def test_the_local_adapter_owns_its_process_and_disposable_codex_home(
         "    def do_GET(self):\n"
         "        self.send_response(200)\n"
         "        self.end_headers()\n"
-        "        self.wfile.write(json.dumps(dict(pid=os.getpid(), home=os.environ['CODEX_HOME'], site=os.environ['LEAF_SITE_ROOT'], endpoint=os.environ.get('LEAF_CODEX_APP_SERVER'))).encode())\n"
+        "        self.wfile.write(json.dumps(dict(pid=os.getpid(), home=os.environ['CODEX_HOME'], site=os.environ['LEAF_SITE_ROOT'])).encode())\n"
         "server = HTTPServer(('127.0.0.1', 0), Handler)\n"
         "print(json.dumps(dict(event='container_http_ready', port=server.server_port)), flush=True)\n"
         "server.serve_forever()\n"
@@ -1689,7 +1688,6 @@ def test_the_local_adapter_owns_its_process_and_disposable_codex_home(
     )
     monkeypatch.setenv("CODEX_HOME", str(host_home))
     monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
-    monkeypatch.setenv("LEAF_CODEX_APP_SERVER", "unix:///another-session.sock")
     with (
         pytest.raises(RuntimeError, match="journey failed"),
         website.local_adapter() as (origin, release),
@@ -1702,8 +1700,6 @@ def test_the_local_adapter_owns_its_process_and_disposable_codex_home(
         running = json.loads(body)
         other_body, _ = get(f"{other_origin}/health")
         other = json.loads(other_body)
-        assert running["endpoint"] is None
-        assert other["endpoint"] is None
         assert other["pid"] != running["pid"]
         assert other["home"] != running["home"]
         assert other["site"] != running["site"]

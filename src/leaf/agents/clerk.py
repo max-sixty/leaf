@@ -96,9 +96,9 @@ answer it must give (`ANSWER`), and what Leaf does with that answer
 (`apply_answer`). A harness only makes the fork and carries the two halves: Claude
 Code's hooks module reports each main-loop turn the model answered (`turn_ended`),
 makes the fork Leaf answers with, and reports its answer (`checked`), as it carries
-every instruction (`carrier.py`). Codex would fork with App Server's `thread/fork`
-(ephemeral) and Pi's extension by resending its session, each handing the answer back
-the same way; neither does yet.
+every instruction (`carrier.py`). Pi's extension would fork by resending its
+session, handing the answer back the same way; it doesn't yet. A local Codex task
+offers Leaf no way to fork it.
 
 The fork can't author the page, so each ask is the agent's message in a thread,
 written as the agent's guidance has it write one (`threads.md`), and Leaf posts its

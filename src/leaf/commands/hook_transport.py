@@ -24,17 +24,15 @@ update, which Claude Code's focus view would show in its place; the watch wakes 
 turn of its own whose prompt hook names the update, once per delivery of it
 (`session.left_owed`).
 
-Where something that outlives the turn opens a turn of its own for the input,
-Stop hands no input over: a watch between turns (`Harness.watches_between_turns`)
-wakes once the turn closes and opens a turn whose prompt hook does, and Codex's App
-Server adapter starts one (`codex_adapter.later_turn_takes_input`). Continuing the
-turn for the input would have the agent write one more message, and a harness that
-shows each turn's final message alone, as Claude Code's focus view does, would show
-that reply in place of the answer the turn had written. Under plain `--print`, or a
-Codex task that waits with `leaf wait`, nothing opens that turn, so Stop hands the
-input into the turn it continues. Codex's queue adapter would open one on a pointer
-Codex shows as the user's own message, which is noisier than the extra message, so
-Stop hands the input in there too.
+Where a watch between turns (`Harness.watches_between_turns`) follows the session,
+Stop hands no input over: the watch wakes once the turn closes and opens a turn whose
+prompt hook does. Continuing the turn for the input would have the agent write one
+more message, and a harness that shows each turn's final message alone, as Claude
+Code's focus view does, would show that reply in place of the answer the turn had
+written. Under plain `--print`, or a Codex task that waits with `leaf wait`, nothing
+opens that turn, so Stop hands the input into the turn it continues. Codex's queue
+adapter would open one on a pointer Codex shows as the user's own message, which is
+noisier than the extra message, so Stop hands the input in there too.
 
 For an update already picked up and still owed an answer, the hook reminds the
 agent by naming the delivery that holds its answer reference. An update the page's
@@ -326,7 +324,7 @@ def read_plans(session_id: str) -> list[PagePlan]:
                     if "ref" in item["answer"]
                     and not reads_reference(item["answer"]["ref"])
                     else item
-                    for item in turn_obligations(state, watched=watched)
+                    for item in turn_obligations(state)
                     if item["input"] not in redelivered
                 ]
                 plans.append(

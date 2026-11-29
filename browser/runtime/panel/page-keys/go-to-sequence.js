@@ -5,13 +5,23 @@
    and a thread card's Resolve are. Links, tabs, folds, the presses a widget or Leaf
    built, visible margin entries and the ages an author wrote in the page (`pageAges`)
    are read together in screen order and receive short prefix-free labels. A target
-   whose press does what a key of the sequence does now wears that key instead, so the
-   user learns the one key: one whose press runs a named destination below, as the
-   floating panel's On Me tab runs `g M`'s, says so (`data-lf-command`, which the
-   command reference's rows also carry), so the chip on On Me says M, the key the user
-   presses from anywhere; and a jump to an edge of its box wears `g` or `G` while that
-   key moves that box (`namedKey`). The user chose that rule: a set key, where one is
-   available, always stands in place of a generated letter.
+   that a key of its own presses wears that key instead, so the user learns the one key
+   (`namedKey`). That key may be one of the sequence's: a press that runs a named
+   destination below says so, as the floating panel's On Me tab runs `g M`'s
+   (`data-lf-command`, which the command reference's rows also carry), so On Me wears
+   M; and a jump to an edge of its box wears `g` or `G` while that key moves that box.
+   Or it may be the page's, a key that pressed the target from where the user stood as
+   they pressed `g`, as `r` presses the Resolve of the thread the user is in and `/`
+   runs a menu row's Search, so the chip teaches the key the user presses with no `g`
+   at all. Only a target that taking presses wears one, and one target each key. The
+   map answers such a key as it answers a code, taking the target (`pageCodes`), so
+   `g` and then the key does what a click on the target does, where the user stands
+   now, and a key whose chip a filter or a typed letter hides takes nothing, as a
+   hidden code takes nothing. A taken target holds focus, as every target does, where
+   the key alone may land elsewhere, as a timeline's arrow lands on the step it shows.
+   Each such letter leaves the generated alphabet while a target wears it. The user
+   chose that rule: a set key, where one is available, always stands in place of a
+   generated letter.
    `readings/key-badges/hints.js` owns that map — the codes, the typed prefix, the audible walk, the scroll freeze, the revalidation before
    activation, and the paint — and this owner declares what the scene holds, what a chip
    says, and what taking one does. The lowercase kind mnemonics are separate commands
@@ -113,7 +123,7 @@ import { GENERATED, inPage, pageQueryAll } from "../../readings/passages.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 
 import { claimsEsc } from "../../dom/keyboard/scopes.js";
-import { saying } from "../../dom/keyboard/control-keys.js";
+import { readReaching, saying } from "../../dom/keyboard/control-keys.js";
 import { repaint } from "../../dom/repaint.js";
 import { landGlides } from "../../dom/scrolling.js";
 import { counted } from "../../lib/words.js";
@@ -131,7 +141,7 @@ export const goToJumps = el("div", "lf-ui lf-go-to-jumps");
 // Construct the command vocabulary once; boot mounts the viewport listeners after
 // the chrome is attached. All travel and auxiliary-surface effects are explicit capabilities.
 /** @typedef {import("../../dom/keyboard/bindings.js").Command} Command
- * @typedef {{kind: string, member: Element, go: () => unknown, exposure: "self" | "across"}} TargetMember
+ * @typedef {{kind: string, member: Element, go: () => unknown, exposure: "self" | "across", presses: boolean}} TargetMember
  * @typedef {{key: number, className: string, hintCode: string, kind: string, marginEntryKey: string | null,
  * targetId: string | null, sequence: ReturnType<typeof keySequenceModel>}} GoToHintModel
  * @typedef {{id: string, key: string, words: [string, string], matches: (target: TargetMember) => boolean}} TargetFilter
@@ -387,13 +397,23 @@ export function createGoToSequence({
 
   const MARGIN_TARGET_KIND = "Margin entry";
   const EDGE_TARGET_KIND = "Page edge";
+  /** @type {Set<unknown>} */
+  const PRESSING = new Set([press, followLink]);
   /** Each declaration binds native activation to its actual selected element before
-   * heterogeneous target families join the shared map.
+   * heterogeneous target families join the shared map. A member `presses` where taking
+   * it presses it, as a click does, so a page key that presses it can be its code
+   * (`namedKey`); a fold taken is only revealed and focused, and an age focused.
    * @template {Element} E @param {string} kind @param {() => E[]} list
    * @param {(element: E) => unknown} go @param {"self" | "across"} [exposure] */
   const targetKind = (kind, list, go, exposure = "across") => ({
     list: () =>
-      list().map((member) => ({ kind, member, go: () => go(member), exposure })),
+      list().map((member) => ({
+        kind,
+        member,
+        go: () => go(member),
+        exposure,
+        presses: PRESSING.has(go),
+      })),
   });
   const TARGET_KINDS = [
     targetKind(
@@ -467,6 +487,23 @@ export function createGoToSequence({
     ].filter((key) => /^[a-z]$/.test(key)),
   );
   const GO_TO_HINT_KEYS = HINT_KEYS.filter((key) => !STRUCTURAL_KEYS.has(key));
+  // The page keys targets have worn as their codes since the sequence armed
+  // (`namedKey`), which the map answers beside its letters (`navigation.target`).
+  /** @type {string[]} */
+  let pageCodes = [];
+  // The keys that reach the page's controls and commands from where the user stood as
+  // they pressed `g`, read before the sequence takes the keyboard; null while it rests.
+  /** @type {ReturnType<typeof readReaching> | null} */
+  let pageKeys = null;
+  // Whether a target may wear `binding`, a page key that reaches it: a key a chip
+  // spells as one keycap, which the map answers as it answers a code's letter, and
+  // which no row of the sequence's own declares, the map's apart.
+  /** @param {string} binding */
+  const wearable = (binding) =>
+    [...spell(binding)].length === 1 &&
+    !(goRows ??= build()).some(
+      (row) => row.id !== "navigation.target" && bindings(row).includes(binding),
+    );
 
   /** @param {Element} member */
   const visibleWords = (member) =>
@@ -518,7 +555,7 @@ export function createGoToSequence({
           addressableSays(member) ||
           visibleWords(member) ||
           candidate.kind;
-        const named = namedKey(member);
+        const named = namedKey(member, candidate.presses);
         found.push({ ...candidate, order, rect, at: { left, top }, says, named });
       }
     /** @typedef {{rect: {top: number, left: number}, order: number}} Placed
@@ -528,29 +565,77 @@ export function createGoToSequence({
       left.rect.left - right.rect.left ||
       left.order - right.order;
     found.sort(screenOrder);
+    // One target wears each page key's chip, so each code names one target: the control
+    // the key presses before one naming its command, else the first in screen order.
+    /** @type {Map<string, (typeof found)[number]>} */
+    const wearer = new Map();
+    for (const one of found) {
+      const code = one.named?.binding && one.named.code;
+      const held = code && wearer.get(code);
+      if (code && (!held || (one.named?.presses && !held.named?.presses)))
+        wearer.set(code, one);
+    }
+    const worn = found.map((one) =>
+      one.named?.binding && wearer.get(one.named.code) !== one
+        ? { ...one, named: null }
+        : one,
+    );
+    /** @param {{named: {code: string} | null}[]} scene */
+    const lettersLeft = (scene) =>
+      GO_TO_HINT_KEYS.filter((key) => !scene.some(({ named }) => named?.code === key));
+    // A code grows from two letters at least (`codedHints`): where the page's keys would
+    // leave fewer, its letters are the map's again.
+    const scene =
+      lettersLeft(worn).length < 2
+        ? worn.map((one) =>
+            one.named?.binding && GO_TO_HINT_KEYS.includes(one.named.code)
+              ? { ...one, named: null }
+              : one,
+          )
+        : worn;
+    // A key stays claimed until the sequence rests, so one whose target the scene has
+    // since lost reports the miss, as a retired letter does.
+    pageCodes = [
+      ...new Set([...pageCodes, ...scene.flatMap(({ named }) => named?.binding ?? [])]),
+    ];
     return [
       ...codedHints(
-        found.filter(({ named }) => named === null),
-        GO_TO_HINT_KEYS.join(""),
+        scene.filter(({ named }) => named === null),
+        lettersLeft(scene).join(""),
       ),
-      ...found.flatMap((candidate) =>
-        candidate.named === null ? [] : [{ ...candidate, code: candidate.named }],
-      ),
+      ...scene.flatMap((one) => (one.named ? [{ ...one, code: one.named.code }] : [])),
     ].sort(screenOrder);
   }
-  // The key of the named destination or page edge a target's press runs, or null. It is
-  // read from the declaration rather than from the keys reachable now, which a typed
-  // letter or a filter stands down, so reading the map again mid-route recodes nothing.
-  // A destination's key is a capital or one the generated alphabet leaves out, so no
-  // generated code begins with it.
-  /** @param {Element} member */
-  function namedKey(member) {
+  // The key a target's press answers to, as its chip spells it, or null: the named
+  // destination or page edge it runs, which its own row answers; else, for a target
+  // whose taking presses it (`pressed`), the page's first key that reaches it
+  // (`wearable`), with that key's `binding`, which the map answers (`pageCodes`), and
+  // whether a row names the target its `control` (`presses`) rather than the target
+  // naming the key's command (`data-lf-command`). Each is read from what stood before
+  // the sequence took the keyboard, rather than from the keys reachable now, which a
+  // typed letter or a filter stands down, so reading the map again mid-route recodes
+  // nothing. A destination's key is a capital or one the generated alphabet leaves
+  // out, and a page's letter leaves it (`visibleCandidates`), so no generated code
+  // begins with one.
+  /** @param {Element} member @param {boolean} pressed
+   * @returns {{code: string, binding?: string, presses?: boolean} | null} */
+  function namedKey(member, pressed) {
     const id = member.getAttribute("data-lf-command");
     const edge = PAGE_EDGES.find((one) => one.id === id) ?? edgeJumpedNow(member);
-    if (edge) return spell(edge.binding);
+    if (edge) return { code: spell(edge.binding) };
     const destination = id && destinations.find((row) => row.id === id);
-    const [binding] = destination && live(destination) ? bindings(destination) : [];
-    return binding === undefined ? null : spell(binding);
+    if (destination) {
+      const [own] = live(destination) ? bindings(destination) : [];
+      return own === undefined ? null : { code: spell(own) };
+    }
+    if (!pressed) return null;
+    const pressing = pageKeys?.controls.get(member) ?? [];
+    const binding = [...pressing, ...((id && pageKeys?.commands.get(id)) || [])].find(
+      wearable,
+    );
+    return binding === undefined
+      ? null
+      : { code: spell(binding), binding, presses: pressing.includes(binding) };
   }
   // The page edge whose key now moves the box a jump moves (`data-lf-jump`), the body of
   // the reading region it stands in, as a thread's jumps move its messages, which the
@@ -655,10 +740,13 @@ export function createGoToSequence({
     // map typed after them would read the page (dom/scrolling.js, `landGlides`); stopped
     // where they stood, `g` pressed as `t` set off left the page short of the thread.
     if (on) landGlides();
+    if (on && !goToActive) pageKeys = readReaching();
     goToActive = on;
     document.body.toggleAttribute(PAGE_PAINT_ATTRIBUTE.goto, on);
     targetFilter = null;
     if (!on) {
+      pageKeys = null;
+      pageCodes = [];
       hints.disarm();
       standPageJumps();
       return repaint();
@@ -788,10 +876,14 @@ export function createGoToSequence({
         id: "navigation.target",
         touch: false,
         runFromCommandReference: false,
-        // Every alphabet key is claimed while the map stands. If a scene refresh retired
-        // a remembered route, that old letter must report the miss rather than falling
-        // through to an unrelated page shortcut such as `d`.
-        keys: () => (hints.prefix() ? HINT_KEYS : GO_TO_HINT_KEYS),
+        // Every letter of the scene's alphabet is claimed while the map stands. If a
+        // scene refresh retired a remembered route, that old letter must report the miss
+        // rather than falling through to an unrelated page shortcut such as `d`. A
+        // page key a target wears is answered as its code, spelled as its chip spells it,
+        // and a hidden one reports the miss too.
+        keys: () => [
+          ...new Set([...(hints.prefix() ? HINT_KEYS : GO_TO_HINT_KEYS), ...pageCodes]),
+        ],
         label: "letters",
         sequenceSteps: () => [
           ...(targetFilter ? [targetFilter.key] : []),
@@ -807,7 +899,7 @@ export function createGoToSequence({
         // then reports the miss inside this sequence rather than falling through to a page
         // command whose letter happened to match it.
         when: () => (goToActive ? true : targetCapability()),
-        runKey: hints.type,
+        runKey: (/** @type {string} */ binding) => hints.type(spell(binding)),
       },
       {
         id: "navigation.target.filter",

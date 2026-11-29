@@ -59,7 +59,6 @@ from leaf.base import locations as interact_locations
 from leaf.base import machine as machine_model
 from leaf.base import page_memory
 from leaf.base import schema as schema_model
-from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding
 from leaf.base.refusals import Refused
@@ -135,7 +134,6 @@ def layer_instructions(page: Path) -> dict[str, bytes]:
 def test_cli_help_groups_commands_with_complete_summaries(regtest):
     cases = {
         "root": ["--help"],
-        "codex": ["codex", "--help"],
         "connection": ["connection", "--help"],
         "data": ["data", "--help"],
         "package": ["package", "--help"],
@@ -767,9 +765,6 @@ def test_shim_dispatches_every_command_through_one_uv_run(tmp_path, monkeypatch,
     fake_uv.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
     shim = PLUGIN_ROOT / "bin" / "leaf"
-    selected = tmp_path / "selected-leaf"
-    selected.symlink_to(shim)
-    monkeypatch.setenv("LEAF_HOST_LAUNCHER", str(selected))
 
     result = subprocess.run(
         [shim, *args],
@@ -800,62 +795,6 @@ def test_shim_dispatches_every_command_through_one_uv_run(tmp_path, monkeypatch,
         "leaf",
         *args,
     ]
-
-
-def test_the_launcher_uses_the_hosts_selected_leaf_for_commands_and_hooks(
-    tmp_path, monkeypatch
-):
-    """A native plugin must retain the host's Python environment and hook stdin."""
-    launcher = tmp_path / "plugin" / "bin" / "leaf"
-    launcher.parent.mkdir(parents=True)
-    shutil.copy2(PLUGIN_ROOT / "bin" / "leaf", launcher)
-    interpreter = launcher.parent.parent / ".venv" / "bin" / "python"
-    interpreter.parent.mkdir(parents=True)
-    interpreter.write_text("#!/bin/sh\nexit 3\n")
-    interpreter.chmod(0o755)
-    selected = tmp_path / "selected leaf"
-    selected.write_text(
-        f"#!{sys.executable}\n"
-        "import sys\n"
-        'sys.stdout.write("".join(f"{arg}\\n" for arg in sys.argv[1:]) + sys.stdin.read())\n'
-        "sys.exit(23)\n"
-    )
-    selected.chmod(0o755)
-    monkeypatch.setenv("LEAF_HOST_LAUNCHER", str(selected))
-    for args, payload in [
-        (["page", "check", "a page"], ""),
-        (["hook", "--harness", "codex"], '{"session_id":"hosted"}'),
-    ]:
-        result = subprocess.run(
-            [launcher, *args],
-            input=payload,
-            capture_output=True,
-            text=True,
-            timeout=STATED_TIMEOUT,
-            check=False,
-        )
-        assert (result.returncode, result.stdout, result.stderr) == (
-            23,
-            "".join(f"{arg}\n" for arg in args) + payload,
-            "",
-        )
-    # A host may prepare its environment in a wrapper that invokes Leaf again.
-    # The selection belongs to this dispatch, not to the wrapper's child.
-    selected.write_text(
-        '#!/bin/sh\nexec "' + str(PLUGIN_ROOT / "bin" / "leaf") + '" "$@"\n'
-    )
-    delegated = subprocess.run(
-        [launcher, "--root"],
-        capture_output=True,
-        text=True,
-        timeout=STATED_TIMEOUT,
-        check=False,
-    )
-    assert (delegated.returncode, delegated.stdout, delegated.stderr) == (
-        0,
-        f"{PLUGIN_ROOT}\n",
-        "",
-    )
 
 
 def test_the_version_and_root_flags_describe_the_payload_this_leaf_ran_out_of(
@@ -971,7 +910,6 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "skills/leaf/references/event-batches.md",
         "skills/leaf/references/harness-claude-code.md",
         "skills/leaf/references/harness-codex.md",
-        "skills/leaf/references/codex-setup.md",
         "skills/leaf/references/page-checkpoints.md",
         "skills/leaf/references/packages.md",
         "skills/leaf/references/page-authoring.md",
@@ -1246,8 +1184,6 @@ def test_a_lent_page_comes_back_as_the_shape_it_was_made_from(tmp_path, monkeypa
     (first / "layer.json").unlink()
     (first / "layer.json").symlink_to(tmp_path / "nowhere")
     (first / "media" / "elsewhere").symlink_to(tmp_path, target_is_directory=True)
-    stream = service_model.STREAM.file(Path("stream.json"))
-    (first / stream).write_text("{}")
     pool.give_back("plain", first)
 
     second = pool.lend("plain", tmp_path / "second", initialize)
@@ -1256,8 +1192,6 @@ def test_a_lent_page_comes_back_as_the_shape_it_was_made_from(tmp_path, monkeypa
     assert {path.relative_to(second).as_posix() for path in second.rglob("*")} == shape
     for name in ("layer.json", "events.jsonl"):
         assert (second / name).read_bytes() == (template / name).read_bytes(), name
-    # A stream the test wrote is a file it added, so the reset takes it away.
-    assert not (second / stream).exists()
 
 
 def _css_parse_errors(nodes):
@@ -3237,7 +3171,7 @@ def test_init_composes_nested_browser_modules(tmp_path, monkeypatch):
         b"export const model = 'package';\n"
     )
     assert schema_model.SERVED_PATH.fullmatch("/runtime/nested-package/fold/model.js")
-    assert not schema_model.SERVED_PATH.fullmatch("/vendor/../../stream.json")
+    assert not schema_model.SERVED_PATH.fullmatch("/vendor/../../events.jsonl")
     assert not schema_model.SERVED_PATH.fullmatch("/vendor/../leaf.js")
 
 

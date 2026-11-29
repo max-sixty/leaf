@@ -1035,9 +1035,6 @@ def preview(
             )
         serve_versions(authored_source(example, source), base, authored, user)
         return
-    # An explicitly selected runtime owns its launcher, including in the worker
-    # and the page commands it starts. A host override would redirect those calls.
-    os.environ.pop("LEAF_HOST_LAUNCHER", None)
     try:
         if worker:
             for stop_signal in STOP_SIGNALS:

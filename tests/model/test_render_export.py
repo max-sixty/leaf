@@ -16,15 +16,11 @@ from render_harness import (
     leaf_page,
 )
 
-from leaf.base import leases as leases_model
-from leaf.base import service as service_model
 from leaf.base.files import published_versions
 from leaf.commands import cli as cli_model
-from leaf.commands import session as session_model
 from leaf.log.event_log import read_events
 from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
-from leaf.records import transaction as transaction_model
 from leaf.serving import media as media_model
 from leaf.serving.served_state.service import PageStateService
 from leaf.source.structure import SourceDocument
@@ -282,19 +278,6 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
         leaf_page("Decisions", f"<h1>Decisions</h1>{decisions}{page_notes}")
     )
     publish(claimed, "SECONDCHANGELOGWORD")
-    # What the agent is doing as the user exports reaches the live reading while its
-    # wait lease stands.
-    session_model.cmd_waiting(claimed)
-    claim = service_model.page_claim(claimed)
-    assert claim is not None
-    lease_path = leases_model.waiter_lease_path(claimed, claim["id"])
-    assert lease_path is not None
-    lease = leases_model.take_wait_lease(lease_path)
-    assert lease
-    with transaction_model.PageTransaction(claimed) as transaction:
-        transaction.set_stream_activity(
-            "s1", "turn-live", {"kind": "tool", "detail": "OBSERVEDWORD"}
-        )
 
     words = [
         "QUOTEDWORD",
@@ -308,7 +291,6 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
         "TODOWORD",
         "STATUSWORD",
         "PLANWORD",
-        "OBSERVEDWORD",
         "FIRSTCHANGELOGWORD",
         "SECONDCHANGELOGWORD",
         # Where the agent's session works.
@@ -320,7 +302,6 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
 
     out = tmp_path / "shared.html"
     exporting_model.cmd_export(claimed, out, None, runtime=True)
-    leases_model.release_lease(lease)
     exported = out.read_text(encoding="utf-8")
     package_script = SourceDocument(exported).tree.select_one("script[data-lf-export]")
     assert package_script is not None

@@ -8,25 +8,35 @@
  * can honour its words. */
 lf-gloss {
   display: inline;
+  position: relative;
   /* The phrase wears its mark's ring, inside its edge, as every mark on it stands
      (base.css, "Where it stands"). */
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 @media screen {
   lf-gloss:has(> [popover]) {
-    anchor-name: --lf-gloss;
-    anchor-scope: --lf-gloss;
     text-decoration-line: underline;
     text-decoration-color: var(--lf-accent);
     text-decoration-thickness: 1px;
     text-underline-offset: 0.18em;
     cursor: help;
   }
+  /* An open card stands at its own phrase. A closed one needs no anchor, and an anchor
+     scope on every phrase costs each layout of the page. */
+  lf-gloss:has(> [popover]:popover-open) {
+    anchor-name: --lf-gloss;
+    anchor-scope: --lf-gloss;
+  }
 }
 /* The phrase takes the pointer; its proxy (`.lf-gloss-mark`) is the keyboard's route,
-   whose visible focus the phrase wears as its own ring. */
+   whose visible focus the phrase wears as its own ring. The proxy's pixel stands at
+   the phrase's first corner, inside it, so every box the gloss has lies on its words:
+   a tool that aims at the gloss's first box, as Playwright's click does, lands on the
+   phrase rather than on the line above it. */
 lf-gloss > [data-lf-gen] > .lf-gloss-mark {
   --lf-focus-box: lf-gloss;
+  inset: 0 auto auto 0;
+  margin: 0;
 }
 lf-gloss[data-lf-control-focus-visible] {
   outline: var(--lf-focus-ring);

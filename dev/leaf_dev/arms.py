@@ -54,7 +54,6 @@ from typing import IO, NamedTuple, Self, overload
 
 import click
 
-from leaf.agents.codex import APP_SERVER_ENV
 from leaf.base.harness import (
     IDENTITY_VARIABLES,
     ClaudeCodeHarness,
@@ -139,8 +138,8 @@ def environment(*, payload: Path | str | None = None, **extra: str) -> dict[str,
     A harness run from a Claude Code or Codex session inherits that session's
     identity: its id, job directory, effort level and App Server endpoint. A `leaf`
     command would sign events as that session, and a child would use its transport
-    and settings. Inherited LEAF and LEAF_HOST_LAUNCHER would point at the parent's
-    launcher instead of the arm's.
+    and settings. An inherited LEAF would point at the parent's launcher instead of
+    the arm's.
     `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_OAUTH_TOKEN` stay, since one names where
     the login lives and the other is a login, such as CI's. Nor does PATH
     keep `uv run`'s environment or the bin directory of a Leaf tree, such as the
@@ -170,9 +169,7 @@ def environment(*, payload: Path | str | None = None, **extra: str) -> dict[str,
         if key
         not in (
             *IDENTITY_VARIABLES,
-            APP_SERVER_ENV,
             "LEAF",
-            "LEAF_HOST_LAUNCHER",
             "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
         )
         # The session's own, and its Codex companion plugin's.
@@ -1032,8 +1029,6 @@ class ClaudeSession:
     One timer bounds the whole session. Native output is retained beside stderr.
     """
 
-    transport: str | None = None
-
     def __init__(
         self,
         cwd: Path,
@@ -1146,7 +1141,7 @@ class ClaudeSession:
 
 
 def child_class(harness: str):
-    """The live session class that runs `harness`, and so the transport it takes."""
+    """The live session class that runs `harness`."""
     if harness == CodexHarness.name:
         from leaf_dev.eval_codex import CodexChild
 

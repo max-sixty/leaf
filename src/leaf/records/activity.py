@@ -8,7 +8,8 @@ to-do, and for the page.
 The evidence, each dated by when it was written: the agent's declaration, the newest
 `status` event, opens the page or closes it (`declaration`); a start is a lease on the
 item it names (`todos`); the claim proves who holds the page and when its turn opened
-and closed; a pickup proves a delivery; a stream proves a step or a reply under way.
+and closed; a pickup proves a delivery; the harness's own record says what its
+session is doing.
 
 The page's reading is the agent's side of all of it, in the same words: `running`
 while its turn is at work, `blocked` when what it had in hand has stopped or gone
@@ -22,7 +23,6 @@ once the agent declared it done with the page. Every reader, browser chrome, hoo
 agent-facing state, takes this one answer.
 """
 
-import json
 from collections import Counter
 from collections.abc import Callable
 from datetime import datetime, timedelta
@@ -36,20 +36,9 @@ from leaf.records.todos import TodoReading, last_start, start_reading
 
 WORKING_GRACE = timedelta(minutes=15)
 PICKUP_GRACE = timedelta(minutes=2)
-# The steps a harness may report, whose home is the served state's `WorkKind`: the
-# browser words each one, and its type makes that table name every kind.
-WORK_KINDS = frozenset(
-    json.loads(
-        (
-            Path(__file__).parents[1] / "serving" / "served_state" / "state.schema.json"
-        ).read_text()
-    )["$defs"]["WorkKind"]["enum"]
-)
-# Steps that wait on the user in the agent's own window, which renew nothing until
-# the user answers there.
-# `awaiting_user` is a dialog whose kind, approval or question, the harness does not
-# say.
-AWAITING_KINDS = {"awaiting_approval", "awaiting_input", "awaiting_user"}
+# The step that waits on the user in the agent's own window, a dialog whose kind,
+# approval or question, the harness does not say (the served state's `WorkKind`).
+AWAITING_USER = "awaiting_user"
 # The step a Working status shows while the claimant's session works on after its
 # turn ended (`Turn.busy`).
 BACKGROUND_DETAIL = "in the background"
@@ -99,36 +88,6 @@ def _dropped(ts: str | None, ended: datetime | None) -> bool:
     return bool(written and ended and written <= ended)
 
 
-def canonical_stream_reply(
-    present: dict, now_iso: str, reply: dict | None
-) -> dict | None:
-    """Project one provisional reply against its session lease and age. A withheld
-    draft is written once and never renewed, so only its lease ages it."""
-    if reply is None:
-        return None
-    result = dict(reply)
-    state = result["state"]
-    if state in {"active", "withheld"} and (
-        result["session"] != present.get("claim_session")
-        or not present["listening"]
-        or (
-            state == "active"
-            and _quiet(
-                result["updated_at"],
-                datetime.fromisoformat(now_iso),
-                WORKING_GRACE,
-            )
-        )
-    ):
-        result["state"] = "disconnected"
-    return result
-
-
-def _reply_evidence(reply: dict) -> dict:
-    """Keep response settlement evidence in activity without duplicating its text."""
-    return {key: reply[key] for key in ("state", "turn", "settles", "attempt")}
-
-
 def _receipt_bindings(workflows: list[dict], present: dict) -> dict[str, dict]:
     """Take each workflow's `receipt_refs` off it, and return, by input, what its
     receipts give an answer owed to it: the `ref` recorded under the page's current
@@ -145,61 +104,11 @@ def _receipt_bindings(workflows: list[dict], present: dict) -> dict[str, dict]:
     return bindings
 
 
-def _bind_reply(workflows: list[dict], reply: dict | None) -> None:
-    """Bind provisional response progress only to the exact input it names: the
-    update reads `running` with reason `replying`, or `blocked` by what became of the
-    reply.
-
-    A durable response outranks it: a harness's failure reply has already answered
-    the input, and the turn's leftover stream must not paint it as still replying."""
-    if reply is None:
-        return
-    workflow = next(
-        (item for item in workflows if item["input"] == reply["responds"]), None
-    )
-    if workflow is None or workflow["reason"] == "failed":
-        return
-    workflow["response"] = _reply_evidence(reply)
-    # `partial` is a turn that completed without a final answer: it ended with
-    # the update unanswered.
-    blocked = {
-        "disconnected": "quiet",
-        "interrupted": "interrupted",
-        "failed": "failed",
-        "partial": "stopped",
-    }.get(reply["state"])
-    workflow["state"], workflow["reason"] = (
-        ("blocked", blocked) if blocked else ("running", "replying")
-    )
-    workflow["seen"] = True
-
-
-def reply_reservation_stands(
-    reservation: dict | None, session: str | None, claim: dict | None
-) -> bool:
-    """Whether the exact claim turn still reserves an automatic provider answer:
-    `claim` is the claim, or the page's served reading of it, which holds the turn
-    under the session record's names (`state.turn_open`).
-
-    Before the provider reply opens, its reservation names the claim turn current
-    at reservation; afterward it names the delivery's turn. A different or closed
-    claim turn cannot retain that reservation. A client still following its turn
-    commits before closing it (`codex.TurnFold.commit`).
-    """
-    return bool(
-        reservation
-        and reservation["session"] == session
-        and turn_open(claim, reservation["turn"])
-    )
-
-
 def answer_command(answer: dict, page_dir: Path) -> str:
     """The one operation that writes an answer on the page at `page_dir`, as every
     refusal and reminder naming an owed update says it."""
     if answer["kind"] != "reply":
         return f"a stamped version whose markup records action {answer['action']}"
-    if answer.get("writer") == "turn":
-        return f"your turn's final message or {reply_command(answer, page_dir)}"
     return reply_command(answer, page_dir)
 
 
@@ -248,27 +157,6 @@ def unanswered(obligations: list[dict], page_dir: Path, of: str = "") -> str:
     )
 
 
-def _turn_wrote(obligation: dict, state: dict) -> bool:
-    """Whether the claimant's open turn is done with the reply it owes this update.
-
-    A provider-owned reply is written by the claimant's own turn, and the App Server
-    client commits it once the turn ends, after the agent's last command. So the
-    update is answered now when the turn's final message is complete, with text, in
-    the reply draft bound to it. A draft the client `withheld`, because a user
-    message shares the turn, leaves the update to the correction the client offers
-    as the turn ends (`codex.carries_user_message`)."""
-    draft = obligation["response"]
-    return bool(
-        draft
-        and obligation["answer"].get("writer") == "turn"
-        and (
-            draft["state"] == "withheld"
-            or (draft["state"] == "active" and draft["settles"])
-        )
-        and draft["turn"] == state["turn"]
-    )
-
-
 def acknowledged_obligations(state: dict) -> list[dict]:
     """The owed answers whose updates the page cursor has passed. A delivery brings
     one back only to an owner holding no usable ref for it (`delivery.unreferenced`)."""
@@ -279,20 +167,18 @@ def acknowledged_obligations(state: dict) -> list[dict]:
     ]
 
 
-def blocking_obligations(state: dict, *, watched: bool) -> list[dict]:
+def blocking_obligations(state: dict) -> list[dict]:
     """The owed answers that keep the agent from idling the page, and from which
     the Stop hook takes the ones that hold its turn (`turn_obligations`).
 
     `leaf page close` refuses over exactly these: the acknowledged updates nothing
     else is set to answer. An update the adapter queued is answered by the later turn
     the queue opens, where the prompt hook records it `opened` and it blocks from
-    then on. A provider reply the open turn has finished is committed by the
-    claimant's App Server client once the turn ends, so it is answered while the
-    session's watcher (`watched`) is live."""
+    then on."""
     return [
         obligation
         for obligation in acknowledged_obligations(state)
-        if not obligation["queued"] and not (watched and _turn_wrote(obligation, state))
+        if not obligation["queued"]
     ]
 
 
@@ -388,14 +274,14 @@ def left_owed(state: dict, reminded: Callable[[str], bool]) -> list[dict]:
         return []
     return [
         obligation
-        for obligation in blocking_obligations(state, watched=True)
+        for obligation in blocking_obligations(state)
         if "ref" in obligation["answer"]
         and not in_hand(obligation, state)
         and not reminded(obligation["input"])
     ]
 
 
-def turn_obligations(state: dict, *, watched: bool) -> list[dict]:
+def turn_obligations(state: dict) -> list[dict]:
     """The owed answers that hold the claimant's turn open, which its prompt names:
     the blocking ones no start holds (`in_hand`).
 
@@ -408,7 +294,7 @@ def turn_obligations(state: dict, *, watched: bool) -> list[dict]:
     update, since closing the page answers nothing."""
     return [
         obligation
-        for obligation in blocking_obligations(state, watched=watched)
+        for obligation in blocking_obligations(state)
         if not in_hand(obligation, state)
     ]
 
@@ -429,24 +315,18 @@ class Turn(NamedTuple):
     busy: bool = False
 
 
-def claimant_turn(
-    present: dict,
-    declared: str | None,
-    stream: dict | None,
-    now: datetime,
-    *,
-    awaiting: bool = False,
-) -> Turn:
+def claimant_turn(present: dict, declared: str | None, now: datetime) -> Turn:
     """Whether the claimant's turn is running, from every piece of evidence,
     each dated by when it was written, the newest deciding.
 
     The claim's stamps are the spine: the prompt hook or an App Server client opens
     the turn, a prompt or delivery into an open turn renews its stamp, and the Stop
-    hook or an App Server client closes it. Not every harness runs a hook on interruption, so an open stamp is believed
-    only while something in that turn renewed it within the working grace: its
-    last opening, the agent's newest declaration (`declared`: a status or a start
-    written during it), or the claimant's streamed activity. Past that nothing says whether it runs, which reads as not
-    running without calling it ended.
+    hook or an App Server client closes it. Not every harness runs a hook on
+    interruption, so an open stamp is believed only while something in that turn
+    renewed it within the working grace: its last opening, or the agent's newest
+    declaration (`declared`: a status or a start written during it). Past that
+    nothing says whether it runs, which reads as not running without calling it
+    ended.
 
     The harness's own record (`Harness.live_turn`) adds the two things no hook
     sees, each only when newer than what it contradicts: an `idle` newer than
@@ -462,9 +342,7 @@ def claimant_turn(
     and isn't `Turn.busy`: a dev server or a Monitor is such a command too, so the
     page would read working for as long as one ran while the agent waits on the
     user. The page reads working through a command only by a start it holds
-    (`start_holds`). `awaiting` says the claimant's observer
-    reports a wait on the user right now, which holds the turn open for as long as
-    that observer lives."""
+    (`start_holds`)."""
     opened = _moment(present.get("turn_opened"))
     closed = _moment(present.get("turn_closed"))
     if present["session_alive"] is not True:
@@ -473,7 +351,7 @@ def claimant_turn(
     since = _moment(live.get("since"))
     stamped = max((moment for moment in (opened, closed) if moment), default=None)
     dialog = live.get("state") == "waiting" and since and since >= (stamped or since)
-    step = "awaiting_user" if dialog else None
+    step = AWAITING_USER if dialog else None
     step_since = since if dialog else None
     busy = live.get("state") == "busy"
     if not turn_open(present) or opened is None:
@@ -484,11 +362,9 @@ def claimant_turn(
             step=step,
             step_since=step_since,
         )
-    if awaiting or dialog:
+    if dialog:
         return Turn(True, step=step, step_since=step_since)
     renewals = [opened, _moment(declared)]
-    if stream and stream.get("session") == present.get("claim_session"):
-        renewals.append(_moment(stream.get("ts")))
     renewed = max(moment for moment in renewals if moment and moment >= opened)
     if live.get("state") == "idle" and since and since >= renewed:
         return Turn(False, ended=since)
@@ -505,38 +381,6 @@ def declared_at(present: dict, events: list) -> str | None:
         if (parsed := _moment(moment)) is not None
     ]
     return max(moments, key=lambda pair: pair[0])[1] if moments else None
-
-
-def current_turn(
-    present: dict, declared: str | None, stream: dict | None, now: datetime
-) -> tuple[Turn, bool]:
-    """The claimant's turn as every reader takes it, beside whether the claimant's
-    own observer streams live activity for it now. `declared` is `declared_at`.
-
-    Streamed activity proves itself live by the wait lease its observer holds. A
-    wait on the user (an approval, a question) sends nothing until the user
-    answers, so it stands for as long as its observer does; every other step has
-    to be renewed within the working grace."""
-    status = present["status"]
-    stream_live = bool(
-        stream
-        and stream.get("session") == present.get("claim_session")
-        and stream.get("kind") in WORK_KINDS
-        and present["listening"]
-        and status["state"] != "idle"
-        and (
-            stream.get("kind") in AWAITING_KINDS
-            or not _quiet(stream.get("ts"), now, WORKING_GRACE)
-        )
-    )
-    turn = claimant_turn(
-        present,
-        declared,
-        stream,
-        now,
-        awaiting=stream_live and stream.get("kind") in AWAITING_KINDS,
-    )
-    return turn, stream_live
 
 
 def takes_input(present: dict, turn: Turn) -> bool:
@@ -745,9 +589,6 @@ def canonical_activity(
     interaction_evidence: list[dict],
     events: list,
     now_iso: str,
-    stream: dict | None = None,
-    reply: dict | None = None,
-    reservations: dict | None = None,
     *,
     todo_reading=None,
     updates: dict,
@@ -765,10 +606,7 @@ def canonical_activity(
     actor is the agent, the workflow of the input it names, carrying the record's id as
     `obligation`, whether a harness queue holds it (`queued`) and, as `answer`, the
     operation that answers it (`obligations.response_address`) with what its receipts
-    give it (`_receipt_bindings`). `reservations` reserve automatic replies from the
-    claimant's exact App Server turn (`reply_reservation_stands`); an answer they
-    reserve adds `writer: "turn"` and the reservation's attempt. An explicit addressed
-    answer may commit first; the automatic final then yields to it. `on_it` are the
+    give it (`_receipt_bindings`). `on_it` are the
     waiting turns a progress message of the agent's came after
     (`work_state.lined`).
 
@@ -784,17 +622,15 @@ def canonical_activity(
     now = datetime.fromisoformat(now_iso)
     status = present["status"]
     declared = declared_at(present, events)
-    turn, stream_live = current_turn(present, declared, stream, now)
+    turn = claimant_turn(present, declared, now)
     closed = status["state"] == "idle"
-    # What the harness observed the agent doing now: a live stream step while its turn
-    # runs, the harness's own word that the turn waits on the user in its window, or
-    # its word that the session is busy. Claude Code says busy while a turn runs,
-    # outside its dialogs, whatever the agent has started or still owes, and after a
-    # turn ends while work it left, such as a coordinator's workers, still runs.
+    # What the harness observed the agent doing now: its own word that the turn waits
+    # on the user in its window, or its word that the session is busy. Claude Code
+    # says busy while a turn runs, outside its dialogs, whatever the agent has started
+    # or still owes, and after a turn ends while work it left, such as a
+    # coordinator's workers, still runs.
     observed = None
-    if stream_live and turn.running:
-        observed = stream
-    elif turn.step is not None and not closed:
+    if turn.step is not None and not closed:
         assert turn.step_since is not None
         observed = {"kind": turn.step, "detail": "", "ts": turn.step_since.isoformat()}
     elif turn.busy and not closed:
@@ -832,35 +668,25 @@ def canonical_activity(
     )
     todos, todo_aging = _stand_todos(log.owed, present, now, held=held, turn=turn)
     bindings = _receipt_bindings(workflows, present)
-    _bind_reply(workflows, reply)
 
     def owed_answer(item: dict) -> dict:
-        answer = {
+        return {
             **response_address(owing[item["input"]]),
             **bindings[item["input"]],
         }
-        reservation = (reservations or {}).get(item["input"])
-        if answer["kind"] == "reply" and reply_reservation_stands(
-            reservation,
-            present.get("claim_session"),
-            present,
-        ):
-            assert reservation is not None
-            answer.update(writer="turn", attempt=reservation["attempt"])
-        return answer
 
-    # The items in hand: each update a start holds, unless its reply now streams, and
+    # The items in hand: each update a start holds, unless a harness failed it, and
     # each to-do a start runs on, each beside how quiet and whether dropped that start
     # is. Their newest start is the line the page's status shows.
     in_hand: list[tuple[dict, tuple[bool, bool]]] = [
         (aging[item["id"]][0], aging[item["id"]][1:])
         for item in workflows
-        if item["id"] in aging and item["response"] is None
+        if item["id"] in aging
     ] + [(start, (quiet, dropped)) for start, quiet, dropped in todo_aging.values()]
 
     # A dialog in the agent's own window holds whatever its turn has in hand: the
     # user's answer there is the move that frees it.
-    terminal = bool(observed and observed["kind"] in AWAITING_KINDS)
+    terminal = bool(observed and observed["kind"] == AWAITING_USER)
     if terminal:
         for item in (*workflows, *todos):
             start = (aging.get(item["id"]) or todo_aging.get(item["id"]) or (None,))[0]
@@ -885,10 +711,6 @@ def canonical_activity(
         *((_moment(ts), PICKUP_GRACE) for ts in sent),
         *((_moment(start["ts"]), WORKING_GRACE) for start, _age in in_hand),
     ]
-    if stream and stream.get("kind") not in AWAITING_KINDS:
-        lapses.append((_moment(stream.get("ts")), WORKING_GRACE))
-    if reply and reply["state"] == "active":
-        lapses.append((_moment(reply["updated_at"]), WORKING_GRACE))
     deadlines = [
         moment + grace for moment, grace in lapses if moment and moment + grace > now
     ]
@@ -900,11 +722,8 @@ def canonical_activity(
     # picks up.
     obligations = [item for item in workflows if item["input"] in owing]
     in_hand_now = [(start, age) for start, age in in_hand if not age[0]]
-    # The updates the claimant's running turn took in and has neither started nor
-    # begun to answer.
-    handling = [
-        item for item in obligations if item["handling"] and item["response"] is None
-    ]
+    # The updates the claimant's running turn took in and has not started.
+    handling = [item for item in obligations if item["handling"]]
     # Owed updates that stalled with the agent to act: left by a turn seen to end
     # or be interrupted before answering, or still unpicked past the pickup grace.
     # With nothing taking input, these are what only a nudge will move. Work merely

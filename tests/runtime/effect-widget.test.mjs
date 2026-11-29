@@ -7,18 +7,18 @@ import test from "node:test";
 import {
   Command,
   Component,
-  Effect,
   Html,
   HtmlCommand,
-  Mount,
   Schema,
-  Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
-import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { Keys, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { RecordAction } from "/runtime/widget-services.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
+import { SourcePairs, patchTree } from "/runtime/dom/dom-children.js";
+import { authored } from "/runtime/readings/passages.js";
+import { under } from "/runtime/lib/shadow-tree.js";
 
 let tags = 0;
 
@@ -313,6 +313,60 @@ test("inputs that throw show the box beside the authored children until they rea
     assert.equal(el.querySelector(".lf-error"), null);
   } finally {
     el.remove();
+  }
+});
+
+test("a revision that adds or reorders the authored members leaves the drawing before them", () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Verdict);
+  const two = '<p id="a">A</p><p id="b">B</p>';
+  for (const [members, order] of [
+    [`${two}<p id="c">C</p>`, ["a", "b", "c"]],
+    [`<p id="z">Z</p>${two}`, ["z", "a", "b"]],
+    ['<p id="b">B</p><p id="a">A</p>', ["b", "a"]],
+  ]) {
+    const page = (/** @type {string} */ inner) => {
+      const main = document.createElement("main");
+      main.innerHTML = `<${tag} id="w">${inner}</${tag}>`;
+      return main;
+    };
+    const before = page(two);
+    const after = page(members);
+    const live = /** @type {HTMLElement} */ (before.cloneNode(true));
+    const pairs = new SourcePairs();
+    /** @param {Node} source @param {Node} node */
+    const pair = (source, node) => {
+      pairs.pair(source, node);
+      [...source.childNodes].forEach((child, i) => pair(child, node.childNodes[i]));
+    };
+    pair(before, live);
+    document.body.replaceChildren(live);
+    const el = /** @type {HTMLElement} */ (live.querySelector(tag));
+    const isAuthored = authored(live);
+    // A revision keeps the widget and patches its children in place where its class
+    // declares `lfPatch: "members"` and its content is the author's markup with no
+    // `views` (features/version.js, `reachesMembers`); it walks past what the runtime
+    // drew there.
+    patchTree(before, after, {
+      pairs,
+      contains: under,
+      declared: (node) => node.localName === tag,
+      reaches: () => true,
+      traversed: () => false,
+      same: (held, wanted) => held.isEqualNode(wanted),
+      sameValue: (held, wanted) => held === wanted,
+      diffWork: Infinity,
+      touched: () => {},
+      generated: (node) => !isAuthored(node),
+      arrive: (node) => document.importNode(node, true),
+    });
+    const [drawing, ...rest] = el.children;
+    assert.ok(drawing.querySelector("output"), "the drawing stands first");
+    assert.deepEqual(
+      rest.map((child) => child.id),
+      order,
+    );
+    live.remove();
   }
 });
 
@@ -624,26 +678,6 @@ test("a keep-alive item a new state moves to another shelf keeps its node and th
 
 const Stepped = UiSchema.TaggedEnum({ ClickedStep: {} });
 
-// A row that reads the step as last drawn, as lf-timeline's First row does, declared
-// on each draw that moves it.
-const DeclareStep = Mount.make(
-  "DeclareStep",
-  { args: { step: Schema.Number } },
-  (/** @type {HTMLElement} */ node, _args, changes) => {
-    let drawn = 0;
-    const lfCommands = {
-      title: "Here",
-      rows: [{ id: "first", title: "First step", when: () => drawn > 0 }],
-    };
-    return Stream.runForEach(changes, ({ step }) =>
-      Effect.sync(() => {
-        drawn = step;
-        declare(node, { lfCommands });
-      }),
-    ).pipe(Effect.as(Component.noop));
-  },
-);
-
 const Stepping = Html.component({
   name: "Stepping",
   props: Schema.Struct({ ...widgetProps }),
@@ -652,31 +686,47 @@ const Stepping = Html.component({
 }).make({
   init: () => ({ step: 0 }),
   update: { ClickedStep: ($) => ({ step: $.model.step + 1 }) },
+  // First is there to press past the first step, as lf-timeline's Home is.
   view: (h, /** @type {{step: number}} */ model) =>
     h.button
       .on("click", Stepped.ClickedStep())
-      .onMount(DeclareStep({ step: model.step }))
+      .onMount(
+        Keys({
+          scope: {
+            title: "Here",
+            rows: [{ id: "first", title: "First step", when: model.step > 0 }],
+          },
+        }),
+      )
       .children("Next"),
 });
 
-test("what a widget declares stands on its element, said again on a draw its own message starts, until its root closes", async () => {
+test("a view's keys stand on its element, stated again when a draw changes them, until its root closes", async () => {
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Stepping, { shadow: true });
   const el = document.createElement(tag);
   /** @type {unknown[]} */
   const said = [];
-  el.addEventListener("lf-commands", () => said.push(el.lfCommands?.rows[0].when?.()));
+  // What the element says of its keys, apart from its own draws (`within`).
+  el.addEventListener("lf-commands", (event) => {
+    if (!event.detail?.within) said.push(el.lfCommands?.rows[0].when?.());
+  });
   document.body.append(el);
-  await new Promise((resolve) => setTimeout(resolve));
+  const drawn = () => new Promise((resolve) => setTimeout(resolve));
+  await drawn();
+  // On the view's own node, they stand for the whole widget, on its element.
   assert.equal(el.lfCommands?.title, "Here");
-  assert.equal(said.at(-1), false);
-  said.length = 0;
+  assert.deepEqual(said, [false]);
   el.shadowRoot?.querySelector("button")?.click();
-  await new Promise((resolve) => setTimeout(resolve));
-  assert.deepEqual(said, [true]);
+  await drawn();
+  assert.deepEqual(said, [false, true]);
+  // A draw that writes the same rows states nothing.
+  el.shadowRoot?.querySelector("button")?.click();
+  await drawn();
+  assert.deepEqual(said, [false, true]);
   el.remove();
-  await Promise.resolve();
-  assert.equal(el.lfCommands, undefined);
+  await drawn();
+  assert.equal(el.lfCommands, null);
 });
 
 const Picked = UiSchema.TaggedEnum({

@@ -156,30 +156,6 @@ def test_the_agent_response_clock_ignores_an_earlier_failure_receipt(browser):
     assert shown["by"] == "message" and shown["at"] >= before
 
 
-def test_the_agent_response_clock_follows_a_stream_into_its_durable_reply(browser):
-    page = browser.new_page()
-    website.observe_startup(page)
-    url = "https://site-verifier.test/completed-stream"
-    page.route(
-        url,
-        lambda route: route.fulfill(
-            content_type="text/html",
-            body="""<div class="lf-threads"><div class="lf-msg" data-lf-author="agent" data-lf-event="stream:turn">
-                      <span class="lf-msg-text">Answer in progress</span></div></div>""",
-        ),
-    )
-    page.goto(url)
-    page.evaluate("window.__leafVerifier.startVisibleReplyClock")
-    streamed = shown_by(page, "stream:turn")
-
-    page.locator(".lf-msg").evaluate("""node => {
-      node.dataset.lfEvent = 'answer';
-      node.querySelector('.lf-msg-text').textContent = 'Complete answer';
-    }""")
-    shown = shown_by(page, "answer")
-    assert shown["by"] == "message" and shown["at"] >= streamed["at"]
-
-
 def test_the_agent_verifier_opens_news_arriving_after_an_earlier_notice(browser):
     """Waiting on a reply, the journey's user opens each notice its thread shows,
     the second arriving once the first is opened, until the reply is in view."""
@@ -194,14 +170,14 @@ def test_the_agent_verifier_opens_news_arriving_after_an_earlier_notice(browser)
               <button class="lf-thread-news" onclick="this.remove(); setTimeout(() => {
                 const next = document.createElement('button');
                 next.className = 'lf-thread-news';
-                next.textContent = 'Final reply waiting';
+                next.textContent = 'Reply waiting';
                 next.onclick = () => {
-                  document.querySelector('.lf-msg').dataset.lfEvent = 'answer';
+                  document.querySelector('.lf-msg').hidden = false;
                   next.remove();
                 };
                 document.querySelector('.lf-page-thread').append(next);
-              }, 0)">Stream update waiting</button>
-              <div class="lf-msg" data-lf-author="agent" data-lf-event="stream:turn">
+              }, 0)">Progress waiting</button>
+              <div class="lf-msg" data-lf-author="agent" data-lf-event="answer" hidden>
                 <span class="lf-msg-text">Complete answer</span></div>
               </div></div>""",
         ),

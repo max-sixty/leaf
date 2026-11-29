@@ -1,4 +1,4 @@
-"""How the follower tracks a running hosted turn: its stream and activity, stopping it,
+"""How the follower tracks a running hosted turn: its stream and records, stopping it,
 and releasing the page's claim and status however the turn ends."""
 
 import json
@@ -12,23 +12,18 @@ from interact_support import (
     declared,
     owed_answers,
     page_state,
-    status_and_stream,
-    take_stream_activity,
 )
 from interact_support import append_carried_log_record as append_event
 
 import leaf_website as website_server
-from leaf.agents import codex as leaf_codex
-from leaf.agents.codex import AppServerRequestRejected
-from leaf.agents.delivery import response_addresses
+from leaf.agents.app_server import AppServerRequestRejected
 from leaf.agents.thread import post_reply
 from leaf.base.state import session_record
 from leaf.commands.session import set_status
 from leaf.log.event_log import read_events
-from leaf.log.interaction_log import read_interactions
-from leaf.pages.render_gate.messages import message_check
 from process.website_server import (
     accept_in_turn,
+    answer_as_the_agent,
     hosted_follower,
 )
 
@@ -195,22 +190,6 @@ def test_notifications_before_start_response_reach_the_turn_follower(
             ),
             json.dumps(
                 {
-                    "method": "item/completed",
-                    "params": {
-                        "threadId": "hosted-thread",
-                        "turnId": "initial-turn",
-                        "completedAtMs": 1_000,
-                        "item": {
-                            "id": "message-1",
-                            "type": "agentMessage",
-                            "phase": "final_answer",
-                            "text": "Deployment verified.",
-                        },
-                    },
-                }
-            ),
-            json.dumps(
-                {
                     "method": "turn/completed",
                     "params": {
                         "threadId": "hosted-thread",
@@ -240,7 +219,6 @@ def test_notifications_before_start_response_reach_the_turn_follower(
 
     socket = Socket()
     monkeypatch.setattr(website_server, "app_server_connect", lambda endpoint: socket)
-    take_stream_activity(monkeypatch, [], [])
     harness = website_server.WebsiteCodexHarness("codex")
     monkeypatch.setattr(harness, "_hold_waiter", lambda *args: None)
     monkeypatch.setattr(
@@ -311,26 +289,22 @@ def test_the_website_harness_keeps_its_claim_listening_through_the_agent_turn(
 
         assert state["listening"] is True
         assert state["activity"]["state"] == "running"
-        assert state["activity"]["observed_kind"] == "working"
         assert owed_answers(page_dir)[0]["input"] == comment["id"]
-
-        leaf_codex.set_stream_activity(
-            "hosted-thread",
-            "app-server-turn",
-            {"kind": "tool", "detail": "Editing index.html"},
-            expected=session_record("hosted-thread"),
-        )
-        working = page_state(page_dir)
-        assert working["activity"]["state"] == "running"
-        assert working["activity"]["observed_kind"] == "tool"
-        assert working["activity"]["observed"] == "Editing index.html"
     finally:
         harness.close()
 
     assert page_state(page_dir)["listening"] is False
 
 
-def test_the_starting_connection_projects_codex_activity(page_dir, monkeypatch, capsys):
+def test_the_follower_records_each_item_of_its_turn_without_its_content(
+    page_dir, monkeypatch, capsys
+):
+    """An operator follows a turn through its records, which carry no content.
+
+    Each item the turn starts and completes is recorded with its type, timing and
+    outcome, and the turn's ending with how it ended. The agent answers with
+    `leaf thread reply` before its turn completes, so the turn owes no receipt.
+    """
     comment = append_event(
         page_dir,
         {"kind": "comment", "author": "user", "text": "edit the page"},
@@ -339,132 +313,52 @@ def test_the_starting_connection_projects_codex_activity(page_dir, monkeypatch, 
         page_dir,
         website_server.website_harness("hosted-thread", os.getpid()),
     )
-    messages = iter(
-        [
-            json.dumps(
-                {
-                    "method": "item/started",
-                    "params": {
-                        "threadId": "hosted-thread",
-                        "turnId": "initial-turn",
-                        "startedAtMs": 1_000,
-                        "item": {
-                            "id": "command-1",
-                            "type": "commandExecution",
-                            "command": "leaf page check .",
-                            "commandActions": [],
-                            "cwd": "/work",
-                            "status": "inProgress",
-                        },
-                    },
-                }
-            ),
-            json.dumps(
-                {
-                    "method": "item/completed",
-                    "params": {
-                        "threadId": "hosted-thread",
-                        "turnId": "initial-turn",
-                        "completedAtMs": 1_080,
-                        "item": {
-                            "id": "command-1",
-                            "type": "commandExecution",
-                            "command": "leaf page check .",
-                            "status": "completed",
-                            "exitCode": 0,
-                            "commandActions": [],
-                            "cwd": "/work",
-                        },
-                    },
-                }
-            ),
-            json.dumps(
-                {
-                    "method": "item/started",
-                    "params": {
-                        "threadId": "hosted-thread",
-                        "turnId": "initial-turn",
-                        "startedAtMs": 2_000,
-                        "item": {
-                            "id": "message-1",
-                            "type": "agentMessage",
-                            "phase": "final_answer",
-                            "text": "",
-                        },
-                    },
-                }
-            ),
-            json.dumps(
-                {
-                    "method": "item/completed",
-                    "params": {
-                        "threadId": "hosted-thread",
-                        "turnId": "initial-turn",
-                        "completedAtMs": 2_500,
-                        "item": {
-                            "id": "message-1",
-                            "type": "agentMessage",
-                            "phase": "final_answer",
-                            "text": "Deployment verified.",
-                        },
-                    },
-                }
-            ),
-            json.dumps(
-                {
-                    "method": "turn/completed",
-                    "params": {
-                        "threadId": "hosted-thread",
-                        "turn": {
-                            "id": "initial-turn",
-                            "status": "completed",
-                            "items": [
-                                {
-                                    "id": "message-1",
-                                    "type": "agentMessage",
-                                    "phase": "final_answer",
-                                    "text": "Deployment verified.",
-                                }
-                            ],
-                        },
-                    },
-                }
-            ),
-        ]
-    )
+    command = {
+        "id": "command-1",
+        "type": "commandExecution",
+        "command": "leaf page check .",
+        "commandActions": [],
+        "cwd": "/work",
+    }
+    terminal = {"id": "initial-turn", "status": "completed", "items": []}
+
+    def notifications():
+        yield {
+            "method": "item/started",
+            "params": {
+                "threadId": "hosted-thread",
+                "turnId": "initial-turn",
+                "startedAtMs": 1_000,
+                "item": {**command, "status": "inProgress"},
+            },
+        }
+        yield {
+            "method": "item/completed",
+            "params": {
+                "threadId": "hosted-thread",
+                "turnId": "initial-turn",
+                "completedAtMs": 1_080,
+                "item": {**command, "status": "completed", "exitCode": 0},
+            },
+        }
+        answer_as_the_agent(prepared.payload["id"], "Deployment verified.")
+        yield {
+            "method": "turn/completed",
+            "params": {"threadId": "hosted-thread", "turn": terminal},
+        }
+
+    messages = notifications()
 
     class Socket:
         closed = False
 
         def recv(self, timeout):
-            return next(messages)
+            return json.dumps(next(messages))
 
         def close(self):
             self.closed = True
 
     socket = Socket()
-    updates = []
-    clears = []
-    streamed = []
-    committed = []
-
-    class ReplyStream:
-        def __init__(self, session, turn, delivery, target, check):
-            streamed.append((session, turn, delivery, dict(target), check))
-
-        def update(self, update):
-            message = update.get("message") if update is not None else None
-            if message is not None and message["phase"] == "final_answer":
-                streamed.append((message["text"], message["complete"]))
-                return True
-            return False
-
-        def finish(self, state, text):
-            committed.append((state, text))
-
-    take_stream_activity(monkeypatch, updates, clears)
-    monkeypatch.setattr(leaf_codex, "AppServerReplyStream", ReplyStream)
-
     harness = website_server.WebsiteCodexHarness("codex")
     finished = []
     monkeypatch.setattr(
@@ -474,51 +368,16 @@ def test_the_starting_connection_projects_codex_activity(page_dir, monkeypatch, 
         harness, page_dir, prepared, socket, turn_id="initial-turn"
     ).follow()
 
-    assert updates == [
-        ("hosted-thread", "initial-turn", {"kind": "working"}),
-        (
-            "hosted-thread",
-            "initial-turn",
-            {"kind": "tool", "detail": "Running leaf page check ."},
-        ),
-        ("hosted-thread", "initial-turn", {"kind": "working"}),
-        ("hosted-thread", "initial-turn", {"kind": "replying"}),
-        ("hosted-thread", "initial-turn", {"kind": "working"}),
-    ]
-    # The turn's own reading and no other, taken off once, when the follower
-    # accounts for the ended turn.
-    assert clears == [("hosted-thread", "initial-turn")]
-    [address] = response_addresses(prepared.payload)
-    assert streamed == [
-        (
-            "hosted-thread",
-            "initial-turn",
-            prepared.payload["id"],
-            address,
-            message_check,
-        ),
-        ("Deployment verified.", True),
-    ]
-    assert committed == [("completed", "Deployment verified.")]
     logs = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [record["event"] for record in logs] == [
         "turn_following_started",
         "turn_delivery_bound",
         "turn_first_notification",
-        "turn_first_activity",
         "turn_item_started",
         "turn_item_completed",
-        "turn_item_started",
-        "turn_item_completed",
-        "turn_first_model_message",
-        "turn_reply_first_text_published",
-        "turn_reply_published",
         "turn_stream_completed",
-        # The reply above is this test's stand-in, which records the commit rather
-        # than writing it, so the move it was answering is still owed one.
-        "turn_failure_reported",
     ]
-    assert logs[4] == {
+    assert logs[3] == {
         "component": "leaf-agent",
         "event": "turn_item_started",
         "eventId": comment["id"],
@@ -527,43 +386,15 @@ def test_the_starting_connection_projects_codex_activity(page_dir, monkeypatch, 
         "itemType": "commandExecution",
         "itemAtMs": 1_000,
     }
-    assert logs[5]["durationMs"] == 80
+    assert logs[4]["durationMs"] == 80
+    assert logs[4]["status"] == "completed"
+    assert logs[4]["exitCode"] == 0
     assert logs[5]["status"] == "completed"
-    assert logs[5]["exitCode"] == 0
-    assert logs[7]["durationMs"] == 500
-    assert logs[8]["phase"] == "final_answer"
-    assert logs[9]["recovered"] is False
-    published = next(
-        record
-        for record in read_interactions(page_dir)
-        if record["type"] == "turn_reply_published"
-    )
-    assert published["eventId"] == comment["id"]
-    assert published["reply"] == {
-        "item": "message-1",
-        "phase": "final_answer",
-        "text": "Deployment verified.",
-        "complete": True,
-    }
-    assert all("reply" not in record for record in logs)
-    assert finished == [
-        (
-            page_dir,
-            "hosted-thread",
-            {
-                "id": "initial-turn",
-                "status": "completed",
-                "items": [
-                    {
-                        "id": "message-1",
-                        "type": "agentMessage",
-                        "phase": "final_answer",
-                        "text": "Deployment verified.",
-                    }
-                ],
-            },
-        )
-    ]
+    assert not any("leaf page check" in json.dumps(record) for record in logs)
+    [reply] = [event for event in read_events(page_dir) if event["kind"] == "reply"]
+    assert (reply["responds"], reply["text"]) == (comment["id"], "Deployment verified.")
+    assert "failure" not in reply
+    assert finished == [(page_dir, "hosted-thread", terminal)]
     assert socket.closed
 
 
@@ -574,8 +405,8 @@ def test_a_stream_that_goes_silent_ends_its_turn_like_a_dropped_one(
 
     The subscription that has gone quiet is the one that would carry the turn's
     completion, so waiting longer only holds the user on a page that says the
-    agent is working. The turn is stopped, its reading comes off the page, and the
-    user is told no answer is coming.
+    agent is working. The turn is stopped, its Leaf turn closes, and the user is
+    told no answer is coming.
     """
     comment = append_event(
         page_dir,
@@ -585,7 +416,7 @@ def test_a_stream_that_goes_silent_ends_its_turn_like_a_dropped_one(
         page_dir,
         website_server.website_harness("hosted-thread", os.getpid()),
     )
-    monkeypatch.setattr(website_server.HostedTurn, "silence", 0.0)
+    monkeypatch.setattr(website_server, "STREAM_SILENCE", 0.0)
 
     class Socket:
         def __init__(self):
@@ -606,8 +437,8 @@ def test_a_stream_that_goes_silent_ends_its_turn_like_a_dropped_one(
         lambda thread_id, turn_id, **fields: interrupts.append((thread_id, turn_id)),
     )
     # Without the lease this page is not listening, and a page that is not
-    # listening reads `away` whatever its stream reading holds — which would pass
-    # the activity assertion below on a follower that left one held.
+    # listening reads `away` whatever its turn holds — which would pass the
+    # activity assertion below on a follower that left its turn open.
     harness._hold_waiter(page_dir, "hosted-thread")
 
     hosted_follower(harness, page_dir, prepared, silent).follow()
@@ -628,10 +459,10 @@ def test_a_follower_fault_of_any_shape_still_releases_its_website_turn(
 ):
     """The follower owes its turn an outcome for every fault, not a listed few.
 
-    A fault the stream handler does not name would otherwise leave the claim open with
-    the activity its first line set, which is a page that reads working for as long as
-    the container lives and never reaches a receipt. Catching it takes the traceback
-    the excepthook would print, so the turn's own record has to name the fault.
+    A fault the stream handler does not name would otherwise leave the claim's turn
+    open, which is a page that reads working for as long as the container lives and
+    never reaches a receipt. Catching it takes the traceback the excepthook would
+    print, so the turn's own record has to name the fault.
     """
     comment = append_event(
         page_dir,
@@ -709,17 +540,14 @@ def test_an_invalid_source_still_releases_a_finished_website_turn(page_dir):
     ]
 
 
-def test_a_reply_that_cannot_be_written_still_closes_its_website_turn(
-    page_dir, monkeypatch
-):
-    """The page stops saying the agent is working, however the reply went.
+def test_a_turn_that_leaves_its_page_unopenable_still_closes_and_receipts(page_dir):
+    """The page stops saying the agent is working, however the turn left it.
 
-    `AppServerReplyStream` guards only the commit of a completed answer. Setting
-    its state and releasing the reservation open their own page transactions; the turn's
-    work may have left that page unopenable. The turn has ended either way, and until
-    its Leaf turn closes the page tells its user the agent is working, with nothing
-    but the claim's grace to correct it — and the move it was carrying goes without
-    the receipt that says no answer is coming.
+    Closing the turn re-reads the page's source, which the turn's own work may have
+    left unopenable, and that refusal is the ending's own fault to raise. The turn
+    has ended either way: until its Leaf turn closes the page tells its user the
+    agent is working, with nothing but the claim's grace to correct it — and the
+    move it was carrying goes without the receipt that says no answer is coming.
     """
     comment = append_event(
         page_dir,
@@ -732,12 +560,9 @@ def test_a_reply_that_cannot_be_written_still_closes_its_website_turn(
     harness = website_server.WebsiteCodexHarness("codex")
     turn = hosted_follower(harness, page_dir, prepared)
     turn.begin()
+    (page_dir / "index.html").write_text("<main>unfinished")
 
-    def unopenable(*_args):
-        raise OSError("the page could not be opened")
-
-    monkeypatch.setattr("leaf.agents.codex.AppServerReplyStream._set_state", unopenable)
-    with pytest.raises(OSError, match="could not be opened"):
+    with pytest.raises(ValueError):
         turn.commit({"id": "app-server-turn", "status": "completed", "items": []})
 
     claim_record_4 = website_server.page_claim(page_dir)
@@ -837,14 +662,8 @@ def test_hosted_completion_cannot_borrow_a_reused_session_generation(page_dir):
     with website_server.PageTransaction(page_dir) as page:
         page.take_claim(website_server.website_harness("hosted-thread", os.getpid()))
         set_status(page, "waiting")
-    leaf_codex.set_stream_activity(
-        "hosted-thread",
-        "same-turn",
-        {"kind": "tool", "detail": "New activity"},
-        expected=session_record("hosted-thread"),
-    )
     winner = session_record("hosted-thread")
-    status = status_and_stream(page_dir)
-    old.close({"id": "same-turn", "status": "completed", "items": []}, None)
+    status = declared(page_dir)
+    old.commit({"id": "same-turn", "status": "completed", "items": []})
     assert session_record("hosted-thread") == winner
-    assert status_and_stream(page_dir) == status
+    assert declared(page_dir) == status

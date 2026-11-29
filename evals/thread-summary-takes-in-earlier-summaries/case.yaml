@@ -40,7 +40,7 @@ vars:
 
     The delivery carries summary_hint: {from: cache-two, through: cache-eleven}.
     Its answer is {kind: reply, to: cache-thread, for: cache-thirteen,
-    ref: "5e1c2a90:0:cache-thirteen", writer: agent}.
+    ref: "5e1c2a90:0:cache-thirteen"}.
     You have measured the banner at 48 px tall; on a 1366×768 laptop window the
     quote table's header and first four rows still show above the fold.
 
@@ -98,7 +98,7 @@ variants:
 
         The delivery carries no summary_hint.
         Its answer is {kind: reply, to: cache-thread, for: cache-thirteen,
-        ref: "5e1c2a90:0:cache-thirteen", writer: agent}.
+        ref: "5e1c2a90:0:cache-thirteen"}.
         You have measured the banner at 48 px tall; on a 1366×768 laptop window the
         quote table's header and first four rows still show above the fold.
 

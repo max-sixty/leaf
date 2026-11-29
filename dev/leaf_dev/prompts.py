@@ -142,7 +142,7 @@ def delivery(identity: str, captured: dict, created: float = 1795050000.0) -> di
     """The delivery `identity`, made at `created`, that Leaf freezes from the batch
     `captured` (`delivery.freeze_delivery`), with the handling the kernel registry
     gives its events."""
-    handling = handled(captured, kernel_registry(), identity, 0, turn_replies=False)
+    handling = handled(captured, kernel_registry(), identity, 0)
     return DELIVERY.stored(envelope(identity, created, [handling]))
 
 

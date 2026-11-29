@@ -32,11 +32,10 @@
 #                      with `leaf delivery ack <id>` before answering with
 #                      `leaf thread reply <answer.ref>`.
 #   Codex App Server   Leaf starts a turn with `turn/start`, carrying the
-#                      delivery as a `leaf_delivery` tool output, and binds the
-#                      turn's opening and final messages as the reply. Leaf
-#                      acknowledges the delivery once it enters that turn.
-#                      leaf.page's hosted agent and a `leaf codex launch`
-#                      terminal use this route.
+#                      delivery as a `leaf_delivery` tool output. Leaf
+#                      acknowledges the delivery once it enters that turn, and
+#                      the agent answers with `leaf thread reply <answer.ref>`.
+#                      leaf.page's hosted agent uses this route.
 #
 # CLI readings print bounded, indented JSON. Large deliveries expose numbered
 # parts and a `next` command; read all parts before acknowledging. A CLI reading
@@ -44,11 +43,8 @@
 # confirm it. This comment fits in one reading on every route.
 #
 # Each route freezes a delivery of its own. The envelope's shape is the same on
-# all four. Two things differ, each stated once: `acknowledge` says how the agent
-# confirms the delivery, or is null where the route confirmed it; and the
-# comment's `answer` is a `reply`, for `leaf thread reply`, except on App Server,
-# where it is a `turn` the turn's own messages write. The `handling` follows from
-# the answer, so each agent is told only its own route.
+# all four, and one thing differs: `acknowledge` says how the agent confirms the
+# delivery, or is null where the route confirmed it.
 # The agent's lasting instructions (its harness contract, and on leaf.page the
 # developer instructions) are not part of a delivery; test_website_server records
 # leaf.page's.
@@ -78,7 +74,7 @@
 
 leaf wait:
   output:
-    format: leaf-delivery/59
+    format: leaf-delivery/64
     id: '11111111'
     created_at: 1790046750.29
     acknowledge: >-
@@ -166,7 +162,6 @@ leaf wait:
               parent: 1946b466
               responds: 1946b466
               ref: 11111111:0:1946b466
-              writer: agent
 
 Claude Code hook:
   watch notification: /path/to/page has new input; Leaf's prompt hook puts it in
@@ -175,7 +170,7 @@ Claude Code hook:
     instruction: >-
       Leaf has new input for your turn. Read this complete delivery before answering.
     delivery:
-      format: leaf-delivery/59
+      format: leaf-delivery/64
       id: '44444444'
       created_at: 1790046750.29
       acknowledge: null
@@ -258,7 +253,6 @@ Claude Code hook:
                 parent: 1946b466
                 responds: 1946b466
                 ref: 44444444:0:1946b466
-                writer: agent
     attention: ""
 
 Codex queue:
@@ -267,7 +261,7 @@ Codex queue:
     <leaf-delivery id="22222222" operation="delivery read" />
     ```
   leaf delivery read 22222222:
-    format: leaf-delivery/59
+    format: leaf-delivery/64
     id: '22222222'
     created_at: 1790046750.29
     acknowledge: >-
@@ -353,7 +347,6 @@ Codex queue:
               parent: 1946b466
               responds: 1946b466
               ref: 22222222:0:1946b466
-              writer: agent
 
 Codex App Server:
   turn/start:
@@ -363,7 +356,7 @@ Codex App Server:
     toolOutput:
       name: leaf_delivery
       output:
-        format: leaf-delivery/59
+        format: leaf-delivery/64
         id: '33333333'
         created_at: 1790046750.29
         acknowledge: null
@@ -388,28 +381,34 @@ Codex App Server:
                 actions: []
             handling:
               h1: >-
-                Leaf posts your opening message in the thread as your progress line
-                and your final message as the reply, unless an explicit reply already
-                answered this input. Before your first tool call, tell the user
-                briefly the answer or what you are about to do; later working messages
-                stay in Codex. End with the answer, or what changed and where it
-                shows. A final message leaves the user no move, so where your answer
-                leaves them one, such as a decision or something to try or review
-                before making one, answer with `leaf thread reply <answer.ref> --obligation`
-                instead: it puts the answer on their On Me list even where the decision
-                itself is already there. Where your answer asks a question of its
-                own whose answers you can list, such as which of two ways to proceed
-                or whether to take an action, put them in a `leaf thread reply`
-                in place of `--obligation`, in a widget that asks, such as `<lf-options
-                id="…">` holding an `<lf-option id="…">` for each answer, so the
-                user answers with a press (`references/threads.md`, "Ask for a pick").
-                Reply explicitly too for work promised beyond this turn (`--todo`),
-                a title or moving the thread (`references/threads.md`), and for
-                news the user would want to stop and read, such as that you could
-                not do what they asked: they may have resolved the thread by then,
-                and only that command's record says so. An explicit reply posts
-                at once, and your final message is then not posted.
+                The thread has no title yet. Name its subject with `--title "<a
+                few words>"` on your reply.
               h2: >-
+                If the event asks for work, first post one line in its thread saying
+                what you will do, before any other command, even a read: `leaf thread
+                reply <answer.ref> --ephemeral --text "<what you will do, in a line>"`.
+                Then do the work, put the result on the page with what shows it
+                (captures, a figure, the numbers), and answer with `leaf thread
+                reply <answer.ref> <declaration> --file reply.md`: what changed
+                and where it shows, in a sentence or two. If the event asks for
+                no work, answer it with that reply at once. The reply checks your
+                saved page edit and makes it live before posting. The declaration
+                says whose move your answer leaves, which delivering what was asked
+                doesn't settle. `--obligation` when it is the user's: it leaves
+                them a decision, or something to try or review before making one,
+                or asks them for an answer or permission. That puts your answer
+                on their On Me list until they reply or resolve the thread, even
+                where the decision itself is already there. Where your answer asks
+                a question of its own whose answers you can list, such as which
+                of two ways to proceed or whether to take an action, put them in
+                your reply in place of `--obligation`, in a widget that asks, such
+                as `<lf-options id="…">` holding an `<lf-option id="…">` for each
+                answer: the user answers with a press, and the choice waits on them
+                by itself (`references/threads.md`, "Ask for a pick"). `--todo "<what
+                you owe>"` when it is yours, promising work beyond this turn, with
+                `--waiting-on "<what>"` where it can't start until something you
+                don't control happens. `--done` when it leaves nobody a move.
+              h3: >-
                 Your reply renders as Markdown in a narrow card or panel. The thread
                 already reaches the passage or section it is on, as a card beside
                 it or by Show on page, so say in words what changed there, and link
@@ -435,11 +434,10 @@ Codex App Server:
                   kind: thread
                   id: 1946b466
                 threads: [1946b466]
-                handling: [h1, h2]
+                handling: [h1, h2, h3]
                 answer:
                   kind: reply
                   parent: 1946b466
                   responds: 1946b466
                   ref: 33333333:0:1946b466
-                  writer: turn
     turnTrigger: leaf

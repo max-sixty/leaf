@@ -6,13 +6,14 @@ all turns on the thread, including turns started by Leaf's adapter.
 
 import itertools
 import json
+import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
 
 import click
 
-from leaf.agents.codex import (
+from leaf.agents.app_server import (
     app_server_connect,
     app_server_handshake,
     app_server_request,
@@ -135,3 +136,36 @@ def trust_plugin_hooks(task: Task, cwd: Path) -> None:
             "reloadUserConfig": True,
         },
     )
+
+
+def queue_to_server(root: Path, executable: str) -> str:
+    """A `codex` under `root` that runs the real `executable`, sending `codex queue`
+    to the first App Server it starts, as the desktop app's chats take their queue,
+    and return its path, for the task to find first on its PATH.
+
+    The caller starts the task's server through the wrapper before anything else
+    does, so the first server is the task's; a later one, such as the server that
+    infers a thread's title, leaves the route alone. The server's endpoint is kept
+    in a file beside the wrapper rather than in the environment, since Codex starts
+    a plugin's MCP server, through which a sandboxed task runs `leaf`, with only the
+    variables the plugin names. A session resumed under the same `root` writes the
+    wrapper again and routes to its own server."""
+    directory = root / "bin"
+    directory.mkdir(exist_ok=True)
+    wrapper = directory / "codex"
+    endpoint = directory / "endpoint"
+    endpoint.unlink(missing_ok=True)
+    wrapper.write_text(
+        f"#!{sys.executable}\n"
+        "import os, sys\n"
+        "from pathlib import Path\n"
+        "arguments = sys.argv[1:]\n"
+        f"endpoint = Path({str(endpoint)!r})\n"
+        "if arguments[0] == 'app-server' and not endpoint.exists():\n"
+        "    endpoint.write_text(arguments[arguments.index('--listen') + 1])\n"
+        "elif arguments[0] == 'queue':\n"
+        "    arguments += ['--remote', endpoint.read_text()]\n"
+        f"os.execv({executable!r}, [{executable!r}, *arguments])\n"
+    )
+    wrapper.chmod(0o700)
+    return str(wrapper)

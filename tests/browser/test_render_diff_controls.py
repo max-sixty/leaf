@@ -732,10 +732,8 @@ def test_a_file_conversation_ends_the_list_past_files_the_filter_hides(browser, 
     assert guide["corner"] == corner, guide
 
 
-def test_a_live_line_reply_wraps_without_resize_observer_feedback(
-    browser, serve, request
-):
-    """A streaming answer can wrap when Pierre sizes its sticky line conversation.
+def test_a_line_reply_wraps_without_resize_observer_feedback(browser, serve):
+    """An answer can wrap when Pierre sizes its sticky line conversation.
 
     The width write changes the observed code's height. It belongs in a frame,
     outside ResizeObserver delivery, and must leave the answer readable while the
@@ -743,7 +741,7 @@ def test_a_live_line_reply_wraps_without_resize_observer_feedback(
     """
     from interact_support import append_command
 
-    from browser.threads import claim_for_codex, stream_reply
+    from browser.threads import append_agent_reply
 
     patch = """diff --git a/uploader.py b/uploader.py
 --- a/uploader.py
@@ -788,13 +786,12 @@ def test_a_live_line_reply_wraps_without_resize_observer_feedback(
             "anchor": {"section": "patch", "datum": '["uploader.py","new",4]'},
         },
     )
-    claim_for_codex(serve.page_dir, request)
     reply = (
         "I’m recording the tenant-scoped key and two-attempt default as your final "
         "review decision. The selected code will lead the page, with the unrun "
         "tests and Thursday rollout conditions still clear."
     )
-    stream_reply(serve.page_dir, comment["id"], reply)
+    append_agent_reply(serve.page_dir, comment["id"], reply)
     context = browser.new_context(viewport={"width": 540, "height": 720})
     page = open_page(browser, url, context=context)
     diff = page.locator("#patch")
@@ -832,8 +829,8 @@ def test_a_live_line_reply_wraps_without_resize_observer_feedback(
     # A retained diff can receive a reply while its native disclosure is closed.
     page.locator("#review > summary").click()
     expect(code).not_to_be_visible()
-    hidden_reply = reply + " The review is ready."
-    stream_reply(serve.page_dir, comment["id"], hidden_reply)
+    hidden_reply = "The review is ready."
+    append_agent_reply(serve.page_dir, comment["id"], hidden_reply)
     expect(outlet).to_contain_text(hidden_reply)
     rendered(page)
     page.locator("#review > summary").click()

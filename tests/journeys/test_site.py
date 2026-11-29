@@ -488,7 +488,7 @@ def test_the_asset_site_is_the_live_immutable_half_of_each_page(site):
     assert (example_layer / "registry.json").is_file()
     assert list((example_root / "versions").glob("v*.html"))
     assert list((example_root / "revisions").glob("r*.html"))
-    for private in ("data", "events.jsonl", "stream.json"):
+    for private in ("data", "events.jsonl"):
         assert not stored_file(example_root / private).exists()
 
     notification_root = assets / "examples" / "notification-playground"

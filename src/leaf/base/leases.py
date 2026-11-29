@@ -165,7 +165,7 @@ def release_on_termination() -> None:
     """Unwind process-owned resources when SIGTERM or SIGHUP ends a command.
 
     Kernel leases release even without unwinding, but a command may also own
-    reply reservations and pending work that its `finally` blocks must retire.
+    pending work that its `finally` blocks must retire.
     SIGKILL still skips that application cleanup.
 
     The handler raises the exit wherever the main thread is, since only a raise

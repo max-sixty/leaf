@@ -27,6 +27,7 @@ overrides:
 # propose that version; Dependabot refuses to move a package whose patch names its
 # version. A patch that no longer applies fails the install.
 patchedDependencies:
+  "@effect/ui": build/@effect__ui.patch
   "@floating-ui/dom": build/@floating-ui__dom.patch
   "@observablehq/plot": build/@observablehq__plot.patch
   pele: build/pele.patch

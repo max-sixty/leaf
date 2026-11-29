@@ -95,6 +95,7 @@ const RUNG_LADDER = [
 
 const PAGE_COMMANDS = [
   "comment.create",
+  "comment.page",
   "writing.resume",
   "selection.restore",
   "target.picker.open",

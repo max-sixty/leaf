@@ -30,6 +30,7 @@ from leaf.base.state import (
     flocked,
     flocked_descriptor,
     kernel_protocol,
+    replace_bytes,
     session_file,
     still_named,
 )
@@ -251,14 +252,16 @@ def mark_root(session_id: str, root: Path) -> None:
     ran (`state.hooks_root`).
 
     Unlike the hooks mark, this one outlives the harness instance while a claim
-    names the session (`state._retire`), so a page server and a command of a
-    resumed or woken process find the Leaf the session ran before that process's
-    first hook. An unchanged mark costs one read."""
+    names the session (`state._retire`), so a resumed process's page servers find
+    the Leaf the session ran before that process's first hook. An unchanged mark
+    costs one read; updates replace the file atomically so concurrent readers never
+    observe an empty path."""
+    resolved = str(root.resolve())
     path = session_file(session_id, ROOT_SUFFIX)
     with contextlib.suppress(FileNotFoundError):
-        if path.read_text() == str(root):
+        if path.read_text() == resolved:
             return
-    path.write_text(str(root))
+    replace_bytes([(path, resolved.encode(), False)])
 
 
 def mark_module(session_id: str, pid: int) -> None:

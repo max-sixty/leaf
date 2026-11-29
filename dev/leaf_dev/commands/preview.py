@@ -8,12 +8,9 @@ included) and serves it until stopped. `--export` instead writes one HTML file t
 opens offline.
 
 A plain preview takes no claim: its comments settle in the page's log and nowhere
-else, so a session can drive it. `--user` serves the page from its durable service. In
-a session started normally that serves it unclaimed, since a checkout acts for no
-session (`harness.session_harness`), and the checkout's `bin/leaf wait` hears it, as
-the reading printed beneath the URL says (`serves-for-no-session`). Only where the
-session's hooks run the preview's runtime, as in `leaf-dev journey session`, does it
-claim the page for the session, so presses arrive through the harness's feedback path.
+else, so a session can drive it. `--user` serves the page from its durable service,
+claiming it for the session whose environment started it so presses arrive through
+the harness's feedback path, or serving it unclaimed from a bare shell.
 Ending the preview stops its service and withdraws its acquisition.
 
 A preview runs in the foreground; SIGTERM takes the same cleanup path as Ctrl-C.
@@ -349,8 +346,7 @@ class PreviewService:
     def reading(self, url: str) -> str:
         """Describe the committed service at `url`: a `--user` one as one JSON line,
         as `leaf server start` prints it, with its URL, its reading
-        (`hosting.server_reading`) and what serving it noted (`findings.with_held`),
-        such as that it serves for no session."""
+        (`hosting.server_reading`) and what serving it noted (`findings.with_held`)."""
         from leaf.base.findings import with_held
         from leaf.pages.hosting import server_reading
 
@@ -992,9 +988,8 @@ def start_preview_worker(source: Path, page: Path, runtime: Path, user: bool) ->
 @click.option(
     "--user",
     is_flag=True,
-    help="Hand this preview to a user: serve its page durably, for this checkout's "
-    "`bin/leaf wait PAGE` to hear, or claimed for the session where its hooks run "
-    "this runtime.",
+    help="Hand this preview to a user: serve its page durably, claimed for the "
+    "session whose environment started it.",
 )
 @click.option(
     "--export",

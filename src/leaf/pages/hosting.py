@@ -35,7 +35,6 @@ from leaf.base.harness import (
     claim_harness,
     harness_argument,
     session_harness,
-    unserved_session,
 )
 from leaf.base.leases import (
     end_if_terminated,
@@ -67,7 +66,6 @@ from leaf.base.service import (
     refuse_held,
     same_claim,
 )
-from leaf.base.state import PLUGIN_ROOT
 from leaf.log.event_log import jsonl_line
 from leaf.records.transaction import PageTransaction
 from leaf.serving.server_lifetime import (
@@ -636,10 +634,7 @@ def cmd_claim(page_dir: Path, *, manual_delivery: bool = False) -> dict:
     """
     harness = session_harness()
     if harness is None:
-        raise Refused(
-            "only the Leaf an agent session's hooks run can claim a page for that "
-            "session"
-        )
+        raise Refused("only an agent session can claim a page")
     claim = prepare_claim(harness, page_dir)
     preparation = (
         contextlib.nullcontext() if manual_delivery else preparing_delivery(harness)
@@ -705,8 +700,6 @@ def cmd_serve(
                 if not claimed:
                     # A serve that takes no claim starts a server for no session.
                     refuse_held(page_dir, harness)
-                    if handshake is None:
-                        note_serving_for_no_session(page_dir, harness)
                 access = page_access(page_dir, host)
                 token = host_key()
                 endpoint = page_endpoint(page_dir, token)
@@ -918,26 +911,6 @@ def claim_and_start(
             if claim is not None:
                 cmd_stop(page_dir, owner=claim)
             raise
-    if ready.fresh:
-        note_serving_for_no_session(page_dir, harness)
-
-
-def note_serving_for_no_session(page_dir: Path, harness: Harness | None) -> None:
-    """Say so where this Leaf has just bound a server for no session in a session it
-    doesn't act for (`harness.unserved_session`), since the agent would read the
-    serve as its session's. A start that reuses a server, or is refused, serves
-    nothing of this Leaf's, so it says nothing."""
-    if harness is None and (session := unserved_session()):
-        note(
-            Finding(
-                "serves-for-no-session",
-                values={
-                    "page": str(page_dir),
-                    "session": session,
-                    "leaf": str(PLUGIN_ROOT),
-                },
-            )
-        )
 
 
 def start_page(page_dir: Path, host: str | None, persistent: bool) -> PageStart:
@@ -955,10 +928,9 @@ def start_page(page_dir: Path, host: str | None, persistent: bool) -> PageStart:
     other Leaf serving it. The restart is `page init`'s (`restarting_server`), made
     once the page is taken, since a session service comes back only for the
     session holding it; one that can't start again leaves the service enabled and
-    down, for a revival to bring back. A server from an installed copy itself moves
-    to the installed copy its session's hooks run
-    (`server_lifetime.stop_when_service_ends`); a watch reviving a page restarts
-    nothing."""
+    down, for a revival to bring back. A server follows updates to its copy or to
+    the session's hooks (`server_lifetime.stop_when_service_ends`); a watch reviving
+    a page restarts nothing."""
     replacing = other_serving_leaf(page_dir) is not None
     if replacing:
         check_servable(page_dir)

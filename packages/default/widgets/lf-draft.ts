@@ -250,7 +250,7 @@ class DraftEditing {
   readonly #tools: HTMLElement;
   readonly #body: HTMLElement;
   readonly #edit: ReturnType<typeof draft>;
-  readonly #send: (message: unknown) => void;
+  readonly #send: (message: typeof DraftMessage.Type) => void;
   readonly #record: RecordEdit;
   #args: EditArgs;
   #editor: Editor | null = null;
@@ -272,7 +272,7 @@ class DraftEditing {
   constructor(
     room: HTMLElement,
     args: EditArgs,
-    send: (message: unknown) => void,
+    send: (message: typeof DraftMessage.Type) => void,
     record: RecordEdit,
   ) {
     this.#room = room;
@@ -663,7 +663,7 @@ const EditDraft = Mount.makeStream(
     },
   },
   (room: HTMLElement, args, changes) =>
-    Stream.callback((queue) =>
+    Stream.callback<typeof DraftMessage.Type, never, RecordAction>((queue) =>
       Effect.gen(function* () {
         const record = (yield* RecordAction) as unknown as RecordEdit;
         const editing = yield* Effect.acquireRelease(
@@ -727,7 +727,7 @@ export const Draft = Html.component({
     CompletedSave: ($) => $.evolve({ sending: false }),
     RefusedSave: ($) => $.evolve({ sending: false, failed: true }),
   },
-  view: (h: any, model: any) => {
+  view: (h, model) => {
     const { saved, available } = readingOf(h.props.state);
     const face = h.div.class("lf-draft-face").onMount(PaintBody({ text: saved }));
     // A quoted draft is an exhibit: the same formatted text, none of the doors: no

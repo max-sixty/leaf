@@ -477,7 +477,8 @@ defineWidget("lf-activity", Activity, {
     const held = JSON.parse(feed.shown);
     const targets = [...current, ...held]
       .map(({ widget }) => (widget ? `#${encodeURIComponent(widget)}` : null))
-      .filter((fragment) => fragment !== null && elementById(fragment));
+      .filter((fragment) => fragment !== null)
+      .filter((fragment) => elementById(fragment));
     return {
       key: STORED + element.id,
       ready,

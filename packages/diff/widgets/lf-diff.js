@@ -1102,7 +1102,9 @@ export const ReturnFocus = Command.make(
 // ---------------------------------------------------------------------------
 
 // Effect UI hands a Mount a later draw's args while it is still patching the nodes, so
-// what reads the drawn nodes waits for that draw to commit, as `Keys` does.
+// what reads the drawn nodes waits for that draw to commit, as `Keys` does: `Connect`
+// answers Leaf with the outlets a draw holds and says `lf-layout` for the folds it
+// changed, and `Present` tells the page what a draw shows.
 const afterCommit = Effect.callback((resume) => {
   queueMicrotask(() => resume(Effect.void));
 });
@@ -1457,28 +1459,19 @@ function cutPath() {
   if (!this.hasAttribute("data-lf-cut")) return null;
   return { name: this.querySelector(".lf-diff-path")?.textContent ?? "" };
 }
-const WatchPath = Mount.make(
-  "WatchDiffPath",
-  { args: { path: Schema.String } },
-  (row, _args, changes) => {
-    let watched = [];
-    const watch = () => {
-      for (const part of watched) pathSizes.unobserve(part);
-      watched = [...row.querySelectorAll(PARTS)];
-      for (const part of watched) pathSizes.observe(part);
-    };
-    return Stream.runForEach(changes, () =>
-      Effect.andThen(afterCommit, Effect.sync(watch)),
-    ).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          for (const part of watched) pathSizes.unobserve(part);
-        }),
-      ),
-      Effect.as(Component.noop),
-    );
-  },
-);
+// A path is keyed by its names (`filePath`), so one that changes is a new node, and
+// the Mount on it watches the parts it was drawn with.
+const WatchPath = Mount.make("WatchDiffPath", {}, (path) => {
+  const watched = [...path.querySelectorAll(PARTS)];
+  for (const part of watched) pathSizes.observe(part);
+  return Effect.never.pipe(
+    Effect.ensuring(
+      Effect.sync(() => {
+        for (const part of watched) pathSizes.unobserve(part);
+      }),
+    ),
+  );
+});
 
 /** A failure the root reports, once each time it arrives. */
 const Failure = Schema.Struct({ key: Schema.String, message: Schema.String });
@@ -1612,6 +1605,7 @@ function filePath(h, { path, previousPath }) {
   return h.span
     .key(JSON.stringify([path, previousPath ?? null]))
     .class("lf-diff-path")
+    .onMount(WatchPath())
     .children(
       ...(previousPath
         ? [
@@ -1832,9 +1826,6 @@ function fileEntry(
             .class("lf-diff-head lf-disclosure-marker")
             .attrs(head)
             .prop("lfPreview", cutPath)
-            .onMount(
-              WatchPath({ path: JSON.stringify([path, summary.previousPath ?? null]) }),
-            )
             .children(
               filePath(h, counted ? summary : { path }),
               counted ? fileStat(h, summary) : null,

@@ -681,8 +681,10 @@ def test_a_settle_after_one_whose_source_moved_as_it_was_checked_publishes(
 ):
     """The agent undoes an edit while a publication checks the edit. That publication
     holds what it checked, so the next settle publishes the page again, though the
-    page is back as the publication before left it (`storage.Publications`)."""
+    page is back as the publication before left it, and though a tab's read activates
+    the page again while the publication uploads (`storage.Publications`)."""
     from leaf.records import revisioning
+    from leaf_website import storage
     from leaf_website.storage import restore
 
     site = tmp_path / "site"
@@ -698,6 +700,13 @@ def test_a_settle_after_one_whose_source_moved_as_it_was_checked_publishes(
         os.replace(aside, source)
         return result
 
+    uploaded = storage._store
+
+    def read_while_uploaded(*arguments):
+        monkeypatch.setattr(storage, "_store", uploaded)
+        revisioning.activate_source(private)
+        return uploaded(*arguments)
+
     with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
         assert restore(site)
@@ -706,7 +715,38 @@ def test_a_settle_after_one_whose_source_moved_as_it_was_checked_publishes(
         os.replace(source, aside)
         source.write_text(PAGE.replace("</h2>", "</h2><lf-no-such-widget>", 1))
         monkeypatch.setattr(revisioning, "check_source", undone_while_checked)
+        monkeypatch.setattr(storage, "_store", read_while_uploaded)
         settle(publications, private)
         assert len(stored["publications"]) == 2
         settle(publications, private)
         assert len(stored["publications"]) == 3
+
+
+def test_a_page_whose_directory_cant_be_read_whole_is_not_published(
+    page_dir, tmp_path, monkeypatch
+):
+    """A record replaces the page whole when it is restored, so a page holding a
+    directory the server can't read fails to publish, and the store keeps the page as
+    it was rather than a record without that directory's files."""
+    from leaf_website.storage import restore
+
+    site = tmp_path / "site"
+    private = site / "page"
+    shutil.copytree(page_dir, private)
+    write_manifest(site, {"/example": ("page", "example")})
+    notes = private / "notes"
+    notes.mkdir()
+    (notes / "kept.txt").write_text("Kept by the agent")
+    with durable_page_store() as (store_url, stored):
+        monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
+        assert restore(site)
+        publications = serving(Publications(site, RESTORED), monkeypatch)
+        notes.chmod(0)
+        try:
+            with pytest.raises(PermissionError):
+                settle(publications, private)
+        finally:
+            notes.chmod(0o755)
+        assert stored["publications"] == []
+        settle(publications, private)
+        assert "notes/kept.txt" in stored["publications"][-1]["record"]

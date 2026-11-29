@@ -282,6 +282,31 @@ def _recorded(page_dir: Path, path: Path) -> bool:
     )
 
 
+def _outside(page_dir: Path) -> frozenset[Path]:
+    """Each file the page binds from outside its directory."""
+    return frozenset(
+        path
+        for path in bound_paths(page_dir).values()
+        if not path.is_relative_to(page_dir)
+    )
+
+
+def _parents(paths: frozenset[Path]) -> set[Path]:
+    return {path.parent for path in paths}
+
+
+def _followed(page_dir: Path, outside: frozenset[Path], path: Path) -> bool:
+    """Whether a change at `path` may move the page's reading (`_reading`)."""
+    return _recorded(page_dir, path) or path in outside
+
+
+def _unwalked(error: OSError) -> None:
+    # A directory removed while it is walked is gone from the page. One that can't be
+    # read would leave its files out of a record that replaces the page whole.
+    if not isinstance(error, FileNotFoundError):
+        raise error
+
+
 def _record_files(page_dir: Path) -> list[Path]:
     """Every regular file in the page directory the record carries (`_recorded`),
     whoever wrote it. So the record holds Leaf's files, the author's and the agent's,
@@ -293,7 +318,7 @@ def _record_files(page_dir: Path) -> list[Path]:
         *PUBLICATION.others(page_dir / DATA_DIR / "*.json"),
     }
     files = []
-    for directory, _subdirectories, names in os.walk(page_dir):
+    for directory, _subdirectories, names in os.walk(page_dir, onerror=_unwalked):
         for name in names:
             path = Path(directory, name)
             if (
@@ -308,8 +333,9 @@ def _record_files(page_dir: Path) -> list[Path]:
 
 def _reading(page_dir: Path, files: list[Path] | None = None) -> str:
     """What a page's record and responses are made from, as stat stamps: each file the
-    record carries (`files`, read again where None), and each file the page binds from
-    outside its directory, which its state answers with (`file_bindings.observed`)."""
+    record carries (`files`, read again where None), and each file the page binds,
+    which its state answers with, stamped as its readers stamp it
+    (`file_bindings.observed`)."""
     stamps = [
         (path.relative_to(page_dir).as_posix(), file_stamp(path))
         for path in (_record_files(page_dir) if files is None else files)
@@ -317,7 +343,6 @@ def _reading(page_dir: Path, files: list[Path] | None = None) -> str:
     stamps.extend(
         (f"$file:{name}", observed(path))
         for name, path in bound_paths(page_dir).items()
-        if not path.is_relative_to(page_dir)
     )
     return hashlib.sha256(repr(stamps).encode()).hexdigest()
 
@@ -507,10 +532,11 @@ class Publications:
     The server opens each page a request binds before the request reads or writes it
     (`open`), and settles it before answering (`settle`), so a write is answered only
     once the store holds it, and failing to publish fails the request. An opened page
-    is followed: a thread waits on changes to the files its record carries, and settles
-    the page after each, so what the agent writes between requests reaches the store
-    as it lands, as a development server publishes what an editor saves. A change the
-    store refuses is tried again, at growing intervals, until the store takes it.
+    is followed: a thread waits on changes to the files its record carries and to the
+    files it binds from elsewhere, and settles the page after each, so what the agent
+    writes between requests reaches the store as it lands, as a development server
+    publishes what an editor saves. A change the store refuses is tried again, at
+    growing intervals, until the store takes it.
 
     A page is published only where it moved from what the store holds. The store holds
     a page it restored at its last publication, so the server publishes a restored
@@ -521,9 +547,9 @@ class Publications:
 
     A publication captures the page under its append lease and uploads it after, so
     the agent's next transaction waits only for the capture. It records the reading it
-    captured only where the activation it captured with still covers the page's source
-    (`revisioning.held_activation`), so a write that lands while the source is checked
-    leaves the page to publish again."""
+    captured only where the activation it captured with covers the page's source as
+    the capture left it (`revisioning.held_activation`), so a write that lands while
+    the source is checked leaves the page to publish again."""
 
     def __init__(self, site_root: Path, restored: frozenset[str] = frozenset()):
         self.site_root = site_root.resolve()
@@ -572,8 +598,11 @@ class Publications:
                     publication, reading = _capture(
                         transaction, self.site_root, self.manifest, root, blobs
                     )
+                    # Asked under the lease, where no other read of the page can
+                    # activate it again and replace the answer the capture used.
+                    covered = held_activation(page_dir, *source_readings(page_dir))
                 _store(self.manifest["release"], publication, blobs)
-            if held_activation(page_dir, *source_readings(page_dir)) is not None:
+            if covered is not None:
                 page.published = reading
 
     def hold_drafts(
@@ -597,21 +626,38 @@ class Publications:
             return page
 
     def _follow(self, page_dir: Path) -> None:
-        changes = FileChanges({page_dir: True}, partial(_recorded, page_dir))
+        changes: FileChanges | None = None
         retry = None
         while True:
-            # Taken before `settle` reads the page, so a write during a publication
-            # wakes the next wait.
-            generation = changes.mark()
             try:
+                outside = _outside(page_dir)
+                roots = {page_dir: True, **dict.fromkeys(_parents(outside), False)}
+                # A new watch where the page's bindings or its directory moved, taken
+                # before the old one closes, so a change between the two is heard.
+                if changes is None or not changes.matches(roots):
+                    replaced, changes = (
+                        changes,
+                        FileChanges(roots, partial(_followed, page_dir, outside)),
+                    )
+                    if replaced is not None:
+                        replaced.close()
+                # Taken before `settle` reads the page, so a write during a
+                # publication wakes the next wait.
+                generation = changes.mark()
                 self.settle(page_dir)
-                retry = None
             except Exception as error:
                 log_agent(
                     "page_publication_failed",
                     route=self.roots[page_dir],
                     **fault_fields(error),
                 )
-                # The container may stop before another change or request comes.
+                # The container may stop before another change or request comes, so
+                # try again, with a watch taken afresh in case the failure was its.
                 retry = min(2 * retry, RETRY_CAP) if retry else 1.0
-            changes.wait(generation, retry)
+                if changes is not None:
+                    changes.close()
+                    changes = None
+                time.sleep(retry)
+                continue
+            retry = None
+            changes.wait(generation, None)

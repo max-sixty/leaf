@@ -107,10 +107,12 @@
  * autoscroll at an edge.
  *
  * Keys. The grip's rows are the board's, since they read the gesture the board holds:
- * `ShowBoard` makes each card's rows once and the card seats them on its grip, where a
- * key scope of one control's own belongs. They read the board's latest drawing when a
- * key is pressed, and send the board a message; grabbing says where the card starts and
- * which keys act on it now (`AnnounceGrab`). The page's own keys still work mid-grab, and
+ * `ShowBoard` makes each card's rows once and the card's view states them on its grip
+ * with `Keys`, where a key scope of one control's own belongs. Each row runs a function
+ * that reads the board's latest drawing when its key is pressed and sends the board a
+ * message, since a row's `message` would reach the card that drew it. Grabbing says
+ * where the card starts and which keys act on it now (`AnnounceGrab`). The page's own
+ * keys still work mid-grab, and
  * that is not an oversight: any of them that takes focus off the grip (c into the
  * composer, d to the next Decision) moves the user's current location off it, and that
  * cancels the grab and puts the card back where it was. A held card therefore cannot be

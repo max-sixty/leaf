@@ -136,6 +136,16 @@ again only on `lf-preview`
 `lfPreview` on a row or a child outlet's `lfHold`, the view sets on that node with
 `.prop()`.
 
+A Mount's args are compared with the last draw's on every draw, by their Schema's
+equivalence. `Schema.Any`, `Schema.Unknown` and `Schema.instanceOf` compare with
+`Equal.equals`, which hashes the whole value and walks it, and walks a DOM node through
+every property it reaches unless `options.inputs` returned that node as one of its
+values. So an arg that holds a node takes an identity equivalence,
+`Schema.Unknown.pipe(Schema.overrideToEquivalence(() => (a, b) => a === b))`, and a large
+value takes a schema of its fields. Messages from two Mounts' streams reach `update` in
+no fixed order, so messages whose order matters, such as a pointer's moves and its
+release, come from one Mount.
+
 The component's own events, which its `events` schema declares and its `update` emits,
 are for the page around it: each reaches the page as a bubbling, composed `CustomEvent`
 named by its lowercased tag. Some of what Leaf hears or reads off the element has no

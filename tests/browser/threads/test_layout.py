@@ -665,17 +665,16 @@ def test_opening_message_reactions_does_not_reflow_the_thread(browser, serve):
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_a_pages_light_rules_stop_at_the_chrome(request, serve, engine):
     """A page's CSS is ordinary CSS over its document: its `button` and `a` rules dress
-    the controls a widget builds as they dress its prose. They stop at the chrome, which
+    the controls a widget builds in the document as they dress its prose. They stop at
+    the chrome, which
     rolls a page rule as light as one class back to Leaf's own faces
     (styles/chrome-guard.css): without that, a page's `button` rule turned all of the
     panel's buttons cursive and red. A face set on body reaches prose by inheritance and
     stops at controls and chrome, which state their own. A token set on :root, a
     condition on an ancestor and a pseudo-element keep working as page CSS does."""
-    board = (
-        '<h1>t</h1><lf-board id="b"><lf-column id="c1" label="To do">'
-        '<lf-card id="k1">One</lf-card><lf-card id="k2">Two</lf-card></lf-column>'
-        '<lf-column id="c2" label="Done"></lf-column></lf-board>'
-        '<p>See <a href="#b">the board</a>.</p>'
+    draft = (
+        '<h1>t</h1><lf-draft id="d"><pre>Move the readers first.</pre></lf-draft>'
+        '<p>See <a href="#d">the draft</a>.</p>'
     )
     page = open_page(
         request.getfixturevalue(engine),
@@ -683,7 +682,7 @@ def test_a_pages_light_rules_stop_at_the_chrome(request, serve, engine):
             serve(
                 leaf_page(
                     "t",
-                    board,
+                    draft,
                     head="<style>button, a, .lf-ui { font-family: cursive;"
                     " color: rgb(255, 0, 0); }"
                     "body { font-style: italic; letter-spacing: 3px; }"
@@ -719,7 +718,7 @@ def test_a_pages_light_rules_stop_at_the_chrome(request, serve, engine):
     assert faces["prose"][1:5] == ["cursive", "rgb(255, 0, 0)", "italic", "3px"], faces[
         "prose"
     ]
-    assert faces["controls"], "the board built no control to read"
+    assert faces["controls"], "the draft built no control to read"
     assert faces["chrome"], "the chrome built no button to read"
     assert {tuple(face[1:3]) for face in faces["controls"]} == {
         ("cursive", "rgb(255, 0, 0)")
@@ -790,7 +789,7 @@ def test_a_theme_package_styles_every_page_as_the_pages_own_sheet_does_one(
     every widget package's defaults (layer.py, `lf-overrides`), so its `main` padding beats
     the column Layout's and its plain `lf-card` rule beats the board's own `lf-card`
     rule. Like the page's own rules, its `button` rule dresses the page's buttons and the
-    controls the board builds."""
+    controls a widget builds in the document, as a draft's."""
     theme = tmp_path / "theme"
     theme.mkdir()
     (theme / "registry.json").write_text(
@@ -819,7 +818,8 @@ def test_a_theme_package_styles_every_page_as_the_pages_own_sheet_does_one(
                 "t",
                 '<h1>t</h1><p><button id="own" type="button">Own</button></p>'
                 '<lf-board id="b"><lf-column id="c1" label="To do">'
-                '<lf-card id="k1">One</lf-card></lf-column></lf-board>',
+                '<lf-card id="k1">One</lf-card></lf-column></lf-board>'
+                '<lf-draft id="d"><pre>Move the readers first.</pre></lf-draft>',
             ),
             packages=("./theme",),
         ),
@@ -830,14 +830,14 @@ def test_a_theme_package_styles_every_page_as_the_pages_own_sheet_does_one(
             main: cs(document.querySelector('main')).paddingTop,
             card: cs(document.getElementById('k1')).paddingLeft,
             own: cs(document.getElementById('own')).fontFamily,
-            controls: [...document.querySelectorAll('lf-board button.lf-ui')].map(
+            controls: [...document.querySelectorAll('lf-draft button.lf-ui')].map(
                 el => cs(el).fontFamily),
         };
     }""")
     assert faces["main"] == "11px", faces
     assert faces["card"] == "13px", faces
     assert faces["own"] == "cursive", faces
-    assert faces["controls"], "the board built no control to read"
+    assert faces["controls"], "the draft built no control to read"
     assert set(faces["controls"]) == {"cursive"}, faces
 
 

@@ -10,9 +10,9 @@
    and records nothing itself.
 
    The grip is a symbol (controls.js) whose keys are the board's: the face carries the
-   grip's rows, which read the board as it stands when a key is pressed, and the card
-   seats them on the grip, the one node they belong to (lf-board.js, "Keys"). A press of
-   the grip or of a destination button, which names its column
+   grip's rows, which read the board as it stands when a key is pressed, and the card's
+   view states them on the grip with `Keys`, the one node they belong to (lf-board.js,
+   "Keys"). A press of the grip or of a destination button, which names its column
    (`data-lf-board-target`), is the board's to hear.
 
    A card whose `shows` names another widget is a view of the pick that widget holds as
@@ -25,9 +25,9 @@
    script rewrites `shows` (`ownerOf`). A card whose binding finds no widget shows no
    choice and can't be moved. */
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { Keys, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import {
-  offerActionElement,
+  actionPress,
   offerAttributes,
   pressAttributes,
 } from "/runtime/lib/controls.js";
@@ -80,53 +80,27 @@ const DRAG = "Drag to move";
 const gripPreview = () => ({ keys: PRESS.map((binding) => [binding]), detail: [DRAG] });
 const heldPreview = () => false;
 
-// The grip wears the symbol role's face, which a view's attributes can't draw
-// (controls.js, `pressAttributes`), names its card where it stands, and carries the
-// rows its face gives it. Its rows read whether the card can move and is held, so the
-// grip says `lf-commands` as either changes, and `lf-preview` as the card is taken up
-// or put down.
-const OfferGrip = Mount.make(
-  "OfferGrip",
-  {
-    args: {
-      name: Schema.String,
-      held: Schema.Boolean,
-      movable: Schema.Boolean,
-      rows: Schema.Any,
-    },
-  },
-  (grip, _args, changes) => {
-    let held;
-    return Stream.runForEach(changes, (args) =>
-      Effect.sync(() => {
-        offerActionElement(grip, "symbol", "lf-grip", args.name, { action: "move" });
-        if (grip.lfCommands?.rows !== args.rows)
-          grip.lfCommands = { title: "On a card grip", rows: args.rows };
-        grip.dispatchEvent(
-          new CustomEvent("lf-commands", { bubbles: true, composed: true }),
-        );
-        if (held !== undefined && held !== args.held)
-          grip.dispatchEvent(
-            new CustomEvent("lf-preview", { bubbles: true, composed: true }),
-          );
-        held = args.held;
-      }),
-    ).pipe(Effect.as(Component.noop));
-  },
-);
-
 // Says `change` on the card each time Leaf sets its `choice`, keeping the id its
-// binding read.
-const SaysChoice = Mount.make(
-  "SaysChoice",
-  { args: { choice: Schema.Unknown } },
+// binding read, and `lf-preview` on its grip as the card is taken up or put down, since
+// the grip previews nothing while the card moves.
+const Says = Mount.make(
+  "Says",
+  { args: { choice: Schema.Unknown, held: Schema.Boolean } },
   (root, _args, changes) => {
     const card = cardHolding(root);
-    return Stream.runForEach(changes, ({ choice }) =>
+    let said = null;
+    return Stream.runForEach(changes, (args) =>
       Effect.sync(() => {
-        if (!card || choice === undefined) return;
-        if (!owners.has(card)) owners.set(card, card.getAttribute("shows") || null);
-        card.dispatchEvent(new Event("change"));
+        if (!card) return;
+        if (args.choice !== undefined && args.choice !== said?.choice) {
+          if (!owners.has(card)) owners.set(card, card.getAttribute("shows") || null);
+          card.dispatchEvent(new Event("change"));
+        }
+        if (said && said.held !== args.held)
+          gripOf(card)?.dispatchEvent(
+            new CustomEvent("lf-preview", { bubbles: true, composed: true }),
+          );
+        said = args;
       }),
     ).pipe(Effect.as(Component.noop));
   },
@@ -148,10 +122,19 @@ export const Card = Html.component({
     const { face, choice } = h.props;
     return h.div
       .style({ display: "contents" })
-      .onMount(SaysChoice({ choice }))
+      .onMount(Says({ choice, held: Boolean(face?.held) }))
       .children(
+        // The grip wears the symbol role's face and names its card where it stands.
         face
-          ? h.button
+          ? actionPress(
+              h,
+              "symbol",
+              "lf-grip",
+              `Move: ${face.title} — ${face.column}`,
+              {
+                action: "move",
+              },
+            )
               .key("grip")
               // A revision that rewrites any card replaces the board, and a user on
               // this grip is on the same card's grip in the replacement
@@ -161,14 +144,7 @@ export const Card = Html.component({
               .attr("aria-disabled", String(!face.movable))
               .attr("tabindex", face.movable ? "0" : "-1")
               .prop("lfPreview", face.held ? heldPreview : gripPreview)
-              .onMount(
-                OfferGrip({
-                  name: `Move: ${face.title} — ${face.column}`,
-                  held: face.held,
-                  movable: face.movable,
-                  rows: face.rows,
-                }),
-              )
+              .onMount(Keys({ scope: { title: "On a card grip", rows: face.rows } }))
           : null,
         h.slot.key("words"),
         // A button for every column, hidden where the card can't go now, so a move

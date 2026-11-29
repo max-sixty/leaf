@@ -1270,10 +1270,13 @@ function coverIn(root, band, target, bands, stop, standing, children, subject) {
           : by;
       if (!boxless && !holds && node !== target) boxes.push({ node, box, by: at });
       const control = node.matches(CONTROL);
+      // A shadow tree is read whole as cover unless the pin stands on its host: the
+      // walk crosses the target's own tree, as it crosses those of the hosts holding it.
+      const sealed = node.shadowRoot !== null && node !== target;
       if (
         !boxless &&
         !holds &&
-        (node.shadowRoot || node.matches(OPAQUE) || control) &&
+        (sealed || node.matches(OPAQUE) || control) &&
         node.checkVisibility()
       ) {
         const clipped = clippedRect(box, node, bands, stop);
@@ -1375,8 +1378,8 @@ function standFolded(row, fold, on) {
 // Prepares each pin's seats and what they must keep off (`entry.pin`), which `seatEntry`
 // seats in the shared seating order, avoiding the final rows and held labels already
 // placed. A row this pass keeps from its record (`seatings`) is prepared already. The
-// walk crosses the shadow hosts holding the target, so their words and controls bound its
-// seat just as the document's do.
+// walk crosses the target's own shadow tree and those of the hosts holding it, so their
+// words and controls bound its seat just as the document's do.
 //
 // A pin's seats, in the order it takes them, all touch its target (`seatRow`): just
 // outside the target's top-right corner; for a run of text or a quoted passage, whose

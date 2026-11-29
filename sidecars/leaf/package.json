@@ -1,0 +1,7 @@
+{
+  "name": "leaf_sidecar",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Antigravity App sidecar and auxiliary pane UI for Leaf"
+}

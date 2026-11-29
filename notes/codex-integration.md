@@ -243,7 +243,7 @@ drawn. This comes from reading the bundle and hasn't been run.
 Candidate model tools would read page state, reply, declare work and validate
 authored changes. MCP tools or App Server dynamic tools could call the same
 Python functions as the CLI, instead of constructing arguments for the existing
-generic `run` tool (`codex_tool.py`).
+generic `run` tool (`mcp_tool.py`).
 
 First test a complete feedback turn with the smallest useful tool set. Compare
 it with the CLI path for target-selection errors and unnecessary model work.

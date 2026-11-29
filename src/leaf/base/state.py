@@ -61,17 +61,28 @@ def installed_copy(root: Path) -> bool:
     cache, `<config>/plugins/cache/<marketplace>/leaf/<version>`. Claude Code
     installs each update as a new copy without `.git`, whose version component is
     the source commit's SHA, since Leaf leaves its manifest version unset. Codex
-    keeps one clone, at the version `local`, and replaces it in place. Pi clones a
-    git package into `~/.pi/agent/git/<host>/<path>`, or a project's
-    `.pi/git/<host>/<path>`, and resets the clone in place to update it. Where a
-    copy is updated in place, only the commit it holds tells two versions apart
-    (`layer.payload_provenance`)."""
+    keeps one clone, at the version `local`, and replaces it in place. Antigravity
+    installs plugins without `.git` into `<config>/plugins/leaf` or a workspace's
+    `.agents/plugins/leaf`. Pi clones a git package into
+    `~/.pi/agent/git/<host>/<path>`, or a project's `.pi/git/<host>/<path>`, and
+    resets the clone in place to update it. Where a copy is updated in place, only
+    the commit it holds tells two versions apart (`layer.payload_provenance`)."""
     parents = root.parents
     if (
         len(parents) >= 4
         and root.parent.name == "leaf"
         and parents[2].name == "cache"
         and parents[3].name == "plugins"
+    ):
+        return True
+    if (
+        root.name == "leaf"
+        and root.parent.name == "plugins"
+        and not (root / ".git").exists()
+        and (
+            (root / "plugin.json").is_file()
+            or (root / ".antigravity-plugin" / "plugin.json").is_file()
+        )
     ):
         return True
     return any(
@@ -1250,7 +1261,14 @@ if __name__ == "__main__":
     # 3 skips the hook; any failure runs it whole.
     if len(sys.argv) == 3 and sys.argv[1] == "hook-gate":
         payload = json.load(sys.stdin)
-        if worker_tool_batch(sys.argv[2], payload):
+        harness = sys.argv[2]
+        if worker_tool_batch(harness, payload):
             sys.exit(3)
-        sys.exit(0 if held_claims(payload.get("session_id") or "") else 3)
+        sid = payload.get("session_id") or payload.get("conversationId") or ""
+        if held_claims(sid):
+            sys.exit(0)
+        if harness == "antigravity":
+            event = payload.get("hookEventName") or payload.get("hook_event_name")
+            print('{"decision":"allow"}' if event == "Stop" else "{}")
+        sys.exit(3)
     main()

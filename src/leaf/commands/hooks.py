@@ -116,14 +116,20 @@ from leaf.records.transaction import owned_pages
 if TYPE_CHECKING:
     from leaf.base.harness import Harness
 
-if TYPE_CHECKING:
-    from leaf.base.harness import Harness
+
+def _emit_empty(hooked: "Harness", event: str) -> None:
+    if (empty := hooked.hook_empty(event)) is not None:
+        print(json.dumps(empty), flush=True)
 
 
-def cmd_hook(harness: str, payload: dict) -> None:
+def cmd_hook(harness: str, payload: dict, *, _normalized: bool = False) -> None:
     """Answer one hook of `harness`, the name its registration passes."""
     started = time.monotonic()
-    event, sid = payload.get("hook_event_name"), payload.get("session_id") or ""
+    from leaf.base.harness import HOOK_HARNESSES, hook_harness
+
+    if not _normalized:
+        payload = HOOK_HARNESSES[harness].hook_payload(payload)
+    sid = payload.get("session_id") or ""
     if worker_tool_batch(harness, payload):
         return
     if sid:
@@ -133,27 +139,26 @@ def cmd_hook(harness: str, payload: dict) -> None:
     if not sid:
         return
     mark_root(sid, PLUGIN_ROOT)
-    assert isinstance(event, str)
-    if event == "PreToolUse" and not first_hook_for_tool(
-        sid, payload.get("tool_use_id")
-    ):
-        return
-    from leaf.base.harness import hook_harness
-
     hooked = hook_harness(harness, sid)
-    payload = hooked.hook_payload(payload)
-    turn_id = payload.get("turn_id")
+    event = payload.get("hook_event_name")
+    assert isinstance(event, str)
     if event == "PreToolUse":
+        if not first_hook_for_tool(sid, payload.get("tool_use_id")):
+            _emit_empty(hooked, event)
+            return
         if not held_claims(sid):
             # The launcher skipped this turn's prompt hook (`bin/leaf`),
             # so the turn a claim joins opens here, before the command.
-            prompt_turn(sid, turn_id)
+            prompt_turn(sid, payload.get("turn_id"))
+            _emit_empty(hooked, event)
             return
         if not hooked.commits_hook_context:
             from leaf.agents.delivery import confirm_entered
 
             confirm_entered(hooked, payload)
+        _emit_empty(hooked, event)
         return
+    turn_id = payload.get("turn_id")
     # What kept a page the session still means to serve from serving again.
     unserved = []
     if event in {"UserPromptSubmit", "TurnStart"}:
@@ -165,6 +170,7 @@ def cmd_hook(harness: str, payload: dict) -> None:
             unserved = serve_again(hooked, started)
         expected = prompt_turn(sid, turn_id)
         if expected is None or event == "TurnStart":
+            _emit_empty(hooked, event)
             return
     else:
         expected = session_record(sid)
@@ -172,6 +178,8 @@ def cmd_hook(harness: str, payload: dict) -> None:
     if event == "SessionStart":
         if payload.get("source") == "compact" and (context := reload_skill(sid)):
             print(json.dumps(hooked.hook_context(event, context)), flush=True)
+        else:
+            _emit_empty(hooked, event)
         return
     if turn_id and event != "UserPromptSubmit":
         # A first trusted step can identify an unknown session-scoped turn.
@@ -180,9 +188,11 @@ def cmd_hook(harness: str, payload: dict) -> None:
         with flocked(session_lock_path(sid)):
             record = session_record(sid)
             if record is None or turn_closed(record):
+                _emit_empty(hooked, event)
                 return
             if record["turn"] != turn_id:
                 if record["provider"] or event != "PostToolUse":
+                    _emit_empty(hooked, event)
                     return
                 expected = advance_turn(sid, turn_id, running=True)
             else:
@@ -194,6 +204,7 @@ def cmd_hook(harness: str, payload: dict) -> None:
         close_session_turn(
             sid, turn_id, expected=expected, ended_at=payload.get("ended_at")
         )
+        _emit_empty(hooked, event)
         return
     if (
         event in {"UserPromptSubmit", "PostToolBatch", "Stop"}
@@ -211,22 +222,32 @@ def cmd_hook(harness: str, payload: dict) -> None:
         print(json.dumps(hooked.hook_context(event, prompt)))
         return
     if event == "PostToolUse":
+        _emit_empty(hooked, event)
         return
     if not unserved and not owned_pages(sid):
         if event == "Stop":
             close_session_turn(sid, turn_id, expected=expected)
+        _emit_empty(hooked, event)
         return
     # Prompt and Stop debt and delivery reading belongs to the hook transport.
     from leaf.commands.hook_transport import carry_turn
 
-    ended = carry_turn(
+    outcome = carry_turn(
         hooked, event, sid, payload, expected, started=started, unserved=unserved
     )
-    if ended:
+    if outcome == "ended":
         close_session_turn(sid, turn_id, expected=expected)
+        if hooked.input_wakes() and not hooked.watches_between_turns():
+            from leaf.commands.session import nudge_pending
+
+            nudge_pending(sid)
         # A Stop that ends the turn printed nothing, so its output can tell the user.
         if notice := hooked.unloaded_module():
             print(json.dumps(notice), flush=True)
+        else:
+            _emit_empty(hooked, event)
+    elif outcome != "printed":
+        _emit_empty(hooked, event)
 
 
 def offer_at_step(
@@ -555,13 +576,14 @@ def main(
         raise Refused(
             f"hook expects the harness's JSON payload on stdin ({error.msg})"
         ) from error
-    sid = payload.get("session_id") or ""
-    if payload.get("hook_event_name") == "PreToolUse" and sid:
+    from leaf.base.harness import HOOK_HARNESSES, hook_harness
+
+    normalized = HOOK_HARNESSES[harness].hook_payload(payload)
+    sid = normalized.get("session_id") or ""
+    if normalized.get("hook_event_name") == "PreToolUse" and sid:
         # Hooks run outside the harness's sandbox and shell commands inside it.
         # Claude Code's registration runs this only before a command naming
         # `leaf`, so a session that never runs one opens no road out (`bridge.py`).
-        from leaf.base.harness import hook_harness
-
         hook_harness(harness, sid).escape_sandbox()
     if pages:
         cmd_pages(payload)
@@ -583,7 +605,7 @@ def main(
         if woke:
             print(woke, flush=True)
         return
-    cmd_hook(harness, payload)
+    cmd_hook(harness, normalized, _normalized=True)
 
 
 def _watch_from_new_copy(harness: str, payload: dict) -> NoReturn:

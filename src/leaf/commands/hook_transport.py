@@ -588,11 +588,14 @@ def carry_turn(
     *,
     started: float,
     unserved: list[Finding],
-) -> bool | None:
+) -> str | None:
     """Compose this lifecycle's page input, obligations, and the pages a prompt
     could not serve again (`unserved`, `reconnect.serve_again`) into the one hook
     output its harness reads, recording a delivery it hands over inline by
-    `CONFIRM_WITHIN` after `started`, the hook's `time.monotonic()` as it began."""
+    `CONFIRM_WITHIN` after `started`, the hook's `time.monotonic()` as it began.
+
+    Returns `"ended"` when Stop lets the turn end, `"printed"` when hook output was
+    written to stdout, or None when nothing was printed."""
     # What Leaf queued since the agent last heard (`clerk.queued`), which the next
     # prompt or tool boundary carries.
     told = queued(sid) if event in {"UserPromptSubmit", "PostToolBatch"} else []
@@ -642,7 +645,7 @@ def carry_turn(
         repeated=bool(payload.get("stop_hook_active")),
         reminds=harness.watches_between_turns(),
     ):
-        return True
+        return "ended"
     # A tool boundary carries only new input and a status line gone unrenewed;
     # response-debt and housekeeping reminders belong to prompt and Stop. It
     # neither reopens nor ends a turn.
@@ -733,3 +736,5 @@ def carry_turn(
         assert event is not None
         print(json.dumps(harness.hook_context(event, message)), flush=True)
         heard(sid, told)
+        return "printed"
+    return None

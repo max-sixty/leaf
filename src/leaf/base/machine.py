@@ -95,7 +95,7 @@ def pid_alive(pid: int) -> bool:
 # the sandbox runtime Claude Code runs its shell commands under
 # (`SANDBOX_RUNTIME=1`), which the README's settings let reach Leaf's bridge, and
 # Codex's, which Leaf's plugin leaves through the `run` tool of its MCP server
-# (`codex_tool.py`). Codex names its macOS sandbox (`CODEX_SANDBOX=seatbelt`) and,
+# (`mcp_tool.py`). Codex names its macOS sandbox (`CODEX_SANDBOX=seatbelt`) and,
 # on every platform, a sandbox that denies the network
 # (`CODEX_SANDBOX_NETWORK_DISABLED=1`). Each variable is the harness's own
 # statement, as CLAUDE_PID is, rather than a guess from what a refusal looked like.
@@ -105,6 +105,10 @@ _CODEX_REMEDY = (
     'allow the tool ("Agent sandboxes" in '
     f"{PLUGIN_ROOT / 'README.md'})"
 )
+_ANTIGRAVITY_REMEDY = (
+    "rerun it with the `run` tool of the `leaf` MCP server, which runs leaf outside "
+    f'the terminal sandbox ("Agent sandboxes" in {PLUGIN_ROOT / "README.md"})'
+)
 SANDBOX_REMEDIES = {
     "SANDBOX_RUNTIME": (
         'rerun it outside the sandbox; "Agent sandboxes" in '
@@ -113,6 +117,7 @@ SANDBOX_REMEDIES = {
     ),
     "CODEX_SANDBOX": _CODEX_REMEDY,
     "CODEX_SANDBOX_NETWORK_DISABLED": _CODEX_REMEDY,
+    "ANTIGRAVITY_AGENT": _ANTIGRAVITY_REMEDY,
 }
 
 

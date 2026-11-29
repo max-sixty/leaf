@@ -36,6 +36,7 @@ The table lists each fact the fold reads, and when it stops being believed.
 | service lifetime                                                       | `service.json`                                                                                  | `server start`: session or persistent                                                                                                                                                                                                 | `leaf server stop`; a session server also retires when no live claim holds it                                                                                                                                                      |
 | Codex delivery record                                                  | `sessions/<session>.deliveries/`                                                                | the adapter, or an embedded App Server harness                                                                                                                                                                                        | moves under `history/` once every batch is receipted, and goes at the next scan that finds all its pages gone (`codex.py`)                                                                                                         |
 | Codex adapter log                                                      | `sessions/<session>.codex.log`                                                                  | the adapter, begun afresh at each adapter start                                                                                                                                                                                       | removed when the adapter retires owning no page                                                                                                                                                                                    |
+| Antigravity endpoint                                                   | `sessions/<session>.antigravity` and `antigravity-app.json` (`harness.py`)                      | `AntigravityHarness.record_endpoint` and the desktop app sidecar (`sidecars/leaf/state.mjs`), mode 0600                                                                                                                               | when its language server PID exits                                                                                                                                                                                                 |
 | Leaf delivery                                                          | `<state-home>/deliveries/<id>.json`                                                             | whatever presents a delivery freezes it first (`delivery.freeze_delivery`)                                                                                                                                                            | removed by the sweep each page server runs as it starts, once every page it names is gone                                                                                                                                          |
 
 ### Activity
@@ -160,6 +161,10 @@ comparing the name. A watcher is one of:
 - **A hook watch under Pi**: the same watch, which Leaf's extension (`hooks/pi.ts`)
   starts as the session starts and as each run settles. When the watch exits with input
   and no run is going, the extension starts one.
+- **Nudge-on-admission under Antigravity**: Antigravity keeps no background watch
+  between turns. Instead, admission wakes an idle conversation directly via
+  `agentapi send-message` (`harness.antigravity_send_message`), and `PreInvocation`
+  delivers the batch before the woken turn's first model step.
 - **A model wait**: `leaf wait` runs the model starts itself. Every explicit wait prints
   the delivery; a large one comes in parts, and after the last part
   `leaf delivery ack <delivery-id> && leaf wait` advances the cursor and starts the
@@ -181,11 +186,11 @@ updates a page's previous owner received and left unanswered.
 
 ### The hook
 
-Each harness registers its hooks in `hooks/hooks.json`, `hooks/codex.json` or
-`hooks/pi.ts`, passing its name to `leaf hook --harness`, and the hook takes the
-session from its payload (`harness.hook_harness`). `hooks.py` owns what each hook does
-before it reads a page. SessionEnd runs `leaf session-end`, which `bin/leaf` hands to
-`state.py`'s standalone stdlib entry. `hook_transport.py` owns what the prompt,
+Each harness registers its hooks in `hooks/hooks.json`, `hooks/codex.json`, `hooks/pi.ts`
+or `hooks.json` (Antigravity), passing its name to `leaf hook --harness`, and the hook
+takes the session from its payload (`harness.hook_harness`). `hooks.py` owns what each
+hook does before it reads a page. SessionEnd runs `leaf session-end`, which `bin/leaf`
+hands to `state.py`'s standalone stdlib entry. `hook_transport.py` owns what the prompt,
 tool-boundary and Stop hooks hand into a turn:
 
 - Stop continues a turn for a page of the session's that has no running watcher and
@@ -196,9 +201,9 @@ tool-boundary and Stop hooks hand into a turn:
 - A page carrying `preview.json` owes no watcher for its status, since only a page
   handed to a user does.
 - A hook hands a delivery over inline only where the harness will show the model all
-  of it (`Harness.fits_hook_context`) and, for Claude Code and Pi, the hook records it
-  before its deadline. Otherwise it hands over a pointer the agent confirms with
-  `leaf delivery ack`.
+  of it (`Harness.fits_hook_context`) and, for Claude Code, Pi and Antigravity, the
+  hook records it before its deadline. Otherwise it hands over a pointer the agent
+  confirms with `leaf delivery ack`.
 - Under Claude Code, the prompt and tool-boundary hooks also carry the lines Leaf
   queued for the session's next step in `sessions/<session>.clerk`, and take each off
   the queue once printed (`clerk.py`). A line that tells the session of work it now
@@ -236,8 +241,11 @@ left once its presence look reads the turn ended by the harness's record
 (`server_rows.nudge_interrupted`). Claude Code's nudge is a user message through the session's messaging socket
 (`harness.message_claude_code_session`), whose docstring says when the recipient holds
 it; a background job whose worker has retired is resumed with the message as its next
-prompt instead (`harness.resume_claude_code_job`). The adapter and the host declare no
-nudge and need none: each queues or starts turns itself.
+prompt instead (`harness.resume_claude_code_job`). Antigravity's nudge sends a system
+message through `agentapi send-message` (`harness.antigravity_send_message`) to wake an
+idle conversation between turns, since Antigravity runs no background hook watch;
+`PreInvocation` then delivers the input before the next model step. The adapter and the
+host declare no nudge and need none: each queues or starts turns itself.
 
 ## Lifetime
 
@@ -267,8 +275,8 @@ Leaf its harness loaded, whose `bin/leaf` its hooks run, and a Codex task's adap
 starts from that copy too, the only one that claims for the session. Claude Code
 installs each update as a new copy and keeps a running process on the copy it loaded
 until `/reload-plugins`, or until a new process of the session, such as a resume or
-a background job's wake, loads the update. Codex and Pi each keep one copy and
-update it in place, so the session's next hook runs the update. A path names no
+a background job's wake, loads the update. Codex, Pi and Antigravity each keep one copy
+and update it in place, so the session's next hook runs the update. A path names no
 version there, so Leaf identifies a copy by its path and commit
 (`state.installed_copy`, `layer.payload_provenance`).
 

@@ -45,6 +45,7 @@ export default {
     "tests/runtime/*.test.mjs",
     "{build,dev,evals,.github/scripts}/**/*.{js,mjs,cjs}",
     "hooks/*.ts",
+    "sidecars/*/{main.mjs,app.js}",
     "worker/{src/index,test/**/*}.ts",
     ".config/dependency-cruiser.mjs",
     // A TypeScript module, whose imports name the JavaScript compiled beside it

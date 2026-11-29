@@ -85,11 +85,15 @@ PAYLOAD = (
     ".claude/skills/developing-leaf",
     ".claude/skills/ui-sweep",
     ".agents/plugins",
+    ".antigravity-plugin",
     ".claude-plugin",
     ".codex-plugin",
     "LICENSE",
     "bin",
     "hooks",
+    "hooks.json",
+    "mcp_config.json",
+    "sidecars",
     "skills",
     "src",
     "browser",
@@ -173,9 +177,9 @@ def environment(*, payload: Path | str | None = None, **extra: str) -> dict[str,
             "LEAF_HOST_LAUNCHER",
             "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
         )
-        # The session's own, and its Codex companion plugin's.
+        # The session's own, its Codex companion plugin's, and Antigravity's.
         and not (
-            key.startswith(("CLAUDE", "CODEX_COMPANION"))
+            key.startswith(("CLAUDE", "CODEX_COMPANION", "ANTIGRAVITY"))
             and key not in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN")
         )
         and (key == "PATH" or str(ROOT) not in value)

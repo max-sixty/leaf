@@ -46,6 +46,7 @@ from leaf.base.files import (
     version_revisions,
 )
 from leaf.base.findings import Rejected
+from leaf.base.harness import antigravity_app_endpoint
 from leaf.base.locations import path_is_within
 from leaf.base.page_memory import memo, once
 from leaf.base.refusals import Refused
@@ -713,6 +714,10 @@ class PageEndpoint:
         own = running_server(self.page_dir) if self._page_dir is not None else None
         if own is None or own["server_id"] != self.server.server_id:
             return FRAME_ANCESTORS_CSP
+        # Antigravity Desktop App embeds live Leaf pages in its auxiliary sidecar
+        # pane, whose webview origin varies by host shell.
+        if antigravity_app_endpoint() is not None:
+            return "frame-ancestors *"
         page = self.page_dir.resolve()
         origins = {
             page_origin(service["host"], service["port"])
@@ -737,9 +742,20 @@ class PageEndpoint:
             if self.release is None:
                 headers["Leaf-Runtime"] = serving_runtime().identity
         if self.set_cookie:
+            host_header = (self.headers.get("Host") or "").split(":", 1)[0].lower()
+            framed_loopback = (
+                antigravity_app_endpoint() is not None
+                and self.headers.get("Sec-Fetch-Dest") in {"iframe", "frame"}
+                and host_header in {"127.0.0.1", "localhost"}
+            )
+            cookie_policy = (
+                "HttpOnly; SameSite=None; Secure"
+                if framed_loopback
+                else "HttpOnly; SameSite=Strict"
+            )
             headers["Set-Cookie"] = (
                 f"{self.key_cookie}={self.token}; Path=/; Max-Age={KEY_COOKIE_MAX_AGE}; "
-                "HttpOnly; SameSite=Strict"
+                f"{cookie_policy}"
             )
         if self.body_unread:
             headers["Connection"] = "close"

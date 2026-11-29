@@ -1,6 +1,6 @@
-"""Codex's sandboxed agent runs `leaf` through the `run` tool of the MCP server
-Leaf's Codex plugin declares (`codex_tool.py`), which Codex starts outside its
-sandbox."""
+"""Codex's and Antigravity's sandboxed agents run `leaf` through the `run` tool of the
+MCP server Leaf's plugins declare (`mcp_tool.py`), which the harness starts outside
+its sandbox."""
 
 import json
 import os
@@ -15,7 +15,7 @@ from interact_support import ROOT, STATED_TIMEOUT
 
 from leaf.base.machine import pid_alive
 
-SERVER = ROOT / "src" / "leaf" / "agents" / "codex_tool.py"
+SERVER = ROOT / "src" / "leaf" / "agents" / "mcp_tool.py"
 
 # Stands in for Leaf behind the plugin's launcher, which runs a host's launcher in
 # its place: it says where it ran, for which thread, with which words and stdin.
@@ -130,13 +130,13 @@ def test_a_call_that_hangs_holds_up_no_other_and_ends_with_the_server(server, tm
 def test_a_call_ends_before_codex_gives_up_on_it(tmp_path, monkeypatch):
     """Codex abandons a call at its timeout and cancels nothing, so the server
     ends the command first and says so with whatever it printed."""
-    from leaf.agents import codex_tool
+    from leaf.agents import mcp_tool
 
     launcher = tmp_path / "host-leaf"
     launcher.write_text(HOST_LAUNCHER)
     launcher.chmod(0o700)
     monkeypatch.setenv("LEAF_HOST_LAUNCHER", str(launcher))
-    ended = codex_tool.run({"args": ["wait"], "cwd": str(tmp_path)}, None, 0.5)
+    ended = mcp_tool.run({"args": ["wait"], "cwd": str(tmp_path)}, None, 0.5)
     assert ended["isError"]
     assert "leaf ended this command after 0.5 s" in ended["content"][0]["text"]
     assert ended["content"][-1]["text"] == f"exit status {-signal.SIGTERM}"
@@ -173,3 +173,60 @@ def test_a_codex_sandbox_refusal_names_the_tool(tmp_path, monkeypatch):
     )
     assert refused.returncode == 1
     assert "rerun it with the `run` tool of the `leaf` MCP server" in refused.stdout
+
+
+def test_antigravity_mcp_mode_propagates_conversation_id_and_app_data_dir(
+    tmp_path, monkeypatch, spawn
+):
+    """In `--harness antigravity` mode, `mcp_tool.py` reads the conversation id and
+    artifacts directory from Antigravity's `_meta` keys, propagates
+    `ANTIGRAVITY_CONVERSATION_ID` and derived `ANTIGRAVITY_APP_DATA_DIR`, and clears
+    `ANTIGRAVITY_AGENT` since commands run outside the terminal sandbox."""
+    launcher = tmp_path / "host-leaf"
+    launcher.write_text(
+        "#!/bin/sh\n"
+        'printf \'%s|%s|%s|%s\' "$PWD" "$ANTIGRAVITY_CONVERSATION_ID" '
+        '"$ANTIGRAVITY_APP_DATA_DIR" "$*"\n'
+    )
+    launcher.chmod(0o700)
+    monkeypatch.setenv("LEAF_HOST_LAUNCHER", str(launcher))
+    process = spawn(
+        [sys.executable, "-I", str(SERVER), "--harness", "antigravity"],
+        env=dict(os.environ),
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    session = Session(process)
+    assert session.request(
+        0, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}}
+    )["capabilities"] == {"tools": {}}
+    session.send({"method": "notifications/initialized"})
+    artifacts = tmp_path / "app_data" / "brain" / "agy-conv-42"
+    session.send(
+        {
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "run",
+                "arguments": {"args": ["page", "state", "page"], "cwd": str(tmp_path)},
+                "_meta": {
+                    "antigravity.google/conversation_id": "agy-conv-42",
+                    "antigravity.google/artifacts_dir": str(artifacts),
+                },
+            },
+        }
+    )
+    answer = session.receive()
+    assert answer["id"] == 1
+    assert answer["result"] == {
+        "content": [
+            {
+                "type": "text",
+                "text": (
+                    f"{tmp_path}|agy-conv-42|{tmp_path / 'app_data'}|page state page"
+                ),
+            }
+        ],
+        "isError": False,
+    }

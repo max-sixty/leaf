@@ -1235,7 +1235,7 @@ def aim_at_hidden_recording(tab: Tab) -> Goals:
     chooser = "#recordings-0"
     aim_at_press(tab, f'{chooser} .lf-trace-source[aria-checked="false"]')
     hidden = tab.page.locator(f"{chooser} > lf-trace[hidden]").get_attribute("id")
-    return {"painted": ("shows", [f"#{hidden}", ""])}
+    return {"painted": ("shows", [f"#{hidden}:not([hidden])", ""])}
 
 
 def focus_option(tab: Tab) -> Goals:

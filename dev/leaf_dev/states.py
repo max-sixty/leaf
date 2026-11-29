@@ -242,6 +242,30 @@ def boxed_tab_by_keyboard(page: Page) -> None:
     page.locator("#bg-tabs .lf-tab-btn").first.focus()
 
 
+def queue_step_by_keyboard(page: Page) -> None:
+    """A queue walked one step down by key: the next item open, its tab focused and in
+    view, and the panel saying the step's place."""
+    keyboard_modality(page)
+    page.locator('#ar-queue [role="tab"][aria-selected="true"]').focus()
+    page.keyboard.press("ArrowDown")
+    expect(page.locator('#ar-queue [role="tab"]:focus')).to_have_attribute(
+        "aria-selected", "true"
+    )
+    scroll_settled(page)
+
+
+def boxed_tab_pressed_while_pinned(page: Page) -> None:
+    """A boxed set's tab pressed while its strip is pinned over a tall panel, which
+    opens the new panel at its start."""
+    page.evaluate(
+        """() => scrollBy(0,
+          document.getElementById('pr-impact-views').getBoundingClientRect().top + 240)"""
+    )
+    scroll_settled(page)
+    page.locator("#pr-impact-views").get_by_role("tab", name="CallDiff").click()
+    scroll_settled(page)
+
+
 def boxed_tab_panel_by_keyboard(page: Page) -> None:
     """A boxed tab set's open panel focused by keyboard, ringed inside its border."""
     boxed_tab_by_keyboard(page)
@@ -1609,10 +1633,10 @@ def seat_comment_box(page: Page) -> None:
     )
     load(page, served_page.get().address)
     goal = page.locator("#goal-parser")
-    control = goal.locator(":scope > .atlas-task-comment")
+    control = goal.locator(".atlas-task-comment")
     control.scroll_into_view_if_needed()
     control.click()
-    box = goal.locator(":scope > .atlas-task-threads .lf-fab-input")
+    box = goal.locator(".atlas-task-threads .lf-fab-input")
     expect(box).to_be_focused()
     page.keyboard.insert_text(LONG_DRAFT)
     page.mouse.move(0, 0)
@@ -2089,7 +2113,7 @@ def screenshot_slider_before(page: Page) -> None:
     """One source fills the slider while change outlines locate its evidence."""
     screenshot_comparison(page)
     shot = page.locator("#bg-shot")
-    shot.evaluate("async node => await node.difference")
+    shot.locator(".lf-shotstage[aria-description]").wait_for()
     shot.locator(".lf-shot-views").get_by_text("Slider", exact=True).click()
     divider = shot.get_by_role("scrollbar")
     divider.focus()
@@ -2479,9 +2503,26 @@ def tally_after_an_answer(page: Page) -> None:
 def card_grabbed(page: Page) -> None:
     """A board card grabbed by keyboard and carried one column left."""
     keyboard_modality(page)
-    page.locator("#card-tz > .lf-grip").focus()
+    page.locator("#card-tz .lf-grip").focus()
     page.keyboard.press("Enter")
     page.keyboard.press("ArrowLeft")
+
+
+def card_dragged(page: Page) -> None:
+    """A board card dragged by its grip into the column left of it and held there: the
+    card stands as the slot the drop would fill, and its label follows the pointer."""
+    grip = page.locator("#card-tz .lf-grip").bounding_box()
+    blocking = page.locator("#col-blocking").bounding_box()
+    assert grip and blocking
+    page.mouse.move(grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(
+        blocking["x"] + blocking["width"] / 2,
+        blocking["y"] + blocking["height"] - 8,
+        steps=12,
+    )
+    expect(page.locator("#col-blocking #card-tz.lf-ghost")).to_be_visible()
+    expect(page.locator("lf-board .lf-motion-preview")).to_be_visible()
 
 
 def card_moved(page: Page) -> None:
@@ -3410,7 +3451,7 @@ def overflowing_tabs(page: Page) -> None:
     page.locator("#bg-gallery-tabs").get_by_role(
         "tab", name="Page & layout", exact=True
     ).click()
-    strip = page.locator("#bg-rollout-tabs > .lf-tabstrip")
+    strip = page.locator("#bg-rollout-tabs [role=tablist]").first
     strip.scroll_into_view_if_needed()
     strip.locator('.lf-tabstrip-scroll[data-lf-to="end"] > span').click()
     scroll_settled(page)
@@ -4154,6 +4195,8 @@ STATES = (
         region="#bg-tabs",
     ),
     State("side-tab-focus", "alert-review", tab_by_keyboard),
+    State("queue-step-keyboard", "alert-review", queue_step_by_keyboard),
+    State("boxed-tab-pinned-press", "pr-walkthrough", boxed_tab_pressed_while_pinned),
     State("frame-edges", "feature-gallery", frame_edges),
     State("gallery-metrics", "feature-gallery", gallery_metrics),
     State("chart-preview", "feature-gallery", chart_preview, region="#bg-chart"),
@@ -4345,7 +4388,7 @@ STATES = (
         "hub-seat-comment",
         "command-hub",
         seat_comment_box,
-        region="#goal-parser > .atlas-task-threads",
+        region="#goal-parser .atlas-task-threads",
     ),
     State(
         "plan-card-reply-large",
@@ -4552,6 +4595,7 @@ STATES = (
         region="#security-vendor-table",
     ),
     State("triage-grabbed", "triage-board", card_grabbed),
+    State("triage-dragged", "triage-board", card_dragged),
     State("triage-moved", "triage-board", card_moved, region="#release-board"),
     State(
         "triage-moved-touch",

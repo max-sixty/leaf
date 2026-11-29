@@ -615,10 +615,7 @@ customElements.define(
       // component would issue with Leaf's services for this element.
       if (waiting)
         Effect.runFork(
-          Effect.provide(
-            OpenObligation.make({ id: waiting.id }).effect,
-            leafServices(this),
-          ),
+          OpenObligation.make({ id: waiting.id }).effect.pipe(leafServices(this)),
         );
       else focusDestination(card, "move");
     }

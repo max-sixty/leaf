@@ -73,3 +73,23 @@ test("late authored and native scroll surfaces enter reach", async () => {
     native.remove();
   }
 });
+
+test("a surface that stops scrolling keeps a stop another owner gave it", async () => {
+  reachScrollers(document.body);
+  const panel = document.createElement("div");
+  panel.className = "lf-scroll";
+  panel.style.overflow = "auto";
+  try {
+    document.body.append(panel);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    assert.equal(panel.getAttribute("data-lf-scrolls"), "");
+    // The open panel of a tab set is its set's stop (lib/roving.js).
+    panel.setAttribute("tabindex", "0");
+    panel.classList.remove("lf-scroll");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(panel.hasAttribute("data-lf-scrolls"), false);
+    assert.equal(panel.getAttribute("tabindex"), "0");
+  } finally {
+    panel.remove();
+  }
+});

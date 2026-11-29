@@ -9,6 +9,7 @@ from interact_support import append_carried_log_record, element_declaration
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE
 from render_harness import (
+    BOARD_PAGE,
     CHROME_ROOT,
     PANEL,
     leaf_page,
@@ -515,6 +516,43 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
     )
 
 
+def test_a_pin_keeps_off_a_control_its_targets_own_shadow_tree_gains(browser, serve):
+    """A widget that draws in a shadow root of its own, as a board's card does, can add a
+    control under its pin without changing its size, so no resize tells the margin. The
+    pin still moves off the control, which a press must reach."""
+    page = open_page(browser, serve(BOARD_PAGE, events=[_comment_on("card-heater")]))
+    margins_laid_out(page)
+    row = page.locator('.lf-margin-cluster[data-lf-margin-for="card-heater"]')
+    expect(row).to_be_visible()
+    pin = row.bounding_box()
+    page.locator("#card-heater").evaluate(
+        """(card, pin) => {
+          const box = card.getBoundingClientRect();
+          const button = document.createElement('button');
+          button.id = 'gained';
+          button.textContent = 'Gained';
+          Object.assign(button.style, {
+            position: 'absolute', margin: '0', left: `${pin.x - box.left}px`,
+            top: `${pin.y - box.top}px`, width: `${pin.width}px`,
+            height: `${pin.height}px`,
+          });
+          card.shadowRoot.firstElementChild.append(button);
+        }""",
+        pin,
+    )
+    page.wait_for_function(
+        """() => {
+          const pin = document.querySelector(
+            '.lf-margin-cluster[data-lf-margin-for="card-heater"]',
+          ).getBoundingClientRect();
+          const button = document.getElementById('card-heater').shadowRoot
+            .getElementById('gained').getBoundingClientRect();
+          return pin.right <= button.left || button.right <= pin.left
+            || pin.bottom <= button.top || button.bottom <= pin.top;
+        }"""
+    )
+
+
 def test_a_pin_on_a_contents_target_stands_at_its_last_part(browser, serve):
     """A `display: contents` target anchors through its first shown part, but its pin
     stands at the top-right corner of every part together, and shows while they do. The
@@ -884,7 +922,7 @@ SEATS = """() => [...document.querySelectorAll('[data-lf-margin-for]')].map((row
 # Rows by contribution on the elements `keys` name, each with `entries` actions; a key
 # already holding a row redraws it with that many, at once where `immediate` says.
 ROWS = """async ({keys, entries, immediate}) => {
-  const {registerContribution} = await window.__lfWidgetApi();
+  const {registerContribution} = await window.__lfCheckApi();
   window.seatRows ??= new Map();
   for (const key of keys) {
     const held = window.seatRows.get(key);

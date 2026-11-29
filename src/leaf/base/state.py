@@ -760,8 +760,9 @@ SESSION = Record(
                     "What keeps the session alive (`Harness.lifetime`), as "
                     "`service.session_lives` reads it: nothing yet, the process, a "
                     "background job's record, the Claude desktop app's record of the "
-                    "session, or a desktop Codex chat's native source "
-                    "(`transcript_path`).",
+                    "session, a desktop Codex chat's native source "
+                    "(`transcript_path`), or the App Server process an embedded "
+                    "session's thread runs in.",
                     {
                         "anyOf": [
                             {"type": "object", "additionalProperties": False},
@@ -770,6 +771,7 @@ SESSION = Record(
                                 | {"additionalProperties": False}
                                 for key, value in (
                                     ("pid", {"type": "integer"}),
+                                    ("app_server", {"type": "integer"}),
                                     ("job", STRING),
                                     ("app", STRING),
                                     ("chat", {"const": True}),
@@ -788,7 +790,7 @@ SESSION = Record(
             },
         ),
     ),
-    since=56,
+    since=65,
 )
 
 
@@ -1098,10 +1100,12 @@ def end_harness_instance(session_id: str) -> None:
     """End a process-backed session, or suspend an instance its owner outlives.
 
     Desktop unloads an idle Codex instance while its chat remains available to
-    resume or receive queued input, a Claude Code background job's daemon
-    retires the job's worker between sittings and resumes the job on its next
-    prompt, and the Claude desktop app stops a session's process to update and
-    resumes it when the user opens the session. Each lifetime but a pid names
+    resume or receive queued input, and the App Server an embedded host such as
+    leaf.page's container drives unloads an idle thread the host resumes for its
+    next input. A Claude Code background job's daemon retires the job's worker
+    between sittings and resumes the job on its next prompt, and the Claude
+    desktop app stops a session's process to update and resumes it when the user
+    opens the session. Each lifetime but a pid names
     such an owner, so its claims keep their generation while that owner lives
     (`service.session_lives`); the instance's end closes only turn and hook
     observations.

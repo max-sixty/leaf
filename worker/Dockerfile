@@ -16,33 +16,45 @@ RUN npm install --global "$(node -p 'require("./package.json").packageManager')"
 
 FROM ghcr.io/astral-sh/uv:python3.14-bookworm-slim
 
+# Where Codex installs the Leaf plugin (`state.installed_copy`).
+ENV LEAF_INSTALL=/codex-home/plugins/cache/leaf/leaf/local
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_LINK_MODE=copy \
     LEAF_SITE_ROOT=/app/site \
     CODEX_HOME=/codex-home \
-    PATH=/codex-bin:/app/.venv/bin:$PATH
+    PATH=/codex-bin:$LEAF_INSTALL/.venv/bin:$PATH
 
 COPY --from=codex /codex-bin /codex-bin
 RUN ln -s /codex-bin/rg /usr/local/bin/rg
 
-# Leaf and its website server come from the installation `leaf-dev site build` built its pages
-# with, a prepared one, so a revision a hosted session writes carries the same compiled
-# kernel as the published pages. Building those pages ran its launcher, which left the
-# build host's environment and bytecode in it; the image builds its own. `--exclude` needs
-# Dockerfile syntax 1.19 or later, which the `syntax` line fetches on an older engine too.
-COPY --exclude=**/.venv --exclude=**/__pycache__ .tmp/site-install/ ./
-# Install the complete prepared plugin before uv creates an environment in this
-# payload: Codex's native installer copies it into the ordinary plugin cache.
+# Leaf and its website server run from the copy Codex installs, as a user's Codex runs
+# the plugin it installed, so the agent's `leaf` acts for its session
+# (`state.runs_session`). The plugin is the installation `leaf-dev site build` built its
+# pages with, a prepared one, so a revision a hosted session writes carries the same
+# compiled kernel as the published pages. Building those pages ran its launcher, which
+# left the build host's environment and bytecode in it; the image builds its own.
+# `--exclude` needs Dockerfile syntax 1.19 or later, which the `syntax` line fetches on
+# an older engine too.
+COPY --exclude=**/.venv --exclude=**/__pycache__ .tmp/site-install/ /leaf-marketplace/
 COPY worker/codex-config.toml /codex-home/config.toml
-RUN codex plugin marketplace add /app --json \
-    && codex plugin add leaf@leaf --json
+RUN codex plugin marketplace add /leaf-marketplace --json \
+    && codex plugin add leaf@leaf --json \
+    && test -f "$LEAF_INSTALL/pyproject.toml"
+WORKDIR $LEAF_INSTALL
+# Each hook, each `leaf` command and the website's server is a Python process. It reads
+# the bytecode of each module it imports, and where a module has none, it compiles the
+# module and, under `PYTHONDONTWRITEBYTECODE`, discards the result. So the image
+# compiles them all: the dependencies, Leaf, the website's server and the standard
+# library, which the base image ships without bytecode.
 RUN uv sync --frozen --no-dev --package leaf-website --compile-bytecode \
-    && /app/.venv/bin/python -m compileall -q /app/src/leaf \
-    && /app/.venv/bin/leaf --version \
-    && ln -s /app/.venv/bin/leaf /usr/local/bin/leaf
+    && .venv/bin/python -m compileall -q -j0 src/leaf worker/leaf_website \
+        "$(.venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')" \
+    && .venv/bin/leaf --version \
+    && ln -s "$LEAF_INSTALL/.venv/bin/leaf" /usr/local/bin/leaf
 
+WORKDIR /app
 COPY .tmp/site ./site
 
 EXPOSE 8080
-CMD ["/app/.venv/bin/python", "-m", "leaf_website"]
+CMD ["python", "-m", "leaf_website"]

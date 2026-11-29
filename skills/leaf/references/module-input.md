@@ -58,8 +58,9 @@ edited in place goes unchecked; give a new object to change them.
 One object is one scope wherever it is given. Where the same commands apply in several
 elements, such as a widget and the editor it opens, set the one object as the
 `lfCommands` of each and dispatch the event on each, and Leaf lists and runs the
-commands once. Each `Keys` states a scope of its own. For a control Leaf draws, such as a margin entry, put the same object on
-the entry's `scope` (`module-annotations.md`, "Margin contributions"):
+commands once. Each `Keys` states a scope of its own. A margin entry a key reaches
+sends the key's message (`module-annotations.md`, "Margin contributions"). A
+classifier's own code states its scope:
 
 ```javascript
 const actions = {
@@ -400,7 +401,7 @@ turns false once the user presses, types, scrolls, leaves the window or moves fo
 the navigation then opens or closes a surface that moves focus, wrap that change in
 `intent.handoff(() => changeSurface())` so the move doesn't count as the user's; it
 returns false if the change had already moved focus. `OpenThread` handles this itself
-(`module-annotations.md`, "Reading and opening Threads from a widget").
+(`module-annotations.md`, "Reading and acting on Threads from a widget").
 
 ### Pointer presses
 

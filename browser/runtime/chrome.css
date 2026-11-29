@@ -912,7 +912,12 @@ html[data-lf-draw-mode] {
     overflow: auto;
     min-height: 0;
   }
-  .lf-page-map-dialog > .lf-rows-empty {
+  /* The box the dialog's view draws in lends its parts to the sheet's column
+     (panel/page-map-dialog.js). */
+  .lf-page-map-body {
+    display: contents;
+  }
+  .lf-page-map-body > .lf-rows-empty {
     margin-inline: -8px;
   }
   .lf-page-map-actions {

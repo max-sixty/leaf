@@ -7,15 +7,25 @@ import test from "node:test";
 import {
   Command,
   Component,
+  Effect,
   Html,
   HtmlCommand,
+  Mount,
   Schema,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
-import { Keys, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { Keys, Margin, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { RecordAction } from "/runtime/widget-services.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
+import { SourcePairs, patchTree } from "/runtime/dom/dom-children.js";
+import { authored } from "/runtime/readings/passages.js";
+import { under } from "/runtime/lib/shadow-tree.js";
+import { setMounted } from "/runtime/host/mounted.js";
+import {
+  contributionEntries,
+  registerContribution,
+} from "/runtime/features/contributions.js";
 
 let tags = 0;
 
@@ -291,6 +301,89 @@ for (const shadow of [false, true])
     }
   });
 
+test("what a Mount moves as the first draw commits reaches the view, and the messages held for it", async () => {
+  // As a Mount that declares thread outlets registers the widget's surface, which moves
+  // the opener its inputs read. Here it drops an input, which the view loses, and the
+  // message a member set before the root stood reads the props as they stand.
+  const gone = signal(false);
+  const Drop = Mount.make("Drop", {}, () =>
+    Effect.sync(() => {
+      gone.value = true;
+      return Component.noop;
+    }),
+  );
+  const Copied = UiSchema.TaggedEnum({ Copied: {} });
+  const Shows = Html.component({
+    name: "Shows",
+    props: Schema.Struct({ ...widgetProps, label: Schema.optional(Schema.String) }),
+    model: Schema.Struct({ copied: Schema.String }),
+    message: Copied,
+  }).make({
+    init: () => ({ copied: "" }),
+    update: {
+      Copied: ($) => $.set({ copied: $.props.label ?? "none" }),
+    },
+    view: (h, model) =>
+      h.output.onMount(Drop()).children(`${h.props.label ?? "none"}/${model.copied}`),
+  });
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Shows, {
+    inputs: () => (gone.value ? {} : { label: "old" }),
+    members: { copy: { get: () => undefined, set: () => Copied.Copied() } },
+  });
+  const el = /** @type {HTMLElement & {copy: unknown}} */ (document.createElement(tag));
+  el.copy = true;
+  /** @type {PromiseLike<unknown>[]} */
+  const pending = [];
+  el.addEventListener("pending-task", (event) =>
+    pending.push(/** @type {any} */ (event).complete),
+  );
+  document.body.append(el);
+  try {
+    await Promise.all(pending);
+    assert.equal(shown(el), "none/none");
+  } finally {
+    el.remove();
+  }
+});
+
+test("a shadow widget shows its authored children until its root draws, on each connection", async () => {
+  const el = widget({ shadow: true });
+  el.innerHTML = "<p>authored</p>";
+  const answer = (/** @type {Event} */ event) => event.preventDefault();
+  document.addEventListener("lf-connect", answer);
+  /** @type {PromiseLike<unknown>[]} */
+  const pending = [];
+  el.addEventListener("pending-task", (event) =>
+    pending.push(/** @type {any} */ (event).complete),
+  );
+  const waiting = () => el.shadowRoot?.querySelectorAll("slot:not([name])").length;
+  try {
+    // The host answered and has not set `state`, so the root waits for it.
+    document.body.append(el);
+    assert.equal(shown(el), undefined);
+    assert.equal(waiting(), 1);
+    el.state = { decide: { value: "ship" } };
+    await Promise.all(pending.splice(0));
+    assert.equal(shown(el), "ship");
+    // The root's drawing takes the waiting slot's place.
+    assert.equal(waiting(), 0);
+    // Away long enough for its root to close, it waits again as it returns.
+    el.remove();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    document.body.append(el);
+    assert.equal(shown(el), undefined);
+    assert.equal(waiting(), 1);
+    el.state = { decide: { value: "hold" } };
+    await Promise.all(pending.splice(0));
+    assert.equal(shown(el), "hold");
+    assert.equal(waiting(), 0);
+  } finally {
+    document.removeEventListener("lf-connect", answer);
+    el.remove();
+  }
+});
+
 test("inputs that throw show the box beside the authored children until they read again", () => {
   const note = signal("first");
   const el = widget({
@@ -310,6 +403,60 @@ test("inputs that throw show the box beside the authored children until they rea
     assert.equal(el.querySelector(".lf-error"), null);
   } finally {
     el.remove();
+  }
+});
+
+test("a revision that adds or reorders the authored members leaves the drawing before them", () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Verdict);
+  const two = '<p id="a">A</p><p id="b">B</p>';
+  for (const [members, order] of [
+    [`${two}<p id="c">C</p>`, ["a", "b", "c"]],
+    [`<p id="z">Z</p>${two}`, ["z", "a", "b"]],
+    ['<p id="b">B</p><p id="a">A</p>', ["b", "a"]],
+  ]) {
+    const page = (/** @type {string} */ inner) => {
+      const main = document.createElement("main");
+      main.innerHTML = `<${tag} id="w">${inner}</${tag}>`;
+      return main;
+    };
+    const before = page(two);
+    const after = page(members);
+    const live = /** @type {HTMLElement} */ (before.cloneNode(true));
+    const pairs = new SourcePairs();
+    /** @param {Node} source @param {Node} node */
+    const pair = (source, node) => {
+      pairs.pair(source, node);
+      [...source.childNodes].forEach((child, i) => pair(child, node.childNodes[i]));
+    };
+    pair(before, live);
+    document.body.replaceChildren(live);
+    const el = /** @type {HTMLElement} */ (live.querySelector(tag));
+    const isAuthored = authored(live);
+    // A revision keeps the widget and patches its children in place where its class
+    // declares `lfPatch: "members"` and its content is the author's markup with no
+    // `views` (features/version.js, `reachesMembers`); it walks past what the runtime
+    // drew there.
+    patchTree(before, after, {
+      pairs,
+      contains: under,
+      declared: (node) => node.localName === tag,
+      reaches: () => true,
+      traversed: () => false,
+      same: (held, wanted) => held.isEqualNode(wanted),
+      sameValue: (held, wanted) => held === wanted,
+      diffWork: Infinity,
+      touched: () => {},
+      generated: (node) => !isAuthored(node),
+      arrive: (node) => document.importNode(node, true),
+    });
+    const [drawing, ...rest] = el.children;
+    assert.ok(drawing.querySelector("output"), "the drawing stands first");
+    assert.deepEqual(
+      rest.map((child) => child.id),
+      order,
+    );
+    live.remove();
   }
 });
 
@@ -670,6 +817,133 @@ test("a view's keys stand on its element, stated again when a draw changes them,
   el.remove();
   await drawn();
   assert.equal(el.lfCommands, null);
+});
+
+const Shown = UiSchema.TaggedEnum({ PressedShow: {} });
+
+// A widget whose margin offers Show while its note is hidden and Hide once it shows,
+// both pressing PressedShow, which the drawn note answers.
+const Noting = Html.component({
+  name: "Noting",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({ shown: Schema.Boolean }),
+  message: Shown,
+}).make({
+  init: () => ({ shown: false }),
+  update: { PressedShow: ($) => ({ shown: !$.model.shown }) },
+  view: (h, /** @type {{shown: boolean}} */ model) =>
+    h.div
+      .onMount(
+        Margin({
+          contribution: {
+            subject: "Note",
+            entries: [
+              {
+                key: "show",
+                icon: "question",
+                label: model.shown ? "Hide" : "Show",
+                behavior: "disclosure",
+                message: Shown.PressedShow(),
+              },
+            ],
+          },
+        }),
+      )
+      .children(h.output.children(model.shown ? "shown" : "hidden")),
+});
+
+test("a view's margin entries stand beside its element, a press sends their message, and they leave with its root", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Noting);
+  setMounted(
+    /** @type {import("/runtime/host/mounted.js").MountedApplication} */ (
+      /** @type {unknown} */ ({ registerContribution })
+    ),
+  );
+  const el = document.createElement(tag);
+  el.id = "noted";
+  const offered = () =>
+    [...contributionEntries()].filter((source) => source.target() === el);
+  const label = () => offered()[0]?.reading.entries[0]?.label;
+  const drawn = () => new Promise((resolve) => setTimeout(resolve));
+  try {
+    document.body.append(el);
+    await drawn();
+    assert.equal(offered().length, 1);
+    assert.equal(label(), "Show");
+    // A press reaches the update of the instance that drew the entry, and its draw
+    // states the entry again.
+    assert.equal(offered()[0]?.registration.activate("show"), true);
+    await drawn();
+    assert.equal(el.querySelector("output")?.textContent, "shown");
+    assert.equal(label(), "Hide");
+    el.remove();
+    await drawn();
+    assert.deepEqual(offered(), []);
+  } finally {
+    el.remove();
+    setMounted(/** @type {any} */ (null));
+  }
+});
+
+// A widget that states a second contribution beside its first, and once pressed draws
+// an entry whose press would do nothing.
+const Twice = Html.component({
+  name: "Twice",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({ shown: Schema.Boolean }),
+  message: Shown,
+}).make({
+  init: () => ({ shown: false }),
+  update: { PressedShow: ($) => ({ shown: true }) },
+  view: (h, /** @type {{shown: boolean}} */ model) => {
+    const entry = { key: "show", icon: "question", label: "Show" };
+    return h.div.children(
+      h.span.onMount(
+        Margin({
+          contribution: {
+            entries: [model.shown ? entry : { ...entry, message: Shown.PressedShow() }],
+          },
+        }),
+      ),
+      h.span.onMount(Margin({ contribution: {} })),
+    );
+  },
+});
+
+test("a widget's second Margin and an entry that sends nothing are refused on its element, and its first contribution stands", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Twice);
+  setMounted(
+    /** @type {import("/runtime/host/mounted.js").MountedApplication} */ (
+      /** @type {unknown} */ ({ registerContribution })
+    ),
+  );
+  const el = document.createElement(tag);
+  el.id = "twice";
+  /** @type {string[]} */
+  const refused = [];
+  el.addEventListener("error", (event) => {
+    refused.push(/** @type {ErrorEvent} */ (event).message);
+    event.stopPropagation();
+  });
+  const offered = () =>
+    [...contributionEntries()].filter((source) => source.target() === el);
+  const drawn = () => new Promise((resolve) => setTimeout(resolve));
+  try {
+    document.body.append(el);
+    await drawn();
+    assert.equal(offered().length, 1);
+    assert.match(refused.join("\n"), /one Margin/);
+    offered()[0]?.registration.activate("show");
+    await drawn();
+    assert.match(refused.join("\n"), /sends no message/);
+    assert.equal(offered().length, 1);
+    assert.equal(offered()[0]?.reading.entries[0]?.key, "show");
+  } finally {
+    el.remove();
+    setMounted(/** @type {any} */ (null));
+  }
 });
 
 const Picked = UiSchema.TaggedEnum({

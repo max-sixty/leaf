@@ -8,7 +8,7 @@
    far content above that node moved it. Leaf adds no anchoring of its own to a render,
    and turns the browser's off only on a box that must not be its anchor, as the aside
    before a sidebar page's body (layouts.css), or on a box while a motion carries it,
-   since Firefox anchors on where a box is drawn (dom/box-motion.js, lf-dial.js). A render
+   since Firefox anchors on where a box is drawn (dom/box-motion.js, dial.js). A render
    helps it by keeping the nodes it doesn't change, since a
    node it replaces is an anchor lost: neither engine anchors again, so whatever grew
    above moves the reader by its full height (dom/dom-children.js, `setRenderedChildren`,
@@ -32,7 +32,7 @@
    - a place the change hides, as Skim folds the paragraph being read, where the node
      standing for it takes its place: the paragraph's top, or the words read where
      the paragraph began above the window (`holdPlace`, which a module takes around
-     such a change, as lf-dial.js does).
+     such a change, as dial.js does).
    A reader who focused nothing is anchoring's to keep, by the first block in view.
    Rejected: holding the reading line for every reader, which kept a diff's line still
    as five rows joined above it but moved what it left alone: words

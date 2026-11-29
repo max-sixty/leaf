@@ -809,7 +809,7 @@ const TocModel = Schema.Struct({
   offMap: Schema.Array(Schema.Number),
 });
 
-export const TocMessage = UiSchema.TaggedEnum({
+const TocMessage = UiSchema.TaggedEnum({
   Read: { current: Schema.Number },
   Fitted: { offMap: Schema.Array(Schema.Number) },
 });
@@ -914,7 +914,7 @@ function standingMarks(rows, offMap) {
   return marks;
 }
 
-export const Toc = Html.component({
+const Toc = Html.component({
   name: "Toc",
   props: TocProps,
   model: TocModel,
@@ -954,14 +954,12 @@ export const Toc = Html.component({
         ? { name: "Before the first section", detail: [words] }
         : null;
     }
-    const head = (node) =>
-      node
-        .attr("data-lf-gen", "1")
-        .attr("data-lf-said", "")
-        .attr("data-lf-toc-changed", changed(first))
-        .attr("data-lf-toc-mark", markKind(first))
-        .prop("lfPreview", beforeFirst)
-        .children("On this page", markView(first));
+    const headAttributes = {
+      "data-lf-gen": "1",
+      "data-lf-said": "",
+      "data-lf-toc-changed": changed(first),
+      "data-lf-toc-mark": markKind(first),
+    };
     const link = (row, index) =>
       h.a
         .class("lf-toc-link")
@@ -982,14 +980,21 @@ export const Toc = Html.component({
         }).pipe(Mount.map((current) => TocMessage.Read({ current }))),
       )
       .children(
-        head(h.p.class("lf-toc-heading lf-label")),
+        h.p
+          .class("lf-toc-heading lf-label")
+          .attrs(headAttributes)
+          .prop("lfPreview", beforeFirst)
+          .children("On this page", markView(first)),
         h.details
           .class("lf-toc-disclosure")
           .attr("open", model.open ? "" : undefined)
           .children(
-            head(
-              h.summary.class("lf-toc-toggle lf-label lf-disclosure-marker"),
-            ).onMount(FollowPosture()),
+            h.summary
+              .class("lf-toc-toggle lf-label lf-disclosure-marker")
+              .attrs(headAttributes)
+              .prop("lfPreview", beforeFirst)
+              .children("On this page", markView(first))
+              .onMount(FollowPosture()),
             h.div
               .class("lf-toc-rows")
               .onMount(

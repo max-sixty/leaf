@@ -1,7 +1,9 @@
 // The two arms share one request and host inference settings. Only the output
 // contract changes: component configuration or complete HTML/CSS/JavaScript.
 import { nothing } from "/vendor/lit.js";
-import { generate, dressCode, tabStore, whileConnected } from "/runtime/widget-api.js";
+import { Effect } from "/vendor/effect-ui.js";
+import { dressCode, tabStore, whileConnected } from "/runtime/widget-api.js";
+import { Generate, leafServices } from "/runtime/widget-services.js";
 import { LeafElement } from "/runtime/lib/leaf-element.js";
 import { keepsText } from "/runtime/lib/keeps.js";
 import { stagePreview, stageLeafPreview } from "../preview.js";
@@ -132,11 +134,13 @@ customElements.define(
                 );
               }, 100);
               try {
-                const result = await generate({
-                  input,
-                  instructions: approach.instructions,
-                  schema: approach.schema,
-                });
+                const result = await Effect.runPromise(
+                  Generate.make({
+                    input,
+                    instructions: approach.instructions,
+                    schema: approach.schema,
+                  }).effect.pipe(leafServices(host)),
+                );
                 if (signal.aborted) return;
                 const generated = performance.now();
                 keepsText(status, "Rendering…");

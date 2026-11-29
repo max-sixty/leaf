@@ -1,0 +1,25 @@
+import { defineWidget } from "/runtime/effect-widget.js";
+import "/vendor/webawesome-views.js";
+import { isView, readAttributes, Shot } from "./shot-component.js";
+
+let nextOptionsId = 0;
+const optionsIds = new WeakMap<HTMLElement, string>();
+defineWidget("lf-shot", Shot, {
+  inputs: (host) => {
+    let optionsId = optionsIds.get(host);
+    if (!optionsId) {
+      do optionsId = `lf-shot-options-${++nextOptionsId}`;
+      while (host.ownerDocument.getElementById(optionsId));
+      optionsIds.set(host, optionsId);
+    }
+    const opening = host.getAttribute("view");
+    return {
+      host,
+      optionsId,
+      attributes: readAttributes(host),
+      opening: isView(opening) ? opening : "slider",
+      reservedWidth: Number(host.dataset.lfMediaWidth ?? 0),
+      reservedHeight: Number(host.dataset.lfMediaHeight ?? 0),
+    };
+  },
+});

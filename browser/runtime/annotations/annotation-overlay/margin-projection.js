@@ -1812,13 +1812,21 @@ export function createMarginProjection({
   // of where threads open (`showPreview`, `card`). In its new row the thread opens as
   // any opening does, so a reader who had read back in a long transcript lands where
   // an opening lands; a card session kept across rows lost the quote a revision adds
-  // under the head line.
+  // under the head line. A user the thread pass is carrying is that pass's to place, so
+  // for them the card only closes: a render can read the thread in a row for a moment
+  // before its widget seats it again, and opening the card there would take them off the
+  // reply they are writing.
   /** @param {NonNullable<PreviewSelection>} selected */
   function followCardThread(selected) {
     const id = selected.choice.items.find((item) => item.id === selected.threadItem)
       ?.thread.id;
     const thread = id ? threadNamed(id) : undefined;
-    if (id && threadEntry(id) && openInlineThread(id, { unfold: false, card: true }))
+    if (
+      id &&
+      !carryingThreadPlace(focused()) &&
+      threadEntry(id) &&
+      openInlineThread(id, { unfold: false, card: true })
+    )
       return true;
     if (!thread || thread.resolved) return false;
     closePreview();

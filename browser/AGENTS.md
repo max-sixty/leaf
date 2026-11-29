@@ -1011,49 +1011,106 @@ has no module: Leaf sets on its element what its declaration states, such as its
 and name. So the package interface holds one way to write a widget, and a new widget
 is written that way. Leaf's chrome,
 the views the runtime draws itself, such as the floating panel and Threads, moves too,
-one component at a time, since each component keeps one renderer (below). Until the
+one component at a time, since each component keeps one renderer (below). A chrome
+component has no element of its own: its owner mounts it into a node the runtime owns
+with `mountRoot` (`host/effect-root.ts`), gives it props, and hears what the user did
+from its events, as the Page Map does (`panel/page-map-dialog.ts`). Until the
 move ends, a widget may still be a `LeafElement` (`runtime/lib/leaf-element.js`),
 which draws with Lit, or a plain custom element, and the chrome still draws with Lit.
 Each module's header gives its contract.
 
 Each port, the change that moves one view to Effect UI, is worth making because it
 brings Leaf closer to drawing everything one way, whatever else it makes easier. It
-leaves the view no harder to work on and no slower on a large page, and follows this
-rule:
+leaves the view no harder to work on, and follows this rule:
 
-- **A port deletes the view it replaces**, and a service it adds to
-  `runtime/widget-services.js` calls the same owner as the `widget-api.js` function or
-  protocol event it stands for. Once no widget or page script uses that function or
-  event, it leaves the package interface.
+- **A port deletes the view it replaces and adds no name to the package interface**,
+  which `uv run leaf-dev interface --base` checks. A port that removes the last use of
+  a `widget-api.js` function or protocol event takes it out of the package interface.
 - **A port names in its commit what it made easier** to build, verify or maintain,
-  such as logic now under a Story test (`@effect/ui/testing`), and doesn't otherwise
-  grow the widget.
-- **A port benches a page full of its widget** with `leaf-dev bench`, base beside
-  head, and keeps the budgets and growth root `AGENTS.md` sets under
-  "Responsiveness". Where no page the bench generates holds the widget, the port adds
-  one to `COLLECTIONS` (`dev/leaf_dev/commands/bench.py`).
-- **A widget that decorates the author's children draws in a light-DOM part beside
-  them first**, as a `LeafElement` can and `defineWidget` does by default, and takes a
-  shadow root only where that part fails.
+  such as logic now under a Story test (`@effect/ui/testing`). The Effect UI form
+  costs lines of its own: the Schemas of the props, Model and messages, and the
+  Command, Subscription or Mount that each effect's lifetime gives it (below). A port
+  pays that cost rather than working against it, counting only the scaffolding each
+  effect's lifetime requires. How simply
+  the form can be written is a convention every port shares, settled once in
+  `defineWidget` and this guidance. Beyond the form, a port adds no state, branch or
+  mechanism the old view lacked unless its commit names what that gives the user.
+- **A port writes its view the idiomatic Effect UI way**, and its speed follows from
+  that rather than from tuning. It may leave a page a little slower, but not
+  significantly slower, and the page's costs grow with its size no significantly
+  faster than before. One `leaf-dev bench` run of a page full of its widget, base
+  beside head, checks that, and a port measures further only where that run shows a
+  significant slowdown. Loading Effect UI itself, which a page pays once whichever
+  widget brings it, counts against the move rather than the port. Where no page the
+  bench generates holds the widget, the port adds one to `COLLECTIONS`
+  (`dev/leaf_dev/commands/bench.py`).
+- **A widget that decorates the author's children draws in a light-DOM part before
+  them**, as `defineWidget` does by default, and takes a shadow root only where it
+  draws on both sides of them or around them. What it draws sits in that part's box
+  (`data-lf-gen`), so a stylesheet's or test's child selector from the widget's
+  element no longer reaches it.
 
-A view that can't meet this rule is the point to stop porting and raise it with the
-maintainer.
+A port that can't meet this rule stops before it lands, and its author raises it with
+the maintainer.
 
-A component's effects follow from its messages, so a Story test that sends a message
-sees every effect it has, as Elm's `Cmd`s follow from `update`:
+A component's effects are values its `init`, `update`, `subscriptions` and view
+return, as Effect UI's own guidance has them (`node_modules/@effect/ui/CLAUDE.md`), so a
+test sees each one: a Story sees the Commands `init` and `update` return and delivers a
+Subscription's messages, and a Scene sees the args of each Mount the view issues
+(`expectMount`). What the component can derive from its props and Model, it derives
+where it reads them, and a message carries only what `update` decides. Each effect takes
+the form its lifetime gives it:
 
-- Every effect is a Command its `update` returns: one of Leaf's services
-  (`runtime/widget-services.js`), or Effect UI's.
-- A key row it declares, and a listener a Mount adds, only send messages.
-- A Mount is only for nodes the view doesn't draw, or for reading them: an editor or
-  library that builds its own nodes, the author's light DOM, a fold the browser owns,
-  a measurement, and `declare`. Its effects on those nodes go through Leaf's
-  functions, such as `focusDestination`.
+- An act done once, such as saving a draft or moving focus, is a Command that `init`
+  or `update` returns. An act on starting whose inputs are ready in the props, the
+  author's children among them, such as reading the page around the widget, is one
+  `init` returns. An act beyond the component's own nodes, such as recording an action,
+  opening a thread, keeping a value for the tab or announcing words, is one of Leaf's
+  services (`runtime/widget-services.js`). An act on the nodes its view drew, or on the
+  author's children it reaches through `inputs`, is Effect UI's `HtmlCommand` where
+  that supports the act, and otherwise the component's own Command (`Command.make`).
+  That Command takes the nodes as arguments and calls Leaf's functions on them, such
+  as `holdPlace`, `motion` or `focusDestination`. A service standing for one of those
+  functions would be a second name for it.
+- A source outside the component that reports over time, such as an event on the
+  document or a media query, is a Subscription (`HtmlSubscription`).
+- Work that needs a node is a Mount on a node the view draws. Such work includes a
+  library or editor that draws into the node, a measurement, an observer of the
+  author's children, a preview it declares (`declare`), and keeping one of the
+  author's children in step with the Model, as whether a popover the author wrote is
+  open. A node the Mount can't reach from its own, such as an author's child that
+  `inputs` handed the component, comes as an arg. The Mount acquires what it needs,
+  follows its args as each draw changes them (`changes`, which starts with the current
+  args and may skip intermediate ones), and releases what it holds when the view stops
+  issuing it. It keeps all of that in its own scope, never in a
+  table keyed by node. It acts on its nodes itself, through Leaf's functions where Leaf
+  has one, and tells `update` only what `update` decides. It keeps no copy of the
+  Model's state, which it reads from its args. It doesn't build or write nodes the view
+  could draw.
+- Until the chrome has ported, a writer Leaf shares with chrome drawn otherwise, such
+  as a contributed control's host attributes (`features/contribution-controls.js`),
+  runs from a Mount on the node the view drew. Where the writer must set attributes
+  before the same draw places focus, the Mount starts before the draw commits
+  (`beforeCommit`). Once the last such chrome ports, the writer becomes attributes the
+  view draws.
+- A Subscription lasts while `subscriptions` returns it, and a Mount while the view
+  issues it. So work that lasts while the Model is in some state, such as a hold on the
+  page while a drag lasts, is issued only while that state holds, and its release ends
+  the work.
+- An event reaches the component through the view's handler (`on`) on a node the view
+  drew, through a Subscription where the document or window fires it, and through a
+  Mount's listener only where those lack the payload or timing the listener needs, as
+  on a node the view doesn't draw.
+  A handler, a key row it
+  declares and a Mount's listener each send a message and decide nothing else, apart
+  from filtering the event and cancelling its default, which has to happen while the
+  event is dispatched.
 - It focuses or scrolls a node its view drew with Effect UI's `HtmlCommand` on an
   `Html.ref`, which Leaf's placement and reveal carry out
-  (`runtime/effect-widget.js`, "Effects on its own nodes"). A reveal that needs more
-  than `block`, such as one kept within its strip (`within`), goes through Leaf's
-  `scrollIntoView` from a Mount.
+  (`runtime/effect-widget.js`, "Effects on its own nodes"). A reveal `HtmlCommand`'s
+  options can't express, such as one kept within its strip (`within`), calls Leaf's
+  `scrollIntoView` in the component's own Command, which reaches the node through
+  `Renderer.Refs` once the draw has committed.
 
 Give each component's generated UI one renderer from first paint through live updates.
 When changing it, move its existing generated structure and changing bindings into
@@ -1065,12 +1122,17 @@ implementation. The rendering APIs and retained-node operations are in
 
 ## Working on the runtime
 
-A paint that must land in the current turn uses Lit's `render`. `LitElement` schedules
-updates on a microtask, so code that reads the document right after a paint (a focus
-move onto a control just drawn, a measurement, held news) would have to await `updateComplete` and let other work
-run first. Use it only for runtime views that can wait. A paint reads state
-through `readPart` selectors that return exactly what it draws, so it reruns only when
-that answer changes (`state/semantic-state.js`).
+An Effect UI view draws a change in its flush, a microtask after the call that asked for
+it and before the next frame, and outside the signal tracking of whatever asked
+(`host/effect-root.ts`). So nothing reads the document straight after asking for a
+draw: the component's own effects on what it drew are Commands and Mounts it returns
+("Renderers"), and an owner that holds the user's place across a draw it starts with
+`setProps` lets go in `afterDraw`. And a view's owner reads state through `readPart`
+selectors that return exactly what the view draws, and gives the view their answers as
+props, so it draws again only when an answer changes (`state/semantic-state.js`): a
+read in the view follows nothing, and a Mount that runs a writer which reads state
+runs it in a signals `effect`. A view still drawn with Lit keeps its synchronous
+`render` until it ports.
 
 Test what one module decides on its own under `tests/runtime/`
 (`pnpm run test:runtime`). A runtime or bundled widget module is TypeScript or

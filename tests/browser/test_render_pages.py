@@ -1039,7 +1039,7 @@ def test_a_screenshot_margin_trace_paints_both_quiet_brackets(browser, serve):
     # the screenshot's own endpoint actions live in its native control rail.
     page.evaluate("""async () => {
       const {registerContribution} =
-        await window.__lfWidgetApi();
+        await window.__lfCheckApi();
       registerContribution({key: 'review-capture',
         target: document.querySelector('#rn-console-shot'),
         read: () => ({entries: [{key: 'review', glyph: 'R',
@@ -1332,6 +1332,7 @@ def test_a_widget_that_failed_soft_claims_no_room(browser, serve, source, tag):
     # The page reports the renderer's refusal, which is what the fixture is for.
     consume_browser_errors(page, f'<{tag} id="bad"> failed: ')
     resized(page, 1600, 900)
+    expect(page.locator("#bad pre")).to_be_visible()
     at = page.evaluate("""() => {
         const kept = (pre) => {
           pre.style.whiteSpace = 'pre';
@@ -1348,7 +1349,7 @@ def test_a_widget_that_failed_soft_claims_no_room(browser, serve, source, tag):
                  // What the box would be floored at if nothing said otherwise: the
                  // source's longest line, the minimum width of a `pre` that keeps its
                  // lines, as a shadow stage's does; the page's own wraps them.
-                 source: box ? kept(box.querySelector('pre')) : 0,
+                 source: box ? kept((bad.shadowRoot ?? bad).querySelector('pre')) : 0,
                  column: column.width };
     }""")
     assert at["failed"], "the fixture must fail to render, or this proves nothing"
@@ -1385,7 +1386,7 @@ def test_a_tab_set_whose_runtime_could_not_start_shows_every_panel(browser, serv
     expect(
         page.get_by_text("Leaf couldn't start. Waiting for Leaf to update.")
     ).to_be_visible()
-    expect(page.locator("#views")).not_to_have_class("lf-rendered")
+    expect(page.locator("#views [role=tablist]")).to_have_count(0)
     expect(page.locator("#first")).to_be_visible()
     expect(page.locator("#second")).to_be_visible()
     assert (
@@ -3342,7 +3343,7 @@ def test_each_part_of_a_page_of_parts_is_laid_out_as_a_page_of_its_own(browser, 
     resized(page, 1600, 900)
     page.get_by_role("tab", name="Plan").click()
     in_part = page.evaluate(reading)
-    list_box = page.locator("#parts > [role=tablist]").bounding_box()
+    list_box = page.locator("#parts > [data-lf-gen] [role=tablist]").bounding_box()
     title_box = page.locator("#title h1").bounding_box()
     view_box = page.locator("#plan").bounding_box()
     assert title_box["y"] + title_box["height"] <= list_box["y"], (title_box, list_box)
@@ -3381,7 +3382,7 @@ def test_each_part_of_a_page_of_parts_is_laid_out_as_a_page_of_its_own(browser, 
 
     resized(page, 390, 800)
     stacked = page.evaluate(
-        """() => ['#title', '#parts > [role=tablist]', '#work'].map(selector => {
+        """() => ['#title', '#parts > [data-lf-gen] [role=tablist]', '#work'].map(selector => {
           const box = document.querySelector(selector).getBoundingClientRect();
           return [Math.round(box.top), Math.round(box.bottom), Math.round(box.width)];
         })"""

@@ -16,10 +16,11 @@ from interact_support import ROOT, STATED_TIMEOUT
 from leaf.base.machine import pid_alive
 
 SERVER = ROOT / "src" / "leaf" / "agents" / "mcp_tool.py"
+MANIFEST = ROOT / ".codex-plugin" / "plugin.json"
 
-# Stands in for Leaf behind the plugin's launcher, which runs a host's launcher in
-# its place: it says where it ran, for which thread, with which words and stdin.
-HOST_LAUNCHER = """#!/bin/sh
+# Stands in for Leaf's launcher: it says where it ran, for which thread, with which
+# words and stdin.
+STAND_IN = """#!/bin/sh
 if [ "$1" = wait ]; then echo $$ > wait.pid; exec sleep 600; fi
 printf '%s|%s|%s|%s|%s' "$PWD" "$CODEX_THREAD_ID" "$*" "$(cat)" "$CODEX_INTERNAL_ORIGINATOR_OVERRIDE"
 echo refused >&2
@@ -27,22 +28,33 @@ exit 3
 """
 
 
+def stand_in_plugin(root):
+    """A plugin root holding the MCP server and its manifest, with the stand-in as
+    its launcher, so the server runs the stand-in where it would run Leaf."""
+    for part in (SERVER, MANIFEST):
+        copy = root / part.relative_to(ROOT)
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(part, copy)
+    launcher = root / "bin" / "leaf"
+    launcher.parent.mkdir()
+    launcher.write_text(STAND_IN)
+    launcher.chmod(0o700)
+    return root / SERVER.relative_to(ROOT)
+
+
 @pytest.fixture
 def server(tmp_path, monkeypatch, spawn):
     """The MCP server as Codex starts it, after the handshake, with a stand-in
     for Leaf behind the launcher."""
-    launcher = tmp_path / "host-leaf"
-    launcher.write_text(HOST_LAUNCHER)
-    launcher.chmod(0o700)
-    monkeypatch.setenv("LEAF_HOST_LAUNCHER", str(launcher))
+    plugin_server = stand_in_plugin(tmp_path / "plugin")
     monkeypatch.setenv("CODEX_INTERNAL_ORIGINATOR_OVERRIDE", "Codex Desktop")
-    manifest = json.loads((ROOT / ".codex-plugin" / "plugin.json").read_text())
+    manifest = json.loads(MANIFEST.read_text())
     # MCP inherits its platform defaults plus the plugin's declared variables.
     # HOME and PATH are the only platform defaults this stand-in needs.
     forwarded = {"HOME", "PATH", *manifest["mcpServers"]["leaf"]["env_vars"]}
     # `spawn` ends it as Codex does, by closing the stdin it reads.
     process = spawn(
-        [sys.executable, "-I", str(SERVER)],
+        [sys.executable, "-I", str(plugin_server)],
         env={key: value for key, value in os.environ.items() if key in forwarded},
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
@@ -132,10 +144,10 @@ def test_a_call_ends_before_codex_gives_up_on_it(tmp_path, monkeypatch):
     ends the command first and says so with whatever it printed."""
     from leaf.agents import mcp_tool
 
-    launcher = tmp_path / "host-leaf"
-    launcher.write_text(HOST_LAUNCHER)
+    launcher = tmp_path / "leaf"
+    launcher.write_text(STAND_IN)
     launcher.chmod(0o700)
-    monkeypatch.setenv("LEAF_HOST_LAUNCHER", str(launcher))
+    monkeypatch.setattr(mcp_tool, "LAUNCHER", launcher)
     ended = mcp_tool.run({"args": ["wait"], "cwd": str(tmp_path)}, None, 0.5)
     assert ended["isError"]
     assert "leaf ended this command after 0.5 s" in ended["content"][0]["text"]
@@ -176,22 +188,22 @@ def test_a_codex_sandbox_refusal_names_the_tool(tmp_path, monkeypatch):
 
 
 def test_antigravity_mcp_mode_propagates_conversation_id_and_app_data_dir(
-    tmp_path, monkeypatch, spawn
+    tmp_path, spawn
 ):
     """In `--harness antigravity` mode, `mcp_tool.py` reads the conversation id and
     artifacts directory from Antigravity's `_meta` keys, propagates
     `ANTIGRAVITY_CONVERSATION_ID` and derived `ANTIGRAVITY_APP_DATA_DIR`, and clears
     `ANTIGRAVITY_AGENT` since commands run outside the terminal sandbox."""
-    launcher = tmp_path / "host-leaf"
+    plugin_server = stand_in_plugin(tmp_path / "plugin")
+    launcher = tmp_path / "plugin" / "bin" / "leaf"
     launcher.write_text(
         "#!/bin/sh\n"
         'printf \'%s|%s|%s|%s\' "$PWD" "$ANTIGRAVITY_CONVERSATION_ID" '
         '"$ANTIGRAVITY_APP_DATA_DIR" "$*"\n'
     )
     launcher.chmod(0o700)
-    monkeypatch.setenv("LEAF_HOST_LAUNCHER", str(launcher))
     process = spawn(
-        [sys.executable, "-I", str(SERVER), "--harness", "antigravity"],
+        [sys.executable, "-I", str(plugin_server), "--harness", "antigravity"],
         env=dict(os.environ),
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,

@@ -600,7 +600,7 @@ def test_a_chart_in_a_shut_tab_draws_when_the_tab_opens(browser, serve):
 
     context.route("**/lf-chart.js", late)
     page = open_page(browser, url, context=context)
-    expect(page.locator("#views.lf-rendered")).to_be_attached()
+    expect(page.locator("#views [role=tablist]")).to_be_attached()
     expect(page.locator("#tab-chart svg")).to_have_count(0)
     assert not page.evaluate(
         "() => performance.getEntriesByType('resource')"
@@ -631,7 +631,7 @@ def test_a_chart_first_laid_out_on_paper_draws_at_its_stated_height(browser, ser
         )
     )
     page = open_page(browser, url)
-    expect(page.locator("#views.lf-rendered")).to_be_attached()
+    expect(page.locator("#views [role=tablist]")).to_be_attached()
     page.emulate_media(media="print")
     # Two frames: the layout paper gives the open panel, and its delivery.
     page.evaluate(

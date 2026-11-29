@@ -1,6 +1,6 @@
 /* The instruction's upgrade boundary keeps authored passage capture from joining
- * prose across live value slots. The enclosing playground's shared Lit view owns
- * those slots and any instruction supplied by a contributor. Contributor words
+ * prose across live value slots. The enclosing playground's view owns
+ * those slots and any instruction a script sets. A script's words
  * are generated, and are not read as authored prose. */
 import { once } from "/runtime/lib/once.js";
 

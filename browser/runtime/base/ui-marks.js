@@ -20,6 +20,12 @@ export const inChrome = (node) => Boolean(node && closestAcross(node, ".lf-chrom
 // A label a widget declared as the page speaking, which the anchor pass reads over the
 // chrome it sits in.
 export const SAID = "[data-lf-said]";
+// An outlet a widget's view drew for the author's nodes inside the box it draws in,
+// which is generated: what the outlet holds stays the author's for every reading, as a
+// node of the page outside the box is. The adapter's `Outlet` marks it
+// (effect-widget.js), and the generated climb stops at it (readings/passages.js,
+// `generatedOver`).
+export const AUTHORED = "data-lf-authored";
 // The pair `uiInside` weighs, the nearer deciding. The passage walk reads the same pair one
 // element at a time on its way down (readings/passages.js, `chromeMark`).
 export const UI_MARKS = `.lf-ui, ${SAID}`;
@@ -41,9 +47,12 @@ export const UI_MARKS = `.lf-ui, ${SAID}`;
 // it is stated once here so
 // that what a mark may hang on, what a settlement has emptied, and what a quote may
 // name cannot come apart.
-export const uiInside = (el, within) => {
-  const near = el && overIn(el, UI_MARKS, within);
-  return !!near && !near.matches(SAID);
+export const uiInside = (el, within) => Boolean(markedOver(el, ".lf-ui", SAID, within));
+// The nearest element at or over `el`, within `within`, that bears `mark`, unless one
+// bearing `over` stands nearer: the nearer mark decides, and `over` wins on one element.
+export const markedOver = (el, mark, over, within) => {
+  const near = el && overIn(el, `${mark}, ${over}`, within);
+  return near && !near.matches(over) ? near : null;
 };
 export const inUi = (node) =>
   uiInside(isElement(node) ? node : node?.parentElement, null);

@@ -510,7 +510,7 @@
         "shadow-workshop",
         class extends HTMLElement {
           #playground = null;
-          #scale = null;
+          #instruction = null;
           #level = "resting";
           #layer = 0;
           #cards = new Map();
@@ -521,8 +521,7 @@
             if (!once(this)) return;
             this.#build();
             whileInterfaceConnected(this, {
-              declare: () => this.#declare(),
-              connect: () => this.#playground.subscribe(() => this.#paint()),
+              connect: (signal) => this.#connect(signal),
             });
           }
 
@@ -556,6 +555,7 @@
             stage.append(stageHead, levels);
 
             const inspector = el("div", "ws-inspector");
+            inspector.id = "shadow-inspector";
             this.#parts.inspector = inspector;
             const head = el("div", "ws-inspector-head");
             const named = el("div");
@@ -580,7 +580,7 @@
             presets.append(presetsLabel);
             this.#parts.presets = PRESETS.map(([name, scale]) => {
               const button = el("button", "ws-preset", name);
-              button.addEventListener("click", () => this.#scale.set(scale));
+              button.addEventListener("click", () => this.#setScale(scale));
               presets.append(button);
               return [button, canonical(scale)];
             });
@@ -619,8 +619,8 @@
             this.#parts.colour = el("input");
             this.#parts.colour.type = "color";
             this.#parts.colour.addEventListener("input", () =>
-              this.#scale.set({
-                ...this.#scale.get(),
+              this.#setScale({
+                ...this.#scale(),
                 colour: this.#parts.colour.value,
               }),
             );
@@ -636,42 +636,53 @@
             this.append(stage, inspector);
           }
 
-          #declare() {
-            this.#playground = this.closest("lf-playground");
-            this.#scale = this.#playground.registerContributor(
-              "scale",
-              DEFAULT_SCALE,
-              this.#parts.inspector,
-            );
-            this.#playground.registerInstructionProvider(({ scale }) => {
+          // The playground's configuration holds the scale as one slice, which the
+          // inspector edits; each change draws the stage and the inspector again.
+          #connect(signal) {
+            const playground = (this.#playground = this.closest("lf-playground"));
+            this.#instruction = ({ scale }) => {
               const tokens = LEVELS.map(
                 ([key]) => `--shadow-${key}: ${shadowCss(scale[key], scale.colour)};`,
               ).join("\n");
               return `Set the shadow tokens in src/styles/tokens.css to:\n${tokens}\nThen show me the DecisionCard at all three elevations in light and dark.`;
-            });
+            };
+            playground.addEventListener("change", () => this.#paint(), { signal });
+            playground.slices = {
+              scale: { default: DEFAULT_SCALE, editor: this.#parts.inspector.id },
+            };
+            this.#paint();
+          }
+
+          #scale() {
+            return this.#playground?.values?.scale;
+          }
+
+          #setScale(scale) {
+            this.#playground.values = { scale };
           }
 
           #setLayer(key, value) {
-            const s = this.#scale.get();
+            const s = this.#scale();
             const layers = s[this.#level].map((l, i) =>
               i === this.#layer ? { ...l, [key]: value } : l,
             );
-            this.#scale.set({ ...s, [this.#level]: layers });
+            this.#setScale({ ...s, [this.#level]: layers });
           }
 
           #addLayer() {
-            const s = this.#scale.get();
+            const s = this.#scale();
             const layers = s[this.#level];
             if (layers.length >= MAX_LAYERS) return;
             const last = layers.at(-1);
             const next = { ...last, y: last.y * 2 || 2, blur: last.blur * 2 || 2 };
             this.#layer = layers.length;
-            this.#scale.set({ ...s, [this.#level]: [...layers, next] });
+            this.#setScale({ ...s, [this.#level]: [...layers, next] });
           }
 
           #paint() {
-            if (!this.#scale) return;
-            const s = this.#scale.get();
+            const s = this.#scale();
+            if (!s) return;
+            this.#playground.instruction = this.#instruction(this.#playground.values);
             const chosen = canonical(s);
             for (const [button, scale] of this.#parts.presets)
               keeps(button, "aria-pressed", scale === chosen);

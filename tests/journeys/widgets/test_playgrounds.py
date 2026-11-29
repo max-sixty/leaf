@@ -126,7 +126,7 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
     field.fill("ap-south-1")
     # A later component registers while another component owns an unfinished edit.
     playground.evaluate("""root => {
-      root.registerContributor('grouped', false, root.querySelector('#query-editor'));
+      root.slices = {...root.slices, grouped: {default: false, editor: 'query-editor'}};
     }""")
     expect(field).to_have_value("ap-south-1")
     assert playground.evaluate("root => root.values.filters.region") == "ap-south-1"
@@ -274,17 +274,20 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
     assert playground.evaluate("root => root.values") == {"stream": "checkout"}
     assert (
         playground.evaluate("""root => {
-      return root.registerContributor('grouped', true, root.querySelector('#query-editor')).get();
+      root.slices = {grouped: {default: true, editor: 'query-editor'}};
+      return root.values.grouped;
     }""")
         is False
     )
     undo(page)
     playground.evaluate("""root => {
       const input = document.querySelector('#region-filter');
-      root.registerContributor('filters', {region:'eu-west-1'}, root.querySelector('#query-editor'));
-      root.subscribe(values => {
-        if (input.value !== values.filters.region) input.value = values.filters.region;
-      });
+      root.slices = {...root.slices, filters: {default: {region: 'eu-west-1'}, editor: 'query-editor'}};
+      const draw = () => {
+        if (input.value !== root.values.filters.region) input.value = root.values.filters.region;
+      };
+      root.addEventListener('change', draw);
+      draw();
     }""")
     expect(field).to_have_value("chosen-region")
     assert playground.evaluate("root => root.values") == {
@@ -337,7 +340,9 @@ def test_a_short_workspace_shows_more_below_its_playground_regions(browser, serv
     # at 600px tall; 530 still runs it past the rail's foot.
     resized(page, 1100, 530)
     playground = page.locator("#notification-playground")
-    controls = playground.locator(".lf-playground-controls-region > aside")
+    controls = playground.locator(
+        ".lf-playground-controls-region > .lf-playground-asides"
+    )
     assert controls.evaluate("el => el.scrollHeight > el.clientHeight + 1")
     expect(controls).to_have_attribute("data-lf-more-below", "")
     # The cue fades whatever reaches the box's foot, and where a gap between two
@@ -345,10 +350,11 @@ def test_a_short_workspace_shows_more_below_its_playground_regions(browser, serv
     # cuts off is scrolled up until its label sits under the cue.
     controls.evaluate(
         """el => {
-            const cut = [...el.children].find(
-                (c) => c.offsetTop + c.offsetHeight > el.scrollTop + el.clientHeight
+            const foot = el.getBoundingClientRect().top + el.clientTop + el.clientHeight;
+            const cut = [...el.querySelectorAll(":scope > aside > *")].find(
+                (c) => c.getBoundingClientRect().bottom > foot
             );
-            el.scrollTop = Math.max(el.scrollTop, cut.offsetTop - el.clientHeight + 20);
+            el.scrollTop += Math.max(0, cut.getBoundingClientRect().top - foot + 20);
         }"""
     )
     expect(controls).to_have_attribute("data-lf-more-below", "")

@@ -19,7 +19,7 @@ import {
   authoredScope,
   documentOutline,
   elementById,
-  GENERATED,
+  generatedOver,
   headed,
   HEADING,
   headingRank,
@@ -29,7 +29,7 @@ import {
 } from "../../readings/passages.js";
 import { agentName } from "../../state/semantic-state.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
-import { overIn, upFrom } from "../../lib/shadow-tree.js";
+import { upFrom } from "../../lib/shadow-tree.js";
 import { threadState } from "./state.js";
 import { threadAttention } from "./workflow.js";
 import { kept } from "../../state/kept.js";
@@ -160,7 +160,7 @@ const namesWhatItHolds = (container, scope) =>
   container !== scope &&
   container.localName !== "slot" &&
   !(container.localName === "main" && container.parentElement === scope) &&
-  !overIn(container, GENERATED, scope);
+  !generatedOver(container, scope);
 
 // Every part of the page a node stands in, outermost first: the part over it
 // (`partOver`), then the heading of a higher rank over each heading (the outline's

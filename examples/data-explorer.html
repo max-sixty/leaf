@@ -149,7 +149,7 @@
         "release-query-explorer",
         class extends HTMLElement {
           #playground = null;
-          #filters = null;
+          #instruction = null;
           #rows = null;
           #results = null;
           #count = null;
@@ -160,8 +160,7 @@
             if (!once(this)) return;
             this.#build();
             whileInterfaceConnected(this, {
-              declare: () => this.#initialize(),
-              connect: () => this.#playground.subscribe(() => this.#render()),
+              connect: (signal) => this.#connect(signal),
             });
           }
 
@@ -173,14 +172,14 @@
             );
             const add = offerAction("word", "query-add", "Add filter");
             add.addEventListener("click", () => {
-              const state = this.#filters.get();
+              const state = this.#filters();
               const next =
                 Math.max(
                   0,
                   ...state.rows.map((row) => Number(row.id.split("-").at(-1))),
                 ) + 1;
               const id = `filter-${next}`;
-              this.#filters.set({
+              this.#setFilters({
                 rows: [
                   ...state.rows,
                   { id, field: "owner", operator: "is", value: "platform" },
@@ -216,14 +215,15 @@
             this.append(toolbar, this.#rows, this.#count, tableFrame);
           }
 
-          #initialize() {
-            this.#playground = this.closest("lf-playground");
-            this.#filters = this.#playground.registerContributor(
-              "filters",
-              DEFAULT_FILTERS,
-              this,
-            );
-            this.#playground.registerInstructionProvider((values) => {
+          // The playground's configuration holds the filters as one slice, which this
+          // explorer edits; each change draws the rows and results again.
+          #connect(signal) {
+            const playground = (this.#playground = this.closest("lf-playground"));
+            playground.addEventListener("change", () => this.#render(), { signal });
+            playground.slices = {
+              filters: { default: DEFAULT_FILTERS, editor: this.id },
+            };
+            this.#instruction = (values) => {
               const rows = values.filters.order.map((id) =>
                 values.filters.rows.find((row) => row.id === id),
               );
@@ -234,12 +234,21 @@
                 ? `Require ${conditions}`
                 : "Apply no filters";
               return `Implement the release query in release-report.sql. ${filterTask}. Return at most ${values.limit} matching releases in source order, and show the query plus its result-table test.`;
-            });
+            };
+            this.#render();
+          }
+
+          #filters() {
+            return this.#playground?.values?.filters;
+          }
+
+          #setFilters(filters) {
+            this.#playground.values = { filters };
           }
 
           #update(id, field, value) {
-            const state = this.#filters.get();
-            this.#filters.set({
+            const state = this.#filters();
+            this.#setFilters({
               ...state,
               rows: state.rows.map((row) =>
                 row.id === id ? { ...row, [field]: value } : row,
@@ -248,19 +257,19 @@
           }
 
           #move(id, offset) {
-            const state = this.#filters.get();
+            const state = this.#filters();
             const from = state.order.indexOf(id);
             const to = from + offset;
             if (to < 0 || to >= state.order.length) return;
             const order = [...state.order];
             [order[from], order[to]] = [order[to], order[from]];
-            this.#filters.set({ ...state, order });
+            this.#setFilters({ ...state, order });
           }
 
           #remove(id) {
-            const state = this.#filters.get();
+            const state = this.#filters();
             const index = state.order.indexOf(id);
-            this.#filters.set({
+            this.#setFilters({
               rows: state.rows.filter((row) => row.id !== id),
               order: state.order.filter((rowId) => rowId !== id),
             });
@@ -342,7 +351,9 @@
           }
 
           #render() {
-            const state = this.#filters.get();
+            const state = this.#filters();
+            if (!state) return;
+            this.#playground.instruction = this.#instruction(this.#playground.values);
             const byId = new Map(state.rows.map((row) => [row.id, row]));
             const last = state.order.length - 1;
             const shown = state.order.map((id, index) => {

@@ -8,6 +8,7 @@ defineWidget("lf-dial", Dial, {
     const storageKey = `lf-dial:${host.id}`;
     return {
       host,
+      scope: host.parentElement ?? host,
       groupName: `${host.id}-depth`,
       storageKey,
       stored: checkedDepth(tabStore.get(storageKey)) ?? "read",

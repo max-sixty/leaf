@@ -75,10 +75,7 @@ html[data-lf-interactive] lf-dial:not(:defined)::before {
   margin-block: calc(-1 * var(--lf-sp-1)) calc(-1 * var(--lf-sp-2));
   margin-inline-start: calc(-1 * var(--lf-sp-2));
 }
-.lf-dial-gap {
-  display: contents;
-}
-.lf-dial-gap:last-child > .lf-dial-more {
+.lf-dial-more:last-child {
   margin-block-end: calc(-1 * var(--lf-sp-3));
 }
 

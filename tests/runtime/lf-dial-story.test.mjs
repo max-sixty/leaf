@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { KeepInTab, HoldReadingPlace, PlayMotion } from "/runtime/widget-services.js";
 import { Dial } from "../../packages/detail/widgets/dial.js";
 
-test("the dial holds the reading place before a turn and remembers the depth", () =>
+test("one command carries each depth and distinguishes a turn from refolding Skim", () =>
   Effect.gen(function* () {
     const host = document.createElement("lf-dial");
     const scope = document.createElement("section");
@@ -13,31 +12,36 @@ test("the dial holds the reading place before a turn and remembers the depth", (
     const storageKey = "lf-dial:report";
     const story = yield* Story.make(Dial, {
       host,
+      scope,
       storageKey,
       groupName: "report-depth",
       stored: "skim",
     });
     assert.equal(story.model.depth, "skim");
 
-    const choice = { depth: "read", at: host };
-    story.send({ _tag: "Chosen", choice });
-    assert.equal(story.pending[0].command.name, "leaf/HoldReadingPlace");
-    assert.equal(story.pending[0].command.args.column, scope);
-    assert.equal(story.model.depth, "skim");
-
-    story.resolve(HoldReadingPlace, () => {});
+    story.send({ _tag: "Chosen", depth: "read", at: host });
     const turn = story.pending[0].command;
-    assert.equal(turn.name, "TurnDialPage");
-    assert.equal(turn.args.refold, false);
-    const remember = story.pending[1].command;
-    assert.equal(remember.name, "leaf/KeepInTab");
-    assert.deepEqual(remember.args, { key: storageKey, value: null });
-    story.resolve(KeepInTab, Component.noop);
-
-    const motion = { duration: 0, targets: [] };
-    story.resolve(turn, { _tag: "Turned", choice, motion });
     assert.equal(story.model.depth, "read");
-    story.expectExact(PlayMotion.make(motion)).resolve(PlayMotion, Component.noop);
+    assert.equal(turn.name, "TurnDialPage");
+    assert.deepEqual(turn.args, {
+      host,
+      scope,
+      depth: "read",
+      refold: false,
+      aimAt: null,
+      storageKey,
+    });
+    story.resolve(turn, Component.noop);
+
+    story.send({ _tag: "Chosen", depth: "skim", at: host });
+    story.resolve(story.pending[0].command, Component.noop);
+    story.send({ _tag: "OpenGap", target: host, pressed: true });
+    story.resolve(story.pending[0].command, Component.noop);
+    assert.equal(story.model.partial, true);
+    story.send({ _tag: "Chosen", depth: "skim", at: host });
+    assert.equal(story.model.partial, false);
+    assert.equal(story.pending[0].command.args.refold, true);
+    story.resolve(story.pending[0].command, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("the dial holds its preview through the press that aims at a new depth", () =>
@@ -45,16 +49,17 @@ test("the dial holds its preview through the press that aims at a new depth", ()
     const host = document.createElement("lf-dial");
     const story = yield* Story.make(Dial, {
       host,
+      scope: host,
       groupName: "report-depth",
       storageKey: "lf-dial:report",
       stored: "read",
     });
-    const first = { token: {}, depth: "read", columns: [] };
-    const second = { token: {}, depth: "skim", columns: [] };
+    const first = { serial: 1, depth: "read", columns: [] };
+    const second = { serial: 2, depth: "skim", columns: [] };
     story.send({ _tag: "PreviewRead", preview: first });
     story.resolve(story.pending[0].command, Component.noop);
     story.send({ _tag: "Pressed" });
-    story.send({ _tag: "PreviewEnded", token: first.token });
+    story.send({ _tag: "PreviewEnded", serial: first.serial });
     assert.equal(story.model.preview.depth, "read");
     story.expectNone();
 
@@ -64,8 +69,8 @@ test("the dial holds its preview through the press that aims at a new depth", ()
     assert.equal(story.model.preview.depth, "skim");
     story.expectNone();
 
-    story.send({ _tag: "PreviewEnded", token: second.token });
+    story.send({ _tag: "PreviewEnded", serial: second.serial });
     assert.equal(story.model.preview, null);
-    assert.equal(story.pending[0].command.args.pointed, null);
+    assert.equal(story.pending[0].command.args.point, null);
     story.resolve(story.pending[0].command, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync));

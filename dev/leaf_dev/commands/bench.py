@@ -244,6 +244,7 @@ WORD = "value"
 # tabs and documents by.
 DOCUMENTS = "#docs #d0[source]"
 BENCH_GLOSS = "#bench-gloss"
+BENCH_DIAL = "#bench-dial"
 
 # Leave nothing focused, put the scroller under the window's centre halfway down, less
 # half of `band`: the page, then any scroller inside it there, as a text document's
@@ -484,6 +485,24 @@ def gloss_paragraphs(n: int) -> str:
             "walking skeleton"
             "<span popover>A narrow end-to-end path through the real system.</span>"
             "</lf-gloss> before the full rollout.</p>"
+            for g in range(1, n + 1)
+        ),
+    )
+
+
+def dial_sections(n: int) -> str:
+    """One dial governs all n sections, each with a gist and a foldable gap."""
+    return page(
+        "Reading depths",
+        '<p class="lf-lede">One dial governs the findings below.</p>'
+        '<lf-dial id="bench-dial"></lf-dial>'
+        + "".join(
+            f'<section id="dial-section-{g}"><h2>Finding {g}</h2>'
+            f'<p class="gist">Cache misses explain slowdown {g}.</p>'
+            f'<p class="detail">The cache key changed in release {g}, so every read went to the database.</p>'
+            "<p>Rolling back the key restored the hit rate within minutes.</p>"
+            "<details><summary>Method</summary><p>Compare the hit rates before and after.</p></details>"
+            "</section>"
             for g in range(1, n + 1)
         ),
     )
@@ -836,6 +855,7 @@ COLLECTIONS: dict[str, Collection] = {
     ),
     "drafts": Collection(draft_sections),
     "glosses": Collection(gloss_paragraphs),
+    "dials": Collection(dial_sections),
     "diagrams": Collection(
         lambda n: page(
             "Diagrams",
@@ -1200,6 +1220,15 @@ def aim_at_press(tab: Tab, selector: str) -> Goals:
     tab.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     tab.quiet(600)
     return {}
+
+
+def aim_at_depth(tab: Tab) -> Goals:
+    """Alternate Skim and Read on the page's dial."""
+    skim = tab.sample % 2 == 0
+    depth = "skim" if skim else "read"
+    aim_at_press(tab, f'{BENCH_DIAL} .lf-dial-depth[value="{depth}"]')
+    shown = ".lf-dial-more" if skim else ".detail"
+    return {"painted": ("shows", (f"#dial-section-1 {shown}", ""))}
 
 
 def focus_option(tab: Tab) -> Goals:
@@ -1772,6 +1801,9 @@ INPUTS: dict[str, Input] = {
         each=False,
         after=100,
         needs=BENCH_GLOSS,
+    ),
+    "dial": Input(
+        press, 4, aim_at_depth, paints=True, after=400, needs=BENCH_DIAL, whole=True
     ),
     "comment": Input(send, ready=write_comment, paints=True, after=400, needs="h1"),
     "resolve": Input(press, ready=aim_at_resolve, paints=True, after=400, needs="h1"),

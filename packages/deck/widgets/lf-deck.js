@@ -377,6 +377,9 @@ const MarkReveal = Command.make(
   },
   ({ surface, cards, next, drag }) =>
     Effect.sync(() => {
+      // A finished resize still supplies its end frame until a microtask releases
+      // it. Cancel the old effect before reading the revealed card's height.
+      for (const animation of surface.animations) animation.cancel();
       surface.prepareMove(drag);
       surface.putAway();
       markOpen(surface, cards, next);

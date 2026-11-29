@@ -502,9 +502,8 @@ def catch_up_hover(page: Page) -> bool:
 # browser's own rendering frames.
 SCROLL_STILL_FRAMES = 3
 
-SCROLL_STILL = """([target, axis, frames]) => {
-  const box = typeof target === "string" ? document.querySelector(target)
-    : target ?? document.scrollingElement;
+SCROLL_STILL = """([selector, axis, frames]) => {
+  const box = selector ? document.querySelector(selector) : document.scrollingElement;
   if (!box) return false;
   const at = axis === "x" ? box.scrollLeft : box.scrollTop;
   const held = globalThis.__lfScrollStill;
@@ -523,16 +522,12 @@ def scroll_settled(page, scroller=None, axis="y"):
     frames to span the pause between instant nested-scrollport placement and the
     outer scroller's smooth movement, rather than a machine-dependent time window.
 
-    A locator can reach a scroller in an open shadow tree.
     Each call resets its observation. Timeout reports the selected scroller and
     its last reading. `tests/AGENTS.md`, "Waits",
     owns the caller policy."""
     page.evaluate("() => { delete globalThis.__lfScrollStill; }")
     try:
-        target = (
-            scroller.element_handle() if isinstance(scroller, Locator) else scroller
-        )
-        page.wait_for_function(SCROLL_STILL, arg=[target, axis, SCROLL_STILL_FRAMES])
+        page.wait_for_function(SCROLL_STILL, arg=[scroller, axis, SCROLL_STILL_FRAMES])
     except PlaywrightTimeout:
         where = scroller or "the document"
         held = page.evaluate(

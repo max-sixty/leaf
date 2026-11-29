@@ -1702,9 +1702,9 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
     colors = page.evaluate("""() => {
       const at = node => [...node.querySelectorAll('[data-lf-syn]')]
         .map(e => [e.style.color, e.textContent, getComputedStyle(e).fontStyle]);
-      return { widget: at(document.querySelector('#walk-code').shadowRoot),
+      return { widget: at(document.querySelector('#walk-code')),
                plain: at(document.querySelector('#walk > pre > code')),
-               undeclared: at(document.querySelector('#plain-code').shadowRoot) };
+               undeclared: at(document.querySelector('#plain-code')) };
     }""")
     assert ["var(--lf-syn-keyword)", "def", "normal"] in colors["widget"]
     assert ["var(--lf-syn-name)", "bucket_key", "normal"] in colors["widget"]
@@ -1755,11 +1755,11 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
 
     appearance = page.evaluate(r"""() => {
       const channels = value => value.match(/[0-9.]+/g).slice(0, 3).map(Number);
-      const root = document.querySelector('#walk-code').shadowRoot;
-      const block = root.querySelector('pre');
+      const root = document.querySelector('#walk-code');
+      const block = root.querySelector('.lf-code-source');
       const line = root.querySelector('.lf-code-line');
       const note = root.querySelector('.lf-code-note');
-      const prose = note.querySelector('slot').assignedElements()[0];
+      const prose = note.querySelector('lf-note');
       const noteStyle = getComputedStyle(note);
       const card = getComputedStyle(note, '::before');
       const blockRect = block.getBoundingClientRect();
@@ -1878,7 +1878,7 @@ def test_shell_commands_share_colors_in_plain_code_widgets_and_diffs(browser, se
     assert page.locator("#unknown code").text_content() == "y = 2"
     reading = page.evaluate("""() => {
       const plain = document.querySelector('#shell-plain code');
-      const widget = document.querySelector('#shell-widget').shadowRoot;
+      const widget = document.querySelector('#shell-widget');
       const diff = document.querySelector('#shell-diff').shadowRoot
         .querySelector('[data-line][data-line-type="change-addition"]');
       const colored = node => [...node.querySelectorAll('[data-lf-syn]')]
@@ -1918,11 +1918,11 @@ def test_shell_commands_share_colors_in_plain_code_widgets_and_diffs(browser, se
             token["color"] for token in reading["plain"]
         }, (surface, tokens)
 
-    # A palette override reaches the document and both shadow trees directly,
+    # A palette override reaches the document and the diff's shadow tree directly,
     # without running the grammar or replacing any token nodes.
     inherited = page.evaluate("""() => lfUnwatched(() => {
       const roots = [document.querySelector('#shell-plain'),
-        document.querySelector('#shell-widget').shadowRoot,
+        document.querySelector('#shell-widget'),
         document.querySelector('#shell-diff').shadowRoot];
       const tokens = roots.map(root => [...root.querySelectorAll('[data-lf-syn]')]
         .find(token => token.textContent === 'leaf'));

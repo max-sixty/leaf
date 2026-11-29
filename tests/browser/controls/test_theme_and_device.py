@@ -844,7 +844,7 @@ CODE_CONTRAST = """() => {
     // The backgrounds under an element, its own included, outermost first.
     const grounds = (element) => {
         const ground = [];
-        for (let at = element; at; at = at.assignedSlot ?? at.parentElement ?? at.getRootNode().host)
+        for (let at = element; at; at = at.parentElement ?? at.getRootNode().host)
             ground.unshift(getComputedStyle(at).backgroundColor);
         return ground;
     };
@@ -863,7 +863,7 @@ CODE_CONTRAST = """() => {
         probe.remove();
         return colour;
     };
-    const code = document.querySelector('#code').shadowRoot;
+    const code = document.querySelector('#code');
     const diff = document.querySelector('#patch').shadowRoot;
     const row = document.querySelector('#doc .lf-text-document-run > *');
     const readings = [
@@ -887,7 +887,7 @@ CODE_CONTRAST = """() => {
     // previewed document's Source tab, which the preview's height sets, and a diff's rows.
     const canvases = Object.fromEntries([
         ['plain', document.querySelector('#plain')],
-        ['lf-code', code.querySelector('pre')],
+        ['lf-code', code.querySelector('.lf-code-source')],
         ['listing', document.querySelector('#doc .lf-text-document-listing > pre')],
         ['source tab', document.querySelector('#notes lf-tab:has(> .lf-text-document-listing)')],
         ['diff rows', diff.querySelector('.lf-diff-file > details')],

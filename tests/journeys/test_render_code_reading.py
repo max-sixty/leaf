@@ -103,9 +103,9 @@ def test_code_wrapping_keeps_source_copy_and_reader_choice(browser, serve):
     pre.hover()
     page.mouse.wheel(200, 0)
     page.wait_for_function(
-        "document.querySelector('#code').shadowRoot.querySelector('pre').scrollLeft > 0"
+        "document.querySelector('#code .lf-code-source').scrollLeft > 0"
     )
-    scroll_settled(page, pre, axis="x")
+    scroll_settled(page, "#code .lf-code-source", axis="x")
     horizontal = pre.evaluate("e => e.scrollLeft")
     page.keyboard.press("w")
     rendered(page)
@@ -136,7 +136,7 @@ def test_code_wrapping_keeps_source_copy_and_reader_choice(browser, serve):
     changed = source.replace("max_attempts=2", "max_attempts=3")
     (serve.page_dir / "index.html").write_text(changed)
     page.wait_for_function(
-        "document.querySelector('#code').shadowRoot.querySelector('pre').textContent.includes('max_attempts=3')",
+        "document.querySelector('#code .lf-code-source').textContent.includes('max_attempts=3')",
     )
     rendered(page)
     expect(pre).to_be_focused()

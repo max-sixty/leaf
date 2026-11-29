@@ -314,7 +314,8 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
             + escape(widget)
             + "</code></pre></lf-code>"
             + '<lf-draft id="draft"><pre>A draft copies its own Markdown.</pre></lf-draft>',
-            head="<style>#plain { anchor-name: --authored-plain; white-space: pre; }</style>",
+            head="<style>#plain { anchor-name: --authored-plain; white-space: pre; }"
+            "#numbered .lf-code-source { anchor-name: --authored-numbered; }</style>",
         )
 
     url = live_url(serve(document()))
@@ -334,6 +335,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     for block, control in (
         ("colored", document_controls.nth(0)),
         ("plain", document_controls.nth(1)),
+        ("numbered", page.locator("#numbered .lf-code-copy")),
     ):
         anchors[block] = control.evaluate(
             """(copy, selector) => {
@@ -343,11 +345,12 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
                 copyAnchor: getComputedStyle(copy).positionAnchor,
               };
             }""",
-            f"#{block}",
+            "#numbered .lf-code-source" if block == "numbered" else f"#{block}",
         )
     authored = {
         "colored": {"--authored-colored", "--authored-secondary"},
         "plain": {"--authored-plain"},
+        "numbered": {"--authored-numbered"},
     }
     for block, reading in anchors.items():
         assert authored[block].issubset(reading["names"]), anchors

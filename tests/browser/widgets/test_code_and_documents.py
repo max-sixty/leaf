@@ -11,6 +11,7 @@ from render_cases_navigation import source_revision
 from render_cases_widgets import LONG_LINE_DIFF_PAGE
 from render_harness import (
     ROOT,
+    WORDS_RECTS,
     holding,
     leaf_page,
     open_page,
@@ -1693,7 +1694,7 @@ only
     assert rows.evaluate_all(
         """rs => rs.map(r => r.classList.contains('lf-code-elided')
                    ? ['elided', r.dataset.lfElided,
-                      r.querySelector('slot').assignedElements()[0].textContent]
+                      r.querySelector('lf-note').textContent]
                    : r.classList.contains('lf-code-note') ? ['note']
                    : [getComputedStyle(r, '::before').content, r.hasAttribute('data-lf-hi')])"""
     ) == [
@@ -1710,7 +1711,7 @@ only
     expect(short).to_have_count(4)
     assert short.evaluate_all(
         """rs => rs.map(r => r.classList.contains('lf-code-note')
-                   ? r.querySelector('slot').assignedElements()[0].id
+                   ? r.querySelector('lf-note').id
                    : getComputedStyle(r, '::before').content)"""
     ) == ['"10"', '"11"', '"12"', "far"]
     # A range far past the body numbers only the body's lines.
@@ -1727,7 +1728,7 @@ only
             range.setStart(node.firstChild.firstChild ?? node.firstChild, 0);
             return range.getBoundingClientRect().left;
           };
-          const root = document.querySelector('#walk').shadowRoot;
+          const root = document.querySelector('#walk');
           const line = root.querySelector('[data-lf-line="1551"]');
           const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
           let key = null;
@@ -1750,7 +1751,7 @@ only
 
     # The caption sits after the gutter and the count, on the elided row's own line.
     gutter, caption = page.evaluate(
-        """() => [document.querySelector('#walk').shadowRoot.querySelector('.lf-code-line')
+        """() => [document.querySelector('#walk .lf-code-line')
                     .getBoundingClientRect(),
                   document.querySelector('#gap').getBoundingClientRect()]
                  .map(r => [r.left, r.height])"""
@@ -1784,17 +1785,84 @@ only
         }"""
     )
     select(page, *ends)
-    # What the clipboard takes: the notes the block's slots show are in it, though a
-    # selection's own `toString()` reads only the shadow tree's text.
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
-    page.keyboard.press("ControlOrMeta+c")
-    copied = page.evaluate("navigator.clipboard.readText()")
-    # The notes come along on lines of their own, as authored text; the numbers,
-    # the elided mark and its count do not.
-    assert copied == (
+    # The note words come along on lines of their own. The numbers, the elided mark
+    # and its count stay out of the selection and out of Leaf's passage.
+    excerpt = (
         "fn merge_sort()\n{\n    let len = v.len();\nSetup, left out.\n"
         "    while end > 0 {\n        let mut start = end - 1;\nOne run per pass.\n"
         "        start -= 1;"
+    )
+    assert page.evaluate("getSelection().toString()") == excerpt
+    quote = page.evaluate("""async () => {
+      const {selectionAnchor} = await window.__lfCheckApi();
+      return selectionAnchor(getSelection())?.quote;
+    }""")
+    assert quote == " ".join(excerpt.split())
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_code_note_can_start_end_or_stand_inside_a_comment_quote(
+    engine, request, serve
+):
+    """A drag through code and its note reads both in document order, in either direction."""
+    first = "def alpha(value):"
+    second = "return value + 1"
+    note = "The note says hello world."
+    third = "def beta(value):"
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Code note quotation",
+                '<h1>Code note quotation</h1><lf-code id="code">'
+                f'<pre><code class="language-python">{first}\n    {second}\n{third}'
+                "\n    return value + 2</code></pre>"
+                f'<lf-note id="note" at="2">{note}</lf-note></lf-code>',
+            )
+        ),
+    )
+
+    def point(selector, words, *, end=False):
+        return page.locator(selector).evaluate(
+            f"""(element, [words, end]) => {{
+              const rects = ({WORDS_RECTS})(element, words);
+              const {{left, right, top, height}} = end ? rects.at(-1) : rects[0];
+              return [end ? right - 1 : left + 1, top + height / 2];
+            }}""",
+            [words, end],
+        )
+
+    line1, line2, line3 = (f'#code [data-lf-line="{n}"]' for n in range(1, 4))
+    start1 = point(line1, first)
+    start2 = point(line2, second)
+    end3 = point(line3, third, end=True)
+    note_start, note_end = point("#note", note), point("#note", note, end=True)
+    whole = f"{first}\n    {second}\n{note}\n{third}"
+    composer_quote = page.locator("#lf-composer-quote")
+    for start, end, selected in [
+        (start1, end3, whole),
+        (end3, start1, whole),
+        (start2, note_end, f"{second}\n{note}"),
+        (note_start, end3, f"{note}\n{third}"),
+        (note_start, note_end, note),
+    ]:
+        select(page, start, end)
+        assert page.evaluate("getSelection().toString()") == selected
+        page.keyboard.press("c")
+        expect(composer_quote).to_have_text(f"“{' '.join(selected.split())}”")
+        page.keyboard.press("Escape")
+        expect(composer_quote).to_be_hidden()
+
+    # A quote supplied without surrounding context still finds the visible line once.
+    assert page.evaluate(
+        """async quote => {
+          const {resolveAnchor} = await window.__lfCheckApi();
+          const resolved = resolveAnchor({section: 'code', quote});
+          return resolved?.exact && resolved.kind === 'passage'
+            && resolved.segments.every(({node}) =>
+              node.parentElement.closest('.lf-code-line[data-lf-line="1"]'));
+        }""",
+        first,
     )
 
 
@@ -1823,7 +1891,7 @@ def ceiling(limit):
     expect(page.locator("#walk .lf-code-line")).to_have_count(3)
     reading = page.evaluate(
         """() => {
-          const pre = document.querySelector('#walk').shadowRoot.querySelector('pre');
+          const pre = document.querySelector('#walk .lf-code-source');
           const [first, ...long] = pre.querySelectorAll('.lf-code-line');
           const glyph = document.createRange();
           const text = document.createTreeWalker(first, NodeFilter.SHOW_TEXT).nextNode();
@@ -1867,7 +1935,7 @@ def ceiling(limit):
     # the other way; an explicit reader choice owns wrapping even when the page
     # declares its preference important.
     authored = page.add_style_tag(
-        content="#walk::part(line) { white-space: pre; overflow-wrap: normal; }"
+        content="#walk .lf-code-line { white-space: pre; overflow-wrap: normal; }"
     )
     expect(line).to_have_css("white-space", "pre")
     pre.focus()
@@ -1876,7 +1944,7 @@ def ceiling(limit):
     page.keyboard.press("w")
     expect(line).to_have_css("white-space", "pre")
     authored.evaluate(
-        """node => node.textContent = '#walk::part(line) { '
+        """node => node.textContent = '#walk .lf-code-line { '
           + 'white-space: pre-wrap !important; overflow-wrap: anywhere !important; }'"""
     )
     expect(line).to_have_css("white-space", "pre")

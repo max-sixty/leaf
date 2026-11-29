@@ -290,8 +290,7 @@ def test_sort_source_lights_the_line_each_step_runs_and_holds_under_the_reader(
     rendered(page)
     assert pane.evaluate(
         """pane => ({
-          below: pane.querySelector('#code-arrival').shadowRoot
-            .querySelector('[data-lf-at]').getBoundingClientRect().top >= pane.getBoundingClientRect().bottom,
+          below: pane.querySelector('#code-arrival [data-lf-at]').getBoundingClientRect().top >= pane.getBoundingClientRect().bottom,
           top: pane.scrollTop,
         })"""
     ) == {"below": True, "top": held}
@@ -2929,7 +2928,7 @@ def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
     a box that paints keeps what it holds whatever draws it. That reaches what no list
     of tags could name: the page's own div, a nested task's rail drawn by
     `.nested-frame > .nested-frame` only where it is nested, and a code note's box
-    drawn wherever the code block slots an `lf-note` among its lines.
+    drawn where the code block docks an `lf-note` among its lines.
 
     The row form is the declaration's limit, and the reason the sizing is asserted
     too. A row option is a table hugging its words, and legacy table sizing answers
@@ -2961,7 +2960,7 @@ def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
                  boardCard: box('#ek1'), inBoardCard: box('#in-board-card'),
                  metric: box('#me1'), inMetric: box('#in-metric'),
                  task: box('#t-inner'), inTask: box('#in-task'),
-                 note: box('lf-code > lf-note'), inNote: box('#in-note'),
+                 note: box('lf-code .lf-code-source lf-note'), inNote: box('#in-note'),
                  rowGroup: box('#row-pick'), rowCell: box('#row-a'),
                  inRow: box('#in-row'), rowPick: box(document.querySelector('#row-a').shadowRoot
                      .querySelector('.lf-pick')),

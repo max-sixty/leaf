@@ -6,13 +6,11 @@
  * foot. Shiki colors the whole source before tokenLines cuts the tokens at newlines,
  * so a string or comment that spans lines keeps its color.
  *
- * The authored pre supplies the source and each lf-note stays where it was written.
- * The view uses a shadow root to put a native slot between the lines a note reads
- * between. A light-DOM box before the notes could put them there visually, but
- * selection and passage quotes would see all the code before all the notes. The
- * source is ready for Leaf's first presentation once the coloring Mount leaves.
- * The package stylesheet styles the shadow parts, and a page can use ::part(line)
- * to set its initial wrapping.
+ * The view places an empty outlet between the lines a note reads between. The
+ * connection moves the authored lf-note into it, keeping code and prose in one
+ * native selection range. Effect UI has no outlet for a retained authored node.
+ * The authored pre stays visible while the coloring Mount's marker stands. The
+ * marker holds Leaf's presentation until the colored view commits or closes.
  *
  * The reader's wrap (w) and notes (n, or the toolbar mark) choices last for the tab,
  * across revisions. Wrapping preserves the sideways reading position for when the
@@ -37,10 +35,15 @@ import {
 } from "/vendor/effect-ui.js";
 import { declare, defineWidget, Keys } from "/runtime/effect-widget.js";
 import { KeepInTab } from "/runtime/widget-services.js";
-import { onUserInput, scrollersOf, tabStore } from "/runtime/portable-api.js";
+import {
+  move,
+  onUserInput,
+  scrollersOf,
+  setChildLists,
+  tabStore,
+} from "/runtime/portable-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { bodyText } from "/runtime/lib/data-body.js";
-import { keeps } from "/runtime/lib/keeps.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { codeLanguage, syntax, tokenLines } from "/runtime/lib/syntax-tokens.js";
@@ -107,7 +110,11 @@ export function rowsOf(lines, spec, authoredNotes) {
   const sorted = [...byLine].sort(([a], [b]) => a - b).values();
   let next = sorted.next();
   const rows = [];
-  const placed = new Set();
+  const placed = new Map();
+  const add = (row) => {
+    rows.push(row);
+    for (const index of row.notes) placed.set(index, row);
+  };
   let last = 0;
   for (const tokens of lines) {
     const from = numbers.next().value;
@@ -118,14 +125,15 @@ export function rowsOf(lines, spec, authoredNotes) {
         if (at > last) notes.push(...group.map(({ index }) => index));
         next = sorted.next();
       }
-      for (const index of notes) placed.add(index);
-      rows.push({ kind: "elided", from: last + 1, to: from - 1, notes });
+      add({ kind: "elided", from: last + 1, to: from - 1, notes });
     }
     const notes = byLine.get(from)?.map(({ index }) => index) ?? [];
-    for (const index of notes) placed.add(index);
-    rows.push({ kind: "line", from, tokens, indent: indentOf(tokens), notes });
+    add({ kind: "line", from, tokens, indent: indentOf(tokens), notes });
     last = from;
   }
+  // Where two ranges quote the same line, its note stands at the last copy.
+  for (const row of rows)
+    row.notes = row.notes.filter((index) => placed.get(index) === row);
   return {
     rows,
     last,
@@ -148,6 +156,7 @@ const Props = Schema.Struct({
   lines: Schema.NullOr(Schema.String),
   hi: Schema.NullOr(Schema.String),
   interactive: Schema.Boolean,
+  initialWrapTitle: Schema.declare((value) => typeof value === "function"),
   savedWrap: Schema.NullOr(Schema.String),
   savedNotes: Schema.NullOr(Schema.String),
 });
@@ -162,21 +171,16 @@ const Message = UiSchema.TaggedEnum({
   PressedWrap: {},
   CompletedReadCodeWrap: { wrapped: Schema.Boolean, horizontal: Schema.Number },
   PressedNotes: {},
-  ChangedPlayhead: { playhead: Schema.String },
 });
 
 const Source = Html.ref("code-source", "pre");
-const noteSlot = (index) => `note-${index}`;
 const wrapKey = (id) => `code-wrap:${id}`;
 const notesKey = (id) => `code-notes:${id}`;
 
-// No preliminary set of rows: the slot shows the author's source and notes while
-// the grammar loads. Removing that slot commits the colored view and ends the hold,
-// including on failure or disconnect.
 const ColorCode = Mount.make(
   "ColorCode",
   { args: { host: ElementNode, source: Schema.String, language: Schema.String } },
-  (_slot, { host, source, language }) =>
+  (_marker, { host, source, language }) =>
     Effect.gen(function* () {
       yield* Effect.acquireRelease(
         Effect.sync(() => {
@@ -202,60 +206,65 @@ const ColorCode = Mount.make(
 
 function rowsAt(pre, key) {
   const includes = addressedBy(key);
-  return [...pre.querySelectorAll(".lf-code-line, .lf-code-elided")].filter(
-    ({ dataset }) =>
-      dataset.lfLine === undefined
-        ? includes(Number(dataset.lfFrom), Number(dataset.lfTo))
-        : includes(Number(dataset.lfLine)),
+  return [
+    ...pre.querySelectorAll(":scope > .lf-code-line, :scope > .lf-code-elided"),
+  ].filter(({ dataset }) =>
+    dataset.lfLine === undefined
+      ? includes(Number(dataset.lfFrom), Number(dataset.lfTo))
+      : includes(Number(dataset.lfLine)),
   );
 }
 
-const ConnectCode = Mount.makeStream(
+const noteOutlets =
+  ":scope > .lf-code-note, :scope > .lf-code-elided > .lf-code-caption";
+const afterCommit = Effect.callback((resume) => {
+  queueMicrotask(() => resume(Effect.void));
+});
+
+const ConnectCode = Mount.make(
   "ConnectCode",
   { args: { host: ElementNode, ...ReadingProps } },
-  (pre, { host, notes, playhead }, changes) => {
-    let arrived = playhead != null;
-    let previous = playhead;
-    const connect = Effect.acquireRelease(
-      Effect.sync(() => {
-        // The view places slots; only their authored light children are outside
-        // its control. The slot attribute belongs to this connection.
-        const slots = notes.map(({ node: note }, index) => {
-          const original = note.getAttribute("slot");
-          keeps(note, "slot", noteSlot(index));
-          return original;
-        });
-        const bar = pre.parentElement?.querySelector(".lf-code-bar");
-        if (bar) pre.lfBar = bar;
-        host.classList.toggle("lf-rendered", true);
-        declare(pre, { lfElementsFor: (key) => rowsAt(pre, key) });
-        return slots;
-      }),
-      (slots) =>
+  (pre, { host, notes, playhead }, changes) =>
+    Effect.gen(function* () {
+      yield* Effect.acquireRelease(
         Effect.sync(() => {
-          notes.forEach(({ node: note }, index) => keeps(note, "slot", slots[index]));
-          host.classList.toggle("lf-rendered", false);
+          const origins = notes.map(({ node }) => ({ node, before: node.nextSibling }));
+          const outlets = pre.querySelectorAll(noteOutlets);
+          const lists = [...outlets].map((outlet) => {
+            const note = notes[Number(outlet.dataset.lfCodeNote)];
+            return [outlet, note ? [note.node] : []];
+          });
+          setChildLists(lists);
+          const bar = pre.parentElement?.querySelector(":scope > .lf-code-bar");
+          if (bar) pre.lfBar = bar;
+          declare(pre, { lfElementsFor: (key) => rowsAt(pre, key) });
+          const authored = host.querySelector(":scope > pre");
+          const wasUi = authored?.classList.contains("lf-ui") ?? false;
+          // Only the drawn copy counts for passage matching once it is on screen.
+          authored?.classList.toggle("lf-ui", true);
+          host.classList.toggle("lf-rendered", true);
+          return () => {
+            for (const { node, before } of origins.toReversed())
+              move(host, node, before?.parentNode === host ? before : null);
+            authored?.classList.toggle("lf-ui", wasUi);
+            host.classList.toggle("lf-rendered", false);
+          };
         }),
-    );
-    return Stream.unwrap(
-      connect.pipe(
-        Effect.as(
-          changes.pipe(
-            Stream.map((next) => {
-              const moved = next.playhead !== previous;
-              previous = next.playhead;
-              const follows = arrived && moved;
-              arrived ||= next.playhead != null;
-              return follows && next.playhead != null
-                ? Message.ChangedPlayhead({ playhead: next.playhead })
-                : undefined;
-            }),
-            Stream.filter((message) => message !== undefined),
-          ),
-        ),
-      ),
-    );
-  },
+        (release) => Effect.sync(release),
+      );
+      let arrived = playhead != null;
+      let previous = playhead;
+      yield* Stream.runForEach(changes, ({ playhead: next }) => {
+        const follows = arrived && next != null && next !== previous;
+        previous = next;
+        arrived ||= next != null;
+        // Later args arrive while the renderer is still patching the marked rows.
+        return follows
+          ? afterCommit.pipe(Effect.andThen(Effect.sync(() => follow(pre, host, next))))
+          : Effect.void;
+      });
+      return Component.noop;
+    }),
 );
 
 const wraps = (pre) => {
@@ -286,56 +295,37 @@ export const RefreshCodeLayout = Command.make(
     }),
 );
 
-const FollowCodeLine = Command.make(
-  "FollowCodeLine",
-  { args: { host: ElementNode, playhead: Schema.String } },
-  ({ host, playhead }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const pre = Option.getOrNull(yield* refs.lookup(Source));
-      const row = pre && rowsAt(pre, playhead)[0];
-      if (!row?.checkVisibility()) return Component.noop;
-      const [scroller] = scrollersOf(row);
-      if (!scroller || scroller === document.scrollingElement) return Component.noop;
-      const root = host.getRootNode();
-      const id = host.getAttribute("for");
-      const followed =
-        id && (root instanceof Document || root instanceof ShadowRoot)
-          ? root.getElementById(id)
-          : null;
-      if ((hands.get(scroller) ?? 0) > (followed ? (hands.get(followed) ?? 0) : 0))
-        return Component.noop;
-      const frame = scroller.getBoundingClientRect();
-      const { top, bottom } = row.getBoundingClientRect();
-      if (
-        top < frame.top + frame.height * 0.15 ||
-        bottom > frame.top + frame.height * 0.7
-      ) {
-        const to = scroller.scrollTop + top - frame.top - frame.height / 3;
-        if (scrollMoves(scroller, { top: to }))
-          scroller.scrollTo({ top: to, behavior: "instant" });
-      }
-      return Component.noop;
-    }),
-);
+function follow(pre, host, playhead) {
+  const row = rowsAt(pre, playhead)[0];
+  if (!row?.checkVisibility()) return;
+  const [scroller] = scrollersOf(row);
+  if (!scroller || scroller === document.scrollingElement) return;
+  const root = host.getRootNode();
+  const id = host.getAttribute("for");
+  const followed =
+    id && (root instanceof Document || root instanceof ShadowRoot)
+      ? root.getElementById(id)
+      : null;
+  if ((hands.get(scroller) ?? 0) > (followed ? (hands.get(followed) ?? 0) : 0)) return;
+  const frame = scroller.getBoundingClientRect();
+  const { top, bottom } = row.getBoundingClientRect();
+  if (
+    top < frame.top + frame.height * 0.15 ||
+    bottom > frame.top + frame.height * 0.7
+  ) {
+    const to = scroller.scrollTop + top - frame.top - frame.height / 3;
+    if (scrollMoves(scroller, { top: to }))
+      scroller.scrollTo({ top: to, behavior: "instant" });
+  }
+}
 
-function drawRow(h, row, hi, at, reading, folded) {
+function drawRow(h, row, index, hi, at) {
   const { from, notes } = row;
   const elided = row.kind === "elided";
-  const part = [
-    elided ? "row elided" : "row line",
-    hi && "hi",
-    at && "at",
-    !elided && folded && notes.length > 0 && "folded",
-    !elided && reading,
-  ]
-    .filter(Boolean)
-    .join(" ");
   const inset = !elided && row.indent ? `--lf-code-indent: ${row.indent}` : undefined;
   const drawn = h.span
-    .key(elided ? `gap-${from}` : `line-${from}`)
+    .key(`row-${index}`)
     .class(elided ? "lf-code-elided" : "lf-code-line")
-    .attr("part", part)
     .attrs({
       "data-lf-hi": hi ? "" : undefined,
       "data-lf-quiet": hi ? "highlighted" : undefined,
@@ -350,7 +340,7 @@ function drawRow(h, row, hi, at, reading, folded) {
           "data-lf-to": String(row.to),
           "data-lf-elided": `${count} line${count === 1 ? "" : "s"}`,
         })
-        .children(...notes.map((index) => drawNote(h, index, folded, "caption"))),
+        .children(...notes.map((index) => drawNote(h, index, "caption"))),
     ];
   }
   return [
@@ -365,18 +355,16 @@ function drawRow(h, row, hi, at, reading, folded) {
         ),
         "\n",
       ),
-    ...notes.map((index) => drawNote(h, index, folded, "note", inset)),
+    ...notes.map((index) => drawNote(h, index, "note", inset)),
   ];
 }
 
-function drawNote(h, index, folded, part, inset) {
-  const name = noteSlot(index);
+function drawNote(h, index, kind, inset) {
   return h.span
-    .key(name)
-    .class(`lf-code-${part}`)
-    .attr("part", folded ? `${part} folded` : part)
-    .attr("style", inset)
-    .children(h.slot.attr("name", name));
+    .key(`note-${index}`)
+    .class(`lf-code-${kind}`)
+    .attr("data-lf-code-note", String(index))
+    .attr("style", inset);
 }
 
 export const Code = Html.component({
@@ -411,14 +399,21 @@ export const Code = Html.component({
         RefreshCodeLayout.make({}),
       );
     },
-    ChangedPlayhead: ($, { playhead }) =>
-      $.run(FollowCodeLine.make({ host: $.props.host, playhead })),
   },
   view: (h, { colored, wrap, notesShown }) => {
-    const { host, source, language, lines, notes, hi, playhead, interactive } = h.props;
-    const frame = h.div.class("lf-code-frame").attr("part", "frame");
+    const {
+      host,
+      source,
+      language,
+      lines,
+      notes,
+      hi,
+      playhead,
+      interactive,
+      initialWrapTitle,
+    } = h.props;
     if (colored === null && language)
-      return frame.children(h.slot.onMount(ColorCode({ host, source, language })));
+      return h.span.attr("hidden", "").onMount(ColorCode({ host, source, language }));
 
     const { rows, last, foot } = rowsOf(
       colored ?? source.split("\n").map((text) => [{ text, style: "" }]),
@@ -427,19 +422,20 @@ export const Code = Html.component({
     );
     const highlighted = addressedBy(hi);
     const marked = addressedBy(playhead ?? null);
-    const reading = wrap === null ? "" : wrap ? "wrap" : "scroll";
     const hasNotesControl = interactive && notes.length > 0;
     const notesLabel = notesShown
       ? "Hide notes"
       : `Show ${notes.length} note${notes.length === 1 ? "" : "s"}`;
 
-    return frame
+    return h.div
+      .class("lf-code-frame")
       .children(
         h.pre
           .ref(Source)
           .class("lf-code-source")
           .attrs({
-            part: "source",
+            "data-lf-reader-wrap": wrap === null ? undefined : wrap ? "wrap" : "scroll",
+            "data-lf-code-folded": notesShown ? undefined : "",
             tabindex: "0",
             "data-lf-carry": "source",
             "data-lf-copy": "code",
@@ -448,23 +444,21 @@ export const Code = Html.component({
           .prop("lfCopy", () => source)
           .onMount(ConnectCode({ host, notes, playhead }))
           .children(
-            ...rows.flatMap((row) => {
+            ...rows.flatMap((row, index) => {
               const to = row.kind === "elided" ? row.to : row.from;
               return drawRow(
                 h,
                 row,
+                index,
                 highlighted(row.from, to),
                 marked(row.from, to),
-                reading,
-                !notesShown,
               );
             }),
-            ...foot.map((index) => drawNote(h, index, !notesShown, "note")),
+            ...foot.map((index) => drawNote(h, index, "note")),
           ),
         interactive
           ? h.div
               .attrs(offerAttributes("div", "lf-code-bar lf-mark-bar"))
-              .attr("part", "bar")
               .attr("data-lf-joined", "")
               .children(
                 hasNotesControl
@@ -483,10 +477,12 @@ export const Code = Html.component({
               {
                 id: "code.wrap",
                 keys: ["w"],
-                title: () =>
-                  wraps(host.shadowRoot?.querySelector(".lf-code-source"))
-                    ? "unwrap lines"
-                    : "wrap lines",
+                title:
+                  wrap === null
+                    ? initialWrapTitle
+                    : wrap
+                      ? "unwrap lines"
+                      : "wrap lines",
                 message: Message.PressedWrap(),
               },
               ...(hasNotesControl
@@ -508,21 +504,40 @@ export const Code = Html.component({
   },
 });
 
+const sourceSelector = ":scope > [data-lf-gen] > .lf-code-frame > .lf-code-source";
+
+function notesOf(host) {
+  const undocked = [...host.querySelectorAll(":scope > lf-note")];
+  const pre = host.querySelector(sourceSelector);
+  if (!pre) return undocked;
+
+  // A descendant can reconnect during docking and ask the adapter to reread. Keep
+  // authored order whether a note is still at the host or already in its outlet.
+  const placed = new Map();
+  for (const outlet of pre.querySelectorAll(noteOutlets)) {
+    const note = outlet.querySelector(":scope > lf-note");
+    if (note) placed.set(Number(outlet.dataset.lfCodeNote), note);
+  }
+  let index = 0;
+  return Array.from(
+    { length: placed.size + undocked.length },
+    (_, at) => placed.get(at) ?? undocked[index++],
+  ).filter((node) => node !== undefined);
+}
+
 defineWidget("lf-code", Code, {
-  shadow: true,
   properties: ["playhead"],
-  inputs: (host) => {
-    const notes = [...host.querySelectorAll(":scope > lf-note")];
-    return {
-      host,
-      source: bodyText(host),
-      language: codeLanguage(host) ?? null,
-      lines: host.getAttribute("lines"),
-      hi: host.getAttribute("hi"),
-      notes: notes.map((node) => ({ node, at: Number(node.getAttribute("at")) })),
-      interactive: document.documentElement.hasAttribute("data-lf-interactive"),
-      savedWrap: tabStore.get(wrapKey(host.id)),
-      savedNotes: tabStore.get(notesKey(host.id)),
-    };
-  },
+  inputs: (host) => ({
+    host,
+    source: bodyText(host),
+    language: codeLanguage(host) ?? null,
+    lines: host.getAttribute("lines"),
+    hi: host.getAttribute("hi"),
+    notes: notesOf(host).map((node) => ({ node, at: Number(node.getAttribute("at")) })),
+    interactive: document.documentElement.hasAttribute("data-lf-interactive"),
+    initialWrapTitle: () =>
+      wraps(host.querySelector(sourceSelector)) ? "unwrap lines" : "wrap lines",
+    savedWrap: tabStore.get(wrapKey(host.id)),
+    savedNotes: tabStore.get(notesKey(host.id)),
+  }),
 });

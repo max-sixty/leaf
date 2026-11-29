@@ -1001,7 +1001,7 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
         rendered(page)
         readings = page.locator("#code-reader-comparison .code-candidate").evaluate_all("""candidates =>
           candidates.map(candidate => {
-            const pre = candidate.querySelector('lf-code').shadowRoot.querySelector('pre');
+            const pre = candidate.querySelector('lf-code .lf-code-source');
             return {
               actual: candidate.querySelector('.code-measurement').textContent,
               expected: `${Math.round(pre.getBoundingClientRect().height)}px tall · ${pre.scrollWidth}px source width`

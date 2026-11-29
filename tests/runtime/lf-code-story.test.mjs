@@ -20,6 +20,7 @@ const props = {
   hi: null,
   notes: [],
   interactive: true,
+  initialWrapTitle: () => "wrap lines",
   savedWrap: null,
   savedNotes: "hidden",
 };
@@ -87,4 +88,14 @@ test("an excerpt docks notes at their source numbers, in gaps, and at the foot",
   );
   assert.deepEqual(foot, [2, 5]);
   assert.equal(last, 20);
+
+  const repeated = rowsOf(lines, "1-2,2", [{ at: 2 }]);
+  assert.deepEqual(
+    repeated.rows.map(({ from, notes }) => [from, notes]),
+    [
+      [1, []],
+      [2, []],
+      [2, [0]],
+    ],
+  );
 });

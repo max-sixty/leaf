@@ -1070,14 +1070,14 @@ def test_a_wheel_return_attaches_the_comment_box_in_the_first_visible_frame(
     elif region == "code":
         source = leaf_page(
             "Pointed rows own their attachment",
-            '<h1>Comments follow the code row</h1><lf-code id="paint-code" hi="6"><pre>'
+            '<h1>Comments follow the code row</h1><lf-code id="paint-code"><pre>'
             + "\n".join(f"row_{i} = {i}" for i in range(1, 65))
             + '</pre></lf-code><div style="height:800px"></div>',
             head=marker_style
             + f"""<style>
               #paint-code {{ display:block; width:420px; }}
-              #paint-code::part(source) {{ height:240px; max-height:240px; overflow:auto; }}
-              #paint-code::part(hi) {{ background:{SUBJECT_MARK} !important; }}
+              #paint-code .lf-code-source {{ height:240px; max-height:240px; overflow:auto; }}
+              #paint-code .lf-code-line[data-lf-line="6"] {{ background:{SUBJECT_MARK} !important; }}
             </style>""",
         )
         size, wheel, scroller = (1200, 700), 900, "#paint-code .lf-code-source"
@@ -1139,8 +1139,6 @@ def test_a_wheel_return_attaches_the_comment_box_in_the_first_visible_frame(
         """,
     )
     resized(page, *size)
-    if region == "code":
-        scroller = page.locator(scroller)
     target = page.locator(
         '#paint-code .lf-code-line[data-lf-line="6"]'
         if region == "code"

@@ -4,12 +4,8 @@
    resolves in the code's face on the source and a note inherits that width, not its own
    face's `ch`. The rendered lines own the block's containment.
 
-   What the module draws stands in the element's shadow tree, styled here by its parts
-   (lf-code.ts), so the look reaches a page without Leaf too: the `frame` the toolbar
-   stands in, the `source`, each `row` (a `line` or an `elided` row, with `hi`, `at`
-   and `folded` for its states, and `wrap` or `scroll` for the reader's choice), each
-   `note` or `caption` holding a note, and the `bar`. The notes stay the author's light
-   children, shown through slots. */
+   The rendered source and its docked notes share the light DOM. The original pre
+   shows while the view waits for syntax coloring. */
 lf-code {
   color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
   contain: inline-size;
@@ -34,7 +30,7 @@ lf-code {
   inherits: true;
   initial-value: 0px;
 }
-lf-code::part(frame) {
+.lf-code-frame {
   position: relative;
 }
 /* The source wears a code block's frame and type (reading.css, `pre`), which are the
@@ -43,7 +39,7 @@ lf-code::part(frame) {
    it in two. The lines paint the same ground in their own gutter cells, over a
    highlighted line's tint. Each line hangs its wrapped rows from its own indent
    (below). It scrolls only sideways, `hidden` down, as a code block does. */
-lf-code::part(source) {
+.lf-code-source {
   display: block;
   margin: 0;
   padding: var(--lf-code-inset-block) 0;
@@ -68,14 +64,6 @@ lf-code::part(source) {
   );
   background-attachment: local;
 }
-@media screen {
-  /* Keep the last row clear of a horizontal overlay scrollbar. */
-  lf-code::part(source) {
-    padding-block-end: calc(
-      var(--lf-code-inset-block) + var(--lf-text-scroll-clearance, 0px)
-    );
-  }
-}
 /* A line wraps inside the frame, on screen as on paper. Scrolled, a line longer than the
    frame hid its end behind a scrollbar at the block's foot, and the end is where a log
    line says what happened; a reader in a narrow window or on a phone saw the start of
@@ -86,7 +74,7 @@ lf-code::part(source) {
    structure. The hang stops at 24 characters, so a deep line in a narrow frame keeps
    room to wrap into. A line that fits keeps its columns. `anywhere` because what runs
    long is paths, URLs and hashes, none of which offer the line box a break. */
-lf-code::part(line) {
+.lf-code-line {
   display: block;
   position: relative;
   padding: 0 var(--lf-code-inset-inline) 0
@@ -95,7 +83,7 @@ lf-code::part(line) {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-lf-code::part(row)::before {
+:is(.lf-code-line, .lf-code-elided)::before {
   content: attr(data-lf-line);
   display: inline-block;
   width: var(--lf-code-gutter);
@@ -108,7 +96,7 @@ lf-code::part(row)::before {
   color: var(--lf-code-muted);
   font-variant-numeric: tabular-nums;
 }
-lf-code::part(line)::before {
+.lf-code-line::before {
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
@@ -119,36 +107,36 @@ lf-code::part(line)::before {
    A note docked in the stretch follows the count as the row's caption, in the same
    face; it stays selectable, since it is authored text a comment can anchor on. The
    row is a flex line so a long caption wraps beside the gutter rather than under it. */
-lf-code::part(elided) {
+.lf-code-elided {
   display: flex;
   align-items: baseline;
   padding: 0 var(--lf-code-inset-inline) 0 0;
   color: var(--lf-code-muted);
   user-select: none;
 }
-lf-code::part(elided)::before {
+.lf-code-elided::before {
   content: "⋮";
   flex: none;
   order: -2;
 }
-lf-code::part(elided)::after {
+.lf-code-elided::after {
   content: attr(data-lf-elided);
   order: -1;
   flex: none;
 }
-lf-code::part(elided)::after,
-lf-code::part(caption) {
+.lf-code-elided::after,
+.lf-code-caption {
   font: var(--lf-font-small);
   font-style: italic;
 }
-lf-code::part(caption) {
+.lf-code-caption {
   display: flex;
   min-width: 0;
   margin-inline-start: 0.5em;
   white-space: normal;
   user-select: text;
 }
-lf-code::part(caption)::before {
+.lf-code-caption::before {
   content: "—\00a0";
   flex: none;
 }
@@ -156,16 +144,16 @@ lf-code::part(caption)::before {
    outer edge and an accent number, so they read apart from an hi line by shape as well
    as hue, and an accent wash that an hi line's own tint keeps. The bar is the gutter's,
    not the line's, because the gutter's own background paints over an inset on the line. */
-lf-code::part(row at) {
+:is(.lf-code-line, .lf-code-elided)[data-lf-at] {
   background: var(--lf-accent-tint);
 }
-lf-code::part(row hi) {
+:is(.lf-code-line, .lf-code-elided)[data-lf-hi] {
   background: var(--lf-hi-tint);
 }
-lf-code::part(row hi)::before {
+:is(.lf-code-line, .lf-code-elided)[data-lf-hi]::before {
   border-right-color: var(--lf-warn);
 }
-lf-code::part(row at)::before {
+:is(.lf-code-line, .lf-code-elided)[data-lf-at]::before {
   box-shadow: inset 3px 0 0 var(--lf-accent);
   color: var(--lf-accent);
   font-weight: 600;
@@ -182,9 +170,6 @@ lf-code::part(row at)::before {
    boxes as it had notes; over notes in a column beside their lines, which drift from
    their lines where notes crowd and narrow the code; and over notes listed after the
    block, which leave the reader matching numbers. */
-lf-code > lf-note {
-  display: block;
-}
 /* The card: the note's own box after the source before upgrade, and the box that holds
    it under its line once drawn (`note`). Its block spacing is padding and the card is
    drawn inside it, so frame-edge margin trimming cannot change the box. The line's
@@ -193,8 +178,8 @@ lf-code > lf-note {
    characters, as a wrapped line's hang does, so a deep note in a narrow frame keeps
    room for its words. The card fits its words, up to a measure that keeps a long note
    readable at its size, so a short note is a short card. */
-lf-code > lf-note:not([slot]),
-lf-code::part(note) {
+lf-code > lf-note,
+.lf-code-note {
   --lf-code-note-indent: calc(min(var(--lf-code-indent, 0), 22) * var(--lf-code-ch));
   --lf-code-note-at: calc(var(--lf-code-gutter) + var(--lf-code-gap));
   display: block;
@@ -216,8 +201,13 @@ lf-code::part(note) {
   --lf-block-frame: 1;
   --lf-code-inline-size: 94%;
 }
-lf-code > lf-note:not([slot])::before,
-lf-code::part(note)::before {
+/* Firefox ends the note's native selection text with a line break when the
+   authored element itself is a block. */
+.lf-code-note > lf-note {
+  display: block;
+}
+lf-code > lf-note::before,
+.lf-code-note::before {
   content: "";
   position: absolute;
   z-index: -1;
@@ -226,7 +216,7 @@ lf-code::part(note)::before {
   border-radius: var(--lf-r);
   background: var(--lf-code-chrome);
 }
-lf-code::part(note)::after {
+.lf-code-note::after {
   content: "";
   position: absolute;
   inset-block-start: 1px;
@@ -241,7 +231,7 @@ lf-code::part(note)::after {
 /* Inline code in a note keeps the code canvas's ground and ink, which stand apart from
    the card's tint in both schemes, at nearly the note's size, since the reading face's
    inline code, a fifth smaller than its words, is too small at the note's size. */
-lf-code > lf-note code {
+lf-code lf-note code {
   background: var(--lf-pre-bg);
   color: var(--lf-code-ink);
 }
@@ -251,18 +241,24 @@ lf-code > lf-note code {
    block, or after a tap stands the user there. Hidden, the notes leave the code whole
    and each annotated line keeps its number in the accent, so the reader can see where
    they were. Paper shows the notes whatever the screen chose. */
-lf-code::part(bar) {
+.lf-code-bar {
   position: absolute;
   z-index: 1;
   inset-block-start: var(--lf-block-control-inset);
   inset-inline-end: var(--lf-block-control-inset);
+  opacity: 0;
+  pointer-events: none;
+}
+.lf-code-frame:is(:hover, [data-lf-focus-within]) > .lf-code-bar {
+  opacity: 1;
+  pointer-events: auto;
 }
 @media screen {
-  lf-code::part(note folded),
-  lf-code::part(caption folded) {
+  .lf-code-source[data-lf-code-folded] > .lf-code-note,
+  .lf-code-source[data-lf-code-folded] > .lf-code-elided > .lf-code-caption {
     display: none;
   }
-  lf-code::part(line folded)::before {
+  .lf-code-source[data-lf-code-folded] > .lf-code-line:has(+ .lf-code-note)::before {
     color: var(--lf-accent);
     font-weight: 600;
   }
@@ -272,6 +268,9 @@ lf-code::part(bar) {
    has its height from the first paint and the module only stands each note under its
    line. Not reserved: the elided rows an excerpt's `lines` leaves gaps for, and the
    deeper hang a wrapped line takes from its indent. */
+lf-code.lf-rendered > pre {
+  display: none !important;
+}
 @scope (html[data-lf-interactive] lf-code) {
   :scope:is(lf-code) {
     & > pre {
@@ -291,18 +290,18 @@ lf-code::part(bar) {
    importance in this layer outranking the page's own. Paper includes line endings even
    when the reader panned the source on screen. */
 @media screen {
-  lf-code::part(line wrap) {
+  .lf-code-source[data-lf-reader-wrap="wrap"] > .lf-code-line {
     white-space: pre-wrap !important;
     overflow-wrap: anywhere !important;
   }
-  lf-code::part(line scroll) {
+  .lf-code-source[data-lf-reader-wrap="scroll"] > .lf-code-line {
     white-space: pre !important;
     overflow-wrap: normal !important;
   }
 }
 @media print {
-  lf-code::part(line wrap),
-  lf-code::part(line scroll) {
+  .lf-code-source[data-lf-reader-wrap="wrap"] > .lf-code-line,
+  .lf-code-source[data-lf-reader-wrap="scroll"] > .lf-code-line {
     white-space: pre-wrap !important;
     overflow-wrap: anywhere !important;
   }

@@ -15,12 +15,16 @@ const story = (steps) =>
 test("a second gloss press asks for the card closed even before its dismissal is reported", () =>
   story((s, card) => {
     s.send({ _tag: "Pressed" });
-    s.expectExact(ToggleCard.make({ card, wasOpen: false }));
+    s.expectExact(ToggleCard);
+    assert.equal(s.pending[0].command.args.card, card);
+    assert.equal(s.pending[0].command.args.wasOpen, false);
     assert.equal(s.model.open, false);
     s.resolve(ToggleCard, { _tag: "CardChanged", open: true });
     assert.equal(s.model.open, true);
     s.send({ _tag: "Pressed" });
-    s.expectExact(ToggleCard.make({ card, wasOpen: true }));
+    s.expectExact(ToggleCard);
+    assert.equal(s.pending[0].command.args.card, card);
+    assert.equal(s.pending[0].command.args.wasOpen, true);
     s.resolve(ToggleCard, { _tag: "CardChanged", open: false });
     assert.equal(s.model.open, false);
     s.expectNone();

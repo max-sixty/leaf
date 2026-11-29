@@ -24,7 +24,8 @@ sends the message sees the effect. Such a Command takes the nodes it acts on as
 arguments, such as the authored children `inputs` read. The Model holds what the user
 is doing in the widget, such as a drag under way. The browser owns a native disclosure's
 `open` state. The view writes its initial value, and a Mount can read or change it on
-the live `<details>` for a control like Expand all.
+the live `<details>` for a control like Expand all. See [Effect lifetimes](#effect-lifetimes)
+for where to register listeners and observers.
 `/vendor/effect-ui.js` exports only the modules
 [`build/entries/effect-ui/entry.mjs`](../../../build/entries/effect-ui/entry.mjs) names,
 and the bundled widgets' modules show their API in use. This widget records a
@@ -125,20 +126,6 @@ records with `RecordAction` as this one does, under names of its own, and puts n
 question on On Me and marks no comment target. Among the bundled widgets, `lf-tally`
 in the default package is a short one that reads a page reading through
 `options.inputs`, and `lf-options` decorates its authored children from a shadow root.
-
-## Effect lifetimes
-
-- Register a listener or observer that only calls `reread()` in
-  `options.inputs(element, reread, signal)`. The signal aborts before the next reading
-  and when the root closes. Pass it to `addEventListener`, or use it to stop an observer
-  or ignore an expired async callback.
-- Use a Subscription for an outside source that sends messages to the component, such
-  as events on `document` or `window`.
-- Use a Mount for work that needs a node, such as measuring the view, running an editor,
-  or listening to an authored child and sending messages to `update`. Attach the Mount
-  to a node the view drew and pass the authored node as an arg.
-
-## Widget protocol
 
 Each method or property Leaf reads off the widget's element but its keys, such as its
 thread outlets (`threadOutlets`), the component sets with
@@ -390,3 +377,15 @@ element.dispatchEvent(hold);
   Marked `data-lf-echo`, it keeps words that copy what the page says elsewhere, such as
   a worker's name: they print and take no comment, which the user leaves where the page
   says them.
+
+## Effect lifetimes
+
+- Register a listener or observer that only calls `reread()` in
+  `options.inputs(element, reread, signal)`. The signal aborts before the next reading
+  and when the root closes. Pass it to `addEventListener`, or use it to stop an observer
+  or ignore an expired async callback.
+- Use a Subscription for an outside source that sends messages to the component, such
+  as events on `document` or `window`.
+- Use a Mount for work that needs a node, such as measuring the view, running an editor,
+  or listening to an authored child and sending messages to `update`. Attach the Mount
+  to a node the view drew and pass the authored node as an arg.

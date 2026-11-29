@@ -25,7 +25,6 @@ import click
 from PIL import Image
 from playwright.sync_api import Page
 
-import leaf_website
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.pages.render_gate.scheme import collect_page_exceptions
 from leaf_dev.browser import Window, headless_shell, load, screenshot, tab
@@ -33,6 +32,7 @@ from leaf_dev.commands.site import _build as site_build
 from leaf_dev.example_data import catalog_sources
 from leaf_dev.leaf_assets import pinned_assets, publish, stage
 from leaf_dev.website import SITE
+from leaf_website import server as website_server
 
 WINDOW = Window((1120, 700))
 # docs/index.html and docs/examples.html reserve this 8:5 box before a preview loads.
@@ -54,7 +54,7 @@ def serve_examples(site: Path) -> Generator[str]:
         tempfile.TemporaryDirectory(prefix="leaf-preview-state-") as state_home,
         patch.dict(os.environ, XDG_STATE_HOME=state_home),
     ):
-        server = LeafHTTPServer(("127.0.0.1", 0), leaf_website.site_endpoint(site))
+        server = LeafHTTPServer(("127.0.0.1", 0), website_server.site_endpoint(site))
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:

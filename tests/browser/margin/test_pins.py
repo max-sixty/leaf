@@ -12,6 +12,7 @@ from render_harness import (
     BOARD_PAGE,
     CHROME_ROOT,
     PANEL,
+    consume_browser_errors,
     leaf_page,
     margins_laid_out,
     open_page,
@@ -514,6 +515,142 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
             || b.bottom <= act.top || act.bottom <= b.top;
         }""",
     )
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_distant_pin_keeps_a_new_control_reachable_on_arrival(
+    request, serve, engine, subtests
+):
+    """A style change can leave a distant pin over a new control. Its seat is read
+    before the first paint at a jump, while the wheel brings it near from above,
+    and by the time offscreen focus returns. A pointer at the jump's landing point
+    holds no stale seat."""
+    arrivals = ("focus", "jump", "wheel")
+    body = (
+        "<h1>Distant pins</h1>"
+        + "".join(
+            '<div style="height: 3600px"></div><section style="position: relative">'
+            '<div style="position: absolute; inset: 0">'
+            '<button hidden style="position: absolute; margin: 0">New control</button>'
+            f'</div><p id="{arrival}">Words the comment is about.</p></section>'
+            for arrival in arrivals
+        )
+        + '<div style="height: 2400px"></div>'
+    )
+    browser = request.getfixturevalue(engine)
+    page = open_page(
+        browser,
+        serve(
+            leaf_page("Distant pins", body),
+            events=[_comment_on(at) for at in arrivals],
+        ),
+        context=browser.new_context(viewport={"width": 390, "height": 850}),
+    )
+    margins_laid_out(page)
+    read_seat = """(marker, id) => {
+        const target = document.getElementById(id);
+        const control = target.parentElement.querySelector('button');
+        const box = control.getBoundingClientRect();
+        return {
+          seat: marker.getBoundingClientRect().toJSON(),
+          control: box.toJSON(),
+          target: target.getBoundingClientRect().toJSON(),
+          focused: marker.matches(':focus'), scroll: scrollY,
+          shown: marker.checkVisibility() && control.checkVisibility(),
+          pressable: control === document.elementFromPoint(
+            box.left + box.width / 2, box.top + box.height / 2),
+        };
+    }"""
+    for arrival in arrivals:
+        with subtests.test(arrival=arrival):
+            row = page.locator(f'[data-lf-margin-for="{arrival}"]')
+            assert row.count() == 1
+            assert row.get_attribute("data-lf-place") == "pin"
+            marker = row.locator(".lf-margin-marker")
+            if arrival == "wheel":
+                marker.evaluate("""marker => scrollTo({
+                  top: marker.getBoundingClientRect().bottom + scrollY + innerHeight + 140,
+                  behavior: 'instant',
+                })""")
+                rendered(page)
+            old = marker.evaluate(
+                """(marker, id) => {
+                  const button = document.getElementById(id).parentElement
+                    .querySelector('button');
+                  const box = marker.getBoundingClientRect();
+                  const holder = button.parentElement.getBoundingClientRect();
+                  Object.assign(button.style, {
+                    left: `${box.left - holder.left - 8}px`,
+                    top: `${box.top - holder.top - 4}px`,
+                    width: `${box.width + 16}px`, height: `${box.height + 8}px`,
+                  });
+                  button.hidden = false;
+                  return {seat: box.toJSON(), control: button.getBoundingClientRect().toJSON(),
+                    scroll: scrollY, window: innerHeight};
+                }""",
+                arrival,
+            )
+            if arrival == "wheel":
+                assert old["seat"]["bottom"] < -old["window"], old
+            else:
+                assert old["seat"]["top"] > 2 * old["window"], old
+            assert _meets(old["seat"], old["control"]), old
+            rendered(page)
+            if arrival == "wheel":
+                page.mouse.move(40, 300)
+                # One step brings both controls into reach while they are still
+                # offscreen. Take a new reading after each wheel step.
+                approached = False
+                for _ in range(6):
+                    page.evaluate("""() => {
+                      window.pinWheelMoved = false;
+                      document.addEventListener('scroll', () => {
+                        window.pinWheelMoved = true;
+                      }, {once: true});
+                    }""")
+                    page.mouse.wheel(0, -260)
+                    page.wait_for_function("() => window.pinWheelMoved")
+                    rendered(page)
+                    read = marker.evaluate(read_seat, arrival)
+                    if -old["window"] < read["control"]["bottom"] < 0:
+                        assert read["seat"]["bottom"] < 0, read
+                        assert not _meets(read["seat"], read["control"]), read
+                        approached = True
+                    if read["pressable"]:
+                        break
+                assert approached, read
+            else:
+                if arrival == "jump":
+                    page.mouse.move(old["seat"]["left"] + old["seat"]["width"] / 2, 220)
+                read = marker.evaluate(
+                    f"""async (marker, {{id, top}}) => {{
+                      if (id === 'focus') marker.focus({{preventScroll: true}});
+                      else await new Promise((done) => requestAnimationFrame(() => {{
+                        scrollTo({{top, behavior: 'instant'}});
+                        setTimeout(done);
+                      }}));
+                      return ({read_seat})(marker, id);
+                    }}""",
+                    {
+                        "id": arrival,
+                        "top": old["seat"]["top"]
+                        + old["scroll"]
+                        + old["seat"]["height"] / 2
+                        - 220,
+                    },
+                )
+            assert read["shown"] and not _meets(read["seat"], read["control"]), read
+            assert pin_distance(read["seat"], [read["target"]]) <= 12, read
+            if arrival == "focus":
+                assert read["focused"] and read["scroll"] == old["scroll"], read
+            else:
+                assert read["pressable"], read
+            if arrival == "wheel" and engine == "firefox_browser" and page.lf_errors:
+                # Gecko flags the positioning writes when the wheel brings a stale
+                # seat into reach. The geometry above checks the resulting placement.
+                consume_browser_errors(
+                    page, "This site appears to use a scroll-linked positioning effect."
+                )
 
 
 def test_a_pin_keeps_off_a_control_its_targets_own_shadow_tree_gains(browser, serve):

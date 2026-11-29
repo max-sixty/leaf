@@ -9,12 +9,12 @@ from pathlib import Path
 import pytest
 from interact_support import route_answer_error
 
-import leaf_website as website_server
 from leaf.agents.codex import accept_codex_delivery, delivery_records
 from leaf.agents.codex_state import delivery_lock_path
 from leaf.agents.delivery import read_delivery, response_addresses
 from leaf.agents.thread import post_response
 from leaf.base.state import flocked, session_record, start_session_turn, turn_open
+from leaf_website import server as website_server
 
 
 def accept_in_turn(thread_id: str, turn: str = "app-server-turn") -> None:

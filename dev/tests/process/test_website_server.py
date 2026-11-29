@@ -35,7 +35,6 @@ from process.website_server import (  # noqa: F401
     write_manifest,
 )
 
-import leaf_website as website_server
 from leaf.base.files import revision_path
 from leaf.base.state import session_record
 from leaf.log.event_log import read_events
@@ -47,6 +46,7 @@ from leaf_dev.commands.journey import run as journey_run
 from leaf_dev.commands.site import previews as refresh_previews
 from leaf_dev.commands.site import verify as verify_site
 from leaf_dev.reply_phases import turn_phases
+from leaf_website import server as website_server
 
 
 class _Read:

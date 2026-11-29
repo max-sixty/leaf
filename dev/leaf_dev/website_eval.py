@@ -152,22 +152,22 @@ def grade(
 
 def run_hosted() -> None:
     """The isolated child, importing the arm's production hosted implementation."""
-    import leaf_website
     from leaf import __file__ as leaf_source
     from leaf.agents.thread import successful_replies
     from leaf.log.event_log import read_events
     from leaf.log.interaction_log import read_interactions
     from leaf_dev.review_scenario import post
+    from leaf_website import server as website_server
 
     try:
-        kinds = leaf_website.HOSTED_TURN_RECORDS
+        kinds = website_server.HOSTED_TURN_RECORDS
     except AttributeError as error:
         raise RuntimeError(
             "This arm does not produce hosted-turn diagnostics; it cannot run the "
             "hosted reply experiment. Select an arm with producer-owned evidence."
         ) from error
     request = json.load(sys.stdin)
-    os.environ.setdefault("LEAF_AGENT", leaf_website.WEBSITE_AGENT)
+    os.environ.setdefault("LEAF_AGENT", website_server.WEBSITE_AGENT)
     page, work = Path(request["page"]), Path(request["work"])
     original = (page / "index.html").read_bytes()
     (work / "runtime.json").write_text(
@@ -175,10 +175,10 @@ def run_hosted() -> None:
             {
                 "python": sys.executable,
                 "leaf": leaf_source,
-                "website": leaf_website.__file__,
-                "leaf_command": leaf_website.LEAF_COMMAND,
+                "website": website_server.__file__,
+                "leaf_command": website_server.LEAF_COMMAND,
                 "leaf_root": subprocess.run(
-                    [leaf_website.LEAF_COMMAND, "--root"],
+                    [website_server.LEAF_COMMAND, "--root"],
                     text=True,
                     capture_output=True,
                     check=True,
@@ -189,7 +189,7 @@ def run_hosted() -> None:
         + "\n"
     )
     replies, inputs = [], []
-    agent = leaf_website.WebsiteCodexHarness(log_path=work / "codex.log")
+    agent = website_server.WebsiteCodexHarness(log_path=work / "codex.log")
     signal.signal(signal.SIGTERM, terminated)
     try:
         for number, question in enumerate(CASES[request["case"]]):
@@ -241,14 +241,14 @@ def run_hosted() -> None:
         and event.get("start", {}).get("item") in inputs
     ]
     output = {
-        "model": leaf_website.HOSTED_MODEL,
+        "model": website_server.HOSTED_MODEL,
         "turns": replies,
         "progress": progress,
     }
     response = {
         "output": json.dumps(output),
         "metadata": {
-            "model": leaf_website.HOSTED_MODEL,
+            "model": website_server.HOSTED_MODEL,
             "checks": grade(
                 request["case"],
                 replies,

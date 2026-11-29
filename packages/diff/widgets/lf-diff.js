@@ -182,24 +182,12 @@ function sourceFiles(source) {
 }
 
 // A file's rendering is keyed by its whole parse, so a revision that leaves a file's
-// parse alone keeps its rows, and the digest names the render a Subscription runs.
+// parse alone keeps its rows. Each parse also takes a serial number, which names the
+// render a Subscription runs: a diff parses a source once (`recordsOf`), so a file's
+// serial changes only when its source does.
+let parseCount = 0;
 function keyed(path, file) {
-  const fileKey = JSON.stringify(file);
-  return { path, file, fileKey, digest: digest(fileKey) };
-}
-
-// A 53-bit hash of a file's parse (cyrb53), naming the Subscription that renders it.
-function digest(text) {
-  let a = 0xdeadbeef;
-  let b = 0x41c6ce57;
-  for (let index = 0; index < text.length; index++) {
-    const code = text.charCodeAt(index);
-    a = Math.imul(a ^ code, 2654435761);
-    b = Math.imul(b ^ code, 1597334677);
-  }
-  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
-  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
-  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+  return { path, file, fileKey: JSON.stringify(file), serial: ++parseCount };
 }
 
 // Two texts of one file read as the Git patch of them, with Git's three lines of
@@ -2216,7 +2204,7 @@ function view(h, props, model) {
                   ? joined(
                       derived.entries.map(
                         ({ path, source, current }) =>
-                          `${path}\t${current && "digest" in source ? source.digest : ""}`,
+                          `${path}\t${current && "serial" in source ? source.serial : ""}`,
                       ),
                     )
                   : null,
@@ -2243,7 +2231,7 @@ function view(h, props, model) {
 // changes the file closes a drawing of the older parse before it lands.
 const renderOne = (source, overflow) =>
   Subscription.make(
-    `render:${source.path}:${overflow}:${source.digest}`,
+    `render:${source.path}:${overflow}:${source.serial}`,
     Stream.fromEffect(
       Effect.tryPromise({
         try: () => renderFile(source, overflow),

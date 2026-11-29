@@ -644,8 +644,10 @@ const AuthoredNode = Schema.instanceOf(Node).annotate({
   toEquivalence: () => (a: Node, b: Node) => a === b,
 });
 
-const generated = (node: Node | null) =>
-  node instanceof Element && node.hasAttribute("data-lf-gen");
+// The boxes the adapter puts among a light widget's children: the one its view draws
+// in and Leaf's failure box. They are told by identity, since an author's node may be
+// marked generated too, as a playground's output is once a script writes its words.
+const boxes = new WeakSet<Node>();
 
 // The order the author wrote each widget's children in, by the widget's element: each
 // child's place in it, and the outlets standing in the element's view.
@@ -693,7 +695,7 @@ export const Outlet = Mount.make(
               if (node.parentNode !== outlet) continue;
               const place = placeIn(places, node);
               const after = [...element.childNodes].find(
-                (child) => !generated(child) && placeIn(places, child) > place,
+                (child) => !boxes.has(child) && placeIn(places, child) > place,
               );
               move(element, node, after ?? null);
             }
@@ -704,7 +706,7 @@ export const Outlet = Mount.make(
       yield* Stream.runForEach(changes, ({ nodes }) =>
         Effect.sync(() => {
           for (const node of element.childNodes)
-            if (!generated(node) && !places.has(node)) places.set(node, places.size);
+            if (!boxes.has(node) && !places.has(node)) places.set(node, places.size);
           held = nodes;
           setChildren(outlet, nodes);
         }),
@@ -726,7 +728,7 @@ export const Outlet = Mount.make(
  *  closes and its outlets give every node back in that order, and a revision replaces
  *  a widget that declares no `lfPatch`, so the next root records the order again. */
 export function authoredChildren(element: Element): Node[] {
-  const children: Node[] = [...element.childNodes].filter((node) => !generated(node));
+  const children: Node[] = [...element.childNodes].filter((node) => !boxes.has(node));
   const places = authoredOrders.get(element)?.places;
   if (!places) return children;
   const held = [...places.keys()].filter(
@@ -869,6 +871,7 @@ export function defineWidget<Props extends object, Model, Msg>(
         this.#failure?.remove();
         this.#failure = box;
         box.setAttribute("data-lf-gen", "1");
+        boxes.add(box);
         this.append(box);
         return true;
       });
@@ -1042,6 +1045,7 @@ export function defineWidget<Props extends object, Model, Msg>(
     #box() {
       const box = document.createElement("div");
       box.setAttribute("data-lf-gen", "1");
+      boxes.add(box);
       box.style.display = "contents";
       box.style.setProperty("--lf-full-height", "inherit");
       this.prepend(box);

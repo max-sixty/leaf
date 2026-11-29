@@ -1732,7 +1732,11 @@ function holdOn(held: Element, { itself = false } = {}): FocusRestore {
         });
       if (place === true) return true;
       if (!isElement(place) || !placeable(place)) continue;
-      if (place === held && deepFocus() === held) return true;
+      // A label press holds the user on the node it held while it leaves DOM focus to
+      // the platform, which may be moving it to the label's control as the press
+      // begins: focusing the held node then would stop that move.
+      if (place === held && (deepFocus() === held || heldByLabel() === held))
+        return true;
       const landed = land(() => focusDestination(place, "return", { caret, itself }));
       if (landed) {
         // Two holds in a row with no input between carry the same place on, so the

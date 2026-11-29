@@ -52,6 +52,28 @@ test("a playground reads its own fields and leaves quoted and generated fields a
   }
 });
 
+test("an edit the playground hasn't recorded comes back with it as it returns to the document", async () => {
+  const host = await playground(
+    "carried-edit",
+    `<p id="carried-editor">Preview</p><lf-playground-output>Use it.</lf-playground-output>`,
+  );
+  const settled = () => new Promise((resolve) => setTimeout(resolve));
+  const slices = { region: { default: "eu", editor: "carried-editor" } };
+  try {
+    host.slices = slices;
+    host.values = { region: "us" };
+    host.remove();
+    await settled();
+    document.body.append(host);
+    await settled();
+    // The script declares its slices on each connection, and the edit waits for them.
+    host.slices = slices;
+    assert.deepEqual(host.values, { region: "us" });
+  } finally {
+    host.remove();
+  }
+});
+
 test("a script's contract round-trips and refuses a blank instruction to the script", async () => {
   const host = await playground(
     "script-contract",

@@ -688,7 +688,7 @@ test("an outlet keeps the author's nodes and their words as the view's own drawi
   );
 });
 
-test("a child a script adds after the outlets took the author's comes after them, read and given back", async () => {
+test("a child a script adds after the outlets took the author's comes after them, read and given back, marked or not", async () => {
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Placed, {
     inputs: (element) => {
@@ -705,6 +705,9 @@ test("a child a script adds after the outlets took the author's comes after them
   const ids = (nodes) => [...nodes].map((node) => /** @type {Element} */ (node).id);
   document.body.append(el);
   await settled();
+  // An author's node marked generated stays the author's, as a playground's output
+  // does once a script writes its words.
+  el.querySelector("#b")?.setAttribute("data-lf-gen", "1");
   const script = document.createElement("p");
   script.id = "script";
   el.append(script);

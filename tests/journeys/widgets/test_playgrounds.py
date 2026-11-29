@@ -126,7 +126,7 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
     field.fill("ap-south-1")
     # A later component registers while another component owns an unfinished edit.
     playground.evaluate("""root => {
-      root.slices = {grouped: {default: false, editor: 'query-editor'}};
+      root.slices = {...root.slices, grouped: {default: false, editor: 'query-editor'}};
     }""")
     expect(field).to_have_value("ap-south-1")
     assert playground.evaluate("root => root.values.filters.region") == "ap-south-1"
@@ -282,7 +282,7 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
     undo(page)
     playground.evaluate("""root => {
       const input = document.querySelector('#region-filter');
-      root.slices = {filters: {default: {region: 'eu-west-1'}, editor: 'query-editor'}};
+      root.slices = {...root.slices, filters: {default: {region: 'eu-west-1'}, editor: 'query-editor'}};
       const draw = () => {
         if (input.value !== root.values.filters.region) input.value = root.values.filters.region;
       };

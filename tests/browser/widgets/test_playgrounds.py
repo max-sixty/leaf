@@ -58,23 +58,29 @@ CONTRIBUTOR_PAGE = leaf_page(
   <lf-playground-output>Implement the selected query.</lf-playground-output>
 </lf-playground></lf-group>
 <script type="module">
-document.addEventListener("lf-page-interface", event => {
-  event.detail.present(Promise.resolve().then(() => {
-    if (sessionStorage.getItem('delay-query-contributors')) return;
-    const playground = document.querySelector('#query-config');
-    const input = document.querySelector('#region-filter');
-    playground.slices = {filters: {default: {region: input.value}, editor: 'query-editor'}};
-    input.addEventListener('input', () => playground.values = {filters: {region: input.value}});
-    const draw = () => {
-      const values = playground.values;
-      if (input.value !== values.filters.region) input.value = values.filters.region;
-      playground.instruction =
-        `Implement ${values.stream} alerts for region ${values.filters.region}.`;
-    };
-    playground.addEventListener('change', draw);
-    draw();
-  }));
-});
+import { whileInterfaceConnected } from "/runtime/widget-api.js";
+const playground = document.querySelector('#query-config');
+const input = document.querySelector('#region-filter');
+// A reconnected playground starts from its markup and the log, so each connection
+// declares the slice again.
+if (!sessionStorage.getItem('delay-query-contributors'))
+  whileInterfaceConnected(playground, {
+    connect: (signal) => {
+      playground.slices = {
+        ...playground.slices,
+        filters: {default: {region: input.defaultValue}, editor: 'query-editor'},
+      };
+      input.addEventListener('input', () => playground.values = {filters: {region: input.value}}, {signal});
+      const draw = () => {
+        const values = playground.values;
+        if (input.value !== values.filters.region) input.value = values.filters.region;
+        playground.instruction =
+          `Implement ${values.stream} alerts for region ${values.filters.region}.`;
+      };
+      playground.addEventListener('change', draw, {signal});
+      draw();
+    },
+  });
 </script>
 """,
 )
@@ -745,12 +751,12 @@ def test_a_page_reports_a_preview_that_cannot_draw_an_edit(browser, serve):
     """A script's failed draw of an edit reaches the agent as the page's error, and the
     playground goes on holding the edit, which its instruction states."""
     source = CONTRIBUTOR_PAGE.replace(
-        "playground.addEventListener('change', draw);",
+        "playground.addEventListener('change', draw, {signal});",
         """playground.addEventListener('change', () => {
-      draw();
-      if (playground.values.filters.region === 'broken-region')
-        throw new Error('The query preview cannot draw broken-region');
-    });""",
+        draw();
+        if (playground.values.filters.region === 'broken-region')
+          throw new Error('The query preview cannot draw broken-region');
+      }, {signal});""",
     )
     assert source != CONTRIBUTOR_PAGE
     page = open_page(browser, serve(source))

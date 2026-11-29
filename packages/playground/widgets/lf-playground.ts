@@ -37,7 +37,11 @@
  * second without input (`Pause`), which catches typing a field hasn't committed and a
  * script's edit whose events never reach the playground. So a drag or a word being
  * typed records once, and submitting records them first. Leaving the page records the
- * edits the pause hasn't yet, and nothing else. Only a tune the controls haven't drawn
+ * edits the pause hasn't yet, and nothing else. An element leaving the document records
+ * nothing (host/widget-controller.js, `hearRecords`) and closes its root, so the edits
+ * it hasn't recorded wait beside the element (`unsentOf`) and come back as edits when
+ * it returns, recorded as it draws again, since no input since could have continued
+ * them. Only a tune the controls haven't drawn
  * replaces the values: another tab's, or one an undo makes current, which steps the
  * controls back a gesture. It leaves the edits this tab hasn't recorded yet (`unsent`),
  * so words being typed stay put. Choosing never changes them, so undoing a choice
@@ -999,13 +1003,17 @@ function holdRangePreview(
   };
 }
 
+// The edits each playground hasn't recorded, which its next root takes as edits.
+const unsentOf = new WeakMap<Element, Record<string, Json>>();
+
 /** The configuration as the page shows it: each field's value in its controls and its
  *  `<output for>` slots, a script's instruction in the output, and the reflected
  *  properties and attributes on the playground and its sample roots. It says `change`
  *  on the playground for the page's scripts, and `lf-layout`, since the preview may
  *  have moved, after each draw that changes it, and reads the authored instruction's
- *  words once their slots show the values, telling `update` where they changed. A
- *  quoted playground's fields take no input and its own buttons are gone. */
+ *  words once their slots show the values, telling `update` where they changed. It
+ *  keeps the edits not yet recorded beside the element (`unsentOf`). A quoted
+ *  playground's fields take no input and its own buttons are gone. */
 const Show = Mount.makeStream(
   "PlaygroundShow",
   {
@@ -1020,6 +1028,7 @@ const Show = Mount.makeStream(
       submitWords: Schema.String,
       submitRoom: Schema.String,
       values: Configuration,
+      unsent: Configuration,
       blank: Schema.Array(Schema.String),
       instruction: Schema.NullOr(Schema.String),
       authoredInstruction: Schema.String,
@@ -1038,6 +1047,11 @@ const Show = Mount.makeStream(
               node.toggleAttribute("data-lf-said", true);
             }
             host.classList.toggle("lf-rendered", true);
+            // Edits from before this root, a closed root's or the fields' own as the
+            // page loaded, end no gesture it will see: they record as it first draws,
+            // where the page can record them, and otherwise once it can.
+            if (Object.keys(args.unsent).length)
+              Queue.offerUnsafe(queue, Message.Paused());
             // The submission the page wrote says what pressing it does, in the words
             // the view's own submission says.
             const submit = args.pageSubmit;
@@ -1073,6 +1087,7 @@ const Show = Mount.makeStream(
         );
         let said: string | null = null;
         const draw = (next: typeof args) => {
+          unsentOf.set(host, next.unsent);
           keepsText(next.pageSubmit?.firstElementChild, next.submitWords);
           for (const field of next.fields) {
             const value = next.values[field.name] ?? null;
@@ -1400,6 +1415,12 @@ export const Playground = Html.component({
       submitWords,
       submitRoom,
       values: model.values,
+      unsent: Object.fromEntries(
+        model.unsent.map((name) => [
+          name,
+          model.values[name] ?? model.pending[name] ?? null,
+        ]),
+      ),
       blank: model.blank,
       instruction,
       authoredInstruction: model.authoredInstruction,
@@ -1668,12 +1689,14 @@ function readForm(host: HTMLElement) {
   // playground's form, its radios share a group with every radio of their name on the
   // page that no form holds either, so one reading none checked lost its check to that
   // other group, as no press can clear a group: the drawing restores it. So is a number
-  // field holding no number.
-  const initialEdited: Record<string, Json> = {};
+  // field holding no number. The edits a closed root left unrecorded are edits too,
+  // and a field's value in its controls stands over the one kept for it.
+  const initialEdited: Record<string, Json> = { ...unsentOf.get(host) };
   for (const field of fields) {
     const value = read(field);
     if (value === undefined || (field.kind === "radios" && value === null)) continue;
     if (!same(value, field.initial)) initialEdited[field.name] = value;
+    else delete initialEdited[field.name];
   }
   const pageButton = (type: string) =>
     [...host.querySelectorAll<HTMLButtonElement>(`button[type="${type}"]`)].find(

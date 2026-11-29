@@ -13,7 +13,10 @@
      its panels. A widget that draws its authored children in their place hides them
      from its stylesheet while it draws. lf-gloss.js decorates its authored children from
      here: `inputs` hands it the author's nodes, and a Mount listens to them and tells
-     `update` what the user and the browser did to them.
+     `update` what the user and the browser did to them. With `wraps: true` the box is
+     unmarked, for a view that places the author's nodes inside what it draws, as
+     lf-playground.js draws its regions around the author's form: their words stay the
+     author's, and the view marks each word it draws itself, as a shadow view does.
    - With `shadow: true` it draws in an open shadow root of its own, where a `<slot>`
      the view draws shows the authored children in place, and a bare slot shows them
      while a connection waits for its root. A widget that draws on both sides of those
@@ -549,7 +552,16 @@ export function declare(node, declarations) {
 export function defineWidget(
   tag,
   component,
-  ...[{ shadow = false, statics, inputs, properties = [], members = {} } = {}]
+  ...[
+    {
+      shadow = false,
+      wraps = false,
+      statics,
+      inputs,
+      properties = [],
+      members = {},
+    } = {},
+  ]
 ) {
   const Widget = class extends HTMLElement {
     static {
@@ -809,7 +821,7 @@ export function defineWidget(
     // places the authored ones after them (dom/dom-children.js, `order`).
     #box() {
       const box = document.createElement("div");
-      box.setAttribute("data-lf-gen", "1");
+      if (!wraps) box.setAttribute("data-lf-gen", "1");
       box.style.display = "contents";
       this.prepend(box);
       return box;

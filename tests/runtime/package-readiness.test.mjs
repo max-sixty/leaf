@@ -36,6 +36,8 @@ for (const phase of ["waiting", "offline"])
       assert.equal(press.defaultPrevented, true);
       await drawn();
       assert.equal(tabs[1].getAttribute("aria-selected"), "true");
+      // The step lands the user on the tab it opened.
+      assert.equal(document.activeElement, tabs[1]);
     } finally {
       owner.remove();
       applicationState.setPhase("ready");

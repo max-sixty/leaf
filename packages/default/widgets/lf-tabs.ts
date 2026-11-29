@@ -75,9 +75,9 @@
  * and Home and End reach the ends, as in the ARIA tabs pattern; a list that runs down
  * beside its panels is walked down too. A step goes from the tab focus is on, which the
  * Model hears as focus arrives (`FocusedTab`), and lands the user on the tab it opens
- * (`lands`), whose place Leaf's panel says (`lf-walk`). Enter and Space open a focused tab
- * that isn't open, as after travel put focus on a tab's name. A pointer's press opens
- * its tab too (`PressedTab`).
+ * (`OpenPanel`), whose place Leaf's panel says (`lf-walk`). Enter and Space open a
+ * focused tab that isn't open, as after travel put focus on a tab's name. A pointer's
+ * press opens its tab too (`PressedTab`).
  *
  * Motion. Travel into a hidden panel, as Back or Forward to one, briefly highlights its
  * selected name, without moving focus from the destination or delaying it. Reduced
@@ -142,6 +142,7 @@ import {
   answerWords,
   backgroundFlash,
   comparisonChanges,
+  focusDestination,
   keepView,
   landingInsets,
   nameOf,
@@ -151,7 +152,7 @@ import {
   viewMembers,
   whileConnected,
 } from "/runtime/widget-api.js";
-import { Keys, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { Keys, defineWidget } from "/runtime/effect-widget.js";
 import type { DrawnKeys } from "/runtime/effect-widget.js";
 import { offerAttributes, selectableAttributes } from "/runtime/lib/controls.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -192,7 +193,6 @@ const TabsPanel = Schema.Struct({
 type TabsPanel = typeof TabsPanel.Type;
 
 export const TabsProps = Schema.Struct({
-  ...widgetProps,
   host: HostNode,
   panels: Schema.Array(TabsPanel),
   side: Schema.Boolean,
@@ -383,8 +383,11 @@ export const OpenPanel = Command.make(
       }
       if (strip && tab) {
         if (how === "step") {
-          // Said at the step, before its landing scrolls, so a list running past the
-          // window's edge says the place even where the landing brings the rest in.
+          // A step lands the user on the tab it opened, without the browser's scroll,
+          // which would carry a stuck tab back to its place in flow. Its place is said
+          // before the landing scrolls, so a list running past the window's edge says
+          // it even where the landing brings the rest in.
+          focusDestination(tab, "move");
           const all = [...strip.querySelectorAll<HTMLElement>('[role="tab"]')];
           tab.dispatchEvent(
             new CustomEvent(WALK, {
@@ -399,10 +402,8 @@ export const OpenPanel = Command.make(
             }),
           );
         }
-        // A step put focus on the tab without the browser's scroll, which would carry
-        // a stuck tab back to its place in flow, so the tab comes into the window here,
-        // once the focus paint has marked its ring; every other opening brings it into
-        // the strip alone.
+        // A step's tab comes into the window here, once the focus paint has marked
+        // its ring; every other opening brings it into the strip alone.
         showTab(strip, tab, how === "step" ? null : strip);
         // Travel into a hidden panel changed tabs without touching the strip: one
         // quiet highlight on its selected name, while focus stays on the destination.
@@ -559,21 +560,6 @@ function runsOf(panels: readonly TabsPanel[]) {
   return runs;
 }
 
-// The tab a step lands the user on: the one showing the panel `id`, in the strip the
-// step was pressed in. One reader per id, so a row drawn again reads the same and its
-// scope states nothing new (effect-widget.js, `Keys`).
-const landers = new Map<string, (from: Element | null) => HTMLElement | null>();
-function landsOn(id: string) {
-  let lands = landers.get(id);
-  if (!lands) {
-    const selector = `[id="${CSS.escape(tabId(id))}"]`;
-    lands = (from) =>
-      from?.closest('[role="tablist"]')?.querySelector<HTMLElement>(selector) ?? null;
-    landers.set(id, lands);
-  }
-  return lands;
-}
-
 /** The keys on a tab, which step from the tab focus is on, as in the ARIA tabs
  *  pattern. The keys apply only while focus is on a tab, which says so as it arrives
  *  (`FocusedTab`). The open tab already shows its panel, so the press that opens the
@@ -591,9 +577,7 @@ function tabKeys(
   const step = (by: 1 | -1) =>
     ids[at < 0 ? (by > 0 ? 0 : ids.length - 1) : (at + by + ids.length) % ids.length];
   const to = (id: string | undefined) =>
-    id === undefined
-      ? {}
-      : { message: TabsMessage.SteppedToTab({ id }), lands: landsOn(id) };
+    id === undefined ? {} : { message: TabsMessage.SteppedToTab({ id }) };
   // Across the row, back is the way the names run from; a list standing beside its
   // panels is read down, so it walks down too.
   const { back, ahead } = props;
@@ -763,14 +747,19 @@ const Tab = (
 const TrackStrip = Mount.makeStream(
   "TrackStrip",
   { args: { host: HostNode, panels: Schema.Array(ElementNode), root: Schema.Boolean } },
-  (view: HTMLElement, { host, panels }, changes) =>
+  (view: HTMLElement, { host, panels: first }, changes) =>
     Stream.callback<TabsMessage>((queue) =>
       Effect.gen(function* () {
-        // A set that becomes the page's navigation after it arrived, as when a revision
-        // takes away the tab set before it in `main`, says so at once, which a prop
-        // change dispatches nothing for; each opening says it too (`OpenPanel`).
-        yield* Stream.runForEach(Stream.drop(changes, 1), ({ root }) =>
-          Effect.sync(() => keeps(host, "data-lf-page-views", root ? "" : null)),
+        // What the latest draw gives: its panels, and whether the set is the page's
+        // navigation. A set that becomes it after it arrived, as when a revision takes
+        // away the tab set before it in `main`, says so at once, which a prop change
+        // dispatches nothing for; each opening says it too (`OpenPanel`).
+        let panels = first;
+        yield* Stream.runForEach(changes, (args) =>
+          Effect.sync(() => {
+            panels = args.panels;
+            keeps(host, "data-lf-page-views", args.root ? "" : null);
+          }),
         ).pipe(Effect.forkScoped);
         yield* Effect.acquireRelease(
           Effect.sync(() => {

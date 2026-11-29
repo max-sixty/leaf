@@ -1275,12 +1275,14 @@ const Preparing = Mount.make(
 type Step = { readonly id: number; readonly ready: boolean };
 
 // The gesture behind a step waiting on its destination, captured as the step arrives
-// and asked once the destination is drawn, so the step lands only while that gesture
-// still stands. The view issues it on the destination's file while the step waits.
+// and asked once the destination is drawn, or gone, so the step lands only while that
+// gesture still stands. The view issues it while the step waits, on a node of its own
+// that stands whether or not the destination does, so a revision that takes the
+// destination away ends the step rather than leaving it to land when the file returns.
 const StepHold = Mount.makeStream(
   "HoldDiffStep",
   { args: { id: Schema.Number, ready: Schema.Boolean } },
-  (_file: HTMLDivElement, _args, changes) =>
+  (_node: HTMLElement, _args, changes) =>
     Stream.callback<DiffMessage>((queue) =>
       Stream.runForEach(
         changes,
@@ -1978,7 +1980,6 @@ function fileEntry(
   error: string | null,
   openAtFirst: boolean,
   preparing: boolean,
-  step: Step | null,
   kept: boolean,
   filtered: boolean,
   opener: boolean,
@@ -2060,9 +2061,9 @@ function fileEntry(
           filePath(h, summary),
           h.span.class("lf-diff-stat").children(metadataWords(summary)),
         );
-  const file = h.div.key(`file:${path}`);
   return (
-    (step ? file.onMount(StepHold(step)) : file)
+    h.div
+      .key(`file:${path}`)
       .ref(FileRef.at(path))
       .class(
         ["lf-diff-file", runStart && "lf-diff-run-start", runEnd && "lf-diff-run-end"]
@@ -2176,7 +2177,6 @@ function files(
       entry && seats.get(entry.path)?.some(({ key }) => key === fileKey(entry.path)),
     );
   const { shown } = derived;
-  const step = stepReady(model.step, derived);
   let at = -1;
   return [...derived.entries, ...derived.leaving].map((entry) => {
     if (!entry.filtered && !(entry.kept && entry.index < 0)) at += 1;
@@ -2190,7 +2190,6 @@ function files(
       entry.error,
       entry.openAtFirst,
       entry.wanted && !entry.current,
-      model.step?.path === entry.path ? step : null,
       entry.kept,
       entry.filtered,
       props.commentable,
@@ -2399,11 +2398,13 @@ function view(h: H, props: DiffProps, model: DiffModel) {
           );
   const held = sourceOf(props);
   const compared = held !== null && held.before !== undefined;
+  const step = stepReady(model.step, derived);
   return h.div
     .style({ display: "contents" })
     .onMount(Keys({ scope: keysOf(props, model, derived) }))
     .children(
       drawn,
+      step ? h.span.key("step").attr("hidden", "").onMount(StepHold(step)) : null,
       ready || failed
         ? h.div
             .key("foot")

@@ -1004,6 +1004,58 @@ def test_a_closed_diff_file_reads_current_evidence_across_source_forms(browser, 
         expect(row).to_contain_text(words)
 
 
+def test_a_step_into_a_file_a_revision_removes_ends_there(browser, serve):
+    """A hunk step into a closed file opens it and waits for its lines to draw. A
+    revision that takes the file away first ends the step, so the file coming back in a
+    later revision lands nothing: the page stays where the reader left it."""
+
+    def patch(*names):
+        return "".join(
+            f"diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n"
+            "@@ -1 +1 @@\n-old\n+new\n"
+            for name in names
+        )
+
+    url = serve(
+        leaf_page(
+            "Steps",
+            "<h1 id='t'>Steps</h1>"
+            + "<p>Before the patch.</p>" * 30
+            + '<lf-diff id="patch" source="review-patch" collapsed></lf-diff>'
+            + "<p>After the patch.</p>" * 30,
+        )
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch("a.py", "b.py"))
+    page = open_page(browser, url)
+    heads = page.locator("lf-diff summary")
+    expect(heads).to_have_count(2)
+    page.evaluate(HOLD_DIFF_RENDER, ["a.py"])
+    heads.first.focus()
+    page.keyboard.press("]")
+    page.wait_for_function("window.__leafDiffHeld.length > 0")
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch("b.py"))
+    told(page)
+    expect(heads).to_have_count(1)
+    page.evaluate("window.__leafReleaseDiffs()")
+    rendered(page)
+    page.evaluate("""() => {
+        const title = document.getElementById('t');
+        title.tabIndex = -1;
+        title.focus();
+        window.scrollTo(0, 0);
+    }""")
+    scroll_settled(page)
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch("a.py", "b.py"))
+    told(page)
+    # The file returns open, as the step left its fold, and draws its lines.
+    expect(page.locator('lf-diff [data-lf-datum=\'["a.py","new",1]\']')).to_have_count(
+        1
+    )
+    rendered(page)
+    scroll_settled(page)
+    assert page.evaluate("() => [scrollY, document.activeElement?.id]") == [0, "t"]
+
+
 def test_a_diff_recovers_from_each_failure_on_the_next_good_source(browser, serve):
     """A diff shows each failure, a failed file's or the whole patch's, where the reader
     is looking, inside its shadow stage, and the next good source replaces it. A failed

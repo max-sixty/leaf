@@ -1025,6 +1025,45 @@ scroller when a horizontal strip's edge extended just beyond its band.
 Recheck a partly clipped strip's inner and outer scroll offsets before
 replacing Leaf's bounded walk with native reveal.
 
+### PageDown's own step after a keydown handler scrolls, in Chromium on a slow host
+
+Chromium sometimes drops its page step for an unprevented PageDown whose keydown
+handler has just scrolled the page with instant writes. The page then stays where
+the handler left it, where the step should carry it a page further. This needs a
+starved host. On GitHub's macOS runner (`leaf-dev suite flake`, Playwright Chrome
+for Testing 159.0.8154.6, build 1255, 2026-11-29), a bare page with no Leaf code
+dropped the step in 3 of 432 copies:
+
+- the page glides the window toward a goal by instant writes in frame callbacks,
+  under `held_frames`;
+- `t` first moves focus with `preventScroll`, either to a `tabindex=-1` div in flow
+  or to one inside a `position: fixed` carrier anchored to a paragraph;
+- PageDown, pressed two frames into the glide, cancels the glide, makes three
+  instant write-and-restore pairs and writes the goal.
+
+The variants that moved no focus passed all 594 copies. That includes the same
+handler and an `overflow-anchor: none` animation cancelled in it, as Leaf's
+`holdBox` does. PageDown with no glide passed too. On Linux the bare page passed every copy, and
+Leaf's cases passed 48 of 48 even under `--cpu-throttle 8`.
+
+In Leaf, PageDown pressed while `t`'s walk glides to a thread card lands the glide
+(dom/scrolling.js, `landForKey`) and leaves the key to the browser. On that runner
+Chromium dropped the step in 3 to 10 of 108 such presses in each dispatch. The
+user's press is then ignored, and a second press steps as usual. Left as it is: the
+press must fall inside the glide's 140ms on a starved machine. A correction would
+mean Leaf stepping the page itself, and a script can't read the native step's
+distance (dom/scrolling.js header). The glide matrix in
+`tests/journeys/navigation/test_reading_place.py` holds the `t`-then-PageDown cases
+in Chromium as a non-strict expected failure. The bare page is
+`test_bare_pagedown_steps_after_a_handler_scrolls` in
+`tests/journeys/navigation/test_probe_bare_pagedown.py`, kept out of main at commit
+`85941db3b5a2b848d83266fad570a05d1f35bd7a` on the branch
+`flake/issue-6744-bare-pagedown`. To recheck, put that file on a branch of main and
+dispatch `ci` there with `flake` naming its `focus-flow-probe` and
+`focus-anchored-probe` cases beside Leaf's two `[browser-t-PageDown-*]` cases. A few
+hundred copies of the bare page that all pass, beside Leaf's two cases passing (as
+`xpassed`) in every copy, mean the gap has closed and the mark can go.
+
 ### A reveal of an anchored fixed box before the next frame in Chromium
 
 A `position: fixed` box anchored to page content takes a scroll at the next

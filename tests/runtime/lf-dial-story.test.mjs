@@ -4,6 +4,15 @@ import { Story } from "@effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Dial } from "../../packages/detail/widgets/dial.js";
 
+const finishMeasurement = (story, host, scope) => {
+  const [{ command }] = story.pending;
+  assert.equal(command.name, "MeasureDialPage");
+  assert.deepEqual(command.args, { host, scope });
+  const sizes = { skim: 0, read: 0, all: 0, bars: { skim: [], read: [], all: [] } };
+  story.resolve(command, { _tag: "Measured", sizes });
+  assert.deepEqual(story.model.sizes, sizes);
+};
+
 test("a new depth turns the page and is kept in the tab, while refolding only turns", () =>
   Effect.gen(function* () {
     const host = document.createElement("lf-dial");
@@ -18,6 +27,7 @@ test("a new depth turns the page and is kept in the tab, while refolding only tu
       stored: "skim",
     });
     assert.equal(story.model.depth, "skim");
+    finishMeasurement(story, host, scope);
 
     for (const depth of ["read", "skim"]) {
       story.send({ _tag: "Chosen", depth });
@@ -33,9 +43,9 @@ test("a new depth turns the page and is kept in the tab, while refolding only tu
 
     story.send({ _tag: "GapPressed", gap: "report:0" });
     story.resolve(story.pending[0].command, Component.noop);
-    assert.equal(story.model.partial, true);
+    assert.equal(story.model.lastGap, "report:0");
     story.send({ _tag: "Chosen", depth: "skim" });
-    assert.equal(story.model.partial, false);
+    assert.equal(story.model.lastGap, null);
     const [refold] = story.pending;
     assert.equal(refold.command.name, "TurnDialPage");
     assert.equal(refold.command.args.depth, "skim");
@@ -53,23 +63,21 @@ test("the dial holds its preview through the press that aims at a new depth", ()
       storageKey: "lf-dial:report",
       stored: "read",
     });
+    finishMeasurement(story, host, host);
     const first = { serial: 1, depth: "read", columns: [] };
     const second = { serial: 2, depth: "skim", columns: [] };
     story.send({ _tag: "PreviewRead", preview: first });
-    story.resolve(story.pending[0].command, Component.noop);
     story.send({ _tag: "Pressed" });
     story.send({ _tag: "PreviewEnded", serial: first.serial });
     assert.equal(story.model.preview.depth, "read");
     story.expectNone();
 
     story.send({ _tag: "PreviewRead", preview: second });
-    story.resolve(story.pending[0].command, Component.noop);
     story.send({ _tag: "Released" });
     assert.equal(story.model.preview.depth, "skim");
     story.expectNone();
 
     story.send({ _tag: "PreviewEnded", serial: second.serial });
     assert.equal(story.model.preview, null);
-    assert.equal(story.pending[0].command.args.point, null);
-    story.resolve(story.pending[0].command, Component.noop);
+    story.expectNone();
   }).pipe(Effect.scoped, Effect.runSync));

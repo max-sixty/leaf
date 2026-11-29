@@ -10,15 +10,12 @@
 
    `boundFile` reads what Leaf's state says of a file; `readFile` and `saveFile` ask
    the page's server, under a widget's `ReadFile` and `SaveFile` (widget-services.js). */
-import { offlineInteractive, pageUrl } from "../state/context.js";
+import { pageUrl, serverReachable } from "../state/context.js";
 import { LayerRefused, RequestError, requestJson } from "../transport/layer-client.js";
 import { applicationState, readPart } from "../state/semantic-state.js";
 
-const live = readPart((root) => root.document.live);
-const writable = () => !offlineInteractive && Boolean(live());
-
 async function request(binding, options = {}) {
-  if (!writable()) throw new Error("File editing is available in live pages.");
+  if (!serverReachable()) throw new Error("File editing is available in live pages.");
   try {
     return await requestJson(
       pageUrl(`api/files/${encodeURIComponent(binding)}`),
@@ -77,7 +74,7 @@ export function boundFile(binding) {
   const label = readPart((root) => root.authoritative?.files[binding]?.label ?? null);
   return {
     get writable() {
-      return writable();
+      return serverReachable();
     },
     // The name the page shows for the file, a path below the folder holding every
     // file the page binds, or null before the server has named it or where the page
@@ -89,7 +86,7 @@ export function boundFile(binding) {
     // file's folder, such as a picture a README names, `../` included, or null where
     // the page can't reach its server's files, as in an export.
     beside: (path) =>
-      writable()
+      serverReachable()
         ? pageUrl(
             `api/files/${encodeURIComponent(binding)}/beside?path=${encodeURIComponent(path)}`,
           )

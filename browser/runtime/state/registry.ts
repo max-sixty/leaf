@@ -6,6 +6,7 @@
    follow the same rule: a list of framed widget tags is still a closed consumer. */
 
 import { installLanguagePaths } from "../base/language-paths.js";
+import { elementsIn } from "../base/elements-in.js";
 import { runtime } from "./context.js";
 import { isElementName } from "./registry-contract.js";
 import { kept, version } from "./kept.js";
@@ -144,10 +145,7 @@ export const declaredElements = (
 ) => {
   const tags = tagsDeclaring(holds);
   if (!tags.length) return [];
-  const selector = tags.join(",");
-  const found = [...root.querySelectorAll(selector)];
-  if (root instanceof Element && root.matches(selector)) found.unshift(root);
-  return found;
+  return elementsIn(root, tags.join(","));
 };
 
 // Which widgets answer a question the way the caller means it, read from what they

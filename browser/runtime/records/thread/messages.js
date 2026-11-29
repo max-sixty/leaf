@@ -443,7 +443,7 @@ export function islandChange(entries) {
   const changed = [];
   const retired = [];
   for (const { message, prepared = null } of entries) {
-    const key = message.attempt ?? message.id;
+    const key = messageKey(message);
     const prior = adoptedIslands.get(key) ?? null;
     if (prior === prepared) continue;
     changed.push([key, prior, prepared]);
@@ -471,7 +471,7 @@ export function islandChange(entries) {
 }
 
 export function prepareAuthoredMessage(message, thread) {
-  const key = message.attempt ?? message.id;
+  const key = messageKey(message);
   if (typeof thread !== "string" || !thread)
     throw new TypeError("an authored message needs its thread's id");
   const source = message.text ?? "";
@@ -547,7 +547,7 @@ export function prepareAuthoredMessage(message, thread) {
 // The island of the wording a drawing shows, its Markdown (`messageReading`).
 const authoredMessage = (message) => {
   const prepared = authoredMessages
-    .get(message.attempt ?? message.id)
+    .get(messageKey(message))
     ?.get(message.markdown ?? "");
   if (!prepared)
     throw new Error("authored message presentation preceded semantic preparation");
@@ -820,7 +820,7 @@ export class MessageView {
     keeps(this.node, "data-lf-attempt", model.attempt || null);
     keeps(this.node, "aria-busy", model.pending ? "true" : null);
     keeps(this.node, "data-lf-failure", model.failure || null);
-    const authoredKey = model.attempt ?? model.id;
+    const authoredKey = messageKey(model);
     const authored = model.body.authored ? authoredMessage(model).nodes : [];
     let displaced = null;
     if (model.authoredRank && model.body.authored) {

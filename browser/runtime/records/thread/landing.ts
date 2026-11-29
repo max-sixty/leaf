@@ -28,7 +28,13 @@ import {
   blurFocused,
 } from "../../dom/focus.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
-import { THREAD, drawnThreadId, threadPart, wholeThread } from "./selectors.js";
+import {
+  THREAD,
+  drawnThreadId,
+  messageWithId,
+  threadPart,
+  wholeThread,
+} from "./selectors.js";
 import { pageScope } from "../../dom/keyboard/register.js";
 import { TEXT_ENTRY } from "../../dom/keyboard/text-entry.js";
 import { beginReplyAt, dismissReplyAt, replyDraftContext } from "./replies.js";
@@ -191,9 +197,7 @@ const messageCopy = (thread: Element | null) =>
 const messageLinkCopy = (thread: Element | null) =>
   messageControl(
     messageIn(thread, (whole) =>
-      whole.querySelector(
-        `.lf-msg[data-lf-event="${CSS.escape(drawnThreadId(whole) ?? "")}"]`,
-      ),
+      whole.querySelector(messageWithId(drawnThreadId(whole) ?? "")),
     ),
     "link",
   );

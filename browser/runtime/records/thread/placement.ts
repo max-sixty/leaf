@@ -21,6 +21,7 @@ import {
   GENERATED,
   headed,
   HEADING,
+  headingRank,
   inPage,
   leafSurface,
   pageDocument,
@@ -297,11 +298,10 @@ function parentHeading(
   if (known !== undefined) return known;
   let at = partOver(heading);
   while (at && !at.matches(HEADING)) at = partOver(at);
-  while (at && level(at) >= level(heading)) at = parentHeading(at, parents);
+  while (at && headingRank(at) >= headingRank(heading)) at = parentHeading(at, parents);
   parents.set(heading, at);
   return at;
 }
-const level = (heading: Element) => Number(heading.localName.slice(1));
 
 const subjectLabel = (target: Element) =>
   addressableLabel(target) || addressableWord(target);

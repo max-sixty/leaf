@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
-import { Effect } from "/vendor/effect-ui.js";
-import { Shot } from "../../packages/default/widgets/shot-component.js";
+import { Component, Effect, Equal } from "/vendor/effect-ui.js";
+import { KeepInTab } from "/runtime/widget-services.js";
+import {
+  inspectionKey,
+  savedInspection,
+  Shot,
+} from "../../packages/default/widgets/shot-component.js";
 
 const metadata = { pixelRatio: 2, focus: undefined };
 const attrs = (after = "/after.png") => ({
@@ -10,10 +15,13 @@ const attrs = (after = "/after.png") => ({
   sources: { before: "/before.png", after },
   metadata,
 });
-const props = () => ({
-  host: document.createElement("lf-shot"),
+const host = Equal.byReferenceUnsafe(document.createElement("lf-shot"));
+host.id = "pair";
+const props = (saved = null, opening = "slider") => ({
+  host,
   attributes: attrs(),
-  opening: "slider",
+  opening,
+  saved,
   optionsId: "shot-options",
   reservedWidth: 600,
   reservedHeight: 300,
@@ -49,6 +57,7 @@ test("a screenshot keeps its current reading until the replacement's mask is rea
     });
 
     story.send({ _tag: "ViewChosen", view: "pixels" });
+    story.resolve(KeepInTab, Component.noop);
     const oldMask = {
       url: "data:image/png;base64,b2xk",
       paper: { color: "#fff", scheme: "light" },
@@ -87,9 +96,12 @@ test("the slider toggles its endpoints without undoing a drag or forgetting its 
     const story = yield* Story.make(Shot, props());
     const load = story.pending[0].command;
     assert.equal(load.name, "LoadShotCapture");
+    // Each message that moves the divider or the view keeps the inspection for the tab.
+    const send = (message) =>
+      story.keepPending(load).send(message).resolve(KeepInTab, Component.noop);
     const press = () =>
       story.keepPending(load).send({ _tag: "DividerPressed", onHandle: false });
-    const click = () => story.keepPending(load).send({ _tag: "SliderClicked" });
+    const click = () => send({ _tag: "SliderClicked" });
     press();
     click();
     assert.equal(story.model.position, 100);
@@ -97,10 +109,11 @@ test("the slider toggles its endpoints without undoing a drag or forgetting its 
     click();
     assert.equal(story.model.position, 0);
     press();
-    story.keepPending(load).send({ _tag: "DividerRead", position: 23 });
-    click();
-    story.keepPending(load).send({ _tag: "ViewChosen", view: "pair" });
-    story.keepPending(load).send({ _tag: "ViewChosen", view: "slider" });
+    send({ _tag: "DividerRead", position: 23 });
+    // A click that ends a drag moves nothing, so it keeps nothing.
+    story.keepPending(load).send({ _tag: "SliderClicked" });
+    send({ _tag: "ViewChosen", view: "pair" });
+    send({ _tag: "ViewChosen", view: "slider" });
     assert.equal(story.model.position, 23);
 
     const capture = captureOf(load.args.request);
@@ -108,4 +121,61 @@ test("the slider toggles its endpoints without undoing a drag or forgetting its 
     const compare = story.pending[0].command;
     assert.equal(compare.name, "CompareShotCapture");
     story.resolve(compare, { _tag: "CaptureRead", capture, reading });
+  }).pipe(Effect.scoped, Effect.runSync));
+
+test("a shot keeps each choice that differs from where it opens, and opens in them again", () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(Shot, props());
+    const load = story.pending[0].command;
+    /** @param {any} s @param {string} name */
+    const pending = (s, name) => {
+      const found = s.pending.find(({ command }) => command.name === name);
+      assert.ok(found, `expected ${name}`);
+      return found.command;
+    };
+    // What the latest choice kept for the tab, settled.
+    const kept = () => {
+      const keep = pending(story, "leaf/KeepInTab");
+      assert.equal(keep.args.key, inspectionKey("pair"));
+      story.resolve(keep, Component.noop);
+      return keep.args.value;
+    };
+    // A scale chosen alone keeps the scale alone, so the pair still opens in the view
+    // its author names.
+    story.keepPending(load).send({ _tag: "ScaleChosen", scale: "actual" });
+    story.resolve(pending(story, "HtmlCommand.focus"), Component.noop);
+    assert.deepEqual(savedInspection(kept()), { scale: "actual" });
+    story.keepPending(load).send({ _tag: "ScaleChosen", scale: "fit" });
+    story.resolve(pending(story, "HtmlCommand.focus"), Component.noop);
+    assert.equal(kept(), null);
+    story.keepPending(load).send({ _tag: "ViewChosen", view: "pair" });
+    kept();
+    story.keepPending(load).send({ _tag: "OutlinesChanged", outlines: true });
+    kept();
+    story.keepPending(load).send({ _tag: "FullFrameChanged", full: true });
+    kept();
+    story.keepPending(load).send({ _tag: "ScaleChosen", scale: "actual" });
+    story.resolve(pending(story, "HtmlCommand.focus"), Component.noop);
+    const saved = savedInspection(kept());
+    assert.deepEqual(saved, {
+      view: "pair",
+      scale: "actual",
+      full: true,
+      outlines: true,
+    });
+    story.resolve(load, Component.noop);
+
+    // The same shot mounted again, as a thread view that opens again mounts it, opens
+    // in what the tab kept.
+    const again = yield* Story.make(Shot, props(saved));
+    assert.deepEqual(
+      [again.model.view, again.model.scale, again.model.full, again.model.outlines],
+      ["pair", "actual", true, true],
+    );
+    again.resolve(pending(again, "LoadShotCapture"), Component.noop);
+    const authored = yield* Story.make(Shot, props({ scale: "actual" }, "pair"));
+    assert.deepEqual([authored.model.view, authored.model.scale], ["pair", "actual"]);
+    authored.resolve(pending(authored, "LoadShotCapture"), Component.noop);
+    assert.equal(savedInspection("not json"), null);
+    assert.equal(savedInspection(null), null);
   }).pipe(Effect.scoped, Effect.runSync));

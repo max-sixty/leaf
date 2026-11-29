@@ -22,10 +22,14 @@
  * reading map. The disclosure's open state is the browser's, the reader's own choice,
  * as root AGENTS.md has open disclosures: the view writes `open` only as the
  * disclosure arrives, so no draw, such as the one each step of reading starts, undoes a
- * press the Model would hear only with `toggle`, a task later. Where the form hides
- * its summary, the outline stands open (`FollowPosture` opens it through the node), and
- * returning to flow restores the reader's choice, unless a focused link needs to remain
- * reachable.
+ * press the Model would hear only with `toggle`, a task later. It arrives as the reader
+ * left it in this tab, else as the author's `open` says: each fold the reader makes,
+ * heard with `toggle`, is kept for the tab where it differs from the author's
+ * (`KeepInTab`, module-state.md, "State only this tab keeps"), so contents that mount
+ * again, as after a reload, open as the reader left them. Where the form hides its
+ * summary, the outline stands open (`FollowPosture` opens it through the node), which
+ * is no choice of the reader's, and returning to flow restores the reader's choice,
+ * unless a focused link needs to remain reachable.
  *
  * The map (`FitMap`). Each section's marker stands at its section's place on the
  * document's scale, so the quiet spine describes the document before its labels appear
@@ -78,7 +82,6 @@
  * already says, and that preview describes the link to a screen reader where focus
  * lands on it. */
 import {
-  Component,
   Effect,
   Html,
   Mount,
@@ -94,9 +97,11 @@ import {
   readObligations,
   readThreads,
   scrollerFor,
+  tabStore,
   titledElement,
 } from "/runtime/widget-api.js";
 import { defineWidget } from "/runtime/effect-widget.js";
+import { KeepInTab } from "/runtime/widget-services.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { atLayoutPrecision, keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { closestAcross } from "/runtime/lib/shadow-tree.js";
@@ -804,8 +809,11 @@ const Heading = Schema.NullOr(Schema.instanceOf(Element));
 const Destination = Schema.instanceOf(Element);
 
 const TocProps = Schema.Struct({
+  id: Schema.String,
   main: Main,
+  // The author's `open`, and the reader's choice this tab kept, null where it kept none.
   open: Schema.Boolean,
+  savedOpen: Schema.NullOr(Schema.Boolean),
   sections: Schema.Array(
     Schema.Struct({
       key: Schema.String,
@@ -820,8 +828,8 @@ const TocProps = Schema.Struct({
 });
 
 const TocModel = Schema.Struct({
-  // Whether the author opened the disclosure, read once, as it arrives: from then on
-  // its fold is the browser's.
+  // Whether the disclosure arrives open, read once: from then on its fold is the
+  // browser's.
   open: Schema.Boolean,
   // The row the reader is in, and the rows the map leaves off, by index.
   current: Schema.Number,
@@ -831,51 +839,61 @@ const TocModel = Schema.Struct({
 const TocMessage = UiSchema.TaggedEnum({
   Read: { current: Schema.Number },
   Fitted: { offMap: Schema.Array(Schema.Number) },
+  Folded: { open: Schema.Boolean },
 });
+
+const openKey = (id: string) => `toc-open:${id}`;
 
 // The summary's box coming and going, heard as the form hides it, so the outline stands
 // open, and shows it again. As it hides, the disclosure's own state is the reader's
 // last choice, kept for its return; while it stays hidden, a fold made from outside,
 // as by a script, is that choice, and the outline stands open still; as it returns,
 // that choice comes back, or the outline stays open where focus is on a link in it.
-const FollowPosture = Mount.make("FollowPosture", {}, (summary: HTMLElement) =>
-  Effect.gen(function* () {
-    let exposed: boolean | undefined;
-    let chosen = false;
-    const details = summary.parentElement as HTMLDetailsElement;
-    const folded = () => {
-      if (!exposed || details.open) return;
-      chosen = false;
-      details.open = true;
-    };
-    details.addEventListener("toggle", folded);
-    const sizes = sizeObserver(() => {
-      const now = getComputedStyle(summary).display === "none";
-      if (now === exposed) return;
-      const was = exposed;
-      exposed = now;
-      let open = details.open;
-      if (now) {
-        chosen = details.open;
-        open = true;
-      } else if (was) {
-        // A fold from outside whose `toggle` hasn't arrived is the reader's choice too.
-        if (!details.open) chosen = false;
-        const rows = details.querySelector(".lf-toc-rows");
-        const focused = (summary.getRootNode() as Document | ShadowRoot).activeElement;
-        open = chosen || Boolean(focused && rows?.contains(focused));
-      }
-      if (details.open !== open) details.open = open;
-    });
-    sizes.observe(summary);
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        sizes.disconnect();
-        details.removeEventListener("toggle", folded);
-      }),
-    );
-    return Component.noop;
-  }),
+// Each fold made while the summary shows is the reader's, which the Mount says.
+const FollowPosture = Mount.makeStream("FollowPosture", {}, (summary: HTMLElement) =>
+  Stream.callback<boolean>((queue) =>
+    Effect.gen(function* () {
+      let exposed: boolean | undefined;
+      let chosen = false;
+      const details = summary.parentElement as HTMLDetailsElement;
+      const folded = () => {
+        if (!exposed) {
+          Queue.offerUnsafe(queue, details.open);
+          return;
+        }
+        if (details.open) return;
+        chosen = false;
+        details.open = true;
+      };
+      details.addEventListener("toggle", folded);
+      const sizes = sizeObserver(() => {
+        const now = getComputedStyle(summary).display === "none";
+        if (now === exposed) return;
+        const was = exposed;
+        exposed = now;
+        let open = details.open;
+        if (now) {
+          chosen = details.open;
+          open = true;
+        } else if (was) {
+          // A fold from outside whose `toggle` hasn't arrived is the reader's choice too.
+          if (!details.open) chosen = false;
+          const rows = details.querySelector(".lf-toc-rows");
+          const focused = (summary.getRootNode() as Document | ShadowRoot)
+            .activeElement;
+          open = chosen || Boolean(focused && rows?.contains(focused));
+        }
+        if (details.open !== open) details.open = open;
+      });
+      sizes.observe(summary);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          sizes.disconnect();
+          details.removeEventListener("toggle", folded);
+        }),
+      );
+    }),
+  ),
 );
 
 const FitMap = Mount.makeStream(
@@ -939,10 +957,22 @@ const Toc = Html.component({
   model: TocModel,
   message: TocMessage,
 }).make({
-  init: ($) => ({ open: $.props.open, current: 0, offMap: [] }),
+  init: ($) => ({
+    open: $.props.savedOpen ?? $.props.open,
+    current: 0,
+    offMap: [],
+  }),
   update: {
     Read: ($, { current }) => $.evolve({ current }),
     Fitted: ($, { offMap }) => $.evolve({ offMap }),
+    // The reader's fold, kept where it differs from the author's.
+    Folded: ($, { open }) =>
+      $.run(
+        KeepInTab.make({
+          key: openKey($.props.id),
+          value: open === $.props.open ? null : open ? "open" : "closed",
+        }),
+      ),
   },
   view: (h, model) => {
     const rows = h.props.sections;
@@ -1013,7 +1043,11 @@ const Toc = Html.component({
               .attrs(headAttributes)
               .prop("lfPreview", beforeFirst)
               .children("On this page", markView(first))
-              .onMount(FollowPosture()),
+              .onMount(
+                FollowPosture().pipe(
+                  Mount.map((open: boolean) => TocMessage.Folded({ open })),
+                ),
+              ),
             h.div
               .class("lf-toc-rows")
               .onMount(
@@ -1090,9 +1124,12 @@ defineWidget("lf-toc", Toc, {
             changes: comparisonChanges(main),
           })
         : new Map();
+    const kept = tabStore.get(openKey(element.id));
     return {
+      id: element.id,
       main,
       open: element.hasAttribute("open"),
+      savedOpen: kept === null ? null : kept === "open",
       sections: sections.map((section) => ({
         ...section,
         marks: marks.get(section.heading) ?? NO_MARKS,

@@ -1,6 +1,7 @@
 /* The page's own code blocks, coloured by syntax-tokens.js, with failures reported
    to the page. Portable base/language-paths.js owns a filename's language reading. */
 import { reportPageError } from "../transport/layer-client.js";
+import { elementsIn } from "../base/elements-in.js";
 import { marks } from "../state/kernel-facts.js";
 import { DATA_CONTENT } from "../state/registry.js";
 import { codeLanguage, synNodes, syntax } from "../lib/syntax-tokens.js";
@@ -96,9 +97,7 @@ export async function highlightBlocks(root: Document | DocumentFragment | Elemen
   const blocks = [];
   // The root counts, like every other dressing pass: a revision that rewrote a block's
   // code replaces the one element, and what arrives is the `<code>` itself.
-  const found = [...root.querySelectorAll(BLOCK)];
-  if (root instanceof Element && root.matches(BLOCK)) found.unshift(root);
-  for (const code of found) {
+  for (const code of elementsIn(root, BLOCK)) {
     // A block already tokenized for this language keeps its spans: a live revision
     // that rewrote an ancestor's attribute dresses the ancestor again, and the user
     // may be holding a selection in the block beneath it.

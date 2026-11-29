@@ -238,15 +238,10 @@ const ConnectCode = Mount.make(
           const bar = pre.parentElement?.querySelector(":scope > .lf-code-bar");
           if (bar) pre.lfBar = bar;
           declare(pre, { lfElementsFor: (key) => rowsAt(pre, key) });
-          const authored = host.querySelector(":scope > pre");
-          const wasUi = authored?.classList.contains("lf-ui") ?? false;
-          // Only the drawn copy counts for passage matching once it is on screen.
-          authored?.classList.toggle("lf-ui", true);
           host.classList.toggle("lf-rendered", true);
           return () => {
             for (const { node, before } of origins.toReversed())
               move(host, node, before?.parentNode === host ? before : null);
-            authored?.classList.toggle("lf-ui", wasUi);
             host.classList.toggle("lf-rendered", false);
           };
         }),

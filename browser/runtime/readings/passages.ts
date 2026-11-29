@@ -157,10 +157,12 @@ import {
   OPENING,
   PHRASING,
   TEXT_BLOCK,
+  marks,
 } from "../state/kernel-facts.js";
 import { textUnits } from "../lib/text-alignment.js";
 import { excerptWords } from "../lib/words.js";
 import { union } from "../dom/rect.js";
+import { DATA_BODY } from "./syntax.js";
 import type { Decision } from "../state/registry.js";
 import type { Version } from "../state/kept.js";
 
@@ -547,14 +549,17 @@ const BLOCKS = `${TEXT_BLOCK}, ${DATUM}`;
 // `uiInside`'s rule at one element: true where it starts chrome, false where a declared
 // label starts the page's words again inside chrome, null where it starts neither.
 const chromeMark = (el: Element) => (el.matches(UI_MARKS) ? !el.matches(SAID) : null);
-// What no label can speak through, however it is marked: an inline script, the
-// stylesheet a rendered diagram carries inside its <svg>, a slot the user's decision
-// took off the page, a native field's default-value markup, and the fallback a
-// browser running scripts never draws (<noscript>). Chrome is the rest of what the anchor pass skips and
-// the one part a label yields — it is a look, and a look cannot make a word the
-// runtime's.
+// What no label can speak through: script and style text, a slot the user's
+// decision retired, a native field's default value, the no-script fallback, and
+// a widget's source once its rendered view takes over. The source is still authored.
 const SILENT_TAGS = new Set(["script", "style", "textarea", "noscript"]);
-const silences = (el: Element) => SILENT_TAGS.has(el.localName) || retiredSlot(el);
+const RENDERED = "lf-rendered";
+const silences = (el: Element) =>
+  SILENT_TAGS.has(el.localName) ||
+  (el.localName === "pre" &&
+    el.parentElement?.classList.contains(RENDERED) &&
+    el.matches(DATA_BODY)) ||
+  retiredSlot(el);
 // Whether a passage holds words of a native editing host's value, which the user may
 // change, so automatic control capture never quotes them. A user's actual Range there
 // remains readable.
@@ -1780,10 +1785,10 @@ const isPair = (raw: string, i: number) =>
 // only where the reading reads, by the walk's own rules (`contextAt`) asked of the place
 // the change landed, rather than by a second list of what chrome looks like.
 //
-// `class` is in the filter for one class. `.lf-ui` is what `uiInside` reads and the rest
-// are the runtime's paint — `lf-mark-el` and its neighbours go on and off the page's own
-// elements between anchor passes, and a walk apiece for a class the reading never looks
-// at is the whole cost this exists to avoid. `slot` and `name` are in it for slot
+// `class` is in the filter for `.lf-ui` and for the `.lf-rendered` mark that silences a
+// widget's source. `lf-mark-el` and its neighbours go on and off the page's own
+// elements between anchor passes, and a walk for a class the reading never looks at
+// is the whole cost this exists to avoid. `slot` and `name` are in it for slot
 // assignment, and `name` assigns only on a `<slot>`: a chrome that rewrites the
 // `name` of its `<details>` rows on every paint says nothing about any words. `id` says
 // nothing about them either, but an anchor's section is found by it, so its changes
@@ -1793,6 +1798,7 @@ const isPair = (raw: string, i: number) =>
 const NAMING_ATTRIBUTES = ["label", "aria-label", "alt", "for", "type"];
 const READING_MARKERS = [
   "class",
+  marks.content.attribute,
   "data-lf-said",
   "data-lf-gen",
   "data-lf-projection",
@@ -1863,9 +1869,19 @@ const changesTheReading = (
   // its place and its labels answer — including a label it has just stopped being.
   if (!isElement(target) || renames(record)) return false;
   if (record.attributeName === "class") {
-    const was = /(^|\s)lf-ui(\s|$)/.test(record.oldValue ?? "");
-    if (was === target.classList.contains("lf-ui")) return false;
+    const was = record.oldValue ?? "";
+    const chromeChanged =
+      /(^|\s)lf-ui(\s|$)/.test(was) !== target.classList.contains("lf-ui");
+    const renderedChanged =
+      /(^|\s)lf-rendered(\s|$)/.test(was) !== target.classList.contains(RENDERED);
+    if (!chromeChanged && !(renderedChanged && target.querySelector(":scope > pre")))
+      return false;
   }
+  if (
+    record.attributeName === marks.content.attribute &&
+    !(target.classList.contains(RENDERED) && target.querySelector(":scope > pre"))
+  )
+    return false;
   if (record.attributeName === "name" && target.localName !== "slot") return false;
   const wasSaid = record.attributeName === "data-lf-said" && record.oldValue !== null;
   return wasSaid || holdsSaid(target) || reads(target.parentNode);

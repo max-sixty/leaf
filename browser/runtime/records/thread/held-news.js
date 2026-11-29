@@ -662,6 +662,12 @@ export class HeldNews {
   }
 }
 
+// A growth change can wait while it would move the reader's place.
+const growthMovesReading = (nodes) =>
+  readingIsContinuous() && nodes.some((node) => growthIsSeen(node));
+
+const watchGrowth = (nodes, show) => whenNone(nodes, growthIsSeen, show);
+
 // Each owner's held readings, for `showHeldReadings`.
 const heldBy = new WeakMap();
 
@@ -703,7 +709,7 @@ export class HeldReading {
     const unwatch = watchOwner(owner, {
       connect: () => {
         if (this.#watch && !this.#watch.stop)
-          this.#watch.stop = whenNone(this.#watch.nodes, growthIsSeen, this.show);
+          this.#watch.stop = watchGrowth(this.#watch.nodes, this.show);
       },
       disconnect: () => {
         this.#watch?.stop?.();
@@ -717,34 +723,40 @@ export class HeldReading {
     };
   }
 
-  hold(reading) {
-    // Preparation can draw partial authored contributions before the complete log
-    // arrives. That is no baseline for news: the first ready reading stands whole.
+  hold(reading, ...baseline) {
+    // Preparation draws no baseline. The first ready reading stands whole unless
+    // the caller already owns a drawn reading, for instance in a Model.
     if (runtime.statePhase !== "ready") {
-      this.#shown = null;
+      if (!baseline.length) this.#shown = null;
       this.#stop();
       return reading;
     }
+    if (baseline.length) return this.#read(reading, baseline[0]);
+    this.#shown = this.#read(reading, this.#shown);
+    return this.#shown;
+  }
+
+  #read(reading, shown) {
     const nodes = this.#region();
     if (
       this.#released ||
-      this.#shown === null ||
-      this.#shown === reading ||
-      !readingIsContinuous() ||
-      !nodes.some((node) => growthIsSeen(node))
+      shown === null ||
+      shown === reading ||
+      !growthMovesReading(nodes)
     ) {
       this.#released = false;
-      this.#shown = reading;
       this.#stop();
-    } else if (
+      return reading;
+    }
+    if (
       !this.#watch ||
       this.#watch.nodes.length !== nodes.length ||
       this.#watch.nodes.some((node, at) => node !== nodes[at])
     ) {
       this.#stop();
-      this.#watch = { nodes, stop: whenNone(nodes, growthIsSeen, this.show) };
+      this.#watch = { nodes, stop: watchGrowth(nodes, this.show) };
     }
-    return this.#shown;
+    return shown;
   }
 
   // The next reading draws whatever it moves: the user asked, or nobody can see.
@@ -776,7 +788,7 @@ export class HeldReading {
  *  which knows what counts as one, drops the wait and applies the change itself, as a
  *  live sample's host does on a click or key inside its child (host/sample.js). */
 export function heldGrowth(node, change) {
-  if (!pagePresented() || !readingIsContinuous() || !growthIsSeen(node)) {
+  if (!pagePresented() || !growthMovesReading([node])) {
     change();
     return () => {};
   }
@@ -791,7 +803,7 @@ export function heldGrowth(node, change) {
     stop();
     change();
   };
-  const unwatch = whenNone([node], growthIsSeen, show);
+  const unwatch = watchGrowth([node], show);
   const uninterrupt = onReadingInterrupted(show);
   return stop;
 }

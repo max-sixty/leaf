@@ -7,17 +7,8 @@
  * takes one pass through GitHub with a copy of its retrieval state. Its progress
  * and result return to update, which decides what the feed draws next.
  */
-import {
-  Command,
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Queue,
-  Schema,
-  Stream,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import * as Fx from "/vendor/effect-ui.js";
+import { withCallbackResource } from "/runtime/lib/callback-resource.js";
 import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import {
   clockValue,
@@ -41,6 +32,18 @@ import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 
 import { GitHubFeed, Scan, hasMore, initialScan } from "../github-feed.js";
 
+const {
+  Command,
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Queue,
+  Schema,
+  Stream,
+  UiSchema,
+} = Fx;
+
 const DISTANCES = new Map([
   ["all", "For you"],
   ["home", "Your repos"],
@@ -61,8 +64,9 @@ const date = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Los_Angeles",
 });
 
-const byIdentity = () => (/** @type {unknown} */ left, /** @type {unknown} */ right) =>
-  left === right;
+const byIdentity =
+  () => (/** @type {unknown} */ left, /** @type {unknown} */ right) =>
+    left === right;
 const Host = Schema.instanceOf(HTMLElement).pipe(
   Schema.overrideToEquivalence(byIdentity),
 );
@@ -184,30 +188,8 @@ const PresentFeed = Mount.makeStream(
           let output = null;
           /** @type {Map<string, PromiseWithResolvers<void>>} */
           const reveals = new Map();
-          const read = () => {
-            const { value, shown, limit } = current;
-            const incoming = filtered(value, current);
-            const prefix = filtered(shown, current).slice(0, limit);
-            if (
-              !value ||
-              prefix.every((item, index) => item.id === incoming[index]?.id)
-            )
-              held.release();
-            const next = held.hold(value);
-            Queue.offerUnsafe(
-              queue,
-              M.ReadFeed({ shown: next, pending: next === value ? null : value }),
-            );
-          };
-
-          const held = new HeldReading(
-            host,
-            () => Array.from(node.querySelectorAll(".feed-list")),
-            read,
-          );
           yield* Effect.addFinalizer(() =>
             Effect.sync(() => {
-              held.dispose();
               for (const reveal of reveals.values()) reveal.resolve();
             }),
           );
@@ -227,33 +209,64 @@ const PresentFeed = Mount.makeStream(
             },
           });
 
-          yield* Stream.runForEach(changes, (args) =>
-            Effect.sync(() => {
-              current = args;
-              const { live, shown, visible } = args;
-              if (live && live !== output) {
-                output = live;
-                Reflect.set(host, "stories", live);
-                host.dispatchEvent(new Event("change"));
-              }
-              if (shown) {
-                host.dispatchEvent(
-                  new CustomEvent("drawn", {
-                    detail: { value: shown === live ? null : shown },
-                  }),
-                );
-              }
-              for (const [key, reveal] of reveals) {
-                if (
-                  visible.includes(key) ||
-                  !shown?.items.some((item) => item.id === key)
-                ) {
-                  reveal.resolve();
-                  reveals.delete(key);
+          const presentations = changes.pipe(
+            Stream.tap((args) =>
+              Effect.sync(() => {
+                current = args;
+                const { live, shown, visible } = args;
+                if (live && live !== output) {
+                  output = live;
+                  Reflect.set(host, "stories", live);
+                  host.dispatchEvent(new Event("change"));
                 }
-              }
-              read();
-            }),
+                if (shown) {
+                  host.dispatchEvent(
+                    new CustomEvent("drawn", {
+                      detail: { value: shown === live ? null : shown },
+                    }),
+                  );
+                }
+                for (const [key, reveal] of reveals) {
+                  if (
+                    visible.includes(key) ||
+                    !shown?.items.some((item) => item.id === key)
+                  ) {
+                    reveal.resolve();
+                    reveals.delete(key);
+                  }
+                }
+              }),
+            ),
+          );
+          const readings = withCallbackResource(
+            Fx,
+            presentations,
+            (wake) =>
+              /** @type {HeldReading<typeof Reading.Type>} */ (
+                new HeldReading(
+                  host,
+                  () => [...node.querySelectorAll(".feed-list")],
+                  wake,
+                )
+              ),
+            (args, held) => {
+              const { value, shown, limit } = args;
+              const incoming = filtered(value, args);
+              const prefix = filtered(shown, args).slice(0, limit);
+              if (
+                !value ||
+                prefix.every((item, index) => item.id === incoming[index]?.id)
+              )
+                held.release();
+              const next = held.hold(value, shown);
+              return M.ReadFeed({
+                shown: next,
+                pending: next === value ? null : value,
+              });
+            },
+          );
+          yield* Stream.runForEach(readings, (reading) =>
+            Effect.sync(() => Queue.offerUnsafe(queue, reading)),
           );
         }),
     ),

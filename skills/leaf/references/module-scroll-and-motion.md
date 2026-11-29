@@ -118,7 +118,9 @@ element. `region()` returns the nodes the list draws into and `changed()` reques
 redraw. Pass `hold()` a value that compares equal with `===` when the reading stays
 the same, such as `JSON.stringify` of the rows. Draw the value it returns. It keeps
 the previous reading while growth would move what the user sees and calls `changed()`
-when growth goes out of sight.
+when growth goes out of sight. If the Model already owns the drawn value, pass it
+as the second argument to `hold(current, shown)`. The reading then uses that value
+for this decision without storing a copy.
 
 A “Show new” control can issue `ShowHeld` to show every reading its widget owns.
 On one reading, `show()` admits the next value and requests a redraw, and `release()`

@@ -41,16 +41,8 @@
  * Tab memory keeps the drawn presentation through a fresh document: the feed draws it
  * until the first ready reading, which `HeldReading` then compares with it. This never
  * folds events or records a decision. */
-import {
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Queue,
-  Schema,
-  Stream,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import * as Fx from "/vendor/effect-ui.js";
+import { withCallbackResource } from "/runtime/lib/callback-resource.js";
 import {
   HeldReading,
   tabStore,
@@ -64,8 +56,14 @@ import { KeepInTab, OpenThread } from "/runtime/widget-services.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
-import { loadMarkdown, markdownReady, markdownWords } from "/runtime/lib/markdown.js";
+import {
+  loadMarkdown,
+  markdownReady,
+  markdownWords,
+} from "/runtime/lib/markdown.js";
 import { excerptWords } from "/runtime/lib/words.js";
+
+const { Component, Effect, Html, Mount, Schema, Stream, UiSchema } = Fx;
 
 const NAME = 60;
 const STORED = "activity-reading:";
@@ -251,27 +249,22 @@ export function reading(model, props) {
 const HoldRows = Mount.makeStream(
   "HoldActivityRows",
   { args: { host: ActivityProps.fields.host, current: Rows, shown: Rows } },
-  (/** @type {HTMLElement} */ node, { host, shown }, changes) =>
-    Stream.callback(
-      (
-        /** @type {Queue.Queue<typeof ActivityMessage.Type, import("/vendor/effect-ui.js").Cause.Done>} */ queue,
-      ) =>
-        Effect.gen(function* () {
-          const show = () => Queue.offerUnsafe(queue, ActivityMessage.ShowCurrent());
-          const held = new HeldReading(
+  (/** @type {HTMLElement} */ node, { host }, changes) =>
+    withCallbackResource(
+      Fx,
+      changes,
+      (wake) =>
+        /** @type {HeldReading<readonly ActivityRowType[]>} */ (
+          new HeldReading(
             host,
-            () => [...node.querySelectorAll(".lf-activity-list, .lf-activity-empty")],
-            show,
-          );
-          yield* Effect.addFinalizer(() => Effect.sync(held.dispose));
-          held.hold(shown);
-          yield* Stream.runForEach(changes, ({ current }) =>
-            Effect.sync(() => {
-              if (held.hold(current) === current) show();
-            }),
-          );
-        }),
-    ),
+            () => [
+              ...node.querySelectorAll(".lf-activity-list, .lf-activity-empty"),
+            ],
+            wake,
+          )
+        ),
+      ({ current, shown }, held) => held.hold(current, shown) === current,
+    ).pipe(Stream.filter(Boolean), Stream.as(ActivityMessage.ShowCurrent())),
 );
 
 // Keep the drawn presentation in the tab (`KeepInTab`), for the fresh document that
@@ -361,7 +354,7 @@ export const Activity = Html.component({
     const feed =
       ready && (model.shown === null || (model.open && news))
         ? h.div.onMount(
-            HoldRows({ host: h.props.host, current: h.props.current, shown: rows }),
+            HoldRows({ host: h.props.host, current: h.props.current, shown: model.shown ?? rows }),
           )
         : h.div;
     return feed.children(

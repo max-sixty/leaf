@@ -20,6 +20,8 @@ const Status = {
   stateWord: Schema.NullOr(Schema.String),
   report: Reading,
 };
+const DisclosureArgs = Schema.Struct({ ...Status, shown: Reading });
+const sameReport = Schema.toEquivalence(Reading);
 const Message = UiSchema.TaggedEnum({
   ShowLatest: {},
   ReportRead: { report: Report },
@@ -30,22 +32,27 @@ const Message = UiSchema.TaggedEnum({
 // whether there is anything to release.
 const WorkerDisclosure = Mount.makeStream(
   "AtlasWorkerDisclosure",
-  { args: Status },
+  { args: DisclosureArgs },
   (/** @type {HTMLElement} */ details, { host }, changes) => {
     const reports = withHeldReading(
       host,
       changes,
       () => [...details.querySelectorAll(".atlas-worker-body")],
-      ({ report, stateWord }, held) => {
+      /** @param {typeof DisclosureArgs.Type} args
+       *  @param {import("/runtime/widget-api.js").HeldReading<typeof Reading.Type>} held */
+      ({ report, shown, stateWord }, held) => {
         if (stateWord !== null) keeps(host, "state", stateWord);
         if (report === null) return Component.noop;
-        const wanted = JSON.stringify(report);
-        const pending = held.hold(wanted) !== wanted;
+        const unchanged = sameReport(shown, report);
+        const pending =
+          held.hold(report, unchanged ? report : shown) !== report;
         if (host.hasAttribute("data-atlas-pending") !== pending) {
           host.toggleAttribute("data-atlas-pending", pending);
           host.dispatchEvent(new Event("atlas-reading", { bubbles: true }));
         }
-        return pending ? Component.noop : Message.ReportRead({ report });
+        return pending || unchanged
+          ? Component.noop
+          : Message.ReportRead({ report });
       },
     );
     const requests = Stream.fromEventListener(host, "atlas-show-latest").pipe(
@@ -72,7 +79,7 @@ export const AtlasWorker = Html.component({
   view: (h, { report }) => {
     const { host, stateWord, quiet } = h.props;
     const disclosure = h.details
-      .onMount(WorkerDisclosure({ host, stateWord, report: h.props.report }))
+      .onMount(WorkerDisclosure({ host, stateWord, report: h.props.report, shown: report }))
       .children(
         h.summary.attr("part", "summary").children(
           h.slot.attr("name", "name").children(host.id),

@@ -343,8 +343,10 @@ test("a revision that adds or reorders the authored members leaves the drawing b
     document.body.replaceChildren(live);
     const el = /** @type {HTMLElement} */ (live.querySelector(tag));
     const isAuthored = authored(live);
-    // A revision that keeps the widget patches inside its members, as one whose class
-    // declares `lfPatch: "members"` is, and walks past what the runtime drew.
+    // A revision keeps the widget and patches its children in place where its class
+    // declares `lfPatch: "members"` and its content is the author's markup with no
+    // `views` (features/version.js, `reachesMembers`); it walks past what the runtime
+    // drew there.
     patchTree(before, after, {
       pairs,
       contains: under,

@@ -423,10 +423,9 @@ diff lists or the step a film shows. Its registry entry declares
 `$data.contracts` entry, and the output's name is the element property that holds it.
 Leaf relies on two things: the property gives the complete value, or `null` while
 there is none, and the element says `change` after each new value, once it is drawn,
-as a form control does for `value`. A component's view states every output with
-`Outputs` on each draw, from its Model and props, on a node no other Mount stands on.
-The element then gives each as a read-only property, and says `change` once a draw
-that moves one has committed:
+as a form control does for `value`. A component meets both by stating every output
+with `Outputs` on each draw, from its Model and props, on a node no other Mount stands
+on, and the element gives each as a read-only property:
 
 ```js
 import { Outputs } from "/runtime/effect-widget.js";

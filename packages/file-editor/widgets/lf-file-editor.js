@@ -231,27 +231,23 @@ const label = (props, file) =>
 const published = (file) => (file.base ? file.text : null);
 
 // The `files` output: each file the page's server names, one row a path, with the open
-// one `current`. It is built again only for new labels or another open file, so a
-// keystroke costs nothing here however many files the editor binds.
-
-const filesBuilt = new WeakMap();
-const filesOf = (model, props) => {
-  const { labels, bindings } = props;
-  const binding = model.open.binding;
-  const built = filesBuilt.get(labels) ?? new Map();
-  filesBuilt.set(labels, built);
-  if (built.has(binding)) return built.get(binding) ?? null;
-  const seen = new Set();
-  const files = bindings.flatMap((key) => {
-    const path = labels[key];
-    if (!path || seen.has(path)) return [];
-    seen.add(path);
-    return [{ path, key }];
-  });
-  const current = labels[binding];
-  const rows = files.length ? { files, ...(current && { current }) } : null;
-  built.set(binding, rows);
-  return rows;
+// one `current`. The rows are built once for each set of labels, so a keystroke costs
+// nothing here however many files the editor binds.
+const rowsOf = new WeakMap();
+const filesOf = (model, { labels, bindings }) => {
+  let files = rowsOf.get(labels);
+  if (!files) {
+    const seen = new Set();
+    files = bindings.flatMap((key) => {
+      const path = labels[key];
+      if (!path || seen.has(path)) return [];
+      seen.add(path);
+      return [{ path, key }];
+    });
+    rowsOf.set(labels, files);
+  }
+  const current = labels[model.open.binding];
+  return files.length ? { files, ...(current && { current }) } : null;
 };
 
 // The `text` output: the open file's name and its text as the reader has it.

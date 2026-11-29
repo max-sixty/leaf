@@ -453,7 +453,7 @@ test("a view's outputs are its element's properties once each draw commits, said
   }
 });
 
-test("a redraw whose outputs read the same says nothing and keeps each object, which stands after the root closes", async () => {
+test("a redraw whose outputs read the same says nothing and keeps each object, which stands after the root closes until a new root draws", async () => {
   const { el, said } = held();
   document.body.append(el);
   try {
@@ -474,11 +474,64 @@ test("a redraw whose outputs read the same says nothing and keeps each object, w
     el.remove();
     await settled();
     assert.equal(el.decision, decision);
-    // A new root says its first values, as after a reload.
+    // A new root holds no output until its first draw, which says its values, as
+    // after a reload.
     document.body.append(el);
+    assert.equal(el.decision, null);
     await settled();
     assert.equal(said.length, heard + 1);
-    assert.equal(el.decision, decision);
+    assert.deepEqual(el.decision, decision);
+  } finally {
+    el.remove();
+  }
+});
+
+const BumpMessage = UiSchema.TaggedEnum({ Bumped: {} });
+// Marks the node it stands on as painted when it starts, as a Mount that paints the
+// author's words does.
+const Paint = Mount.make("Paint", { args: {} }, (/** @type {Element} */ node) =>
+  Effect.sync(() => {
+    node.toggleAttribute("data-painted", true);
+    return Component.noop;
+  }),
+);
+// Sends `Bumped` when it starts, so the first draw is redrawn at once.
+const Bump = Mount.makeStream("Bump", { args: {} }, () =>
+  Stream.make(BumpMessage.Bumped()),
+);
+// A widget whose first draw starts both: `Paint` on the node around its outputs, and
+// `Bump` on a node before them, which moves the number its outputs state.
+const Bumped = Html.component({
+  name: "Bumped",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({ n: Schema.Number }),
+  message: BumpMessage,
+}).make({
+  init: () => ({ n: 0 }),
+  update: { Bumped: ($) => $.evolve({ n: $.model.n + 1 }) },
+  view: (h, model) =>
+    h.div
+      .onMount(Paint({}))
+      .children(
+        h.span.onMount(Bump({})),
+        h.span.attr("hidden", "").onMount(Outputs({ n: model.n })),
+        h.output.children(String(model.n)),
+      ),
+});
+
+test("a first change waits for every Mount the first draw started, and says the draw one of them started", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Bumped);
+  const el = /** @type {HTMLElement & {n: number}} */ (document.createElement(tag));
+  /** @type {unknown[][]} */
+  const said = [];
+  el.addEventListener("change", () =>
+    said.push([el.n, shown(el), Boolean(el.querySelector("[data-painted]"))]),
+  );
+  document.body.append(el);
+  try {
+    await settled();
+    assert.deepEqual(said, [[1, "1", true]]);
   } finally {
     el.remove();
   }

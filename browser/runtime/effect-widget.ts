@@ -647,8 +647,16 @@ type Values = Readonly<Record<string, unknown>>;
 // Each widget's outputs, by name, as its last committed draw stated them, which its
 // element's properties of those names give, the root that drew them closed or not.
 const outputsOf = new WeakMap<Element, Map<string, unknown>>();
-// The widgets whose standing root has said its outputs, which its close forgets.
+// The widgets whose standing root has said its outputs.
 const announced = new WeakSet<Element>();
+
+// A new root holds no output until its first draw has committed, and says its first
+// values whatever an earlier root said, as a reload does.
+const restartOutputs = (element: Element) => {
+  announced.delete(element);
+  const outputs = outputsOf.get(element);
+  if (outputs) for (const name of outputs.keys()) outputs.set(name, null);
+};
 
 const OutputsMount = Mount.make(
   "Outputs",
@@ -660,7 +668,6 @@ const OutputsMount = Mount.make(
       const outputs = outputsOf.get(element) ?? new Map<string, unknown>();
       outputsOf.set(element, outputs);
       const state = (values: Values) => {
-        // A root says its first values whatever an earlier root said, as a reload does.
         let moved = !announced.has(element);
         announced.add(element);
         // An output this draw leaves out holds no value.
@@ -679,13 +686,23 @@ const OutputsMount = Mount.make(
         }
         if (moved) element.dispatchEvent(new Event("change"));
       };
-      // Each draw's values stand a microtask after it committed, the first draw's
-      // included, once every other Mount that draw started has run.
+      // The values stand a microtask after the draw that carries them, the first
+      // draw's included, once every Mount that draw started has run. The microtask
+      // takes the latest values heard, so a draw a Mount started meanwhile stands in
+      // place of the one it replaced, and it runs though the root closes first, so
+      // the element keeps what its last draw showed.
+      let latest: Values = {};
+      let queued = false;
       yield* Stream.runForEach(changes, ({ values }) =>
-        Effect.andThen(
-          afterCommit,
-          Effect.sync(() => state(values)),
-        ),
+        Effect.sync(() => {
+          latest = values;
+          if (queued) return;
+          queued = true;
+          queueMicrotask(() => {
+            queued = false;
+            state(latest);
+          });
+        }),
       );
       return Component.noop;
     }),
@@ -695,15 +712,19 @@ const OutputsMount = Mount.make(
  *  `h.div.onMount(Outputs({ files }))`. Each key names an output the tag's registry
  *  entry declares, and its value is the output's complete value, or null, which the
  *  view derives from its Model and props. A widget states every output in one
- *  `Outputs` on every draw, and an output a draw leaves out reads null. Each named
- *  property of the element is read-only and gives the value of the last committed
- *  draw; before the first draw has committed, the element has no such property. A
- *  microtask after a draw commits, the element says `change` where a value differs
- *  from the one its property gave, compared by identity and then by value as `share`
- *  compares, and where its root has not yet said `change`. A draw whose values read
- *  the same says nothing. Out of the document, each property keeps the value the
- *  closed root ended with. A node takes one Mount, so where `Keys` or another Mount
- *  stands on a node, `Outputs` stands on another. */
+ *  `Outputs` on every draw, and an output a draw leaves out reads null.
+ *
+ *  Each named property of the element is read-only and gives the value of the last
+ *  committed draw. Before the element's first draw has committed it has no such
+ *  property, and a later root's properties read null until its first draw has
+ *  committed. Out of the document, each keeps the value the closed root ended with.
+ *
+ *  A microtask after a draw commits, the element says `change`: after each root's
+ *  first draw, and after a later draw only where a value differs from the one its
+ *  property gave, compared by identity and then by value as `share` compares.
+ *
+ *  A node takes one Mount, so where `Keys` or another Mount stands on a node,
+ *  `Outputs` stands on another. */
 export const Outputs = (values: Values) => OutputsMount({ values });
 
 const AuthoredNode = Schema.instanceOf(Node).annotate({
@@ -993,7 +1014,6 @@ export function defineWidget<Props extends object, Model, Msg>(
         }
         const scope = this.#scope;
         this.#ended = this.#root?.model();
-        announced.delete(this);
         this.#unwatch?.();
         if (this.#container) elementOf.delete(this.#container);
         if (!this.shadowRoot) (this.#container as Element | undefined)?.remove();
@@ -1067,6 +1087,7 @@ export function defineWidget<Props extends object, Model, Msg>(
       if (inputs && this.#unread) return;
       this.#failed = false;
       this.#mended();
+      restartOutputs(this);
       const scope = (this.#scope = Scope.makeUnsafe());
       // A shadow root is a container as an element is, as `defineElement` mounts one.
       const container = (this.#container = this.shadowRoot ?? this.#box());

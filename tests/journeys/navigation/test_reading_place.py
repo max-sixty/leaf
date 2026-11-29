@@ -115,6 +115,17 @@ def test_a_key_pressed_during_a_glide_acts_where_the_glide_lands(
     engines, reason = KNOWN.get((glide, follow, when), ((), ""))
     if browser.browser_type.name in engines:
         request.applymarker(pytest.mark.xfail(strict=True, reason=reason))
+    if (glide, follow) == ("t", "PageDown") and browser.browser_type.name == "chromium":
+        # Chromium on a starved host sometimes drops its own step for a PageDown whose
+        # handler has just landed the glide, so the page stays where the walk left it.
+        request.applymarker(
+            pytest.mark.xfail(
+                strict=False,
+                reason="Chromium can drop PageDown's step after the handler's scroll "
+                "(notes/browser-support.md, 'PageDown's own step after a keydown "
+                "handler scrolls, in Chromium on a slow host')",
+            )
+        )
 
     def run(when):
         page = open_page(

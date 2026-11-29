@@ -362,6 +362,137 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
     assert len(attempts) == 1
 
 
+def test_antigravity_live_turn_pins_busy_since_across_steps_and_subagent_wait(
+    monkeypatch,
+):
+    """`state.updateTime` advances on every Antigravity step while `runState` stays
+    `RUN_STATE_RUNNING`. `live_turn()` pins `since` to the start of the unbroken
+    running span so `activity.start_holds` keeps a closed turn's start across a
+    subagent wait and follow-up turns, lapses once `RUN_STATE_IDLE` appears, and
+    never clamps back before an observed idle break."""
+    from datetime import datetime
+
+    from leaf.records import activity as activity_model
+
+    sid = "agy-busy-pin"
+    harness_model.ANTIGRAVITY_ENDPOINT.write(
+        state_model.session_file(sid, "antigravity"),
+        {"address": "127.0.0.1:58803", "token": "tok", "pid": os.getpid()},
+    )
+    harness = harness_model.AntigravityHarness(sid, "Antigravity")
+
+    current_response: dict = {}
+
+    def poll(run_state: str, update_time: str) -> dict | None:
+        current_response["state"] = {"runState": run_state, "updateTime": update_time}
+        monkeypatch.setattr(
+            harness_model, "_antigravity_conversations", harness_model.Slot()
+        )
+        return harness.live_turn()
+
+    monkeypatch.setattr(
+        harness_model,
+        "_fetch_antigravity_conversation",
+        lambda _sid, _ep: dict(current_response),
+    )
+
+    # T1 opens at 10:00:00, writes a start at 10:00:05, closes at 10:00:10 while a
+    # subagent stays active (`RUN_STATE_RUNNING` with updateTime advancing to 10:00:12).
+    t1_open = "2026-11-29T10:00:00+00:00"
+    t1_start = {"turn": "t1", "ts": "2026-11-29T10:00:05+00:00"}
+    t1_end = "2026-11-29T10:00:10+00:00"
+    state_model.write_session(
+        {
+            "id": sid,
+            "generation": "g1",
+            "ended": None,
+            "turn": "t1",
+            "turn_opened": t1_open,
+            "turn_closed": t1_end,
+            "revision": 1,
+            "provider": False,
+            "lifetime": {"pid": os.getpid()},
+        }
+    )
+
+    # First poll lands after turn_closed; `since` clamps to turn_opened (10:00:00).
+    live1 = poll("RUN_STATE_RUNNING", "2026-11-29T10:00:12Z")
+    assert live1 == {"state": "busy", "since": t1_open, "command": False}
+    present_t1 = {"turn": "t1", "live_turn": live1}
+    assert activity_model.start_holds(
+        t1_start, present_t1, ended=datetime.fromisoformat(t1_end)
+    )
+
+    # Later steps advance updateTime while still running; `since` stays pinned.
+    live2 = poll("RUN_STATE_RUNNING", "2026-11-29T10:01:30Z")
+    assert live2 == live1
+
+    # Turn T2 opens while T1's subagent is still running (no IDLE break): `since`
+    # stays pinned at T1's start, so T1's start still holds across T2.
+    t2_open = "2026-11-29T10:02:00+00:00"
+    state_model.write_session(
+        {
+            "id": sid,
+            "generation": "g1",
+            "ended": None,
+            "turn": "t2",
+            "turn_opened": t2_open,
+            "turn_closed": None,
+            "revision": 2,
+            "provider": False,
+            "lifetime": {"pid": os.getpid()},
+        }
+    )
+    live3 = poll("RUN_STATE_RUNNING", "2026-11-29T10:02:15Z")
+    assert live3 == live1
+    assert activity_model.start_holds(
+        t1_start, {"turn": "t2", "live_turn": live3}, ended=None
+    )
+
+    # Subagent finishes and Antigravity goes IDLE: T1's start lapses.
+    live_idle = poll("RUN_STATE_IDLE", "2026-11-29T10:05:00Z")
+    assert live_idle == {
+        "state": "idle",
+        "since": "2026-11-29T10:05:00Z",
+        "command": False,
+    }
+    assert not activity_model.start_holds(
+        t1_start, {"turn": "t2", "live_turn": live_idle}, ended=None
+    )
+
+    # A new turn T3 opens AFTER the idle break: `since` moves to T3's turn_opened,
+    # keeping T1's old start lapsed.
+    t3_open = "2026-11-29T10:10:00+00:00"
+    state_model.write_session(
+        {
+            "id": sid,
+            "generation": "g1",
+            "ended": None,
+            "turn": "t3",
+            "turn_opened": t3_open,
+            "turn_closed": None,
+            "revision": 3,
+            "provider": False,
+            "lifetime": {"pid": os.getpid()},
+        }
+    )
+    live4 = poll("RUN_STATE_RUNNING", "2026-11-29T10:10:05Z")
+    assert live4 == {"state": "busy", "since": t3_open, "command": False}
+    assert not activity_model.start_holds(
+        t1_start, {"turn": "t3", "live_turn": live4}, ended=None
+    )
+
+    # Interrupted turn (turn_opened before idle) followed by RUNNING before the next
+    # PreInvocation hook must NOT clamp `since` back before the observed idle break.
+    poll("RUN_STATE_IDLE", "2026-11-29T10:12:00Z")
+    live5 = poll("RUN_STATE_RUNNING", "2026-11-29T10:15:00Z")
+    assert live5 == {
+        "state": "busy",
+        "since": "2026-11-29T10:15:00Z",
+        "command": False,
+    }
+
+
 def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_path):
     """`antigravity_generate` runs `agy -p --output-format json --json-schema`,
     strips session identity vars, validates output, and maps 429 to `RateLimited`."""

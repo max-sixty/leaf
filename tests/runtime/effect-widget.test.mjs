@@ -180,18 +180,19 @@ test("a listener its inputs add with their signal lasts as long as their reading
 });
 
 test("nodes in arrays and cyclic records from inputs compare by identity", async () => {
+  const rows = Symbol("rows");
   const part = Symbol("part");
   const Rows = Html.component({
     name: "Rows",
     props: Schema.Struct({
-      rows: Schema.Array(Schema.Struct({ [part]: Schema.instanceOf(Element) })),
+      [rows]: Schema.Array(Schema.Struct({ [part]: Schema.instanceOf(Element) })),
     }),
     model: Schema.Struct({}),
     message: Schema.Never,
   }).make({
     init: () => ({}),
     update: {},
-    view: (h) => h.output.children(h.props.rows.map((row) => row[part].id).join()),
+    view: (h) => h.output.children(h.props[rows].map((row) => row[part].id).join()),
   });
   // Nodes whose properties throw as they are read, as an SVG length's can: comparing
   // them by their properties would fail the widget.
@@ -214,7 +215,7 @@ test("nodes in arrays and cyclic records from inputs compare by identity", async
         parent: { value: row, enumerable: true },
         [part]: { enumerable: false },
       });
-      return { rows: [row] };
+      return { [rows]: [row] };
     },
   });
   const el = document.createElement(tag);

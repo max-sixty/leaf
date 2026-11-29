@@ -252,6 +252,9 @@ const bundles = {
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],
     conditions: ["production"],
+    // Component props can declare symbol keys. Include them in the same shallow
+    // comparison as other props so updates on those fields reach the view.
+    adapt: [patches("effect-ui-prop-keys.patch")],
     banner: {
       js: `/*! effect ${version("effect")} and @effect/ui ${version("@effect/ui")} — MIT — https://github.com/Effect-TS/ui */`,
     },

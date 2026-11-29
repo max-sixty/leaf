@@ -158,7 +158,7 @@ const Again = Html.ref("Deck.again", "button");
 
 // Only Commands own physical resources. They release them on interruption or
 // disconnect. Model generations identify the move that may still hand over focus.
-const motions = new WeakMap<HTMLElement, (revealed?: boolean) => void>();
+const motions = new WeakMap<HTMLElement, () => void>();
 const drags = new WeakMap<HTMLElement, () => void>();
 const returns = new WeakMap<HTMLElement, Animation>();
 const aims = new WeakMap<HTMLElement, ReturnType<typeof retainUserIntent>>();
@@ -228,7 +228,7 @@ const ShowCards = Command.make(
   ({ host, cards, next, route }) =>
     Effect.sync(() => {
       const interrupted = motions.get(host);
-      interrupted?.(route === "revealed");
+      interrupted?.();
       drags.get(host)?.();
       returns.get(host)?.cancel();
       aims.delete(host);
@@ -289,18 +289,18 @@ const MoveCards = Command.make(
     let leaving: HTMLElement | null = null;
     let stopped = false;
     let release: (() => void) | undefined;
-    const putAway = (revealed = false) => {
+    const putAway = () => {
       if (!leaving) return;
       keeps(leaving, "data-lf-deck-leaving", null);
       keeps(leaving, "inert", null);
       leaving.style.removeProperty("--lf-deck-leave-top");
-      if (!revealed) keepView(host, next, null, false);
+      if (openingView(host, null) === next) keepView(host, next, null, false);
       leaving = null;
     };
-    const cleanup = (revealed = false) => {
+    const cleanup = () => {
       if (stopped) return;
       stopped = true;
-      putAway(revealed);
+      putAway();
       for (const animation of played) animation.cancel();
       if (answered && next) keeps(next, "data-lf-deck-settling", null);
       keeps(host, "data-lf-deck-flying", null);

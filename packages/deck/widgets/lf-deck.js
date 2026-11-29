@@ -223,7 +223,7 @@ const ShowCards = Command.make(
   ({ host, cards, next, route }) =>
     Effect.sync(() => {
       const interrupted = motions.get(host);
-      interrupted?.(route === "revealed");
+      interrupted?.();
       drags.get(host)?.();
       returns.get(host)?.cancel();
       aims.delete(host);
@@ -284,18 +284,18 @@ const MoveCards = Command.make(
     let leaving = null;
     let stopped = false;
     let release;
-    const putAway = (revealed = false) => {
+    const putAway = () => {
       if (!leaving) return;
       keeps(leaving, "data-lf-deck-leaving", null);
       keeps(leaving, "inert", null);
       leaving.style.removeProperty("--lf-deck-leave-top");
-      if (!revealed) keepView(host, next, null, false);
+      if (openingView(host, null) === next) keepView(host, next, null, false);
       leaving = null;
     };
-    const cleanup = (revealed = false) => {
+    const cleanup = () => {
       if (stopped) return;
       stopped = true;
-      putAway(revealed);
+      putAway();
       for (const animation of played) animation.cancel();
       if (answered && next) keeps(next, "data-lf-deck-settling", null);
       keeps(host, "data-lf-deck-flying", null);

@@ -1,0 +1,49 @@
+diff --git a/dist/html/internal/dom.js b/dist/html/internal/dom.js
+--- a/dist/html/internal/dom.js
++++ b/dist/html/internal/dom.js
+@@ -62,6 +62,8 @@
+ export const makeHost = (container, options) => {
+   const document = container.ownerDocument;
+   const view = document.defaultView;
++  // Only this host can dispatch to the render records it installed.
++  const records = new WeakMap();
+   const listening = new Set();
+   const composing = new WeakSet();
+   const forms = new WeakSet();
+@@ -253,7 +255,7 @@
+     }
+     restore.add(target);
+   };
+-  const elementOf = node => node.$r?.v;
++  const elementOf = node => records.get(node)?.v;
+   /** Applies a sending handler's options to its event. */
+   const sent = (node, event, options) => {
+     if (options?.preventDefault === true) event?.preventDefault();
+@@ -266,7 +268,7 @@
+     }
+   };
+   const dispatch = (node, name, payload, event) => {
+-    const rec = node.$r;
++    const rec = records.get(node);
+     const element = rec?.v;
+     const handler = element?.handlers[name];
+     if (handler === undefined) return false;
+@@ -651,7 +653,7 @@
+       element[name] = value === undefined ? typeof element[name] === "string" ? "" : typeof element[name] === "boolean" ? false : null : value;
+     },
+     setEvents(node, record, first) {
+-      if (first) node.$r = record;
++      if (first) records.set(node, record);
+       const {
+         eventOptions,
+         handlers
+@@ -738,9 +740,6 @@
+       transition?.skipTransition();
+       transition = undefined;
+       sync?.release();
+-      for (const node of container.querySelectorAll("*")) {
+-        delete node.$r;
+-      }
+       for (const name of listening) {
+         container.removeEventListener(name, listener, true);
+       }

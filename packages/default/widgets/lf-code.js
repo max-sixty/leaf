@@ -174,6 +174,7 @@ const Message = UiSchema.TaggedEnum({
 });
 
 const Source = Html.ref("code-source", "pre");
+const PlayheadRow = Html.ref("code-playhead", "span");
 const wrapKey = (id) => `code-wrap:${id}`;
 const notesKey = (id) => `code-notes:${id}`;
 
@@ -217,9 +218,6 @@ function rowsAt(pre, key) {
 
 const noteOutlets =
   ":scope > .lf-code-note, :scope > .lf-code-elided > .lf-code-caption";
-const afterCommit = Effect.callback((resume) => {
-  queueMicrotask(() => resume(Effect.void));
-});
 
 const ConnectCode = Mount.make(
   "ConnectCode",
@@ -247,15 +245,17 @@ const ConnectCode = Mount.make(
         }),
         (release) => Effect.sync(release),
       );
+      const refs = yield* Renderer.Refs;
       let arrived = playhead != null;
       let previous = playhead;
       yield* Stream.runForEach(changes, ({ playhead: next }) => {
         const follows = arrived && next != null && next !== previous;
         previous = next;
         arrived ||= next != null;
-        // Later args arrive while the renderer is still patching the marked rows.
         return follows
-          ? afterCommit.pipe(Effect.andThen(Effect.sync(() => follow(pre, host, next))))
+          ? Effect.map(refs.lookup(PlayheadRow), (row) => {
+              if (Option.isSome(row)) follow(row.value, host);
+            })
           : Effect.void;
       });
       return Component.noop;
@@ -290,9 +290,8 @@ export const RefreshCodeLayout = Command.make(
     }),
 );
 
-function follow(pre, host, playhead) {
-  const row = rowsAt(pre, playhead)[0];
-  if (!row?.checkVisibility()) return;
+function follow(row, host) {
+  if (!row.checkVisibility()) return;
   const [scroller] = scrollersOf(row);
   if (!scroller || scroller === document.scrollingElement) return;
   const root = host.getRootNode();
@@ -314,17 +313,18 @@ function follow(pre, host, playhead) {
   }
 }
 
-function drawRow(h, row, index, hi, at) {
+function drawRow(h, row, index, hi, mark) {
   const { from, notes } = row;
   const elided = row.kind === "elided";
   const inset = !elided && row.indent ? `--lf-code-indent: ${row.indent}` : undefined;
-  const drawn = h.span
+  const span = h.span;
+  const drawn = (mark === "first" ? span.ref(PlayheadRow) : span)
     .key(`row-${index}`)
     .class(elided ? "lf-code-elided" : "lf-code-line")
     .attrs({
       "data-lf-hi": hi ? "" : undefined,
       "data-lf-quiet": hi ? "highlighted" : undefined,
-      "data-lf-at": at ? "" : undefined,
+      "data-lf-at": mark ? "" : undefined,
     });
   if (elided) {
     const count = row.to - from + 1;
@@ -417,6 +417,7 @@ export const Code = Html.component({
     );
     const highlighted = addressedBy(hi);
     const marked = addressedBy(playhead ?? null);
+    let markedAny = false;
     const hasNotesControl = interactive && notes.length > 0;
     const notesLabel = notesShown
       ? "Hide notes"
@@ -441,13 +442,10 @@ export const Code = Html.component({
           .children(
             ...rows.flatMap((row, index) => {
               const to = row.kind === "elided" ? row.to : row.from;
-              return drawRow(
-                h,
-                row,
-                index,
-                highlighted(row.from, to),
-                marked(row.from, to),
-              );
+              const at = marked(row.from, to);
+              const mark = at ? (markedAny ? "marked" : "first") : null;
+              markedAny ||= at;
+              return drawRow(h, row, index, highlighted(row.from, to), mark);
             }),
             ...foot.map((index) => drawNote(h, index, "note")),
           ),

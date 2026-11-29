@@ -1,9 +1,11 @@
 // Compiled from lf-card.ts by build/typescript.mjs; edit that file.
 /* lf-card: one card on a board, and the controls Leaf draws inside it: its grip and,
    where a phone shows them, the buttons that move it to another column. The card's
-   words are the author's and stay where the author wrote them; the card draws its
-   controls in its light box after them (runtime/effect-widget.js), since both stand
-   inside the card's box. The board tells each card its face (the `face` property) as a
+   words are the author's and stay where the author wrote them. The card draws on both
+   sides of them, so in a shadow root of its own (browser/AGENTS.md, "Renderers"): the
+   grip before them, as it stands in the card's top corner, and the buttons after them,
+   below its prose; the root's slot shows the words in place. The board tells each card
+   its face (the `face` property) as a
    host sets `state`, and makes every move (lf-board.js); a card draws what it is told
    and records nothing itself.
 
@@ -58,9 +60,16 @@ const owners = new WeakMap();
 export const ownerOf = (card) =>
   owners.has(card) ? (owners.get(card) ?? null) : card.getAttribute("shows") || null;
 
+/** The card whose root holds `control`, one of the controls a card draws, or null. */
+export const cardHolding = (control) => {
+  const root = control.getRootNode();
+  return root instanceof ShadowRoot && root.host.localName === "lf-card"
+    ? root.host
+    : null;
+};
+
 /** The grip `card` draws, once its board has given it a face. */
-export const gripOf = (card) =>
-  card.querySelector(":scope > [data-lf-gen] > * > .lf-grip");
+export const gripOf = (card) => card.shadowRoot?.querySelector(".lf-grip") ?? null;
 
 // The grip says the drag, as its description and under its name in its preview; the
 // keys that grab it are its rows' own, its activation, which a control's preview leaves
@@ -112,7 +121,7 @@ const SaysChoice = Mount.make(
   "SaysChoice",
   { args: { choice: Schema.Unknown } },
   (root, _args, changes) => {
-    const card = root.closest("lf-card");
+    const card = cardHolding(root);
     return Stream.runForEach(changes, ({ choice }) =>
       Effect.sync(() => {
         if (!card || choice === undefined) return;
@@ -161,6 +170,7 @@ export const Card = Html.component({
                 }),
               )
           : null,
+        h.slot.key("words"),
         // A button for every column, hidden where the card can't go now, so a move
         // changes only which buttons show and the page's words stay as they were.
         face?.destinations.length
@@ -191,4 +201,4 @@ export const Card = Html.component({
   },
 });
 
-defineWidget("lf-card", Card, { properties: ["face", "choice"] });
+defineWidget("lf-card", Card, { shadow: true, properties: ["face", "choice"] });

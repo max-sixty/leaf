@@ -103,9 +103,6 @@ lf-column {
   min-height: calc(64px + 2 * var(--lf-reading-column-inset));
   --lf-block-frame: 1;
 }
-.lf-board-destinations {
-  display: none;
-}
 /* Where sharing the board between columns would leave none of them readable, the
    columns stack: each takes the board's width and its own height, so every column is a
    scroll down away, the gesture the rest of the page already takes, and the rationale
@@ -122,22 +119,6 @@ lf-column {
   @container lf-board (width <= 640px) {
     lf-column {
       grid-column: 1;
-    }
-  }
-}
-@media screen and (pointer: coarse) {
-  @container lf-board (width <= 640px) {
-    .lf-board-destinations {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: var(--lf-sp-1);
-      margin-top: var(--lf-sp-2);
-      clear: right;
-    }
-    .lf-board-destinations-label {
-      color: var(--lf-muted);
-      font: var(--lf-font-small);
     }
   }
 }
@@ -263,28 +244,6 @@ lf-card > strong {
 }
 lf-card > strong + p {
   margin-block-start: 0;
-}
-/* Enter grabs the grip and arrows move the card. It is a symbol, the drag handle's
-   dots (icon-paths.js, `move`), placed in the card's top corner over the room the
-   card keeps for it above. It stands `--lf-grip-inset` clear of the card's top and
-   end edges, so its face, rounded all round, stands clear of the card's corner rather
-   than nearly meeting it. */
-lf-card .lf-grip {
-  position: absolute;
-  top: var(--lf-grip-inset);
-  right: var(--lf-grip-inset);
-  cursor: grab;
-  user-select: none;
-  -webkit-user-select: none;
-  touch-action: none; /* the handle owns the gesture; scroll stays on the card */
-}
-/* The grip names its card, so the browser's own reveal of a focused grip reveals the
-   card: its scroll margin runs back to the card's left edge (the card is an inline-size
-   container, so 100cqi is its content). Without it a board scrolling sideways showed only
-   the 30px grip, leaving the card's words and column cut off at the board's edge. The
-   reveal is the browser's, so a focus restored without scrolling leaves the board be. */
-lf-card .lf-grip {
-  scroll-margin-inline-start: calc(100cqi + 2 * var(--lf-card-inset));
 }
 /* A dragged card stands as the slot the drop would fill. */
 lf-card.lf-ghost {

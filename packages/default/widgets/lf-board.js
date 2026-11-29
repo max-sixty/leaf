@@ -146,7 +146,7 @@ import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { PRESS, rowArrows } from "/runtime/lib/keys.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
 import { ANNOUNCE, HOLD } from "/runtime/lib/widget-events.js";
-import { CardFace, gripOf, ownerOf } from "./lf-card.js";
+import { CardFace, cardHolding, gripOf, ownerOf } from "./lf-card.js";
 
 /** A `choice` value, as the registry's `$data.contracts` declares it. */
 const Choice = Schema.Struct({
@@ -1105,7 +1105,7 @@ class BoardLight {
       const control = path.find(
         (target) => target instanceof HTMLElement && target.matches(selector),
       );
-      const card = control?.closest("lf-card");
+      const card = control && cardHolding(control);
       return control && card && card.parentElement?.parentElement === host
         ? { control, card }
         : null;

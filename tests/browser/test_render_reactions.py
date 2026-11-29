@@ -1520,21 +1520,16 @@ def test_a_visual_proxy_resolves_a_rebuilt_part_and_reveals_it_on_focus(browser,
         has_text=re.compile(r"^Respond to Start request$")
     )
     expect(control).to_have_count(1)
-    page.evaluate(
-        """() => {
-          const oldPart = document.querySelector('#flow').visualParts.get('node:S').element;
-          const newPart = oldPart.cloneNode(true);
-          // Marked, so the rebuild is a different part and not the same one written
-          // again.
-          newPart.dataset.rebuilt = '';
-          oldPart.replaceWith(newPart);
-          document.querySelector('#flow').visualParts.set('node:S', {
-            element: newPart,
-            label: 'Start request',
-          });
+    page.locator("#flow").evaluate(
+        """flow => {
+          window.oldPart = flow.querySelector('g[data-id="S"]');
+          flow.style.width = '200px';
         }"""
     )
-    part = page.locator("#flow [data-rebuilt]")
+    part = page.locator('#flow g[data-id="S"]')
+    page.wait_for_function(
+        """() => document.querySelector('#flow g[data-id="S"]') !== window.oldPart"""
+    )
     expect(part).not_to_be_in_viewport()
     page.locator("#folded").evaluate("fold => { fold.open = false; }")
 
@@ -1738,7 +1733,7 @@ def test_a_visual_action_follows_its_own_scroller_even_when_the_target_is_gone(
     before_part, before_field = start.bounding_box(), bar.bounding_box()
     page.evaluate("""async () => {
       const diagram = document.querySelector('#flow');
-      const part = diagram.visualParts.get('node:S').element;
+      const part = diagram.lfParts.read().find(part => part.id === 'node:S').element;
       part.setAttribute('transform', (part.getAttribute('transform') ?? '') + ' translate(0 60)');
       diagram.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
     }""")

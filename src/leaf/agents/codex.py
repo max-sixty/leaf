@@ -38,9 +38,10 @@ session owns a page. Every delivery asks the agent to reply with
 
 When a session loses its last page, its `Collecting` or `Offering` record waits until
 the same session claims a page again. The adapter finishes an accepted record's
-remaining receipts before it checks ownership and exits. When the website gives up
-starting a delivery, `abandon_codex_delivery` removes the unaccepted record and keeps
-the envelope.
+remaining receipts before it checks ownership and exits. Each website start retires
+every unaccepted record, keeping its envelope, and captures the page's input afresh
+(`prepare_codex_delivery`), and a website receipt that settles a move retires the
+unaccepted record holding it (`abandon_codex_delivery`).
 
 A website or desktop delivery enters its turn as a `leaf_delivery` tool output
 (`app_server_turn_start_params`), so it adds no user message to the task's transcript.
@@ -894,9 +895,21 @@ def read_task_delivery(session_id: str, delivery_id: str) -> DeliveryRecord | No
 
 
 def prepare_codex_delivery(page_dir: Path, harness: Harness) -> PreparedDelivery:
-    """Reuse held input, or claim PAGE to capture an embedded task's first input.
+    """Claim PAGE and capture the input an embedded task's turn starts with.
 
-    An immutable pending offer observes ownership; it never reacquires the page.
+    Each start captures the page's deliverable input afresh, in log order, and
+    retires every record that no turn accepted, such as an offer a hook made into an
+    earlier turn. What such a record asked may no longer hold: the agent can answer
+    an update a hook offered without acknowledging the offer, and the host starts
+    App Server again when it dies, which leaves the claim's lifetime gone.
+    Retiring a record moves no cursor, so the fresh capture finds its events again,
+    unread or read and still owed, each asked for an answer only while the page
+    still owes one. The website starts a turn
+    only on a thread that runs none, so no turn is left to accept a retired record.
+
+    A held record observes ownership; it never reacquires the page. Where the page
+    has passed to another session, the records go and the start refuses, and the
+    page's next owner captures the same input afresh.
     """
     session_id = harness.session
     transition = None
@@ -904,24 +917,16 @@ def prepare_codex_delivery(page_dir: Path, harness: Harness) -> PreparedDelivery
         with PageTransaction(page_dir) as page:
             lock = delivery_lock_path(session_id)
             with flocked(lock):
-                pending = next(
-                    (
-                        (path, record)
-                        for path, record in delivery_records(session_id)
-                        if isinstance(record, (Collecting, Offering))
-                    ),
-                    None,
-                )
-                if pending is not None:
-                    claim = page.active_claim
-                    if claim is None or claim["id"] != session_id:
-                        # Its page never received it, so the page's next owner
-                        # captures the same input afresh.
-                        RECORD.remove(pending[0])
-                        raise ReceiptRefused(
-                            "the pending delivery no longer owns its page"
-                        )
-                    return offer_delivery(*pending)
+                held = [
+                    path
+                    for path, record in delivery_records(session_id)
+                    if isinstance(record, (Collecting, Offering))
+                ]
+                for path in held:
+                    RECORD.remove(path)
+                if held and page.claim_of(session_id) is None:
+                    # Its page never received it.
+                    raise ReceiptRefused("the pending delivery no longer owns its page")
             transition = page.take_claim(harness)
             batch = deliverable(page)
             with flocked(lock):
@@ -1056,13 +1061,14 @@ def open_app_server_delivery(
 
 
 def abandon_codex_delivery(session_id: str, event_id: str) -> None:
-    """Retire an unaccepted delivery after its triggering event was settled."""
+    """Retire the unaccepted record, collecting or offered, that holds a move
+    the page has settled since."""
     lock = delivery_lock_path(session_id)
     with flocked(lock):
         matching = [
             path
             for path, record in delivery_records(session_id)
-            if isinstance(record, Offering)
+            if isinstance(record, (Collecting, Offering))
             and any(
                 event["id"] == event_id
                 for batch in record.batches
@@ -1070,6 +1076,6 @@ def abandon_codex_delivery(session_id: str, event_id: str) -> None:
             )
         ]
         if len(matching) > 1:
-            raise RuntimeError("the Codex task has duplicate offered deliveries")
+            raise RuntimeError("the Codex task has duplicate unaccepted deliveries")
         if matching:
             RECORD.remove(matching[0])

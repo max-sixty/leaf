@@ -127,6 +127,12 @@ def test_stop_hook_holds_a_turn_only_where_nothing_will_watch_its_page(claimed, 
     )
     assert capsys.readouterr().out == ""
 
+    # A host that starts each of its thread's turns, as leaf.page's container does,
+    # is the page's watcher, so that thread's Codex Stop hook lets the turn end.
+    record_claim(claimed, harness="embedded", app_server=os.getpid())
+    hooks_model.cmd_hook("codex", {"hook_event_name": "Stop", "session_id": "s1"})
+    assert capsys.readouterr().out == ""
+
     # A closed page ends the turn cleanly.
     declare_idle(claimed)
     hooks_model.cmd_hook("codex", {"hook_event_name": "Stop", "session_id": "s1"})

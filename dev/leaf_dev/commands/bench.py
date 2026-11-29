@@ -244,7 +244,6 @@ WORD = "value"
 # tabs and documents by.
 DOCUMENTS = "#docs #d0[source]"
 BENCH_GLOSS = "#bench-gloss"
-BENCH_DIAL = "#bench-dial-1"
 
 # Leave nothing focused, put the scroller under the window's centre halfway down, less
 # half of `band`: the page, then any scroller inside it there, as a text document's
@@ -485,22 +484,6 @@ def gloss_paragraphs(n: int) -> str:
             "walking skeleton"
             "<span popover>A narrow end-to-end path through the real system.</span>"
             "</lf-gloss> before the full rollout.</p>"
-            for g in range(1, n + 1)
-        ),
-    )
-
-
-def dial_sections(n: int) -> str:
-    """Each dial governs one section, so turning it changes a fixed amount of prose."""
-    return page(
-        "Reading depths",
-        "".join(
-            f'<section id="dial-section-{g}"><h2>Finding {g}</h2>'
-            f'<lf-dial id="bench-dial-{g}"></lf-dial>'
-            '<p class="gist">The cache misses explain the slowdown.</p>'
-            '<p class="detail">The cache key changed in the last release.</p>'
-            "<details><summary>Method</summary><p>Compare the hit rates.</p></details>"
-            "</section>"
             for g in range(1, n + 1)
         ),
     )
@@ -853,7 +836,18 @@ COLLECTIONS: dict[str, Collection] = {
     ),
     "drafts": Collection(draft_sections),
     "glosses": Collection(gloss_paragraphs),
-    "dials": Collection(dial_sections),
+    "diagrams": Collection(
+        lambda n: page(
+            "Diagrams",
+            "".join(
+                f'<lf-diagram id="diagram-{d}"><pre>flowchart LR\n'
+                "  Read[Read request] --&gt; Check{Valid?}\n"
+                "  Check --&gt;|yes| Run[Run request]\n"
+                "  Check --&gt;|no| Reject[Reject request]</pre></lf-diagram>"
+                for d in range(n)
+            ),
+        )
+    ),
     "calldiffs": Collection(
         call_diff_sections,
         data=lambda n: {f"c{g}": call_diff(g) for g in range(1, n + 1)},
@@ -1208,15 +1202,6 @@ def aim_at_press(tab: Tab, selector: str) -> Goals:
     return {}
 
 
-def aim_at_depth(tab: Tab) -> Goals:
-    """Alternate Skim and Read on the first dial and finish where it started."""
-    skim = tab.sample % 2 == 0
-    depth = "skim" if skim else "read"
-    aim_at_press(tab, f'{BENCH_DIAL} .lf-dial-depth[value="{depth}"]')
-    shown = ".lf-dial-more" if skim else ".detail"
-    return {"painted": ("shows", (f"#dial-section-1 {shown}", ""))}
-
-
 def focus_option(tab: Tab) -> Goals:
     """Focus the first option's control, from which Tab crosses the same stops at every
     size: its ask's other controls and, after a short ask, the first link or listing."""
@@ -1464,7 +1449,7 @@ def lift_card(tab: Tab) -> Goals:
     if found is None:
         raise click.ClickException("no card on the page has a column left of it")
     card, to = found
-    tab.page.locator(f"#{card} > .lf-grip").focus()
+    tab.page.locator(f"#{card} .lf-grip").focus()
     tab.page.keyboard.press("Enter")
     tab.page.keyboard.press("ArrowLeft")
     return {
@@ -1788,7 +1773,6 @@ INPUTS: dict[str, Input] = {
         after=100,
         needs=BENCH_GLOSS,
     ),
-    "dial": Input(press, 4, aim_at_depth, paints=True, after=400, needs=BENCH_DIAL),
     "comment": Input(send, ready=write_comment, paints=True, after=400, needs="h1"),
     "resolve": Input(press, ready=aim_at_resolve, paints=True, after=400, needs="h1"),
     "move": Input(drop_card, ready=lift_card, paints=True, after=400, needs="lf-card"),

@@ -5,16 +5,20 @@
    the input that asked rather than after a module load. The render gate and the suite
    read it too (check-api.js), for the routes under those services with every option
    the routes take. */
-import type { navigateToDatum, ServiceRoutes } from "./application.js";
+import type { ServiceRoutes } from "./application.js";
 import type { showHeldReadings } from "../records/thread/held-news.js";
-import type { holdPlace } from "../readings/user-place.js";
-import type { motion } from "../dom/motion.js";
+import type { readFile, saveFile } from "./file-api.js";
+import type { fetchConnection } from "./http-api.js";
+import type { generate } from "./llm-api.js";
+import type { draft } from "../records/drafts.js";
 
 export type MountedApplication = ServiceRoutes & {
-  navigateToDatum: typeof navigateToDatum;
   showHeldReadings: typeof showHeldReadings;
-  holdPlace: typeof holdPlace;
-  motion: typeof motion;
+  generate: typeof generate;
+  fetchConnection: typeof fetchConnection;
+  readFile: typeof readFile;
+  saveFile: typeof saveFile;
+  draft: typeof draft;
 };
 
 let current: MountedApplication | null = null;

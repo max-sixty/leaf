@@ -23,10 +23,11 @@ import { watchPendingTraffic } from "../transport/traffic.js";
 import { createCommandDispatch } from "../records/pending/dispatch.js";
 import { widgetAnswered } from "./widget-state.js";
 import { setMounted } from "./mounted.js";
-import { holdPlace } from "../readings/user-place.js";
-import { motion } from "../dom/motion.js";
+import { readFile, saveFile } from "./file-api.js";
+import { fetchConnection } from "./http-api.js";
+import { generate } from "./llm-api.js";
 import { createDelivery, deliverBookkeeping } from "./delivery.js";
-import { keepRefusedWords } from "../records/drafts.js";
+import { draft, keepRefusedWords } from "../records/drafts.js";
 import { createProjectionPresentation } from "../records/projection/presentation.js";
 import { createUndo } from "../records/undo.js";
 import { createDataProjection } from "../records/projection/data.js";
@@ -178,7 +179,13 @@ type ApplicationDependencies<Overlay extends MarginOverlay = MarginOverlay> = {
 /** The application's routes under Leaf's widget services (host/mounted.js). */
 export type ServiceRoutes = Pick<
   ReturnType<typeof createApplication>,
-  "openObligation" | "nextObligation" | "openThread" | "startThread" | "postComment"
+  | "navigateToDatum"
+  | "openObligation"
+  | "nextObligation"
+  | "openThread"
+  | "startThread"
+  | "postComment"
+  | "threadActions"
 >;
 
 const commandDispatch = createCommandDispatch();
@@ -196,15 +203,19 @@ export function mountApplication<Overlay extends MarginOverlay>(
   const mounted = createApplication(dependencies);
   application = mounted;
   setMounted({
-    navigateToDatum,
-    holdPlace,
-    motion,
+    navigateToDatum: mounted.navigateToDatum,
     openObligation: mounted.openObligation,
     nextObligation: mounted.nextObligation,
     openThread: mounted.openThread,
     startThread: mounted.startThread,
     postComment: mounted.postComment,
+    threadActions: mounted.threadActions,
     showHeldReadings,
+    generate,
+    fetchConnection,
+    readFile,
+    saveFile,
+    draft,
   });
   return mounted;
 }
@@ -823,6 +834,8 @@ function createApplication<Overlay extends MarginOverlay>(
     presentThread,
     watchThreadSurfaces,
     placePageThreads,
+    // Leaf's own thread controls, and a widget's `ReplyInThread`, `ResolveThread` and
+    // `ReactToMessage`.
     threadActions,
     // A widget's `OpenThread`, and the render gate's opening of a thread with the
     // route's options (destination.js, `openPageThread`).
@@ -869,9 +882,6 @@ export const invalidateDom: ReturnType<
   typeof createApplication
 >["invalidateDom"] = () =>
   application ? application.invalidateDom() : Promise.resolve();
-export const navigateToDatum: ReturnType<
-  typeof createApplication
->["navigateToDatum"] = (...args) => app().navigateToDatum(...args);
 export const post = commandDispatch.post;
 export const placePageThreads: ReturnType<
   typeof createApplication
@@ -880,22 +890,4 @@ export const registerThreadPresentation: ReturnType<
   typeof createApplication
 >["registerThreadPresentation"] = (...args) =>
   app().registerThreadPresentation(...args);
-export const threadActions = Object.freeze({
-  reply: (
-    ...args: Parameters<ReturnType<typeof createApplication>["threadActions"]["reply"]>
-  ) => app().threadActions.reply(...args),
-  resolve: (
-    ...args: Parameters<
-      ReturnType<typeof createApplication>["threadActions"]["resolve"]
-    >
-  ) => app().threadActions.resolve(...args),
-  reopen: (
-    ...args: Parameters<ReturnType<typeof createApplication>["threadActions"]["reopen"]>
-  ) => app().threadActions.reopen(...args),
-  setReaction: (
-    ...args: Parameters<
-      ReturnType<typeof createApplication>["threadActions"]["setReaction"]
-    >
-  ) => app().threadActions.setReaction(...args),
-});
 export const wireInput: WireInput = (...args) => app().wireInput(...args);

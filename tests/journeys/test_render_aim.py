@@ -417,7 +417,7 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
     }
     assert page.locator("lf-diagram").evaluate_all("""diagrams =>
       Object.fromEntries(diagrams.map(diagram => [diagram.id,
-        [...diagram.visualParts.keys()].sort()]))
+        diagram.lfParts.read().map(part => part.id).sort()]))
     """) == {
         diagram: sorted(f"node:{name}" for name in parts)
         for diagram, parts in expected_parts.items()

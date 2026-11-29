@@ -1,8 +1,10 @@
 """HTTP event and service-address tests."""
 
+import errno
 import http.client
 import json
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -11,6 +13,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import pytest
 from click.testing import CliRunner
 from interact_support import (
     PAGE,
@@ -48,6 +51,7 @@ from leaf.pages import page_snapshot as page_snapshot_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
+from leaf.serving import http as http_model
 from leaf.serving import media as media_model
 from leaf.serving import server_rows as server_rows_model
 from leaf.serving.http import assets_path
@@ -868,10 +872,8 @@ def test_concurrent_posts_never_tear_the_log(server, page_dir):
 
 
 import shlex
-import socket
 from contextlib import contextmanager
 
-import pytest
 from conftest import LEAF_COMMAND
 from interact_support import (
     release_codex_command,
@@ -1721,3 +1723,52 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
         assert fetch(second + "/api/state", token=None)[0] == 200
         assert fetch(second + "/api/release", data=b"{}", token=None)[0] == 200
         assert all(not samples.pages for samples in preview.httpd.samples.values())
+
+
+@pytest.mark.parametrize(
+    "first_bind,second_bind",
+    [
+        ("::", "127.0.0.1"),
+        ("127.0.0.1", "::"),
+    ],
+)
+def test_the_os_excludes_overlapping_leaf_listeners_across_processes(
+    page_dir, spawn, first_bind, second_bind
+):
+    """A different bind must not route one Leaf URL to another live page.
+
+    The contender binds the first server's port as a restart does, with whatever
+    address reuse its kernel allows a restart, and still finds the port in use.
+    """
+    if "::" in (first_bind, second_bind) and not socket.has_dualstack_ipv6():
+        pytest.skip("the kernel has no dual-stack listener")
+    first = hosting_model.LeafHTTPServer(
+        (first_bind, 0), http_model.page_endpoint(page_dir, TOKEN)
+    )
+    try:
+        contender = spawn_probe(
+            spawn,
+            page_dir,
+            """
+import json
+from leaf.pages import hosting
+from leaf.pages.hosting import LeafHTTPServer
+from leaf.serving.http import page_endpoint
+hosting.PORT_WAIT_SECONDS = 0
+try:
+    server = LeafHTTPServer((os.environ["BIND"], int(os.environ["PORT"])),
+                            page_endpoint(Path(os.environ["PAGE"]), "key"))
+except OSError as error:
+    print(json.dumps({"errno": error.errno}))
+else:
+    server.server_close()
+    print(json.dumps({"errno": None}))
+""",
+            BIND=second_bind,
+            PORT=first.server_address[1],
+        )
+        output, error = contender.communicate(timeout=STATED_TIMEOUT)
+        assert contender.returncode == 0, error
+        assert json.loads(output) == {"errno": errno.EADDRINUSE}
+    finally:
+        first.server_close()

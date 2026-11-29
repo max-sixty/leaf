@@ -39,7 +39,6 @@ from render_harness import (
 
 from browser.threads import open_panel_thread, thread_row
 from leaf.source.render_checks import rendered
-from leaf_dev.browser import text_field
 
 PREVIEW = "#lf-preview"
 # Every box the thread draws, and the preview's own, where the page stands them.
@@ -50,83 +49,6 @@ BOXES = """() => [...document.querySelectorAll(
     const box = node.getBoundingClientRect();
     return [box.x, box.y, box.width, box.height].map(Math.round).join(',');
   })"""
-
-
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_control_previews_its_word_and_every_key_that_presses_it(
-    engine, request, serve
-):
-    """A thread's Resolve shows its symbol, so its preview says its word and, as key
-    chips, the keys that press it from where the user is: after a short rest of the
-    pointer, at once under the keyboard's focus, and with no tooltip of the platform's
-    beside it. `r` presses it from the thread, but the caret in its reply types an r,
-    so there it says no key. The preview moves nothing, the pointer can cross onto it
-    and read it there, and the next control the pointer reaches says its own at once.
-    While it stands, Escape puts it away and does nothing else, so the thread it covers
-    stays open; the next Escape leaves it."""
-    url = serve(PANEL_PAGE)
-    thread = panel_comment(serve.page_dir, "Could the mobile cohort wait a week?")
-    page = open_page(clocked(request.getfixturevalue(engine)), url)
-    view = open_panel_thread(page, thread)
-    resolve = page.locator(".lf-fp-thread-controls .lf-resolve")
-    reply = text_field(page, name="Reply to Could the mobile cohort wait a week?")
-    preview = page.locator(PREVIEW)
-    expect(resolve).to_be_visible()
-    # Off Leaf its word is the browser's tooltip; on Leaf it writes no title, so the
-    # browser shows none beside the preview.
-    assert resolve.get_attribute("title") is None, (
-        "the browser's tooltip would show too"
-    )
-    expect(reply).to_be_focused()
-    rendered(page)
-    before = page.evaluate(BOXES)
-
-    resolve.hover()
-    expect(preview).to_be_visible()
-    expect(preview.locator(".lf-preview-word")).to_have_text("Resolve thread")
-    expect(preview.locator("kbd.lf-key-badge")).to_have_count(0)
-    # And a screen reader hears no key there either.
-    assert "r" not in (resolve.get_attribute("aria-keyshortcuts") or "").split()
-    rendered(page)
-    assert page.evaluate(BOXES) == before, "showing the preview moved the thread"
-    page.mouse.move(0, 0)
-    expect(preview).to_be_hidden()
-    # Out of the reply, on the thread, `r` presses Resolve, and the preview says so.
-    page.keyboard.press("Escape")
-    expect(reply).not_to_be_focused()
-    expect(view).to_be_visible()
-    resolve.hover()
-    expect(preview.locator("kbd.lf-key-badge")).to_have_text(["r"])
-    # The chip's key is the one a screen reader hears it has.
-    assert "r" in resolve.get_attribute("aria-keyshortcuts").split()
-    tip = preview.bounding_box()
-    # The pointer onto the preview keeps it, and reads it there (WCAG 1.4.13).
-    page.mouse.move(tip["x"] + tip["width"] / 2, tip["y"] + tip["height"] / 2)
-    dwelt(page)
-    # A preview put away keeps its words, so only its showing says it stayed.
-    assert preview.is_visible(), "the pointer moving onto the preview put it away"
-    expect(preview.locator(".lf-preview-word")).to_have_text("Resolve thread")
-
-    close = page.locator(".lf-fp-head .lf-fp-close")
-    close.hover()
-    expect(preview.locator(".lf-preview-word")).to_have_text(
-        close.get_attribute("aria-label")
-    )
-    page.mouse.move(0, 0)
-    expect(preview).to_be_hidden()
-
-    # The keyboard's focus reads it at once, and Escape hides it.
-    resolve.focus()
-    page.keyboard.press("Shift+Tab")
-    page.keyboard.press("Tab")
-    expect(resolve).to_be_focused()
-    expect(preview.locator("kbd.lf-key-badge")).to_have_text(["r"])
-    page.keyboard.press("Escape")
-    expect(preview).to_be_hidden()
-    expect(resolve).to_be_focused()
-    expect(view).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(view).to_be_hidden()
 
 
 # A range and a select built the way Leaf builds its own, whose faces say no name.

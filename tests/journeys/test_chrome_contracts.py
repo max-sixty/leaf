@@ -7,9 +7,11 @@ from browser.test_chrome_contracts import (
     CONTINUED,
     KEEP_ROOTS,
     NESTING,
+    comment_ready,
     open_page_map,
     open_reference,
     open_threads_list,
+    send_comment,
     type_drafts,
 )
 from browser.threads import open_panel_thread
@@ -24,11 +26,13 @@ from render_harness import (
     panel_field,
     panel_settled,
     resized,
+    restyle_counts,
     sending,
     write,
 )
 
 from leaf.log import event_log as events_model
+from leaf.source.render_checks import rendered
 from leaf_dev.browser import choose_threads_in_panel, text_field
 
 
@@ -141,8 +145,6 @@ import pytest
 from render_harness import (
     page_comment,
 )
-
-from leaf.source.render_checks import rendered
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -350,3 +352,53 @@ def test_a_band_names_the_group_passing_under_it(request, serve, engine, opens):
             }"""
         )
         assert at[1] is None, f"{at[0]} stands under the band {at[1]}"
+
+
+@pytest.mark.shifts_unsurveyed  # The shift watch's cameras are restyles of their own.
+def test_sending_a_comment_restyles_only_the_rows_it_changes(browser, serve):
+    """Send removes the comment's row from the margin and inserts its thread's row. The
+    rows are siblings, and once Chromium has evaluated an `:nth-child()` selector for a
+    parent's children, it restyles all of them whenever one is inserted or removed
+    (reading.css, the frame edges), so Send would restyle every row on the page. Counted
+    in the browser's own restyled elements, a page of six times the sections restyles no
+    more."""
+
+    def restyled(sections):
+        page = comment_ready(browser, serve, sections)
+        counts = restyle_counts(page, lambda: send_comment(page))
+        page.close()
+        return sum(counts)
+
+    short, long = restyled(4), restyled(24)
+    assert long - short < 10, {"4 sections": short, "24 sections": long}
+
+
+@pytest.mark.shifts_unsurveyed  # The shift watch's cameras are restyles of their own.
+def test_resolving_a_thread_restyles_what_focus_marks(browser, serve):
+    """Resolve closes the thread's card and returns focus to the thread's words, and
+    focus marks every ancestor of them, the column's `main` and its article included.
+    Restyling one of those ancestors must not restyle everything under it. Two rules
+    make it do so, each restyling the whole page on a resolve: a rule keyed on the
+    focus mark whose last compound names no type (reading.css, the sticky row names),
+    and the column's room, a length less a percentage, registered as a
+    `<length-percentage>` (layouts.css). Counted in the browser's own restyled elements,
+    a page of six times the sections restyles no more."""
+
+    def restyled(sections):
+        page = comment_ready(browser, serve, sections)
+        send_comment(page)
+
+        def resolve():
+            with sending(page, "the resolve"):
+                page.locator(".lf-margin-preview .lf-resolve").click()
+            rendered(page)
+
+        counts = restyle_counts(page, resolve)
+        expect(page.locator("#p1")).to_have_attribute("data-lf-focus-within", "")
+        page.close()
+        return counts
+
+    # Each recalc's count, so a failure tells a recalc the larger page adds from
+    # one that restyles more of it.
+    short, long = restyled(4), restyled(24)
+    assert sum(long) - sum(short) < 10, f"4 sections: {short}\n24 sections: {long}"

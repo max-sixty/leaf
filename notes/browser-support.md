@@ -405,7 +405,7 @@ Recheck those bugs; when Firefox ships both, delete the fallback branch and the
 `display` hold. `test_a_decided_change_folds_away_rather_than_vanishing` in
 `tests/browser/widgets/test_suggestions.py` and
 `test_inline_retirement_is_resolved_before_its_pixels_finish` in
-`tests/browser/threads/test_resolving.py` run in both engines.
+`tests/journeys/threads/test_resolving.py` run in both engines.
 
 ### Evidence disclosure motion
 

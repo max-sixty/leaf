@@ -1,11 +1,13 @@
 """CLI, plugin payload, layer, and customization tests."""
 
+import gc
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import weakref
 from pathlib import Path
 
 import pytest
@@ -27,12 +29,15 @@ from model.test_interact_layer import PLAIN_PAGE, layer_files, layer_files_of_re
 
 from leaf.agents import delivery as delivery_model
 from leaf.base import files as interact_files
+from leaf.base import page_memory
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.pages import packages as packages_model
 from leaf.records.revisioning import activate_source
 from leaf.source import layer as layer_model
+from leaf.source import revision_artifact as artifact_model
 from leaf.source.layer import selected_layer
+from leaf.source.registry import storage as registry_storage
 from leaf.source.registry.contract import stamp_grammars
 from leaf.source.registry.storage import layer_record
 from leaf.source.vocabulary import load_registry
@@ -651,14 +656,9 @@ def test_a_command_re_vendors_its_sessions_page_an_older_leaf_vendored(
     assert fetch(f"{server}/api/state")[0] == 200
 
 
-import gc
-import weakref
-
-from leaf.base import page_memory
 from leaf.base import schema as schema_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.source import vocabulary as vocabulary_model
-from leaf.source.registry import storage as registry_storage
 
 
 def test_read_commands_leave_an_older_page_and_its_server_alone(claimed, server):
@@ -949,3 +949,171 @@ def test_package_list_describes_each_selectable_package_in_its_own_words(tmp_pat
     assert packages["playwright"]["installed"] is False
     assert "lf-trace" in packages["playwright"]["entries"]
     assert "default" not in packages
+
+
+def test_pages_reading_one_shared_layer_keep_their_revisions_vocabularies(
+    tmp_path, monkeypatch
+):
+    """Pages that select the same packages read one layer vocabulary, held for the
+    process (`layer._held`). The vocabulary a page's revision is read in names the
+    page's generation, so it is the page's reading, kept in the page's memory
+    (`revision_artifact._Revisions`): the page's revisions that declare the same share
+    one, a vocabulary composed over a replaced layer replaces the one before it, and
+    the shared layer keeps none of them once their pages' memories go."""
+    monkeypatch.chdir(tmp_path)
+    composed: list[weakref.ref] = []
+    compose = artifact_model._compose_revision
+
+    class Composition(list):
+        """A revision's composed vocabulary and its inputs, held weakly here, as a
+        tuple can't be."""
+
+    def watched(*args):
+        composition = Composition(compose(*args))
+        composed.append(weakref.ref(composition))
+        return composition
+
+    def kept() -> int:
+        gc.collect()
+        return sum(held() is not None for held in composed)
+
+    monkeypatch.setattr(artifact_model, "_compose_revision", watched)
+    pages = [tmp_path / f"page-{n}" for n in range(3)]
+    for page in pages:
+        page.mkdir()
+        made = CliRunner().invoke(cli_model.cli, ["page", "init", str(page)])
+        assert made.exit_code == 0, made.output
+        for version in ("first", "second"):
+            (page / "index.html").write_text(
+                "<!doctype html><html><head><title>t</title></head>"
+                f"<body><main><p>The {version} version.</p></main></body></html>"
+            )
+            activation = activate_source(page)
+            assert activation.error is None, activation.error
+    vocabularies = set()
+    for page in pages:
+        record = registry_storage.layer_record(page)
+        assert record is not None
+        vocabularies.add(layer_model.selected_vocabulary(record, page))
+    assert len(vocabularies) == 1
+
+    def vocabulary(page, revision):
+        manifest = artifact_model.read_revision(page, revision).manifest
+        return artifact_model.revision_vocabulary(manifest, None, page)
+
+    for page in pages:
+        assert vocabulary(page, 1) is vocabulary(page, 2)
+    assert kept() == len(pages)
+
+    # A process that forgets the tree it read (`layer.forget_layers`) reads the
+    # page's revisions over the layer it composes again.
+    before = vocabulary(pages[0], 1)
+    layer_model.forget_layers()
+    assert vocabulary(pages[0], 1) is not before
+    assert kept() == len(pages)
+
+    for n in range(page_memory.PageMemories.LIMIT):
+        page_memory.memory_of(tmp_path / f"other-{n}")
+    assert kept() == 0
+
+
+def test_a_widget_module_under_another_name_is_refused(tmp_path, monkeypatch):
+    """A module's name is what ties it to its tag, so one a typo or a renamed tag
+    left under another name is loaded by nothing, and its widget would draw as plain
+    markup. The package check and `page init` name the file; a helper another module
+    imports stands."""
+    monkeypatch.chdir(tmp_path)
+    runner = CliRunner()
+    package = tmp_path / ".leaf"
+    add_test_widget(package, "lf-callout")
+    widgets = package / "widgets"
+    widgets.mkdir()
+    (widgets / "lf-calout.js").write_text(
+        "customElements.define('lf-callout', class extends HTMLElement {});\n"
+    )
+
+    for args in (
+        ["package", "check", ".leaf"],
+        ["page", "init", "--package", "./.leaf", str(tmp_path / "page")],
+    ):
+        result = runner.invoke(cli_model.cli, args)
+        assert result.exit_code != 0
+        assert "widgets/lf-calout.js" in result.output
+
+    (widgets / "lf-calout.js").rename(widgets / "lf-callout.js")
+    (widgets / "lf-callout-parts.js").write_text("export const parts = [];\n")
+    refused = runner.invoke(cli_model.cli, ["package", "check", ".leaf"])
+    assert "widgets/lf-callout-parts.js" in refused.output
+    (widgets / "lf-callout.js").write_text(
+        'import { parts } from "./lf-callout-parts.js";\n'
+        "customElements.define('lf-callout', class extends HTMLElement {});\n"
+    )
+    checked = runner.invoke(cli_model.cli, ["package", "check", ".leaf"])
+    assert json.loads(checked.output)["status"] == 0, checked.output
+
+
+def test_package_check_requires_a_non_empty_widget_description(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    runner = CliRunner()
+    created = runner.invoke(cli_model.cli, ["package", "init", ".leaf"])
+    assert created.exit_code == 0, created.output
+    add_test_widget(tmp_path / ".leaf", "lf-toned-note")
+    registry_path = tmp_path / ".leaf" / "registry.json"
+    registry = json.loads(registry_path.read_text())
+    registry["lf-toned-note"]["description"] = "   "
+    registry_path.write_text(json.dumps(registry))
+
+    result = runner.invoke(cli_model.cli, ["package", "check", ".leaf"])
+
+    assert result.exit_code != 0
+    # The refusal is the result's one finding.
+    report = json.loads(result.stdout)
+    assert (report["status"], report["browser"]) == (1, None)
+    [refusal] = report["findings"]
+    assert (refusal["code"], refusal["at"], refusal["severity"]) == (
+        "invalid-declaration",
+        "<lf-toned-note>",
+        "error",
+    )
+
+
+@pytest.mark.parametrize("collision", ["tag", "module", "lower-layer"])
+def test_package_init_widget_refuses_existing_members_without_writing(
+    tmp_path, monkeypatch, collision
+):
+    monkeypatch.chdir(tmp_path)
+    runner = CliRunner()
+    package = tmp_path / ".leaf"
+    initialized = runner.invoke(cli_model.cli, ["package", "init", ".leaf"])
+    assert initialized.exit_code == 0, initialized.output
+    tag = "lf-existing-note"
+    if collision == "tag":
+        add_test_widget(package, tag)
+    elif collision == "module":
+        (package / "widgets").mkdir()
+        (package / "widgets" / f"{tag}.js").write_text("// keep this module\n")
+    else:
+        tag = "lf-options"
+    before = {
+        path.relative_to(package): path.read_bytes()
+        for path in package.rglob("*")
+        if path.is_file()
+    }
+
+    result = runner.invoke(
+        cli_model.cli,
+        ["package", "init", ".leaf", "--widget", tag],
+    )
+
+    assert result.exit_code != 0
+    # A module no tag names is refused before the starter can collide with it.
+    assert (
+        "nothing loads these modules"
+        if collision == "module"
+        else "already exists in the composed layer"
+    ) in result.output
+    assert {
+        path.relative_to(package): path.read_bytes()
+        for path in package.rglob("*")
+        if path.is_file()
+    } == before

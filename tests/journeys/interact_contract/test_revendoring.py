@@ -7,7 +7,9 @@ from click.testing import CliRunner
 from interact_support import (
     append_carried_log_record,
     append_command,
+    assert_revendor_serializes_writer,
     delivered,
+    fetch,
     page_packages,
     publish,
     serving,
@@ -168,3 +170,36 @@ def test_revendoring_activates_current_delivery_handling_only_for_valid_source(
     assert package_handling in clauses
     assert (current if valid_source else older) in clauses
     assert (older if valid_source else current) not in clauses
+
+
+def test_revendoring_serializes_with_a_browser_action_entering_the_log(
+    page_dir, server, monkeypatch
+):
+    registry = vocabulary(page_dir)
+    version = page_dir / "index.html"
+    version.write_text(
+        version.read_text().replace(
+            "</section>", registry["lf-board"]["example"] + "\n</section>"
+        )
+    )
+    publish(page_dir)
+    board = registry["lf-board"]
+    board["verbs"]["move"]["record"]["within"] = "lf-options"
+    overlay = page_dir.parent / ".leaf"
+    overlay.mkdir(parents=True)
+    (overlay / "registry.json").write_text(json.dumps({"lf-board": board}))
+    action = json.dumps(
+        {
+            "kind": "action",
+            "revision": 1,
+            "widget": "feeder-board",
+            "action": "move",
+            "detail": {"unit": "card-baffle", "value": "col-doing", "rank": "0i"},
+        }
+    ).encode()
+    (status, body), refusal = assert_revendor_serializes_writer(
+        page_dir, monkeypatch, "action", lambda: fetch(f"{server}/api/event", action)
+    )
+
+    assert status == 200, body
+    assert refusal is None

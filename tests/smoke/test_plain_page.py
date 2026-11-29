@@ -12,9 +12,9 @@ them. The install is what Leaf serves its own pages: this tree's runtime, the co
 kernel where it is current, beside the composed layer's sheets, widgets and vendor
 modules. A widget that imports only the portable helpers (`runtime/portable-api.js`)
 defines itself, draws in the theme's look, and shows a body it cannot draw as an error
-box and an `error` event the host may hear, with nothing in the console, while the
-host's own markup keeps the look the host gave it. What Leaf adds to a widget it reads
-off the widget, so here there is none of it: no widget key bound or advertised, no
+box and an `error` event the host may hear. Effect UI also logs the cause when a root
+fails. The host's own markup keeps the look the host gave it. What Leaf adds to a
+widget it reads off the widget, so here there is none of it: no key bound or advertised, no
 Copy control, no quiet word. Its own buttons still work, and so do its spans offered
 as buttons, by Enter and Space too. Leaf's theme stops a sheet's motion for a reader
 who asked for less, and this page has no such rule, so a widget's own sheet declares

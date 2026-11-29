@@ -75,28 +75,75 @@ const Message = UiSchema.TaggedEnum({
 let plotReady;
 const loadPlot = () => (plotReady ??= import("/vendor/plot.esm.js"));
 
-const Focus = Symbol("chart focus");
+class ChartFocus extends CustomEvent {
+  static type = "chart-focus";
+  constructor(step) {
+    super(ChartFocus.type, { detail: step });
+  }
+}
 
 let focusReady;
 const watchFocus = () =>
   (focusReady ??= import("/runtime/widget-api.js").then(({ onCurrentLocation }) => {
     onCurrentLocation((node, cause) => {
-      const chart = node instanceof HTMLElement ? node : null;
-      chart?.[Focus]?.(cause === "step");
+      if (node?.localName === "lf-chart")
+        node.dispatchEvent(new ChartFocus(cause === "step"));
     });
   }));
 
-const PlotRef = Html.ref("Chart.plot", "div");
-const Surface = Symbol("chart surface");
-// Commands reach the live drawing through their own committed ref. The Mount
-// installs this read and withdraws it with its listeners and Plot nodes.
+function walkPlace(drawing, key) {
+  const landed = drawing.point(key);
+  if (!landed) return null;
+  const { reading, nodes } = drawing;
+  const series = reading.series[landed.series] ?? [];
+  const position = landed.n + 1;
+  const total = series.length;
+  const end = (point) =>
+    point && drawing.part(POINT + datumOf(point), () => point)?.element;
+  return {
+    target: shapeOf(reading, landed) ?? nodes.svg,
+    detail: {
+      noun: "Point",
+      position,
+      total,
+      list: [end(series[0]), end(series.at(-1))],
+    },
+    words: [pointWords(landed), `Point ${position} of ${total}`]
+      .filter(Boolean)
+      .join(", "),
+  };
+}
 
-const readSurface = Effect.gen(function* () {
+// The committed node answers private one-shot geometry queries through its
+// mounted listener. Plot's drawing, caches and observers stay in the Mount.
+class ChartRead extends CustomEvent {
+  static type = "chart-read";
+  #failure;
+
+  constructor(read) {
+    super(ChartRead.type, { detail: read });
+  }
+
+  answer(read) {
+    try {
+      read(this.detail);
+    } catch (reason) {
+      this.#failure = { reason };
+    }
+  }
+
+  ask(node) {
+    node.dispatchEvent(this);
+    // A native event doesn't propagate a listener's throw to the Command.
+    if (this.#failure) throw this.#failure.reason;
+  }
+}
+
+const PlotRef = Html.ref("Chart.plot", "div");
+const plotNode = Effect.gen(function* () {
   const refs = yield* Renderer.Refs;
   const drawn = yield* refs.lookup(PlotRef);
-  if (drawn._tag === "None") return;
-  const node = drawn.value;
-  return node[Surface]?.();
+  return drawn._tag === "Some" ? drawn.value : null;
 });
 
 const StepPoint = Command.make(
@@ -104,15 +151,13 @@ const StepPoint = Command.make(
   { args: { from: PointKey, move: Move } },
   ({ from, move }) =>
     Effect.gen(function* () {
-      const drawing = (yield* readSurface)?.drawing;
-      if (!drawing) return Component.noop;
-      const { reading } = drawing;
-      const point = drawing.point(from);
-      const next =
-        move === "previous-series" || move === "next-series"
-          ? cross(reading, point, move === "previous-series" ? -1 : 1)
-          : step(reading, point, move === "previous" ? -1 : move === "next" ? 1 : move);
-      return Message.Landed({ point: pointKey(next) });
+      const node = yield* plotNode;
+      if (!node) return Component.noop;
+      const read = { kind: "step", from, move };
+      new ChartRead(read).ask(node);
+      return read.point === undefined
+        ? Component.noop
+        : Message.Landed({ point: read.point });
     }),
 );
 
@@ -125,8 +170,11 @@ const FinishPreview = Command.make(
         const frame = nextRender(() => resume(Effect.void));
         return Effect.sync(() => cancelRender(frame));
       });
-      const surface = yield* readSurface;
-      return surface && !surface.previewShowing
+      const node = yield* plotNode;
+      if (!node) return Component.noop;
+      const read = { kind: "preview" };
+      new ChartRead(read).ask(node);
+      return read.showing === false
         ? Message.Dismissed({ at, presses, focused: host.matches(":focus") })
         : Component.noop;
     }),
@@ -145,42 +193,23 @@ const SpeakPoint = Command.make(
   },
   ({ host, refresh, aim, left, walk }) =>
     Effect.gen(function* () {
-      const drawing = (yield* readSurface)?.drawing;
-      if (!drawing) return Component.noop;
-      const stop = (point) => shapeOf(drawing.reading, point) ?? drawing.nodes.svg;
-      const leftPoint = drawing.point(left);
-      if (leftPoint)
-        stop(leftPoint).dispatchEvent(
-          new CustomEvent(WALK, { bubbles: true, composed: true }),
-        );
+      const node = yield* plotNode;
+      if (!node) return Component.noop;
+      const read = { kind: "walk", left, walk };
+      if (left || walk) new ChartRead(read).ask(node);
+      read.departed?.dispatchEvent(
+        new CustomEvent(WALK, { bubbles: true, composed: true }),
+      );
       if (refresh)
         host.dispatchEvent(
           new CustomEvent(PREVIEW, { bubbles: true, composed: true, detail: { aim } }),
         );
-      const landed = drawing.point(walk);
-      if (!landed) return Component.noop;
-      const series = drawing.reading.series[landed.series] ?? [];
-      const position = landed.n + 1;
-      const total = series.length;
-      const end = (point) =>
-        point && drawing.part(POINT + datumOf(point), () => point)?.element;
-      stop(landed).dispatchEvent(
-        new CustomEvent(WALK, {
-          bubbles: true,
-          composed: true,
-          detail: {
-            noun: "Point",
-            position,
-            total,
-            list: [end(series[0]), end(series.at(-1))],
-          },
-        }),
+      if (!read.landed) return Component.noop;
+      const { target, detail, words } = read.landed;
+      target.dispatchEvent(
+        new CustomEvent(WALK, { bubbles: true, composed: true, detail }),
       );
-      return Message.Walked({
-        words: [pointWords(landed), `Point ${position} of ${total}`]
-          .filter(Boolean)
-          .join(", "),
-      });
+      return Message.Walked({ words });
     }),
 );
 
@@ -190,7 +219,7 @@ const ChartSurface = Mount.makeStream(
   (node, initial, changes) =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
-        const host = initial.host;
+        const { host } = initial;
         const hosted =
           host.ownerDocument.documentElement.hasAttribute("data-lf-interactive");
         const controller = new AbortController();
@@ -237,15 +266,12 @@ const ChartSurface = Mount.makeStream(
             draw();
           }
         });
-        node[Surface] = () => ({ drawing, previewShowing: declared !== null });
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             controller.abort();
             room.disconnect();
             legend.disconnect();
             cancelRender(frame);
-            delete node[Surface];
-            delete host[Focus];
             drawing = undefined;
             declared = null;
             rendered(false);
@@ -253,6 +279,36 @@ const ChartSurface = Mount.makeStream(
             if (asked && host.isConnected) layoutChanged(host);
             first.resolve();
           }),
+        );
+
+        node.addEventListener(
+          ChartRead.type,
+          (event) => {
+            if (!(event instanceof ChartRead)) return;
+            event.answer((read) => {
+              if (read.kind === "preview") read.showing = declared !== null;
+              else if (drawing && read.kind === "step") {
+                const { reading } = drawing;
+                const { from, move } = read;
+                const point = drawing.point(from);
+                const next =
+                  move === "previous-series" || move === "next-series"
+                    ? cross(reading, point, move === "previous-series" ? -1 : 1)
+                    : step(
+                        reading,
+                        point,
+                        move === "previous" ? -1 : move === "next" ? 1 : move,
+                      );
+                read.point = pointKey(next);
+              } else if (drawing && read.kind === "walk") {
+                const before = drawing.point(read.left);
+                if (before)
+                  read.departed = shapeOf(drawing.reading, before) ?? drawing.nodes.svg;
+                read.landed = walkPlace(drawing, read.walk);
+              }
+            });
+          },
+          { signal },
         );
 
         const leave = () => send(Message.PointerLeft({ showing: declared !== null }));
@@ -293,7 +349,14 @@ const ChartSurface = Mount.makeStream(
             if (!signal.aborted && host.matches(":focus-visible"))
               send(Message.Focused({ step }));
           });
-        if (hosted) host[Focus] = focus;
+        if (hosted)
+          host.addEventListener(
+            ChartFocus.type,
+            (event) => {
+              if (event instanceof ChartFocus) focus(event.detail);
+            },
+            { signal },
+          );
         else host.addEventListener("focus", () => focus(false), { signal });
         host.addEventListener("blur", () => send(Message.Blurred()), { signal });
         host.addEventListener(

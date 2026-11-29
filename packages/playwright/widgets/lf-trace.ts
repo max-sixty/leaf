@@ -85,8 +85,8 @@
  * the view draws for a capture (`ViewPicture`): it prepares offscreen while the view
  * draws its surface pending, tells `update` once its pixels stand, and follows the
  * scope's image view, which the Model holds, so a zoom, a fit or a comparison's shared
- * inspection is a value the Mount applies. During playback a frame decodes in the
- * while playback waits on it (`decodeFrame`) before the view draws it over the Viewer. */
+ * inspection is a value the Mount applies. During playback a frame decodes while
+ * playback waits on it (`decodeFrame`), before the view draws it over the Viewer. */
 import {
   Command,
   Component,

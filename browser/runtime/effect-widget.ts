@@ -679,6 +679,17 @@ function endOutputs(element: Element) {
   return had;
 }
 
+// A root that failed draws no outputs, so the ones it drew read null. The returned
+// function says so, unless a new connection has begun since.
+function failOutputs(element: Element) {
+  const had = endOutputs(element);
+  const turn = outputsOf.get(element)?.turn;
+  return () => {
+    if (had && outputsOf.get(element)?.turn === turn)
+      element.dispatchEvent(new Event("change"));
+  };
+}
+
 // A connection that finds no root standing holds no output until its root's first
 // draw stands, and says that draw's values whatever an earlier root said, as a reload
 // does.
@@ -1140,12 +1151,10 @@ export function defineWidget<Props extends object, Model, Msg>(
           onEmit: (event) => this.#emit(event),
           fallback: (failure, h) => {
             this.#failed = true;
-            // A failed root draws no outputs, so the ones it drew read null, which
-            // its element says unless another root has begun.
-            const had = endOutputs(this);
+            const sayFailed = failOutputs(this);
             queueMicrotask(() => {
               failSoft(this, Cause.squash(failure.cause));
-              if (had && this.#scope === scope) this.dispatchEvent(new Event("change"));
+              sayFailed();
             });
             return this.shadowRoot ? h.slot : h.span;
           },

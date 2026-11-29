@@ -647,6 +647,17 @@ test("a root that fails holds no output, and says so", async () => {
   } finally {
     el.remove();
   }
+  // One that fails as it leaves the document says so too.
+  const leaving = fragile();
+  document.body.append(leaving.el);
+  leaving.el.at = 3;
+  await settled();
+  const heard = leaving.said.length;
+  leaving.el.state = { bad: true };
+  leaving.el.remove();
+  await settled();
+  assert.equal(leaving.el.count, null);
+  assert.equal(leaving.said.length, heard + 1);
 });
 
 // A widget whose view throws, so its root fails as it mounts.

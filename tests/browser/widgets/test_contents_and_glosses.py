@@ -1797,7 +1797,7 @@ def test_another_auto_popover_can_dismiss_a_gloss_before_its_open_is_reported(
             leaf_page(
                 "Gloss beside another popover",
                 '<h1>Rollout</h1><p><lf-gloss id="term">cohort'
-                '<span popover>A group of users.</span></lf-gloss></p>'
+                "<span popover>A group of users.</span></lf-gloss></p>"
                 '<div id="other" popover>Rollout options</div>',
             )
         ),

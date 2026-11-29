@@ -691,11 +691,11 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
     else:
         expect(page.locator("#patch .lf-diff-search")).to_have_count(0)
         expect(folds.first).to_have_attribute("open", "")
-    # Search narrows the navigator until a file is opened.
+    # Search narrows the navigator, and stays open while the reader opens a file.
     search = tree.get_by_role("textbox")
     search.fill("importer")
     row.click()
-    expect(search).to_have_value("")
+    expect(search).to_have_value("importer")
     expect(search).to_be_focused()
     expect(folds.first).to_have_attribute("open", "")
     expect(folds.first.locator("pre")).to_contain_text("keep_names = True")
@@ -731,22 +731,23 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
         expect(folds.first).not_to_be_visible()
         expect(folds.last).to_be_visible()
         expect(other).to_have_attribute("aria-selected", "true")
-        # Trees confirms a search match onto its row; the row opens its file.
+        # Enter in search selects the focused match and keeps the search; once
+        # Escape closes it, Tab reaches that row, which opens its file.
         for path, visible in [
             ("src/importer.py", folds.first),
             ("tests/importer.py", folds.last),
         ]:
+            match = tree.locator(f'[data-item-path="{path}"]')
             search.fill(path)
             search.press("ArrowDown")
-            # An Enter that confirms an IME candidate stays in the field.
-            search.dispatch_event(
-                "keydown", {"key": "Enter", "isComposing": True, "bubbles": True}
-            )
+            search.press("Enter")
             expect(search).to_have_value(path)
             expect(search).to_be_focused()
-            search.press("Enter")
+            expect(match).to_have_attribute("aria-selected", "true")
+            search.press("Escape")
             expect(search).to_have_value("")
-            expect(tree.locator(f'[data-item-path="{path}"]')).to_be_focused()
+            search.press("Tab")
+            expect(match).to_be_focused()
             page.keyboard.press("Enter")
             expect(visible).to_be_visible()
         folds.last.locator("summary").press("{")

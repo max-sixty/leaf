@@ -211,12 +211,15 @@ def test_contents_open_after_a_reload_as_the_reader_left_them(browser, serve):
     expect(disclosure).not_to_have_attribute("open", "")
 
     def fold():
-        # The widget hears a fold with the `toggle` the browser queues as a task after
+        # The reader's press, which the shift watch credits with what it moves. The
+        # widget hears the fold with the `toggle` the browser queues as a task after
         # the press, so the reload waits for it.
-        disclosure.evaluate("""details => new Promise((resolve) => {
-          details.addEventListener('toggle', () => setTimeout(resolve), {once: true});
-          details.querySelector(':scope > summary').click();
-        })""")
+        disclosure.evaluate("""details => {
+          window.folded = new Promise((resolve) =>
+            details.addEventListener('toggle', () => setTimeout(resolve), {once: true}));
+        }""")
+        toc.locator("summary").click()
+        page.evaluate("() => window.folded")
 
     fold()
     page.reload()

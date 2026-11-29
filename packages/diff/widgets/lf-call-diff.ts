@@ -16,16 +16,21 @@
  *
  * An Effect UI component (runtime/effect-widget.js) draws the document Leaf sets as
  * `value` in defineWidget's box, since the element holds no authored content. Each
- * root's fold is the browser's, as root AGENTS.md has open disclosures: the view opens
- * a root as it arrives and writes its `open` no more, and one Mount (`Folds`) reads the
- * roots' folds where it needs them, makes the widget's own folds through their nodes,
- * and keeps Expand all and Collapse all saying which they do. A capture that keeps a
- * root keeps its node, and its fold. Which roots the reader closed is how they look at
- * the capture in this tab: `Folds` says them as the browser reports each fold with
+ * root's fold is the browser's, as root AGENTS.md has open disclosures: the view writes
+ * a root's `open` as it arrives and no more, and one Mount (`Folds`) reads the roots'
+ * folds where it needs them, makes the widget's own folds through their nodes, and
+ * keeps Expand all and Collapse all saying which they do. A capture that keeps a root
+ * keeps its node, and its fold. Which roots the reader closed is how they look at the
+ * capture in this tab: `Folds` says them as the browser reports each fold with
  * `toggle`, and the Model holds them and keeps them for the tab (`KeepInTab`,
- * module-state.md, "State only this tab keeps"). `Folds` closes each of them as it
- * arrives, so a call diff that mounts again, as one in a thread view the user closes
- * and opens again does, or after a reload, folds as they left it.
+ * module-state.md, "State only this tab keeps"). Every root opens as it arrives, the
+ * maintainer's choice, except one the tab held closed as the root mounted, so a call
+ * diff that mounts again, as one in a thread view the user closes and opens again does,
+ * or after a reload, first paints folded as the reader left it. The view draws that
+ * first fold from the Model's `arriving`, which never changes, since a draw that wrote
+ * `open` from a Model following `toggle` would restate the fold the browser already
+ * holds. A root that arrives later, after the reader folded it and a capture took it
+ * away, `Folds` folds as the reader left it once it stands.
  * Rows are keyed by call within their root, so a row the next capture keeps under the
  * same root keeps its nodes, and the selection or focus on it. A row a capture moves
  * under another root is a new node there, in that root's fold, since Effect UI keys
@@ -179,7 +184,9 @@ const CallDiffProps = Schema.Struct({
   savedClosed: Closed,
 });
 
-const CallDiffModel = Schema.Struct({ closed: Closed });
+// `closed`: the roots the reader has closed; `arriving`: those the tab held closed as
+// the root mounted, which each root's first draw folds.
+const CallDiffModel = Schema.Struct({ closed: Closed, arriving: Closed });
 
 export const CallDiffMessage = UiSchema.TaggedEnum({
   // Expand all or Collapse all folded every root.
@@ -209,9 +216,9 @@ const ReportDrawn = Mount.make(
 //
 // - The roots the reader closed: each root's `toggle` says its fold, and whenever a fold
 //   changes them the mount says every root closed so far, those a later capture took
-//   away included, which the Model holds. A root that arrives among the Model's closed
-//   roots, as after a reload or a return, is closed as it arrives, before the browser
-//   paints it. The mount keeps its own set of them, seeded from the Model's as it
+//   away included, which the Model holds. A root whose first draw folds otherwise than
+//   the reader left it, as one a capture brings back after they folded it, is folded as
+//   they left it once it stands. The mount keeps its own set of them, seeded from the Model's as it
 //   starts, since a bulk press's toggles arrive before the Model's update reaches its
 //   args.
 // - Expand all and Collapse all: the control reads the roots' folds as it is pressed,
@@ -302,7 +309,7 @@ const Folds = Mount.makeStream(
           }),
         );
         paint();
-        // The roots that have arrived, each closed as it came where the reader closed it.
+        // The roots that have arrived, each folded as the reader left it as it came.
         const arrived = new WeakSet<HTMLDetailsElement>();
         yield* Effect.forkScoped(
           Stream.runForEach(changes, () =>
@@ -311,7 +318,8 @@ const Folds = Mount.makeStream(
                 if (arrived.has(root)) continue;
                 arrived.add(root);
                 const key = root.getAttribute("data-lf-call-group");
-                if (key !== null && closed.has(key)) root.open = false;
+                if (key !== null && root.open === closed.has(key))
+                  root.open = !closed.has(key);
               }
               // The folded root that now holds the row the commit took the user from.
               const key = held?.isConnected
@@ -337,7 +345,7 @@ export const CallDiff = Html.component({
   model: CallDiffModel,
   message: CallDiffMessage,
 }).make({
-  init: ($) => ({ closed: $.props.savedClosed }),
+  init: ($) => ({ closed: $.props.savedClosed, arriving: $.props.savedClosed }),
   update: {
     Folded: ($, { open }) =>
       $.run(
@@ -346,7 +354,7 @@ export const CallDiff = Html.component({
         }),
       ),
     Closed: ($, { closed }) =>
-      $.set({ closed }).run(
+      $.evolve({ closed }).run(
         KeepInTab.make({
           key: closedKey($.props.id),
           value: closed.length ? JSON.stringify(closed) : null,
@@ -427,6 +435,7 @@ export const CallDiff = Html.component({
     ];
 
     const records = recordsOf(value);
+    const arriving = new Set(model.arriving);
     const rows = records.groups.flatMap(({ root, children }) => [root, ...children]);
     const roots = records.groups.length;
     const rootsWord = roots === 1 ? "root" : "roots";
@@ -470,9 +479,9 @@ export const CallDiff = Html.component({
               .key(`group:${root.key}`)
               .class("lf-call-group")
               .attr("data-lf-call-group", root.key)
-              // Every root opens as it arrives; from then on its fold is the
-              // browser's, which no draw writes (`Folds`).
-              .attr("open", "")
+              // A root arrives open, or closed where the tab held it so as the root
+              // mounted; from then on its fold is the browser's (`Folds`).
+              .attr("open", arriving.has(root.key) ? undefined : "")
               .children(
                 h.summary
                   .class("lf-call-line lf-call-group-summary lf-disclosure-marker")

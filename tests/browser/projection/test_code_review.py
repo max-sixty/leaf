@@ -926,9 +926,11 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
     expect(page.locator('#patch [data-lf-datum=\'["b.py","old",2]\']')).to_be_focused()
 
 
+@pytest.mark.watch_shifts
 def test_call_diff_roots_the_reader_closed_stay_closed_after_a_reload(browser, serve):
     """The tab keeps the roots the reader closed, so the call diff a reload draws closes
-    them again as they arrive, and one opened again opens on the next reload."""
+    them again as they arrive, before the page first shows, and one opened again opens
+    on the next reload."""
     url = serve(
         leaf_page(
             "call diff folds",
@@ -953,12 +955,15 @@ def test_call_diff_roots_the_reader_closed_stay_closed_after_a_reload(browser, s
     expect(groups).to_have_count(2)
 
     def fold(group):
-        # The widget hears a fold with the `toggle` the browser queues as a task after
+        # The reader's press, which the shift watch credits with what it moves. The
+        # widget hears the fold with the `toggle` the browser queues as a task after
         # the press, so the reload waits for it.
-        group.evaluate("""group => new Promise((resolve) => {
-          group.addEventListener('toggle', () => setTimeout(resolve), {once: true});
-          group.querySelector(':scope > summary').click();
-        })""")
+        group.evaluate("""group => {
+          window.folded = new Promise((resolve) =>
+            group.addEventListener('toggle', () => setTimeout(resolve), {once: true}));
+        }""")
+        group.locator(":scope > summary").click()
+        page.evaluate("() => window.folded")
 
     fold(groups.first)
     expect(groups.first).not_to_have_attribute("open", "")

@@ -51,7 +51,7 @@ customElements.define(
     // The workspace draws with Lit, outside Effect UI's runtime, so it runs each Command
     // a component would issue with Leaf's services for this element.
     issue(command) {
-      return Effect.runPromise(Effect.provide(command.effect, leafServices(this)));
+      return Effect.runPromise(command.effect.pipe(leafServices(this)));
     }
     // The page's obligations as the index lists them: what waits on the user, what is
     // with the agent, and what is done.

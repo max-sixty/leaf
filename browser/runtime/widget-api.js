@@ -39,7 +39,6 @@ export { titledElement } from "./readings/addressable-names.js";
 export { placePreview } from "./annotations/place-preview.js";
 // The name Threads, the margin, and reactions give a comment's anchor.
 export { anchorLabel } from "./records/thread/messages.js";
-export { navigateToDatum } from "./host/application.js";
 // `growthIsSeen(element)`: whether the element changing size now would move what the
 // user sees, as scroll anchoring and the chrome leave it.
 export { growthIsSeen, landingInsets, shownWindow } from "./dom/geometry.js";
@@ -57,11 +56,7 @@ export { readObligations } from "./records/obligations/place.js";
 export { comparisonChanges } from "./features/version.js";
 export { answerWords } from "./records/obligations/answer.js";
 export { readWork } from "./host/work.js";
-export {
-  placePageThreads,
-  registerThreadPresentation,
-  threadActions,
-} from "./host/application.js";
+export { placePageThreads, registerThreadPresentation } from "./host/application.js";
 export { readThreads } from "./records/thread/state.js";
 // Holding a region's rows the log or the clock decides while their growth would be seen
 // (browser/AGENTS.md, "The page holds still under the user's aim").
@@ -80,8 +75,6 @@ export {
 export { named, phrasing, says } from "./readings/passages.js";
 export { clockValue } from "./state/presence.js";
 export { boundFile } from "./host/file-api.js";
-export { generate } from "./host/llm-api.js";
-export { connection } from "./host/http-api.js";
 export { draft } from "./records/drafts.js";
 export { backgroundFlash, motion } from "./dom/motion.js";
 // A package's routes past presentation all declare the arrival, so a widget cannot

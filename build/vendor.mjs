@@ -368,59 +368,6 @@ const bundles = {
     banner: { js: `/*! PhotoSwipe ${version("photoswipe")} — MIT — photoswipe.com */` },
   }),
 
-  // Prepare clones before insertion and preserve the existing card's native state.
-  //
-  // Sortable's clone/start hooks run after creation/insertion, too late to stop a
-  // checked radio joining the source's group or a nested widget activating. The
-  // optional cloneElement factory prepares compact native motion previews at both
-  // creation sites. Existing dragEl relocations use the shared move primitive,
-  // preserving native state where supported and reordering by insertion elsewhere; as
-  // package payload, the bundle takes it from the public widget-api.js.
-  // Keep the upstream ESM/autoscroll implementation otherwise intact: the module
-  // entry mounts autoscroll, unlike core; complete adds unused swap and multi-drag.
-  sortable: () => ({
-    out: `${packageVendor("default")}/sortable.esm.js`,
-    copy: "sortablejs/modular/sortable.esm.js",
-    typeEntry: input("entries/sortable/entry.mjs"),
-    finish: (source) =>
-      'import {move as leafMove} from "/runtime/widget-api.js";\n' +
-      /** @satisfies {[string, string, number?][]} */ ([
-        [
-          "ghostEl = dragEl.cloneNode(true);",
-          "ghostEl = options.cloneElement ? options.cloneElement(dragEl) : dragEl.cloneNode(true);",
-        ],
-        [
-          "cloneEl = clone(dragEl);",
-          "cloneEl = this.options.cloneElement ? this.options.cloneElement(dragEl) : clone(dragEl);",
-        ],
-        ["rootEl.insertBefore(dragEl, nextEl);", "leafMove(rootEl, dragEl, nextEl);"],
-        ["rootEl.appendChild(dragEl);", "leafMove(rootEl, dragEl, null);"],
-        [
-          "el.insertBefore(dragEl, elLastChild.nextSibling);",
-          "leafMove(el, dragEl, elLastChild.nextSibling);",
-        ],
-        ["el.insertBefore(dragEl, firstChild);", "leafMove(el, dragEl, firstChild);"],
-        [
-          "target.parentNode.insertBefore(dragEl, after ? nextSibling : target);",
-          "leafMove(target.parentNode, dragEl, after ? nextSibling : target);",
-        ],
-        [
-          "this.sortable.el.insertBefore(dragEl, nextSibling);",
-          "leafMove(this.sortable.el, dragEl, nextSibling);",
-        ],
-        [
-          "this.sortable.el.appendChild(dragEl);",
-          "leafMove(this.sortable.el, dragEl, null);",
-        ],
-        // Both remaining appends, once the sortable's own has been replaced above.
-        ["el.appendChild(dragEl);", "leafMove(el, dragEl, null);", 2],
-      ]).reduce(
-        (text, [original, replacement, count]) =>
-          seam(text, original, replacement, "Sortable clone", count),
-        source,
-      ),
-  }),
-
   // Pele owns Mermaid parsing and rendering. Keep every diagram family in one
   // optional module, so offline exports share the browser's complete vocabulary
   // without fetching per-family chunks. The widget imports it only when it draws.

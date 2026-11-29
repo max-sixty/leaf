@@ -19,7 +19,11 @@ it asks of Leaf, and declares what Leaf reads off the element. The header of
 `widget-services.js` says what each Command does, which can be less than the function
 or event a reference describes, as `Announce` carries no `rows`. Where no Command of
 Leaf's does what a widget needs, it calls the function or dispatches the event itself,
-from a Command of its own (`Command.make`) or a Mount. The component's
+from a Command of its own (`Command.make`) that its `update` returns, so a Story that
+sends the message sees the effect. Such a Command takes the nodes it acts on as
+arguments, such as the authored children `inputs` read. A Mount, Effect UI's hook on a
+node the view drew, listens and sends messages, reads and declares, and acts itself
+only on a node no prop carries, such as an editor it built. The component's
 Model holds only what the user is doing in the widget, such as a drag under way; a
 native disclosure's `open` is the browser's, which the view writes once, as an attribute
 that doesn't change, and which a Mount reads off the live `<details>`, and folds there,
@@ -130,11 +134,21 @@ thread outlets (`threadOutlets`), the component sets with
 `declare(node, {…})` from a Mount, Effect UI's hook on a node its view drew, where
 `node` is that node. The `DECLARED` list in `effect-widget.js` names those members, and
 `declare` refuses any other key. Each stands on the element until the root closes, and
-each call says `lf-layout`, so Leaf reads it again; a preview already on screen reads
-again only on `lf-preview`
-(`module-previews.md`). A member Leaf reads off a node the view draws, such as
+each call says `lf-layout`, so Leaf reads it again, apart from `lfPreview`, which Leaf
+reads each time the user aims; a preview already on screen reads again only on
+`lf-preview` (`module-previews.md`). A member Leaf reads off a node the view draws,
+such as
 `lfPreview` on a row or a child outlet's `lfHold`, the view sets on that node with
 `.prop()`.
+
+A Mount's `changes` hear the args of a draw that differ from the draw before's by the
+args Schema's equivalence. `Schema.Any`, `Schema.Unknown` and `Schema.instanceOf`
+compare with `Equal.equals`, which can walk both values, a DOM node through every
+property it reaches unless `options.inputs` returned that node as one of its values. So an arg that holds a node takes an identity equivalence,
+`Schema.Unknown.pipe(Schema.overrideToEquivalence(() => (a, b) => a === b))`, and a large
+value takes a schema of its fields. Messages from two Mounts' streams reach `update` in
+no fixed order, so messages whose order matters, such as a pointer's moves and its
+release, come from one Mount.
 
 The component's own events, which its `events` schema declares and its `update` emits,
 are for the page around it: each reaches the page as a bubbling, composed `CustomEvent`
@@ -201,7 +215,15 @@ element.dispatchEvent(hold);
   once the server admits the event, with `refused` where the server refuses it and Leaf
   sets the server's state again, and with `unrecorded` where nothing recorded it,
   because the verb is unavailable or the page runs without Leaf. A component that draws
-  from `state` maps each to nothing (`Command.asNoop`).
+  from `state` maps each to nothing (`Command.asNoop`). A component sends the words a
+  draft holds as one action by issuing `SendDraft` with `{draft, verb, detail, says?}`,
+  where `draft` is the draft's `ctx`. Leaf records it as `RecordAction` does, under the
+  attempt of the words the draft holds, and the draft reads empty while the action
+  travels. `SendDraft` succeeds with `admitted` once the server admits the action,
+  which settles those words; with `refused` where the draft holds words to send again
+  afterwards, as the words a refusal gave back, which the draft's `watch` hears, or
+  newer ones; and with `unrecorded` where it holds none, as once another tab sent or
+  discarded them. `lf-draft` saves its editor's words this way.
 - **`lf-undo`.** `TakeBack`, with `{verb}`, or `{verb, unit}` for a verb with a
   per-part unit, where `unit` is the part's id, dispatches `lf-undo` and takes back the
   action in force there while `undoable` says it may. It succeeds as `RecordAction`
@@ -286,8 +308,8 @@ element.dispatchEvent(hold);
 - **`lf-layout`.** When the element says it, Leaf reads again whatever it measured or
   read inside the element, such as which parts are comment targets and which outlets the
   element offers its threads (`module-annotations.md`, "Widget-local Thread placement").
-  `declare` says it for each member but keys, such as `lfParts`, and the element says
-  it after each draw a set starts where the component declares parts. After a draw of
+  `declare` says it for each member but keys and `lfPreview`, such as `lfParts`, and
+  the element says it after each draw a set starts where the component declares parts. After a draw of
   its own messages that rearranges what it holds without changing its size, as a view
   swap does, the component says it from the Mount that hears the draw.
 - **`error`.** A root that fails, or an `options.inputs` that throws, reports the

@@ -1,26 +1,41 @@
 /* The draft's update as a story (`Story`, @effect/ui/testing): what the toolbar draws
-   from what its editor reports, with no page, element or Leaf behind it. The editor and
-   the save are the browser suite's (tests/browser/drafts). */
+   from what its editor reports, and what a save asks of Leaf, with no page, element or
+   Leaf behind it. The editor is the browser suite's (tests/browser/drafts). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Effect, HtmlCommand } from "/vendor/effect-ui.js";
+import { SendDraft } from "/runtime/widget-services.js";
 import { Draft } from "../../packages/default/widgets/lf-draft.js";
 
-const props = { exhibit: false, named: "the draft" };
+const props = { exhibit: false, named: "the draft", draft: "edit:plan" };
 const rest = {
   editing: false,
-  sending: false,
+  submitted: null,
   failed: false,
   typing: false,
   pointed: false,
 };
+const saving = SendDraft.make({
+  draft: "edit:plan",
+  verb: "edit",
+  detail: { value: "New words" },
+  says: "Edited the draft",
+});
 
 /** @param {(s: any) => void} steps */
 const story = (steps) =>
   Effect.gen(function* () {
     steps(yield* Story.make(Draft, props));
   }).pipe(Effect.scoped, Effect.runSync);
+
+/** The user saves "New words" from the editor they are in, which closes. */
+const save = (/** @type {any} */ s) =>
+  s
+    .send({ _tag: "OpenedEditor" })
+    .send({ _tag: "StartedSave", text: "New words" })
+    .keepPending(SendDraft)
+    .send({ _tag: "ClosedEditor", focused: true });
 
 test("typing puts the toolbar away until the pointer rests on it", () =>
   story((s) => {
@@ -32,16 +47,30 @@ test("typing puts the toolbar away until the pointer rests on it", () =>
     assert.deepEqual(s.model, { ...rest, editing: true });
   }));
 
+test("a save records the edit under the draft and holds its words until Leaf answers", () =>
+  story((s) => {
+    save(s).expectExact(saving);
+    // Edit can't act while the save travels, so the editor's Mount puts the user on
+    // the draft itself, and the update moves nobody.
+    assert.deepEqual(s.model, { ...rest, submitted: "New words" });
+    s.resolve(SendDraft, "admitted");
+    assert.deepEqual(s.model, rest);
+  }));
+
 test("a refused save shows Retry on the reopened editor until the user types", () =>
   story((s) => {
-    s.send({ _tag: "OpenedEditor" })
-      .send({ _tag: "StartedSave" })
-      .send({ _tag: "ClosedEditor", focused: true })
-      .send({ _tag: "RefusedSave" })
-      .send({ _tag: "OpenedEditor" });
+    save(s).resolve(SendDraft, "refused");
+    assert.deepEqual(s.model, { ...rest, failed: true });
+    s.send({ _tag: "OpenedEditor" });
     assert.deepEqual(s.model, { ...rest, editing: true, failed: true });
     s.send({ _tag: "TypedInEditor" });
     assert.equal(s.model.failed, false);
+  }));
+
+test("a save whose words another tab sent or discarded first leaves nothing to retry", () =>
+  story((s) => {
+    save(s).resolve(SendDraft, "unrecorded");
+    assert.deepEqual(s.model, rest);
   }));
 
 test("closing the editor gives the toolbar back at rest", () =>
@@ -53,7 +82,7 @@ test("closing the editor gives the toolbar back at rest", () =>
     assert.deepEqual(s.model, rest);
   }));
 
-test("closing the editor the user is in puts them on Edit, unless a save is in flight", () =>
+test("closing the editor the user is in puts them on Edit", () =>
   story((s) => {
     s.send({ _tag: "OpenedEditor" }).send({ _tag: "ClosedEditor", focused: true });
     const [{ command }] = s.pending;
@@ -62,10 +91,4 @@ test("closing the editor the user is in puts them on Edit, unless a save is in f
       ["HtmlCommand.focus", "Draft.mark[edit]"],
     );
     s.resolve(HtmlCommand.Focus, { found: true });
-    // Edit can't act while the save travels, so the editor's Mount puts the user on
-    // the draft itself.
-    s.send({ _tag: "OpenedEditor" })
-      .send({ _tag: "StartedSave" })
-      .send({ _tag: "ClosedEditor", focused: true });
-    assert.deepEqual(s.pending, []);
   }));

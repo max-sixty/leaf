@@ -16,7 +16,7 @@ lf-diagram {
   --pele-font: var(--lf-sans);
   --pele-font-mono: var(--lf-mono);
 }
-/* The drawing is laid out for the box the page grants it (lf-diagram.js) and
+/* The drawing is laid out for the box the page grants it and
  * centered there. One that still does not fit keeps its size, and safe alignment
  * keeps its start reachable by scrolling. */
 lf-diagram.lf-rendered {
@@ -25,7 +25,14 @@ lf-diagram.lf-rendered {
   align-items: flex-start;
   overflow: auto hidden;
 }
-lf-diagram.lf-rendered > * {
+/* The Effect UI box and the SVG Mount add no boxes to the flex layout. */
+.lf-diagram-drawing {
+  display: contents;
+}
+lf-diagram.lf-rendered > pre {
+  display: none;
+}
+.lf-diagram-drawing > svg {
   flex: none;
 }
 /* Pele's viewport includes the scrollbar's clearance. Its natural height is the
@@ -40,7 +47,7 @@ lf-diagram.lf-rendered > * {
   }
   /* `:last-child` outranks the layer's trim of a frame's last margin, which the
    * drawing is. */
-  lf-diagram.lf-rendered > svg:last-child {
+  .lf-diagram-drawing > svg:last-child {
     margin-block-end: calc(1px - var(--lf-diagram-padding));
   }
 }

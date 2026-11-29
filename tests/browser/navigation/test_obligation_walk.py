@@ -112,7 +112,7 @@ def test_an_obligation_walk_glides_within_a_view_and_opens_other_tabs_at_the_que
           window.obligationFrames = [];
           window.obligationTabCues = [];
           const record = () => {
-            const tab = document.querySelector('#views > .lf-tabstrip [aria-selected="true"]');
+            const tab = document.querySelector('#views > [data-lf-gen] .lf-tabstrip [aria-selected="true"]');
             const selected = tab.getAttribute('aria-controls');
             const ask = document.getElementById(`ask-${selected}`);
             const source = document.querySelector('#source-views [aria-selected="true"]');
@@ -162,7 +162,7 @@ def test_an_obligation_walk_glides_within_a_view_and_opens_other_tabs_at_the_que
     else:
         expect(page.locator("#question-fold")).to_have_attribute("open", "")
     expect(
-        page.locator('#views > .lf-tabstrip [aria-controls="first"]')
+        page.locator('#views > [data-lf-gen] .lf-tabstrip [aria-controls="first"]')
     ).to_have_attribute("aria-selected", "true")
     scroll_settled(page)
     after = page.evaluate("scrollY")
@@ -186,7 +186,7 @@ def test_an_obligation_walk_glides_within_a_view_and_opens_other_tabs_at_the_que
         start_trace()
         page.keyboard.press(key)
         expect(page.locator(f"#ask-{target}")).to_be_focused()
-        selected = page.locator("#views > .lf-tabstrip").get_by_role(
+        selected = page.locator("#views > [data-lf-gen] .lf-tabstrip").get_by_role(
             "tab", name=tab, exact=True
         )
         expect(selected).to_have_attribute("aria-selected", "true")
@@ -216,7 +216,7 @@ def test_an_obligation_walk_glides_within_a_view_and_opens_other_tabs_at_the_que
     page.wait_for_function("navigation.transition === null")
     returned = page.evaluate("""() => ({
       scroll: scrollY, fragment: location.hash,
-      selected: document.querySelector('#views > .lf-tabstrip [aria-selected="true"]')
+      selected: document.querySelector('#views > [data-lf-gen] .lf-tabstrip [aria-selected="true"]')
         .getAttribute('aria-controls')
     })""")
     assert returned["selected"] == "first", {"reading": reading, "returned": returned}

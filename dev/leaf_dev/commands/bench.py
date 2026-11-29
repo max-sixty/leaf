@@ -608,6 +608,23 @@ def side_asks(n: int) -> str:
     return page("Asks", f'<lf-tabs id="tabs" list="side">{tabs}</lf-tabs>')
 
 
+def tab_sets(n: int) -> str:
+    """`n` sections, each a boxed tab set of three tabs, so what each set costs as it
+    draws, opens a tab and lays out grows with `n`, where `side_asks` grows the tabs of
+    one set."""
+    sets = "".join(
+        f'<section id="s{g}"><h2>Section {g}</h2><lf-tabs id="tabs{g}">'
+        + "".join(
+            f'<lf-tab id="t{g}-{t}" label="Tab {t}"><p>Tab {t} of set {g}, with a '
+            f'<a href="#s1">link</a>.</p></lf-tab>'
+            for t in range(1, 4)
+        )
+        + "</lf-tabs></section>"
+        for g in range(1, n + 1)
+    )
+    return page("Tab sets", sets)
+
+
 def document_text(d: int, first: str | None = None) -> str:
     """Document `d`'s text: DOCUMENT_STEPS steps, with its first line `first` where
     given, as an agent's write changes one line of it."""
@@ -807,6 +824,7 @@ COLLECTIONS: dict[str, Collection] = {
     "contents": Collection(contents_sections),
     "documents": Collection(side_documents, data=document_sources),
     "asktabs": Collection(side_asks),
+    "tabsets": Collection(tab_sets),
     "widgets": Collection(
         ask_sections, lambda n: [pick(g, g % 4 + 1) for g in range(1, n + 1)]
     ),

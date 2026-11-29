@@ -12,8 +12,11 @@ adoptRegistry({
   },
 });
 
+// The set draws what a key or a focus says in Effect UI's flush, a microtask after it.
+const drawn = () => new Promise((resolve) => setTimeout(resolve));
+
 for (const phase of ["waiting", "offline"])
-  test(`package tabs remain keyboard-operable while saved state is ${phase}`, () => {
+  test(`package tabs remain keyboard-operable while saved state is ${phase}`, async () => {
     applicationState.setPhase(phase);
     const owner = document.createElement("section");
     owner.innerHTML =
@@ -23,12 +26,15 @@ for (const phase of ["waiting", "offline"])
     try {
       assert.equal(tabs.length, 2);
       tabs[0].focus();
+      // The keys step from the tab focus is on, which it says as it arrives.
+      await drawn();
       const press = new window.KeyboardEvent("keydown", {
         key: "ArrowRight",
         cancelable: true,
       });
       assert.equal(dispatchKey(press), true);
       assert.equal(press.defaultPrevented, true);
+      await drawn();
       assert.equal(tabs[1].getAttribute("aria-selected"), "true");
     } finally {
       owner.remove();

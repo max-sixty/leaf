@@ -37,13 +37,7 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
       assert.equal(
         writeAppEndpoint(env, {
           pid: 4242,
-          frameAncestors: [
-            "vscode-file://vscode-app",
-            "file://",
-            "*",
-            "null",
-            "https://*.evil.test",
-          ],
+          frameAncestors: ["vscode-file://vscode-app", "null", ""],
         }),
         true,
       );
@@ -58,7 +52,6 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
         exe: "/opt/agy/agentapi",
         app_data: "/tmp/app_data",
         frame_ancestors: [
-          "file:",
           "http://127.0.0.1:58912",
           "http://localhost:58912",
           "vscode-file://vscode-app",

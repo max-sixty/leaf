@@ -10,11 +10,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Response, SidecarApp } from "sidecar_sdk";
-import {
-  normalizeFrameAncestor,
-  readSessionPages,
-  writeAppEndpoint,
-} from "./state.mjs";
+import { readSessionPages, writeAppEndpoint } from "./state.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const STATIC = {
@@ -45,20 +41,30 @@ for (const [route, [file, contentType]] of Object.entries(STATIC)) {
   );
 }
 
+// POST so `sidecar_sdk` authenticates the caller with `ANTIGRAVITY_SIDECAR_UI_TOKEN`;
+// Leaf's Python server validates each origin when building `frame-ancestors`.
+app.api(
+  "/api/origins",
+  (data) => {
+    const incoming = Array.isArray(data.origins) ? data.origins : [];
+    let changed = false;
+    for (const raw of incoming) {
+      if (typeof raw !== "string") continue;
+      const trimmed = raw.trim();
+      if (trimmed && trimmed !== "null" && !reportedOrigins.has(trimmed)) {
+        reportedOrigins.add(trimmed);
+        changed = true;
+      }
+    }
+    if (changed) publishEndpoint();
+    return { ok: true };
+  },
+  "POST",
+);
+
 app.api(
   "/api/pages",
   async (data) => {
-    if (typeof data.origins === "string" && data.origins) {
-      let changed = false;
-      for (const raw of data.origins.split(",")) {
-        const normalized = normalizeFrameAncestor(raw);
-        if (normalized && !reportedOrigins.has(normalized)) {
-          reportedOrigins.add(normalized);
-          changed = true;
-        }
-      }
-      if (changed) publishEndpoint();
-    }
     const conv = data.conversationId || app.config.conversationId || "";
     try {
       const snap = await readSessionPages(conv);

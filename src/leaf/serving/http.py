@@ -118,19 +118,15 @@ from leaf.source.structure import FRAME_ANCESTORS_CSP
 MAX_POSTED_DEPTH = 64
 TOO_DEEP = f"event nests deeper than {MAX_POSTED_DEPTH} levels"
 # Valid exact CSP `frame-ancestors` source published by a local sidecar: an exact
-# origin (`scheme://host[:port]`) or scheme-only source (`scheme:`), never a
-# wildcard (`*`) or bare IPv6 literal.
-_CSP_ANCESTOR_ORIGIN = re.compile(
-    r"^[A-Za-z][A-Za-z0-9+.-]*://[^\s;,*[\]]+$|^[A-Za-z][A-Za-z0-9+.-]*:$"
-)
+# origin (`scheme://host[:port]`), never a wildcard (`*`), a bare scheme source
+# (`http:`, `https:`, `file:`), or a bare IPv6 literal.
+_CSP_ANCESTOR_ORIGIN = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://[^\s;,*[\]]+$")
 
 
 def _csp_frame_ancestor(origin: str) -> str | None:
     if not isinstance(origin, str):
         return None
     normalized = origin.strip()
-    if normalized == "file://":
-        return "file:"
     if _CSP_ANCESTOR_ORIGIN.fullmatch(normalized):
         return normalized
     return None

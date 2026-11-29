@@ -34,17 +34,6 @@ function inferAppDataDir(env) {
   return "";
 }
 
-const FRAME_ANCESTOR_RE =
-  /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s;,*[\]]+$|^[A-Za-z][A-Za-z0-9+.-]*:$/;
-
-export function normalizeFrameAncestor(raw) {
-  if (typeof raw !== "string") return null;
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed === "null") return null;
-  if (trimmed === "file://") return "file:";
-  return FRAME_ANCESTOR_RE.test(trimmed) ? trimmed : null;
-}
-
 function collectFrameAncestors(env, extras = []) {
   const origins = new Set();
   const port = Number.parseInt(env.ANTIGRAVITY_SIDECAR_WEB_PORT || "", 10);
@@ -53,8 +42,9 @@ function collectFrameAncestors(env, extras = []) {
     origins.add(`http://localhost:${port}`);
   }
   for (const raw of Array.isArray(extras) ? extras : []) {
-    const normalized = normalizeFrameAncestor(raw);
-    if (normalized) origins.add(normalized);
+    if (typeof raw !== "string") continue;
+    const trimmed = raw.trim();
+    if (trimmed && trimmed !== "null") origins.add(trimmed);
   }
   return [...origins].sort();
 }

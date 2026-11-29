@@ -15,6 +15,7 @@
     showList: false,
     loadedEmbedUrl: "",
     pickerSig: "",
+    originsRegistered: false,
     timer: null,
   };
 
@@ -27,13 +28,26 @@
     return out;
   }
 
+  async function registerOrigins() {
+    const origins = frameOrigins();
+    if (origins.length === 0) {
+      state.originsRegistered = true;
+      return;
+    }
+    const f = window.sidecar?.fetch ? window.sidecar.fetch.bind(window.sidecar) : fetch;
+    const res = await f("/api/origins", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ origins }),
+    });
+    if (res.ok) state.originsRegistered = true;
+  }
+
   async function fetchSnap(force = false) {
     const conv = currentConv();
     const q = new URLSearchParams();
     if (conv) q.set("conversationId", conv);
     if (!force && state.etag) q.set("etag", state.etag);
-    const origins = frameOrigins();
-    if (origins.length > 0) q.set("origins", origins.join(","));
     const f = window.sidecar?.fetch ? window.sidecar.fetch.bind(window.sidecar) : fetch;
     const res = await f(`/api/pages?${q.toString()}`, { method: "GET" });
     if (!res.ok) throw new Error(`/api/pages: ${res.status}`);
@@ -281,6 +295,9 @@
       state.timer = null;
     }
     try {
+      if (!state.originsRegistered) {
+        await registerOrigins();
+      }
       const snap = await fetchSnap(force);
       if (!snap.unchanged) {
         state.etag = snap.etag || "";

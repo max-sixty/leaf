@@ -80,7 +80,6 @@
 import {
   Component,
   Effect,
-  Equal,
   Html,
   Mount,
   Queue,
@@ -96,9 +95,8 @@ import {
   readThreads,
   scrollerFor,
   titledElement,
-  whileConnected,
 } from "/runtime/widget-api.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { atLayoutPrecision, keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { closestAcross } from "/runtime/lib/shadow-tree.js";
@@ -236,22 +234,6 @@ export function readOutline(host: HTMLElement, label: (heading: Element) => stri
     }),
   ];
   return { main, sections };
-}
-
-// What `inputs` keeps for each element: the observer that hears its destinations' ids
-// change, which a reading of the outline points at the destinations it read.
-const renames = new WeakMap<HTMLElement, MutationObserver>();
-function renamesOf(element: HTMLElement, reread: () => void) {
-  let renamed = renames.get(element);
-  if (renamed) return renamed;
-  renamed = new MutationObserver(reread);
-  renames.set(element, renamed);
-  const observer = renamed;
-  whileConnected(element, (signal) => {
-    document.addEventListener("lf-page-interface", reread, { signal });
-    return () => observer.disconnect();
-  });
-  return renamed;
 }
 
 // ---------------------------------------------------------------------------
@@ -815,9 +797,14 @@ const MarksSchema = Schema.Struct({
   onMe: Schema.Number,
   changes: Schema.Number,
 });
+// The nodes `inputs` reads, which compare as themselves (effect-widget.js), in the
+// props and in the Mounts' args alike.
+const Main = Schema.NullOr(Schema.instanceOf(Element));
+const Heading = Schema.NullOr(Schema.instanceOf(Element));
+const Destination = Schema.instanceOf(Element);
+
 const TocProps = Schema.Struct({
-  ...widgetProps,
-  main: Schema.NullOr(Schema.instanceOf(Element)),
+  main: Main,
   open: Schema.Boolean,
   sections: Schema.Array(
     Schema.Struct({
@@ -825,8 +812,8 @@ const TocProps = Schema.Struct({
       label: Schema.String,
       href: Schema.String,
       depth: Schema.Number,
-      heading: Schema.NullOr(Schema.instanceOf(Element)),
-      destination: Schema.instanceOf(Element),
+      heading: Heading,
+      destination: Destination,
       marks: MarksSchema,
     }),
   ),
@@ -895,8 +882,8 @@ const FitMap = Mount.makeStream(
   "FitMap",
   {
     args: {
-      main: Schema.Unknown,
-      destinations: Schema.Unknown,
+      main: Main,
+      destinations: Schema.Array(Destination),
       depths: Schema.Array(Schema.Number),
     },
   },
@@ -905,10 +892,8 @@ const FitMap = Mount.makeStream(
       Effect.gen(function* () {
         const map = new MapFit(rows, (offMap) => Queue.offerUnsafe(queue, offMap));
         yield* Effect.addFinalizer(() => Effect.sync(() => map.close()));
-        yield* Effect.forkScoped(
-          Stream.runForEach(changes, (args: any) =>
-            Effect.sync(() => map.follow(args)),
-          ),
+        yield* Stream.runForEach(changes, (args) =>
+          Effect.sync(() => map.follow(args)),
         );
       }),
     ),
@@ -916,16 +901,14 @@ const FitMap = Mount.makeStream(
 
 const FollowReading = Mount.makeStream(
   "FollowReading",
-  { args: { main: Schema.Unknown, headings: Schema.Unknown } },
+  { args: { main: Main, headings: Schema.Array(Heading) } },
   (_nav: HTMLElement, _args, changes) =>
     Stream.callback<number>((queue) =>
       Effect.gen(function* () {
         const reading = new Reading((current) => Queue.offerUnsafe(queue, current));
         yield* Effect.addFinalizer(() => Effect.sync(() => reading.close()));
-        yield* Effect.forkScoped(
-          Stream.runForEach(changes, (args: any) =>
-            Effect.sync(() => reading.follow(args)),
-          ),
+        yield* Stream.runForEach(changes, (args) =>
+          Effect.sync(() => reading.follow(args)),
         );
       }),
     ),
@@ -1090,18 +1073,15 @@ const Toc = Html.component({
 });
 
 defineWidget("lf-toc", Toc, {
-  inputs: (element, reread) => {
-    const renamed = renamesOf(element, reread);
+  inputs: (element, reread, signal) => {
     const { main, sections } = readOutline(element, named);
-    // A node is the same input only as itself (effect-widget.js).
-    for (const { heading, destination } of sections) {
-      if (heading) Equal.byReferenceUnsafe(heading);
-      Equal.byReferenceUnsafe(destination);
-    }
-    // Each row's link follows its destination's id, lent or authored.
-    renamed.disconnect();
+    // Each row's link follows its destination's id, lent or authored, and the outline
+    // follows the page's headings as a revision changes them.
+    const renamed = new MutationObserver(reread);
     for (const { destination } of sections)
       renamed.observe(destination, { attributeFilter: ["id"] });
+    signal.addEventListener("abort", () => renamed.disconnect());
+    document.addEventListener("lf-page-interface", reread, { signal });
     const marks =
       main && sections.length
         ? sectionMarks(main, sections, {

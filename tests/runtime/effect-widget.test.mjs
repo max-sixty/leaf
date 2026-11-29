@@ -148,6 +148,90 @@ test("what its inputs read gives it new props when a signal they read moves", as
   el.remove();
 });
 
+test("a listener its inputs add with their signal lasts as long as their reading, and hears each event once", async () => {
+  let readings = 0;
+  let heard = 0;
+  const el = widget({
+    inputs: (element, reread, signal) => {
+      readings++;
+      element.addEventListener(
+        "ping",
+        () => {
+          heard++;
+          reread();
+        },
+        { signal },
+      );
+      return { note: String(readings) };
+    },
+  });
+  document.body.append(el);
+  assert.equal(readings, 1);
+  // The event's own listener reads the inputs again, which adds the next reading's
+  // listener during the event; the event doesn't reach that one.
+  el.dispatchEvent(new Event("ping"));
+  assert.deepEqual({ readings, heard }, { readings: 2, heard: 1 });
+  el.dispatchEvent(new Event("ping"));
+  assert.deepEqual({ readings, heard }, { readings: 3, heard: 2 });
+  el.remove();
+  await Promise.resolve();
+  el.dispatchEvent(new Event("ping"));
+  assert.deepEqual({ readings, heard }, { readings: 3, heard: 2 });
+});
+
+test("nodes in arrays and shared cyclic records from inputs compare by identity", async () => {
+  const Rows = Html.component({
+    name: "Rows",
+    props: Schema.Struct({
+      rows: Schema.Array(Schema.Struct({ node: Schema.instanceOf(Element) })),
+    }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.output.children(h.props.rows.map(({ node }) => node.id).join()),
+  });
+  // Nodes whose properties throw as they are read, as an SVG length's can: comparing
+  // them by their properties would fail the widget.
+  const nodes = ["first", "second"].map((id) => {
+    const node = Object.assign(document.createElement("p"), { id });
+    Object.defineProperty(node, "unread", {
+      enumerable: true,
+      get: () => {
+        throw new Error("compared by its properties");
+      },
+    });
+    return node;
+  });
+  const which = signal(0);
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Rows, {
+    inputs: () => {
+      const row = { node: /** @type {Element} */ (nodes[which.value]) };
+      Object.assign(row, { parent: row });
+      return { rows: [row, row] };
+    },
+  });
+  const el = document.createElement(tag);
+  /** @type {unknown[]} */
+  const errors = [];
+  el.addEventListener("error", (event) =>
+    errors.push(/** @type {ErrorEvent} */ (event).error),
+  );
+  /** @type {PromiseLike<unknown>[]} */
+  const pending = [];
+  el.addEventListener("pending-task", (event) =>
+    pending.push(/** @type {any} */ (event).complete),
+  );
+  document.body.append(el);
+  which.value = 1;
+  await Promise.all(pending);
+  assert.deepEqual(errors, []);
+  assert.equal(el.querySelector("output")?.textContent, "second,second");
+  el.remove();
+});
+
 test("a property its host sets reaches the component as a prop of that name", async () => {
   const el = /** @type {HTMLElement & {note: unknown}} */ (
     /** @type {unknown} */ (widget({ properties: ["note"] }))

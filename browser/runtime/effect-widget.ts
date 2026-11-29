@@ -1,6 +1,5 @@
 /* A widget written as an Effect UI component, on the protocol any custom element has
-   with its host (module-widgets.md): properties in, events out. This header is
-   the contract a widget builds against.
+   with its host (module-widgets.md): properties in, events out.
 
    `defineWidget(tag, component, options)` defines `tag` as a plain custom element that
    mounts `component` with `BrowserHost.mountEffect`. The authored children stay where
@@ -12,8 +11,8 @@
      what it draws comes first in reading and focus order, as a tab strip comes before
      its panels. A widget that draws its authored children in their place hides them
      from its stylesheet while it draws. lf-gloss.js decorates its authored children from
-     here: `inputs` hands it the author's nodes, a Mount listens to them, and
-     Commands of its own act on them.
+     here: `inputs` hands it the author's nodes, and a Mount listens to them and keeps
+     them in step with the Model.
    - With `shadow: true` it draws in an open shadow root of its own, where a `<slot>`
      the view draws shows the authored children in place, and a bare slot shows them
      while a connection waits for its root. A widget that draws on both sides of those
@@ -27,14 +26,17 @@
    as an open disclosure; what Leaf knows arrives as props:
 
    - `state`, the reading Leaf sets on a widget whose tag declares `verbs`, as the
-     `state` property every widget gets (`widgetProps`).
-   - What `options.inputs(element, reread)` returns. It is called inside a signal
-     effect, so a signal-backed reader it calls, such as `readObligations`, gives the
-     component new props when it moves. It reads the element's attributes too, and
-     only there does the component see its element. `reread()` asks for it to be read
-     again, for an input no signal carries, such as a media query or a reading Leaf
-     holds back (`HeldReading`) until it lets it go. A DOM node it returns is the same
-     input only as itself.
+     `state` property every widget gets (`widgetProps`). A new reading reaches the
+     component even when its fields have the same values as the previous reading.
+   - What `options.inputs(element, reread, signal)` returns. It is called inside a
+     signal effect, so a signal-backed reader it calls, such as `readObligations`,
+     gives the component new props when it moves. It reads the element's attributes
+     too, and only there does the component see its element. `reread()` asks for it
+     to be read again, for an input no signal carries, such as a media query, an event
+     on the author's nodes or a reading Leaf holds back (`HeldReading`) until it lets
+     it go. `module-widgets.md`, "Effect lifetimes", describes when to use the signal.
+     DOM nodes from this window compare by identity, including as Mount args, when
+     `inputs` returns them in arrays or enumerable string-keyed fields of plain records.
    - `options.properties`, names of properties the page's own code sets on the
      element, which keeps what is set. Each is a prop of that name.
 
@@ -258,7 +260,11 @@ type Provided = LeafServices | Html.Host;
 type WidgetOptions<Props, Model, Msg> = {
   shadow?: boolean;
   statics?: Record<string, unknown>;
-  inputs: (element: HTMLElement, reread: () => void) => NoInfer<Props>;
+  inputs: (
+    element: HTMLElement,
+    reread: () => void,
+    signal: AbortSignal,
+  ) => NoInfer<Props>;
   properties?: readonly Exclude<keyof Props & string, "state">[];
   members?: Record<
     string,
@@ -300,6 +306,31 @@ let mounts = 0;
 const elementOf = new WeakMap<Node, HTMLElement>();
 // The members each element's widget declared, which its root's close clears.
 const declaredOn = new WeakMap<HTMLElement, Set<string>>();
+
+// Effect UI compares props, and a Mount's args, that differ by reference with
+// `Equal.equals`, which walks arrays and records into what they hold and would compare
+// two DOM nodes by every property they reach, a walk that covers the document and
+// throws on a getter such as an SVG length's. So each node in `value`, or in the arrays
+// and plain records it holds, is compared as itself.
+function markInputNodes(value: unknown) {
+  const seen = new WeakSet<object>();
+  function visit(value: unknown) {
+    if (value === null || typeof value !== "object" || seen.has(value)) return;
+    seen.add(value);
+    if (value instanceof Node) {
+      Equal.byReferenceUnsafe(value);
+    } else if (Array.isArray(value)) {
+      for (let index = 0; index < value.length; index++) visit(value[index]);
+    } else {
+      const prototype = Object.getPrototypeOf(value);
+      if (prototype === Object.prototype || prototype === null) {
+        const record = value as Record<string, unknown>;
+        for (const key of Object.keys(record)) visit(record[key]);
+      }
+    }
+  }
+  visit(value);
+}
 
 // The widget whose root drew the nodes at `at` and below.
 const drawerOf = (at: Node | null) => {
@@ -419,7 +450,7 @@ const KeysMount = Mount.makeStream(
             afterCommit,
             Effect.sync(() => state(scope)),
           ),
-        ).pipe(Effect.forkScoped);
+        );
       }),
     ),
 );
@@ -537,7 +568,7 @@ const MarginMount = Mount.makeStream(
             afterCommit,
             Effect.sync(() => state(contribution)),
           ),
-        ).pipe(Effect.forkScoped);
+        );
       }),
     ),
 );
@@ -692,6 +723,7 @@ export function defineWidget<Props extends object, Model, Msg>(
       return this.#state;
     }
     set state(value) {
+      if (value !== null && typeof value === "object") Equal.byReferenceUnsafe(value);
       this.#state = value;
       this.#fresh = this.isConnected;
       if (this.#root) this.#update();
@@ -736,16 +768,12 @@ export function defineWidget<Props extends object, Model, Msg>(
     }
 
     // What `inputs` reads, or nothing where it throws: the failure stays on this
-    // widget, rather than aborting the update that moved a signal it reads. Effect UI
-    // compares props that differ by reference with `Equal.equals`, which would compare
-    // two DOM nodes by every property they reach, a walk that covers the document and
-    // throws on a getter such as an SVG length's, so a node is compared as itself.
-    #read() {
+    // widget, rather than aborting the update that moved a signal it reads.
+    #read(signal: AbortSignal) {
       try {
         void this.#asked.value;
-        const next = inputs?.(this, this.#reread);
-        for (const value of Object.values(next ?? {}))
-          if (value instanceof Node) Equal.byReferenceUnsafe(value);
+        const next = inputs?.(this, this.#reread, signal);
+        markInputNodes(next);
         if (!this.#failed) untracked(() => this.#mended());
         return next;
       } catch (error) {
@@ -781,19 +809,21 @@ export function defineWidget<Props extends object, Model, Msg>(
       this.#mended();
       if (inputs) {
         // The first run reads the inputs the mount draws from; later runs are the
-        // signals they read moving.
+        // signals they read moving. What a run adds lasts until its cleanup, before the
+        // next run or as the watch ends with the root.
         let first = true;
         this.#unwatch = watch(() => {
           const seeding = first;
           first = false;
-          const next = this.#read();
-          if (!next) return;
-          if (seeding) this.#inputs = next;
-          else
+          const reading = new AbortController();
+          const next = this.#read(reading.signal);
+          if (next && seeding) this.#inputs = next;
+          else if (next)
             untracked(() => {
               this.#inputs = next;
               this.#update();
             });
+          return () => reading.abort();
         });
       }
       const scope = (this.#scope = Scope.makeUnsafe());

@@ -18,10 +18,13 @@
  * reader hears on focus, bound directly to the authored node. An auto popover owns
  * the card's top-layer lifecycle and light dismissal; scoped CSS anchors keep the
  * card with its own phrase. Leaf replaces the widget when an authored revision
- * changes its markup, so the listeners belong to one mount's authored card. */
+ * changes its markup, so the listeners belong to one mount's authored card.
+ *
+ * The browser owns whether the card is open. The Model reflects that state in
+ * `aria-expanded`. A press requests a toggle, and the card's Mount reports native
+ * changes, including opening from a comment link and light dismissal. */
 import {
   Command,
-  Component,
   Effect,
   Html,
   Mount,
@@ -30,100 +33,84 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { declare, defineWidget } from "/runtime/effect-widget.js";
 import { aimedAt, named, says } from "/runtime/widget-api.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { keeps } from "/runtime/lib/keeps.js";
 
 const ElementNode = Schema.instanceOf(HTMLElement);
-const glossNodes = { host: ElementNode, card: ElementNode };
 const Message = UiSchema.TaggedEnum({
-  Attached: { open: Schema.Boolean },
-  Pressed: {},
+  Pressed: { startedOpen: Schema.Boolean },
   CardChanged: { open: Schema.Boolean },
 });
 
-const PrepareCard = Command.make(
-  "PrepareGlossCard",
-  { args: { card: ElementNode } },
-  ({ card }) =>
-    Effect.sync(() => {
-      const classes = ["lf-gloss-popover", "lf-popover"];
-      if (!classes.every((name) => card.classList.contains(name)))
-        card.classList.add(...classes);
-      keeps(card, "role", "note");
-      return Component.noop;
-    }),
-);
-
-const SetCard = Command.make(
-  "SetGlossCard",
-  { args: { card: ElementNode, open: Schema.Boolean } },
-  ({ card, open }) =>
-    Effect.sync(() => {
-      if (card.isConnected) card.togglePopover(open);
-      return Component.noop;
-    }),
-);
-
-const RefreshPreview = Command.make(
-  "RefreshGlossPreview",
-  { args: { host: ElementNode } },
-  ({ host }) =>
-    Effect.sync(() => {
-      host.dispatchEvent(
-        new CustomEvent("lf-preview", { bubbles: true, composed: true }),
-      );
-      return Component.noop;
-    }),
-);
-
 const openCard = (card) => card.matches(":popover-open");
 
-// The phrase's click can follow native light dismissal of its own card. Hear the
-// opening before it shows, but hear the dismissal at toggle, after that click.
-const Listen = Mount.makeStream(
-  "ListenToGloss",
-  { args: glossNodes },
+export const ToggleCard = Command.make(
+  "ToggleGlossCard",
+  { args: { card: ElementNode, startedOpen: Schema.Boolean } },
+  ({ card, startedOpen }) =>
+    Effect.sync(() => {
+      // Light dismissal can close the card between pointerdown and click.
+      if (card.isConnected) card.togglePopover(!startedOpen && !openCard(card));
+      return Message.CardChanged({ open: openCard(card) });
+    }),
+);
+
+const Card = Mount.makeStream(
+  "GlossCard",
+  { args: { host: ElementNode, card: ElementNode } },
   (mark, { host, card }) =>
     Stream.callback((queue) =>
       Effect.acquireRelease(
         Effect.sync(() => {
+          card.classList.add("lf-gloss-popover", "lf-popover");
+          keeps(card, "role", "note");
           const controller = new AbortController();
           const { signal } = controller;
           declare(mark, {
             lfPreview: () =>
               openCard(card) ? false : { name: named(host), detail: [says(card)] },
           });
+          // Each pointer type has its own primary gesture. A touch can begin while
+          // the mouse is down, and each click needs its own starting state.
+          const pressedOpen = new Map();
+          host.addEventListener(
+            "pointerdown",
+            (event) => {
+              if (!event.isPrimary || event.button !== 0) return;
+              if (openCard(card)) pressedOpen.set(event.pointerType, event.pointerId);
+              else pressedOpen.delete(event.pointerType);
+            },
+            { signal },
+          );
           host.addEventListener(
             "click",
             (event) => {
+              const startedOpen =
+                event.detail > 0 &&
+                pressedOpen.get(event.pointerType) === event.pointerId;
+              if (startedOpen) pressedOpen.delete(event.pointerType);
               if (event.defaultPrevented) return;
               const at = aimedAt(event, host);
               if ((at !== host && at !== mark) || event.composedPath().includes(card))
                 return;
               event.preventDefault();
-              Queue.offerUnsafe(queue, Message.Pressed());
+              Queue.offerUnsafe(queue, Message.Pressed({ startedOpen }));
             },
             { signal },
           );
-          card.addEventListener(
-            "beforetoggle",
-            (event) => {
-              if (event.newState === "open")
-                Queue.offerUnsafe(queue, Message.CardChanged({ open: true }));
-            },
-            { signal },
-          );
-          card.addEventListener(
-            "toggle",
-            (event) => {
-              if (event.newState === "closed" && !openCard(card))
-                Queue.offerUnsafe(queue, Message.CardChanged({ open: false }));
-            },
-            { signal },
-          );
-          Queue.offerUnsafe(queue, Message.Attached({ open: openCard(card) }));
+          const reportCard = () => {
+            const open = openCard(card);
+            Queue.offerUnsafe(queue, Message.CardChanged({ open }));
+            // Opening ends a standing preview. Closing waits for the user's next aim.
+            if (open)
+              host.dispatchEvent(
+                new CustomEvent("lf-preview", { bubbles: true, composed: true }),
+              );
+          };
+          card.addEventListener("toggle", reportCard, { signal });
+          reportCard();
           return controller;
         }),
         (controller) => Effect.sync(() => controller.abort()),
@@ -134,53 +121,37 @@ const Listen = Mount.makeStream(
 export const Gloss = Html.component({
   name: "Gloss",
   props: Schema.Struct({
-    ...widgetProps,
     host: ElementNode,
     card: Schema.NullOr(ElementNode),
     phrase: Schema.String,
-    cardRef: Schema.Array(ElementNode),
   }),
   model: Schema.Struct({ open: Schema.Boolean }),
   message: Message,
 }).make({
   init: () => ({ open: false }),
   update: {
-    Attached: ($, { open }) =>
+    Pressed: ($, { startedOpen }) =>
       $.props.card
-        ? (open ? $.set({ open }) : $).run(PrepareCard.make({ card: $.props.card }))
+        ? $.run(ToggleCard.make({ card: $.props.card, startedOpen }))
         : $.model,
-    Pressed: ($) =>
-      $.props.card
-        ? $.run(SetCard.make({ card: $.props.card, open: !$.model.open }))
-        : $.model,
-    CardChanged: ($, { open }) => {
-      if ($.model.open === open) return $.model;
-      const next = $.set({ open });
-      // Opening ends a standing preview. Closing waits for the user's next aim.
-      return open ? next.run(RefreshPreview.make({ host: $.props.host })) : next;
-    },
+    CardChanged: ($, { open }) => $.set({ open }),
   },
-  view: (h, model) => {
-    const { host, card, phrase, cardRef } = h.props;
+  view: (h, { open }) => {
+    const { host, card, phrase } = h.props;
     if (!card) return h.span.attr("hidden", "");
     return h.button
       .attrs(pressAttributes("proxy", "lf-gloss-mark"))
       .attr("aria-label", `Explain “${phrase}”`)
-      .prop("ariaControlsElements", cardRef)
-      .prop("ariaDescribedByElements", cardRef)
-      .attr("aria-expanded", String(model.open))
-      .onMount(Listen({ host, card }));
+      .prop("ariaControlsElements", [card])
+      .prop("ariaDescribedByElements", [card])
+      .attr("aria-expanded", String(open))
+      .onMount(Card({ host, card }));
   },
 });
 
 defineWidget("lf-gloss", Gloss, {
   inputs: (host) => {
     const card = host.querySelector(":scope > [popover]");
-    return {
-      host,
-      card,
-      phrase: card ? named(host) : "",
-      cardRef: card ? [card] : [],
-    };
+    return { host, card, phrase: card ? named(host) : "" };
   },
 });

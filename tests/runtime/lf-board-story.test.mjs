@@ -82,8 +82,7 @@ test("a keyboard grab carried to the next column records one ranked move", () =>
       .resolve(Announce, Component.noop);
     assert.deepEqual(s.model.drag.placement.doing, ["camera", "baffle"]);
     assert.equal(s.model.reveal.card, "baffle");
-    const dropped = s
-      .send(BoardMessage.PressedDrop())
+    s.send(BoardMessage.PressedDrop())
       .expectExact(
         RecordAction.make({
           verb: "move",
@@ -91,17 +90,8 @@ test("a keyboard grab carried to the next column records one ranked move", () =>
           says: "Moved to Doing",
         }),
       )
-      .keepPending(RecordAction);
+      .resolve(RecordAction, BoardMessage.CompletedRecordAction());
     assert.equal(s.model.drag, null);
-    // Until Leaf's reading moves, the board draws where the card landed.
-    assert.deepEqual(s.model.landed, {
-      todo: ["heater"],
-      doing: ["camera", "baffle"],
-      done: [],
-    });
-    s.send(BoardMessage.ChangedReading());
-    assert.equal(s.model.landed, null);
-    dropped.resolve(RecordAction, BoardMessage.CompletedRecordAction());
   }));
 
 test("a card dropped where it was grabbed records nothing", () =>

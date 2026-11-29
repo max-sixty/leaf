@@ -11,7 +11,6 @@ import {
   Command,
   Component,
   Effect,
-  Equal,
   Html,
   Mount,
   Queue,
@@ -27,9 +26,7 @@ import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { Trace } from "./lf-trace.js";
 
-const Host = Schema.instanceOf(HTMLElement).pipe(
-  Schema.overrideToEquivalence(() => (a, b) => a === b),
-);
+const Host = Schema.instanceOf(HTMLElement);
 const View = Schema.instanceOf(Element);
 const Recording = Schema.instanceOf(Trace);
 const Member = Schema.Struct({
@@ -273,8 +270,8 @@ defineWidget("lf-trace-compare", TraceComparison, {
         );
       return {
         id: recording.id,
-        view: Equal.byReferenceUnsafe(view),
-        recording: Equal.byReferenceUnsafe(recording),
+        view,
+        recording,
         label: recording.getAttribute("label") ?? recording.getAttribute("source"),
       };
     });

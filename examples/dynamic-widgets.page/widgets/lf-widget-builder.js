@@ -1,10 +1,10 @@
 /* Both arms ask the same host model for the same request under different output
  * contracts. The component owns each arm's progress and settles the comparison
  * after both previews have started or failed. The form and result sections are
- * authored, so their controls, disclosure state and anchors stay in place. */
+ * authored, so one Mount follows the component’s display at those nodes. Each
+ * preview Mount reveals its own frame before reporting readiness. */
 import {
   Command,
-  Component,
   Effect,
   Html,
   Mount,
@@ -51,20 +51,11 @@ const approaches = {
 const names = ["leaf", "html"];
 const requestKey = "dynamic-widgets:request";
 const Name = Schema.Literals(names);
-const byIdentity = () => Object.is;
-const ElementNode = Schema.instanceOf(HTMLElement).pipe(
-  Schema.overrideToEquivalence(byIdentity),
-);
+const ElementNode = Schema.instanceOf(HTMLElement);
 const Form = Schema.Struct({
-  form: Schema.instanceOf(HTMLFormElement).pipe(
-    Schema.overrideToEquivalence(byIdentity),
-  ),
-  field: Schema.instanceOf(HTMLTextAreaElement).pipe(
-    Schema.overrideToEquivalence(byIdentity),
-  ),
-  button: Schema.instanceOf(HTMLButtonElement).pipe(
-    Schema.overrideToEquivalence(byIdentity),
-  ),
+  form: Schema.instanceOf(HTMLFormElement),
+  field: Schema.instanceOf(HTMLTextAreaElement),
+  button: Schema.instanceOf(HTMLButtonElement),
   status: ElementNode,
 });
 const Region = Schema.Struct({
@@ -109,13 +100,24 @@ const Lane = Schema.Struct({
 const Props = Schema.Struct({
   form: Form,
   regions: Regions,
-  saved: Schema.NullOr(Schema.String),
+  initialRequest: Schema.NullOr(Schema.String),
   exhibit: Schema.Boolean,
 });
 const Lanes = Schema.Struct({ leaf: Lane, html: Lane });
-const Model = Schema.Struct({ start: Schema.Number, lanes: Lanes });
+const Model = Schema.Struct({
+  request: Schema.NullOr(Schema.String),
+  start: Schema.Number,
+  now: Schema.Number,
+  lanes: Lanes,
+});
 /** @type {typeof Lane.Type} */
-const idle = { phase: "idle", output: null, error: "", generatedAt: 0, finishedAt: 0 };
+const idle = {
+  phase: "idle",
+  output: null,
+  error: "",
+  generatedAt: 0,
+  finishedAt: 0,
+};
 /** @param {typeof Lane.Type} lane */
 const waiting = ({ phase }) => phase === "generating" || phase === "rendering";
 /** @param {typeof Lanes.Type} lanes */
@@ -142,151 +144,161 @@ const Message = UiSchema.TaggedEnum({
   PreviewReady: {
     name: Name,
     start: Schema.Number,
-    frame: ElementNode,
     at: Schema.Number,
   },
 });
 
+const LaneDisplay = Schema.Struct({
+  status: Schema.String,
+  clock: Schema.String,
+  metrics: Schema.String,
+  error: Schema.String,
+  ready: Schema.Boolean,
+  output: Schema.NullOr(Output),
+});
+const Display = Schema.Struct({
+  request: Schema.NullOr(Schema.String),
+  busy: Schema.Boolean,
+  status: Schema.String,
+  lanes: Schema.Struct({ leaf: LaneDisplay, html: LaneDisplay }),
+});
+
+/** @param {typeof Model.Type} model */
+function displayOf({ request, start, now, lanes }) {
+  const busy = comparing(lanes);
+  const { leaf, html } = lanes;
+  const status = names.some((name) => lanes[name].phase === "preview-error")
+    ? "A preview encountered an error."
+    : busy
+      ? "Comparing the same request…"
+      : request === null
+        ? "Ready when you are."
+        : "Comparison finished.";
+  /** @param {typeof Lane.Type} lane */
+  const displayLane = (lane) => {
+    const { phase, output, error, generatedAt, finishedAt } = lane;
+    const elapsed = seconds(finishedAt - start);
+    const statuses = {
+      idle: "Ready when you are.",
+      generating: "Generating…",
+      rendering: "Rendering…",
+      ready: `${output?.limited ? "Limited result" : "Preview ready"} in ${elapsed}`,
+      failed: `Failed after ${elapsed}`,
+      "preview-error": "Widget error.",
+    };
+    return {
+      status: statuses[phase],
+      clock: waiting(lane) ? seconds(now - start) : "",
+      metrics:
+        (phase === "ready" || phase === "preview-error") && output
+          ? `${output.tokens ?? "Unknown"} output tokens · ${seconds(generatedAt - start)} generation · ${seconds(finishedAt - generatedAt)} rendering · ${output.model}`
+          : request === null
+            ? "Time and output tokens will appear here."
+            : "",
+      error,
+      ready: phase === "ready",
+      output,
+    };
+  };
+  return {
+    request,
+    busy,
+    status,
+    lanes: { leaf: displayLane(leaf), html: displayLane(html) },
+  };
+}
+
 /** @param {HTMLElement} element @param {string} text */
 function holdDocument(element, text) {
+  if (Reflect.get(element, "document") === text) return;
   Reflect.set(element, "document", text);
   element.dispatchEvent(new Event("change"));
 }
 
-const Seed = Command.make(
-  "SeedWidgetBuilder",
-  { args: { form: Form, regions: Regions, saved: Schema.NullOr(Schema.String) } },
-  ({ form, regions, saved }) =>
-    Effect.sync(() => {
-      if (saved !== null) form.field.value = saved;
-      for (const name of names) {
-        holdDocument(regions[name].instructions, approaches[name].instructions);
-        holdDocument(regions[name].request, "No generation yet.");
-      }
-      return Component.noop;
-    }),
-);
+/** @param {typeof Region.Type} region @param {typeof Output.Type | null} output */
+function writeListings(region, output) {
+  /** @type {[HTMLElement | null, string][]} */
+  const listings = [
+    [region.code, output?.code ?? "No output yet."],
+    [region.compiled, output?.compiled || "No source yet."],
+    [region.css, output?.css ?? "No output yet."],
+    [region.js, output?.js ?? "No output yet."],
+  ];
+  let changed = false;
+  for (const [listing, text] of listings) {
+    if (!listing || listing.textContent === text) continue;
+    keepsText(listing, text);
+    delete listing.dataset.lfSyntax;
+    changed = true;
+  }
+  if (changed && output) void dressCode(region.section);
+}
 
-const PaintComparison = Command.make(
-  "PaintWidgetComparison",
-  { args: { form: Form, status: Schema.String, busy: Schema.Boolean } },
-  ({ form, status, busy }) =>
-    Effect.sync(() => {
-      form.button.toggleAttribute("disabled", busy);
-      keepsText(form.status, status);
-      return Component.noop;
-    }),
-);
-
-const PaintLane = Command.make(
-  "PaintWidgetLane",
+// The page authors the controls, text and source slots, which the view cannot draw
+// into. One Mount listens to the native form and reflects the current display there.
+const PresentBuilder = Mount.makeStream(
+  "PresentWidgetBuilder",
   {
     args: {
-      region: Region,
-      lane: Lane,
-      start: Schema.Number,
-      input: Schema.optional(Schema.String),
+      form: Form,
+      regions: Regions,
+      initialRequest: Schema.NullOr(Schema.String),
+      display: Display,
     },
   },
-  ({ region, lane, start, input }) =>
-    Effect.sync(() => {
-      const { phase, output, error, generatedAt, finishedAt } = lane;
-      if (input !== undefined) holdDocument(region.request, input);
-      /** @type {[HTMLElement | null, string][]} */
-      const listings = [
-        [region.code, output?.code ?? "No output yet."],
-        [region.compiled, output?.compiled || "No source yet."],
-        [region.css, output?.css ?? "No output yet."],
-        [region.js, output?.js ?? "No output yet."],
-      ];
-      for (const [listing, text] of listings) {
-        if (!listing || listing.textContent === text) continue;
-        keepsText(listing, text);
-        delete listing.dataset.lfSyntax;
-      }
-      if (phase === "rendering") void dressCode(region.section);
-      const elapsed = seconds(finishedAt - start);
-      const status = {
-        idle: "Ready when you are.",
-        generating: "Generating…",
-        rendering: "Rendering…",
-        ready: `${output?.limited ? "Limited result" : "Preview ready"} in ${elapsed}`,
-        failed: `Failed after ${elapsed}`,
-        "preview-error": "Widget error.",
-      };
-      keepsText(region.status, status[phase]);
-      if (phase !== "preview-error")
-        keepsText(
-          region.metrics,
-          phase === "ready" && output
-            ? `${output.tokens ?? "Unknown"} output tokens · ${seconds(generatedAt - start)} generation · ${seconds(finishedAt - generatedAt)} rendering · ${output.model}`
-            : "",
-        );
-      keepsText(region.error, error);
-      region.error.toggleAttribute("hidden", !error);
-      region.empty.toggleAttribute("hidden", phase === "ready");
-      if (phase !== "rendering")
-        keepsText(region.clock, phase === "generating" ? "0.0 s" : "");
-      return Component.noop;
-    }),
-);
-
-const PaintClock = Command.make(
-  "PaintWidgetClock",
-  { args: { clocks: Schema.Array(ElementNode), elapsed: Schema.String } },
-  ({ clocks, elapsed }) =>
-    Effect.sync(() => {
-      for (const clock of clocks) keepsText(clock, elapsed);
-      return Component.noop;
-    }),
-);
-
-const RevealPreview = Command.make(
-  "RevealWidgetPreview",
-  { args: { frame: ElementNode } },
-  ({ frame }) =>
-    Effect.sync(() => {
-      frame.removeAttribute("data-staging");
-      frame.inert = false;
-      frame.removeAttribute("aria-hidden");
-      return Component.noop;
-    }),
-);
-
-const ReadForm = Mount.makeStream(
-  "WidgetBuilderForm",
-  { args: { form: Form } },
-  (_marker, { form }) =>
+  (_marker, { form, regions, initialRequest }, changes) =>
     Stream.callback((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const controller = new AbortController();
-          const { signal } = controller;
-          form.field.addEventListener(
-            "input",
-            () => {
-              Queue.offerUnsafe(queue, Message.Typed({ text: form.field.value }));
-            },
-            { signal },
-          );
-          form.form.addEventListener(
-            "submit",
-            (event) => {
-              event.preventDefault();
-              Queue.offerUnsafe(
-                queue,
-                Message.Submitted({
-                  input: form.field.value.trim(),
-                  at: performance.now(),
-                }),
-              );
-            },
-            { signal },
-          );
-          return controller;
-        }),
-        (controller) => Effect.sync(() => controller.abort()),
-      ),
+      Effect.gen(function* () {
+        const controller = new AbortController();
+        const { signal } = controller;
+        yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
+        if (initialRequest !== null) form.field.value = initialRequest;
+        for (const name of names) {
+          holdDocument(regions[name].instructions, approaches[name].instructions);
+          holdDocument(regions[name].request, "No generation yet.");
+        }
+        form.field.addEventListener(
+          "input",
+          () => {
+            Queue.offerUnsafe(queue, Message.Typed({ text: form.field.value }));
+          },
+          { signal },
+        );
+        form.form.addEventListener(
+          "submit",
+          (event) => {
+            event.preventDefault();
+            Queue.offerUnsafe(
+              queue,
+              Message.Submitted({
+                input: form.field.value.trim(),
+                at: performance.now(),
+              }),
+            );
+          },
+          { signal },
+        );
+        yield* Stream.runForEach(changes, ({ display }) =>
+          Effect.sync(() => {
+            form.button.toggleAttribute("disabled", display.busy);
+            keepsText(form.status, display.status);
+            for (const name of names) {
+              const region = regions[name];
+              const lane = display.lanes[name];
+              if (display.request !== null) {
+                holdDocument(region.request, display.request);
+                writeListings(region, lane.output);
+              }
+              keepsText(region.status, lane.status);
+              keepsText(region.clock, lane.clock);
+              keepsText(region.metrics, lane.metrics);
+              keepsText(region.error, lane.error);
+              region.error.toggleAttribute("hidden", !lane.error);
+              region.empty.toggleAttribute("hidden", lane.ready);
+            }
+          }),
+        );
+      }),
     ),
 );
 
@@ -301,7 +313,7 @@ const Preview = Mount.makeStream(
   (_marker, { name, container, output, start }) =>
     Stream.callback((queue) => {
       /** @param {unknown} error */
-      const failed = (error) =>
+      const failed = (error) => {
         Queue.offerUnsafe(
           queue,
           Message.PreviewFailed({
@@ -311,6 +323,7 @@ const Preview = Mount.makeStream(
             at: performance.now(),
           }),
         );
+      };
       return Effect.acquireRelease(
         Effect.sync(() => {
           const staged =
@@ -321,19 +334,15 @@ const Preview = Mount.makeStream(
                   { html: output.code, css: output.css, js: output.js },
                   failed,
                 );
-          staged.ready.then(
-            () =>
-              Queue.offerUnsafe(
-                queue,
-                Message.PreviewReady({
-                  name,
-                  start,
-                  frame: staged.frame,
-                  at: performance.now(),
-                }),
-              ),
-            failed,
-          );
+          staged.ready.then(() => {
+            staged.frame.removeAttribute("data-staging");
+            staged.frame.inert = false;
+            staged.frame.removeAttribute("aria-hidden");
+            Queue.offerUnsafe(
+              queue,
+              Message.PreviewReady({ name, start, at: performance.now() }),
+            );
+          }, failed);
           return staged;
         }),
         (staged) => Effect.sync(() => staged.dispose()),
@@ -409,26 +418,14 @@ function generate(name, input) {
 }
 
 /**
- * @param {Component.Update<typeof Model.Type, typeof Message.Type, never, typeof Props.Type>} $
+ * @param {import("/vendor/effect-ui.js").Component.Update<typeof Model.Type, typeof Message.Type, never, typeof Props.Type>} $
  * @param {typeof Name.Type} name
  * @param {Partial<typeof Lane.Type>} change
  */
-function settle($, name, change) {
-  const { form, regions } = $.props;
-  const { start, lanes } = $.model;
-  const lane = { ...lanes[name], ...change };
-  const next = { ...lanes, [name]: lane };
-  const busy = comparing(next);
-  const step = $.evolve({ lanes: next }).run(
-    PaintLane.make({ region: regions[name], lane, start }),
-  );
-  if (lane.phase === "preview-error")
-    return step.run(
-      PaintComparison.make({ form, busy, status: "A preview encountered an error." }),
-    );
-  return busy
-    ? step
-    : step.run(PaintComparison.make({ form, busy, status: "Comparison finished." }));
+function changeLane($, name, change) {
+  return $.evolve({
+    lanes: (lanes) => ({ ...lanes, [name]: { ...lanes[name], ...change } }),
+  });
 }
 
 export const WidgetBuilder = Html.component({
@@ -437,83 +434,66 @@ export const WidgetBuilder = Html.component({
   model: Model,
   message: Message,
 }).make({
-  init: ($) => {
-    const { form, regions, saved, exhibit } = $.props;
-    const step = $.set({ start: 0, lanes: { leaf: idle, html: idle } });
-    return exhibit ? step : step.run(Seed.make({ form, regions, saved }));
-  },
+  init: () => ({ request: null, start: 0, now: 0, lanes: { leaf: idle, html: idle } }),
   update: {
     Typed: ($, { text }) =>
       $.run(KeepInTab.make({ key: requestKey, value: text }).pipe(Command.asNoop)),
     Submitted: ($, { input, at }) => {
-      const { exhibit, form, regions } = $.props;
-      if (exhibit || !input || comparing($.model.lanes)) return $.model;
+      if ($.props.exhibit || !input || comparing($.model.lanes)) return $.model;
       /** @type {typeof Lane.Type} */
       const lane = { ...idle, phase: "generating" };
-      return $.set({ start: at, lanes: { leaf: lane, html: lane } }).run(
-        PaintComparison.make({
-          form,
-          status: "Comparing the same request…",
-          busy: true,
-        }),
-        ...names.map((name) =>
-          PaintLane.make({ region: regions[name], lane, start: at, input }),
-        ),
-        ...names.map((name) => generate(name, input)),
-      );
+      return $.set({
+        request: input,
+        start: at,
+        now: at,
+        lanes: { leaf: lane, html: lane },
+      }).run(...names.map((name) => generate(name, input)));
     },
-    Ticked: ($, { at }) =>
-      $.run(
-        PaintClock.make({
-          clocks: names
-            .filter((name) => waiting($.model.lanes[name]))
-            .map((name) => $.props.regions[name].clock),
-          elapsed: seconds(at - $.model.start),
-        }),
-      ),
+    Ticked: ($, { at }) => $.evolve({ now: at }),
     Generated: ($, { name, output, at }) =>
-      settle($, name, { phase: "rendering", output, generatedAt: at }),
+      changeLane($, name, { phase: "rendering", output, generatedAt: at }),
     Failed: ($, { name, error, at, output }) =>
-      settle($, name, {
+      changeLane($, name, {
         phase: "failed",
         error,
         finishedAt: at,
         output: output ?? null,
       }),
-    PreviewReady: ($, { name, start, frame, at }) =>
+    PreviewReady: ($, { name, start, at }) =>
       start === $.model.start
-        ? settle($, name, { phase: "ready", finishedAt: at }).run(
-            RevealPreview.make({ frame }),
-          )
+        ? changeLane($, name, { phase: "ready", finishedAt: at })
         : $.model,
-    PreviewFailed: ($, { name, start, error, at }) =>
-      start === $.model.start
-        ? settle($, name, {
-            phase: $.model.lanes[name].phase === "ready" ? "preview-error" : "failed",
-            error,
-            finishedAt: at,
-          })
-        : $.model,
+    PreviewFailed: ($, { name, start, error, at }) => {
+      if (start !== $.model.start) return $.model;
+      return $.model.lanes[name].phase === "ready"
+        ? changeLane($, name, { phase: "preview-error", error })
+        : changeLane($, name, { phase: "failed", error, finishedAt: at });
+    },
   },
   subscriptions: ({ model }) => [comparing(model.lanes) ? Clock : null],
   view: (h, model) => {
     const marker = h.div.attr("hidden", "");
     if (h.props.exhibit) return marker;
-    return marker.onMount(ReadForm({ form: h.props.form })).children(
-      names.map((name) => {
-        const { phase, output } = model.lanes[name];
-        return output && (phase === "rendering" || phase === "ready")
-          ? h.span.key(`${name}:${model.start}`).onMount(
-              Preview({
-                name,
-                container: h.props.regions[name].preview,
-                output,
-                start: model.start,
-              }),
-            )
-          : null;
-      }),
-    );
+    const { form, regions, initialRequest } = h.props;
+    return marker
+      .onMount(
+        PresentBuilder({ form, regions, initialRequest, display: displayOf(model) }),
+      )
+      .children(
+        names.map((name) => {
+          const { phase, output } = model.lanes[name];
+          return output && (phase === "rendering" || phase === "ready")
+            ? h.span.key(`${name}:${model.start}`).onMount(
+                Preview({
+                  name,
+                  container: h.props.regions[name].preview,
+                  output,
+                  start: model.start,
+                }),
+              )
+            : null;
+        }),
+      );
   },
 });
 
@@ -551,7 +531,7 @@ defineWidget("lf-widget-builder", WidgetBuilder, {
         status: host.querySelector("#widget-status"),
       },
       regions: { leaf: readRegion(host, "leaf"), html: readRegion(host, "html") },
-      saved: tabStore.get(requestKey),
+      initialRequest: tabStore.get(requestKey),
       exhibit: host.matches("[data-lf-exhibit] *"),
     }),
 });

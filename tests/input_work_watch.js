@@ -228,7 +228,11 @@
   const captureDispatch = (event) => {
     // Reusing an Event starts another dispatch. Platform events become untrusted
     // when redispatched too, so only this dispatch's executing caller can own it.
-    if (!event.isTrusted) sources.delete(event);
+    if (!event.isTrusted) {
+      sources.delete(event);
+      if (event.type === "click")
+        submitClicks.delete(submitButtonAt(event.composedPath()[0]));
+    }
     sources.set(event, eventSource(event));
     // Parser-created handler attributes bypass the property setter. Adopt them
     // at dispatch, before target callbacks, under the same source as listeners.
@@ -266,8 +270,32 @@
   const PRESS = new Set(["pointerdown", "mousedown", "pointerup", "mouseup"]);
   const GESTURES = new Set(["pointerdown", "keydown"]);
   const FOCUS_MOVES = new Set(["blur", "focusout", "focus", "focusin"]);
+  // A form's native submit follows the activating click's callbacks, even for
+  // implicit submission through its default button. The submit is non-composed,
+  // so the form's listener finds that exact press when it runs in a shadow tree.
+  const submitClicks = new WeakMap();
+  const submitButtonAt = (node) => {
+    const button = node?.closest?.("button, input");
+    return button?.form && (button.type === "submit" || button.type === "image")
+      ? button
+      : undefined;
+  };
+  // requestSubmit also fires a trusted submit. It keeps its caller's source and
+  // must never borrow a native activation that has yet to finish.
+  const requestSubmit = HTMLFormElement.prototype.requestSubmit;
+  let requestingSubmit = 0;
+  HTMLFormElement.prototype.requestSubmit = function (...args) {
+    requestingSubmit++;
+    try {
+      return requestSubmit.apply(this, args);
+    } finally {
+      requestingSubmit--;
+    }
+  };
   const endDispatch = (source) => {
     finishing.add(source);
+    const submitButton = source.event.type === "click" && submitButtonAt(source.node);
+    if (submitButton) submitClicks.set(submitButton, source);
     // A summary's native activation runs after the click listeners and their
     // microtasks, and so do the closes the browser makes of native layers open when
     // a gesture starts: a press's light dismissal, a popovertarget invoker's toggle, and
@@ -316,6 +344,8 @@
             : source.event.type === "click" && PRESS.has(activation.event.type)
         )
           nativeDefaults.delete(activation);
+      if (submitButton && submitClicks.get(submitButton) === source)
+        submitClicks.delete(submitButton);
       finishing.delete(source);
       if (!finishing.size) {
         for (const resolve of finished) resolve();
@@ -379,6 +409,20 @@
       event.target instanceof window.CloseWatcher
     )
       return beginSource(event, null);
+    if (
+      event.isTrusted &&
+      event.type === "submit" &&
+      !callbackDepth &&
+      !requestingSubmit
+    ) {
+      const button = event.submitter;
+      const press = submitClicks.get(button);
+      if (press && !press.event.defaultPrevented && button.form === event.target) {
+        submitClicks.delete(button);
+        sources.set(event, press);
+        return press;
+      }
+    }
     // A press or key moves focus as its native default, after its own listeners
     // return and before its dispatch completes, so the blur and focus that move
     // dispatches are that gesture's work: a box that closes on blur, as a file tree's

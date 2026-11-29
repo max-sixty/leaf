@@ -1380,30 +1380,33 @@ def test_package_answer_summary_waits_for_widget_completion(browser, serve):
     page = open_page(browser, url)
     workspace = page.locator("#workspace")
     counts = workspace.locator(".counts")
+    on_me = workspace.locator('[data-lf-scroll="on-user"]').get_by_role("button")
     workspace.get_by_role("button", name="Which extras? Chat", exact=True).click()
     expect(workspace.locator("#extra-chat").get_by_role("checkbox")).to_be_checked()
     expect(counts).to_have_text("2 waiting on me")
+    expect(on_me).to_have_count(2)
     with sending(page, "complete the selected extras"):
         workspace.locator("#extras").get_by_role(
             "button", name="Done: these picks are complete", exact=True
         ).click()
     expect(counts).to_have_text("1 waiting on me · 1 answered · Chat")
+    expect(on_me).to_have_count(1)
 
 
 def test_failed_primary_reader_restores_the_same_native_obligation_in_core(
     browser, serve
 ):
-    page = open_page(browser, package_workspace(serve))
+    page = open_page(browser, package_workspace(serve, control_reader=True))
     expect(page.locator("#workspace lf-option#email")).to_be_visible()
     page.evaluate("""() => {
       const workspace = document.querySelector('#workspace');
       window.nativeOption = workspace.querySelector('#email');
-      const render = workspace.present.bind(workspace);
-      workspace.present = (...args) => {
-        workspace.present = render;
+      const render = packageReader.render;
+      packageReader.render = () => {
+        packageReader.render = render;
         throw new Error('Deliberate primary failure');
       };
-      window.failedRender = workspace.presentation.update().then(() => false, () => true);
+      window.failedRender = packageReader.presentation.update().then(() => false, () => true);
     }""")
     assert page.evaluate("failedRender")
     consume_browser_errors(
@@ -1411,9 +1414,7 @@ def test_failed_primary_reader_restores_the_same_native_obligation_in_core(
     )
     # The failed reader gives its place back to Leaf's own, so the floating panel opens
     # the thread, the same native Ask in it, where the package's reader would have.
-    page.wait_for_function(
-        "() => !document.querySelector('#workspace').presentation.primary"
-    )
+    page.wait_for_function("() => !packageReader.presentation.primary")
     panel_control(page, "queue").click()
     page.locator(
         f'{PANEL} [data-lf-obligation-id="widget:channel-options"]'
@@ -1431,7 +1432,7 @@ def test_failed_primary_reader_restores_the_same_native_obligation_in_core(
     page.wait_for_function(
         "at => performance.now() - at > 500", arg=page.evaluate("performance.now()")
     )
-    page.evaluate("document.querySelector('#workspace').presentation.update()")
+    page.evaluate("packageReader.presentation.update()")
     email = page.locator("lf-option#email")
     expect(email).to_be_visible()
     assert email.evaluate("node => node === nativeOption")
@@ -1485,16 +1486,14 @@ def test_the_panels_routes_to_a_thread_reach_the_reader_that_holds_its_widget(
 def test_cancelled_primary_travel_adds_no_return_checkpoint(browser, serve):
     """A newer Tab keeps its focus and history while a primary layout completes, and
     superseding a navigation completes its promise even when a renderer is blocked."""
-    page = open_page(browser, package_workspace(serve))
+    page = open_page(browser, package_workspace(serve, control_reader=True))
     entries = page.evaluate("history.length")
     page.evaluate("""async () => {
-      const api = await window.__lfWidgetApi();
-      const workspace = document.querySelector('#workspace');
-      const present = workspace.present.bind(workspace);
+      const present = packageReader.render;
       const reached = Promise.withResolvers();
       const blocked = Promise.withResolvers();
-      workspace.present = (...args) => {
-        workspace.present = present;
+      packageReader.render = (...args) => {
+        packageReader.render = present;
         reached.resolve();
         return blocked.promise.then(() => present(...args));
       };
@@ -1850,16 +1849,25 @@ def test_nested_primary_reader_keeps_native_scope_navigation_and_read_evidence(
     }
     module = (companion / "widgets/lf-conversation-workspace.js").read_text()
     module = module.replace(
-        "body.append(index, this.reader);",
-        """const nested = offer('lf-nested-reader');
-        nested.style.display = 'block';
-        nested.style.minWidth = '0';
-        nested.style.minHeight = '0';
-        nested.inert = true;
-        const nestedStyle = document.createElement('style');
-        nestedStyle.textContent = '.reader { height:100%; min-height:0; overflow:auto; }';
-        shadowStage(nested, [nestedStyle, this.reader]);
-        body.append(index, nested);""",
+        "          reader,",
+        "          NestedReader(h).attr('inert', '').onMount(NestReader()).children(reader),",
+    )
+    module = module.replace(
+        'defineWidget("lf-conversation-workspace"',
+        """
+const NestedReader = Html.customElement({tag: 'lf-nested-reader'});
+// Exercise two physical shadow roots when Leaf forwards the conversation's slots.
+const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
+  Effect.sync(() => {
+    const reader = host.querySelector('.reader');
+    const shadow = host.shadowRoot ?? host.attachShadow({mode: 'open'});
+    const style = document.createElement('style');
+    style.textContent = ':host { display:block; min-width:0; min-height:0 } .reader { height:100%; overflow:auto; }';
+    shadow.append(style, reader);
+    return Component.noop;
+  }));
+"""
+        + 'defineWidget("lf-conversation-workspace"',
     )
     url = serve(
         leaf_page(
@@ -1892,6 +1900,8 @@ def test_nested_primary_reader_keeps_native_scope_navigation_and_read_evidence(
         """async () => {
         window.api = await window.__lfWidgetApi();
         window.nestedOption = document.querySelector('#email');
+        window.nestedReader = () => document.querySelector('#workspace').shadowRoot
+          .querySelector('lf-nested-reader').shadowRoot.querySelector('.reader');
         }"""
     )
     assert email.evaluate("node => node.getRootNode() === document")
@@ -1931,9 +1941,7 @@ def test_nested_primary_reader_keeps_native_scope_navigation_and_read_evidence(
     expect(
         workspace.locator('.lf-msg[data-lf-event="nested-question"]')
     ).to_be_focused()
-    assert page.evaluate(
-        "typeof api.holdFocus(document.querySelector('#workspace').reader) === 'function'"
-    )
+    assert page.evaluate("typeof api.holdFocus(nestedReader()) === 'function'")
     assert email.evaluate(
         "node => node === nestedOption && node.getRootNode() === document"
     )
@@ -1947,18 +1955,18 @@ def test_primary_reading_holds_remote_changes_before_package_layout(
     browser, serve, mode
 ):
     """A primary reader keeps one shown thread reading until its native notice opens it."""
-    page = open_page(browser, package_workspace(serve))
+    page = open_page(browser, package_workspace(serve, control_reader=True))
     workspace = page.locator("#workspace")
     workspace.get_by_role("button", name="Keep it concise.", exact=True).click()
     if mode == "Reply only":
         workspace.evaluate("""async workspace => {
-          const api = await window.__lfWidgetApi();
-          const outlet = workspace.outlet('reply-only');
-          workspace.present = (collection, parts) => {
-            api.setChildren(workspace.reader, [outlet]);
+          const reader = workspace.shadowRoot.querySelector('.reader');
+          const outlet = document.createElement('div');
+          reader.replaceChildren(outlet);
+          packageReader.render = (collection, parts) => {
             parts.reply(collection.threads.find(thread => thread.id === 'opening').key, outlet);
           };
-          await workspace.presentation.update({release: true});
+          await packageReader.presentation.update({release: true});
         }""")
     else:
         workspace.get_by_role("button", name=mode, exact=True).click()
@@ -1968,13 +1976,13 @@ def test_primary_reading_holds_remote_changes_before_package_layout(
     assert editor.evaluate("""async editor => {
       const {scrollerFor} = await window.__lfWidgetApi();
       const {readingRegionFor} = await window.__lfCheckApi();
-      const reader = document.querySelector('#workspace').reader;
+      const reader = document.querySelector('#workspace').shadowRoot.querySelector('.reader');
       return scrollerFor(editor) === reader && readingRegionFor(editor).body === reader;
     }""")
     editor.evaluate("node => node.setSelectionRange(2, 8, 'backward')")
     page.evaluate("""() => {
       const workspace = document.querySelector('#workspace');
-      window.readerNodes = [...workspace.reader.children];
+      window.readerNodes = [...workspace.shadowRoot.querySelector('.reader').children];
       window.heldMessage = workspace.querySelector('[data-lf-event="answer"]');
       window.heldEditor = workspace.querySelector('leaf-text');
     }""")
@@ -2007,7 +2015,7 @@ def test_primary_reading_holds_remote_changes_before_package_layout(
         )
     expect(workspace.locator('[data-lf-event="later-answer"]')).to_have_count(0)
     assert page.evaluate("""() => {
-      const current = [...document.querySelector('#workspace').reader.children];
+      const current = [...document.querySelector('#workspace').shadowRoot.querySelector('.reader').children];
       return current.length === readerNodes.length && current.every((node, i) => node === readerNodes[i]);
     }""")
     expect(editor).to_be_focused()
@@ -2016,7 +2024,7 @@ def test_primary_reading_holds_remote_changes_before_package_layout(
         "node => [node.selectionStart, node.selectionEnd, node.selectionDirection]"
     ) == [2, 8, "backward"]
     assert editor.bounding_box() == before
-    workspace.evaluate("async node => await node.presentation.update()")
+    workspace.evaluate("() => packageReader.presentation.update()")
     if mode != "Reply only":
         expect(workspace.locator('[data-lf-event="answer"] .lf-msg-text')).to_have_text(
             "One paragraph."
@@ -2111,28 +2119,29 @@ def test_primary_parts_keep_identity_and_nomination_order_through_admission(
     browser, serve
 ):
     """A shared outlet follows nomination order without remounting admitted turns."""
-    page = open_page(browser, package_workspace(serve))
+    page = open_page(browser, package_workspace(serve, control_reader=True))
     page.evaluate("""async () => {
-      window.api = await window.__lfWidgetApi();
       const check = await window.__lfCheckApi();
       const workspace = document.querySelector('#workspace');
+      const reader = workspace.shadowRoot.querySelector('.reader');
+      let reversed = false;
       const present = (collection, parts) => {
         const messages = collection.threads.flatMap(thread =>
           thread.turns.map(message => [thread, message]));
-        if (workspace.reversed) messages.reverse();
+        if (reversed) messages.reverse();
         for (const [thread, message] of messages)
-          parts.message(thread.key, message.key, workspace.reader);
+          parts.message(thread.key, message.key, reader);
       };
       document.addEventListener('keydown', async event => {
         if (event.key === 'F8') {
-          workspace.present = present;
-          workspace.reader.replaceChildren();
-          await workspace.presentation.update();
+          packageReader.render = present;
+          reader.replaceChildren();
+          await packageReader.presentation.update();
           window.firstPart = workspace.querySelector('[data-lf-event="answer"]');
         }
         if (event.key === 'F9') {
-          workspace.reversed = true;
-          await workspace.presentation.update();
+          reversed = true;
+          await packageReader.presentation.update();
         }
         if (event.key === 'F10')
           window.created = check.mounted().postComment({text:'Retain this turn'});

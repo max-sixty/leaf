@@ -174,7 +174,7 @@ def test_pr_review_package_keeps_the_authors_brief_distinct_and_stable(browser, 
     page_data_model.cmd_data_set(serve.page_dir, "pr-1842", record)
     page = open_page(browser, url)
     widget = page.locator("#reviewed-pr")
-    card = widget.locator(":scope > .pr-brief")
+    card = widget.locator("article.pr-brief")
 
     expect(card).to_have_attribute("data-lf-projection", "reviewed-pr")
     expect(card).to_have_attribute("data-lf-datum", "acme/leaf#1842")
@@ -380,6 +380,14 @@ def test_pr_review_disconnect_during_markdown_load_is_safe(browser, serve):
     page = browser.new_page(
         viewport={"width": 1200, "height": 900}, color_scheme="light"
     )
+    page.add_init_script("""
+        document.addEventListener('pending-task', event => {
+          const brief = event.target;
+          if (brief.id === 'moved-pr')
+            window.prDrawing = event.complete.then(() =>
+              !!brief.querySelector('[data-lf-projection="moved-pr"]'));
+        });
+    """)
     held = []
     page.route("**/vendor/markdown-it.esm.js", lambda route: held.append(route))
     try:
@@ -387,11 +395,12 @@ def test_pr_review_disconnect_during_markdown_load_is_safe(browser, serve):
             page.goto(url, wait_until="load")
         page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
         assert held, "the positive control did not hold the lazy Markdown import"
+        expect(page.locator("#reviewed-pr .pr-brief")).to_have_count(0)
         page.evaluate(
             """() => lfUnwatched(() => {
+              window.heldPrDrawing = window.prDrawing;
               const element = document.getElementById('reviewed-pr');
               window.detachedPr = element;
-              window.detachedPrMarkup = element.innerHTML;
               element.remove();
               const moved = document.getElementById('moved-pr');
               const parent = moved.parentElement;
@@ -410,8 +419,11 @@ def test_pr_review_disconnect_during_markdown_load_is_safe(browser, serve):
         expect(page.locator("#moved-pr .pr-brief h3")).to_have_text(
             "Keep delayed rendering safe"
         )
+        assert page.evaluate("() => window.heldPrDrawing") is True
+        # The generated box can leave with the root. The late load must not publish a brief.
         assert page.evaluate(
-            "() => window.detachedPr.innerHTML === window.detachedPrMarkup"
+            """() => !window.detachedPr.querySelector('.pr-brief')
+              && !window.detachedPr.hasAttribute('data-lf-draw-reported')"""
         )
     finally:
         while held:

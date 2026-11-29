@@ -51,7 +51,7 @@ export const Tally = Html.component({
   init: () => ({}),
   update: {
     ClickedNext: ($) =>
-      $.props.region ? $.run(NextOnMe.make({ within: $.props.region })) : $.model,
+      $.props.region ? $.run(NextOnMe.make({ within: $.props.region })) : $,
   },
   view: (h) => {
     const { ready, done, generic, named, words, next, onUser } = h.props;

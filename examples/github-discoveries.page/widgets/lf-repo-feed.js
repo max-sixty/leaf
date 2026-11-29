@@ -243,7 +243,7 @@ class RepoFeed extends LeafElement {
           text: `How does “${item.title}” in ${item.repo} connect to my work?\n\n${item.url}`,
           anchor: { section: this.id, datum: item.id },
         });
-    void Effect.runPromise(Effect.provide(command.effect, leafServices(this)));
+    void Effect.runPromise(command.effect.pipe(leafServices(this)));
   }
 
   render() {

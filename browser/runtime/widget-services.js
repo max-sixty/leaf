@@ -52,7 +52,7 @@
      started nothing, as for empty `text` or off Leaf.
    - `ShowHeld` shows what the element's `HeldReading`s hold back, since the reader
      asked to see it (held-news.js, `showHeldReadings`). */
-import { Command, Effect, Layer, Schema } from "/vendor/effect-ui.js";
+import { Command, Effect, Schema } from "/vendor/effect-ui.js";
 import { mounted } from "./host/mounted.js";
 import { tabStore } from "./state/tab-store.js";
 import { ANNOUNCE, sendGesture } from "./lib/widget-events.js";
@@ -125,46 +125,57 @@ const send = (element, type, detail) =>
     return (await delivery) ? "admitted" : "refused";
   });
 
-/** Leaf's services for the widget `element`. */
-export const leafServices = (element) =>
-  Layer.mergeAll(
-    RecordAction.toLayer((args) => send(element, "lf-action", stripUndefined(args))),
-    TakeBack.toLayer((args) => send(element, "lf-undo", stripUndefined(args))),
-    OpenObligation.toLayer(({ id }) =>
+/** Every service a widget may ask of Leaf, which `leafServices` provides. */
+
+/** Provide Leaf's services for the widget `element` to an effect, as
+ *  `effect.pipe(leafServices(element))`. Each is the implementation `X.toLayer(fn)`
+ *  would hold, provided as it stands: building a Layer on every mount cost each widget
+ *  more than its own first draw. */
+export const leafServices = (element) => (effect) =>
+  effect.pipe(
+    Effect.provideService(RecordAction, (args) =>
+      send(element, "lf-action", stripUndefined(args)),
+    ),
+    Effect.provideService(TakeBack, (args) =>
+      send(element, "lf-undo", stripUndefined(args)),
+    ),
+    Effect.provideService(OpenObligation, ({ id }) =>
       Effect.sync(() => {
         void mounted()?.openObligation(id);
       }),
     ),
-    NextOnMe.toLayer(({ within }) =>
+    Effect.provideService(NextOnMe, ({ within }) =>
       Effect.sync(() => {
         void mounted()?.nextObligation({ within });
       }),
     ),
-    NavigateToDatum.toLayer(({ reference, key, success, missing, focus = false }) =>
-      Effect.sync(() => {
-        mounted()?.navigateToDatum(element, reference, key, {
-          focus,
-          success,
-          missing,
-        });
-      }),
+    Effect.provideService(
+      NavigateToDatum,
+      ({ reference, key, success, missing, focus = false }) =>
+        Effect.sync(() => {
+          mounted()?.navigateToDatum(element, reference, key, {
+            focus,
+            success,
+            missing,
+          });
+        }),
     ),
-    Announce.toLayer(({ words }) =>
+    Effect.provideService(Announce, ({ words }) =>
       Effect.sync(() => {
         window.dispatchEvent(new CustomEvent(ANNOUNCE, { detail: words }));
       }),
     ),
-    KeepInTab.toLayer(({ key, value }) =>
+    Effect.provideService(KeepInTab, ({ key, value }) =>
       Effect.sync(() => {
         tabStore.set(key, value);
       }),
     ),
-    OpenThread.toLayer(({ thread, part }) =>
+    Effect.provideService(OpenThread, ({ thread, part }) =>
       Effect.sync(() => {
         void mounted()?.openThread(thread, { part });
       }),
     ),
-    StartThread.toLayer(({ text, anchor }) =>
+    Effect.provideService(StartThread, ({ text, anchor }) =>
       Effect.promise(async () => {
         const started = mounted()?.startThread({
           text,
@@ -174,7 +185,7 @@ export const leafServices = (element) =>
         return (await started.delivery) ? "admitted" : "refused";
       }),
     ),
-    ShowHeld.toLayer(() =>
+    Effect.provideService(ShowHeld, () =>
       Effect.sync(() => {
         mounted()?.showHeldReadings(element);
       }),

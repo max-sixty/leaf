@@ -23,7 +23,7 @@ import { offerAttributes } from "/runtime/lib/controls.js";
 // The title of the keys a mark and its group answer.
 export const SECTION = "In the options";
 
-/** A key badge the keyboard presenter paints. @param {any} h */
+/** A key badge the keyboard presenter paints. @template Msg @param {Html.H<Msg>} h */
 export const KeyBadge = (h) =>
   h.span
     .attrs(offerAttributes("span", "lf-key-badge"))
@@ -123,7 +123,7 @@ const OptionFace = Html.component({
     PressedReply: ($) =>
       $.props.thread
         ? $.run(OpenThread.make({ thread: $.props.thread, part: "reply" }))
-        : $.model,
+        : $,
   },
   view: (h) => {
     const { face } = h.props;
@@ -171,7 +171,8 @@ const OptionFace = Html.component({
 // "section" says nothing, so the name stands alone, and pointing at it previews the
 // block, as a link into the page does (`placePreview`). It is chrome throughout — a
 // thing to work and nothing else, so paper drops it.
-/** @param {any} h @param {{target: string, text: string}} ref @param {Element} option */
+/** @template Msg @param {Html.H<Msg>} h @param {{target: string, text: string}} ref
+ *  @param {Element} option */
 const Reference = (h, { target, text }, option) =>
   h.a
     .attrs(offerAttributes("a", "lf-ref"))

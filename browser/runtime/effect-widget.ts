@@ -11,7 +11,9 @@
      `display: contents` `div` marked as words the source lacks (`data-lf-gen`), so
      what it draws comes first in reading and focus order, as a tab strip comes before
      its panels. A widget that draws its authored children in their place hides them
-     from its stylesheet while it draws.
+     from its stylesheet while it draws. lf-gloss.js decorates its authored children from
+     here: `inputs` hands it the author's nodes, a Mount listens to them, and
+     Commands of its own act on them.
    - With `shadow: true` it draws in an open shadow root of its own, where a `<slot>`
      the view draws shows the authored children in place. A widget that draws on both
      sides of those children, or around them, draws its controls around the slot and
@@ -51,6 +53,23 @@
    by its lowercased tag, with the event as `detail`, as `BrowserHost.defineElement`
    dispatches one.
 
+   Types. `defineWidget` takes the component's own types, so the type check holds a
+   widget to the props and calls above. `inputs` returns the props as the `props`
+   Schema types them, and may leave out only optional ones, such as `state` and the
+   `properties`. A prop named in `properties` that the Schema requires still comes
+   from `inputs`. A widget may have no `inputs` where every prop is optional. A
+   member's `get` reads the Model, and its `set` returns a message. Each Command and
+   Mount whose requirement the component's type carries asks only for Leaf's services
+   or `Html.Host`. The check misses a prop `inputs` returns that the component lacks,
+   and it trusts the component's own type for `state`.
+
+   A part of the component typed `any` drops its requirement from the component's
+   type. So `view` infers its `h` from the component, and a separate view function
+   takes its `h` as `Html.H<Msg>`. An update over an empty Model that returns
+   `$.model` in one branch and a step in another drops the step's requirement too: a
+   step is a `{}`, so the union keeps only the Model. Such an update returns `$` where
+   nothing changes.
+
    Effects on its own nodes. The component focuses, scrolls, measures or selects a
    node its view drew with Effect UI's `HtmlCommand`, on an `Html.ref` the view
    attached, which runs once the draw its update caused has committed. The element
@@ -66,7 +85,11 @@
    `node` is one its view drew. `DECLARED` lists those members, and `declare` refuses
    any other key. Each stands on the element until the root closes. A Mount on a node
    the view drew for another widget, such as a child widget's element, declares for
-   this widget. Each call says `lf-layout`, so Leaf reads them again. A widget gives the
+   this widget. Each call says `lf-layout`, so Leaf reads them again, except
+   `lfPreview`, which Leaf reads at each aim: `lf-layout` would wake every geometry
+   reader on the page for nothing, and `lf-preview` would show a preview under a
+   pointer that hasn't moved, so a widget whose standing preview changes says
+   `lf-preview` itself. A widget gives the
    Mount, as its args, what its declarations read, and declares on each change of them
    (the Mount's `changes`), the one hook Effect UI gives on a draw the component's own
    Model starts. After a draw the adapter started, from a set of `state`, an input or a
@@ -201,8 +224,9 @@ import { scrollIntoView } from "./readings/landing-scroll.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
-import { leafServices } from "./widget-services.js";
+import { leafServices, type LeafServices } from "./widget-services.js";
 import { share } from "./base/snapshot.js";
+import type { Renderer } from "@effect/ui";
 import type { ScopeOptions } from "./base/command-declaration.js";
 import type { Command } from "./dom/keyboard/bindings.js";
 
@@ -210,16 +234,29 @@ import type { Command } from "./dom/keyboard/bindings.js";
  *  sets one and off a Leaf page. A component's own `props` Schema extends it. */
 export const widgetProps = { state: Schema.optional(Schema.Unknown) };
 
-/** A property that reads and writes the component's Model. */
-export type Member = { get: (model: any) => unknown; set: (value: any) => unknown };
+// What a component's Commands and Mounts may ask for: Leaf's services and the
+// `Html.Host` the element gives it (`leafHost`).
+type Provided = LeafServices | Html.Host;
 
-export type WidgetOptions = {
+// The options of a widget whose component takes `Props`, holds `Model` and hears `Msg`.
+// `inputs` returns the props and may leave out optional ones, such as `state`, which
+// Leaf sets, and the `properties`, which the page's code may set.
+type WidgetOptions<Props, Model, Msg> = {
   shadow?: boolean;
   statics?: Record<string, unknown>;
-  inputs?: (element: HTMLElement, reread: () => void) => Record<string, unknown>;
-  properties?: readonly string[];
-  members?: Record<string, Member>;
+  inputs: (element: HTMLElement, reread: () => void) => NoInfer<Props>;
+  properties?: readonly Exclude<keyof Props & string, "state">[];
+  members?: Record<
+    string,
+    { get: (model: Model) => unknown; set: (value: unknown) => Msg }
+  >;
 };
+
+// A widget leaves its options out, or `inputs` out of them, only where every prop is
+// optional, since nothing else gives a required one.
+type Options<Props, Model, Msg> = {} extends Props
+  ? [options?: Partial<WidgetOptions<Props, Model, Msg>>]
+  : [options: WidgetOptions<Props, Model, Msg>];
 
 // Every member Leaf reads off a widget's element (runtime-globals.d.ts), `lfHold`
 // included, which Leaf reads off the outlet a widget returns, the element itself where
@@ -241,12 +278,6 @@ const DECLARED = [
 
 /** What a widget states on its element for Leaf to read. */
 export type Declarations = Partial<Pick<HTMLElement, (typeof DECLARED)[number]>>;
-
-type Root = {
-  setProps: (props: unknown) => void;
-  model: () => unknown;
-  send: (message: unknown) => void;
-};
 
 let mounts = 0;
 
@@ -426,23 +457,30 @@ export function declare(node: Node, declarations: Declarations) {
   const declared = declaredOn.get(element) ?? new Set();
   for (const key of keys) declared.add(key as string);
   declaredOn.set(element, declared);
-  layoutChanged(element);
+  if (keys.some((key) => key !== "lfPreview")) layoutChanged(element);
 }
 
 /** Define `tag` as a widget that draws `component`, an Effect UI HTML component whose
  *  props hold `state`, what `inputs` returns and the `properties`. */
-export function defineWidget(
+export function defineWidget<Props extends object, Model, Msg>(
   tag: string,
-  component: any,
-  {
-    shadow = false,
-    statics,
-    inputs,
-    properties = [],
-    members = {},
-  }: WidgetOptions = {},
+  component: Component.Component<
+    string,
+    Props,
+    Model,
+    Msg,
+    { readonly _tag: string },
+    Provided,
+    Html.Elements,
+    unknown
+  >,
+  ...[{ shadow = false, statics, inputs, properties = [], members = {} } = {}]: Options<
+    Props,
+    Model,
+    Msg
+  >
 ) {
-  const withLeafHost: any = Component.provide(component, leafHost);
+  const withLeafHost = Component.provide(component, leafHost);
   const Widget = class extends HTMLElement {
     static {
       for (const name of properties)
@@ -473,13 +511,13 @@ export function defineWidget(
         });
     }
     #state: unknown = undefined;
-    #inputs: Record<string, unknown> = {};
+    #inputs: Partial<Props> = {};
     #properties: Record<string, unknown> = {};
-    #root: Root | undefined = undefined;
+    #root: Renderer.Root<Model, Msg, Props> | undefined = undefined;
     // The Model the last root ended with, which `members` read while none stands.
-    #ended: unknown = undefined;
+    #ended: Model | undefined = undefined;
     // The messages `members` set while no root stood, which the next root takes.
-    #held: unknown[] = [];
+    #held: Msg[] = [];
     #scope: Scope.Closeable | undefined = undefined;
     #container: Node | undefined = undefined;
     #unwatch: (() => void) | undefined = undefined;
@@ -602,7 +640,7 @@ export function defineWidget(
     }
 
     #props() {
-      return { ...this.#inputs, ...this.#properties, state: this.#state };
+      return { ...this.#inputs, ...this.#properties, state: this.#state } as Props;
     }
 
     // Whether the host has made its sets for this connection: at once where no host
@@ -655,19 +693,19 @@ export function defineWidget(
         {
           head: false,
           key: `${tag}:${mounts++}`,
-          onEmit: (event: { _tag: string }) => this.#emit(event),
-          fallback: (failure: any, h: any) => {
+          onEmit: (event) => this.#emit(event),
+          fallback: (failure, h) => {
             this.#failed = true;
             queueMicrotask(() => failSoft(this, Cause.squash(failure.cause)));
             return this.shadowRoot ? h.slot : h.span;
           },
         },
-      ) as Effect.Effect<Root, never, Scope.Scope>;
+      );
       const root = (this.#root = Effect.runSync(
         mounting.pipe(
-          Effect.provide(leafServices(this)),
           Effect.provideService(Scheduler.Scheduler, microtasks),
           Scope.provide(scope),
+          leafServices(this),
         ),
       ));
       const held = this.#held.splice(0);

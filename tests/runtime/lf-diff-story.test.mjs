@@ -1,0 +1,226 @@
+/* The diff's update as stories (`Story`, @effect/ui/testing): which files it holds a
+   rendering for, what the filter, Expand all and a walk ask to be done, and which thread
+   outlets it draws, with no page or Leaf behind them; and, on an element, when the
+   outlets Leaf asks for stand and go. Pierre's drawing and the acts on the drawn nodes
+   are the browser suite's (tests/browser/widgets/test_diffs.py). */
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Story } from "@effect/ui/testing";
+import { Component, Effect, Equal } from "/vendor/effect-ui.js";
+import { Announce } from "/runtime/widget-services.js";
+import {
+  Diff,
+  DiffMessage,
+  FindStep,
+  FoldAll,
+  Land,
+  ReturnFocus,
+} from "../../packages/diff/widgets/lf-diff.js";
+
+/** @param {string} path @param {number} lines */
+const patch = (path, lines = 1) =>
+  `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n` +
+  `@@ -1,${lines} +1,${lines} @@\n` +
+  Array.from({ length: lines }, (_, line) => `-old ${line}\n+new ${line}\n`).join("");
+
+// The element stands in as a node compared as itself, as `inputs` marks the nodes it
+// reads.
+const host = Equal.byReferenceUnsafe(document.createElement("lf-diff"));
+const props = {
+  host,
+  refusal: null,
+  singleFile: false,
+  collapsed: false,
+  overflow: null,
+  pinned: true,
+  commentable: true,
+  notes: [],
+  value: patch("a.py") + patch("b.py"),
+};
+
+/** @param {(s: any) => void} steps @param {object} [given] */
+const story = (steps, given = {}) =>
+  Effect.gen(function* () {
+    steps(yield* Story.make(Diff, { ...props, ...given }));
+  }).pipe(Effect.scoped, Effect.runSync);
+
+/** The files a story holds a rendering for, by path. @param {any} s */
+const rendering = (s) =>
+  ["a.py", "b.py"].filter((path) =>
+    s.subscriptions.some((/** @type {string} */ key) => key.includes(path)),
+  );
+
+test("each open file is rendered as it arrives, and a closed one as it opens", () => {
+  story((s) => assert.deepEqual(rendering(s), ["a.py", "b.py"]));
+  story(
+    (s) => {
+      assert.deepEqual(s.subscriptions, []);
+      s.send(DiffMessage.ToggledFile({ path: "b.py", open: true }));
+      assert.deepEqual(rendering(s), ["b.py"]);
+      // A file closed before its rows arrive renders nothing more.
+      s.send(DiffMessage.ToggledFile({ path: "b.py", open: false }));
+      assert.deepEqual(s.subscriptions, []);
+    },
+    { collapsed: true },
+  );
+});
+
+test("file view renders the file it shows, and the one a reveal selects", () =>
+  story(
+    (s) => {
+      assert.deepEqual(rendering(s), ["a.py"]);
+      s.send(DiffMessage.RevealedFile({ path: "b.py" }));
+      assert.equal(s.model.active, "b.py");
+      assert.deepEqual(rendering(s), ["b.py"]);
+    },
+    { singleFile: true },
+  ));
+
+/** Resolve the return of focus the story's last message asked for, after checking
+ *  where it goes. Its args hold the element, which `expectExact` would walk, so it is
+ *  checked as itself. @param {any} s @param {boolean} toSearch */
+const returned = (s, toSearch) => {
+  const [{ command }] = s.pending;
+  assert.equal(command.name, "ReturnDiffFocus");
+  assert.equal(command.args.host, host);
+  assert.equal(command.args.toSearch, toSearch);
+  s.resolve(ReturnFocus, Component.noop);
+};
+
+test("Escape clears a live query and returns to the filter, then leaves it", () =>
+  story((s) => {
+    s.send(DiffMessage.Searched({ query: "b.py", hold: "320px" }));
+    assert.deepEqual([s.model.query, s.model.hold], ["b.py", "320px"]);
+    returned(s.send(DiffMessage.PressedClearFilter()), true);
+    assert.deepEqual([s.model.query, s.model.hold], ["", ""]);
+    returned(s.send(DiffMessage.PressedLeaveFilter()), false);
+  }));
+
+test("Expand all folds the files the filter shows, and says the fold it made", () =>
+  story((s) => {
+    s.send(DiffMessage.Searched({ query: "a.py", hold: "" }));
+    s.send(DiffMessage.PressedFoldAll())
+      .expectExact(FoldAll.make({ paths: ["a.py"] }))
+      .resolve(FoldAll, DiffMessage.FoldedAll({ paths: ["a.py"], open: false }))
+      .expectExact(Announce.make({ words: "Collapsed all files" }))
+      .resolve(Announce, Component.noop);
+    assert.deepEqual(s.model.folds, { "a.py": false });
+    assert.deepEqual(rendering(s), ["b.py"]);
+  }));
+
+test("Leaf's ask for outlets adds them, and its commit takes away those it left", () =>
+  story((s) => {
+    const line = JSON.stringify(["a.py", "new", 1]);
+    const file = JSON.stringify(["b.py", "file"]);
+    s.send(DiffMessage.RequestedSeats({ keys: [line] }));
+    s.send(DiffMessage.RequestedSeats({ keys: [file] }));
+    assert.deepEqual([s.model.outlets, s.model.seats], [[line, file], 2]);
+    s.send(DiffMessage.CommittedSeats({ keys: [file] }));
+    assert.deepEqual(s.model.outlets, [file]);
+  }));
+
+test("a step reads each walked file's hunks, and lands once its gesture still stands", () =>
+  story(
+    (s) => {
+      s.send(DiffMessage.PressedStep({ unit: "hunk", back: false }))
+        .expectExact(
+          FindStep.make({
+            unit: "hunk",
+            back: false,
+            every: false,
+            files: ["a.py", "b.py"].map((path) => ({
+              path,
+              drawn: false,
+              first: JSON.stringify([path, "old", 1]),
+              last: JSON.stringify([path, "old", 1]),
+            })),
+          }),
+        )
+        .resolve(
+          FindStep,
+          DiffMessage.FoundStep({
+            unit: "hunk",
+            path: "b.py",
+            key: JSON.stringify(["b.py", "old", 1]),
+          }),
+        );
+      assert.equal(s.model.step.path, "b.py");
+      assert.equal(s.model.folds["b.py"], true);
+      // A step whose gesture the user has moved on from lands nowhere.
+      s.send(DiffMessage.CheckedStep({ id: s.model.step.id, stands: false }));
+      assert.equal(s.model.step, null);
+      s.send(
+        DiffMessage.FoundStep({ unit: "hunk", path: "a.py", key: '["a.py","old",1]' }),
+      );
+      s.send(DiffMessage.CheckedStep({ id: s.model.step.id, stands: true }))
+        .expectExact(
+          Land.make({
+            unit: "hunk",
+            path: "a.py",
+            key: '["a.py","old",1]',
+            every: false,
+          }),
+        )
+        .resolve(Land, DiffMessage.Landed({ words: "Hunk 1 of 1: a.py" }))
+        .expectExact(Announce.make({ words: "Hunk 1 of 1: a.py" }))
+        .resolve(Announce, Component.noop);
+      assert.equal(s.model.step, null);
+    },
+    { collapsed: true, value: patch("a.py", 3) + patch("b.py", 3) },
+  ));
+
+/** Let the element mount and Effect UI's draws and Mounts settle. */
+const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+test("an outlet Leaf asks for is drawn before the call answers, and goes on its commit", async () => {
+  const el = /** @type {HTMLElement & {value: unknown, threadOutlets?: Function}} */ (
+    document.createElement("lf-diff")
+  );
+  el.id = "patch";
+  el.setAttribute("collapsed", "");
+  // One file, so the diff draws no filter field, whose form internals happy-dom lacks.
+  el.value = patch("b.py");
+  document.body.append(el);
+  try {
+    await settled();
+    const root = /** @type {ShadowRoot} */ (el.shadowRoot);
+    const head = root.querySelector('[data-lf-datum=\'["b.py","file"]\']');
+    assert.ok(head && el.threadOutlets);
+    const key = JSON.stringify(["b.py", "file"]);
+    const target = (/** @type {Element | null} */ datumElement) => ({
+      anchor: { section: "patch", datum: key },
+      placement: { status: "exact", datumElement },
+      thread: null,
+    });
+    /** @type {(() => void)[]} */
+    const commits = [];
+    const context = {
+      signal: new AbortController().signal,
+      onCommit: (/** @type {() => void} */ run) => commits.push(run),
+    };
+    const outlets = () => [...root.querySelectorAll("[data-lf-thread-datum]")];
+    // The outlet stands only once the draw the ask started has committed.
+    const asked = el.threadOutlets([target(head)], context);
+    assert.ok(asked instanceof Promise);
+    assert.deepEqual(outlets(), []);
+    const [outlet] = await asked;
+    assert.deepEqual(outlets(), [outlet]);
+    assert.equal(outlet?.getAttribute("data-lf-thread-datum"), key);
+    // Asked again, it answers at once with the outlet standing.
+    assert.deepEqual(el.threadOutlets([target(head)], context), [outlet]);
+    // A placement that seats nothing keeps it until Leaf commits.
+    assert.deepEqual(el.threadOutlets([], context), []);
+    await settled();
+    assert.deepEqual(outlets(), [outlet]);
+    commits.at(-1)?.();
+    await settled();
+    assert.deepEqual(outlets(), []);
+    // A call still waiting as the widget leaves is answered, with no outlet standing.
+    const waiting = el.threadOutlets([target(head)], context);
+    el.remove();
+    const answered = await waiting;
+    assert.ok(answered.every((outlet) => outlet === null || !outlet.isConnected));
+  } finally {
+    el.remove();
+  }
+});

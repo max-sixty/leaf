@@ -1,4 +1,5 @@
-/* Authored remarks keep their prose face before and after shadow staging. A note is a
+/* Authored remarks keep their prose face beside the authored patch and docked under
+   their rows, where the diff's shadow tree shows each through a slot. A note is a
    small card under its source row, as an lf-code note is (default package, code.css):
    its left edge at the code's first column, a caret pointing up at it, and its words a
    size smaller than the code's. The code column is the rows' gutter and sign in the
@@ -11,7 +12,7 @@
 }
 /* Source rows sit inside the file's one-pixel inline borders. Reserve that
    inset while notes still stand beside the authored patch. */
-lf-diff > lf-diff-note {
+lf-diff:not(.lf-rendered) > lf-diff-note {
   margin-inline: 1px;
 }
 /* Its spacing is padding and the card is drawn inside it, so the box is the same

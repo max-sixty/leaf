@@ -27,7 +27,7 @@ export { shadowStage } from "./dom/shadow-stage.js";
 
 export { threadSurface } from "./records/thread/surface-handles.js";
 
-export { asSearchField, searchField, searchFieldMarks } from "./dom/control-labels.js";
+export { asSearchField, searchFieldMarks } from "./dom/control-labels.js";
 
 export { focusDestination, holdFocus, onUserInput } from "./dom/focus.js";
 export { retainUserIntent } from "./dom/user-intent.js";

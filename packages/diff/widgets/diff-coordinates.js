@@ -64,7 +64,7 @@ export function readDiffCoordinate(key) {
 
 /**
  * @template {{record: {path: string, previousPath?: string | null, operation?: string}}} Entry
- * @param {Entry[] | null | undefined} entries
+ * @param {readonly Entry[] | null | undefined} entries
  * @param {DiffCoordinate | null} coordinate
  */
 export function findDiffFile(entries, coordinate) {
@@ -89,7 +89,7 @@ export function findDiffFile(entries, coordinate) {
 
 // File lookup has already chosen the source's owner; its lines carry destination paths.
 /** @template {{side: string, oldLine?: number | undefined, newLine?: number | undefined}} Line
- * @param {Line[]} lines @param {DiffCoordinate | null} coordinate */
+ * @param {readonly Line[]} lines @param {DiffCoordinate | null} coordinate */
 export function findDiffLine(lines, coordinate) {
   if (!coordinate) return null;
   const matching = lines.filter((line) =>

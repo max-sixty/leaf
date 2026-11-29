@@ -112,7 +112,15 @@
    would take Leaf's cards and the user's comment box with them. The Mount that
    declares `threadOutlets` answers Leaf's call with outlets the view drew, as a task
    row's Mount answers every target with its one outlet
-   (examples/command-hub.page/widgets/lf-atlas-task.js).
+   (examples/command-hub.page/widgets/lf-atlas-task.js). Where the outlets depend on
+   the targets, as a diff's outlet under each line does, the Mount sends the component
+   the keys the targets name, the update keeps in the Model which outlets to draw, and
+   the view passes the keys it drew back as the Mount's args. The Mount answers Leaf's
+   call from its `changes` once that draw has committed, and answers a call still
+   waiting as it leaves with nulls, so Leaf's placement goes on if the widget fails.
+   Leaf's `onCommit` sends the message on which the update takes away the outlets the
+   placement no longer uses, once Leaf has moved its views out of them; until then the
+   view keeps each where it stood (packages/diff/widgets/lf-diff.ts).
 
    Drawing follows the protocol's "Drawing" rule. The root mounts once the element has
    connected and the host has made its sets for this connection, so its first props

@@ -35,11 +35,11 @@ const append = (map, key, item) => {
   if (list) list.push(item);
   else map.set(key, [item]);
 };
-// One walk of the scope, so a reading costs the scope's size rather than its size for
-// each goal (root AGENTS.md, "Responsiveness"). A nested scope's work is its own, so the
-// walk doesn't enter it. `root` is the scope, or the page or message where `scope` is
-// null.
-function workTree(root, scope) {
+// One walk of the reading's root, so a reading costs the root's size rather than its size
+// for each goal (root AGENTS.md, "Responsiveness"). A nested scope's work is its own, so
+// the walk doesn't enter it. `root` is a scope, a goal or worker, or the page or message
+// that stands in for a missing scope.
+function workTree(root) {
   const roles = widgets();
   const goals = [];
   const workers = [];
@@ -47,23 +47,23 @@ function workTree(root, scope) {
   const childWorkers = new Map();
   // Goals by their nearest goal ancestor.
   const innerGoals = new Map();
-  const visit = (parent, work, goal) => {
-    for (const element of parent.children) {
-      const role = roles[element.localName];
-      if (role?.role === "scope") continue;
-      if (role?.role === "goal") {
-        const entry = { element, role };
-        goals.push(entry);
-        if (work) append(childGoals, work, entry);
-        append(innerGoals, goal, entry);
-      } else if (role?.role === "worker") {
-        workers.push({ element, role });
-        if (work) append(childWorkers, work, element);
-      }
-      visit(element, role ? element : work, role?.role === "goal" ? element : goal);
+  const visit = (element, work, goal) => {
+    const role = roles[element.localName];
+    if (role?.role === "goal") {
+      const entry = { element, role };
+      goals.push(entry);
+      if (work) append(childGoals, work, entry);
+      append(innerGoals, goal, entry);
+    } else if (role?.role === "worker") {
+      workers.push({ element, role });
+      if (work) append(childWorkers, work, element);
     }
+    const inner = role ? element : work;
+    const innerGoal = role?.role === "goal" ? element : goal;
+    for (const child of element.children)
+      if (roles[child.localName]?.role !== "scope") visit(child, inner, innerGoal);
   };
-  visit(root, scope, null);
+  visit(root, null, null);
   const leafCache = new Map();
   const leaves = (goal) => {
     let found = leafCache.get(goal);
@@ -221,11 +221,17 @@ const openWidgetObligations = readPart((root) =>
   root.effective.obligations.user.filter((item) => hasObligationSource(item, "widget")),
 );
 
-// The work of the scope `element` is or stands in. Outside every scope it is the work
-// in no scope of the page or message holding it (`authoredScope`), and the reading's
-// `scope` is null, as a worker's `remit` outside any goal is.
+// The work `element` reads: a goal's or worker's own, itself and the work inside it, and
+// otherwise that of the scope `element` is or stands in. Outside every scope that is
+// the work in no scope of the page or message holding it (`authoredScope`), and the
+// reading's `scope` is null, as a worker's `remit` outside any goal is. A goal or
+// worker reads only its own subtree because neither's row reads its siblings, so a
+// scope of N widgets that each read their own row costs about the scope, not N times it.
 export function readWork(element) {
   const scope = workAncestor(element, "scope");
+  const own = workRole(element)?.role;
+  const root =
+    own === "goal" || own === "worker" ? element : (scope ?? authoredScope(element));
   const readings = new Map();
   const read = (element) => {
     let reading = readings.get(element);
@@ -236,7 +242,7 @@ export function readWork(element) {
     return reading;
   };
   const obligations = openWidgetObligations();
-  const tree = workTree(scope ?? authoredScope(element), scope);
+  const tree = workTree(root);
   const open = {
     tree,
     held: obligationsByRegion(

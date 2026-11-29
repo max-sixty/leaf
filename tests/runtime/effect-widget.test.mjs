@@ -486,6 +486,34 @@ test("a redraw whose outputs read the same says nothing and keeps each object, w
   }
 });
 
+test("a reconnected widget holds no output until its new root draws, and no draw of its old root stands there", async () => {
+  const { el, said } = held();
+  const answer = (/** @type {Event} */ event) => event.preventDefault();
+  document.body.append(el);
+  try {
+    el.state = { decide: { value: "ship" } };
+    await settled();
+    // It leaves with a draw of its old root still to stand, and comes back within the
+    // same task where a host answers its connection, so its new root waits for the
+    // host's `state`.
+    el.at = 2;
+    el.remove();
+    queueMicrotask(() => {
+      document.addEventListener("lf-connect", answer);
+      document.body.append(el);
+    });
+    await settled();
+    assert.equal(el.decision, null);
+    assert.ok(!said.some(([, , count]) => count === 2));
+    el.state = { decide: { value: "hold" } };
+    await settled();
+    assert.deepEqual(said.at(-1), ["hold@0", { value: "hold" }, 0]);
+  } finally {
+    document.removeEventListener("lf-connect", answer);
+    el.remove();
+  }
+});
+
 const BumpMessage = UiSchema.TaggedEnum({ Bumped: {} });
 // Marks the node it stands on as painted when it starts, as a Mount that paints the
 // author's words does.
@@ -500,7 +528,8 @@ const Bump = Mount.makeStream("Bump", { args: {} }, () =>
   Stream.make(BumpMessage.Bumped()),
 );
 // A widget whose first draw starts both: `Paint` on the node around its outputs, and
-// `Bump` on a node before them, which moves the number its outputs state.
+// `Bump` on a node before them, which moves the number its outputs state and so draws
+// them from another node.
 const Bumped = Html.component({
   name: "Bumped",
   props: Schema.Struct({ ...widgetProps }),
@@ -514,7 +543,7 @@ const Bumped = Html.component({
       .onMount(Paint({}))
       .children(
         h.span.onMount(Bump({})),
-        h.span.attr("hidden", "").onMount(Outputs({ n: model.n })),
+        (model.n % 2 ? h.b : h.span).attr("hidden", "").onMount(Outputs({ n: model.n })),
         h.output.children(String(model.n)),
       ),
 });

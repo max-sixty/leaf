@@ -578,19 +578,44 @@ const MarginMount = Mount.makeStream(
  *  a node, `Margin` stands on another. */
 export const Margin = MarginMount;
 
-// Each widget's outputs, by name, as its last committed draw stated them, which its
-// element's properties of those names give, the root that drew them closed or not.
-const outputsOf = new WeakMap();
-// The widgets whose standing root has said its outputs.
-const announced = new WeakSet();
+// What a widget's element holds of its outputs: each output by name, which the
+// element's property of that name gives, the root that stated it closed or not; the
+// values the latest draw stated, while they wait for their microtask; and whether the
+// element's connection has said its outputs.
 
-// A new root holds no output until its first draw has committed, and says its first
-// values whatever an earlier root said, as a reload does.
+const outputsOf = new WeakMap();
+
+// A connection that finds no root standing holds no output until its root's first
+// draw stands, and says that draw's values whatever an earlier root said, as a reload
+// does. What the closed root's last draw stated never stands.
 const restartOutputs = (element) => {
-  announced.delete(element);
-  const outputs = outputsOf.get(element);
-  if (outputs) for (const name of outputs.keys()) outputs.set(name, null);
+  const held = outputsOf.get(element);
+  if (!held) return;
+  held.pending = null;
+  held.said = false;
+  for (const name of held.outputs.keys()) held.outputs.set(name, null);
 };
+
+// Give `values` as the element's outputs, saying `change` where one moved.
+function stand(element, held, values) {
+  let moved = !held.said;
+  held.said = true;
+  // An output these values leave out holds no value.
+  for (const name of new Set([...held.outputs.keys(), ...Object.keys(values)])) {
+    if (!held.outputs.has(name))
+      Object.defineProperty(element, name, {
+        configurable: true,
+        enumerable: true,
+        get: () => held.outputs.get(name),
+      });
+    const was = held.outputs.get(name);
+    // An equal value keeps the object readers hold, so they read nothing into it.
+    const now = share(was, Object.hasOwn(values, name) ? values[name] : null);
+    if (now !== was) moved = true;
+    held.outputs.set(name, now);
+  }
+  if (moved) element.dispatchEvent(new Event("change"));
+}
 
 const OutputsMount = Mount.make(
   "Outputs",
@@ -599,43 +624,27 @@ const OutputsMount = Mount.make(
     Effect.gen(function* () {
       const element = drawerOf(node.parentNode);
       if (!element) return Component.noop;
-      const outputs = outputsOf.get(element) ?? new Map();
-      outputsOf.set(element, outputs);
-      const state = (values) => {
-        let moved = !announced.has(element);
-        announced.add(element);
-        // An output this draw leaves out holds no value.
-        for (const name of new Set([...outputs.keys(), ...Object.keys(values)])) {
-          if (!outputs.has(name))
-            Object.defineProperty(element, name, {
-              configurable: true,
-              enumerable: true,
-              get: () => outputs.get(name),
-            });
-          const was = outputs.get(name);
-          // An equal value keeps the object readers hold, so they read nothing into it.
-          const now = share(was, Object.hasOwn(values, name) ? values[name] : null);
-          if (now !== was) moved = true;
-          outputs.set(name, now);
-        }
-        if (moved) element.dispatchEvent(new Event("change"));
-      };
-      // The values stand a microtask after the draw that carries them, the first
-      // draw's included, once every Mount that draw started has run. The microtask
-      // takes the latest values heard, so a draw a Mount started meanwhile stands in
-      // place of the one it replaced, and it runs though the root closes first, so
-      // the element keeps what its last draw showed.
-      let latest = {};
-      let queued = false;
+      let held = outputsOf.get(element);
+      if (!held)
+        outputsOf.set(
+          element,
+          (held = { outputs: new Map(), pending: null, said: false }),
+        );
+      const outputs = held;
+      // A draw's values stand a microtask after it commits, once every Mount it
+      // started has run. Values a later draw states before then, from this node or
+      // the one that replaced it, stand in their place. The microtask runs though the
+      // root closes first, so the element keeps what its last draw showed.
       yield* Stream.runForEach(changes, ({ values }) =>
         Effect.sync(() => {
-          latest = values;
-          if (queued) return;
-          queued = true;
-          queueMicrotask(() => {
-            queued = false;
-            state(latest);
-          });
+          const queued = outputs.pending !== null;
+          outputs.pending = values;
+          if (!queued)
+            queueMicrotask(() => {
+              const latest = outputs.pending;
+              outputs.pending = null;
+              if (latest) stand(element, outputs, latest);
+            });
         }),
       );
       return Component.noop;
@@ -648,14 +657,14 @@ const OutputsMount = Mount.make(
  *  view derives from its Model and props. A widget states every output in one
  *  `Outputs` on every draw, and an output a draw leaves out reads null.
  *
- *  Each named property of the element is read-only and gives the value of the last
- *  committed draw. Before the element's first draw has committed it has no such
- *  property, and a later root's properties read null until its first draw has
- *  committed. Out of the document, each keeps the value the closed root ended with.
- *
- *  A microtask after a draw commits, the element says `change`: after each root's
- *  first draw, and after a later draw only where a value differs from the one its
- *  property gave, compared by identity and then by value as `share` compares.
+ *  Each named property of the element is read-only. A microtask after a draw
+ *  commits, the property gives that draw's value, or the value of a later draw that
+ *  has committed meanwhile, which replaces it unsaid. The element then says `change`
+ *  for the first values each connection's root states, and after that only where a
+ *  value differs from the one its property gave, compared by identity and then by
+ *  value as `share` compares. Before the element's first draw stands it has no such
+ *  property, and a later connection's properties read null until its root's first
+ *  draw stands. Out of the document, each keeps the value the closed root ended with.
  *
  *  A node takes one Mount, so where `Keys` or another Mount stands on a node,
  *  `Outputs` stands on another. */
@@ -899,6 +908,7 @@ export function defineWidget(
     connectedCallback() {
       this.#connected = true;
       if (this.#root) return;
+      restartOutputs(this);
       untracked(() => {
         this.#connecting = true;
         try {
@@ -1003,7 +1013,6 @@ export function defineWidget(
       if (inputs && this.#unread) return;
       this.#failed = false;
       this.#mended();
-      restartOutputs(this);
       const scope = (this.#scope = Scope.makeUnsafe());
       // A shadow root is a container as an element is, as `defineElement` mounts one.
       const container = (this.#container = this.shadowRoot ?? this.#box());

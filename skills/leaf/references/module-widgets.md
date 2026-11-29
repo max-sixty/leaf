@@ -79,7 +79,7 @@ const Verdict = Html.component({
 defineWidget("lf-verdict", Verdict);
 ```
 
-The view draws in a box of its own after the element's authored children, which stay
+The view draws in a box of its own before the element's authored children, which stay
 where the author put them, and `pressAttributes` marks each button as a control of
 Leaf's answer role (`module-controls.md`). Its declaration puts the question on On Me
 and admits the ids its buttons mark:

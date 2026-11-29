@@ -80,8 +80,6 @@ def starting_detached(
     caller, child = socket.socketpair()
     try:
         environment = detached_environment(harness)
-        if launcher is not None:
-            environment.pop("LEAF_HOST_LAUNCHER", None)
         with open(log or os.devnull, "wb", buffering=0) as output:
             process = subprocess.Popen(
                 [

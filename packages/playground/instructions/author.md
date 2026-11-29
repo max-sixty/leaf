@@ -313,12 +313,12 @@ The playground owns working values. Its immutable `values` record can hold field
 contributor slices, or both, and reads `undefined` until the playground has drawn.
 Declare named structured slices by setting `slices`, as
 `playground.slices = { filters: { default: DEFAULT_FILTERS, editor: "query-editor" } }`,
-where `editor` is the id of the element holding the controls that edit the slice.
-After using that editor, pressing another playground control follows the browser's
+where `editor` is the id of the element holding the controls that edit the slice; the
+record names every slice the script declares. After using that editor, pressing another playground control follows the browser's
 native focus behavior. Keep visual candidates outside the editor: their focus stays in
 place while a control changes the design, so the user can compare focus treatments,
 including an input's. Read a slice from `values`, and set it by setting `values` to a
-record of the slices it changes, as `playground.values = { filters: next }`; set it on
+record of what it changes, as `playground.values = { filters: next }`; set it on
 input, so a later control change or submission sees the edit. Names are distinct from
 field names, and the editor's own controls carry no `name`, which would make them fields
 too. Keep no second configuration object. Reset restores the authored defaults, and

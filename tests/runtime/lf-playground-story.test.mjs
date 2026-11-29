@@ -156,3 +156,18 @@ test("a slice joins with the value the log already holds for it", () =>
       assert.deepEqual(s.model.pending, {});
     },
   ));
+
+test("each edit a script sets holds, and setting the values held changes nothing", () =>
+  story(verbs(), (s) => {
+    s.send(
+      Message.DeclaredSlices({
+        slices: { filters: { default: "", editor: "editor" } },
+      }),
+    );
+    s.send(Message.SetValues({ values: { filters: "n" } }));
+    s.send(Message.SetValues({ values: { filters: "na" } }));
+    assert.equal(s.model.values.filters, "na");
+    const before = s.model;
+    s.send(Message.SetValues({ values: s.model.values }));
+    assert.equal(s.model, before);
+  }));

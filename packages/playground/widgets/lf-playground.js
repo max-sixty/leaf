@@ -19,14 +19,15 @@
  * Rejected: Leaf's own control tags, whose kind, bounds, step and unit the view copied
  * into the native inputs it drew, and whose values it checked again itself.
  *
- * The view draws its regions in its light box and its connection (`Place`) moves the
- * author's nodes into the outlets it drew for them, the fields among them, which keep
- * their values, focus and typed words as they move: Effect UI has no outlet for a
+ * The view draws its regions in its light box, and an outlet Mount on each region
+ * (`Outlet`, `Presets`) places the author's nodes there, the fields among them, which
+ * keep their values, focus and typed words as they move: Effect UI has no outlet for a
  * retained authored node, and the form must stand around the fields for its radio
- * groups to be its own. A preset's press is a control inside the author's own preset,
- * which the connection builds there and hears, since the preset is the addressable
- * member a comment outlines. The view marks each word it draws as generated, and its
- * box marks none (`wraps`), since the author's words stand inside it. A quoted
+ * groups to be its own. Leaf marks each node it places as the author's
+ * (`data-lf-authored`), so its words stay the author's though the box is generated. A
+ * preset's press is a control inside the author's own preset, which `Presets` builds
+ * there and hears, since the preset is the addressable member a comment outlines. A
+ * quoted
  * playground draws only its authored markup: its fields show the values it quotes and
  * take no input, and its own submission and Reset are gone.
  *
@@ -90,12 +91,15 @@
  * `slices` declares named structured slices, each with its authored `default` and the
  * id of the element holding the controls that edit it (`editor`); a slice the log holds
  * already joins with that value, which waits until then as restoration input, never as
- * another working model. Setting `values` sets the slices it names, as the user's edit.
- * The playground says `change` each time the configuration it draws changes, and as it
- * first draws, so a script that draws the candidates from it listens there and reads
- * `values`; a listener's failure is the page's, as any listener's is. A script that
- * writes the instruction sets `instruction` to the task's plain text as it draws, and
- * that text takes the authored `lf-playground-output`'s place. Simple previews read
+ * another working model; setting `slices` again states every slice the script
+ * declares. Setting `values` sets the fields and slices it names, as the user's edit,
+ * so setting it to itself changes nothing. The playground says `change` each time the
+ * configuration it draws changes, and as it first draws, so a script that draws the
+ * candidates from it listens there and reads `values`. A listener that throws leaves
+ * the preview it draws as it stood, with no failure box on the playground, and the
+ * agent hears its error as the page's. A script that writes the instruction sets
+ * `instruction` to the task's plain text as it draws, and that text takes the authored
+ * `lf-playground-output`'s place. Simple previews read
  * reflected `--playground-NAME` properties and `data-playground-NAME` attributes on the
  * playground and its sample roots. Rejected (the port to Effect UI): handles a
  * declaration returned, and paint callbacks and an instruction provider the playground
@@ -120,16 +124,15 @@
  * answers presses on the label itself and on whatever operates inside the box.
  *
  * The narrow layout places the controls above the stage, and their height is the
- * landing inset for its content and any sticky toolbar (`Measure`). */
+ * landing inset for its content and any sticky toolbar, which the controls' outlet
+ * measures. */
 import {
   Command,
   Component,
   Effect,
   Html,
   Mount,
-  Option,
   Queue,
-  Renderer,
   Schema,
   Stream,
   Subscription,
@@ -146,7 +149,7 @@ import {
   says,
   wear,
 } from "/runtime/widget-api.js";
-import { move, setChildLists } from "/runtime/portable-api.js";
+import { move, setChildren } from "/runtime/portable-api.js";
 import { actionPress, offerAction, pressAttributes } from "/runtime/lib/controls.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -483,7 +486,6 @@ const Props = Schema.Struct({
   initialEdited: Schema.Record(Schema.String, Schema.Json),
   initialSubmitLabel: Schema.String,
   initialInstruction: Schema.String,
-  instruction: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
 const Configuration = Schema.Record(Schema.String, Schema.Json);
@@ -507,6 +509,8 @@ const Model = Schema.Struct({
   authoredInstruction: Schema.String,
   submitLabel: Schema.String,
   controlsHeight: Schema.NullOr(Schema.Number),
+  // The instruction a page's script set, which takes the authored one's place.
+  instruction: Schema.NullOr(Schema.String),
 });
 
 export const PlaygroundMessage = UiSchema.TaggedEnum({
@@ -522,6 +526,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   DeclaredSlices: { slices: Schema.Record(Schema.String, Slice) },
   SetValues: { values: Configuration },
   ReadInstruction: { text: Schema.String },
+  SetInstruction: { text: Schema.NullOr(Schema.String) },
   MeasuredControls: { height: Schema.Number },
 });
 const Message = PlaygroundMessage;
@@ -540,14 +545,7 @@ export const Refuse = Command.make(
     }),
 );
 
-/** The instruction a page's script set, trimmed, or null where it set none. */
-function provided({ instruction }) {
-  if (instruction === null || instruction === undefined) return null;
-  if (!instruction.trim()) throw new Error("instruction must be non-empty text");
-  return instruction.trim();
-}
-
-const instructionOf = (props, model) => provided(props) ?? model.authoredInstruction;
+const instructionOf = (model) => model.instruction ?? model.authoredInstruction;
 
 /** `value` as field or slice `name` holds it, or a throw where a field can't. */
 function typed(props, name, value) {
@@ -648,11 +646,6 @@ const without = (names, dropped) => {
 };
 const adding = (names, name) => (names.includes(name) ? names : [...names, name]);
 
-const PresetsHeader = Html.ref("playground-presets-header", "header");
-const PresetsBar = Html.ref("playground-presets", "div");
-const ControlsRegion = Html.ref("playground-controls", "div");
-const InstructionBody = Html.ref("playground-instruction-body", "div");
-
 // Whether a node is an HTML element of tag `name`.
 const isTag = (name) => (node) =>
   node instanceof HTMLElement && node.localName === name;
@@ -684,220 +677,247 @@ function previewLocation(stage, fields, editors) {
   return at && at !== at.ownerDocument.body ? at : null;
 }
 
-const PlaceArgs = {
-  host: Control,
-  presets: Schema.Array(
-    Schema.Struct({
-      node: Control,
-      label: Schema.String,
-      pressed: Schema.Boolean,
-    }),
-  ),
-  asides: Schema.Array(Control),
-  stage: Schema.Array(AnyNode),
-  output: Schema.NullOr(Control),
-  fields: Schema.Array(Field),
-  editors: Schema.Array(Schema.String),
-  pageSubmit: Schema.NullOr(Control),
-  submitWords: Schema.String,
-  submitRoom: Schema.String,
-};
-
-/** The playground's connection to the author's form: it places the author's nodes in
- *  the outlets the view drew, builds the presets' presses inside them and the words of
- *  a submission the page wrote, and hears the form, telling `update` what the user
- *  changed and when a gesture ended. It acts on the author's nodes itself where
- *  `update` has nothing to decide: a press on a candidate's body, and a press that
- *  keeps the user's place in the preview. Leaving puts the author's nodes back. */
-const Place = Mount.makeStream(
-  "PlaygroundPlace",
-  { args: PlaceArgs },
-  (stageNode, args, changes) =>
-    Stream.unwrap(
+/** An outlet the view drew for the author's `nodes`, which it places after the children
+ *  the view drew in it and follows as they change, and gives back to the playground as
+ *  it leaves. The controls' outlet also says its height, which the narrow layout
+ *  insets the stage by (`measures`), and makes its first node the pane's reading
+ *  region, the body in it that may scroll (`scrolls`). */
+const Outlet = Mount.makeStream(
+  "PlaygroundOutlet",
+  {
+    args: {
+      host: Control,
+      nodes: Schema.Array(AnyNode),
+      measures: Schema.Boolean,
+      scrolls: Schema.NullOr(Schema.String),
+    },
+  },
+  (outlet, args, changes) =>
+    Stream.callback((queue) =>
       Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const presetsBar =
-          Option.getOrNull(yield* refs.lookup(PresetsHeader)) ??
-          Option.getOrNull(yield* refs.lookup(PresetsBar));
-        const controls = Option.getOrNull(yield* refs.lookup(ControlsRegion));
-        const body = Option.getOrNull(yield* refs.lookup(InstructionBody));
-        return Stream.callback((queue) =>
-          connect(
-            (message) => Queue.offerUnsafe(queue, message),
-            stageNode,
-            args,
-            changes,
-            {
-              presetsBar,
-              controls,
-              body,
-            },
-          ),
+        const drawn = [...outlet.childNodes];
+        let placed = args.nodes;
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const observer = args.measures
+              ? sizeObserver((entries) => {
+                  const box = entries[0]?.borderBoxSize[0];
+                  if (box)
+                    Queue.offerUnsafe(
+                      queue,
+                      Message.MeasuredControls({
+                        height: Math.round(box.blockSize * 64) / 64,
+                      }),
+                    );
+                })
+              : null;
+            observer?.observe(outlet);
+            return observer;
+          }),
+          (observer) =>
+            Effect.sync(() => {
+              observer?.disconnect();
+              const [first] = placed;
+              if (args.scrolls && first instanceof Element)
+                first.removeAttribute("data-lf-scroll");
+              for (const node of placed) move(args.host, node, null);
+            }),
+        );
+        yield* Stream.runForEach(changes, ({ nodes, scrolls }) =>
+          Effect.sync(() => {
+            placed = nodes;
+            setChildren(outlet, [...drawn, ...nodes]);
+            const [first] = nodes;
+            if (scrolls && first instanceof Element)
+              keeps(first, "data-lf-scroll", scrolls);
+          }),
         );
       }),
     ),
 );
 
-function connect(send, stageNode, args, changes, { presetsBar, controls, body }) {
-  return Effect.gen(function* () {
-    const { host, asides, stage, output, fields } = args;
-    let latest = args;
-    const placed = yield* Effect.acquireRelease(
-      Effect.sync(() => {
-        const authored = [...host.childNodes].filter(
-          (node) => !(node instanceof Element && node.contains(stageNode)),
-        );
-        const lists = [[stageNode, [...stage]]];
-        if (presetsBar) lists.push([presetsBar, args.presets.map(({ node }) => node)]);
-        if (controls && asides.length)
-          lists.push([
-            controls,
-            [
-              ...(presetsBar?.parentElement === controls ? [presetsBar] : []),
-              ...asides,
-            ],
-          ]);
-        if (body && output) lists.push([body, [output]]);
-        setChildLists(lists);
-        // Each pane hosts a reading region, whose body is the box in it that may
-        // scroll. The controls pane's is the author's first aside, or the presets
-        // where they wrote none.
-        keeps(asides[0], "data-lf-scroll", "controls");
+/** The presets, placed in the bar the view drew for them, each a group of its words
+ *  and a press the playground builds inside it, since the preset is the addressable
+ *  member a comment outlines. A press tells `update` which preset; each press says
+ *  whether the configuration holds its settings. */
+const Presets = Mount.makeStream(
+  "PlaygroundPresets",
+  {
+    args: {
+      host: Control,
+      presets: Schema.Array(
+        Schema.Struct({ node: Control, label: Schema.String, pressed: Schema.Boolean }),
+      ),
+    },
+  },
+  (bar, args, changes) =>
+    Stream.callback((queue) =>
+      Effect.gen(function* () {
+        const presses = new Map();
+        let placed = args.presets;
         // A preset is a group of its words and its press, named by its label, and a
         // screen reader and Leaf's chrome both call it a preset unless its author
         // named its kind.
-        const presses = args.presets.map(({ node, label }, index) => {
+        const press = (node, label) => {
           keeps(node, "role", "group");
           keeps(node, "aria-label", label);
           if (!node.hasAttribute("aria-roledescription"))
             node.setAttribute("aria-roledescription", "preset");
-          const press = offerAction("word", "lf-playground-preset", label);
-          press.addEventListener("click", () => send(Message.PressedPreset({ index })));
-          node.append(press);
-          return press;
-        });
-        // The submission the page wrote says what pressing it does, in the words the
-        // view's own submission says.
-        const submit = args.pageSubmit;
-        const submitAuthored = submit ? [...submit.childNodes] : [];
-        const submitWords = document.createElement("span");
-        submitWords.setAttribute("data-lf-gen", "1");
-        if (submit) {
-          submit.replaceChildren(submitWords);
-          submit.dataset.lfRoom = args.submitRoom;
-        }
-        const paint = (next) => {
-          latest = next;
-          next.presets.forEach(({ pressed }, index) =>
-            keeps(presses[index], "aria-pressed", pressed),
-          );
-          keepsText(submitWords, next.submitWords);
+          const made = offerAction("word", "lf-playground-preset", label);
+          made.addEventListener("click", () => {
+            const index = placed.findIndex((preset) => preset.node === node);
+            Queue.offerUnsafe(queue, Message.PressedPreset({ index }));
+          });
+          node.append(made);
+          return made;
         };
-        paint(args);
-        const controller = new AbortController();
-        const { signal } = controller;
-        // What the user changed in a field, heard before the page's own listeners,
-        // so they read the new configuration.
-        host.addEventListener(
-          "input",
-          (event) => {
-            const { target } = event;
-            const field = fields.find(
-              (each) => target instanceof HTMLElement && each.controls.includes(target),
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            for (const made of presses.values()) made.remove();
+            for (const { node } of placed) move(args.host, node, null);
+          }),
+        );
+        yield* Stream.runForEach(changes, ({ presets }) =>
+          Effect.sync(() => {
+            placed = presets;
+            setChildren(
+              bar,
+              presets.map(({ node }) => node),
             );
-            if (!field) return;
-            const value = read(field);
-            send(
-              value === undefined
-                ? Message.Blanked({ name: field.name })
-                : Message.Edited({ name: field.name, value }),
-            );
-          },
-          { capture: true, signal },
+            const current = new Set(presets.map(({ node }) => node));
+            for (const [node, made] of presses)
+              if (!current.has(node)) {
+                made.remove();
+                presses.delete(node);
+              }
+            for (const { node, label, pressed } of presets) {
+              const made = presses.get(node) ?? press(node, label);
+              presses.set(node, made);
+              keeps(made, "aria-pressed", pressed);
+            }
+          }),
         );
-        // A gesture records the settings when it ends. These reach the playground
-        // after the handlers inside it, a script's included; its own `change` is the
-        // configuration's, which ends nothing.
-        for (const type of ["change", "click"])
-          host.addEventListener(
-            type,
-            (event) => {
-              if (event.target !== host) send(Message.Ended());
-            },
-            { signal },
-          );
-        host.addEventListener("submit", (event) => event.preventDefault(), {
-          signal,
-        });
-        host.addEventListener(
-          "reset",
-          (event) => {
-            if (event.target === stageNode.closest("form")) event.preventDefault();
-          },
-          { signal },
-        );
-        // A press on a candidate's body selects its radio (the header says why).
-        host.addEventListener(
-          "click",
-          (event) => {
-            const { target } = event;
-            if (!(target instanceof Element)) return;
-            const pick = candidate(target, host, fields);
-            if (!pick || aimedAt(event, pick.box) !== pick.box) return;
-            event.preventDefault();
-            focusDestination(pick.radio, "press");
-            pick.radio.click();
-          },
-          { signal },
-        );
-        host.addEventListener(
-          "mousedown",
-          (event) => {
-            const target = event.target;
-            if (!(target instanceof Element)) return;
-            const pressed = target.closest(ONE_PRESS);
-            if (
-              pressed?.closest("lf-playground") !== host ||
-              stageNode.contains(pressed)
-            )
-              return;
-            if (!previewLocation(stageNode, fields, latest.editors)) return;
-            const selection = getSelection();
-            if (selection && !stageNode.contains(selection.focusNode))
-              selection.removeAllRanges();
-            if (!target.closest('input[type="range"]')) event.preventDefault();
-          },
-          { signal },
-        );
-        const stopPress = onPress((start) =>
-          holdRangePreview(
-            start,
-            signal,
-            host,
-            stageNode,
-            fields,
-            () => latest.editors,
-          ),
-        );
-        const release = () => {
-          controller.abort();
-          stopPress();
-          for (const press of presses) press.remove();
-          if (submit) {
-            submit.replaceChildren(...submitAuthored);
-            delete submit.dataset.lfRoom;
-          }
-          for (const node of authored) move(host, node, null);
-        };
-        return { paint, release };
       }),
-      ({ release }) => Effect.sync(release),
-    );
-    yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
-      Effect.sync(() => placed.paint(next)),
-    );
-  });
-}
+    ),
+);
+
+/** What the user does in the author's form, heard on the playground: what a field
+ *  now holds, and when a gesture ends. Effect UI's handlers on the form the view draws
+ *  hear a payload without its target, so neither which field changed nor which
+ *  candidate a press landed on reaches them. It acts on the author's nodes itself where
+ *  `update` has nothing to decide: a press on a candidate's body, and a press that
+ *  keeps the user's place in the preview. */
+const Hear = Mount.makeStream(
+  "PlaygroundHear",
+  {
+    args: {
+      host: Control,
+      fields: Schema.Array(Field),
+      editors: Schema.Array(Schema.String),
+    },
+  },
+  (region, args, changes) =>
+    Stream.callback((queue) =>
+      Effect.gen(function* () {
+        const { host } = args;
+        const stage = region.querySelector(".lf-playground-stage") ?? region;
+        let { fields, editors } = args;
+        const send = (message) => Queue.offerUnsafe(queue, message);
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const controller = new AbortController();
+            const { signal } = controller;
+            // What the user changed in a field.
+            host.addEventListener(
+              "input",
+              (event) => {
+                const { target } = event;
+                const field = fields.find(
+                  (each) =>
+                    target instanceof HTMLElement && each.controls.includes(target),
+                );
+                if (!field) return;
+                const value = read(field);
+                send(
+                  value === undefined
+                    ? Message.Blanked({ name: field.name })
+                    : Message.Edited({ name: field.name, value }),
+                );
+              },
+              { capture: true, signal },
+            );
+            // A gesture records the settings when it ends. These reach the playground
+            // after the handlers inside it, a script's included; its own `change` is
+            // the configuration's, which ends nothing.
+            for (const type of ["change", "click"])
+              host.addEventListener(
+                type,
+                (event) => {
+                  if (event.target !== host) send(Message.Ended());
+                },
+                { signal },
+              );
+            host.addEventListener("submit", (event) => event.preventDefault(), {
+              signal,
+            });
+            host.addEventListener(
+              "reset",
+              (event) => {
+                if (event.target === region.closest("form")) event.preventDefault();
+              },
+              { signal },
+            );
+            // A press on a candidate's body selects its radio (the header says why).
+            host.addEventListener(
+              "click",
+              (event) => {
+                const { target } = event;
+                if (!(target instanceof Element)) return;
+                const pick = candidate(target, host, fields);
+                if (!pick || aimedAt(event, pick.box) !== pick.box) return;
+                event.preventDefault();
+                focusDestination(pick.radio, "press");
+                pick.radio.click();
+              },
+              { signal },
+            );
+            host.addEventListener(
+              "mousedown",
+              (event) => {
+                const { target } = event;
+                if (!(target instanceof Element)) return;
+                const pressed = target.closest(ONE_PRESS);
+                if (
+                  pressed?.closest("lf-playground") !== host ||
+                  stage.contains(pressed)
+                )
+                  return;
+                if (!previewLocation(stage, fields, editors)) return;
+                const selection = getSelection();
+                if (selection && !stage.contains(selection.focusNode))
+                  selection.removeAllRanges();
+                if (!target.closest('input[type="range"]')) event.preventDefault();
+              },
+              { signal },
+            );
+            const stopPress = onPress((start) =>
+              holdRangePreview(start, signal, host, stage, fields, () => editors),
+            );
+            return () => {
+              controller.abort();
+              stopPress();
+            };
+          }),
+          (release) => Effect.sync(release),
+        );
+        yield* Stream.runForEach(changes, (next) =>
+          Effect.sync(() => {
+            ({ fields, editors } = next);
+          }),
+        );
+      }),
+    ),
+);
 
 // The box around `radio` that holds no other radio of its group, past the radio's own
 // label, up to its fieldset, the rail or the playground, or null where none stands
@@ -1003,6 +1023,9 @@ const Show = Mount.makeStream(
       slots: Schema.Array(Schema.Struct({ node: Control, name: Schema.String })),
       output: Control,
       buttons: Schema.Array(Control),
+      pageSubmit: Schema.NullOr(Control),
+      submitWords: Schema.String,
+      submitRoom: Schema.String,
       values: Configuration,
       blank: Schema.Array(Schema.String),
       instruction: Schema.NullOr(Schema.String),
@@ -1022,15 +1045,31 @@ const Show = Mount.makeStream(
               node.toggleAttribute("data-lf-said", true);
             }
             host.classList.toggle("lf-rendered", true);
+            // The submission the page wrote says what pressing it does, in the words
+            // the view's own submission says.
+            const submit = args.pageSubmit;
+            const authored = submit ? [...submit.childNodes] : [];
+            const words = document.createElement("span");
+            words.setAttribute("data-lf-gen", "1");
+            if (submit) {
+              submit.replaceChildren(words);
+              submit.dataset.lfRoom = args.submitRoom;
+            }
             if (!interactive) {
               for (const field of fields)
                 for (const control of field.controls)
                   control.toggleAttribute("disabled", true);
               for (const button of buttons) button.hidden = true;
             }
+            return () => {
+              if (!submit) return;
+              submit.replaceChildren(...authored);
+              delete submit.dataset.lfRoom;
+            };
           }),
-          () =>
+          (restore) =>
             Effect.sync(() => {
+              restore();
               host.classList.toggle("lf-rendered", false);
               if (interactive) return;
               for (const field of fields)
@@ -1041,6 +1080,7 @@ const Show = Mount.makeStream(
         );
         let said = null;
         const draw = (next) => {
+          keepsText(next.pageSubmit?.firstElementChild, next.submitWords);
           for (const field of next.fields) {
             const value = next.values[field.name] ?? null;
             if (next.blank.includes(field.name) || same(read(field), value)) continue;
@@ -1082,29 +1122,6 @@ const Show = Mount.makeStream(
         yield* Stream.runForEach(changes, (next) => Effect.sync(() => draw(next)));
       }),
     ),
-);
-
-/** The controls' height, which the narrow layout insets the stage by. */
-const Measure = Mount.makeStream("PlaygroundMeasure", {}, (controls) =>
-  Stream.callback((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const observer = sizeObserver((entries) => {
-          const box = entries[0]?.borderBoxSize[0];
-          if (box)
-            Queue.offerUnsafe(
-              queue,
-              Message.MeasuredControls({
-                height: Math.round(box.blockSize * 64) / 64,
-              }),
-            );
-        });
-        observer.observe(controls);
-        return observer;
-      }),
-      (observer) => Effect.sync(() => observer.disconnect()),
-    ),
-  ),
 );
 
 /** The instruction's popover, which a change of the window's width puts away (the
@@ -1204,6 +1221,7 @@ export const Playground = Html.component({
         authoredInstruction: props.initialInstruction,
         submitLabel: props.initialSubmitLabel,
         controlsHeight: null,
+        instruction: null,
       },
       props,
     );
@@ -1260,7 +1278,7 @@ export const Playground = Html.component({
     },
     Chose: ($) => {
       const { props, model } = $;
-      const instruction = instructionOf(props, model);
+      const instruction = instructionOf(model);
       const choose = verbOf(props.state, "choose");
       if (isChosen(props, model, instruction))
         return choose?.undoable
@@ -1277,22 +1295,29 @@ export const Playground = Html.component({
         }).pipe(Command.asNoop),
       );
     },
+    // The slices a script sets are every slice it declares: one it leaves out goes, and
+    // its value waits as restoration input again, should the script declare it anew.
     DeclaredSlices: ($, { slices }) => {
       const { props, model } = $;
       const values = { ...model.values };
       const defaults = { ...model.defaults };
       const pending = { ...model.pending };
-      const editors = { ...model.editors };
+      const editors = {};
       const refused = [];
+      for (const name of Object.keys(model.editors))
+        if (!Object.hasOwn(slices, name)) {
+          const value = values[name];
+          if (value !== undefined) pending[name] = value;
+          delete values[name];
+          delete defaults[name];
+        }
       for (const [name, { default: authored, editor }] of Object.entries(slices)) {
         if (props.fields.some((field) => field.name === name)) {
           refused.push(`slice ${name} collides with a field`);
           continue;
         }
-        if (!Object.hasOwn(editors, name)) {
-          values[name] = Object.hasOwn(pending, name)
-            ? (pending[name] ?? authored)
-            : authored;
+        if (!Object.hasOwn(model.editors, name)) {
+          values[name] = pending[name] ?? authored;
           delete pending[name];
         }
         defaults[name] = authored;
@@ -1302,25 +1327,41 @@ export const Playground = Html.component({
         ...refused.map((words) => Refuse.make({ host: props.host, words })),
       );
     },
+    // A script sets the fields and slices it names, as the user's edit; a value equal to
+    // the one held changes nothing, so setting `values` to itself does nothing.
     SetValues: ($, { values: set }) => {
       const { props, model } = $;
       const values = { ...model.values };
       let unsent = model.unsent;
+      let changed = false;
       const refused = [];
       for (const [name, value] of Object.entries(set)) {
-        if (!Object.hasOwn(model.editors, name)) {
-          refused.push(`values sets ${name}, which no slice declares`);
+        if (!Object.hasOwn(model.defaults, name)) {
+          refused.push(`values sets ${name}, which no field or slice declares`);
           continue;
         }
-        values[name] = value;
+        if (same(values[name], value)) continue;
+        try {
+          values[name] = typed(props, name, value);
+        } catch (error) {
+          refused.push(String(error instanceof Error ? error.message : error));
+          continue;
+        }
         unsent = adding(unsent, name);
+        changed = true;
       }
-      return $.evolve({ values, unsent }).run(
-        Pause.make(),
-        ...refused.map((words) => Refuse.make({ host: props.host, words })),
-      );
+      const refusals = refused.map((words) => Refuse.make({ host: props.host, words }));
+      return !changed
+        ? refusals.length
+          ? $.run(...refusals)
+          : $
+        : $.evolve({ values, unsent }).run(Pause.make(), ...refusals);
     },
+    // A playground without a script's instruction states its own in authored words
+    // around `<output>` slots, which `Show` reads once they show the values, for the
+    // submission's face and the choice it records.
     ReadInstruction: ($, { text }) => $.evolve({ authoredInstruction: text }),
+    SetInstruction: ($, { text }) => $.evolve({ instruction: text }),
     MeasuredControls: ($, { height }) => $.evolve({ controlsHeight: height }),
   },
   subscriptions: ({ props, model }) => [
@@ -1347,8 +1388,14 @@ export const Playground = Html.component({
       pageSubmit,
       pageReset,
     } = props;
-    const instruction = provided(props);
+    const { instruction } = model;
     const text = instruction ?? model.authoredInstruction;
+    const choose = verbOf(props.state, "choose");
+    const chosen = isChosen(props, model, text);
+    // The submission says what pressing it does: send the working values, or withdraw
+    // the choice they match. One room holds both words.
+    const submitWords = chosen ? UNDO_WORDS : model.submitLabel;
+    const submitRoom = `${model.submitLabel}\n${UNDO_WORDS}`;
     const show = Show({
       host,
       interactive,
@@ -1356,33 +1403,38 @@ export const Playground = Html.component({
       slots: props.slots,
       output,
       buttons: [pageSubmit, pageReset].filter((button) => button !== null),
+      pageSubmit: interactive ? pageSubmit : null,
+      submitWords,
+      submitRoom,
       values: model.values,
       blank: model.blank,
       instruction,
       authoredInstruction: model.authoredInstruction,
     });
     if (!interactive) return h.span.attr("hidden", "").onMount(show);
-    const choose = verbOf(props.state, "choose");
-    const chosen = isChosen(props, model, text);
-    // The submission says what pressing it does: send the working values, or withdraw
-    // the choice they match. One room holds both words.
-    const submitWords = chosen ? UNDO_WORDS : model.submitLabel;
-    const submitRoom = `${model.submitLabel}\n${UNDO_WORDS}`;
     const pageActions = pageSubmit !== null;
     const presetsBar = !presets.length
       ? null
-      : asides.length
-        ? h.header
-            .ref(PresetsHeader)
-            .class("lf-playground-presets")
-            .attrs({ role: "group", "aria-label": "Starting points" })
-        : h.div.ref(PresetsBar).class("lf-playground-presets").attrs({
+      : (asides.length ? h.header : h.div)
+          .class("lf-playground-presets")
+          .attrs({
             role: "group",
             "aria-label": "Starting points",
-            "data-lf-scroll": "controls",
-          });
+            "data-lf-scroll": asides.length ? undefined : "controls",
+          })
+          .onMount(
+            Presets({
+              host,
+              presets: presets.map(({ node, label, settings }) => ({
+                node,
+                label,
+                pressed: Object.entries(settings).every(([name, value]) =>
+                  same(model.values[name], value),
+                ),
+              })),
+            }),
+          );
     const controlsPane = h.div
-      .ref(ControlsRegion)
       .class("lf-playground-controls-region")
       .attrs({
         "data-lf-reading-role": "pane",
@@ -1391,7 +1443,7 @@ export const Playground = Html.component({
         role: "region",
         "aria-label": "Controls",
       })
-      .onMount(Measure())
+      .onMount(Outlet({ host, nodes: asides, measures: true, scrolls: "controls" }))
       .children(presetsBar);
     const instructionId = `${host.id}-instruction`;
     const unavailable = choose?.unavailable ?? null;
@@ -1422,7 +1474,7 @@ export const Playground = Html.component({
             h.button
               .attrs(pressAttributes("commit", "lf-playground-submit"))
               .attr("data-lf-room", submitRoom)
-              .children(h.span.attr("data-lf-gen", "1").children(submitWords)),
+              .children(h.span.children(submitWords)),
             h.div
               .class("lf-playground-instruction lf-popover")
               .attrs({
@@ -1433,19 +1485,24 @@ export const Playground = Html.component({
               })
               .onMount(Popover({ host }))
               .children(
-                h.div.class("lf-playground-instruction-head").children(
-                  h.p
-                    .class("lf-playground-instruction-title lf-label")
-                    .attrs({ id: `${instructionId}-title`, "data-lf-gen": "1" })
-                    .children("Instruction to agent"),
-                  h.span.class("lf-playground-copy-seat").onMount(Copy({ text })),
-                ),
-                h.div.ref(InstructionBody).class("lf-playground-instruction-body"),
+                h.div
+                  .class("lf-playground-instruction-head")
+                  .children(
+                    h.p
+                      .class("lf-playground-instruction-title lf-label")
+                      .attr("id", `${instructionId}-title`)
+                      .children("Instruction to agent"),
+                    h.span.class("lf-playground-copy-seat").onMount(Copy({ text })),
+                  ),
+                h.div
+                  .class("lf-playground-instruction-body")
+                  .onMount(
+                    Outlet({ host, nodes: [output], measures: false, scrolls: null }),
+                  ),
               ),
             unavailable
               ? h.span
                   .class("lf-playground-unavailable")
-                  .attr("data-lf-gen", "1")
                   .children(`Submission unavailable: ${unavailable}.`)
               : null,
           ),
@@ -1494,6 +1551,7 @@ export const Playground = Html.component({
             role: "region",
             "aria-label": "Preview",
           })
+          .onMount(Hear({ host, fields, editors: Object.values(model.editors) }))
           .children(
             h.div
               .class("lf-playground-preview-body")
@@ -1501,23 +1559,11 @@ export const Playground = Html.component({
               .onMount(show)
               .children(
                 h.div.class("lf-playground-stage").onMount(
-                  Place({
+                  Outlet({
                     host,
-                    presets: presets.map(({ node, label, settings }) => ({
-                      node,
-                      label,
-                      pressed: Object.entries(settings).every(([name, value]) =>
-                        same(model.values[name], value),
-                      ),
-                    })),
-                    asides,
-                    stage: props.stage,
-                    output: pageActions ? null : output,
-                    fields,
-                    editors: Object.values(model.editors),
-                    pageSubmit,
-                    submitWords,
-                    submitRoom,
+                    nodes: props.stage,
+                    measures: false,
+                    scrolls: null,
                   }),
                 ),
               ),
@@ -1626,8 +1672,11 @@ function readForm(host) {
     // A field control a widget in the preview generated, such as a motion study's
     // scrubber, is that widget's inspection and no field, though it stands in the
     // playground's form. A page's own submit or reset button, or an output, stays the
-    // page's wherever a script moves it, so the mark excludes only fields.
-    const generated = control.closest("[data-lf-gen]");
+    // page's wherever a script moves it, so the mark excludes only fields. The box this
+    // view draws in is generated too, and the author's nodes it places there are marked
+    // the author's (`data-lf-authored`, effect-widget.js), which the climb stops at.
+    const near = control.closest("[data-lf-gen], [data-lf-authored]");
+    const generated = near?.matches("[data-lf-gen]") ? near : null;
     if (!member(control) || (generated && host.contains(generated))) continue;
     if (control instanceof HTMLInputElement && UNHELD.has(control.type)) continue;
     if (!NAME.test(control.name))
@@ -1712,7 +1761,6 @@ function readForm(host) {
 }
 
 defineWidget("lf-playground", Playground, {
-  wraps: true,
   statics: {
     // What the obligation was answered with: the instruction the chosen configuration
     // sent.
@@ -1722,20 +1770,30 @@ defineWidget("lf-playground", Playground, {
       return value.instruction;
     },
   },
-  properties: ["instruction"],
   members: {
     values: {
       get: (model) => model.values,
       set: (value) => {
-        if (!isRecord(value)) throw new TypeError("values takes a record of slices");
+        if (!isRecord(value)) throw new TypeError("values takes a record of values");
         return Message.SetValues({
           values: Object.fromEntries(
-            Object.entries(value).map(([name, slice]) => [
+            Object.entries(value).map(([name, item]) => [
               name,
-              jsonSnapshot(slice, `slice ${name}`),
+              jsonSnapshot(item, `value ${name}`),
             ]),
           ),
         });
+      },
+    },
+    // The task's plain text, which a script sets as it draws, or null for the authored
+    // instruction.
+    instruction: {
+      get: (model) => model.instruction,
+      set: (value) => {
+        if (value === null) return Message.SetInstruction({ text: null });
+        if (typeof value !== "string" || !value.trim())
+          throw new TypeError("instruction must be non-empty text, or null");
+        return Message.SetInstruction({ text: value.trim() });
       },
     },
     slices: {

@@ -52,6 +52,52 @@ test("a playground reads its own fields and leaves quoted and generated fields a
   }
 });
 
+test("a script's contract round-trips and refuses a blank instruction to the script", async () => {
+  const host = await playground(
+    "script-contract",
+    `<p id="editor">Preview</p><lf-playground-output>Use it.</lf-playground-output>`,
+  );
+  try {
+    host.slices = {
+      a: { default: 1, editor: "editor" },
+      b: { default: 2, editor: "editor" },
+    };
+    host.values = { a: 3 };
+    const { values } = host;
+    host.values = values;
+    assert.deepEqual(host.values, { a: 3, b: 2 });
+    host.slices = { a: { default: 1, editor: "editor" } };
+    assert.deepEqual(host.values, { a: 3 });
+    assert.deepEqual(Object.keys(host.slices), ["a"]);
+    assert.throws(() => {
+      host.instruction = "  ";
+    }, /non-empty text/);
+    host.instruction = "Use a.";
+    assert.equal(host.instruction, "Use a.");
+  } finally {
+    host.remove();
+  }
+});
+
+test("the author's nodes the playground places in its box keep their names", async () => {
+  const { named } = await import("/runtime/readings/passages.js");
+  const host = await playground(
+    "placed-names",
+    `<aside><label id="tone">Tone <input name="tone" value="quiet"></label></aside>
+    <p id="candidate">A quiet card</p>
+    <lf-playground-output>Use it.</lf-playground-output>`,
+  );
+  try {
+    const box = host.firstElementChild;
+    assert.ok(box?.hasAttribute("data-lf-gen"));
+    assert.ok(box.contains(host.querySelector("#candidate")));
+    assert.equal(named(host.querySelector("#candidate")), "A quiet card");
+    assert.equal(host.querySelector("aside").hasAttribute("data-lf-authored"), true);
+  } finally {
+    host.remove();
+  }
+});
+
 test("a reading follows its field while a script's provider writes the instruction", async () => {
   const host = await playground(
     "provided-instruction-reading",

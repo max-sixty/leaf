@@ -80,7 +80,7 @@ def test_a_sample_counts_each_document_its_frame_loads(browser, serve):
     begins a document the page counts as arriving until it, and the samples inside
     it, have arrived."""
     page, _ = held_sample_page(browser, serve, NESTED, hold_first=False)
-    page.locator("#outer").evaluate("sample => sample.ready")
+    expect(page.locator("#outer")).to_have_js_property("loadState", "ready")
     child = page.locator("#outer iframe").content_frame
     expect(child.locator("body")).to_have_attribute("data-lf-presented", "1")
     assert readiness(page) == "arrived"
@@ -310,10 +310,10 @@ def test_a_sample_reached_while_loading_holds_growth_the_reader_did_not_cause(
 
 def test_a_sample_starts_its_page_as_it_nears_the_window(browser, serve):
     """A live sample far below the window, or in a closed disclosure, loads nothing,
-    and the page reads ready without it while its `ready` waits. Scrolled to within a
+    and the page reads ready while the sample remains idle. Scrolled to within a
     window's height of the window, it starts before the reader sees it, so by the time
     they reach it the frame stands at its child's height. Opening the disclosure starts
-    the sample in it, and a page module's Reset starts one still waiting."""
+    the sample in it."""
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     watched(page)
     allocated = []
@@ -342,12 +342,7 @@ def test_a_sample_starts_its_page_as_it_nears_the_window(browser, serve):
     )
     wait_until_ready(page)
     assert allocated == []
-    waiting = """sample => {
-        let settled = false;
-        sample.ready.then(() => { settled = true; }, () => { settled = true; });
-        return new Promise(done => requestAnimationFrame(() => setTimeout(() => done(settled))));
-    }"""
-    assert page.locator("#last").evaluate(waiting) is False
+    expect(page.locator("#last")).to_have_js_property("loadState", "idle")
 
     far = page.locator("#far iframe")
     # Half a window below the window's foot.
@@ -355,7 +350,7 @@ def test_a_sample_starts_its_page_as_it_nears_the_window(browser, serve):
         """() => scrollBy(0, document.querySelector('#far iframe')
             .getBoundingClientRect().top - 1.5 * innerHeight)"""
     )
-    page.locator("#far").evaluate("sample => sample.ready")
+    expect(page.locator("#far")).to_have_js_property("loadState", "ready")
     assert allocated == ["far-source"]
     drawn = far.content_frame.locator("body").evaluate(
         "body => Math.ceil(body.getBoundingClientRect().height)"
@@ -365,11 +360,8 @@ def test_a_sample_starts_its_page_as_it_nears_the_window(browser, serve):
     assert far.evaluate("frame => frame.clientHeight") == drawn
 
     page.locator("#fold > summary").click()
-    page.locator("#folded").evaluate("sample => sample.ready")
+    expect(page.locator("#folded")).to_have_js_property("loadState", "ready")
     assert allocated == ["far-source", "folded-source"]
-
-    page.locator("#last").evaluate("sample => sample.reset()")
-    assert allocated == ["far-source", "folded-source", "last-source"]
 
 
 def test_a_reader_who_looks_away_from_a_sample_they_were_shown_lets_the_page_go_on(

@@ -37,7 +37,7 @@ def test_a_window_sample_scrolled_past_its_first_screen_stays_visible(browser, s
         ),
     )
     sample = page.locator("#practice")
-    sample.evaluate("async sample => await sample.ready")
+    expect(sample).to_have_js_property("loadState", "ready")
     frame = sample.locator("iframe")
     child = frame.element_handle().content_frame()
     child.evaluate(VISIBLE)

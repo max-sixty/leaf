@@ -1157,7 +1157,7 @@ def test_sample_file_editor_resize_keeps_classic_scrollbars_inside_its_document(
         ),
     )
     sample = page.locator("#practice")
-    sample.evaluate("async sample => await sample.ready")
+    expect(sample).to_have_js_property("loadState", "ready")
     frame = sample.locator("iframe")
     child = frame.element_handle().content_frame()
     editor = child.get_by_role("textbox", name="File contents", exact=True)

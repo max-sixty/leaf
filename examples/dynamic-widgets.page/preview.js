@@ -10,27 +10,27 @@ export function stageLeafPreview(container, source, onFailure) {
   frame.inert = true;
   frame.setAttribute("aria-hidden", "true");
   container.append(frame);
-  let sample;
+  let host;
   let disposed = false;
   const ready = (async () => {
-    sample = await mountSample(frame, { source });
+    host = await mountSample(frame, { source });
     if (disposed) {
-      await sample.destroy();
+      await host.destroy();
       return;
     }
-    sample.on("loading", () => {
-      sample.ready.catch((error) => {
+    host.on("loading", () => {
+      host.ready.catch((error) => {
         if (!disposed) onFailure(error);
       });
     });
-    await sample.ready;
+    await host.ready;
   })();
   return {
     frame,
     ready,
     dispose() {
       disposed = true;
-      if (sample) void sample.destroy().catch(onFailure);
+      if (host) void host.destroy().catch(onFailure);
       frame.remove();
     },
   };

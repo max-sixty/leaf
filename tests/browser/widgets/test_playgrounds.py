@@ -342,9 +342,16 @@ def test_playground_range_preserves_preview_focus_without_cancelling_native_drag
             if target is sample:
                 # An already queued restore delivered after the user leaves cannot
                 # reactivate its child window or reclaim the editor's focus.
-                assert not page.locator("#candidate-sample").evaluate(
-                    "e => e.restoreCurrentLocation()"
+                frame = target.element_handle().owner_frame()
+                frame.evaluate("""() => {
+                  document.documentElement.lfSample.receive(({method}) => {
+                    if (method === 'restore-current-location') window.restoreWasAsked = true;
+                  });
+                }""")
+                page.locator("#candidate-sample").evaluate(
+                    "e => { e.restoreLocation = new AbortController().signal; }"
                 )
+                frame.wait_for_function("window.restoreWasAsked")
                 expect(editor).to_be_focused()
     # A cancelled native default can leave the preview in place. Neither a cancelled
     # press nor replacing its candidate may claim a later deliberate editor arrival.

@@ -380,8 +380,10 @@ element.dispatchEvent(hold);
 ## Effect lifetimes
 
 - Register a listener or observer that only calls `reread()` in
-  `options.inputs(element, reread, signal)`. The signal aborts before the next reading
-  and when the root closes. Pass it to `addEventListener`, or use it to stop an observer
+  `options.inputs(element, reread, signal, model)`. On a reread, `model` is the
+  current root's Model, so a widget can look up destinations for the rows it still
+  shows. The first read receives `undefined`. Changing the Model alone does not
+  reread inputs. The signal aborts before the next reading and when the root closes. Pass it to `addEventListener`, or use it to stop an observer
   or ignore an expired async callback.
 - Use a Subscription for an outside source whose events `update` decides on, such as
   `keydown` on `document`.

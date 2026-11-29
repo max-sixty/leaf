@@ -28,13 +28,16 @@
    - `state`, the reading Leaf sets on a widget whose tag declares `verbs`, as the
      `state` property every widget gets (`widgetProps`). A new reading reaches the
      component even when its fields have the same values as the previous reading.
-   - What `options.inputs(element, reread, signal)` returns. It is called inside a
+   - What `options.inputs(element, reread, signal, model)` returns. It is called inside a
      signal effect, so a signal-backed reader it calls, such as `readObligations`,
      gives the component new props when it moves. It reads the element's attributes
      too, and only there does the component see its element. `reread()` asks for it
      to be read again, for an input no signal carries, such as a media query, an event
      on the author's nodes or a reading Leaf holds back (`HeldReading`) until it lets
      it go. `module-widgets.md`, "Effect lifetimes", describes when to use the signal.
+     Each read can consult the current root's Model to select the inputs it needs,
+     such as live destinations for held rows. The first read precedes the root and
+     receives `undefined`. A Model change by itself does not start an input read.
      DOM nodes from this window compare by identity, including as Mount args, when
      `inputs` returns them in arrays or enumerable string-keyed fields of plain records.
    - `options.properties`, names of properties the page's own code sets on the
@@ -265,6 +268,7 @@ type WidgetOptions<Props, Model, Msg> = {
     element: HTMLElement,
     reread: () => void,
     signal: AbortSignal,
+    model: NoInfer<Model> | undefined,
   ) => NoInfer<Props>;
   properties?: readonly Exclude<keyof Props & string, "state">[];
   members?: Record<
@@ -776,7 +780,7 @@ export function defineWidget<Props extends object, Model, Msg>(
     #read(signal: AbortSignal) {
       try {
         void this.#asked.value;
-        const next = inputs?.(this, this.#reread, signal);
+        const next = inputs?.(this, this.#reread, signal, this.#root?.model());
         markInputNodes(next);
         if (!this.#failed) untracked(() => this.#mended());
         return next;

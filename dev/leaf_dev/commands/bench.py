@@ -24,6 +24,8 @@ option to click, reads none of that input, and the report names it as missing.
   until the page settles and its main thread goes quiet, then each input's mean over
   several, less the page's idle CPU over the same time. Beside an input that posts
   events stand the server's time to start answering them and their answers' size.
+  `wheel-after-layout` measures a two-screen wheel step after the margin has
+  handled an `lf-layout` announcement. The announcement is part of setup.
 - `paint` times each input in another tab (`paint_pass`), as many times as the CPU
   pass reads it, and reads the median: from its input event, or from an agent's first
   write to the file it changes, to the first frame that paints its result (`painted`);
@@ -1378,6 +1380,26 @@ def wheel_step(tab: Tab) -> None:
     tab.page.mouse.wheel(0, NOTCH * WAYS[tab.sample % len(WAYS)])
 
 
+def announce_layout(tab: Tab) -> Goals:
+    """Start in the middle of the page and wait for the margin to handle the change."""
+    halfway(tab)
+    tab.page.evaluate("""() => new Promise(placed => {
+      document.addEventListener("lf-margin-layout", () => placed(), {once: true});
+      document.body.dispatchEvent(new CustomEvent("lf-layout", {
+        bubbles: true, composed: true,
+      }));
+    })""")
+    return {}
+
+
+def wheel_into_stale_band(tab: Tab) -> None:
+    viewport = tab.page.viewport_size
+    assert viewport is not None
+    # The first screen is already fresh. A second reaches seats kept from before
+    # the announcement on a page with enough rows.
+    tab.page.mouse.wheel(0, 2 * viewport["height"])
+
+
 def hover_step(tab: Tab) -> None:
     """Move the pointer a LINE down or up the page's text from where `halfway` left
     it, as a reader's hand drifts over what they read."""
@@ -1882,6 +1904,9 @@ INPUTS: dict[str, Input] = {
     "tab": Input(tab_step, 16, focus_option, each=False, after=100, needs="lf-option"),
     "walk": Input(walk_step, 8, halfway, each=False, after=300, needs="lf-option"),
     "scroll": Input(wheel_step, 32, halfway, each=False, after=50),
+    "wheel-after-layout": Input(
+        wheel_into_stale_band, 8, announce_layout, after=120, needs=".lf-margin-cluster"
+    ),
     "chart-step": Input(
         chart_step, 16, focus_chart, each=False, after=80, needs="lf-chart"
     ),

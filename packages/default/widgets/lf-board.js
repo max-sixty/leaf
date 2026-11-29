@@ -140,7 +140,6 @@ import {
   onPress,
   scrollerFor,
   scrollIntoView,
-  whileConnected,
 } from "/runtime/widget-api.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { Announce, RecordAction } from "/runtime/widget-services.js";
@@ -1263,17 +1262,10 @@ const edgeScroll = (at, low, high) =>
       ? Math.ceil(SPEED * (1 - Math.max(0, high - at) / EDGE))
       : 0;
 
-// The board reads its cards again as one says its choice moved (lf-card.js).
-const hearing = new WeakSet();
-
 defineWidget("lf-board", Board, {
-  inputs: (board, reread) => {
-    if (!hearing.has(board)) {
-      hearing.add(board);
-      whileConnected(board, (signal) =>
-        board.addEventListener("change", reread, { capture: true, signal }),
-      );
-    }
+  inputs: (board, reread, signal) => {
+    // The board reads its cards again as one says its choice moved (lf-card.js).
+    board.addEventListener("change", reread, { capture: true, signal });
     return {
       host: board,
       // A quoted board is an exhibit: no grips, no drag, no grip keys in the command

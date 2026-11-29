@@ -1074,9 +1074,14 @@ the form its lifetime gives it:
   functions would be a second name for it.
 - A source outside the component that reports over time, such as an event on the
   document or a media query, is a Subscription (`HtmlSubscription`).
+- A listener or observer whose only effect is that `inputs` reads the props again,
+  on the author's children or the document, belongs to that reading: `inputs` adds it
+  with the `signal` it gets, which aborts before the next reading
+  (`runtime/effect-widget.js`, "Props").
 - Work that needs a node is a Mount on a node the view draws. Such work includes a
   library or editor that draws into the node, a measurement, an observer of the
-  author's children, a preview it declares (`declare`), and keeping one of the
+  author's children that tells `update` what it sees, a preview it declares
+  (`declare`), and keeping one of the
   author's children in step with the Model, as whether a popover the author wrote is
   open. A node the Mount can't reach from its own, such as an author's child that
   `inputs` handed the component, comes as an arg. The Mount acquires what it needs,

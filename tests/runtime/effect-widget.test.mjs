@@ -148,6 +148,37 @@ test("what its inputs read gives it new props when a signal they read moves", as
   el.remove();
 });
 
+test("a listener its inputs add with their signal lasts as long as their reading, and hears each event once", async () => {
+  let readings = 0;
+  let heard = 0;
+  const el = widget({
+    inputs: (element, reread, signal) => {
+      readings++;
+      element.addEventListener(
+        "ping",
+        () => {
+          heard++;
+          reread();
+        },
+        { signal },
+      );
+      return { note: String(readings) };
+    },
+  });
+  document.body.append(el);
+  assert.equal(readings, 1);
+  // The event's own listener reads the inputs again, which adds the next reading's
+  // listener during the event; the event doesn't reach that one.
+  el.dispatchEvent(new Event("ping"));
+  assert.deepEqual({ readings, heard }, { readings: 2, heard: 1 });
+  el.dispatchEvent(new Event("ping"));
+  assert.deepEqual({ readings, heard }, { readings: 3, heard: 2 });
+  el.remove();
+  await Promise.resolve();
+  el.dispatchEvent(new Event("ping"));
+  assert.deepEqual({ readings, heard }, { readings: 3, heard: 2 });
+});
+
 test("a node in the arrays and records its inputs return is the same input only as itself", async () => {
   const Rows = Html.component({
     name: "Rows",

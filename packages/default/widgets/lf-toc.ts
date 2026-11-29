@@ -95,7 +95,6 @@ import {
   readThreads,
   scrollerFor,
   titledElement,
-  whileConnected,
 } from "/runtime/widget-api.js";
 import { defineWidget } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -235,22 +234,6 @@ export function readOutline(host: HTMLElement, label: (heading: Element) => stri
     }),
   ];
   return { main, sections };
-}
-
-// What `inputs` keeps for each element: the observer that hears its destinations' ids
-// change, which a reading of the outline points at the destinations it read.
-const renames = new WeakMap<HTMLElement, MutationObserver>();
-function renamesOf(element: HTMLElement, reread: () => void) {
-  let renamed = renames.get(element);
-  if (renamed) return renamed;
-  renamed = new MutationObserver(reread);
-  renames.set(element, renamed);
-  const observer = renamed;
-  whileConnected(element, (signal) => {
-    document.addEventListener("lf-page-interface", reread, { signal });
-    return () => observer.disconnect();
-  });
-  return renamed;
 }
 
 // ---------------------------------------------------------------------------
@@ -1090,13 +1073,15 @@ export const Toc = Html.component({
 });
 
 defineWidget("lf-toc", Toc, {
-  inputs: (element, reread) => {
-    const renamed = renamesOf(element, reread);
+  inputs: (element, reread, signal) => {
     const { main, sections } = readOutline(element, named);
-    // Each row's link follows its destination's id, lent or authored.
-    renamed.disconnect();
+    // Each row's link follows its destination's id, lent or authored, and the outline
+    // follows the page's headings as a revision changes them.
+    const renamed = new MutationObserver(reread);
     for (const { destination } of sections)
       renamed.observe(destination, { attributeFilter: ["id"] });
+    signal.addEventListener("abort", () => renamed.disconnect());
+    document.addEventListener("lf-page-interface", reread, { signal });
     const marks =
       main && sections.length
         ? sectionMarks(main, sections, {

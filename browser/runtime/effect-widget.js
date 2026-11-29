@@ -29,14 +29,19 @@
 
    - `state`, the reading Leaf sets on a widget whose tag declares `verbs`, as the
      `state` property every widget gets (`widgetProps`).
-   - What `options.inputs(element, reread)` returns. It is called inside a signal
-     effect, so a signal-backed reader it calls, such as `readObligations`, gives the
-     component new props when it moves. It reads the element's attributes too, and
-     only there does the component see its element. `reread()` asks for it to be read
-     again, for an input no signal carries, such as a media query or a reading Leaf
-     holds back (`HeldReading`) until it lets it go. A DOM node it returns, at any depth
-     of the arrays and plain records it returns, is the same input only as itself, and
-     so is it in a Mount's args.
+   - What `options.inputs(element, reread, signal)` returns. It is called inside a
+     signal effect, so a signal-backed reader it calls, such as `readObligations`,
+     gives the component new props when it moves. It reads the element's attributes
+     too, and only there does the component see its element. `reread()` asks for it
+     to be read again, for an input no signal carries, such as a media query, an event
+     on the author's nodes or a reading Leaf holds back (`HeldReading`) until it lets
+     it go. `signal` aborts before the next reading and as the root closes, so a
+     listener or observer whose only effect is `reread()` takes it, and lasts as long
+     as the reading that added it, whose nodes it hears. A listener that tells
+     `update` something is a Mount's instead, which takes the author's node as an arg
+     (browser/AGENTS.md, "Renderers"). A DOM node it returns, at any depth of the
+     arrays and plain records it returns, is the same input only as itself, and so is
+     it in a Mount's args.
    - `options.properties`, names of properties the page's own code sets on the
      element, which keeps what is set. Each is a prop of that name.
 
@@ -680,10 +685,10 @@ export function defineWidget(
 
     // What `inputs` reads, or nothing where it throws: the failure stays on this
     // widget, rather than aborting the update that moved a signal it reads.
-    #read() {
+    #read(signal) {
       try {
         void this.#asked.value;
-        const next = inputs?.(this, this.#reread);
+        const next = inputs?.(this, this.#reread, signal);
         asItself(next);
         if (!this.#failed) untracked(() => this.#mended());
         return next;
@@ -720,19 +725,21 @@ export function defineWidget(
       this.#mended();
       if (inputs) {
         // The first run reads the inputs the mount draws from; later runs are the
-        // signals they read moving.
+        // signals they read moving. What a run adds lasts until its cleanup, before the
+        // next run or as the watch ends with the root.
         let first = true;
         this.#unwatch = watch(() => {
           const seeding = first;
           first = false;
-          const next = this.#read();
-          if (!next) return;
-          if (seeding) this.#inputs = next;
-          else
+          const reading = new AbortController();
+          const next = this.#read(reading.signal);
+          if (next && seeding) this.#inputs = next;
+          else if (next)
             untracked(() => {
               this.#inputs = next;
               this.#update();
             });
+          return () => reading.abort();
         });
       }
       const scope = (this.#scope = Scope.makeUnsafe());

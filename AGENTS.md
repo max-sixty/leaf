@@ -105,12 +105,15 @@ with:
   view. A smaller change within one of these tasks, such as what one press of
   Escape closes, is the change's own to weigh.
 - **Growing the package interface.** Adding to the package interface, such as a
-  declaration key, one of Leaf's elements, an event, a function or a new rule for
-  using one. The maintainer keeps that interface small and coherent, and it sprawls
-  through additions that each look reasonable alone ("Keep the package interface
-  small"). `uv run leaf-dev interface --base` lists the names a change adds. A
-  rename, or one more member of an existing family, such as a theme token beside
-  its siblings, is the change's own to weigh.
+  declaration key, one of Leaf's elements, an event, a function or a rule for using
+  them. The maintainer keeps that interface small and coherent ("Keep the package
+  interface small"). `uv run leaf-dev interface --base` lists the names a change
+  adds and removes, but not the rules. A change that leaves authors less to learn
+  and follow is the change's own to weigh, and so are a rename and one more member
+  of an existing family, such as a theme token beside its siblings. Until Lit leaves
+  the tree, a port to Effect UI, or a change to `defineWidget` that settles the form
+  ports share, adds the names it needs without waiting, and the maintainer reviews
+  them once they land (`browser/AGENTS.md`, "Renderers").
 - **Complicating the core.** Adding to the browser runtime or the server a
   mechanism that later changes there must reason about, such as a mode or state
   several modules read, a special case spread across owners, or a queue with
@@ -540,14 +543,18 @@ advice rather than Leaf's, so it may name any widget.
 A package leans on Leaf only through the package interface: the keys of an element
 declaration, the widget protocol, Leaf's own elements, the data contracts Leaf's
 packages declare, the public modules and the names each exports, and the styling
-names the references declare. The public modules are those the kernel registry lists
-in `$public-modules` outside the library: Leaf's own, such as `widget-api.js` and
-`effect-widget.js`, and the dependencies Leaf serves, such as Effect UI. Another
-author's package has nothing else, so Leaf's bundled widgets use nothing else. The
-interface sprawls through names that each look reasonable alone, and every later
-change keeps each name working, so Leaf keeps it small and coherent. A change meets a
-widget's need without a new name where it can, and `packages/AGENTS.md`, "A widget's
-need of Leaf", says how to choose where it can't.
+names the references declare, with the rules for using all of these. The public
+modules are those the kernel registry lists in `$public-modules` outside the library:
+Leaf's own, such as `widget-api.js` and `effect-widget.js`, and the dependencies Leaf
+serves, such as Effect UI. Another author's package has nothing else, so Leaf's
+bundled widgets use nothing else. The interface sprawls through additions that each
+look reasonable alone, and every later change keeps each one working, so Leaf keeps
+it small and coherent. Its size is how much an author has to learn and follow: how
+many names and rules it holds, and how complex each one is. So one name with which
+Leaf does some work itself can leave authors less to learn than a rule that every
+widget needing the work follows. A change meets a widget's need with the smallest
+interface it can, and `packages/AGENTS.md`, "A widget's need of Leaf", says what it
+weighs.
 
 A smaller interface is worth a small visible difference. Where a name's work is to
 keep a look, a first paint or a behaviour exactly as it was, the name goes, and the
@@ -655,12 +662,13 @@ makes Leaf harder to develop than it is worth:
   the file you're reading, so search for them as **What it repeats** says.
 - **A mechanism a dependency or the platform already provides.** Delegate it ("Use
   dependencies").
-- **A name the package interface could lose.** `uv run leaf-dev interface` lists every
+- **What the package interface could lose.** `uv run leaf-dev interface` lists every
   name with its form and what uses it. Look at a function one bundled widget calls, a
-  key one declaration sets, a styling name one sheet reads, and a name that says what
-  HTML or another name already says. Move the promise into Leaf, or the code into the
-  library or the widget, and remove the name (`packages/AGENTS.md`, "A widget's need of
-  Leaf").
+  key one declaration sets, a styling name one sheet reads, a name that says what
+  HTML or another name already says, and a rule that every widget with some need
+  follows. Where moving the promise into Leaf, or the code into the library or the
+  widget, leaves authors less to learn and follow, make the move and remove the name
+  or the rule (`packages/AGENTS.md`, "A widget's need of Leaf").
 
 ## Working on the repository
 

@@ -594,6 +594,47 @@ test("a button runs the route and control its command names now", () => {
   }
 });
 
+// A click on a command's control says the command runs as its key does, once and before
+// it runs, so what hears invocations hears the click too: a command that travels says
+// so, and a click carries no key.
+test("a click on a command's control announces the invocation before it runs", () => {
+  const owner = document.createElement("section");
+  const button = document.createElement("button");
+  owner.append(button);
+  document.body.append(owner);
+  const heard = [];
+  const hear = (/** @type {Event} */ event) =>
+    heard.push(/** @type {CustomEvent} */ (event).detail);
+  document.addEventListener("lf-command-invoked", hear);
+  keys(owner, "Travelling", [
+    {
+      id: "probe.travel",
+      title: "Go there",
+      keys: ["t"],
+      travels: true,
+      control: button,
+      run: () => heard.push("ran"),
+    },
+  ]);
+  reflectFirstScopes();
+  try {
+    button.click();
+    assert.deepEqual(heard, [
+      {
+        id: "probe.travel",
+        binding: undefined,
+        title: "Go there",
+        description: "",
+        travels: true,
+      },
+      "ran",
+    ]);
+  } finally {
+    document.removeEventListener("lf-command-invoked", hear);
+    owner.remove();
+  }
+});
+
 // A section naming a button outside it, then taken out of the page, leaves the button as
 // it found it: neither the section's unavailable command nor its refusal stays on it,
 // though no paint reaches the button.

@@ -48,6 +48,7 @@ import {
   keepView,
   motion,
   nameOf,
+  onUserInput,
   openingView,
   placeOf,
   readObligations,
@@ -486,6 +487,7 @@ const WatchDeck = Mount.makeStream(
     Stream.callback((queue) =>
       Effect.gen(function* () {
         const send = (message) => Queue.offerUnsafe(queue, message);
+        const focus = yield* Queue.sliding(1);
         yield* Effect.acquireRelease(
           Effect.sync(() => {
             const controller = new AbortController();
@@ -501,8 +503,18 @@ const WatchDeck = Mount.makeStream(
               { signal },
             );
             if (exhibit) return controller;
-            const aim = () => send(Msg.Aimed());
-            host.addEventListener("keydown", aim, { signal, capture: true });
+            host.addEventListener("focusin", () => Queue.offerUnsafe(focus, true), {
+              signal,
+            });
+            host.addEventListener(
+              "focusout",
+              ({ relatedTarget }) => {
+                if (!(relatedTarget instanceof Node) || !under(relatedTarget, host))
+                  Queue.offerUnsafe(focus, false);
+              },
+              { signal },
+            );
+            Queue.offerUnsafe(focus, under(focused(), host));
             let width;
             const sizes = sizeObserver(([entry]) => {
               const inline = entry?.borderBoxSize[0]?.inlineSize;
@@ -515,7 +527,7 @@ const WatchDeck = Mount.makeStream(
             host.addEventListener(
               "pointerdown",
               (event) => {
-                aim();
+                send(Msg.Aimed());
                 const { target } = event;
                 if (
                   event.pointerType !== "touch" ||
@@ -566,6 +578,30 @@ const WatchDeck = Mount.makeStream(
             return controller;
           }),
           (controller) => Effect.sync(() => controller.abort()),
+        );
+        // A key can only aim at a deck on the focused node's path.
+        yield* Stream.fromQueue(focus).pipe(
+          Stream.changes,
+          Stream.switchMap((within) =>
+            within
+              ? Stream.callback(() =>
+                  Effect.acquireRelease(
+                    Effect.sync(() =>
+                      onUserInput((event) => {
+                        if (
+                          event.type === "keydown" &&
+                          event.composedPath().includes(host)
+                        )
+                          send(Msg.Aimed());
+                      }),
+                    ),
+                    (stop) => Effect.sync(stop),
+                  ),
+                )
+              : Stream.empty,
+          ),
+          Stream.runDrain,
+          Effect.forkScoped,
         );
         let intent;
         yield* changes.pipe(

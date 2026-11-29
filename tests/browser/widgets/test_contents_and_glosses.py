@@ -1834,6 +1834,45 @@ def test_another_auto_popover_can_dismiss_a_gloss_before_its_open_is_reported(
     expect(mark).to_have_attribute("aria-expanded", "true")
 
 
+def test_a_touch_does_not_change_a_held_mouse_press_on_a_gloss(browser, serve):
+    context = browser.new_context(
+        viewport={"width": 520, "height": 400}, has_touch=True
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Gloss press",
+                '<h1>Rollout</h1><p><lf-gloss id="term" '
+                'style="display:inline-block;touch-action:none;user-select:none">'
+                "walking skeleton<span popover>A thin path.</span></lf-gloss></p>",
+            )
+        ),
+        context=context,
+    )
+    phrase = page.locator("#term")
+    card = phrase.locator(":scope > [popover]")
+    phrase.tap(position={"x": 15, "y": 8})
+    expect(card).to_be_visible()
+    box = phrase.bounding_box()
+    assert box is not None
+    x, y = box["x"] + 15, box["y"] + 8
+    cdp = context.new_cdp_session(page)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    cdp.send(
+        "Input.dispatchTouchEvent",
+        {"type": "touchStart", "touchPoints": [{"x": x + 25, "y": y}]},
+    )
+    cdp.send(
+        "Input.dispatchTouchEvent",
+        {"type": "touchMove", "touchPoints": [{"x": x + 200, "y": y + 50}]},
+    )
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    page.mouse.up()
+    expect(card).to_be_hidden()
+
+
 def test_a_nested_platform_control_does_not_pin_its_gloss(browser, serve):
     """A nested control owns its click even when its platform contract is an ARIA role."""
     page = open_page(

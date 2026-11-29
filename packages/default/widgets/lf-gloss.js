@@ -72,19 +72,25 @@ const Card = Mount.makeStream(
             lfPreview: () =>
               openCard(card) ? false : { name: named(host), detail: [says(card)] },
           });
-          let pressedOpen = null;
+          // Each pointer type has its own primary gesture. A touch can begin while
+          // the mouse is down, and each click needs its own starting state.
+          const pressedOpen = new Map();
           host.addEventListener(
             "pointerdown",
             (event) => {
-              pressedOpen = openCard(card) ? event.pointerId : null;
+              if (!event.isPrimary || event.button !== 0) return;
+              if (openCard(card)) pressedOpen.set(event.pointerType, event.pointerId);
+              else pressedOpen.delete(event.pointerType);
             },
             { signal },
           );
           host.addEventListener(
             "click",
             (event) => {
-              const startedOpen = event.detail > 0 && pressedOpen === event.pointerId;
-              pressedOpen = null;
+              const startedOpen =
+                event.detail > 0 &&
+                pressedOpen.get(event.pointerType) === event.pointerId;
+              if (startedOpen) pressedOpen.delete(event.pointerType);
               if (event.defaultPrevented) return;
               const at = aimedAt(event, host);
               if ((at !== host && at !== mark) || event.composedPath().includes(card))

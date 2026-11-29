@@ -2,7 +2,7 @@
 makes, in a browser or on the server, on this working tree and on a base.
 
     uv run leaf-dev bench [PAGE ...] [--sizes 32,64,128,256] [--input NAME ...]
-        [--read cpu|paint|server ...] [--rounds N] [--base [REF]]
+        [--read cpu|paint|server ...] [--rounds N] [--base [REF]] [--authored]
         [--browser firefox] [--profile]
 
 Each PAGE names a page `COLLECTIONS` generates, which holds `n` of one collection and
@@ -14,6 +14,7 @@ With no PAGE, the browser reads `AXES` and the server `SERVER_AXES`.
 
 Each page is served from each arm: this working tree, and with `--base` the merge base
 with main or REF, chosen as every A/B command chooses its arms (`arms.choose_arms`).
+For named examples, `--authored` takes the example and its companions from each arm.
 `INPUTS` lists the inputs in the order a pass takes them, each the same at every size,
 and `--input` takes some of them. A page without what an input needs, such as an
 option to click, reads none of that input, and the report names it as missing.
@@ -135,11 +136,13 @@ from leaf_dev import ROOT
 from leaf_dev.arms import (
     Arm,
     ServedPage,
+    authored_option,
     base_option,
     choose_arms,
     describe,
     environment,
     load_average,
+    own_source,
     run_directory,
     served_page,
     serving_source,
@@ -154,7 +157,12 @@ from leaf_dev.browser import (
     load,
     tab,
 )
-from leaf_dev.example_data import data_file, named_source, page_files
+from leaf_dev.example_data import (
+    data_file,
+    file_bindings,
+    file_companions,
+    named_source,
+)
 from leaf_dev.main_thread import SCRIPT as MAIN_THREAD
 from leaf_dev.main_thread import main_thread
 from leaf_dev.painted import SCRIPT as PAINTED
@@ -947,13 +955,14 @@ class Collection(NamedTuple):
     """A page that holds `n` of one collection and a fixed amount of the rest: its
     authored markup, the events its log holds after it, how many versions of the
     page are saved before the log, and the value of each source it binds. Its
-    optional example companion supplies page-owned modules from the arm being measured."""
+    optional file builder supplies page-owned modules and bound files from the
+    measured arm."""
 
     authored: Callable[[int], str]
     log: Callable[[int], list[dict]] = lambda _: []
     versions: Callable[[int], int] = lambda _: 1
     data: Callable[[int], Mapping[str, object]] = lambda _: {}
-    companion: str | None = None
+    files: Callable[[Path, int, Path], None] | None = None
 
     def sources(self, n: int) -> list[str]:
         """Each saved version's markup, oldest first: the authored page, its heading
@@ -965,6 +974,47 @@ class Collection(NamedTuple):
             authored.replace("</h1>", f", version {version}</h1>", 1)
             for version in range(1, versions + 1)
         ]
+
+
+def atlas_files(source: Path, _n: int, arm: Path) -> None:
+    original = named_source("command-hub", root=arm)
+    for parent, copy in zip(
+        file_companions(original), file_companions(source), strict=True
+    ):
+        if parent.is_dir():
+            shutil.copytree(parent, copy)
+        elif parent.is_file():
+            shutil.copyfile(parent, copy)
+
+
+def editor_bindings(n: int) -> dict[str, str]:
+    bindings = (f"notes-{i}" for i in range(n))
+    return {binding: f"{binding}.md" for binding in bindings}
+
+
+def file_editor_sections(n: int) -> str:
+    return page(
+        "File editors",
+        "".join(
+            f'<lf-file-editor id="editor-{binding}" binding="{binding}"></lf-file-editor>'
+            for binding in editor_bindings(n)
+        ),
+    )
+
+
+def file_editor_files(source: Path, n: int, arm: Path) -> None:
+    """Every editor starts with the example's words in its own file, so one save
+    does not wake the other editors' file watches."""
+    example = named_source("file-editor", root=arm)
+    sample = (
+        file_companions(example).editable / file_bindings(example)["research-notes"]
+    )
+    files = file_companions(source)
+    files.editable.mkdir()
+    bindings = editor_bindings(n)
+    for path in bindings.values():
+        shutil.copyfile(sample, files.editable / path)
+    files.bindings.write_text(json.dumps(bindings))
 
 
 # Every page `leaf-dev bench` generates, by the collection that grows with `n`.
@@ -999,9 +1049,10 @@ COLLECTIONS: dict[str, Collection] = {
     ),
     "drafts": Collection(draft_sections),
     "decks": Collection(decks),
+    "file-editors": Collection(file_editor_sections, files=file_editor_files),
     "glosses": Collection(gloss_paragraphs),
     "playgrounds": Collection(playground_sections),
-    "atlas": Collection(atlas_sections, data=atlas_data, companion="command-hub"),
+    "atlas": Collection(atlas_sections, data=atlas_data, files=atlas_files),
     "charts": Collection(
         lambda n: page(
             "Charts",
@@ -1401,6 +1452,14 @@ def open_editor(tab: Tab) -> Goals:
     return {}
 
 
+def open_file_editor(tab: Tab) -> Goals:
+    editor = tab.page.locator("lf-file-editor .cm-content[aria-readonly=false]").first
+    editor.click()
+    tab.page.keyboard.press("ControlOrMeta+End")
+    tab.quiet(600)
+    return {}
+
+
 def discard_edit(tab: Tab) -> None:
     """Escape throws the editor's words away and closes it, leaving no edit behind."""
     tab.page.keyboard.press("Escape")
@@ -1506,7 +1565,16 @@ def focus_playground_range(tab: Tab) -> Goals:
     return {}
 
 
-def chart_step(tab: Tab) -> None:
+FILM_PLAY = "lf-sort-film .sort-play, lf-merge-film .film-play"
+
+
+def focus_film(tab: Tab) -> Goals:
+    tab.page.locator(FILM_PLAY).first.focus()
+    tab.quiet(600)
+    return {}
+
+
+def arrow_step(tab: Tab) -> None:
     way = WAYS[tab.sample % len(WAYS)]
     tab.page.keyboard.press("ArrowRight" if way > 0 else "ArrowLeft")
 
@@ -1993,6 +2061,14 @@ INPUTS: dict[str, Input] = {
         after=60,
         needs="lf-draft",
     ),
+    "file-key": Input(
+        type_letter,
+        20,
+        open_file_editor,
+        each=False,
+        after=60,
+        needs="lf-file-editor",
+    ),
     "tab": Input(tab_step, 16, focus_option, each=False, after=100, needs="lf-option"),
     "walk": Input(walk_step, 8, halfway, each=False, after=300, needs="lf-option"),
     "scroll": Input(wheel_step, 32, halfway, each=False, after=50),
@@ -2000,7 +2076,10 @@ INPUTS: dict[str, Input] = {
         wheel_into_stale_band, 8, announce_layout, after=120, needs=".lf-margin-cluster"
     ),
     "chart-step": Input(
-        chart_step, 16, focus_chart, each=False, after=80, needs="lf-chart"
+        arrow_step, 16, focus_chart, each=False, after=80, needs="lf-chart"
+    ),
+    "film-step": Input(
+        arrow_step, 16, focus_film, each=False, after=80, needs=FILM_PLAY
     ),
     "playground-key": Input(
         type_letter,
@@ -2011,7 +2090,7 @@ INPUTS: dict[str, Input] = {
         needs="lf-playground",
     ),
     "playground-step": Input(
-        chart_step,
+        arrow_step,
         16,
         focus_playground_range,
         each=False,
@@ -2925,33 +3004,33 @@ class Record:
 
 
 @contextmanager
-def serving(name: str, n: int | None, arm_dir: Path, scratch: Path):
-    """Serve page `name` from `arm_dir`, built under `scratch`, and yield it. A
+def serving(name: str, n: int | None, arm: Arm, scratch: Path, *, authored: bool):
+    """Serve page `name` from `arm`, built under `scratch`, and yield it. A
     generated page of size `n` is written as an authored source with its earlier
     versions where its collection keeps them, and its log admitted after its own
     history (`serving_source`)."""
     seed = None
     if n is None:
         source = named_source(name)
+        if authored:
+            source = own_source(arm, source)
     else:
         collection = COLLECTIONS[name]
-        *earlier, authored = collection.sources(n)
+        *earlier, source_markup = collection.sources(n)
         source = scratch / "source" / "page.html"
         (source.parent / "versions").mkdir(parents=True)
-        source.write_text(authored)
+        source.write_text(source_markup)
         for version, markup in enumerate(earlier, 1):
             (source.parent / "versions" / f"page.v{version}.html").write_text(markup)
-        if companion := collection.companion:
-            shutil.copytree(
-                arm_dir / "examples" / f"{companion}.page", page_files(source)
-            )
+        if collection.files:
+            collection.files(source, n, arm.directory)
         if values := collection.data(n):
             data_file(source).write_text(json.dumps(values))
         if events := collection.log(n):
             # Not the source's stem, which would make it the page's own history.
             seed = scratch / "seed.jsonl"
             seed.write_text("".join(json.dumps(event) + "\n" for event in events))
-    with serving_source(arm_dir, source, scratch / "page", seed):
+    with serving_source(arm.directory, source, scratch / "page", seed):
         yield BenchPage(served_page.get())
 
 
@@ -2965,6 +3044,7 @@ def measure_page(
     rounds: int,
     run: Path,
     profile: bool,
+    authored: bool,
 ) -> list[Record]:
     """Every round's record of page `name` at each of `sizes`, or once for an authored
     page, from each arm. Each pass of each round reads a page of its own, built afresh
@@ -2983,7 +3063,7 @@ def measure_page(
         record = Record(name, n, arm, number, browser.browser_type.name)
         page_dir = run / f"{name}-{arm}-{n}"
         profiles = page_dir if profile and number == 0 else None
-        build = partial(serving, name, n, arms[arm].directory)
+        build = partial(serving, name, n, arms[arm], authored=authored)
         if "cpu" in reads:
             ends = n in (sized[0], sized[-1])
             with build(page_dir / f"cpu-{number}") as bench:
@@ -3190,7 +3270,8 @@ def server_pages(
     from leaf.pages.vendoring import cmd_init
     from leaf.records.page_data import cmd_data_set
     from leaf.records.revisioning import activate_source
-    from leaf_dev.page_fixtures import DEFAULT_PACKAGES
+    from leaf.source.file_bindings import bind_file
+    from leaf_dev.page_fixtures import DEFAULT_PACKAGES, PAGE_FILES_DIR
 
     # The packages the browser's bench builds the same pages with
     # (`page_fixtures.source_packages`), so a collection may use any of their widgets.
@@ -3199,6 +3280,10 @@ def server_pages(
     pages = {}
     versions, built = directory, []
     for n in sorted(sizes):
+        authored = directory / f"{n}.html"
+        companions = file_companions(authored)
+        if collection.files:
+            collection.files(authored, n, ROOT)
         sources = collection.sources(n)
         if not built or sources[: len(built)] != built:
             versions, built = directory / f"{n}-versions", []
@@ -3207,14 +3292,17 @@ def server_pages(
             (versions / "index.html").write_text(source)
             if not built:
                 cmd_init(versions, packages)
-                if companion := collection.companion:
-                    shutil.copytree(
-                        ROOT / "examples" / f"{companion}.page", versions / "page"
-                    )
+                if companions.page.is_dir():
+                    shutil.copytree(companions.page, versions / "page")
             activation = activate_source(versions)
             assert activation.error is None, activation.error
             built.append(source)
         pages[n] = shutil.copytree(versions, directory / str(n), symlinks=True)
+        if companions.editable.is_dir():
+            files = pages[n] / PAGE_FILES_DIR
+            shutil.copytree(companions.editable, files)
+            for binding, path in file_bindings(authored).items():
+                bind_file(pages[n], binding, files / path)
         for source, value in collection.data(n).items():
             cmd_data_set(pages[n], source, value)
         write_log(pages[n], collection.log(n))
@@ -3545,6 +3633,7 @@ def bench_server(
 )
 @engine_option
 @base_option()
+@authored_option
 @click.option("--profile", is_flag=True, help="Profile each reading's spans.")
 def bench(
     pages: tuple[str, ...],
@@ -3554,13 +3643,14 @@ def bench(
     rounds: int | None,
     engine: str,
     base: str | None,
+    authored: bool,
     profile: bool,
 ) -> None:
     """Measure what a page costs to load and to answer each input."""
     # Firefox reads only CPU: the paint pass reads Chrome's DevTools protocol.
     chosen = set(reads or (("cpu", "paint") if engine == "chromium" else ("cpu",)))
-    authored = [name for name in pages if name not in COLLECTIONS]
-    for name in authored:
+    named_pages = [name for name in pages if name not in COLLECTIONS]
+    for name in named_pages:
         try:
             named_source(name)
         except ValueError as error:
@@ -3581,7 +3671,7 @@ def bench(
         raise click.UsageError(
             "--profile is V8's; this module's header says how to profile Firefox"
         )
-    if "server" in chosen and (base is not None or authored):
+    if "server" in chosen and (base is not None or named_pages):
         raise click.UsageError(
             "--read server measures this checkout's generated pages only"
         )
@@ -3608,7 +3698,7 @@ def bench(
             for name in pages or AXES:
                 records = measure_page(
                     browser, arms, name, sized, inputs, browser_reads, rounds or 1, run,
-                    profile,
+                    profile, authored,
                 )  # fmt: skip
                 report(records, arms, run, profile)
                 results["lowest"] += [

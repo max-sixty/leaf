@@ -1,23 +1,29 @@
-// <lf-sort-film>: the player around sort.js. It owns playback, the input choice and the
-// narration, and paints with CSS theme tokens that the SVG resolves as the theme changes.
+// The player for the Rust sort trace. Its Model owns the playback clock and trace.
+// The view draws the whole frame, with each slice slot, scratch lane, run stack,
+// collapse clause and moment marked as a Leaf visual part.
 //
-// It holds the slice.rs lines the step shown runs as `playhead`, its declared output, or
-// null where the step runs none, and says `change` as they change. Each lf-code excerpt
-// whose `for` names the film marks those lines where it quotes them, so one value lights
-// only the block that holds them.
-
-import { frameFor, whileConnected, pageLinks } from "/runtime/widget-api.js";
-import { offer } from "/runtime/lib/controls.js";
-import { once } from "/runtime/lib/once.js";
-import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { inlineMarkdownFragment, loadMarkdown } from "/runtime/lib/markdown.js";
-import { keeps, keepsText } from "/runtime/lib/keeps.js";
+// After each changed source-line range commits, the film publishes it as playhead and
+// says change, so each lf-code excerpt follows the slice.rs lines it holds. Following
+// a moment thread restores its input and shuffle, then holds that step. A moment
+// already on screen can be held as Leaf reads it; a moment in another frame travels
+// through lfRevealDatum, which lets Leaf wait for the new drawing.
+import {
+  Effect,
+  Html,
+  HtmlSubscription,
+  Mount,
+  Queue,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { Keys, declare, defineWidget } from "/runtime/effect-widget.js";
+import { frameFor } from "/runtime/widget-api.js";
+import { offerAttributes } from "/runtime/lib/controls.js";
+import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import {
   INPUTS,
   LINES,
-  N,
-  Painter,
-  PHASE,
   frame,
   makeInput,
   plainMergeComparisons,
@@ -25,26 +31,7 @@ import {
   trace,
 } from "../sort.js";
 
-const SVGNS = "http://www.w3.org/2000/svg";
-
-const C = {
-  card: "var(--lf-card)",
-  field: "var(--lf-field)",
-  ink: "var(--lf-ink)",
-  ink2: "var(--lf-ink-2)",
-  muted: "var(--lf-muted)",
-  rule: "var(--lf-rule)",
-  faint: "color-mix(in srgb, var(--lf-muted) 42%, var(--lf-card))",
-  accent: "var(--lf-accent)",
-  accentTint: "var(--lf-accent-tint)",
-  mark: "var(--lf-series-4)",
-  ok: "var(--lf-ok)",
-  warn: "var(--lf-warn)",
-  warnTint: "var(--lf-warn-tint)",
-  danger: "var(--lf-danger)",
-  sans: "var(--lf-sans)",
-  mono: "var(--lf-mono)",
-};
+import { colors, drawSort } from "./sort-drawing.js";
 
 const PHASE_NAME = {
   scan: "Finding a natural run",
@@ -53,417 +40,510 @@ const PHASE_NAME = {
   merge: "Merging two adjacent runs",
   done: "Sorted",
 };
-
+const PHASE_COLOR = {
+  scan: colors.ink2,
+  insert: colors.warn,
+  stack: colors.mark,
+  merge: colors.accent,
+  done: colors.ok,
+};
 const SPEEDS = [1, 2, 4, 0.5];
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 const AUTO_PLAY_DELAY = 1800;
+const MAX_FRAME_DELTA = 100;
+
+const inputNames = Object.keys(INPUTS);
+const InputName = Schema.Literals(inputNames);
+const Moment = Schema.Struct({
+  input: InputName,
+  seed: Schema.Int,
+  index: Schema.Int,
+});
+
+export const SortMessage = UiSchema.TaggedEnum({
+  ToggledPlay: {},
+  Paused: {},
+  Stepped: { by: Schema.Literals([-1, 1]) },
+  Restarted: {},
+  Scrubbed: { time: Schema.Number },
+  PressedStrip: { fraction: Schema.Number },
+  ChangedSpeed: {},
+  ChoseInput: { input: InputName },
+  Shuffled: {},
+  Resized: { width: Schema.Number },
+  Ticked: { delta: Schema.Number },
+  AutoplayDue: { shown: Schema.Boolean },
+  ReducedMotion: {},
+  RevealedMoment: Moment.fields,
+});
+
+// The trace is built locally by the simulation, with no external input to decode.
+const SortModel = Schema.Struct({
+  input: InputName,
+  seed: Schema.Int,
+  film: Schema.Struct({
+    steps: Schema.declare(Array.isArray),
+    total: Schema.Number,
+    val: Schema.Array(Schema.Number),
+    n: Schema.Int,
+    comparisons: Schema.Int,
+    moves: Schema.Int,
+  }),
+  time: Schema.Number,
+  speed: Schema.Number,
+  playing: Schema.Boolean,
+  autoplay: Schema.Boolean,
+  width: Schema.Number,
+});
 
 function moment(id) {
-  const match = /^moment:([a-z]+):(\d+):(\d+)$/.exec(id);
-  if (!match || !Object.hasOwn(INPUTS, match[1])) return null;
-  const seed = Number(match[2]);
-  const index = Number(match[3]);
+  const [, input, seedText, indexText] = /^moment:([a-z]+):(\d+):(\d+)$/.exec(id) ?? [];
+  if (!Object.hasOwn(INPUTS, input)) return null;
+  const seed = Number(seedText);
+  const index = Number(indexText);
   return Number.isSafeInteger(seed) && Number.isSafeInteger(index)
-    ? { input: match[1], seed, index }
+    ? { input, seed, index }
     : null;
 }
 
-const momentLabel = (id) => {
-  const at = moment(id);
-  return at ? `${INPUTS[at.input]}, shuffle ${at.seed}, step ${at.index + 1}` : null;
+const momentLabel = ({ input, seed, index }) =>
+  `${INPUTS[input]}, shuffle ${seed}, step ${index + 1}`;
+
+const stop = (model) => ({ ...model, playing: false, autoplay: false });
+const play = (model) => ({
+  ...model,
+  time: model.time >= model.film.total - 0.01 ? 0 : model.time,
+  playing: true,
+  autoplay: false,
+});
+const seek = (model, time) => ({
+  ...stop(model),
+  time: Math.max(0, Math.min(model.film.total, time)),
+});
+const load = (input, seed) => ({
+  input,
+  seed,
+  film: trace(makeInput(input, seed)),
+  time: 0,
+});
+const stepEnd = (step) => step.start + step.dur - 0.01;
+
+const arrowStep = ({ key, alt, ctrl, meta }) => {
+  if (alt || ctrl || meta) return undefined;
+  if (key === "ArrowLeft") return SortMessage.Stepped({ by: -1 });
+  if (key === "ArrowRight") return SortMessage.Stepped({ by: 1 });
 };
 
-customElements.define(
-  "lf-sort-film",
-  class extends HTMLElement {
-    #input = "random";
-    #seed = 7;
-    #film = null;
-    #values = null;
-    #plain = 0;
-    #t = 0;
-    #playing = false;
-    #speed = 2;
-    #last = 0;
-    #raf = 0;
-    #step = -1;
-    #autoPlayTimer = 0;
-    #laidOut = 0;
-    /** @type {string | null} */
-    playhead = null;
-    // The drawing is laid out at the stage's width (sort.js, `geometry`), so a pane
-    // that changes width lays it out again. The new layout changes the stage's height,
-    // so it waits for the rendering pass after the size delivery rather than feeding
-    // the height back into it.
-    #relayout = frameFor(this, () => {
-      this.#layout();
-      this.#paint();
-      this.dispatchEvent(
-        new CustomEvent("lf-layout", { bubbles: true, composed: true }),
-      );
-    });
-
-    connectedCallback() {
-      if (!once(this)) return;
-      this.#build();
-      const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-      if (!reducedMotion.matches)
-        this.#autoPlayTimer = setTimeout(() => {
-          this.#autoPlayTimer = 0;
-          // Shown, not merely laid out: a film in a tab the user has not opened still
-          // has boxes, and playing there repaints the page for nobody.
-          if (
-            this.isConnected &&
-            this.checkVisibility() &&
-            document.visibilityState === "visible"
-          )
-            this.#play();
-        }, AUTO_PLAY_DELAY);
-      whileConnected(this, (signal) => {
-        loadMarkdown().then((ready) => {
-          if (ready && !signal.aborted && this.#step >= 0) this.#renderNote();
-        });
-        reducedMotion.addEventListener(
-          "change",
-          () => {
-            if (reducedMotion.matches) this.#pause();
-          },
-          { signal },
+const WatchStage = Mount.makeStream(
+  "WatchStage",
+  { args: { autoplay: Schema.Boolean } },
+  (/** @type {HTMLDivElement} */ stage, _initial, changes) =>
+    Stream.callback((queue) =>
+      Effect.gen(function* () {
+        const send = (message) => Queue.offerUnsafe(queue, message);
+        let timer;
+        const measure = () => send(SortMessage.Resized({ width: stage.clientWidth }));
+        const sizing = sizeObserver(frameFor(stage, measure));
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            clearTimeout(timer);
+            sizing.disconnect();
+          }),
         );
-        const sized = sizeObserver(() => {
-          if (this.#svgWidth() !== this.#laidOut) this.#relayout();
-        });
-        sized.observe(this.stage);
-        return () => {
-          sized.disconnect();
-          this.#pause();
+        sizing.observe(stage);
+        measure();
+
+        yield* Stream.runForEach(changes, ({ autoplay }) =>
+          Effect.sync(() => {
+            clearTimeout(timer);
+            if (autoplay && !matchMedia(REDUCED_MOTION).matches)
+              timer = setTimeout(
+                () =>
+                  send(
+                    SortMessage.AutoplayDue({
+                      shown:
+                        stage.checkVisibility() &&
+                        stage.ownerDocument.visibilityState === "visible",
+                    }),
+                  ),
+                AUTO_PLAY_DELAY,
+              );
+          }),
+        );
+      }),
+    ),
+);
+
+const SeekStrip = Mount.makeStream("SeekStrip", {}, (strip) =>
+  Stream.callback((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const controller = new AbortController();
+        strip.addEventListener(
+          "click",
+          (event) => {
+            const box = strip.getBoundingClientRect();
+            if (box.width > 0)
+              Queue.offerUnsafe(
+                queue,
+                SortMessage.PressedStrip({
+                  fraction: (event.clientX - box.left) / box.width,
+                }),
+              );
+          },
+          { signal: controller.signal },
+        );
+        return controller;
+      }),
+      (controller) => Effect.sync(() => controller.abort()),
+    ),
+  ),
+);
+
+const afterCommit = Effect.callback((resume) => {
+  queueMicrotask(() => resume(Effect.void));
+});
+
+const PublishFrame = Mount.makeStream(
+  "PublishSortFrame",
+  {
+    args: {
+      lines: Schema.NullOr(Schema.String),
+      moment: Schema.String,
+      width: Schema.Number,
+    },
+  },
+  (/** @type {SVGSVGElement} */ drawing, _initial, changes) =>
+    Stream.callback(
+      (
+        /** @type {Queue.Queue<typeof SortMessage.Type, import("effect/Cause").Done>} */ queue,
+      ) =>
+        Effect.gen(function* () {
+          const film = drawing.closest("lf-sort-film");
+          let published;
+          const reveal = (id) => {
+            const target = moment(id);
+            if (target) Queue.offerUnsafe(queue, SortMessage.RevealedMoment(target));
+            return target;
+          };
+          yield* Stream.runForEach(changes, ({ lines, moment: shown }) =>
+            Effect.andThen(
+              afterCommit,
+              Effect.sync(() => {
+                // Declaring the committed part also announces its layout to Leaf.
+                declare(drawing, {
+                  lfParts: {
+                    label: (id) => {
+                      const target = moment(id);
+                      return target ? momentLabel(target) : null;
+                    },
+                    reveal: (id) => {
+                      if (id === shown) reveal(id);
+                    },
+                  },
+                  lfRevealDatum: (id) =>
+                    reveal(id) ? new Promise((resolve) => nextRender(resolve)) : null,
+                });
+                if (published !== lines) {
+                  published = lines;
+                  film?.dispatchEvent(new Event("change"));
+                }
+              }),
+            ),
+          );
+        }),
+    ),
+);
+
+const playhead = ({ film, time }) => LINES[film.steps[stepAt(film, time)].line] ?? null;
+
+export const SortFilm = Html.component({
+  name: "SortFilm",
+  props: Schema.Struct({ id: Schema.String }),
+  model: SortModel,
+  message: SortMessage,
+}).make({
+  init: () => ({
+    ...load("random", 7),
+    width: 0,
+    speed: 2,
+    playing: false,
+    autoplay: true,
+  }),
+  update: ({ model }, message) => {
+    switch (message._tag) {
+      case "ToggledPlay":
+        return model.playing ? stop(model) : play(model);
+      case "Paused":
+      case "ReducedMotion":
+        return stop(model);
+      case "Stepped": {
+        const { film } = model;
+        const index = Math.max(
+          0,
+          Math.min(film.steps.length - 1, stepAt(film, model.time) + message.by),
+        );
+        return seek(model, stepEnd(film.steps[index]));
+      }
+      case "Restarted":
+        return seek(model, 0);
+      case "Scrubbed":
+        return seek(model, message.time);
+      case "PressedStrip":
+        return seek(model, message.fraction * model.film.total);
+      case "ChangedSpeed":
+        return {
+          ...model,
+          speed: SPEEDS[(SPEEDS.indexOf(model.speed) + 1) % SPEEDS.length],
         };
-      });
-    }
-
-    // The SVG's own width, which the drawing's units are pixels of.
-    #svgWidth() {
-      return Math.round(this.svg.getBoundingClientRect().width);
-    }
-
-    #layout() {
-      this.#laidOut = this.#svgWidth();
-      this.painter.layout(this.#laidOut);
-    }
-
-    #build() {
-      const stage = (this.stage = document.createElement("div"));
-      stage.className = "sort-stage";
-      this.svg = document.createElementNS(SVGNS, "svg");
-      this.svg.setAttribute("role", "img");
-      this.svg.setAttribute(
-        "aria-label",
-        "The slice, the scratch buffer and the run stack at this step",
-      );
-      stage.append(this.svg);
-      this.painter = new Painter(this.svg, N);
-      // Each slot of v, the scratch lane, the run stack and each collapse() clause is a
-      // visual part: Leaf's Alt-click targets that part, and the click pauses the sort
-      // so the part holds still under the comment.
-      this.lfParts = {
-        read: () => [
-          ...this.painter.parts(),
-          {
-            id: this.momentEl.dataset.part,
-            element: this.momentEl,
-            label: momentLabel(this.momentEl.dataset.part),
-          },
-        ],
-        reveal: (id) => this.#revealMoment(id),
-        label: momentLabel,
-      };
-      stage.addEventListener("click", (e) => {
-        if (e.target.closest?.("[data-part]")) this.#pause();
-      });
-
-      this.narration = document.createElement("div");
-      this.narration.className = "sort-narration";
-      this.narration.setAttribute("aria-live", "polite");
-      this.phaseEl = document.createElement("strong");
-      this.noteEl = document.createElement("span");
-      this.noteEl.dataset.lfMarkdownWords = "";
-      this.momentEl = document.createElement("span");
-      this.momentEl.className = "sort-moment";
-      this.momentEl.addEventListener("click", () => this.#pause());
-      this.momentCount = document.createElement("span");
-      this.momentCount.className = "sort-moment-count";
-      this.momentTail = document.createElement("span");
-      this.momentTail.className = "sort-moment-tail";
-      this.momentEl.append("Step ", this.momentCount, this.momentTail);
-      this.narration.append(this.phaseEl, this.noteEl, this.momentEl);
-
-      this.timeline = document.createElementNS(SVGNS, "svg");
-      this.timeline.classList.add("sort-timeline");
-      this.timeline.setAttribute("preserveAspectRatio", "none");
-      this.timeline.setAttribute("viewBox", "0 0 1000 10");
-      this.timeline.setAttribute("aria-hidden", "true");
-      this.timeline.addEventListener("click", (e) => {
-        const box = this.timeline.getBoundingClientRect();
-        this.#pause();
-        this.#t = ((e.clientX - box.left) / box.width) * this.#film.total;
-        this.#paint();
-      });
-
-      const bar = offer("div", "sort-bar");
-      this.playBtn = offer("button", "sort-play", "Play");
-      this.playBtn.setAttribute("aria-keyshortcuts", "k , . ArrowLeft ArrowRight Home");
-      this.playBtn.title = "k play/pause · ← → or , . one step · Home restart";
-      this.playBtn.addEventListener("click", () => this.#toggle());
-      const back = offer("button", "sort-step-btn", "‹");
-      back.setAttribute("aria-label", "Previous step");
-      back.addEventListener("click", () => this.#stepBy(-1));
-      const fwd = offer("button", "sort-step-btn", "›");
-      fwd.setAttribute("aria-label", "Next step");
-      fwd.addEventListener("click", () => this.#stepBy(1));
-      this.scrub = offer("input", "sort-scrub", "", "range");
-      this.scrub.name = "sort-position";
-      this.scrub.setAttribute("aria-label", "Position in the sort");
-      this.scrub.min = 0;
-      this.scrub.step = 0.01;
-      this.scrub.addEventListener("input", () => {
-        this.#pause();
-        this.#t = Number(this.scrub.value);
-        this.#paint();
-      });
-      this.speedBtn = offer("button", "sort-speed", `${this.#speed}×`);
-      // Named with the speed it shows, so saying what it shows reaches it.
-      const showSpeed = () => {
-        this.speedBtn.textContent = `${this.#speed}×`;
-        this.speedBtn.setAttribute("aria-label", `Playback speed, ${this.#speed}×`);
-      };
-      showSpeed();
-      this.speedBtn.addEventListener("click", () => {
-        this.#speed = SPEEDS[(SPEEDS.indexOf(this.#speed) + 1) % SPEEDS.length];
-        showSpeed();
-      });
-      bar.append(this.playBtn, back, fwd, this.scrub, this.speedBtn);
-
-      const inputs = offer("fieldset", "sort-inputs");
-      const legend = document.createElement("legend");
-      legend.textContent = "Input";
-      inputs.append(legend);
-      this.radios = Object.entries(INPUTS).map(([key, label]) => {
-        const wrap = document.createElement("label");
-        const radio = offer("input", "", "", "radio");
-        radio.name = `sort-input-${this.id}`;
-        radio.value = key;
-        radio.checked = key === this.#input;
-        radio.addEventListener("change", () => {
-          this.#input = key;
-          this.#load();
-        });
-        const text = document.createElement("span");
-        text.textContent = label;
-        wrap.append(radio, text);
-        inputs.append(wrap);
-        return radio;
-      });
-      this.shuffleBtn = offer("button", "sort-shuffle", "Shuffle");
-      this.shuffleBtn.addEventListener("click", () => {
-        this.#seed++;
-        this.#load();
-      });
-      inputs.append(this.shuffleBtn);
-
-      this.stats = document.createElement("p");
-      this.stats.className = "sort-stats";
-
-      this.addEventListener("keydown", (e) => this.#key(e));
-      // The drawing, the narration and the count are the film's words, which a reader
-      // can point at; the timeline is a press with none.
-      for (const words of [stage, this.narration, this.stats]) {
-        keeps(words, "data-lf-gen", "1");
-        words.toggleAttribute("data-lf-said", true);
+      case "ChoseInput":
+        return { ...stop(model), ...load(message.input, model.seed) };
+      case "Shuffled":
+        return model.input === "random"
+          ? { ...stop(model), ...load(model.input, model.seed + 1) }
+          : model;
+      case "Resized":
+        return model.width === message.width
+          ? model
+          : { ...model, width: message.width };
+      case "Ticked": {
+        if (!model.playing) return model;
+        const time =
+          model.time + (Math.min(message.delta, MAX_FRAME_DELTA) / 1000) * model.speed;
+        return time >= model.film.total
+          ? seek(model, model.film.total)
+          : { ...model, time };
       }
-      keeps(this.timeline, "data-lf-gen", "1");
-      const controls = document.createElement("div");
-      controls.className = "sort-controls";
-      controls.append(this.narration, this.timeline, bar, inputs, this.stats);
-      this.append(stage, controls);
-      this.#layout();
-      this.#load();
-    }
-
-    #load() {
-      this.#pause();
-      this.#values = makeInput(this.#input, this.#seed);
-      this.#film = trace(this.#values);
-      this.#plain = plainMergeComparisons(this.#values);
-      this.shuffleBtn.toggleAttribute("disabled", this.#input !== "random");
-      this.#t = 0;
-      this.#step = -1;
-      keeps(this.scrub, "max", this.#film.total);
-      this.momentCount.style.width = `${String(this.#film.steps.length).length}ch`;
-      keepsText(
-        this.momentTail,
-        ` of ${this.#film.steps.length} · Option/Alt-click to comment`,
-      );
-      this.#paintTimeline();
-      this.#paint();
-    }
-
-    // Neighbouring steps often say the same thing, and the note is rebuilt only when
-    // its words, or how Markdown renders them, changed.
-    #renderNote() {
-      const note = document.createElement("span");
-      note.append(
-        inlineMarkdownFragment(this.#film.steps[this.#step].note, pageLinks, false),
-      );
-      if (note.innerHTML !== this.noteEl.innerHTML)
-        this.noteEl.replaceChildren(...note.childNodes);
-    }
-
-    // The timeline strip: each step's span coloured by phase, so where the time goes
-    // (scanning, insertion, merging) is visible before playing.
-    #paintTimeline() {
-      const tl = this.timeline;
-      tl.replaceChildren();
-      const color = {
-        scan: C.ink2,
-        insert: C.warn,
-        stack: C.mark,
-        merge: C.accent,
-        done: C.ok,
-      };
-      let phase = "scan";
-      for (const s of this.#film.steps) {
-        if (PHASE[s.kind]) phase = PHASE[s.kind];
-        const r = document.createElementNS(SVGNS, "rect");
-        r.setAttribute("x", (1000 * s.start) / this.#film.total);
-        r.setAttribute("width", Math.max(0.6, (1000 * s.dur) / this.#film.total));
-        r.setAttribute("height", 10);
-        r.setAttribute("fill", color[phase] ?? C.muted);
-        tl.append(r);
+      case "AutoplayDue":
+        return model.autoplay && message.shown
+          ? play(model)
+          : { ...model, autoplay: false };
+      case "RevealedMoment": {
+        const next =
+          model.input === message.input && model.seed === message.seed
+            ? model
+            : { ...model, ...load(message.input, message.seed) };
+        const step = next.film.steps[message.index];
+        return step ? seek(next, stepEnd(step)) : model;
       }
-      this.timeHead = document.createElementNS(SVGNS, "rect");
-      this.timeHead.setAttribute("width", 3);
-      this.timeHead.setAttribute("height", 10);
-      this.timeHead.setAttribute("fill", C.ink);
-      tl.append(this.timeHead);
-    }
-
-    #paint() {
-      if (!this.#film) return;
-      const fr = frame(this.#film, this.#t);
-      this.painter.paint(this.#film, fr, C);
-      this.scrub.value = this.#t;
-      keeps(this.timeHead, "x", (1000 * this.#t) / this.#film.total - 1.5);
-      if (fr.i !== this.#step) {
-        this.#step = fr.i;
-        const s = fr.step;
-        keepsText(this.phaseEl, PHASE_NAME[s.phase]);
-        this.#renderNote();
-        this.momentEl.dataset.part = `moment:${this.#input}:${this.#seed}:${fr.i}`;
-        keepsText(this.momentCount, fr.i + 1);
-        keeps(this, "data-phase", s.phase);
-        const final = s.kind === "done";
-        keepsText(
-          this.stats,
-          `${s.cmp} comparisons and ${s.moves} element moves so far` +
-            (final
-              ? `. A plain top-down merge sort needs ${this.#plain} comparisons on this input.`
-              : `, of ${this.#film.comparisons} in all.`),
-        );
-        const lines = s.line ? LINES[s.line] : null;
-        if (lines !== this.playhead) {
-          this.playhead = lines;
-          this.dispatchEvent(new Event("change"));
-        }
-        // The stack and the clauses move as runs push and merge; re-read their geometry.
-        this.dispatchEvent(
-          new CustomEvent("lf-layout", { bubbles: true, composed: true }),
-        );
-      }
-    }
-
-    #key(e) {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.target.type === "radio" && e.key.startsWith("Arrow")) return;
-      const handled = {
-        k: () => this.#toggle(),
-        ",": () => this.#stepBy(-1),
-        ".": () => this.#stepBy(1),
-        ArrowLeft: () => this.#stepBy(-1),
-        ArrowRight: () => this.#stepBy(1),
-        Home: () => {
-          this.#pause();
-          this.#t = 0;
-        },
-      }[e.key];
-      if (!handled) return;
-      e.preventDefault();
-      e.stopPropagation();
-      handled();
-      this.#paint();
-    }
-
-    // One step: land at its end, so the change is fully drawn.
-    #stepBy(dir) {
-      this.#pause();
-      const i = stepAt(this.#film, this.#t);
-      const j = Math.max(0, Math.min(this.#film.steps.length - 1, i + dir));
-      const target = this.#film.steps[j];
-      this.#t = target.start + target.dur - 0.01;
-      this.#paint();
-    }
-
-    // A moment's address includes the exact input, so following a thread restores the
-    // trace it described before seeking to the step.
-    #revealMoment(id) {
-      const at = moment(id);
-      if (!at) return;
-      const { input, seed, index } = at;
-      if (index >= trace(makeInput(input, seed)).steps.length) return;
-      if (input !== this.#input || seed !== this.#seed) {
-        this.#input = input;
-        this.#seed = seed;
-        for (const radio of this.radios) radio.checked = radio.value === input;
-        this.#load();
-      } else this.#pause();
-      const step = this.#film.steps[index];
-      if (!step) return;
-      this.#t = step.start + step.dur - 0.01;
-      this.#paint();
-    }
-
-    #toggle() {
-      this.#playing ? this.#pause() : this.#play();
-    }
-
-    #play() {
-      clearTimeout(this.#autoPlayTimer);
-      this.#autoPlayTimer = 0;
-      if (this.#t >= this.#film.total - 0.01) this.#t = 0;
-      this.#playing = true;
-      this.#last = performance.now();
-      this.playBtn.textContent = "Pause";
-      const tick = (now) => {
-        if (!this.#playing) return;
-        this.#t += ((now - this.#last) / 1000) * this.#speed;
-        this.#last = now;
-        if (this.#t >= this.#film.total) {
-          this.#t = this.#film.total;
-          this.#pause();
-        }
-        this.#paint();
-        if (this.#playing) this.#raf = requestAnimationFrame(tick);
-      };
-      this.#raf = requestAnimationFrame(tick);
-    }
-
-    #pause() {
-      clearTimeout(this.#autoPlayTimer);
-      this.#autoPlayTimer = 0;
-      this.#playing = false;
-      cancelAnimationFrame(this.#raf);
-      keepsText(
-        this.playBtn,
-        this.#film && this.#t >= this.#film.total - 0.01 ? "Replay" : "Play",
-      );
     }
   },
-);
+  subscriptions: ({ model }) => [
+    HtmlSubscription.onMediaQuery(REDUCED_MOTION, (reduced) =>
+      reduced ? SortMessage.ReducedMotion() : undefined,
+    ),
+    model.playing &&
+      HtmlSubscription.onAnimationFrame((delta) => SortMessage.Ticked({ delta })),
+  ],
+  view: (h, model) => {
+    const { film, time, input, seed, speed } = model;
+    const fr = frame(film, time);
+    const { step } = fr;
+    const shownMoment = { input, seed, index: fr.i };
+    const id = `moment:${input}:${seed}:${fr.i}`;
+    const title = model.playing
+      ? "Pause"
+      : time >= film.total - 0.01
+        ? "Replay"
+        : "Play";
+    return h.div
+      .style({ display: "contents" })
+      .onMount(
+        Keys({
+          scope: {
+            title: "In the sort film",
+            rows: [
+              {
+                id: "sort.play",
+                title,
+                keys: ["k"],
+                control: ".sort-play",
+                message: SortMessage.ToggledPlay(),
+              },
+              {
+                id: "sort.previous",
+                title: "Previous step",
+                keys: [",", "ArrowLeft"],
+                repeat: true,
+                control: ".sort-previous",
+                message: SortMessage.Stepped({ by: -1 }),
+              },
+              {
+                id: "sort.next",
+                title: "Next step",
+                keys: [".", "ArrowRight"],
+                repeat: true,
+                control: ".sort-next",
+                message: SortMessage.Stepped({ by: 1 }),
+              },
+              {
+                id: "sort.restart",
+                title: "Restart",
+                keys: ["Home"],
+                message: SortMessage.Restarted(),
+              },
+            ],
+          },
+        }),
+      )
+      .children(
+        h.div
+          .attrs({ class: "sort-stage", "data-lf-said": "" })
+          .onMount(WatchStage({ autoplay: model.autoplay }))
+          .children(
+            drawSort(h, fr, film.n, model.width, SortMessage.Paused()).onMount(
+              PublishFrame({ lines: playhead(model), moment: id, width: model.width }),
+            ),
+          ),
+        h.div.class("sort-controls").children(
+          h.div
+            .attrs({
+              class: "sort-narration",
+              "aria-live": "polite",
+              "data-phase": step.phase,
+              "data-lf-said": "",
+            })
+            .children(
+              h.strong(PHASE_NAME[step.phase]),
+              h.span
+                .class("sort-note")
+                .children(
+                  typeof step.note === "string"
+                    ? step.note
+                    : step.note.map((part) =>
+                        typeof part === "string"
+                          ? part
+                          : part.tag === "code"
+                            ? h.code(part.text)
+                            : h.strong(part.text),
+                      ),
+                ),
+              h.span
+                .attrs({
+                  class: "sort-moment",
+                  "data-lf-part": id,
+                  "aria-label": momentLabel(shownMoment),
+                })
+                .on("click", SortMessage.Paused())
+                .children(
+                  "Step ",
+                  h.span
+                    .class("sort-moment-count")
+                    .style({ width: `${String(film.steps.length).length}ch` })
+                    .children(String(fr.i + 1)),
+                  h.span
+                    .class("sort-moment-tail")
+                    .children(` of ${film.steps.length} · Option/Alt-click to comment`),
+                ),
+            ),
+          h.svg
+            .attrs({
+              class: "sort-timeline",
+              preserveAspectRatio: "none",
+              viewBox: "0 0 1000 10",
+              "aria-hidden": "true",
+            })
+            .onMount(SeekStrip())
+            .children(
+              film.steps.map(({ start, dur, phase }) =>
+                h.rect.key(String(start)).attrs({
+                  x: String((1000 * start) / film.total),
+                  width: String(Math.max(0.6, (1000 * dur) / film.total)),
+                  height: "10",
+                  fill: PHASE_COLOR[phase],
+                }),
+              ),
+              h.rect.attrs({
+                x: String((1000 * time) / film.total - 1.5),
+                width: "3",
+                height: "10",
+                fill: colors.ink,
+              }),
+            ),
+          h.div.attrs(offerAttributes("div", "sort-bar")).children(
+            h.button
+              .attrs({
+                ...offerAttributes("button", "sort-play"),
+                title: "k play/pause · ← → or , . one step · Home restart",
+              })
+              .children(title),
+            h.button
+              .attrs({
+                ...offerAttributes("button", "sort-step-btn sort-previous"),
+                "aria-label": "Previous step",
+              })
+              .children("‹"),
+            h.button
+              .attrs({
+                ...offerAttributes("button", "sort-step-btn sort-next"),
+                "aria-label": "Next step",
+              })
+              .children("›"),
+            h.input
+              .attrs({
+                ...offerAttributes("input", "sort-scrub", { type: "range" }),
+                type: "range",
+                name: "sort-position",
+                "aria-label": "Position in the sort",
+                min: "0",
+                step: "0.01",
+                max: String(film.total),
+              })
+              .value(String(time))
+              .on("keydown", arrowStep, { preventDefault: true })
+              .on("input", ({ value }) =>
+                SortMessage.Scrubbed({ time: Number(value) }),
+              ),
+            h.button
+              .attrs({
+                ...offerAttributes("button", "sort-speed"),
+                "aria-label": `Playback speed, ${speed}×`,
+              })
+              .on("click", SortMessage.ChangedSpeed())
+              .children(`${speed}×`),
+          ),
+          h.fieldset.attrs(offerAttributes("fieldset", "sort-inputs")).children(
+            h.legend("Input"),
+            inputNames.map((key) =>
+              h.label.key(key).children(
+                h.input
+                  .attrs({
+                    ...offerAttributes("input", "", { type: "radio" }),
+                    type: "radio",
+                    name: `sort-input-${h.props.id}`,
+                  })
+                  .value(key)
+                  .checked(key === input)
+                  .on("change", ({ checked }) =>
+                    checked ? SortMessage.ChoseInput({ input: key }) : undefined,
+                  ),
+                h.span(INPUTS[key]),
+              ),
+            ),
+            h.button
+              .attrs(offerAttributes("button", "sort-shuffle"))
+              .disabled(input !== "random")
+              .on("click", SortMessage.Shuffled())
+              .children("Shuffle"),
+          ),
+          h.p
+            .attrs({ class: "sort-stats", "data-lf-said": "" })
+            .children(
+              `${step.cmp} comparisons and ${step.moves} element moves so far` +
+                (step.kind === "done"
+                  ? `. A plain top-down merge sort needs ${plainMergeComparisons(film.val)} comparisons on this input.`
+                  : `, of ${film.comparisons} in all.`),
+            ),
+        ),
+      );
+  },
+});
+
+const readOnly = () => {
+  throw new TypeError("playhead is read-only");
+};
+
+defineWidget("lf-sort-film", SortFilm, {
+  inputs: (element) => ({ id: element.id }),
+  members: { playhead: { get: playhead, set: readOnly } },
+});

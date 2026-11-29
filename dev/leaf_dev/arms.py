@@ -545,6 +545,15 @@ def base_option(*, paired: bool = False):
     )
 
 
+def authored_option(command):
+    """Let a comparison read each arm's own page and companions."""
+    return click.option(
+        "--authored",
+        is_flag=True,
+        help="Build the base's pages from its own authored sources.",
+    )(command)
+
+
 class Arm(NamedTuple):
     """A version of Leaf a command runs: its checkout, and the commit that checkout
     stands on, HEAD's for this working tree."""

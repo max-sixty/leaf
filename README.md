@@ -88,8 +88,9 @@ names that host wherever you open it.
 
 In Claude Code, a background Stop hook watches the session's pages between turns.
 Leaf's hooks module shows a line above the prompt for each page the session owns,
-with a link, items waiting on you, the number of open threads and how many contain
-unread replies, and the agent's activity or waiting status. Ctrl+X Tab
+with a link, how much waits on you and the first item's name, the agent's activity or
+waiting status, and how many threads hold replies you haven't read. While anything
+waits on you, a `more` button lists it under the line. Ctrl+X Tab
 then Enter opens the first page in your browser, or, in a session you reached over
 SSH, copies its link to your clipboard. Hooks modules are an early-access Claude
 Code feature.

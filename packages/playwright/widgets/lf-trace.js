@@ -346,6 +346,10 @@ export class Trace extends LeafElement {
     this.value = null;
   }
 
+  /** The latest paired bookmark key, including while this recording waits for data.
+   *  @type {string | null} */
+  #comparedMoment = null;
+
   // The recording the last render read, and the one shown.
   /** @type {import("../../../browser/types/contract.js").DataPlaywrightTrace | null | undefined} */
   #delivered;
@@ -1256,9 +1260,9 @@ export class Trace extends LeafElement {
     }
     this.#draw();
     restore?.(this.#nodes.sources);
-    this.dispatchEvent(new Event("lf-trace-ready"));
-    // Readiness may select a paired moment in another stream. Apply an incoming
-    // inspection once that destination exists, outside the archive reset above.
+    this.#revealComparedMoment();
+    // The paired bookmark can move to another stream. Apply incoming inspection
+    // in that stream, once the bookmark has resolved against the new recording.
     if (this.#trace && this.#pendingInspection) {
       this.inspectionView = this.#pendingInspection;
       this.#pendingInspection = null;
@@ -1378,11 +1382,18 @@ export class Trace extends LeafElement {
       );
     return action ? this.#phaseId(action, target.phase ?? target.image.phase) : null;
   }
-  // The comparison chooses one declared result; the trace resolves its own
-  // archive coordinate, including when its data arrives after the chooser.
-  /** @param {string} key */
-  selectMoment(key) {
-    const match = this.#bookmarks.find((moment) => moment.key === key);
+  // The comparison pairs one declared result. Each recording resolves the key
+  // against its own archive and keeps it for later data. The initiating trace
+  // already landed on the bookmark in #visitMoment.
+  /** @param {string} key @param {boolean} reveal */
+  selectMoment(key, reveal) {
+    this.#comparedMoment = key;
+    if (reveal) this.#revealComparedMoment();
+  }
+
+  #revealComparedMoment() {
+    if (!this.#comparedMoment) return;
+    const match = this.#bookmarks.find((moment) => moment.key === this.#comparedMoment);
     if (match && this.#targets.has(match.target))
       this.#reveal(match.target, match.index);
   }

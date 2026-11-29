@@ -6,8 +6,8 @@
    happy-dom supplies the document object model itself — nodes, trees, selectors,
    ranges, and the geometry types — in this process.
 
-   The runtime imports those modules by the root-absolute paths a served page answers
-   (`tests/served-paths.mjs`), which Node would read as paths from the filesystem root.
+   Node resolves the runtime's imports through the same composed paths as a served
+   page (`tests/served-paths.mjs`).
 
    This is not Chrome, and which readings may be asked of it is `tests/AGENTS.md`'s,
    under "Put each assertion at the boundary that owns it". */
@@ -215,7 +215,7 @@ registerHooks({
       return { url: ASSERT, shortCircuit: true };
     // An unanswered one falls through, so it reads as the module Node could not find
     // rather than as a missing file at a path the layer would never have served it at.
-    const file = served(specifier);
+    const file = served(specifier, context.parentURL);
     if (file) return { url: pathToFileURL(file).href, shortCircuit: true };
     return next(specifier, context);
   },

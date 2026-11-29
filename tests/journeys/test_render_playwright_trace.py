@@ -2867,7 +2867,7 @@ def test_trace_comparison_prepaint_shows_only_its_opening_recording(browser, ser
     expect(workspace.locator(":scope > figure").first).to_be_visible()
     expect(workspace.locator(":scope > figure").last).to_be_hidden()
     before = workspace.evaluate("""node => ({
-        children: [...node.children].map(child => ({
+        children: [...node.querySelectorAll(':scope > [data-lf-view]')].map(child => ({
             drawn: child.getBoundingClientRect().height > 0
         })),
         reserved: parseFloat(getComputedStyle(node, '::before').height)

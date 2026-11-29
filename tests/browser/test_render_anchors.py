@@ -4780,7 +4780,7 @@ def test_a_thread_in_a_view_not_shown_stands_by_the_name_that_shows_it(
 
     with subtests.test(case="side list item scrolled into view"):
         expect(marker("item-38-words")).to_be_hidden()
-        page.locator("#queue > .lf-tabstrip").evaluate(
+        page.locator("#queue > [data-lf-gen] .lf-tabstrip").evaluate(
             "strip => { strip.scrollTop = strip.scrollHeight; }"
         )
         stands_by_name("item-38-words", "item-38")

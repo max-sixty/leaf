@@ -109,14 +109,14 @@ wa-option {
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 
-/* A single slider focuses its rail and paints the thumb; a range slider focuses
-   each thumb independently. The public parts express that same ownership. */
-wa-slider:not([range])[data-lf-focus-visible-within]::part(thumb),
+/* The single slider's rail is its focus destination. Its thumb inherits the ring
+   token the vendor uses to draw that cue. Each range thumb takes focus itself. */
+wa-slider:not([range])::part(slider lf-focus-visible) {
+  --wa-focus-ring: var(--lf-focus-ring);
+}
 wa-slider[range]::part(lf-focus-visible) {
   outline: var(--lf-focus-ring);
   outline-offset: 0px;
-}
-wa-slider[range]::part(lf-focus-visible) {
   z-index: 4;
 }
 

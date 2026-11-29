@@ -85,14 +85,16 @@
  * - The Model holds what the user is doing: the card held, where it was picked up and
  *   the placement drawn meanwhile, the card standing where it would land (`drag`); a
  *   pointer's press on a grip not yet far enough to drag (`press`); and the placement a
- *   drop left, until Leaf's reading of the board next moves (`landed`, which
- *   `AwaitReading` hears). The view draws the first of these that stands, else Leaf's
- *   `state`, so a drop, a cancel, an undo, a refusal and a revision all place a card
- *   the same way: the placement changes and `ShowBoard` places the cards again.
+ *   drop left, with the reading of the board it was dropped on (`landed`), until Leaf
+ *   sets another. The view draws the first of these that stands (`drawnPlacement`),
+ *   else Leaf's `state`, so a drop, a cancel, an undo, a refusal and a revision all
+ *   place a card the same way: the placement changes and `ShowBoard` places the cards
+ *   again.
  * - The view draws the label under the pointer, sized as its card was. While a pointer
  *   presses a grip, `ShowBoard` works out the slot under it from the column the browser
  *   finds there, and scrolls the board or its scroller while the pointer stands at an
- *   edge. `HoldBoard` says the user's hold.
+ *   edge. While the user holds a card, the view issues `HoldBoard`, which says the
+ *   user's hold until it is withdrawn.
  *
  * The drag is the platform's Pointer Events, with Leaf's `onPress` following each press
  * through its end or cancellation, as Leaf's own drags (a thread card's grip, a drawn
@@ -230,11 +232,14 @@ const BoardModel = Schema.Struct({
   drag: Schema.NullOr(Drag),
   // A pointer pressing a grip, not yet moved far enough to drag its card.
   press: Schema.NullOr(Schema.Struct({ card: Schema.String, ...Press.fields })),
-  // The placement a move leaves, drawn from its drop until Leaf's reading of the board
-  // next moves or the move's record settles. A drop draws before Leaf has set the state
-  // the move gives, and drawing the state as it stood would put the card back for an
-  // instant and place every card of its columns twice.
-  landed: Schema.NullOr(Placement),
+  // The placement a move leaves, and the reading of the board it was dropped on, drawn
+  // from its drop until Leaf sets another reading or the move's record settles. A drop
+  // draws before Leaf has set the state the move gives, and drawing the state as it
+  // stood would put the card back for an instant and place every card of its columns
+  // twice.
+  landed: Schema.NullOr(
+    Schema.Struct({ placement: Placement, reading: Schema.Unknown }),
+  ),
   // The card whose grip the user is put on once it stands in `column`, and whether that
   // brings the card into view, numbered so each ask is spent once.
   reveal: Schema.NullOr(Reveal),
@@ -256,8 +261,6 @@ export const BoardMessage = UiSchema.TaggedEnum({
   CancelledPointer: {},
   PressedDestination: { card: Schema.String, column: Schema.String },
   LeftGrip: { card: Schema.String },
-  // Leaf's reading of the board moved while a move's placement stood (`landed`).
-  ChangedReading: {},
   // The move's record settled, admitted, refused or unrecorded (`landed`).
   CompletedRecordAction: {},
 });
@@ -371,6 +374,14 @@ export function placementOf(props) {
   return columns;
 }
 
+/** The placement the board draws: the held card's gesture's, else the one a drop left
+ *  while Leaf's reading is the one it was dropped on (Leaf sets a new state for each
+ *  reading, so the same state is the same object), else Leaf's. */
+export const drawnPlacement = (props, model) =>
+  model.drag?.placement ??
+  (model.landed?.reading === props.state ? model.landed?.placement : null) ??
+  placementOf(props);
+
 const slotOf = (placement, card) => {
   for (const [column, cards] of Object.entries(placement)) {
     const index = cards.indexOf(card);
@@ -422,8 +433,6 @@ const where = (props, placement, card) => {
   return `${labelOf(props, slot?.column ?? "")}, position ${(slot?.index ?? 0) + 1} of ${cards.length}`;
 };
 
-const announce = (words) => Announce.make({ words }).pipe(Command.asNoop);
-
 const revealing = (model, card, column, scroll) => ({
   reveal: { card, column, scroll, ask: model.asks + 1 },
   asks: model.asks + 1,
@@ -452,7 +461,8 @@ function send($, next, card, from, to, seen) {
             says: `Moved “${titleOf(props, card)}” to ${label}`,
           }),
         );
-  return $.evolve({ ...next, landed: withCard(seen.placement, card, to) }).run(
+  const placement = withCard(seen.placement, card, to);
+  return $.evolve({ ...next, landed: { placement, reading: props.state } }).run(
     RecordAction.make({
       verb: "move",
       detail: {
@@ -492,7 +502,7 @@ function cancel($, refocus, next = released) {
     ...(refocus
       ? revealing($.model, drag.card, drag.from.column, true)
       : { reveal: null }),
-  }).run(announce(`${titleOf($.props, drag.card)} — move cancelled`));
+  }).run(Announce.make({ words: `${titleOf($.props, drag.card)} — move cancelled` }));
 }
 
 // A new hold of `card`, from the placement Leaf's state gives, or null where the card
@@ -567,7 +577,11 @@ export const Board = Html.component({
       return $.evolve({
         drag: { ...drag, placement },
         ...revealing($.model, drag.card, target, true),
-      }).run(announce(`${shown.title} — ${where(props, placement, drag.card)}`));
+      }).run(
+        Announce.make({
+          words: `${shown.title} — ${where(props, placement, drag.card)}`,
+        }),
+      );
     },
     PressedDrop: ($) => ($.model.drag && !$.model.drag.pointer ? drop($) : $.model),
     PressedCancel: ($) => ($.model.drag ? cancel($, true) : $.model),
@@ -641,7 +655,6 @@ export const Board = Html.component({
         held,
       );
     },
-    ChangedReading: ($) => $.evolve({ landed: null }),
     CompletedRecordAction: ($) =>
       $.model.landed ? $.evolve({ landed: null }) : $.model,
     LeftGrip: ($, { card }) =>
@@ -651,7 +664,7 @@ export const Board = Html.component({
   },
   view: (h, model) => {
     const props = h.props;
-    const placement = model.drag?.placement ?? model.landed ?? placementOf(props);
+    const placement = drawnPlacement(props, model);
     const holding = model.drag !== null;
     const faces = {};
     const standing = new Map(
@@ -710,13 +723,9 @@ export const Board = Html.component({
             }
           : null,
     };
-    return h.div.style({ display: "contents" }).children(
+    const root = h.div.style({ display: "contents" });
+    return (holding ? root.onMount(HoldBoard()) : root).children(
       h.span.key("cards").attr("hidden", "").onMount(ShowBoard({ show })),
-      h.span.key("hold").attr("hidden", "").onMount(HoldBoard({ holding })),
-      h.span
-        .key("landing")
-        .attr("hidden", "")
-        .onMount(AwaitReading({ landed: model.landed !== null, reading: props.state })),
       pointer
         ? h.div
             .key("label")
@@ -1179,69 +1188,27 @@ const ShowBoard = Mount.makeStream(
           Queue.offerUnsafe(queue, message),
         );
         yield* Effect.addFinalizer(() => Effect.sync(() => light.close()));
-        yield* Effect.forkScoped(
-          Stream.runForEach(changes, ({ show }) => Effect.sync(() => light.show(show))),
+        yield* Stream.runForEach(changes, ({ show }) =>
+          Effect.sync(() => light.show(show)),
         );
       }),
     ),
 );
 
 // The user's hold through the gesture, settled as the card is put down or the root
-// closes: `lf-hold` keeps revisions and undo off the cards under the hand.
-const HoldBoard = Mount.make(
-  "HoldBoard",
-  { args: { holding: Schema.Boolean } },
-  (node, _args, changes) =>
-    Effect.gen(function* () {
-      const host = hostOf(node);
-      let hold = null;
-      const release = () => {
-        hold?.resolve();
-        hold = null;
-      };
-      yield* Effect.addFinalizer(() => Effect.sync(release));
-      yield* Stream.runForEach(changes, ({ holding }) =>
-        Effect.sync(() => {
-          if (!holding) return release();
-          if (hold) return;
-          hold = Promise.withResolvers();
-          host.dispatchEvent(
-            Object.assign(new Event(HOLD, { bubbles: true, composed: true }), {
-              complete: hold.promise,
-            }),
-          );
-        }),
-      );
-      return Component.noop;
-    }),
-);
-
-// Says when Leaf sets the board's state while a drop's placement stands: its next
-// reading, the move's own or one an undo or another tab brings. It stands for as long
-// as the board, since a node the view adds or takes away inside the board changes the
-// page's reading, which every reader of the page's words would then make again.
-const AwaitReading = Mount.makeStream(
-  "AwaitReading",
-  {
-    args: {
-      landed: Schema.Boolean,
-      // Leaf sets a new state for each reading, so a draw compares it by identity.
-      reading: Schema.Unknown.pipe(
-        Schema.overrideToEquivalence(() => (a, b) => a === b),
-      ),
-    },
-  },
-  (_node, { reading }, changes) => {
-    let last = reading;
-    return changes.pipe(
-      Stream.filter((next) => {
-        const moved = next.reading !== last;
-        last = next.reading;
-        return next.landed && moved;
+// closes, either of which withdraws the Mount: `lf-hold` keeps revisions and undo off
+// the cards under the hand.
+const HoldBoard = Mount.make("HoldBoard", {}, (node) =>
+  Effect.gen(function* () {
+    const hold = Promise.withResolvers();
+    yield* Effect.addFinalizer(() => Effect.sync(() => hold.resolve()));
+    hostOf(node).dispatchEvent(
+      Object.assign(new Event(HOLD, { bubbles: true, composed: true }), {
+        complete: hold.promise,
       }),
-      Stream.map(() => BoardMessage.ChangedReading()),
     );
-  },
+    return Component.noop;
+  }),
 );
 
 // How near an edge of a scroller the pointer brings it to scroll, and how far it

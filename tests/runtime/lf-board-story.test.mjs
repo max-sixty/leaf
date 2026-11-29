@@ -13,6 +13,8 @@ import {
   AskOwner,
   Board,
   BoardMessage,
+  drawnPlacement,
+  placementOf,
 } from "../../packages/default/widgets/lf-board.js";
 
 // The board's element stands in as a plain object, which a story compares by its
@@ -93,15 +95,16 @@ test("a keyboard grab carried to the next column records one ranked move", () =>
       )
       .keepPending(RecordAction);
     assert.equal(s.model.drag, null);
-    // Until Leaf's reading moves, the board draws where the card landed.
-    assert.deepEqual(s.model.landed, {
-      todo: ["heater"],
-      doing: ["camera", "baffle"],
-      done: [],
-    });
-    s.send(BoardMessage.ChangedReading());
-    assert.equal(s.model.landed, null);
+    // Until Leaf sets another reading, the board draws where the card landed.
+    const landed = { todo: ["heater"], doing: ["camera", "baffle"], done: [] };
+    assert.deepEqual(drawnPlacement(props, s.model), landed);
+    // The next reading Leaf sets is drawn, even one that puts the card back, as a
+    // refusal's does.
+    const refused = { ...props, state: reading(props.state.move.value) };
+    assert.deepEqual(drawnPlacement(refused, s.model), placementOf(refused));
+    assert.deepEqual(drawnPlacement(refused, s.model)?.doing, ["camera"]);
     dropped.resolve(RecordAction, BoardMessage.CompletedRecordAction());
+    assert.equal(s.model.landed, null);
   }));
 
 test("a card dropped where it was grabbed records nothing", () =>

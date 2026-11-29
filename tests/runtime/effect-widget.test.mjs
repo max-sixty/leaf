@@ -7,8 +7,10 @@ import test from "node:test";
 import {
   Command,
   Component,
+  Effect,
   Html,
   HtmlCommand,
+  Mount,
   Schema,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -293,6 +295,89 @@ for (const shadow of [false, true])
       el.remove();
     }
   });
+
+test("what a Mount moves as the first draw commits reaches the view, and the messages held for it", async () => {
+  // As a Mount that declares thread outlets registers the widget's surface, which moves
+  // the opener its inputs read. Here it drops an input, which the view loses, and the
+  // message a member set before the root stood reads the props as they stand.
+  const gone = signal(false);
+  const Drop = Mount.make("Drop", {}, () =>
+    Effect.sync(() => {
+      gone.value = true;
+      return Component.noop;
+    }),
+  );
+  const Copied = UiSchema.TaggedEnum({ Copied: {} });
+  const Shows = Html.component({
+    name: "Shows",
+    props: Schema.Struct({ ...widgetProps, label: Schema.optional(Schema.String) }),
+    model: Schema.Struct({ copied: Schema.String }),
+    message: Copied,
+  }).make({
+    init: () => ({ copied: "" }),
+    update: {
+      Copied: ($) => $.set({ copied: $.props.label ?? "none" }),
+    },
+    view: (h, model) =>
+      h.output.onMount(Drop()).children(`${h.props.label ?? "none"}/${model.copied}`),
+  });
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Shows, {
+    inputs: () => (gone.value ? {} : { label: "old" }),
+    members: { copy: { get: () => undefined, set: () => Copied.Copied() } },
+  });
+  const el = /** @type {HTMLElement & {copy: unknown}} */ (document.createElement(tag));
+  el.copy = true;
+  /** @type {PromiseLike<unknown>[]} */
+  const pending = [];
+  el.addEventListener("pending-task", (event) =>
+    pending.push(/** @type {any} */ (event).complete),
+  );
+  document.body.append(el);
+  try {
+    await Promise.all(pending);
+    assert.equal(shown(el), "none/none");
+  } finally {
+    el.remove();
+  }
+});
+
+test("a shadow widget shows its authored children until its root draws, on each connection", async () => {
+  const el = widget({ shadow: true });
+  el.innerHTML = "<p>authored</p>";
+  const answer = (/** @type {Event} */ event) => event.preventDefault();
+  document.addEventListener("lf-connect", answer);
+  /** @type {PromiseLike<unknown>[]} */
+  const pending = [];
+  el.addEventListener("pending-task", (event) =>
+    pending.push(/** @type {any} */ (event).complete),
+  );
+  const waiting = () => el.shadowRoot?.querySelectorAll("slot:not([name])").length;
+  try {
+    // The host answered and has not set `state`, so the root waits for it.
+    document.body.append(el);
+    assert.equal(shown(el), undefined);
+    assert.equal(waiting(), 1);
+    el.state = { decide: { value: "ship" } };
+    await Promise.all(pending.splice(0));
+    assert.equal(shown(el), "ship");
+    // The root's drawing takes the waiting slot's place.
+    assert.equal(waiting(), 0);
+    // Away long enough for its root to close, it waits again as it returns.
+    el.remove();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    document.body.append(el);
+    assert.equal(shown(el), undefined);
+    assert.equal(waiting(), 1);
+    el.state = { decide: { value: "hold" } };
+    await Promise.all(pending.splice(0));
+    assert.equal(shown(el), "hold");
+    assert.equal(waiting(), 0);
+  } finally {
+    document.removeEventListener("lf-connect", answer);
+    el.remove();
+  }
+});
 
 test("inputs that throw show the box beside the authored children until they read again", () => {
   const note = signal("first");

@@ -473,8 +473,8 @@ def test_atlas_send_and_pause_is_one_thread_fold(browser, serve):
     d = serve.page_dir
     page = open_page(browser, url)
     goal = page.locator("#goal-parser")
-    seat = goal.locator(":scope > .atlas-task-threads")
-    goal.locator(":scope > .atlas-task-comment").click()
+    seat = goal.locator(".atlas-task-threads")
+    goal.locator(".atlas-task-comment").click()
     write(seat.locator(".lf-fab-input"), "Finish the current hunk, then park here.")
     with sending(page, "the held send"):
         seat.get_by_role("button", name="Send & pause", exact=True).click()

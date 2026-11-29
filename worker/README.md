@@ -594,12 +594,15 @@ so both overlap the visitor's typing. Opening a thread focuses its comment box, 
 prewarms too. The existing session Durable Object
 serves saved documents, comments, choices, drafts and private resources while compute is
 stopped. A write or a missing saved response starts Python, which restores the
-canonical page record before accepting requests. `leaf_website.storage` publishes
-canonical files and matching Python-produced responses atomically before a write
-is acknowledged; a failed publication fails the request and permits an idempotent
-retry. A page's drafts store is saved on its own: each draft write replaces the Durable
-Object's copy before the container answers it (`publish_drafts`), no page commit
-carries it, and the object serves that copy in place of the drafts a commit captured.
+canonical page record before accepting requests. The container's server publishes
+canonical files and matching Python-produced responses atomically
+(`leaf_website.storage.Publications`): before it answers a request that changed the
+page, so a failed publication fails the request and permits an idempotent retry, and
+as each later change to the page lands, which is how the hosted agent's edits and
+replies reach the object. No other process in the container publishes. A page's drafts
+store is saved on its own: each draft write replaces the Durable Object's copy before
+the container answers it (`Publications.hold_drafts`), no page publication carries
+it, and the object serves that copy in place of the drafts a publication captured.
 The object takes a write only over the store it replaces, so a write that reaches it
 late changes nothing, and the container works from the store the object answers with.
 The Durable Object serves each saved response with the headers Python gave it,

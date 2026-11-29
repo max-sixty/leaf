@@ -118,7 +118,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     resized(page, 1200, 900)
     boxes = """() => {
       const r = (s) => document.querySelector(s).getBoundingClientRect();
-      const strip = r('#queue > .lf-tabstrip'), panel = r('#queue > lf-tab:not([hidden])');
+      const strip = r('#queue > [data-lf-gen] .lf-tabstrip'), panel = r('#queue > lf-tab:not([hidden])');
       return {stripRight: strip.right, stripTop: strip.top, stripBottom: strip.bottom,
               panelLeft: panel.left, panelTop: panel.top};
     }"""
@@ -128,9 +128,9 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
       board: document.querySelector('#board').getBoundingClientRect().right,
       panel: document.querySelector('#t-a').getBoundingClientRect().right})""")
     assert bounds["board"] <= bounds["panel"] + 1, bounds
-    expect(page.locator("#queue > .lf-tabstrip .lf-tab-summary").first).to_have_text(
-        "sev a · suggested fix"
-    )
+    expect(
+        page.locator("#queue > [data-lf-gen] .lf-tabstrip .lf-tab-summary").first
+    ).to_have_text("sev a · suggested fix")
 
     tabs = page.get_by_role("tab")
     expect(tabs.first).to_have_accessible_name("Ticket a sev a · suggested fix")
@@ -171,6 +171,9 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     }""")
     assert clearance["ringBottom"] <= clearance["answerTop"], clearance
 
+    # The set moves elsewhere in the page and back, each move a mutation batch of its
+    # own. A move keeps the set in the page, so it keeps its root (effect-widget.js,
+    # "Lifecycle"); one taken out of the page past a microtask would draw anew.
     moved = page.locator("#queue").evaluate(
         """async queue => {
           const parent = queue.parentElement;
@@ -181,7 +184,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
               observer.disconnect(); resolve();
             });
             observer.observe(parent, {childList: true});
-            queue.remove();
+            parent.insertBefore(queue, next ? null : parent.firstChild);
           });
           parent.insertBefore(queue, next);
           return firstTab === queue.querySelector('.lf-tab-btn');
@@ -229,7 +232,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     narrow = page.evaluate(boxes)
     assert narrow["stripBottom"] <= narrow["panelTop"] + 1, narrow
     row = page.evaluate("""() => {
-      const strip = document.querySelector('#queue > .lf-tabstrip');
+      const strip = document.querySelector('#queue > [data-lf-gen] .lf-tabstrip');
       const tops = [...strip.querySelectorAll('.lf-tab-btn')]
         .map((b) => Math.round(b.getBoundingClientRect().top));
       return {rows: new Set(tops).size, runsPast: strip.scrollWidth > strip.clientWidth};

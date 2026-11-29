@@ -244,6 +244,7 @@ WORD = "value"
 # tabs and documents by.
 DOCUMENTS = "#docs #d0[source]"
 BENCH_GLOSS = "#bench-gloss"
+BENCH_DIAL = "#bench-dial"
 
 # Leave nothing focused, put the scroller under the window's centre halfway down, less
 # half of `band`: the page, then any scroller inside it there, as a text document's
@@ -503,6 +504,24 @@ def sample_sections(n: int) -> str:
     )
 
 
+def dial_sections(n: int) -> str:
+    """One dial governs all n sections, each with a gist and a foldable gap."""
+    return page(
+        "Reading depths",
+        '<p class="lf-lede">One dial governs the findings below.</p>'
+        '<lf-dial id="bench-dial"></lf-dial>'
+        + "".join(
+            f'<section id="dial-section-{g}"><h2>Finding {g}</h2>'
+            f'<p class="gist">Cache misses explain slowdown {g}.</p>'
+            f'<p class="detail">The cache key changed in release {g}, so every read went to the database.</p>'
+            "<p>Rolling back the key restored the hit rate within minutes.</p>"
+            "<details><summary>Method</summary><p>Compare the hit rates before and after.</p></details>"
+            "</section>"
+            for g in range(1, n + 1)
+        ),
+    )
+
+
 def call_diff(g: int) -> dict:
     """Call diff `g`, CallDiff's native JSON for one entry point whose call tree keeps
     two calls and changes a third, removed with its callee and added with another, at
@@ -547,6 +566,21 @@ def call_diff_sections(n: int) -> str:
             f'<lf-call-diff id="cd{g}" source="c{g}" diff="patch"></lf-call-diff>'
             "</section>"
             for g in range(1, n + 1)
+        ),
+    )
+
+
+def trace_comparisons(n: int) -> str:
+    """Real comparison controls with a shared empty manifest, so image and archive
+    size contribute no startup growth."""
+    return page(
+        "Recording comparisons",
+        "".join(
+            f'<lf-trace-compare id="recordings-{i}">'
+            f'<lf-trace id="before-{i}" label="Before" source="recording"></lf-trace>'
+            f'<lf-trace id="after-{i}" label="After" source="recording"></lf-trace>'
+            "</lf-trace-compare>"
+            for i in range(n)
         ),
     )
 
@@ -635,6 +669,23 @@ def side_asks(n: int) -> str:
         f'<lf-tab id="t{g}" label="Tab {g}">{ask(g)}</lf-tab>' for g in range(1, n + 1)
     )
     return page("Asks", f'<lf-tabs id="tabs" list="side">{tabs}</lf-tabs>')
+
+
+def tab_sets(n: int) -> str:
+    """`n` sections, each a boxed tab set of three tabs, so what each set costs as it
+    draws, opens a tab and lays out grows with `n`, where `side_asks` grows the tabs of
+    one set."""
+    sets = "".join(
+        f'<section id="s{g}"><h2>Section {g}</h2><lf-tabs id="tabs{g}">'
+        + "".join(
+            f'<lf-tab id="t{g}-{t}" label="Tab {t}"><p>Tab {t} of set {g}, with a '
+            f'<a href="#s1">link</a>.</p></lf-tab>'
+            for t in range(1, 4)
+        )
+        + "</lf-tabs></section>"
+        for g in range(1, n + 1)
+    )
+    return page("Tab sets", sets)
 
 
 def document_text(d: int, first: str | None = None) -> str:
@@ -836,6 +887,7 @@ COLLECTIONS: dict[str, Collection] = {
     "contents": Collection(contents_sections),
     "documents": Collection(side_documents, data=document_sources),
     "asktabs": Collection(side_asks),
+    "tabsets": Collection(tab_sets),
     "widgets": Collection(
         ask_sections, lambda n: [pick(g, g % 4 + 1) for g in range(1, n + 1)]
     ),
@@ -851,6 +903,7 @@ COLLECTIONS: dict[str, Collection] = {
     "drafts": Collection(draft_sections),
     "glosses": Collection(gloss_paragraphs),
     "samples": Collection(sample_sections),
+    "dials": Collection(dial_sections),
     "diagrams": Collection(
         lambda n: page(
             "Diagrams",
@@ -866,6 +919,19 @@ COLLECTIONS: dict[str, Collection] = {
     "calldiffs": Collection(
         call_diff_sections,
         data=lambda n: {f"c{g}": call_diff(g) for g in range(1, n + 1)},
+    ),
+    "trace-comparisons": Collection(
+        trace_comparisons,
+        data=lambda _: {
+            "recording": {
+                "archive": {"sha256": "0" * 64, "format": 10},
+                "viewerUrl": "https://example.com/trace",
+                "streams": [],
+                "pages": [],
+                "actions": [],
+                "images": [],
+            }
+        },
     ),
     "options": Collection(
         lambda n: page("Options", ask(1, options=n)),
@@ -1215,6 +1281,15 @@ def aim_at_press(tab: Tab, selector: str) -> Goals:
     tab.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     tab.quiet(600)
     return {}
+
+
+def aim_at_depth(tab: Tab) -> Goals:
+    """Alternate Skim and Read on the page's dial."""
+    skim = tab.sample % 2 == 0
+    depth = "skim" if skim else "read"
+    aim_at_press(tab, f'{BENCH_DIAL} .lf-dial-depth[value="{depth}"]')
+    shown = ".lf-dial-more" if skim else ".detail"
+    return {"painted": ("shows", (f"#dial-section-1 {shown}", ""))}
 
 
 def focus_option(tab: Tab) -> Goals:
@@ -1680,6 +1755,31 @@ def search_word(tab: Tab) -> None:
     tab.page.keyboard.insert_text(WORD)
 
 
+# A row of the margin, which a page whose Page Map lists anything holds.
+MARGIN_ROW = "[data-lf-margin-for]"
+
+
+def aim_at_map(tab: Tab) -> Goals:
+    """Put away the Page Map an earlier sample opened, and leave nothing focused, so
+    `g` starts the go-to sequence."""
+    put_away_map(tab)
+    tab.page.evaluate("() => document.activeElement?.blur()")
+    tab.quiet(400)
+    return {}
+
+
+def open_map(tab: Tab) -> None:
+    """`g` `P`, which opens the Page Map, every group and row of it drawn, on its
+    search."""
+    tab.page.keyboard.press("g")
+    tab.page.keyboard.press("Shift+P")
+
+
+def put_away_map(tab: Tab) -> None:
+    if tab.page.evaluate("() => !!document.querySelector('.lf-page-map-dialog[open]')"):
+        tab.page.keyboard.press("Escape")
+
+
 # Every input, in the order a pass takes them. Those that open the panel's views or
 # add threads and to-dos to the page come after those on the page's own content, and
 # a selection after any revision, which the runtime holds back while the user's
@@ -1768,6 +1868,15 @@ INPUTS: dict[str, Input] = {
         whole=True,
     ),
     "select": Input(triple_click, 4, aim_at_title, each=False, after=400, needs="h1"),
+    "map": Input(
+        open_map,
+        4,
+        aim_at_map,
+        leave=put_away_map,
+        after=400,
+        needs=MARGIN_ROW,
+        whole=True,
+    ),
     "draft": Input(
         type_letter, 20, open_draft, leave=drop_draft, each=False, after=60, needs="h1"
     ),
@@ -1787,6 +1896,9 @@ INPUTS: dict[str, Input] = {
         each=False,
         after=100,
         needs=BENCH_GLOSS,
+    ),
+    "dial": Input(
+        press, 4, aim_at_depth, paints=True, after=400, needs=BENCH_DIAL, whole=True
     ),
     "comment": Input(send, ready=write_comment, paints=True, after=400, needs="h1"),
     "resolve": Input(press, ready=aim_at_resolve, paints=True, after=400, needs="h1"),

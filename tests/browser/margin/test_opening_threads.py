@@ -73,7 +73,7 @@ def test_a_spilled_thread_opens_the_full_thread_without_a_hidden_anchor(browser,
     page.evaluate(
         """async () => {
           const {registerContribution} =
-            await window.__lfWidgetApi();
+            await window.__lfCheckApi();
           const entries = [];
           const registration = registerContribution({
             key: 'details', target: document.getElementById('sug-refill'),
@@ -211,7 +211,7 @@ def test_a_secondary_thread_keeps_card_ownership_through_membership_and_posture(
     page.evaluate(
         """async () => {
           const {registerContribution} =
-            await window.__lfWidgetApi();
+            await window.__lfCheckApi();
           let primaryVisible = true;
           let peers = [];
           const registration = registerContribution({
@@ -428,7 +428,7 @@ def test_a_thread_whose_passage_stays_hidden_opens_in_the_panel(browser, serve):
         ),
     )
     resized(page, 390, 844)
-    strip = page.locator("#views > .lf-tabstrip")
+    strip = page.locator("#views > [data-lf-gen] .lf-tabstrip")
     assert strip.evaluate("s => s.scrollWidth > s.clientWidth"), "the strip fits"
     assert open_where_the_user_stands(page, "last-words", scroll=False) is True
     expect(page.locator(PANEL)).to_have_attribute("data-lf-open", re.compile(".+"))
@@ -445,7 +445,7 @@ def test_a_thread_in_view_opens_and_leaves_the_tab_strip(browser, serve):
         browser, serve(LONG_STRIP_PAGE, events=[_comment_on("open-words")])
     )
     resized(page, 390, 844)
-    strip = page.locator("#views > .lf-tabstrip")
+    strip = page.locator("#views > [data-lf-gen] .lf-tabstrip")
     left = strip.evaluate("s => (s.scrollLeft = s.scrollWidth, s.scrollLeft)")
     assert left > 0, "the strip fits, so it proves nothing"
     assert open_where_the_user_stands(page, "open-words") is True

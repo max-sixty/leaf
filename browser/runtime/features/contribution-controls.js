@@ -10,7 +10,7 @@ import { iconTemplate } from "../lib/icons.js";
 import { progressFace, workflowWord } from "../records/thread/workflow.js";
 import { agentSays, linesOf, saidBy, voiced } from "../base/voice.js";
 import { agentName, readPart } from "../state/semantic-state.js";
-import { elementDirective, offerActionElement } from "../lib/controls.js";
+import { offerActionElement } from "../lib/controls.js";
 import { keeps, inlineStyle } from "../lib/keeps.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import {
@@ -395,32 +395,18 @@ export function presentContributionHost(
   return record;
 }
 
-// Template hosts use the same writer as retained margin controls, and are tracked on
-// their surface as every presented control is: `${contributionHost(source, "map",
-// record, options)}`. Templates own the body and event bindings; this directive owns
-// the record's host attributes and scope.
-export const contributionHost = elementDirective(
-  "contributionHost",
-  (control, source, surface, record, options = undefined) => {
-    presentContributionHost(control, record, options);
-    trackContributionControl(source, surface, record.key, control);
-  },
-);
-
 // A control's receipts are seat state, not entry semantics: the seat that shows a
 // control paints what its projection chose, on every pass, so a control keeps no
 // receipt from the seat or the projection it last stood in. Retained controls call
 // it directly, or pass `receipt` and `awaitsUser` to `presentContributionEntry` where
-// they draw the entry in the same pass; templates bind
-// `${contributionReceipts(receipt, awaitsUser)}`.
+// they draw the entry in the same pass. A control a view draws, as the Page Map's rows
+// are, takes the host's and the receipts' writers from a Mount on it
+// (panel/page-map-dialog.ts, `PresentRow`), and `trackContributionControl` seats it on
+// its surface.
 export function presentContributionReceipts(control, receipt, awaitsUser) {
   syncContributionAgentWorkflow(control, receipt);
   syncContributionTurn(control, awaitsUser);
 }
-export const contributionReceipts = elementDirective(
-  "contributionReceipts",
-  presentContributionReceipts,
-);
 
 // An entry's badges stand in one row on its top edge (`.lf-badges`, controls.css): the
 // unread dot, for agent content the user has not taken in (the same Thread `unread`

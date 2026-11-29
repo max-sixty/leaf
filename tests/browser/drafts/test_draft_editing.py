@@ -17,6 +17,7 @@ from render_harness import (
     consume_browser_errors,
     draft_control,
     example_media,
+    expect_error_waits_in_menu,
     expect_panel_says,
     field_press,
     hold_selection,
@@ -1070,6 +1071,9 @@ def test_first_draft_save_and_refusal_keep_the_local_editor_controls(browser, se
     )
     expect(draft_control(page, "cancel", "first-draft")).to_be_visible()
     assert page.locator("#following").bounding_box() == before
+    # The refusal is about the editor the words came back to, which no panel field
+    # stands for, so its reason waits in the leaf's menu.
+    expect_error_waits_in_menu(page, "Couldn't take this — refused first edit")
     consume_browser_errors(page, http_error_console(400))
 
 

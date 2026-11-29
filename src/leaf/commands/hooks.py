@@ -116,9 +116,6 @@ from leaf.records.transaction import owned_pages
 if TYPE_CHECKING:
     from leaf.base.harness import Harness
 
-if TYPE_CHECKING:
-    from leaf.base.harness import Harness
-
 
 def cmd_hook(harness: str, payload: dict) -> None:
     """Answer one hook of `harness`, the name its registration passes."""

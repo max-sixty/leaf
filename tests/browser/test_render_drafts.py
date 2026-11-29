@@ -1,4 +1,4 @@
-"End-to-end journey and durable draft tests."
+"A revision that replaces the document keeps a panel reply and the reader's place."
 
 import pytest
 from playwright.sync_api import expect

@@ -28,7 +28,7 @@ from browser.margin import (
     _comment_on,
 )
 from leaf.source.render_checks import rendered
-from leaf_dev.browser import WINDOWS, text_field
+from leaf_dev.browser import WINDOWS, scroll_settled, text_field
 from leaf_dev.commands.placement import _pin_cases as pin_cases
 from leaf_dev.example_data import named_source
 
@@ -521,9 +521,10 @@ def test_a_distant_pin_keeps_a_new_control_reachable_on_arrival(
     request, serve, engine, subtests
 ):
     """A style change can leave a distant pin over a new control. Its seat is read
-    before the first paint at a scroll destination, or when the pin takes focus
-    while still offscreen. A pointer left at the landing point holds no stale seat."""
-    arrivals = ("focus", "jump")
+    before the first paint at a jump, while the wheel brings it near from above,
+    and by the time offscreen focus returns. A pointer at the jump's landing point
+    holds no stale seat."""
+    arrivals = ("focus", "jump", "wheel")
     body = (
         "<h1>Distant pins</h1>"
         + "".join(
@@ -533,7 +534,7 @@ def test_a_distant_pin_keeps_a_new_control_reachable_on_arrival(
             f'</div><p id="{arrival}">Words the comment is about.</p></section>'
             for arrival in arrivals
         )
-        + '<div style="height: 900px"></div>'
+        + '<div style="height: 2400px"></div>'
     )
     browser = request.getfixturevalue(engine)
     page = open_page(
@@ -545,12 +546,32 @@ def test_a_distant_pin_keeps_a_new_control_reachable_on_arrival(
         context=browser.new_context(viewport={"width": 390, "height": 850}),
     )
     margins_laid_out(page)
+    read_seat = """(marker, id) => {
+        const target = document.getElementById(id);
+        const control = target.parentElement.querySelector('button');
+        const box = control.getBoundingClientRect();
+        return {
+          seat: marker.getBoundingClientRect().toJSON(),
+          control: box.toJSON(),
+          target: target.getBoundingClientRect().toJSON(),
+          focused: marker.matches(':focus'), scroll: scrollY,
+          shown: marker.checkVisibility() && control.checkVisibility(),
+          pressable: control === document.elementFromPoint(
+            box.left + box.width / 2, box.top + box.height / 2),
+        };
+    }"""
     for arrival in arrivals:
         with subtests.test(arrival=arrival):
             row = page.locator(f'[data-lf-margin-for="{arrival}"]')
             assert row.count() == 1
             assert row.get_attribute("data-lf-place") == "pin"
             marker = row.locator(".lf-margin-marker")
+            if arrival == "wheel":
+                marker.evaluate("""marker => scrollTo({
+                  top: marker.getBoundingClientRect().bottom + scrollY + innerHeight + 140,
+                  behavior: 'instant',
+                })""")
+                rendered(page)
             old = marker.evaluate(
                 """(marker, id) => {
                   const button = document.getElementById(id).parentElement
@@ -568,39 +589,49 @@ def test_a_distant_pin_keeps_a_new_control_reachable_on_arrival(
                 }""",
                 arrival,
             )
-            assert old["seat"]["top"] > 2 * old["window"]
+            if arrival == "wheel":
+                assert old["seat"]["bottom"] < -old["window"], old
+            else:
+                assert old["seat"]["top"] > 2 * old["window"], old
             assert _meets(old["seat"], old["control"]), old
             rendered(page)
-            if arrival == "jump":
-                page.mouse.move(old["seat"]["left"] + old["seat"]["width"] / 2, 220)
-            read = marker.evaluate(
-                """async (marker, {id, top}) => {
-                  await new Promise((done) => requestAnimationFrame(() => {
-                    if (id === 'focus') marker.focus({preventScroll: true});
-                    else scrollTo({top, behavior: 'instant'});
-                    setTimeout(done);
-                  }));
-                  const target = document.getElementById(id);
-                  const control = target.parentElement.querySelector('button');
-                  return {
-                    seat: marker.getBoundingClientRect().toJSON(),
-                    control: control.getBoundingClientRect().toJSON(),
-                    target: target.getBoundingClientRect().toJSON(),
-                    focused: marker.matches(':focus'), scroll: scrollY,
-                    shown: marker.checkVisibility() && control.checkVisibility(),
-                    pressable: control === document.elementFromPoint(
-                      control.getBoundingClientRect().x + control.offsetWidth / 2,
-                      control.getBoundingClientRect().y + control.offsetHeight / 2),
-                  };
-                }""",
-                {
-                    "id": arrival,
-                    "top": old["seat"]["top"]
-                    + old["scroll"]
-                    + old["seat"]["height"] / 2
-                    - 220,
-                },
-            )
+            if arrival == "wheel":
+                page.mouse.move(40, 300)
+                # The first step crosses into reach while both controls are still
+                # offscreen. Take a new reading after each further wheel step.
+                at = old["scroll"]
+                for step in range(6):
+                    page.mouse.wheel(0, -260)
+                    page.wait_for_function("at => scrollY < at", arg=at)
+                    scroll_settled(page)
+                    read = marker.evaluate(read_seat, arrival)
+                    if step == 0:
+                        assert -old["window"] < read["control"]["bottom"] < 0, read
+                        assert read["seat"]["bottom"] < 0, read
+                        assert not _meets(read["seat"], read["control"]), read
+                    if read["pressable"]:
+                        break
+                    at = read["scroll"]
+            else:
+                if arrival == "jump":
+                    page.mouse.move(old["seat"]["left"] + old["seat"]["width"] / 2, 220)
+                read = marker.evaluate(
+                    f"""async (marker, {{id, top}}) => {{
+                      if (id === 'focus') marker.focus({{preventScroll: true}});
+                      else await new Promise((done) => requestAnimationFrame(() => {{
+                        scrollTo({{top, behavior: 'instant'}});
+                        setTimeout(done);
+                      }}));
+                      return ({read_seat})(marker, id);
+                    }}""",
+                    {
+                        "id": arrival,
+                        "top": old["seat"]["top"]
+                        + old["scroll"]
+                        + old["seat"]["height"] / 2
+                        - 220,
+                    },
+                )
             assert read["shown"] and not _meets(read["seat"], read["control"]), read
             assert pin_distance(read["seat"], [read["target"]]) <= 12, read
             if arrival == "focus":

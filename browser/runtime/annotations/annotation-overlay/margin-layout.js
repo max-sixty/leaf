@@ -22,11 +22,12 @@
    controls. Every pass seats every row, each against only the footprints level with
    its seats (`Footprints`, margin-placement.js). A change to the rows alone reads only
    the rows it changes. A change that may move the page reads nearby rows again and
-   carries distant document rows with their subjects. A scroll or focus that reaches
-   one of those rows brings its reading up to date before paint.
+   carries distant document rows with their subjects. Focus in a carried row refreshes
+   its seat synchronously. A scroll into a stale band refreshes it when Leaf hears
+   the scroll, which can be after the first paint of a native focus scroll.
    Scrolling moves a row with its target in the frame that scrolls it, whether the
    document scrolls or a pane does.
-   Mutation checkpoints and resize deliveries settle placement before native paint;
+   Mutation checkpoints and resize deliveries run the pass before native paint;
    deferring that pass to the next frame would show a row at its stale seat after its
    target changed.
 
@@ -49,8 +50,7 @@
    that misplaced a carrier after a scroll inside a scaled box resolve its anchor again.
    Layout owners announce same-size view rearrangements with `lf-layout`; resize
    observation covers the target's layout siblings and ancestors, including a bounded
-   region whose outer height stayed fixed. Geometric reflow, rather than scroll, is what
-   chooses a seat again.
+   region whose outer height stayed fixed.
    No row names a CSS anchor of its own: such dependencies made unrelated editor and
    chrome reads lay out every margin row again, even with unchanged page content. A
    carrier is one anchor for every row its scroller holds. So a change that moves the
@@ -700,8 +700,7 @@ export function mountMarginLayer(root, projection) {
   });
   onCurrentLocation((node) => {
     const row = node && closestAcross(node, ROW);
-    if (row instanceof HTMLElement && standsBy.get(row)?.carried)
-      afterScript(layoutMarginRows);
+    if (row instanceof HTMLElement && standsBy.get(row)?.carried) layoutMarginRows();
   });
   hearTargetChanges(document);
   watchScrolls((source) => {
@@ -1745,8 +1744,9 @@ let came = new Map();
 const stirred = new Set();
 let stirReading = 0;
 
-// Read a stale band before the scroll that reveals it paints. Scroll writes made
-// during rendering can paint before the DOM's scroll event (`watchScrolls`).
+// Read a stale band when `watchScrolls` hears a scroll into it. Leaf hears instant
+// scroll writes in their task. A browser scroll to native focus during rendering can
+// paint before its scroll event.
 function refreshWindow() {
   const top = scrollY;
   if (
@@ -1847,8 +1847,9 @@ function layoutMovedPage() {
 }
 
 // A pass prepares fresh seats only where a row has no usable record (`seatings`).
-// Packing still seats every row in one order, including the rows carried from their
-// records, so a nearby row takes account of the other rows reaching its seat.
+// It still walks and packs every row, including rows carried from their records, and
+// checks each seat for writes. That work grows with the page: after a page move, a
+// wheel step that reaches a stale seat runs a pass over every row.
 /** @param {Layer} layer */
 function layoutMountedRows(layer) {
   pass += 1;
@@ -2164,8 +2165,8 @@ function layoutMountedRows(layer) {
         top: read.top,
         bottom: read.top + box.height,
       },
-      // Keep a seat the user is holding. A distant seat carried from a stale reading
-      // is checked before it can be held, as when a jump brings it under the pointer.
+      // Keep a seat the user is holding. Focus moving into a carried row could hold
+      // its stale seat before the pass has checked it.
       held:
         pushes.has(read.row) &&
         holding.has(read.row) &&

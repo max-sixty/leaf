@@ -966,6 +966,7 @@ class BoardLight {
   #revealed = 0;
   #stops = [];
   #follow = null;
+  #listening = null;
   #at = null;
   // When the press went down, the event's `timeStamp`.
   #since = 0;
@@ -1030,15 +1031,17 @@ class BoardLight {
   // These go through the one queue the press and its release take, so the board hears
   // them in the order the pointer made them.
   #following(follow) {
-    // A scroll event goes no further than the tree its box stands in, so the board's
-    // own tree hears a scroll in a shadow root, as of a panel's list.
-    const trees = new Set([document, this.host.getRootNode()]);
     if (follow && !this.#follow) {
-      document.addEventListener("pointermove", this.#move, true);
-      for (const tree of trees) tree.addEventListener("scroll", this.#scroll, true);
+      this.#listening = new AbortController();
+      const heard = { capture: true, signal: this.#listening.signal };
+      document.addEventListener("pointermove", this.#move, heard);
+      // A scroll event goes no further than the tree its box stands in, so the board's
+      // own tree hears a scroll in a shadow root, as of a panel's list.
+      for (const tree of new Set([document, this.host.getRootNode()]))
+        tree.addEventListener("scroll", this.#scroll, heard);
     } else if (!follow && this.#follow) {
-      document.removeEventListener("pointermove", this.#move, true);
-      for (const tree of trees) tree.removeEventListener("scroll", this.#scroll, true);
+      this.#listening?.abort();
+      this.#listening = null;
       cancelAnimationFrame(this.#frame);
       this.#frame = 0;
       this.#at = null;
@@ -1246,16 +1249,23 @@ const SPEED = 12;
 
 // The slot under (x, y) for `card`, in the column of this board the pointer is over,
 // or null where it is over none that takes the card. The column is the one the browser
-// finds at the point, so a column the panel covers, or the part of one scrolled out of
-// the board, takes nothing. A card is measured where it lays out, its motion left out,
+// finds at the point beneath the cards, so a card gliding to its new place over another
+// column leaves the pointer in the column it is over. Where the browser finds anything
+// but the board on top, a column the panel covers or the part of one scrolled out of
+// the board takes nothing. A card is measured where it lays out, its motion left out,
 // since a card gliding to its new place would otherwise move under the pointer. In the
 // card's own column it passes a neighbour once the pointer passes that neighbour's
 // middle, so the slot holds still under a still pointer: after the pass the
 // neighbour's middle stands a card's height beyond it.
 function slotAt(host, card, takes, { x, y }) {
-  let column = host.getRootNode().elementFromPoint(x, y);
-  while (column && !(column.localName === "lf-column" && column.parentElement === host))
-    column = column.parentElement;
+  const root = host.getRootNode();
+  // The topmost element alone says what covers the board: Firefox leaves out of a
+  // shadow root's list of elements those outside it, such as the panel.
+  const top = root.elementFromPoint(x, y);
+  if (!top || !host.contains(top)) return null;
+  const column = root
+    .elementsFromPoint(x, y)
+    .find((hit) => hit.localName === "lf-column" && hit.parentElement === host);
   if (!(column instanceof HTMLElement) || !takes.has(column.id)) return null;
   const box = column.getBoundingClientRect();
   // Layout offsets are the column's own px, which a transform around the board scales.

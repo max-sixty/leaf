@@ -48,8 +48,9 @@ test("capture keeps authored values and parentage when rendering moves members",
 });
 
 test("a body record whose element holds no <pre> stages an empty body", () => {
-  // A layer change can declare a body for a tag that admitted markup holds without
-  // one; the server reads that body as empty (structure.py), and so does this.
+  // Once a layer change gives a tag a body, markup admitted before it can hold that
+  // tag without a <pre>. The server reads that body as empty (structure.py), and so
+  // does staging, so the page still starts.
   document.body.innerHTML = '<main><lf-memo id="memo">Loose words.</lf-memo></main>';
   adoptRegistry({
     $layer: { generation: "body-without-pre" },

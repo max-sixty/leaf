@@ -116,8 +116,8 @@ function initialState(
       .filter(Boolean)
       .sort();
   else if (record?.kind === "value") value = widget.getAttribute(record.attr);
-  // Admitted markup can hold no body once a layer change declares one for its tag.
-  // Such an element's body reads as empty, as the server reads it (structure.py).
+  // Markup admitted before a layer change gave its tag a body can lack the <pre>.
+  // Its body then reads as empty, as the server reads it (structure.py).
   else if (record?.kind === "body")
     value = widget.querySelector(":scope > pre") ? dataBody(widget) : "";
   return { action: null, value, detail: record ? { value } : {} };

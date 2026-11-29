@@ -595,10 +595,10 @@ class Passages(NamedTuple):
 
 def _walk(parser: "_PassageParser", node) -> None:
     """Hand one parsed node and its subtree to the passage reader, in document order:
-    a Markdown-bodied element reads its body as rendered Markdown. One without the
-    `<pre>` its declaration asks for reads as written, as the browser leaves it
-    unpainted (records/page-markdown.ts): admitted markup can lack one once a layer
-    change declares a Markdown body for its tag, and the log can't be rewritten."""
+    a Markdown-bodied element reads its body as rendered Markdown. One without a
+    `<pre>` reads as written, as the browser's Markdown paint leaves it
+    (records/page-markdown.ts): markup admitted before a layer change gave its tag a
+    Markdown body, such as a logged message, can lack one."""
     if isinstance(node, turbohtml.Text):
         parser.handle_data(node.data)
         return

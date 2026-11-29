@@ -4549,10 +4549,10 @@ def test_markdown_body_file_words_match_the_shared_browser_dialect(case):
 
 
 def test_markdown_bodied_element_without_a_pre_reads_as_written():
-    """A layer change can declare a Markdown body for a tag that markup already
-    admitted, such as a logged message, holds without one. The page's words still
-    read, as the browser leaves such an element unpainted (page-markdown.ts), so
-    its state stays readable."""
+    """Once a layer change gives a tag a Markdown body, markup admitted before it,
+    such as a logged message, can hold that tag without a `<pre>`. Its words read as
+    written, as the browser's Markdown paint leaves it (page-markdown.ts), so the
+    page's state stays readable."""
     document = structure_model.SourceDocument(
         '<main><p>Before.</p><lf-memo id="memo">Loose <em>words</em>.</lf-memo>'
         "<p>After.</p></main>"

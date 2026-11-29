@@ -657,6 +657,9 @@ type HeldOutputs = {
   turn: number;
 };
 const outputsOf = new WeakMap<Element, HeldOutputs>();
+// The widgets whose root stands. One in the document with none holds no output, even
+// before its connection begins, as a subtree's callbacks run after it is inserted.
+const rooted = new WeakSet<Element>();
 
 // End the current view's turn: what it stated that waits for its microtask never
 // stands, and every output reads null. Whether an output had a value.
@@ -692,7 +695,8 @@ function stand(element: Element, held: HeldOutputs, values: Values) {
       Object.defineProperty(element, name, {
         configurable: true,
         enumerable: true,
-        get: () => held.outputs.get(name),
+        get: () =>
+          element.isConnected && !rooted.has(element) ? null : held.outputs.get(name),
       });
     const was = held.outputs.get(name);
     // An equal value keeps the object readers hold, so they read nothing into it.
@@ -1049,6 +1053,7 @@ export function defineWidget<Props extends object, Model, Msg>(
         this.#ended = this.#root?.model();
         this.#unwatch?.();
         if (this.#container) elementOf.delete(this.#container);
+        rooted.delete(this);
         if (!this.shadowRoot) (this.#container as Element | undefined)?.remove();
         const own = this as unknown as Record<string, unknown>;
         for (const key of declaredOn.get(this) ?? []) own[key] = undefined;
@@ -1121,6 +1126,7 @@ export function defineWidget<Props extends object, Model, Msg>(
       this.#failed = false;
       this.#mended();
       const scope = (this.#scope = Scope.makeUnsafe());
+      rooted.add(this);
       // A shadow root is a container as an element is, as `defineElement` mounts one.
       const container = (this.#container = this.shadowRoot ?? this.#box());
       this.shadowRoot?.replaceChildren();
@@ -1131,11 +1137,12 @@ export function defineWidget<Props extends object, Model, Msg>(
           onEmit: (event) => this.#emit(event),
           fallback: (failure, h) => {
             this.#failed = true;
-            // A failed root draws no outputs, so the ones it drew read null.
+            // A failed root draws no outputs, so the ones it drew read null, which
+            // its element says unless another root has begun.
             const had = endOutputs(this);
             queueMicrotask(() => {
               failSoft(this, Cause.squash(failure.cause));
-              if (had) this.dispatchEvent(new Event("change"));
+              if (had && this.#scope === scope) this.dispatchEvent(new Event("change"));
             });
             return this.shadowRoot ? h.slot : h.span;
           },

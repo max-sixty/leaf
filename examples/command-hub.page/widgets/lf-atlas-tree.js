@@ -7,13 +7,13 @@ import {
   Effect,
   Html,
   Mount,
-  Queue,
   Schema,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { HeldReading, readHistory } from "/runtime/widget-api.js";
+import { withHeldReading } from "../held-reading.js";
+import { readHistory } from "/runtime/widget-api.js";
 import { ShowHeld } from "/runtime/widget-services.js";
 
 const Host = Schema.instanceOf(HTMLElement);
@@ -54,33 +54,23 @@ const ReadSnapshot = Mount.makeStream(
       ready: Schema.Boolean,
     },
   },
-  (/** @type {HTMLElement} */ details, { host }, changes) =>
-    Stream.unwrap(
-      Effect.gen(function* () {
-        const releases = yield* Queue.unbounded();
-        const held = new HeldReading(
-          host,
-          () => [details],
-          () => Queue.offerUnsafe(releases, undefined),
-        );
-        yield* Effect.addFinalizer(() => Effect.sync(held.dispose));
-        // Read the latest delivery on each change and when the hold releases.
-        const snapshots = Stream.zipLatestWith(
-          changes,
-          Stream.fromQueue(releases).pipe(Stream.prepend([undefined])),
-          ({ id, value, ready }) => {
-            // A shared source can change other worktrees without moving this one.
-            const wanted = JSON.stringify(worktree(value, id));
-            const pending = held.hold(wanted) !== wanted && ready;
-            return Message.SnapshotRead({ value, pending });
-          },
-        );
-        const requests = Stream.fromEventListener(host, "atlas-show-latest").pipe(
-          Stream.as(Message.ShowLatest()),
-        );
-        return Stream.merge(snapshots, requests);
-      }),
-    ),
+  (/** @type {HTMLElement} */ details, { host }, changes) => {
+    const snapshots = withHeldReading(
+      host,
+      changes,
+      () => [details],
+      ({ id, value, ready }, held) => {
+        // A shared source can change other worktrees without moving this one.
+        const wanted = JSON.stringify(worktree(value, id));
+        const pending = held.hold(wanted) !== wanted && ready;
+        return Message.SnapshotRead({ value, pending });
+      },
+    );
+    const requests = Stream.fromEventListener(host, "atlas-show-latest").pipe(
+      Stream.as(Message.ShowLatest()),
+    );
+    return Stream.merge(snapshots, requests);
+  },
 );
 
 const ReportDrawn = Mount.make(

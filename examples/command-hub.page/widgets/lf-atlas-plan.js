@@ -8,19 +8,14 @@ import {
   Effect,
   Html,
   Mount,
-  Queue,
   Schema,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
+import { withHeldReading } from "../held-reading.js";
 import { ShowHeld } from "/runtime/widget-services.js";
-import {
-  elementById,
-  HeldReading,
-  readWork,
-  setChildren,
-} from "/runtime/widget-api.js";
+import { elementById, readWork, setChildren } from "/runtime/widget-api.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 
 const ElementNode = Schema.instanceOf(HTMLElement);
@@ -61,7 +56,7 @@ export const ShowAtlasChildren = Command.make(
 
 // The list sits inside the authored disclosure, which needs a portal from this
 // component's view. Retain links by destination so they keep focus on reorder.
-/** @param {typeof Props.Type} reading @param {HeldReading<string>} held */
+/** @param {typeof Props.Type} reading @param {import("/runtime/widget-api.js").HeldReading<string>} held */
 function writeOverview({ host, label, overview }, held) {
   keeps(host, "role", "group");
   keeps(host, "aria-label", label);
@@ -109,55 +104,41 @@ function writeOverview({ host, label, overview }, held) {
 const WatchOverview = Mount.makeStream(
   "WatchAtlasOverview",
   { args: Props },
-  (_marker, initial, changes) =>
-    Stream.unwrap(
-      Effect.gen(function* () {
-        const { host } = initial;
-        const releases = yield* Queue.unbounded();
-        /** @type {HTMLElement | null} */
-        let disclosure = null;
-        const held = new HeldReading(
-          host,
-          () => (disclosure ? [disclosure] : []),
-          () => Queue.offerUnsafe(releases, undefined),
-        );
-        yield* Effect.addFinalizer(() => Effect.sync(held.dispose));
-        const overview = Stream.zipLatestWith(
-          changes,
-          Stream.fromQueue(releases).pipe(Stream.prepend([undefined])),
-          (next) => {
-            disclosure = next.overview?.list.parentElement ?? null;
-            return {
-              button: next.overview?.button,
-              pending: writeOverview(next, held),
-            };
-          },
-        );
-        const writes = Stream.zipLatestWith(
-          overview,
-          Stream.fromEventListener(host, "atlas-reading").pipe(
-            Stream.prepend([undefined]),
-          ),
-          ({ button, pending }) =>
-            button?.toggleAttribute(
-              "disabled",
-              !pending && !host.querySelector("[data-atlas-pending]"),
-            ),
-        ).pipe(Stream.drain);
-        const presses = changes.pipe(
-          Stream.map(({ overview }) => overview?.button),
-          Stream.changesWith((a, b) => a === b),
-          Stream.switchMap((button) =>
-            button
-              ? Stream.fromEventListener(button, "click").pipe(
-                  Stream.as(Message.PressedLatest()),
-                )
-              : Stream.empty,
-          ),
-        );
-        return Stream.merge(writes, presses);
+  (_marker, { host }, changes) => {
+    const overview = withHeldReading(
+      host,
+      changes,
+      ({ overview }) => {
+        const disclosure = overview?.list.parentElement;
+        return disclosure ? [disclosure] : [];
+      },
+      (next, held) => ({
+        button: next.overview?.button,
+        pending: writeOverview(next, held),
       }),
-    ),
+    );
+    const writes = Stream.zipLatestWith(
+      overview,
+      Stream.fromEventListener(host, "atlas-reading").pipe(Stream.prepend([undefined])),
+      ({ button, pending }) =>
+        button?.toggleAttribute(
+          "disabled",
+          !pending && !host.querySelector("[data-atlas-pending]"),
+        ),
+    ).pipe(Stream.drain);
+    const presses = changes.pipe(
+      Stream.map(({ overview }) => overview?.button),
+      Stream.changesWith((a, b) => a === b),
+      Stream.switchMap((button) =>
+        button
+          ? Stream.fromEventListener(button, "click").pipe(
+              Stream.as(Message.PressedLatest()),
+            )
+          : Stream.empty,
+      ),
+    );
+    return Stream.merge(writes, presses);
+  },
 );
 
 export const AtlasPlan = Html.component({

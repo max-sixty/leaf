@@ -1,19 +1,11 @@
 /* The worker puts its name and remit in a native disclosure. Its shadow view draws
  * the current state beside the authored name and the report before the remit. The
  * browser owns the fold; HeldReading lets the report stay still while it is read. */
-import {
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Queue,
-  Schema,
-  Stream,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import { Component, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
+import { withHeldReading } from "../held-reading.js";
 import { keeps } from "/runtime/lib/keeps.js";
-import { HeldReading, readReports, readWork } from "/runtime/widget-api.js";
+import { readReports, readWork } from "/runtime/widget-api.js";
 import { ShowHeld } from "/runtime/widget-services.js";
 
 const ElementNode = Schema.instanceOf(HTMLElement);
@@ -39,37 +31,28 @@ const Message = UiSchema.TaggedEnum({
 const WorkerDisclosure = Mount.makeStream(
   "AtlasWorkerDisclosure",
   { args: Status },
-  (/** @type {HTMLElement} */ details, { host }, changes) =>
-    Stream.unwrap(
-      Effect.gen(function* () {
-        const releases = yield* Queue.unbounded();
-        const held = new HeldReading(
-          host,
-          () => [...details.querySelectorAll(".atlas-worker-body")],
-          () => Queue.offerUnsafe(releases, undefined),
-        );
-        yield* Effect.addFinalizer(() => Effect.sync(held.dispose));
-        const reports = Stream.zipLatestWith(
-          changes,
-          Stream.fromQueue(releases).pipe(Stream.prepend([undefined])),
-          ({ report, stateWord }) => {
-            if (stateWord !== null) keeps(host, "state", stateWord);
-            if (report === null) return Component.noop;
-            const wanted = JSON.stringify(report);
-            const pending = held.hold(wanted) !== wanted;
-            if (host.hasAttribute("data-atlas-pending") !== pending) {
-              host.toggleAttribute("data-atlas-pending", pending);
-              host.dispatchEvent(new Event("atlas-reading", { bubbles: true }));
-            }
-            return pending ? Component.noop : Message.ReportRead({ report });
-          },
-        );
-        const requests = Stream.fromEventListener(host, "atlas-show-latest").pipe(
-          Stream.as(Message.ShowLatest()),
-        );
-        return Stream.merge(reports, requests);
-      }),
-    ),
+  (/** @type {HTMLElement} */ details, { host }, changes) => {
+    const reports = withHeldReading(
+      host,
+      changes,
+      () => [...details.querySelectorAll(".atlas-worker-body")],
+      ({ report, stateWord }, held) => {
+        if (stateWord !== null) keeps(host, "state", stateWord);
+        if (report === null) return Component.noop;
+        const wanted = JSON.stringify(report);
+        const pending = held.hold(wanted) !== wanted;
+        if (host.hasAttribute("data-atlas-pending") !== pending) {
+          host.toggleAttribute("data-atlas-pending", pending);
+          host.dispatchEvent(new Event("atlas-reading", { bubbles: true }));
+        }
+        return pending ? Component.noop : Message.ReportRead({ report });
+      },
+    );
+    const requests = Stream.fromEventListener(host, "atlas-show-latest").pipe(
+      Stream.as(Message.ShowLatest()),
+    );
+    return Stream.merge(reports, requests);
+  },
 );
 
 export const AtlasWorker = Html.component({

@@ -3,9 +3,9 @@
    the version the page is compared with; and the comparison's other paint, the outline
    round the change the user points at and the open change's card.
 
-   The server says what the agent has in hand: each workflow at `working` or
-   `replying` on an update the user handed over, and each to-do with a start running on
-   it. The annotation inventory places that work on the page, where the update or to-do
+   The server says what the agent has in hand: each workflow running on an update the
+   user handed over, and each to-do with a start running on it. The annotation
+   inventory places that work on the page, where the update or to-do
    is about (a thread's passage, the widget a user's action was on, the element a to-do
    names), and says of each target whether the agent is at work there and not stalled
    (its entry's `atWork`: `progressFace` reads "working", or a to-do's start runs). This

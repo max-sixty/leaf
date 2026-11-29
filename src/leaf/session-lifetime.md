@@ -5,8 +5,8 @@ how the user's input reaches the agent's turn. "Page activity" is the server's o
 reading of the agent's work. "Watchers" is how each harness carries input into a turn,
 and what the hooks hold a turn over. "Lifetime" is how serving, claims and services
 begin and end. Each section names the modules whose headers own the detail; Codex's
-delivery records and App Server clients belong to `codex.py`, `codex_adapter.py` and
-`codex_state.py`.
+delivery records belong to `codex.py`, `codex_adapter.py` and `codex_state.py`, and
+the website's App Server client to `worker/leaf_website`.
 
 ## Page activity
 
@@ -25,8 +25,6 @@ The table lists each fact the fold reads, and when it stops being believed.
 | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | page declaration: `waiting` or `idle`                                  | the newest `status` event (`activity.declaration`)                                              | `leaf page open` and `leaf page close`; the website harness as it ends a turn, and as it starts one on an idle page                                                                                                                   | the next declaration; for `idle`, also a start after it, which reopens the page                                                                                                                                                    |
 | the item in hand: an update or to-do, its line, the turn that wrote it | a `start` event, or an ephemeral reply's start (`todos.start_reading`)                          | `leaf task start`, or `leaf thread reply --ephemeral` on an owed update                                                                                                                                                               | the item ending; a later `status` event; as a belief, when its turn is seen to end unless the harness says work goes on in the background, a quarter of an hour without renewal, or when the lifetime ends                         |
-| live App Server activity: session, turn, kind, detail                  | `activity` in `stream.json`                                                                     | the App Server connection following the turn                                                                                                                                                                                          | turn completion, connection or observer exit, loss of the wait lease, or the working grace without another event                                                                                                                   |
-| live App Server reply, and reply reservations                          | `reply` and `reply_reservations` in `stream.json`                                               | an App Server connection bound to a delivery's reply                                                                                                                                                                                  | the draft, once a logged event names its attempt or address; a reservation, at commit, at terminal failure, or once its turn is no longer the claim's open turn (`activity.reply_reservation_stands`)                              |
 | turn id, `turn_opened`, `turn_closed`                                  | the session lifecycle record (`state.py`)                                                       | a prompt, an App Server client, Codex's transcript (`codex_transcript.py`) or an explicit reader acknowledgement opens or renews the turn, under the harness's id where it names one; the Stop hook or an App Server client closes it | the next opening of another id; a closed id never reopens                                                                                                                                                                          |
 | the harness's word on the session, dated                               | the harness's own record, read live (`Harness.live_turn`)                                       | the harness                                                                                                                                                                                                                           | read live; absent where the harness publishes nothing                                                                                                                                                                              |
 | the turn ending this page last nudged its session after                | `messaged_ending` in the claim                                                                  | `PageTransaction.note_messaged`, once a nudge lands or a watch wakes the session                                                                                                                                                      | a later ending differs from it                                                                                                                                                                                                     |
@@ -34,7 +32,7 @@ The table lists each fact the fold reads, and when it stops being believed.
 | the harness runs Leaf's hooks for this session                         | `sessions/<session>.hooks`                                                                      | every Leaf hook                                                                                                                                                                                                                       | SessionEnd                                                                                                                                                                                                                         |
 | acknowledgement cursor                                                 | the greatest `through` among `receipt` events (`transaction.acknowledged`)                      | `delivery.receive_batch` or `delivery.receive_passed`, called by whatever confirms a delivery reached its consumer                                                                                                                    | never; it only advances within its log                                                                                                                                                                                             |
 | pickup transition                                                      | a `pickup` event                                                                                | `queued`: Codex's adapter, when Codex accepts a batch it can't observe; `opened`, with session and turn: whatever puts the batch into a turn                                                                                          | never; each transition is idempotent                                                                                                                                                                                               |
-| page claim: acquisition, session generation, display name, harness     | `<state-home>/claims/<page-key>.json`, located from the session's partition (`page-storage.md`) | `server start` from an agent harness, or its prompt hook serving the page again                                                                                                                                                       | its generation ended or was replaced, or the harness lifetime is gone: the pid, the background job's record, the Claude desktop app's record of the session, or a desktop Codex chat's native transcript (`service.session_lives`) |
+| page claim: acquisition, session generation, display name, harness     | `<state-home>/claims/<page-key>.json`, located from the session's partition (`page-storage.md`) | `server start` from an agent harness, or its prompt hook serving the page again                                                                                                                                                       | its generation ended or was replaced, or the harness lifetime is gone: the process, the background job's record, the Claude desktop app's record of that session, or the desktop Codex chat's transcript (`service.session_lives`) |
 | service lifetime                                                       | `service.json`                                                                                  | `server start`: session or persistent                                                                                                                                                                                                 | `leaf server stop`; a session server also retires when no live claim holds it                                                                                                                                                      |
 | Codex delivery record                                                  | `sessions/<session>.deliveries/`                                                                | the adapter, or an embedded App Server harness                                                                                                                                                                                        | moves under `history/` once every batch is receipted, and goes at the next scan that finds all its pages gone (`codex.py`)                                                                                                         |
 | Codex adapter log                                                      | `sessions/<session>.codex.log`                                                                  | the adapter, begun afresh at each adapter start                                                                                                                                                                                       | removed when the adapter retires owning no page                                                                                                                                                                                    |
@@ -68,19 +66,18 @@ work makes the page `running`, however far newer input has progressed, and so do
 delivery opened into the running turn before its first start. The status line is the
 newest start's among the items still in hand, and the page is `blocked` once those
 starts have gone quiet or their turn ended. An owed update is stranded when it stalled
-with the agent to act: `undelivered` past the pickup grace, or `stopped` or
-`interrupted` by a turn that ended before answering. Where nobody is `here`, a stranded
+with the agent to act: `undelivered` past the pickup grace, or `stopped` by a turn
+that ended before answering. Where nobody is `here`, a stranded
 update makes the page `blocked` with the user as its next actor, and the status asks
 them to nudge the session.
 
-Observed App Server activity (`working`, `thinking`, `tool`, `replying`,
-`awaiting_approval`, `awaiting_input`) refines the page's work and never a message's,
-since no harness binds a step to an input. A current authored declaration keeps the
-page's sentence and date; the observation is served beside it as `observed` and
-`observed_kind`, and supplies the sentence only where the declaration has none. A step
-that waits on the user in the agent's own window makes the page, and whatever that
-turn has in hand, `blocked` with reason `terminal`. A tool invocation is not a tracked
-job, so neither an old observation nor a disconnected client proves that a job failed.
+What the harness's own record observes (`working`, or `awaiting_user` for a dialog in
+the agent's window) refines the page's work and never a message's, since no harness
+binds a step to an input. A current authored declaration keeps the page's sentence and
+date; the observation is served beside it as `observed` and `observed_kind`, and
+supplies the sentence only where the declaration has none. A dialog in the agent's own
+window makes the page, and whatever that turn has in hand, `blocked` with reason
+`terminal`.
 
 ### Workflows and obligations
 
@@ -92,9 +89,8 @@ workflow serving it does. The served list names each workflow's `thread`, strong
 first (`work_state.served_workflows`).
 
 A workflow waits until a turn has taken it in (`seen`), and after, until the agent
-starts it. It is `running` while a start stands on it, while its reply streams in
-(reason `replying`), or while a progress message of the agent's stands after it in
-its thread, such as a line fork's working line (`work_state.lined`). It is
+starts it. It is `running` while a start stands on it, or while a progress message
+of the agent's stands after it in its thread, such as a line fork's working line (`work_state.lined`). It is
 `blocked` where evidence shows it has stopped moving:
 
 - `undelivered`: no harness has carried it past the pickup grace.
@@ -104,9 +100,6 @@ its thread, such as a line fork's working line (`work_state.lined`). It is
 - `quiet`: a start unrenewed past its lease, or a pickup in another or older
   turn, or in one nothing has renewed within the working grace.
 - `terminal`: the turn that started it waits on the user in the agent's own window.
-- A provisional reply moves only the input its `responds` names, by its own state:
-  `quiet` when disconnected, `interrupted`, `failed`, or `stopped` for a turn that
-  completed without a final answer. `response` names the delivery attempt.
 
 Browser notices read the current standing and its source, so an old failure is not
 news after a later answer, and work gone quiet is not a failed response. These readings
@@ -172,19 +165,14 @@ comparing the name. A watcher is one of:
   `leaf delivery ack <delivery-id> && leaf wait` advances the cursor and starts the
   next wait, which names the page again where no harness session holds it.
 - **The adapter**: one detached process per Codex task, holding the task's wait
-  lease and a lease of its own (`codex_run.py`). In the desktop app, an IDE
-  extension and a plain terminal, Leaf can't reach Codex's App Server. A desktop chat
-  a window of the app has opened takes each delivery as a turn the app starts, with no
-  message in the user's name (`codex_desktop.py`). Anywhere else the adapter queues it
-  as the task's next message with `codex queue`. There Leaf
-  reaches the task only through its hooks, its transcript and those two offers, and
-  has no more control over a turn than under Claude Code. A task that inherits
-  `LEAF_CODEX_APP_SERVER`, as a terminal started by `leaf codex launch` does, connects
-  the adapter to its App Server instead, where Leaf starts turns without a message and
-  follows each turn's items. That route is experimental
-  (`../../skills/leaf/references/codex-setup.md`).
+  lease and a lease of its own (`codex_run.py`), in the desktop app, an IDE extension
+  or a terminal. A desktop chat a window of the app has opened takes each delivery as
+  a turn the app starts, with no message in the user's name (`codex_desktop.py`).
+  Anywhere else the adapter queues it as the task's next message with `codex queue`.
+  Leaf reaches the task only through its hooks, its transcript and those two offers,
+  and has no more control over a turn than under Claude Code.
 - **The host**: a harness that drives App Server itself, as the website's container
-  does, starting each turn directly (`codex.py`).
+  does, starting each turn directly (`worker/leaf_website`).
 
 Every watcher watches every page the session holds, and every transport hands over the
 same envelope (`../../skills/leaf/references/event-batches.md`, "One envelope on every

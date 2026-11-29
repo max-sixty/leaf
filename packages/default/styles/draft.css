@@ -121,9 +121,12 @@ lf-draft > pre {
      pressed Discard under a press meant for the words. A finger sees it always, so it stands on the bottom border there: in the
      corner, its finger-wide reach would take every press meant for the first line's
      end. */
+  /* It stacks over the Copy of a code block that opens the draft's words, which takes
+     the same seat (integration.css, `.lf-code-copy`, at z-index 1) and stands after
+     the toolbar in the tree, so the draft's own marks take the corner's presses. */
   .lf-draft-tools {
     position: absolute;
-    z-index: 1;
+    z-index: 2;
     /* Measured from the box's outer edge, past its 1px border, as a code block's is. */
     inset-block-start: calc(var(--lf-block-control-inset) - 1px);
     inset-inline-end: calc(var(--lf-block-control-inset) - 1px);

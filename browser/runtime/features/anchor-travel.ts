@@ -5,7 +5,7 @@
  * passage inside one, or a part of a widget, such as a projected datum or a visual
  * part. A thread travels to its anchor's place, a fragment link to its element or to
  * the part a widget's key names, an obligation to its own arrival region, and a
- * module's `navigateToDatum` to the part its reference names. Every route shares three
+ * module's `NavigateToDatum` to the part its reference names (`navigateToDatum`). Every route shares three
  * steps: `revealAddressed` draws the part (`revealAnchor` each part an anchor names),
  * `reveal` opens what holds it and what takes focus, and `clearFor` puts away a surface that would stand
  * over it where it lands (panel/floating-panel.js). Each

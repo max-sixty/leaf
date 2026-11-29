@@ -69,9 +69,15 @@
  * the open threads, since On Me lists each thread message that waits on the user,
  * which the user chose (`panel/floating-panel.js`, "The row"). The user ranked
  * what waits on them over the status, and both over the threads, so a line cut
- * short keeps them in that order. The band goes above whatever other plugins draw
- * there. Claude Code keeps an empty row between the band and the prompt (measured
- * at 2.1.306); a negative margin to close it hides the band.
+ * short keeps them in that order. While anything is On the user, a `more` button
+ * lists it under the line, a name to a row, leaving the line to the status and the
+ * threads, until `less` folds it back. The user asked for a button rather than a
+ * view that follows the band's focus, which leaves as soon as they type; the
+ * engine's own `[-]` only hides every plugin's rows. The choice lasts as long as
+ * this instance, and the band scrolls a list taller than its room. The band goes
+ * above whatever other plugins draw there. Claude Code keeps an empty row between
+ * the band and the prompt (measured at 2.1.306); a negative margin to close it
+ * hides the band.
  * `leaf-dev journey session` runs a session that draws it from this tree.
  *
  * In the terminal a click on the link opens the page wherever the terminal runs,
@@ -142,7 +148,7 @@ type Leaf = {
   url: string;
   title: string;
   on_user: number;
-  on_user_first: string | null;
+  on_user_names: string[];
   threads: { open: number; unread: number };
   activity: {
     presence: string;
@@ -196,6 +202,8 @@ function statusOf({ presence, state, reason, detail }: Leaf["activity"]) {
 // The follower's last list, how to stop the follower while one runs, and whether
 // something asked for one while it ran, which may have outlived its last read.
 let leaves: Leaf[] = [];
+// The pages whose On Me the user listed under their line, by `page_key`.
+const listing = new Set<string>();
 let following: { stop: () => unknown } | undefined;
 let followAgain = false;
 
@@ -747,17 +755,20 @@ export const register: Register = (on) => {
     // What JSX would type; the module stays `.ts` for Node, which runs it in tests.
     const dim = (text: string) => h(Text, { dimColor: true }, text);
     // A line keeps one row, cut from its end, so its order is what it keeps longest;
-    // only the counts that aren't zero show, and each takes a color.
-    const line = (page: Leaf, index: number) => {
-      const { url, title, on_user, on_user_first, threads, activity } = page;
+    // only the counts that aren't zero show, and each takes a color. Listed, On Me
+    // leaves the line for rows of its own under it, a name to a row.
+    const lines = (page: Leaf, index: number) => {
+      const { page_key, url, title, on_user, on_user_names, threads, activity } = page;
+      const listed = on_user > 0 && listing.has(page_key);
       const status = statusOf(activity);
       const leaf = h(Text, { color: toneOf(activity), weight: "semibold" }, "Leaf");
+      const onMe = h(Text, { color: "warning" }, `On Me ${on_user}`);
       const counts = [
-        ...(on_user
+        ...(on_user && !listed
           ? [
               dim(" · "),
-              h(Text, { color: "warning" }, `On Me ${on_user}`),
-              ...(on_user_first ? [dim(": "), on_user_first] : []),
+              onMe,
+              ...(on_user_names.length ? [dim(": "), on_user_names[0]] : []),
             ]
           : []),
         ...(status ? [dim(` · ${status}`)] : []),
@@ -765,49 +776,86 @@ export const register: Register = (on) => {
           ? [dim(" · "), h(Text, { color: "suggestion" }, `${threads.unread} unread`)]
           : []),
       ];
-      if (e.surface === "terminal") {
-        // The button stays whole at the line's end while the text before it is cut.
-        return h(
-          Box,
-          { gap: 1 },
-          h(
-            Text,
-            { wrap: "truncate-end" },
-            h(Link, { href: url }, leaf, " ", h(Text, { underline: true }, title)),
-            ...counts,
-          ),
-          h(
-            Box,
-            { flexShrink: 0 },
+      const list = listed
+        ? (on_user_names.length ? on_user_names : [""]).map((name, row) =>
+            h(
+              Box,
+              { paddingLeft: row ? `  On Me ${on_user}: `.length : 2 },
+              h(
+                Text,
+                { wrap: "truncate-end" },
+                ...(row ? [] : [onMe, ...(name ? [dim(": ")] : [])]),
+                name,
+              ),
+            ),
+          )
+        : [];
+      const toggle = on_user
+        ? [
             h(Button, {
-              key: page.page_key,
-              label: remote ? "copy link" : "open",
+              key: `${page_key} On Me`,
+              label: listed ? "less" : "more",
               plain: true,
               dimColor: true,
-              ...(index === 0 ? { autoFocus: true } : {}),
-              onPress: (press: UiPressArgument) =>
-                void openPage($, page, press.surface),
+              onPress: () => {
+                if (listed) listing.delete(page_key);
+                else listing.add(page_key);
+                $.ui.invalidate("ui.render");
+              },
             }),
+          ]
+        : [];
+      if (e.surface === "terminal") {
+        // The buttons stay whole at the line's end while the text before them is cut.
+        return [
+          h(
+            Box,
+            { gap: 1 },
+            h(
+              Text,
+              { wrap: "truncate-end" },
+              h(Link, { href: url }, leaf, " ", h(Text, { underline: true }, title)),
+              ...counts,
+            ),
+            h(
+              Box,
+              { flexShrink: 0, gap: 1 },
+              ...toggle,
+              h(Button, {
+                key: page_key,
+                label: remote ? "copy link" : "open",
+                plain: true,
+                dimColor: true,
+                ...(index === 0 ? { autoFocus: true } : {}),
+                onPress: (press: UiPressArgument) =>
+                  void openPage($, page, press.surface),
+              }),
+            ),
           ),
-        );
+          ...list,
+        ];
       }
       // The title keeps its width and the counts are cut, as the terminal's
       // truncation cuts them.
       const escaped = title.replace(/[!-/:-@[-`{-~]/g, "\\$&");
-      return h(
-        Box,
-        { flexDirection: "row", overflow: "hidden" },
-        h(Box, { flexShrink: 0 }, h(Text, {}, leaf, " ")),
-        h(Box, { flexShrink: 0 }, h(Markdown, { text: `[${escaped}](${url})` })),
-        ...(counts.length
-          ? [h(Box, { minWidth: 0 }, h(Text, { wrap: "truncate-end" }, ...counts))]
-          : []),
-      );
+      return [
+        h(
+          Box,
+          { flexDirection: "row", overflow: "hidden" },
+          h(Box, { flexShrink: 0 }, h(Text, {}, leaf, " ")),
+          h(Box, { flexShrink: 0 }, h(Markdown, { text: `[${escaped}](${url})` })),
+          ...(counts.length
+            ? [h(Box, { minWidth: 0 }, h(Text, { wrap: "truncate-end" }, ...counts))]
+            : []),
+          ...toggle.map((button) => h(Box, { flexShrink: 0, marginLeft: 1 }, button)),
+        ),
+        ...list,
+      ];
     };
     return h(
       Box,
       { flexDirection: "column" },
-      ...leaves.map(line),
+      ...leaves.flatMap(lines),
       beneath,
     ) as RenderElement;
   });

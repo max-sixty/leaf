@@ -292,7 +292,6 @@ def _fold(
         bound_files=dict,
         versions=tuple(version_descriptors(log, parsed)),
         presence=presence or UNCLAIMED,
-        live_stream=None,
         now=NOW,
         taken=float(len(log) + 1),
     )

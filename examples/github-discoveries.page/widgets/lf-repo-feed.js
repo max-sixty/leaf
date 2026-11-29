@@ -90,7 +90,7 @@ class RepoFeed extends LeafElement {
     this.limit = 12;
     this.workState = { busy: false, exhausted: false, error: "" };
     this.loading = false;
-    this.github = new GitHubFeed();
+    this.github = new GitHubFeed(this);
     // The feed live exploration composed, which replaces the captured one in this tab.
     this.liveFeed = null;
     this.readAheadPaused = false;
@@ -243,7 +243,7 @@ class RepoFeed extends LeafElement {
           text: `How does “${item.title}” in ${item.repo} connect to my work?\n\n${item.url}`,
           anchor: { section: this.id, datum: item.id },
         });
-    void Effect.runPromise(Effect.provide(command.effect, leafServices(this)));
+    void Effect.runPromise(command.effect.pipe(leafServices(this)));
   }
 
   render() {

@@ -8,24 +8,24 @@ state store or event semantics.
 
 The adapter also runs the hosted agent. The Worker posts each accepted event that owes
 a reply to `/_leaf/agent/start`, and `attach` starts or resumes one Codex App Server
-thread rooted at the page directory and hands it the event in Leaf's delivery envelope;
-while a turn is running, Leaf holds the delivery and starts it when that turn ends. A
-repeated start for the same event starts nothing new. Earlier, when the visitor focuses
-a text box, the Worker posts `/_leaf/agent/prewarm`, and the adapter composes the
-page's layer while they type, so their write doesn't wait for it. Codex has the
-prepared Leaf plugin installed, as a terminal agent's Codex does, and `CODEX_INSTRUCTIONS`
-(`hosted-agent.md`) adds only the session's environment and scope. Each turn is bound to its delivery id, sent as
-`clientUserMessageId`, so the turn's follower knows its turn from the start. A delivery
-carries at most one plain reply, which streams into its thread and is committed through
-Leaf's reply writer even if the connection drops or the next turn opens first.
+thread rooted at the page directory and hands it the event in Leaf's delivery envelope.
+An event that arrives while a turn runs reaches that turn through the plugin's hooks,
+at its next tool call or as it would stop, and one that misses it starts the next turn
+when that turn ends. A repeated start for the same event starts nothing new. Earlier,
+when the visitor focuses a text box, the Worker posts `/_leaf/agent/prewarm`, and the
+adapter composes the page's layer while they type, so their write doesn't wait for it.
+Codex has the prepared Leaf plugin installed and runs its hooks, as a terminal agent's
+Codex does (`THREAD_CONFIG`), and `CODEX_INSTRUCTIONS` (`hosted-agent.md`) adds only
+the session's environment and scope. Each turn is bound to its delivery id, sent as
+`clientUserMessageId`, so the turn's follower knows its turn from the start. The agent
+answers each update with `leaf thread reply`, as on every other harness.
 
 `HostedTurn` follows a turn on the connection that started it. Completion ends it, and
 so do a dropped connection, silence past `STREAM_SILENCE`, and any fault; for those the
 follower interrupts the provider turn, since nothing else is reading it. Every ending
 closes the Leaf turn and gives each update the turn still owed an answer the
-`turn_failed` receipt, unless a rejected final reply starts a repair turn. The ending
-then starts the page's next owed update (`_continue_page`), because no other code
-looks for it.
+`turn_failed` receipt. The ending then starts the page's next owed update
+(`_continue_page`), because no other code looks for it.
 
 `write_failure_receipt` writes every failure receipt, whichever boundary gave up: the
 Worker posts `rate_limited` or `startup_failed` to `/_leaf/agent/fail`, and the
@@ -45,7 +45,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 from dataclasses import replace
 from functools import partial
@@ -55,24 +55,24 @@ from typing import TYPE_CHECKING, Protocol, TypedDict
 import click
 from starlette.responses import Response
 
-from leaf.agents.codex import (
-    CarriedTurn,
-    abandon_codex_delivery,
+from leaf.agents.app_server import (
     app_server_connect,
     app_server_handshake,
     app_server_request,
+    follow_turn,
+    private_app_server,
+)
+from leaf.agents.codex import (
+    abandon_codex_delivery,
     delivery_owed_updates,
     open_app_server_delivery,
     prepare_codex_delivery,
-    private_app_server,
+    recover_codex_receipt,
     start_app_server_delivery,
 )
-from leaf.agents.delivery import read_delivery, stream_reply_target
+from leaf.agents.delivery import read_delivery
 from leaf.agents.presence import read_work
-from leaf.agents.thread import (
-    fail_answer,
-    release_delivery_reply,
-)
+from leaf.agents.thread import fail_answer
 from leaf.agents.thread_titles import app_server_title, name_thread
 from leaf.base.files import latest_revision, revision_path
 from leaf.base.harness import EmbeddedHarness
@@ -86,15 +86,16 @@ from leaf.base.state import (
     advance_turn,
     close_session_turn,
     flocked,
+    session_live,
     session_lock_path,
     session_record,
+    turn_open,
 )
 from leaf.commands.session import set_status
 from leaf.log.event_log import read_events
 from leaf.log.interaction_log import append_interactions
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.pages.render_gate.messages import message_check
 from leaf.records.page_data import bound_data
 from leaf.records.revisioning import activate_source
 from leaf.records.transaction import PageTransaction, restore_page_claim
@@ -113,6 +114,14 @@ PORT = 8080
 # The model every hosted task runs on. Its threads are titled on Codex's title
 # model (`inference.CODEX_MODEL`).
 HOSTED_MODEL = "gpt-6-luna"
+# Every thread runs the Leaf plugin's hooks, as a user's Codex does once they trust
+# them. Codex runs a plugin's hooks only once its config records their hashes, and no
+# one is here to review them, so each thread skips that review, for every hook source
+# its Codex home has rather than the plugin's alone. The review keeps hooks a user
+# never read off their machine, and here the agent already runs with full access to
+# its container (`_start_thread`'s `sandbox`), so a hook can do nothing the agent's
+# own commands couldn't.
+THREAD_CONFIG = {"bypass_hook_trust": True}
 WEBSITE_AGENT = "Agent"
 WEBSITE_AGENT_SESSION = "leaf-website-agent"
 
@@ -122,9 +131,9 @@ def website_harness(thread_id: str, pid: int) -> EmbeddedHarness:
 
     Nothing in the environment says what this is: the container drives App
     Server itself and starts every turn, so it declares itself, supplying the
-    name a user sees and the App Server process its session lives and dies
-    with. Leaf's claim users then dispatch on that declaration exactly as they do on
-    a session the environment did imply."""
+    name a user sees and the App Server process its thread runs in, which the
+    session lives as long as. Leaf's claim users then dispatch on that declaration
+    exactly as they do on a session the environment did imply."""
     return EmbeddedHarness(session=thread_id, agent=WEBSITE_AGENT, pid=pid)
 
 
@@ -189,7 +198,6 @@ LEAF_COMMAND = str(Path(sys.executable).with_name("leaf"))
 # The private diagnostic milestones consumed by hosted reply evaluations. Their
 # producer owns these names; an arm lacking them cannot supply that experiment.
 HOSTED_TURN_RECORDS = {
-    "reply": "turn_reply_published",
     "terminal": "turn_stream_completed",
     "following": "turn_following_ended",
 }
@@ -356,19 +364,88 @@ def write_failure_receipt(
         identity={"agent": WEBSITE_AGENT, "session": WEBSITE_AGENT_SESSION},
         only_if_unclaimed=only_if_unclaimed,
     )
+    # A record no turn has accepted would still ask the agent to answer the move:
+    # an offer a hook made into the running turn, which also keeps the turn's hooks
+    # from offering anything newer, or the input a hook collected behind that
+    # offer. Retiring a record moves no cursor, so the next capture finds its
+    # other moves again, whether they are unread or read and still owed.
     claim = page_claim(page_dir)
     if claim and claim["harness"] == EmbeddedHarness.name:
         abandon_codex_delivery(claim["id"], responds)
     return accepted
 
 
+def receipt_unanswered(
+    page_dir: Path,
+    session_id: str,
+    started_with: list[dict],
+    record: Callable[..., None],
+) -> None:
+    """Tell the user no answer is coming, for each move the provider thread
+    `session_id` took and still owes one, once no turn runs on it: when a follower
+    sees its turn end, and when a resumed thread had its last turn end with nobody
+    following it.
+
+    A turn that wrote its answers — a reply or a stamped version — settled those
+    moves, and this passes over them. What is left is every other way a turn
+    can end — failed, interrupted, or completed without writing an answer — where
+    the page would otherwise show a move picked up by a turn that is gone, with no
+    answer and nothing to redeliver it. The receipt claims no more than the absence
+    of an answer, because that is all this observed.
+
+    The moves are the ones the thread's turns picked up, which include any the
+    plugin's hooks handed them, and `started_with`, the updates of the delivery a
+    followed turn started with, whose moves have no pickup yet where the turn
+    failed before opening it. A thread runs one turn at a time, and the harness's
+    lock keeps the next from starting until this returns, so every such pickup
+    belongs to a turn that has ended. An acknowledgement cut short between accepting a
+    hook's offer and writing its pickup leaves that pickup to
+    `recover_codex_receipt`, so the recovery runs first, as the terminal Codex
+    adapter runs it before each offer.
+    """
+    while recover_codex_receipt(session_id):
+        pass
+    with PageTransaction(page_dir) as page:
+        obligations = read_work(page_dir, page.events).obligations
+    named = {target["responds"] for target in started_with}
+    targets = [
+        *started_with,
+        *(
+            {"page": str(page_dir), "responds": item["input"]}
+            for item in obligations
+            if item["delivery_session"] == session_id and item["input"] not in named
+        ),
+    ]
+    settled = outstanding = 0
+    fault: Exception | None = None
+    for target in targets:
+        # Each move is owed its own receipt, so one that cannot be written leaves
+        # the rest still to try. Its fault belongs to whoever sees it raised.
+        try:
+            receipt = write_failure_receipt(
+                Path(target["page"]),
+                target["responds"],
+                CONTAINER_FAILURE,
+                only_if_unclaimed=False,
+            )
+        except Exception as error:
+            fault = fault or error
+            outstanding += 1
+            continue
+        settled += receipt is not None
+    # A turn that answered everything it was given owes no record of how far its
+    # receipts got.
+    if settled or fault is not None:
+        record("turn_failure_reported", settled=settled, outstanding=outstanding)
+    if fault is not None:
+        raise fault
+
+
 def pending_agent_inputs(page_dir: Path) -> dict[str, str | None]:
     """Admit a hosted dispatch against the source and one page snapshot.
 
     Membership says a move still needs an answer. Its value names an existing
-    provider delivery, or None where the harness may start one. The harness re-reads
-    after a start that did not leave a follower, because an older reply slice can
-    have taken another input first.
+    provider delivery, or None where the harness may start one.
     """
     with PageTransaction(page_dir) as page:
         activation = activate_source(page_dir, transaction=page)
@@ -440,27 +517,27 @@ TokenUsage = TypedDict(  # noqa: UP013
 )
 
 
-class HostedTurn(CarriedTurn):
+class HostedTurn:
     """One delivery's hosted turn, from the start that made it to its receipt.
 
-    The two names this opens for itself are Leaf's — the turn on the page, and the
-    reply reservation the provider's final answer commits under — and the account
-    it writes at the end is the page's too: the turn closed, its reading off, and a
-    receipt for any move it was carrying that still has no answer.
+    The turn exists because `turn/start` answered with it, so the follower knows
+    which turn is its own before reading a notification. `thread/start` and
+    `thread/resume` subscribed the connection the turn was started on, so it
+    carries everything the turn will say. The connection belongs to the turn for
+    the turn's whole life, and nothing here reconnects: losing it is the turn
+    ending.
 
     A completion notification is the ordinary ending. A connection that drops, a
     silence past `STREAM_SILENCE`, and any fault in this code are endings as well,
     and this host closes those by interrupting the provider turn, so a turn the
-    page has stopped watching is not left running.
+    page has stopped watching is not left running. Every ending closes the turn on
+    the page and writes a receipt for any move the turn was carrying that still has
+    no answer.
 
-    Boundary readings also enter the page's private diagnostic log. Completed reply
-    updates retain exactly the text published, the opening's and the final answer's;
-    public operator records remain content-free. The follower's
-    final record comes after cleanup and continuation, not just provider completion.
+    Boundary readings also enter the page's private diagnostic log, content-free.
+    The follower's final record comes after cleanup and continuation, not just
+    provider completion.
     """
-
-    silence = STREAM_SILENCE
-    delivery_id: str
 
     def __init__(
         self,
@@ -470,30 +547,25 @@ class HostedTurn(CarriedTurn):
         delivery_id: str,
         event_ids: tuple[str, ...],
         turn_id: str,
-        socket=None,
+        socket,
         *,
-        lifecycle: dict | None,
-        reply_target: dict | None = None,
+        lifecycle: dict,
         buffered=(),
     ):
-        super().__init__(
-            thread_id,
-            socket,
-            turn_id,
-            delivery_id,
-            reply_target,
-            buffered,
-            lifecycle=lifecycle,
-            check=message_check,
-        )
         self.harness = harness
-        self.delivery_id = delivery_id
         self.page_dir = page_dir
+        self.session_id = thread_id
+        self.delivery_id = delivery_id
         self.event_ids = event_ids
+        self.turn_id = turn_id
+        self.generation = lifecycle["generation"]
+        self.socket = socket
+        self.buffered = buffered
         self.fields = agent_event_fields(event_ids)
         self.fault: dict | None = None
         self.started = time.monotonic()
-        self.milestones: set[str] = set()
+        self.first_notification = False
+        self.item_started_at: dict[str, int] = {}
         # What the turn's model requests read and wrote, summed over the requests.
         self.tokens: TokenUsage = {
             "modelRequests": 0,
@@ -505,7 +577,7 @@ class HostedTurn(CarriedTurn):
     def elapsed(self) -> int:
         return elapsed_ms(self.started)
 
-    def record(self, event: str, *, reply: dict | None = None, **fields) -> None:
+    def record(self, event: str, **fields) -> None:
         append_interactions(
             self.page_dir,
             [
@@ -515,21 +587,43 @@ class HostedTurn(CarriedTurn):
                     **self.fields,
                     "turnId": self.turn_id,
                     **fields,
-                    **({"reply": reply} if reply is not None else {}),
                 }
             ],
         )
         log_agent(event, **self.fields, turnId=self.turn_id, **fields)
 
-    def milestone(self, event: str, **fields) -> None:
-        """Record a turn milestone the first time its condition holds."""
-        if event in self.milestones:
-            return
-        self.milestones.add(event)
-        self.record(event, **fields)
+    def epoch(self) -> dict | None:
+        """The session record while it still names this turn's generation and turn,
+        so an old follower never closes a newer lifetime that reuses the id."""
+        current = session_record(self.session_id)
+        if (
+            session_live(current)
+            and current["generation"] == self.generation
+            and current["turn"] == self.turn_id
+        ):
+            return current
+        return None
+
+    def follow(self) -> None:
+        """Read this turn's connection to its end, and account for how it ended."""
+        try:
+            self.begin()
+            terminal = follow_turn(
+                self.socket,
+                self.session_id,
+                turn_id=self.turn_id,
+                buffered=self.buffered,
+                silence=STREAM_SILENCE,
+                on_notification=self.observe,
+            )
+        except Exception as error:
+            terminal = self.ended(error)
+        finally:
+            self.socket.close()
+        self.commit(terminal)
 
     def begin(self) -> None:
-        """Open this delivery's Leaf turn and reply reservation for its provider turn.
+        """Record this delivery as opened in its provider turn.
 
         The `turn/start` request carried this delivery both as its
         `clientUserMessageId` and as its `leaf_delivery` tool output, and App Server
@@ -537,7 +631,7 @@ class HostedTurn(CarriedTurn):
         delivery's without anything having to read it back off the stream.
         """
         self.record("turn_following_started")
-        if not self.open():
+        if not turn_open(self.epoch()):
             raise RuntimeError("the hosted turn no longer owns its session epoch")
         open_app_server_delivery(
             self.page_dir,
@@ -547,92 +641,95 @@ class HostedTurn(CarriedTurn):
             self.turn_id,
         )
         self.record("turn_delivery_bound", deliveryId=self.delivery_id)
-        self.open_reply()
-        self.set_activity({"kind": "working"})
 
-    def observe(self, message: dict, update: dict | None) -> None:
-        """Record what one notification said, before its readings reach the page."""
-        if message.get("method") == "thread/tokenUsage/updated":
-            request = message["params"]["tokenUsage"]["last"]
+    def observe(self, message: dict) -> None:
+        """Record what one notification said: the turn's token use, the timing of
+        each item it starts and completes, and how each of the plugin's hooks ran."""
+        method = message.get("method")
+        params = message.get("params") or {}
+        if not self.first_notification:
+            self.first_notification = True
+            self.record("turn_first_notification", durationMs=self.elapsed())
+        if method == "thread/tokenUsage/updated":
+            request = params["tokenUsage"]["last"]
             self.tokens["modelRequests"] += 1
             for field in ("inputTokens", "cachedInputTokens", "outputTokens"):
                 self.tokens[field] += request[field]
-        self.milestone(
-            "turn_first_notification",
-            durationMs=self.elapsed(),
-            buffered=self.stream.buffered,
-        )
-        if (
-            update is not None
-            and message.get("method") != "turn/started"
-            and (update.get("activity") or update.get("message") is not None)
+        elif method == "hook/completed" and params.get("turnId") in (
+            None,
+            self.turn_id,
         ):
-            self.milestone("turn_first_activity", durationMs=self.elapsed())
-        if update is not None and (item := update.get("item")):
+            run = params["run"]
             self.record(
-                f"turn_item_{item['state']}",
+                "turn_hook_completed",
+                hookEvent=run["eventName"],
+                status=run["status"],
+                **(
+                    {"durationMs": run["durationMs"]}
+                    if run.get("durationMs") is not None
+                    else {}
+                ),
+            )
+        elif method in {"item/started", "item/completed"} and (
+            params.get("turnId") in (None, self.turn_id)
+        ):
+            item = params["item"]
+            if method == "item/started":
+                at = params["startedAtMs"]
+                self.item_started_at[item["id"]] = at
+                self.record(
+                    "turn_item_started",
+                    itemId=item["id"],
+                    itemType=item["type"],
+                    itemAtMs=at,
+                )
+                return
+            at = params["completedAtMs"]
+            started_at = self.item_started_at.pop(item["id"], None)
+            self.record(
+                "turn_item_completed",
                 itemId=item["id"],
                 itemType=item["type"],
-                itemAtMs=item["atMs"],
-                **({"durationMs": item["durationMs"]} if "durationMs" in item else {}),
-                **({"status": item["status"]} if "status" in item else {}),
-                **({"exitCode": item["exitCode"]} if "exitCode" in item else {}),
-            )
-        if (
-            update is not None
-            and (model_message := update.get("message"))
-            and model_message["text"]
-        ):
-            self.milestone(
-                "turn_first_model_message",
-                itemId=model_message["item"],
-                phase=model_message["phase"],
-                complete=model_message["complete"],
-                durationMs=self.elapsed(),
+                itemAtMs=at,
+                **({"durationMs": at - started_at} if started_at is not None else {}),
+                **({"status": item["status"]} if item.get("status") else {}),
+                **(
+                    {"exitCode": item["exitCode"]}
+                    if item.get("exitCode") is not None
+                    else {}
+                ),
             )
 
-    def observe_reply(self, update: dict | None, published: bool) -> None:
-        """Record published reply milestones, keeping text in private diagnostics."""
-        message_update = update.get("message") if update is not None else None
-        if (
-            published
-            and update is not None
-            and (
-                update.get("opening")
-                or (message_update is not None and bool(message_update["text"]))
-            )
-        ):
-            self.milestone(
-                "turn_reply_first_text_published",
-                durationMs=self.elapsed(),
-                recovered=False,
-            )
-        if published and message_update is not None and message_update["complete"]:
-            self.record(
-                HOSTED_TURN_RECORDS["reply"],
-                itemId=message_update["item"],
-                phase=message_update["phase"],
-                reply=message_update,
-            )
-
-    def ended(self, error: BaseException) -> dict | None:
-        """End the provider turn this container has stopped reading, and say so.
+    def ended(self, error: BaseException) -> dict:
+        """End the provider turn this container has stopped reading, and compose its
+        terminal.
 
         Nobody else is watching it: every follower here interrupts its turn before
         it stops, and the user's only way back to this thread is a container that
-        finds it idle.
+        finds it idle. Closing a connection ends no turn, and App Server runs it
+        either way.
         """
         self.harness._interrupt(self.session_id, self.turn_id, **self.fields)
         self.fault = fault_fields(error)
-        return super().ended(error)
+        fault = type(error).__name__
+        detail = f"{fault}: {error}" if str(error) else fault
+        return {
+            "id": self.turn_id,
+            "status": "failed",
+            "error": {"message": f"App Server turn stream failed: {detail}"},
+        }
 
     def commit(self, terminal: dict) -> None:
-        """Account for the turn on the page: its reply, its receipt, its claim.
+        """Account for the turn on the page: its claim, and a receipt for each move
+        it leaves unanswered.
 
         Under the harness's lock, because a turn ending and a turn starting read and
         write the same page, and whichever takes the lock second reads what the
         first left. The record goes out before it, so that what it carries is how
-        the turn ended rather than how accounting for it went.
+        the turn ended rather than how accounting for it went. Closing the turn
+        re-reads the page, which the turn's own work may have left unopenable, and
+        the user is owed the receipts whether or not it does, so they run from the
+        `finally`.
         """
         self.record(
             HOSTED_TURN_RECORDS["terminal"],
@@ -642,75 +739,20 @@ class HostedTurn(CarriedTurn):
             **(self.fault or terminal_fault(terminal)),
         )
         with self.harness.lock:
-            super().commit(terminal)
-
-    def close(self, terminal: dict, reply_error: BaseException | None) -> None:
-        """Close the turn on the page, and answer for what it leaves unanswered.
-
-        Closing the turn re-reads the page, which the turn's own work may have left
-        unopenable, and the user is owed the rest whether or not it does, so the
-        last two run from the `finally`. They can wait until then because the reply
-        reservation has to be released before another writer can use it, and they
-        have to run at all because this turn's pickup is what stops every other
-        writer from answering for its move.
-        """
-        try:
-            if reply_error is not None:
-                self.record("turn_reply_commit_failed", **fault_fields(reply_error))
-            if self.correction is not None:
-                # The source admission refusal is precisely what the repair turn
-                # will correct. Closing cannot require that same invalid source.
-                super().close(terminal, reply_error)
-            else:
+            try:
                 self.harness._finish_turn(
-                    self.page_dir,
-                    self.session_id,
-                    terminal,
-                    expected=self.activity_epoch(),
+                    self.page_dir, self.session_id, terminal, expected=self.epoch()
                 )
-        finally:
-            self.clear_activity()
-            if self.correction is None:
+            finally:
                 self._receipt_unanswered()
 
     def _receipt_unanswered(self) -> None:
-        """Tell the user no answer is coming, for each move still owed one.
-
-        A turn that wrote its answers — a final reply or a stamped version — settled
-        those moves, and this passes over them. What is left is every other way a turn
-        can end — failed, interrupted, or completed without writing an answer — where
-        the page would otherwise show a move picked up by a turn that is gone, with no
-        answer and nothing to redeliver it. The receipt
-        claims no more than the absence of an answer, because that is all this
-        observed.
-        """
-        targets = delivery_owed_updates(read_delivery(self.delivery_id))
-        settled = 0
-        swept = False
-        try:
-            for target in targets:
-                if (
-                    write_failure_receipt(
-                        Path(target["page"]),
-                        target["responds"],
-                        CONTAINER_FAILURE,
-                        only_if_unclaimed=False,
-                    )
-                    is not None
-                ):
-                    settled += 1
-            swept = True
-        finally:
-            # A receipt that cannot be written is its own fault and belongs to whoever
-            # sees it raised, but the turn is still owed a record of how far it got.
-            # A turn that answered everything it was given owes no such record.
-            if settled or not swept:
-                self.record(
-                    "turn_failure_reported",
-                    deliveryId=self.delivery_id,
-                    settled=settled,
-                    outstanding=len(targets) - settled,
-                )
+        receipt_unanswered(
+            self.page_dir,
+            self.session_id,
+            delivery_owed_updates(read_delivery(self.delivery_id)),
+            partial(self.record, deliveryId=self.delivery_id),
+        )
 
 
 class WebsiteCodexHarness:
@@ -826,7 +868,6 @@ class WebsiteCodexHarness:
                     self.codex_path,
                     env=os.environ
                     | {
-                        "LEAF_HOST_LAUNCHER": LEAF_COMMAND,
                         "PATH": os.pathsep.join(
                             (str(Path(LEAF_COMMAND).parent), os.environ.get("PATH", ""))
                         ),
@@ -864,9 +905,7 @@ class WebsiteCodexHarness:
             ).start()
         except BaseException:
             self.following_threads.discard(turn.session_id)
-            self._withdraw_delivery(
-                turn.session_id, turn.delivery_id, turn.event_ids, turn.reply_target
-            )
+            self._interrupt(turn.session_id, "", **agent_event_fields(turn.event_ids))
             close_session_turn(turn.session_id)
             raise
         resources.pop_all()
@@ -876,45 +915,16 @@ class WebsiteCodexHarness:
 
         Handing it on is part of the ending rather than a reward for a clean one: a
         follower that faulted leaves the same page with the same moves outstanding as
-        one that did not, and this is the only place either is looked at. A receipt
-        the page refuses here, such as one waiting on a reply the turn still holds, is
-        recorded rather than ending the thread before the page is handed on.
+        one that did not, and this is the only place either is looked at.
         """
         completed = False
         try:
-            page_dir = turn.page_dir
             try:
                 turn.follow()
             finally:
                 with self.lock:
                     self.following_threads.discard(turn.session_id)
-                restarted = False
-                if turn.correction is not None and not self.stop_event.is_set():
-                    try:
-                        with self.lock:
-                            process = self._ensure_server()
-                            restarted = self._resume_and_start(
-                                page_dir, turn.session_id, process, turn.event_ids[0]
-                            )
-                    except Exception as error:
-                        log_agent(
-                            "turn_correction_start_failed",
-                            **agent_event_fields(turn.event_ids),
-                            **fault_fields(error),
-                        )
-                if not restarted:
-                    if turn.correction is not None:
-                        for event_id in turn.event_ids:
-                            abandon_codex_delivery(turn.session_id, event_id)
-                        try:
-                            turn._receipt_unanswered()
-                        except Refused as error:
-                            log_agent(
-                                "turn_receipt_refused",
-                                **agent_event_fields(turn.event_ids),
-                                **fault_fields(error),
-                            )
-                    self._continue_page(page_dir, turn.event_ids)
+                self._continue_page(turn.page_dir, turn.event_ids)
             completed = True
         finally:
             turn.record(HOSTED_TURN_RECORDS["following"], completed=completed)
@@ -1078,7 +1088,6 @@ class WebsiteCodexHarness:
             for event in batch["events"]
         )
         log_agent("turn_start_started", **agent_event_fields(prepared_events))
-        reply_target = stream_reply_target(prepared.payload)
         try:
             admitted = start_app_server_delivery(
                 lambda method, params: self._send(socket, method, params, pending),
@@ -1088,14 +1097,10 @@ class WebsiteCodexHarness:
         except (RuntimeError, Refused) as error:
             # No turn to follow, and after an uncertain start possibly one this
             # request made and never named. This harness owns the thread, so it tells
-            # the provider to drop whatever it began rather than waiting to adopt it,
-            # and gives up the delivery and any reply reservation it holds rather than
-            # leaving them held, because both would otherwise block the
-            # `startup_failed` receipt the Worker writes when this raises — the
-            # receipt that tells the user to send the message again.
-            self._withdraw_delivery(
-                thread_id, prepared.payload["id"], prepared_events, reply_target
-            )
+            # the provider to drop whatever it began rather than waiting to adopt it.
+            # The delivery stays unaccepted, and the next start retires it
+            # (`prepare_codex_delivery`).
+            self._interrupt(thread_id, "", **agent_event_fields(prepared_events))
             restore_page_claim(page_dir, prepared.claim_transition)
             raise RuntimeError(f"Codex App Server did not start a turn: {error}") from (
                 error
@@ -1122,7 +1127,6 @@ class WebsiteCodexHarness:
             turn_id,
             socket,
             lifecycle=admitted,
-            reply_target=reply_target,
             buffered=tuple(pending or ()),
         )
 
@@ -1151,45 +1155,24 @@ class WebsiteCodexHarness:
             {"threadId": thread_id, "turnId": ""},
             pending,
         )
-        deadline = time.monotonic() + TURN_ABORT_WAIT
-        while time.monotonic() < deadline:
-            if pending:
-                message = pending.pop(0)
-            else:
-                try:
-                    message = json.loads(socket.recv(timeout=1))
-                except TimeoutError:
-                    continue
-            if message.get("method") == "turn/completed":
-                pending.clear()
-                log_agent(
-                    "turn_abandoned_interrupt_completed",
-                    eventId=event_id,
-                    turnId=(message.get("params") or {}).get("turn", {}).get("id"),
-                    durationMs=elapsed_ms(started),
-                )
-                return
-        raise RuntimeError("the running Codex App Server turn did not stop")
-
-    def _withdraw_delivery(
-        self,
-        thread_id: str,
-        delivery_id: str,
-        event_ids: tuple[str, ...],
-        reply_target: dict | None,
-    ) -> None:
-        """Retire offered input that no follower took, so the Worker can receipt it.
-
-        Interrupt any provider turn the request started, release its reply
-        reservation, and give the moves back as unanswered input. The Worker's
-        failure receipt then invites the user to send again; an offered delivery
-        still holding those moves would swallow the retry.
-        """
-        self._interrupt(thread_id, "", **agent_event_fields(event_ids))
-        if reply_target is not None:
-            release_delivery_reply(thread_id, delivery_id, reply_target)
-        for event_id in event_ids:
-            abandon_codex_delivery(thread_id, event_id)
+        try:
+            turn = follow_turn(
+                socket,
+                thread_id,
+                buffered=pending,
+                deadline=time.monotonic() + TURN_ABORT_WAIT,
+            )
+        except TimeoutError:
+            raise RuntimeError(
+                "the running Codex App Server turn did not stop"
+            ) from None
+        pending.clear()
+        log_agent(
+            "turn_abandoned_interrupt_completed",
+            eventId=event_id,
+            turnId=turn["id"],
+            durationMs=elapsed_ms(started),
+        )
 
     def _start_thread(
         self, page_dir: Path, process: AgentProcess, event_id: str
@@ -1208,7 +1191,7 @@ class WebsiteCodexHarness:
                     # kernel does not permit Codex's nested bubblewrap namespaces.
                     "sandbox": "danger-full-access",
                     "developerInstructions": CODEX_INSTRUCTIONS,
-                    "config": {"model_reasoning_effort": "low"},
+                    "config": {**THREAD_CONFIG, "model_reasoning_effort": "low"},
                 },
             )
             turn = self._start_turn(
@@ -1239,6 +1222,7 @@ class WebsiteCodexHarness:
                         "threadId": thread_id,
                         "cwd": str(page_dir),
                         "excludeTurns": True,
+                        "config": THREAD_CONFIG,
                     },
                 )
             except RuntimeError:
@@ -1249,6 +1233,12 @@ class WebsiteCodexHarness:
                 # Ending it is what makes the thread the user's again; App Server
                 # says when it has, on the subscription this resume just opened.
                 self._end_unfollowed_turn(socket, thread_id, pending, event_id)
+            # No turn runs on the thread now, so the moves its earlier turns took
+            # and left unanswered have no turn coming for them, whether the last
+            # one ended just now or while no follower watched it.
+            receipt_unanswered(
+                page_dir, thread_id, [], partial(log_agent, eventId=event_id)
+            )
             close_session_turn(thread_id)
             turn = self._start_turn(socket, page_dir, thread_id, process, pending)
             self._follow(turn, resources)
@@ -1291,17 +1281,15 @@ class WebsiteCodexHarness:
                     # named input. Re-read after that boundary before taking a turn.
                     if thread_id not in self.following_threads:
                         inputs = pending_agent_inputs(page_dir)
-                    while (
-                        thread_id not in self.following_threads
-                        and event_id in inputs
-                        and inputs[event_id] is None
-                    ):
-                        if thread_id is None or not self._resume_and_start(
-                            page_dir, thread_id, process, event_id
-                        ):
-                            thread_id = self._start_thread(page_dir, process, event_id)
-                        if thread_id not in self.following_threads:
-                            inputs = pending_agent_inputs(page_dir)
+                        if event_id in inputs and inputs[event_id] is None:
+                            if thread_id is None or not self._resume_and_start(
+                                page_dir, thread_id, process, event_id
+                            ):
+                                thread_id = self._start_thread(
+                                    page_dir, process, event_id
+                                )
+                            if thread_id not in self.following_threads:
+                                inputs = pending_agent_inputs(page_dir)
                 attached = (
                     thread_id
                     if thread_id in self.following_threads

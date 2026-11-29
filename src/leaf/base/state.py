@@ -14,7 +14,7 @@ turn is open only once it has an id, so `turn_open` and `turn_closed` read a rec
 and a claim's view of it (`service.claim_reading`) alike, and `session_live` says
 whether the generation may open another. Code that holds a record or a claim asks
 these rather than reading its stamps. The page's served reading carries the claim's
-turn and stamps under the record's names (`presence.presence_with_activity`), so its
+turn and stamps under the record's names (`presence.presence`), so its
 readers ask these too, and activity folds the stamps as dated evidence. Every
 opening passes through `advance_turn`, which keeps the one rule the transitions
 share: a turn id the record holds closed never reopens.
@@ -502,7 +502,7 @@ _RecordValue = TypeVar("_RecordValue", bound=Mapping[str, object])
 
 class Record(Generic[_RecordValue]):
     """One kind of JSON object Leaf keeps outside a page's log and document, such as
-    a page's stream, a claim or a session's lifecycle.
+    a page's drafts, a claim or a session's lifecycle.
 
     Each kind is declared once, beside the module that owns it, whose functions are
     its only writers, and `schema` declares the object. Leaf alone writes these files,
@@ -525,8 +525,7 @@ class Record(Generic[_RecordValue]):
     the build could check only for the keys.
 
     A record that arbitrates between the Leaves on the machine, a page's claim with
-    its session's lifecycle, a page's service, a grant or the Codex adapter's,
-    holds while a file of any shape of it stands (`others`), whatever that file
+    its session's lifecycle, a page's service or a grant, holds while a file of any shape of it stands (`others`), whatever that file
     says, as a lifetime of a kind this Leaf doesn't know does
     (`service.session_lives`): this Leaf refuses to act against it and names the
     repair. So the acts that end one end it at every shape: a session's end, a
@@ -750,8 +749,9 @@ SESSION = Record(
                     "What keeps the session alive (`Harness.lifetime`), as "
                     "`service.session_lives` reads it: nothing yet, the process, a "
                     "background job's record, the Claude desktop app's record of the "
-                    "session, or a desktop Codex chat's native source "
-                    "(`transcript_path`).",
+                    "session, a desktop Codex chat's native source "
+                    "(`transcript_path`), or the App Server process an embedded "
+                    "session's thread runs in.",
                     {
                         "anyOf": [
                             {"type": "object", "additionalProperties": False},
@@ -760,6 +760,7 @@ SESSION = Record(
                                 | {"additionalProperties": False}
                                 for key, value in (
                                     ("pid", {"type": "integer"}),
+                                    ("app_server", {"type": "integer"}),
                                     ("job", STRING),
                                     ("app", STRING),
                                     ("chat", {"const": True}),
@@ -778,7 +779,7 @@ SESSION = Record(
             },
         ),
     ),
-    since=56,
+    since=65,
 )
 
 
@@ -1088,10 +1089,12 @@ def end_harness_instance(session_id: str) -> None:
     """End a process-backed session, or suspend an instance its owner outlives.
 
     Desktop unloads an idle Codex instance while its chat remains available to
-    resume or receive queued input, a Claude Code background job's daemon
-    retires the job's worker between sittings and resumes the job on its next
-    prompt, and the Claude desktop app stops a session's process to update and
-    resumes it when the user opens the session. Each lifetime but a pid names
+    resume or receive queued input, and the App Server an embedded host such as
+    leaf.page's container drives unloads an idle thread the host resumes for its
+    next input. A Claude Code background job's daemon retires the job's worker
+    between sittings and resumes the job on its next prompt, and the Claude
+    desktop app stops a session's process to update and resumes it when the user
+    opens the session. Each lifetime but a pid names
     such an owner, so its claims keep their generation while that owner lives
     (`service.session_lives`); the instance's end closes only turn and hook
     observations.

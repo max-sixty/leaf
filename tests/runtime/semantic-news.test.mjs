@@ -12,7 +12,7 @@ import {
 import { servedThread, servedWorkflow } from "../served.mjs";
 
 // `unread: false` leaves a message out of its thread's server `unread` reading: read
-// already, or not agent content at all (a reaction, a reply still streaming). `agent`
+// already, or not agent content at all (a reaction). `agent`
 // is the name the server serves an agent's message under.
 const message = (id, extra = {}) => ({
   id,
@@ -70,7 +70,7 @@ const reading = ({
 });
 const kinds = (result) => result.news.map((item) => item.kind);
 // An update's workflow blocked on its response for `reason`: the harness gave up on
-// it, the turn answering it was interrupted, or it went quiet.
+// it, or it went quiet.
 const responseFailure = (source, reason = "failed") =>
   servedWorkflow({
     id: "input",
@@ -201,11 +201,6 @@ test("current content versions and admitted messages determine arrivals", () => 
     threads: [
       thread("t", [
         message("original", { edited: { id: "last-edit", seq: 5 } }),
-        message("stream", {
-          addressable: false,
-          attempt: "pending",
-          unread: false,
-        }),
         message("reaction", { emoji: "👍", unread: false }),
         message("failed-reply", { failure: "turn_failed" }),
       ]),
@@ -275,22 +270,22 @@ test("a response failure announces once per attempt and retrying is not recovery
     }),
   );
   assert.deepEqual(quiet.news, []);
-  const interruptedReading = reading({
-    workflows: [responseFailure({ attempt: "attempt" }, "interrupted")],
+  const failedReading = reading({
+    workflows: [responseFailure({ attempt: "attempt" })],
   });
-  const failed = observeSemanticNews(quiet.observed, interruptedReading);
+  const failed = observeSemanticNews(quiet.observed, failedReading);
   assert.deepEqual(kinds(failed), ["response_failure"]);
   assert.deepEqual(
     failed.news
       .filter(({ kind }) => kind === "response_failure")
-      .map(({ input, thread, condition }) => [input, thread, condition]),
-    [["input", "t", "interrupted"]],
+      .map(({ input, thread }) => [input, thread]),
+    [["input", "t"]],
   );
-  assert.deepEqual(observeSemanticNews(failed.observed, interruptedReading).news, []);
+  assert.deepEqual(observeSemanticNews(failed.observed, failedReading).news, []);
   const anotherAttempt = observeSemanticNews(
     failed.observed,
     reading({
-      workflows: [responseFailure({ attempt: "another-attempt" }, "interrupted")],
+      workflows: [responseFailure({ attempt: "another-attempt" })],
     }),
   );
   assert.deepEqual(kinds(anotherAttempt), ["response_failure"]);
@@ -444,7 +439,7 @@ test("a notice sets the agent's words apart from Leaf's news", () => {
   assert.deepEqual(
     voices([
       { kind: "agent_content", key: "content:m1", thread: "a", message: message("m1") },
-      { kind: "response_failure", key: "failure:f1", condition: "failed" },
+      { kind: "response_failure", key: "failure:f1" },
       { kind: "user_obligation", key: "obligation:o1", message: "another" },
     ]),
     [
@@ -465,25 +460,15 @@ test("a notice sets the agent's words apart from Leaf's news", () => {
   assert.deepEqual(semanticNewsNotice([]), []);
 });
 
-test("deferred failure wording follows its current condition and a cleared failure disappears", () => {
+test("a deferred failure stands while it fails and disappears once cleared", () => {
   const baseline = observeSemanticNews(null, reading());
-  const interrupted = observeSemanticNews(
-    baseline.observed,
-    reading({
-      workflows: [responseFailure({ attempt: "attempt" }, "interrupted")],
-    }),
-  );
-  const latest = reading({
-    workflows: [responseFailure({ attempt: "attempt" }, "failed")],
-  });
+  const failing = reading({ workflows: [responseFailure({ attempt: "attempt" })] });
+  const failed = observeSemanticNews(baseline.observed, failing);
   assert.equal(
-    said(currentSemanticNews(interrupted.news, latest, interrupted.observed)),
+    said(currentSemanticNews(failed.news, failing, failed.observed)),
     "Not answered",
   );
-  assert.deepEqual(
-    currentSemanticNews(interrupted.news, reading(), interrupted.observed),
-    [],
-  );
+  assert.deepEqual(currentSemanticNews(failed.news, reading(), failed.observed), []);
 });
 
 test("agent content is news while it is unread, including on the first reading", () => {
@@ -671,7 +656,6 @@ test("a reading's news gives the leaf one moment, its most pressing", () => {
   const failed = {
     kind: "response_failure",
     key: "response:input",
-    condition: "failed",
     input: "input",
     thread: "t",
     seq: 3,

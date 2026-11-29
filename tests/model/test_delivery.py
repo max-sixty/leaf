@@ -34,7 +34,6 @@ from interact_support import (
     woken,
 )
 
-from leaf.agents import codex as codex_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.base import schema as schema_model
@@ -145,7 +144,7 @@ def test_active_handling_survives_a_broken_page_declaration(page_dir, capsys):
     active = registry_contract.event_clauses(
         {
             **comment,
-            "answer": {"kind": "reply", "writer": "agent"},
+            "answer": {"kind": "reply"},
             "thread": {"title": None},
         },
         registry,
@@ -163,62 +162,6 @@ def test_active_handling_survives_a_broken_page_declaration(page_dir, capsys):
     assert active and [batch["handling"][ref] for ref in shown["handling"]] == [
         c["text"] for c in active
     ]
-
-
-def test_codex_delivery_carries_only_the_selected_events_handling(page_dir):
-    """A later reply stays out of this delivery, including its unique clauses."""
-    for event in (
-        {"kind": "error", "text": "first failure"},
-        {"kind": "error", "text": "second failure"},
-        {"kind": "comment", "text": "first question"},
-        {
-            "kind": "comment",
-            "text": "later drawing",
-            "drawing": {
-                "strokes": [[[0, 0], [1, 1]]],
-                "box": [640, 120],
-                "viewport": [1200, 900],
-                "scheme": "light",
-            },
-        },
-    ):
-        append_carried_log_record(page_dir, {"author": "user", **event})
-    with transaction_model.PageTransaction(page_dir) as transaction:
-        selected = transaction.events[:3]
-        append_batch_result = codex_model.append_batch(
-            "handling-test", page_dir, transaction, transaction.events
-        )
-        assert append_batch_result is not None
-        queued, _, _ = append_batch_result
-    record = codex_model.read_record(queued)
-    assert isinstance(record, (codex_model.Collecting, codex_model.Offering))
-    payload = codex_model.offer_delivery(queued, record, transport="queue").payload
-    [batch] = payload["batches"]
-    assert [event["id"] for event in batch["events"]] == [
-        event["id"] for event in selected
-    ]
-    registry = vocabulary_model.active_registry(page_dir)
-    digests = {digest["id"]: digest for digest in batch["threads"]}
-
-    def case(event):
-        """The event as its clauses read it: with its thread."""
-        read = dict(event)
-        if event["threads"]:
-            read["thread"] = digests[event["threads"][0]]
-        return read
-
-    expected = [
-        registry_contract.event_clauses(case(event), registry)
-        for event in batch["events"]
-    ]
-    assert [
-        [batch["handling"][ref] for ref in event["handling"]]
-        for event in batch["events"]
-    ] == [[clause["text"] for clause in clauses] for clauses in expected]
-    assert set(batch["handling"].values()) == {
-        clause["text"] for clauses in expected for clause in clauses
-    }
-    assert delivery_model.read_delivery(payload["id"]) == payload
 
 
 def test_delivery_without_a_layer_has_no_handling(page_dir):
@@ -1063,7 +1006,6 @@ def test_one_action_can_belong_to_its_widget_thread_and_the_thread_it_resolves(
         "parent": origin["id"],
         "responds": accepted["id"],
         "ref": f"{payload['id']}:0:{accepted['id']}",
-        "writer": "agent",
     }
     assert [thread["id"] for thread in header["threads"]] == [
         origin["id"],
@@ -1373,9 +1315,9 @@ def test_the_reference_names_each_field_a_delivered_event_adds():
 
 
 def test_every_delivery_an_eval_pastes_is_the_envelope_leaf_writes():
-    """An eval case that pastes a delivery, on one line or as the block a hook
-    writes (`json_block`), scores the shipped instructions against that envelope, so
-    a change to `DELIVERY` fails here until the case is frozen again with
+    """An eval case that pastes a delivery as the block a hook writes
+    (`json_block`) scores the shipped instructions against that envelope, so a
+    change to `DELIVERY` fails here until the case is frozen again with
     `freeze_delivery`."""
     import yaml
 
@@ -1392,23 +1334,21 @@ def test_every_delivery_an_eval_pastes_is_the_envelope_leaf_writes():
     def envelopes(text):
         lines = text.splitlines(keepends=True)
         for at, line in enumerate(lines):
-            if line.lstrip().startswith('{"format"') and "leaf-delivery/" in line:
-                yield "line", json.loads(line)
-            elif line == "```json\n":
+            if line == "```json\n":
                 value, _ = read_json_block("".join(lines[at:]))
                 if isinstance(value, dict) and str(value.get("format")).startswith(
                     "leaf-delivery/"
                 ):
-                    yield "block", value
+                    yield value
 
     pasted = [
-        (case.parent.name, form, envelope)
+        (case.parent.name, envelope)
         for case in sorted((ROOT / "evals").glob("*/case.yaml"))
         for text in strings(yaml.safe_load(case.read_text()))
-        for form, envelope in envelopes(text)
+        for envelope in envelopes(text)
     ]
-    assert {form for _, form, _ in pasted} == {"line", "block"}
-    for case, _, envelope in pasted:
+    assert pasted
+    for case, envelope in pasted:
         assert envelope.pop("format") == delivery_model.DELIVERY.format, case
         error = schema_error(
             with_leaf_resources(delivery_model.DELIVERY.schema), envelope

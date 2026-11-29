@@ -18,7 +18,6 @@ from interact_support import (
     serving,
 )
 
-from leaf.agents import codex as codex_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
@@ -109,6 +108,43 @@ def test_desktop_codex_unloading_keeps_the_chat_page_owned(page_dir, native_code
     turn_record_2 = cleanup_model.session_record("s1")
     assert turn_record_2 is not None
     assert turn_record_2["turn_closed"] is not None
+
+
+def test_a_hosted_thread_codex_unloads_keeps_its_page(page_dir):
+    """App Server ends an idle thread's Codex session as it unloads it, which runs
+    SessionEnd. The host driving App Server, as leaf.page's container does, lives
+    on and resumes the thread for the page's next input, so the page stays the
+    thread's."""
+    with transaction_model.PageTransaction(page_dir) as page:
+        page.take_claim(
+            harness_model.EmbeddedHarness("hosted-thread", "Agent", os.getpid())
+        )
+    before = service_model.page_claim(page_dir)
+
+    cleanup_model.end_harness_instance("hosted-thread")
+
+    after = service_model.page_claim(page_dir)
+    assert service_model.claim_is_active(after)
+    assert before is not None and after is not None
+    assert after["acquisition"] == before["acquisition"]
+
+
+def test_a_hosted_claim_from_a_passed_generation_still_names_its_harness(page_dir):
+    """A claim whose session has moved to a newer generation reads without its
+    lifetime, as one left behind when the website restarts App Server and its
+    start rolls the page back to the previous claim. The page and the Worker's
+    retry still read that claim's harness for the agent it names."""
+    with transaction_model.PageTransaction(page_dir) as page:
+        page.take_claim(
+            harness_model.EmbeddedHarness("hosted-thread", "Agent", os.getpid())
+        )
+    cleanup_model.ensure_session("hosted-thread", {"app_server": os.getppid()})
+
+    claim = service_model.page_claim(page_dir)
+    harness = harness_model.claim_harness(claim)
+
+    assert not service_model.claim_is_active(claim)
+    assert harness is not None and harness.agent == "Agent"
 
 
 def prompt(session: str = "s1", **fields) -> None:
@@ -289,16 +325,12 @@ def test_claim_rollback_tracks_acquisition_independently_of_turn(claimed):
         assert other.read_bytes() == held
 
 
-def test_provider_observation_cannot_replace_a_newer_prompt(claimed):
+def test_a_provider_start_cannot_replace_a_newer_prompt(claimed):
     cleanup_model.prompt_turn("s1", "old")
     cleanup_model.close_session_turn("s1", "old")
     old = cleanup_model.session_record("s1")
     cleanup_model.prompt_turn("s1", "new")
     new = cleanup_model.session_record("s1")
-    assert not codex_model.TurnFold(
-        "s1", "old", lifecycle=cleanup_model.session_record("s1")
-    ).open()
-    assert cleanup_model.session_record("s1") == new
     assert cleanup_model.start_session_turn("s1", "late-start", old) is None
     assert cleanup_model.session_record("s1") == new
     adopted = cleanup_model.start_session_turn("s1", "legitimate-start", new)

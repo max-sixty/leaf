@@ -14,7 +14,7 @@ code of its own. Choose by what the state is:
 | How the user looks at the widget in this tab: an open panel, a step, a collapsed group     | `tabStore` ("State only this tab keeps")                                                                         | this tab                                                                                                            | only this tab writes it; the Model draws the current choice                              |
 | Data the agent or a source publishes                                                       | a bound property ("Bound data and projections")                                                                  | everyone                                                                                                            | Leaf sets the property                                                                   |
 | What the widget shows or derives now, for another widget to follow: a step, a selection    | an output ([package-data.md, "Widget outputs"](package-data.md#widget-outputs))                                  | the widgets on this page that name it, in this tab                                                                  | the widget sets it, and Leaf sets a reader's bound property                              |
-| A text file on disk                                                                        | `boundFile()` ("Editing a bound file")                                                                           | whoever reads the file                                                                                              | `watch(callback)`                                                                        |
+| A text file on disk                                                                        | `SaveFile` ("Editing a bound file")                                                                              | whoever reads the file                                                                                              | `boundFile(binding).watch(callback)`                                                     |
 
 Undo tells the first row from the third. Record a change the user would expect Undo to
 take back, and that a comment on the page may be about. Keep in the tab what Undo should
@@ -276,33 +276,65 @@ clock of your own. Return the answer rather than the time, as in
 `clockValue((now) => now - Date.parse(collected) > STALE_MS)`: the render that read it
 runs again only when that answer changes.
 
-## Editing a bound file
+## Requests to the page's server
 
-`boundFile(binding)` reads and writes a file the agent granted this page with
-`leaf file bind`. `label` is the file's path below the deepest folder holding every
-file the page binds, or `null` until the page's state names it. `read()` returns
-`{label, text, revision}`, with `text` in LF line endings. `save({revision, text})` writes only if the
-file is still at `revision`, and resolves the saved `{label, text, revision}`. Where the server refuses the save, which then wrote nothing,
-it resolves `{refused, current}` instead: `refused` is the server's reason, and
-`current` the newer file where the file was no longer at `revision`, else `null`. It
-rejects where the page isn't `writable`, and where the server gave no refusal, as when
-the request went unanswered, a proxy answered in the server's place or the server
-failed after writing; then the save may have reached the file. `watch(callback)` calls
-back whenever the file may have changed on disk or its label changed, the widget's own
-save included, so read it again then. `beside(path)` gives the address the page's own
-server answers a file at by its path from the bound file's folder, such as a picture
-a README names, `../` included, or `null` where the page isn't `writable`. The path
-can name any file the user can read outside Leaf's state, so on a page that binds a
-file, any code the page runs, its packages' and any it loads from another server
-included, can read the user's files and send them anywhere. `writable` is false in captured documents and exports. Editing the file
-records nothing in the page's log and takes no part in its Undo. The `file-editor`
-package's `lf-file-editor` is one widget built on `boundFile`. Text that should
-travel with the page belongs in the page's markup, such as a code listing, rather
-than in a bound file. A widget that only shows the file binds it as a source by its
+A component reads and writes a bound file, reads through an authenticated connection
+and asks the host's model by issuing `ReadFile`, `SaveFile`, `FetchFromConnection` and
+`Generate`, as it issues any Command. Each sends once and never retries, since a request
+may already have had its effect. It succeeds with the server's answer, and fails with an
+`Error` whose `message` says why in words the widget can show, as on a captured
+document, where none of them is available. A component maps both into its own messages:
+
+```js
+import { Command } from "/vendor/effect-ui.js";
+import { Generate } from "/runtime/widget-services.js";
+
+update: {
+  Asked: ($, { story }) =>
+    $.run(
+      Generate.make({ input: story, schema: HEADLINE }).pipe(
+        Command.match({
+          onSuccess: ({ value }) => Message.Headlined({ headline: value.headline }),
+          onFailure: (error) => Message.Failed({ reason: error.message }),
+        }),
+      ),
+    ),
+},
+```
+
+### Editing a bound file
+
+`ReadFile` with `{binding}` reads a file the agent granted this page with
+`leaf file bind`, and succeeds with `{label, text, revision}`, with `text` in LF line
+endings. `SaveFile` with `{binding, revision, text}` writes only if the file is still at
+`revision`, and succeeds with the saved `{label, text, revision}`. Where the server
+refuses the save, which then wrote nothing, it succeeds with `{refused, current}`
+instead: `refused` is the server's reason, and `current` the newer file where the file
+was no longer at `revision`, else `null`. It fails where the page isn't `writable`, and
+where the server gave no refusal, as when the request went unanswered, a proxy answered
+in the server's place or the server failed after writing; then the save may have
+reached the file.
+
+`boundFile(binding)` reads what the page knows of the file, for a component's
+`inputs`. `label` is the file's path below the deepest folder holding every file the
+page binds, or `null` until the page's state names it. `watch(callback)` calls back
+whenever the file may have changed on disk or its label changed, the widget's own save
+included, so read it again then. `beside(path)` gives the address the page's own server
+answers a file at by its path from the bound file's folder, such as a picture a README
+names, `../` included, or `null` where the page isn't `writable`. The path can name any
+file the user can read outside Leaf's state, so on a page that binds a file, any code
+the page runs, its packages' and any it loads from another server included, can read
+the user's files and send them anywhere. `writable` is false in captured documents and
+exports.
+
+Editing the file records nothing in the page's log and takes no part in its Undo. The
+`file-editor` package's `lf-file-editor` is one widget built on these. Text that should
+travel with the page belongs in the page's markup, such as a code listing, rather than
+in a bound file. A widget that only shows the file binds it as a source by its
 binding's id instead ([package-data.md, "External or derived
 data"](package-data.md#external-or-derived-data)).
 
-## Authenticated HTTP connections
+### Authenticated HTTP connections
 
 An agent can write an integration as page-owned JavaScript, using a named host
 connection for credentials. The trusted CLI grants a single HTTPS origin:
@@ -316,24 +348,16 @@ in private host storage, outside page files and exports, so restarting a page
 server keeps the grant usable. The default credential header is
 `Authorization: Bearer <value>`; `--header` and `--prefix` configure other
 header-based APIs. Binding grants the entire origin, so choose a credential with
-only the access this page should have. A connection is available to all scripts
-on that page, not isolated to one widget.
+only the access this page should have. A connection is available to every widget
+on that page.
 
-```js
-import { connection } from "/runtime/widget-api.js";
-
-const response = await connection("source").fetch("/items?page=2");
-if (response.status !== 200) throw new Error(`Source returned ${response.status}`);
-const items = JSON.parse(response.body);
-```
-
-`fetch(path)` returns `{status, headers, body}` with a text body. Only relative
-paths beginning with one `/` are accepted. Leaf sends GET with the configured
-header, refuses redirects, limits responses to 1 MiB and uses a 15-second socket
-inactivity timeout.
-Transport and grant refusals reject the promise; upstream HTTP errors return their
-status and body. No request is retried automatically. The response exposes content
-type, pagination/cache and rate-limit headers, not credentials or cookies.
+`FetchFromConnection` with `{connection, path}`, as `{connection: "source", path:
+"/items?page=2"}`, reads `path` through the connection `connection` names, and succeeds
+with `{status, headers, body}` with a text body. Only relative paths beginning with one `/` are accepted. Leaf sends GET with the
+configured header, refuses redirects, limits responses to 1 MiB and uses a 15-second
+socket inactivity timeout. Transport and grant refusals fail the Command; upstream
+HTTP errors succeed with their status and body. The response exposes content type,
+pagination/cache and rate-limit headers, not credentials or cookies.
 
 Each grant allows 200 requests by default (`--max-requests` sets its budget).
 Leaf reserves a request before sending it, including failed requests; rebinding
@@ -345,44 +369,29 @@ package. Fetching changes neither page state nor stored data. Publish browser
 derivations through widget outputs; use the typed data source workflow when the
 result needs to be stored for the page's other readers.
 
-## LLM generation
+### LLM generation
 
-`generate({input, schema, instructions?})` asks the host's model for a structured
+`Generate` with `{input, schema, instructions}` asks the host's model for a structured
 response. `input` and optional `instructions` are strings; `schema` is the required
 JSON Schema for the response, within the selected model's structured-output subset.
 For portable requests, use an object root, mark every property required,
 and set `additionalProperties: false` on each object. Represent optional values with
 nullable types. Leaf checks schema validity locally; the harness reports unsupported
-schema features as generation errors. Import it from `/runtime/widget-api.js`:
+schema features as generation errors.
 
-```js
-import { generate } from "/runtime/widget-api.js";
-
-const result = await generate({
-  instructions: "Write a concise headline for this story.",
-  input: story,
-  schema: {
-    type: "object",
-    properties: { headline: { type: "string" } },
-    required: ["headline"],
-    additionalProperties: false,
-  },
-});
-```
-
-The result is `{value, model, usage, durationMs}`: `value` is parsed JSON matching
+It succeeds with `{value, model, usage, durationMs}`: `value` is parsed JSON matching
 the schema, `model` identifies the host-selected model, `usage` is
 `{inputTokens, outputTokens}` (counts may be `null` when unavailable), and
-`durationMs` measures the generation's elapsed time. Failures reject the promise.
-Leaf sends once; the underlying harness may retry network failures. Requests are
-limited to 64 KiB of input, instructions and schema combined.
+`durationMs` measures the generation's elapsed time. The underlying harness may
+retry network failures. Requests are limited to 64 KiB of input, instructions and
+schema combined.
 
 Generation is available only on live pages, not captured documents, exports or live
 samples. It collects no external data and writes no page data or events: the caller
 supplies the context and decides how to use the returned value.
 
 To render generated Leaf source as an isolated working preview, use
-`mountSample(frame, {source})` from the same module. The [generated sample
+`mountSample(frame, {source})` from `/runtime/widget-api.js`. The [generated sample
 workflow](live-samples.md#generated-samples) covers readiness, sizing and disposal.
 
 The page must have an active Codex, Claude Code or Pi claim, and a Claude Code claimant's
@@ -390,7 +399,7 @@ session must be running, since Leaf's plugin in it makes the call. The host reus
 harness's existing login and selects its model: Luna for Codex, Haiku for Claude, and the
 model the user configured for Pi. Neither Claude Code's call nor Pi has a
 structured-output mode, so each is given the schema and its answer is validated against
-it; an answer that doesn't match rejects the promise.
+it; an answer that doesn't match fails the Command.
 Credentials stay on the host; a widget cannot choose the model or supply tools. Leaf does not yet enforce a
 spending allowance: repeated calls can continue to incur charges. Usage is returned
 per call, not retained as a billing ledger. Independent generation calls run

@@ -1,6 +1,4 @@
-"""Writing a response: the response reference an answer cites, the author API, and
-the reply reservation that decides whether the agent or the provider's turn
-answers an input."""
+"""Writing a response: the response reference an answer cites and the author API."""
 
 import json
 import os
@@ -16,7 +14,6 @@ from interact_support import (
     PAGE,
     PAGE_GROUP,
     _codex_delivery,
-    _observer,
     acknowledged_through,
     append_carried_log_record,
     append_command,
@@ -25,11 +22,9 @@ from interact_support import (
     delivered_ref,
     delivery_through,
     last_deliverable_seq,
-    owed,
     owed_answers,
     page_state,
     publish,
-    read_record,
     receive_through,
     record_claim,
     refused_on,
@@ -489,9 +484,7 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
     assert record["anchor"] is None
 
 
-def test_response_refuses_stale_replaced_foreign_and_reserved_inputs(
-    page_dir, monkeypatch
-):
+def test_response_refuses_stale_replaced_and_foreign_inputs(page_dir, monkeypatch):
     def cli_refuses(reference, text, reason):
         args = ["thread", "reply", "--done", reference, "--text", text]
         refused = CliRunner().invoke(cli_model.cli, args)
@@ -531,7 +524,9 @@ def test_response_refuses_stale_replaced_foreign_and_reserved_inputs(
     # A new owned delivery cannot be answered by another session, even if the id fits.
     event = events_model.read_events(page_dir)[0]
     reference = response_reference(page_dir, event)
-    record_claim(page_dir, id="owner", harness="embedded", agent="Owner")
+    record_claim(
+        page_dir, id="owner", harness="embedded", app_server=os.getpid(), agent="Owner"
+    )
     with pytest.raises(
         delivery_model.ReceiptRefused, match="claim no longer matches its delivery"
     ):
@@ -544,10 +539,9 @@ def test_response_refuses_stale_replaced_foreign_and_reserved_inputs(
     prepared = codex_model.prepare_codex_delivery(
         page_dir, harness_model.EmbeddedHarness("owner", "Owner", os.getpid())
     )
-    turn_ref = prepared.payload["batches"][0]["events"][0]["answer"]["ref"]
-    # Capture-time guidance does not reserve the reply before a reservation exists.
+    owner_ref = prepared.payload["batches"][0]["events"][0]["answer"]["ref"]
     answer = thread_model.post_response(
-        turn_ref, "Answer before reservation", identity={"session": "owner"}
+        owner_ref, "The owner's answer", identity={"session": "owner"}
     )
     assert answer is not None
     assert answer["responds"] == event["id"]
@@ -592,7 +586,13 @@ def test_delegated_response_survives_its_coordinators_end_without_a_competing_cl
     page_dir, monkeypatch
 ):
     revisioning_model.activate_source(page_dir)
-    record_claim(page_dir, id="coordinator", harness="embedded", agent="Coordinator")
+    record_claim(
+        page_dir,
+        id="coordinator",
+        harness="embedded",
+        app_server=os.getpid(),
+        agent="Coordinator",
+    )
     comment = append_command(
         page_dir,
         {
@@ -739,41 +739,12 @@ def test_response_api_records_failure_without_reopening_thread(page_dir):
     assert answered.exit_code == 0, answered.output
     assert events_model.read_events(page_dir)[-1]["responds"] == asked["id"]
     assert state_json(page_dir)["queues"]["on_user"] == []
-    # That answer is the input's, so a second reply there answers nothing new, and a
-    # turn's final at the same reference yields to it.
+    # That answer is the input's, so a second reply there answers nothing new.
     again = CliRunner().invoke(
         cli_model.cli, ["thread", "reply", reference, "--done", "--text", "Also this."]
     )
     assert again.exit_code == 0, again.output
     assert "responds" not in events_model.read_events(page_dir)[-1]
-    assert (
-        thread_model.post_reply(
-            page_dir,
-            {"parent": asked["id"], "responds": asked["id"]},
-            "Here it is.",
-            settlement=thread_model.ProviderFinal("turn"),
-        )
-        is None
-    )
-
-
-def _reserved_author_response(page_dir):
-    revisioning_model.activate_source(page_dir)
-    comment = append_command(
-        page_dir,
-        {"kind": "comment", "author": "user", "revision": 1, "text": "Which option?"},
-    )
-    prepared = codex_model.prepare_codex_delivery(
-        page_dir, harness_model.EmbeddedHarness("codex-thread", "Codex", os.getpid())
-    )
-    target = codex_model.stream_reply_target(prepared.payload)
-    assert target is not None
-    thread_model.reserve_delivery_reply("codex-thread", prepared.payload["id"], target)
-    cleanup_model.prompt_turn("codex-thread", "author-turn")
-    stream = codex_model.AppServerReplyStream(
-        "codex-thread", "author-turn", prepared.payload["id"], target
-    )
-    return comment, target, prepared.payload["id"], stream
 
 
 def test_progress_draws_formatting_and_holds_no_widget(page_dir):
@@ -797,251 +768,6 @@ def test_progress_draws_formatting_and_holds_no_widget(page_dir):
     )
     assert line is not None and line["ephemeral"] is True
     assert logged_fragment(line) is not None
-
-
-def test_a_turns_opening_posts_as_progress_where_it_was_said(page_dir):
-    """A provider turn's opening is the agent's progress line, as any harness's first
-    line is: once complete it posts once, taking the update in hand, so a message the
-    user sends during the turn follows it. The turn's final message posts after that
-    message and answers the comment it was written for, a special case of Codex's,
-    and the message the turn never read stays owed. An
-    opening of several paragraphs posts as the one line progress is, and one whose
-    completion a reconnect missed posts as the next item begins."""
-    comment, _target, _delivery_id, stream = _reserved_author_response(page_dir)
-    fold = codex_model.AppServerEvents("codex-thread", "author-turn")
-    opening = {
-        "id": "opening",
-        "type": "agentMessage",
-        "phase": "commentary",
-        "text": "Comparing the options.\n\nThen the pricing.",
-    }
-
-    def told(method, item, **at):
-        params = {"threadId": "codex-thread", "turnId": "author-turn", "item": item}
-        return stream.update(fold.read({"method": method, "params": params | at}))
-
-    assert not told("item/started", opening, startedAtMs=1)
-    # The connection drops before the opening's completion arrives; the snapshot shows
-    # it as the turn's last item, so nothing says yet that it is complete.
-    fold.restore_turn({"id": "author-turn", "items": [opening]})
-    assert not fold.said_opening()
-    tool = {
-        "id": "tool",
-        "type": "commandExecution",
-        "command": "ls",
-        "commandActions": [],
-        "cwd": "/work",
-        "status": "inProgress",
-    }
-    assert told("item/started", tool, startedAtMs=2)
-    assert not told("item/completed", opening, completedAtMs=3)
-    asked = append_command(
-        page_dir,
-        {
-            "kind": "reply",
-            "author": "user",
-            "parent": comment["id"],
-            "revision": 1,
-            "text": "And the cost?",
-        },
-    )
-    assert stream.finish("completed", "Option B, at half the cost.") is None
-    replies = [
-        event
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "reply"
-    ]
-    assert [(event["author"], event["text"]) for event in replies] == [
-        ("agent", "Comparing the options. Then the pricing."),
-        ("user", "And the cost?"),
-        ("agent", "Option B, at half the cost."),
-    ]
-    progress, _, final = replies
-    assert progress["ephemeral"] and progress["start"]["item"] == comment["id"]
-    assert final["responds"] == comment["id"]
-    [owed_answer] = owed(state_json(page_dir))
-    assert owed_answer["input"] == asked["id"]
-
-
-@pytest.mark.parametrize("rich", ["question", "markup"])
-@pytest.mark.parametrize("author", ["codex-thread", "worker-1"])
-def test_provider_response_commits_full_content_before_reconnect(
-    page_dir, monkeypatch, rich, author
-):
-    comment, target, delivery_id, stream = _reserved_author_response(page_dir)
-    monkeypatch.setattr(
-        thread_model,
-        "message_identity",
-        lambda: {"session": author, "agent": "Worker"},
-    )
-    markup = '<lf-options id="provider-choice"><lf-option id="provider-yes" label="Yes"><strong>Yes</strong></lf-option></lf-options>'
-    shown = QUESTION if rich == "question" else markup
-    flags = {
-        "question": [
-            "--title",
-            "Storage choice",
-            "--section",
-            "plan",
-        ],
-        "markup": [
-            "--done",
-            "--title",
-            "Storage choice",
-            "--section",
-            "plan",
-        ],
-    }[rich]
-    authored = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            target["ref"],
-            "--text",
-            f"Choose the store.\n\n{shown}",
-            *flags,
-        ],
-    )
-    assert authored.exit_code == 0, authored.output
-    assert json.loads(authored.output)["kind"] == "reply"
-    stream.disconnect()
-    # Reconnecting cannot replace the answer already committed by the author.
-    thread_model.reserve_delivery_reply("codex-thread", delivery_id, target)
-    recovered = codex_model.AppServerReplyStream(
-        "codex-thread", "author-turn", delivery_id, target
-    )
-    recovered.restore("Provider opening after reconnect")
-    assert recovered.finish("completed", "Provider completion text") is None
-    [reply] = [
-        event
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "reply"
-    ]
-    assert (reply["parent"], reply["responds"], reply["text"], reply["title"]) == (
-        comment["id"],
-        comment["id"],
-        f"Choose the store.\n\n{shown}",
-        "Storage choice",
-    )
-    assert reply["anchor"]["section"] == "plan"
-    assert (reply["session"], reply["agent"]) == (author, "Worker")
-    retried = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            target["ref"],
-            "--text",
-            f"Choose the store.\n\n{shown}",
-            *flags,
-        ],
-    )
-    assert retried.exit_code == 0, retried.output
-    assert json.loads(retried.output) == reply
-    assert not thread_model.delivery_reply_reserved("codex-thread", delivery_id, target)
-    assert (
-        thread_model.build_threads(events_model.read_events(page_dir), {})[
-            comment["id"]
-        ]["title"]
-        == "Storage choice"
-    )
-
-
-@pytest.mark.parametrize("reacquired", [False, True])
-def test_history_recovery_and_author_retry_survive_owner_process_restart(
-    page_dir, capsys, reacquired
-):
-    comment, target, delivery_id, _stream = _reserved_author_response(page_dir)
-    identity = {"session": "worker-1", "agent": "Indexer"}
-    thread_model.post_response(
-        target["ref"], f"Worker question?\n\n{QUESTION}", identity=identity
-    )
-    payload = delivery_model.read_delivery(delivery_id)
-    before = cleanup_model.session_record("codex-thread")
-    cleanup_model.ensure_session("codex-thread", {"pid": os.getppid()})
-    if reacquired:
-        with transaction_model.PageTransaction(page_dir) as page:
-            page.take_claim(
-                harness_model.EmbeddedHarness("codex-thread", "Codex", os.getpid())
-            )
-    turn_record = cleanup_model.session_record("codex-thread")
-    assert turn_record is not None
-    assert before is not None
-    assert turn_record["generation"] != before["generation"]
-    _observer()._resume(
-        {
-            "status": {"type": "idle"},
-            "turns": [
-                {
-                    "id": "author-turn",
-                    "status": "completed",
-                    "itemsView": "full",
-                    "items": [
-                        {
-                            "id": "delivery",
-                            "type": "functionCallOutput",
-                            "name": "leaf_delivery",
-                            "output": json.dumps(payload),
-                        },
-                        {
-                            "id": "final",
-                            "type": "agentMessage",
-                            "phase": "final_answer",
-                            "text": "Recovered provider final",
-                        },
-                    ],
-                }
-            ],
-        }
-    )
-    errors = capsys.readouterr().err
-    assert isinstance(
-        codex_model.read_task_delivery("codex-thread", delivery_id),
-        codex_model.Accepted,
-    )
-    [answer] = thread_model.successful_replies(
-        events_model.read_events(page_dir), comment["id"]
-    )
-    assert (answer["text"], answer["session"], answer["agent"]) == (
-        f"Worker question?\n\n{QUESTION}",
-        "worker-1",
-        "Indexer",
-    ), errors
-    assert (
-        thread_model.post_response(
-            target["ref"],
-            f"Worker question?\n\n{QUESTION}",
-            identity=identity,
-        )
-        == answer
-    )
-
-
-@pytest.mark.parametrize("ending", ["interrupted", "completed"])
-def test_explicit_answer_survives_a_provider_ending_without_final_text(
-    page_dir, ending
-):
-    comment, target, _delivery_id, stream = _reserved_author_response(page_dir)
-    answer = thread_model.post_response(
-        target["ref"],
-        f"My question?\n\n{QUESTION}",
-        identity={"session": "codex-thread", "agent": "Codex"},
-    )
-    assert stream.finish(ending) is None
-    assert thread_model.successful_replies(
-        events_model.read_events(page_dir), comment["id"]
-    ) == [answer]
-    assert comment["id"] not in delivery_model.current_responses(
-        page_dir, events_model.read_events(page_dir)
-    )
-    assert (
-        thread_model.post_response(
-            target["ref"],
-            f"My question?\n\n{QUESTION}",
-            identity={"session": "codex-thread", "agent": "Codex"},
-        )
-        == answer
-    )
 
 
 def test_addressed_progress_uses_active_revision_and_starts_work_atomically(page_dir):
@@ -1133,107 +859,14 @@ def test_codex_ignores_obsolete_addressed_envelopes_and_recaptures_input(
     assert file.read_bytes() == held
 
 
-def test_explicit_rich_reply_is_committed_before_later_invalid_source(page_dir):
-    comment, target, delivery_id, stream = _reserved_author_response(page_dir)
-    answer = thread_model.post_response(
-        target["ref"],
-        "Committed answer",
-        section="plan",
-        identity={"session": "codex-thread", "agent": "Codex"},
-    )
-    (page_dir / "index.html").write_text("<lf-unknown>Invalid</lf-unknown>")
-    assert stream.finish("completed", "Provider fallback text") is None
-    assert thread_model.successful_replies(
-        events_model.read_events(page_dir), comment["id"]
-    ) == [answer]
-    assert not thread_model.delivery_reply_reserved("codex-thread", delivery_id, target)
-
-
-def test_committed_answer_survives_a_newer_displayed_reply(page_dir):
-    comment, target, _delivery_id, old = _reserved_author_response(page_dir)
-    identity = {"session": "codex-thread", "agent": "Codex"}
-    thread_model.post_response(
-        target["ref"], f"Older question?\n\n{QUESTION}", identity=identity
-    )
-    newer = append_command(
-        page_dir,
-        {"kind": "comment", "author": "user", "revision": 1, "text": "Another thread"},
-    )
-    with transaction_model.PageTransaction(page_dir) as transaction:
-        batch = delivery_model.batch_data(page_dir, transaction, [newer])
-    payload = delivery_model.freeze_delivery([batch], turn_replies=True)
-    new_target = codex_model.stream_reply_target(payload)
-    assert new_target is not None
-    thread_model.reserve_delivery_reply("codex-thread", payload["id"], new_target)
-    cleanup_model.prompt_turn("codex-thread", "newer-turn")
-    new = codex_model.AppServerReplyStream(
-        "codex-thread", "newer-turn", payload["id"], new_target
-    )
-    assert new.restore("Newer opening"), service_model.page_claim(page_dir)
-    assert old.finish("completed", "Old provider final") is None
-    [reply] = [
-        event
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "reply"
-    ]
-    assert (reply["responds"], reply["text"]) == (
-        comment["id"],
-        f"Older question?\n\n{QUESTION}",
-    )
-    stream = read_record(page_dir / "stream.json")
-    assert stream["reply"]["text"] == "Newer opening"
-    assert newer["id"] in stream["reply_reservations"]
-    assert comment["id"] not in stream["reply_reservations"]
-
-
-def test_a_message_by_id_beside_a_reserved_answer_names_the_addressed_reply(page_dir):
-    """Rich content posted by message id into a thread a turn's answer is reserved
-    for answers nothing: it goes in, and the note names the addressed reply that
-    answers, which then commits ahead of the provider's final."""
-    comment, target, _delivery_id, stream = _reserved_author_response(page_dir)
-    markup = '<lf-options id="corrected-choice"><lf-option id="corrected-yes">Yes</lf-option></lf-options>'
-    runner = CliRunner()
-    beside = runner.invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(page_dir),
-            comment["id"],
-            "--text",
-            "Choosing next.",
-            "--title",
-            "Thread title",
-        ],
-    )
-    assert beside.exit_code == 0, beside.output
-    [owed] = json.loads(beside.stdout)["findings"]
-    assert owed["code"] == "owed-response"
-    assert "leaf thread reply <answer.ref>" in owed["text"]
-    corrected = runner.invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            target["ref"],
-            "--text",
-            f"Choose.\n\n{markup}",
-        ],
-    )
-    assert corrected.exit_code == 0, corrected.output
-    answer = json.loads(corrected.output)
-    assert markup in answer["text"]
-    assert stream.finish("completed", "Provider final") is None
-    assert thread_model.successful_replies(
-        events_model.read_events(page_dir), comment["id"]
-    ) == [answer]
-
-
 @pytest.mark.parametrize("invalid", ["source", "html", "title"])
 def test_explicit_reply_refusal_reaches_its_author_before_commit(page_dir, invalid):
-    comment, target, _delivery_id, stream = _reserved_author_response(page_dir)
-    identity = {"session": "codex-thread", "agent": "Codex"}
+    revisioning_model.activate_source(page_dir)
+    comment = append_command(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Which option?"},
+    )
+    reference = response_reference(page_dir, comment)
     source = (page_dir / "index.html").read_text()
     before_revision = files_model.latest_revision(page_dir)
     (page_dir / "index.html").write_text(
@@ -1244,22 +877,16 @@ def test_explicit_reply_refusal_reaches_its_author_before_commit(page_dir, inval
     before = events_model.read_events(page_dir)
     with pytest.raises(Refused):
         thread_model.post_response(
-            target["ref"],
+            reference,
             'Invalid\n\n<lf-unknown id="bad"></lf-unknown>'
             if invalid == "html"
             else "Invalid",
-            identity=identity,
             title="" if invalid == "title" else None,
         )
     assert events_model.read_events(page_dir) == before
     assert files_model.latest_revision(page_dir) == before_revision
     (page_dir / "index.html").write_text(source)
-    answer = thread_model.post_response(
-        target["ref"],
-        f"Corrected question?\n\n{QUESTION}",
-        identity=identity,
-    )
-    assert stream.finish("completed", "Provider final") is None
+    answer = thread_model.post_response(reference, f"Corrected question?\n\n{QUESTION}")
     assert thread_model.successful_replies(
         events_model.read_events(page_dir), comment["id"]
     ) == [answer]
@@ -1311,172 +938,4 @@ def test_markup_obligation_cannot_be_discharged_by_reply_or_reply_failure(page_d
     assert owed_answers(page_dir) == []
     assert not any(
         event["kind"] == "reply" for event in events_model.read_events(page_dir)
-    )
-
-
-@pytest.mark.parametrize("retry", ["same", "different"])
-def test_retry_identity_cannot_take_an_open_reply_reservation(
-    page_dir, monkeypatch, retry
-):
-    revisioning_model.activate_source(page_dir)
-    comment = append_command(
-        page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "Why?"}
-    )
-    with transaction_model.PageTransaction(page_dir) as page:
-        page.take_claim(
-            harness_model.EmbeddedHarness("codex-thread", "Codex", os.getpid())
-        )
-    earlier = response_reference(page_dir, comment)
-    prepared = codex_model.prepare_codex_delivery(
-        page_dir, harness_model.EmbeddedHarness("codex-thread", "Codex", os.getpid())
-    )
-    target = codex_model.stream_reply_target(prepared.payload)
-    assert target is not None
-    thread_model.reserve_delivery_reply("codex-thread", prepared.payload["id"], target)
-    cleanup_model.prompt_turn("codex-thread", "author-turn")
-    stream = codex_model.AppServerReplyStream(
-        "codex-thread", "author-turn", prepared.payload["id"], target
-    )
-    identity = {"session": "codex-thread", "agent": "Codex"}
-    monkeypatch.setattr(thread_model, "message_identity", lambda: identity)
-    attempt = (
-        thread_model.delivery_reply_attempt(prepared.payload["id"])
-        if retry == "same"
-        else "another-retry"
-    )
-    with pytest.raises(Refused, match="leaf thread reply"):
-        thread_model.post_reply(
-            page_dir,
-            {"parent": comment["id"], "responds": comment["id"]},
-            "Premature",
-            attempt=attempt,
-            identity=identity,
-        )
-    authored = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            earlier,
-            "--text",
-            "Committed by author",
-            "--title",
-            "Thread title",
-        ],
-    )
-    assert authored.exit_code == 0, authored.output
-    assert json.loads(authored.output)["kind"] == "reply"
-    assert stream.finish("completed", "Provider final") is None
-    [answer] = [
-        event
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "reply"
-    ]
-    assert answer["text"] == "Committed by author"
-    assert answer["attempt"] != thread_model.delivery_reply_attempt(
-        prepared.payload["id"]
-    )
-    retried = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            earlier,
-            "--text",
-            "Committed by author",
-            "--title",
-            "Thread title",
-        ],
-    )
-    assert retried.exit_code == 0, retried.output
-    assert json.loads(retried.output) == answer
-
-
-def test_failure_reply_is_refused_while_provider_still_owns_the_answer(page_dir):
-    comment, target, delivery_id, stream = _reserved_author_response(page_dir)
-    with pytest.raises(Refused, match="leaf thread reply"):
-        thread_model.post_response(
-            target["ref"],
-            "No answer is coming.",
-            failure="unavailable",
-            identity={"session": "codex-thread", "agent": "Codex"},
-        )
-    assert not thread_model.successful_replies(
-        events_model.read_events(page_dir), comment["id"]
-    )
-    assert thread_model.delivery_reply_reserved("codex-thread", delivery_id, target)
-    assert stream.finish("completed", "Provider final") is None
-    assert (
-        thread_model.successful_replies(
-            events_model.read_events(page_dir), comment["id"]
-        )[0]["text"]
-        == "Provider final"
-    )
-
-
-def test_a_final_into_a_thread_the_user_resolved_leaves_it_closed(page_dir, capfd):
-    """A provider's final message goes into a thread the user resolved without
-    reopening it, as an answer by command does. Leaf says nothing beside it: no
-    agent reads what a provider's process prints, so the note a command prints of a
-    thread that stayed closed would reach nobody."""
-    comment, _target, _delivery_id, stream = _reserved_author_response(page_dir)
-    append_command(
-        page_dir, {"kind": "resolve", "author": "user", "parent": comment["id"]}
-    )
-    capfd.readouterr()
-    assert stream.finish("completed", "No badge exists.") is None
-    final = events_model.read_events(page_dir)[-1]
-    assert (final["responds"], final["unannounced"]) == (comment["id"], True)
-    [thread] = state_json(page_dir)["threads"]
-    assert thread["resolved"] == "user"
-    assert "stays-closed" not in capfd.readouterr().err
-
-
-@pytest.mark.parametrize("settled", [False, True])
-def test_old_provider_final_yields_to_new_reservation_for_same_input(page_dir, settled):
-    comment, _target, _delivery_id, old = _reserved_author_response(page_dir)
-    # A later delivery reserves the same captured input under a different attempt.
-    with transaction_model.PageTransaction(page_dir) as transaction:
-        batch = delivery_model.batch_data(page_dir, transaction, [comment])
-    payload = delivery_model.freeze_delivery([batch], turn_replies=True)
-    new_target = codex_model.stream_reply_target(payload)
-    cleanup_model.prompt_turn("codex-thread", "newer-turn")
-    assert new_target is not None
-    thread_model.reserve_delivery_reply("codex-thread", payload["id"], new_target)
-    new = codex_model.AppServerReplyStream(
-        "codex-thread", "newer-turn", payload["id"], new_target
-    )
-    identity = {"session": "codex-thread", "agent": "Codex"}
-    thread_model.post_response(
-        new_target["ref"],
-        f"New owner's question?\n\n{QUESTION}",
-        identity=identity,
-    )
-    if settled:
-        append_command(
-            page_dir, {"kind": "resolve", "author": "user", "parent": comment["id"]}
-        )
-    assert old.finish("completed", "Old recovered final") is None
-    assert (
-        len(
-            thread_model.successful_replies(
-                events_model.read_events(page_dir), comment["id"]
-            )
-        )
-        == 1
-    )
-    assert thread_model.delivery_reply_reserved(
-        "codex-thread", payload["id"], new_target
-    )
-    assert new.finish("completed", "New provider final") is None
-    [answer] = [
-        event
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "reply"
-    ]
-    assert (answer["responds"], answer["text"]) == (
-        comment["id"],
-        f"New owner's question?\n\n{QUESTION}",
     )

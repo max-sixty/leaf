@@ -69,48 +69,11 @@ from leaf.commands import cli as cli_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
-from leaf.records import activity as activity_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.registry import contract as registry_contract
 from leaf.source.registry import storage as registry_storage
-
-
-def test_a_completed_stream_answers_its_event_even_when_the_reply_address_differs():
-    obligation = {
-        "input": "widget-action",
-        "seq": 1,
-        "queued": False,
-        "answer": {
-            "kind": "reply",
-            "writer": "turn",
-            "parent": "widget-owner-thread",
-            "responds": "widget-action",
-            "attempt": "leaf-delivery-1",
-        },
-        "response": {
-            "state": "active",
-            "settles": True,
-            "attempt": "leaf-delivery-1",
-            "turn": "leaf-turn",
-        },
-    }
-
-    def blocking(obligation: dict, *, watched: bool) -> list[dict]:
-        state = {
-            "activity": {"obligations": [obligation]},
-            "cursor": 1,
-            "turn": "leaf-turn",
-        }
-        return activity_model.blocking_obligations(state, watched=watched)
-
-    assert blocking(obligation, watched=True) == []
-    # Nothing is left to commit the draft once its watcher is gone.
-    assert blocking(obligation, watched=False) == [obligation]
-    # A plain reply is `leaf thread reply`'s to write, whatever a draft says.
-    plain = {**obligation, "answer": {**obligation["answer"], "writer": "agent"}}
-    assert blocking(plain, watched=True) == [plain]
 
 
 def test_stop_hook_does_not_borrow_a_foreign_bare_waiter_lease(page_dir, monkeypatch):
@@ -162,6 +125,12 @@ def test_stop_hook_holds_a_turn_only_where_nothing_will_watch_its_page(claimed, 
         "codex",
         {"hook_event_name": "Stop", "session_id": "s1", "stop_hook_active": True},
     )
+    assert capsys.readouterr().out == ""
+
+    # A host that starts each of its thread's turns, as leaf.page's container does,
+    # is the page's watcher, so that thread's Codex Stop hook lets the turn end.
+    record_claim(claimed, harness="embedded", app_server=os.getpid())
+    hooks_model.cmd_hook("codex", {"hook_event_name": "Stop", "session_id": "s1"})
     assert capsys.readouterr().out == ""
 
     # A closed page ends the turn cleanly.
@@ -414,27 +383,6 @@ def test_an_acknowledged_comment_nobody_answered_holds_the_turn(
     assert f"`leaf thread reply {delivered_ref(claimed, asked['id'])}`" in continued(
         answer
     )
-
-    # A bound move can be answered by its provider final or an explicit addressed
-    # reply. The proactive thread writer still refuses an owed move.
-    with transaction_model.PageTransaction(claimed) as page:
-        assert session is not None
-        page.reserve_delivery_reply(session["id"], asked["id"], "a1")
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
-    reason = continued(capsys.readouterr().out)
-    assert (
-        "your turn's final message or "
-        f"`leaf thread reply {delivered_ref(claimed, asked['id'])}`"
-    ) in reason
-    assert "leaf thread reply <page>" not in reason
-    # A failure receipt waits for the turn, and its refusal names the same command.
-    ref = delivered_ref(claimed, asked["id"])
-    with pytest.raises(delivery_model.Refused) as refused:
-        thread_model.post_response(ref, "gave up", failure="turn_failed")
-    assert f"with `leaf thread reply {ref}`" in str(refused.value)
-    with transaction_model.PageTransaction(claimed) as page:
-        assert session is not None
-        page.clear_delivery_reply_reservation(session["id"], asked["id"], "a1")
 
     # A reply clears it, and the thread stays open behind it: closing one is the
     # user's to do, so an open thread is not an unanswered one.
@@ -1022,7 +970,7 @@ def test_a_stop_reminder_recovers_the_exact_reply_address(
     codex_loop(page_dir)
     cleanup_model.prompt_turn("codex-thread", "active")
     waiter = _watched(page_dir)
-    adapter = adapter_lease("codex-thread", None)
+    adapter = adapter_lease("codex-thread")
     try:
         latest = append_carried_log_record(
             page_dir, {"kind": "comment", "author": "user", "text": "why here?"}

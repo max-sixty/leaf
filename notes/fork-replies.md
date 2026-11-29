@@ -87,8 +87,8 @@ reported the row and treated its question as answered.
   has no tools. A forked subagent (`$.agent.spawn`) could also answer questions
   that need a look at files, with its writes denied at `tool.call`, and would keep
   a transcript the main thread could be pointed at.
-- Claude Code only. The Leaf side is harness-neutral: Codex App Server has
-  `thread/fork`, and Pi's extension could resend its session (`clerk.py`).
+- Claude Code only. The Leaf side is harness-neutral: Pi's extension could resend
+  its session (`clerk.py`). A local Codex task offers Leaf no way to fork it.
 - `$.model.fork` has nothing to fork in a new process until the main thread's first
   request, and after `/clear` (its doc comment). After a compaction it resends the
   compacted conversation, and after Claude Code's away summary the conversation as it

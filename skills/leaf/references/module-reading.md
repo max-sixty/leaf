@@ -85,16 +85,16 @@ Take the user to another widget through an attribute declared in `refers`
 ([package-data.md, "References between widgets"](package-data.md#references-between-widgets)),
 rather than by finding its element and moving there yourself.
 
-`navigateToDatum(this, attribute, key, {success, missing, focus})` takes the user to
-the first element `key` names in the referenced widget: a visual part's id, a projected
-datum's key, or whatever the target's `lfElementsFor(key)` maps it to (`lf-code` takes
-line ranges such as `"3-5,8"`). Leaf loads the datum, opens what holds it, reveals and
-focuses it, sets the URL's fragment to the widget's id and the key, and announces
-`success`. Where it moves focus or the page, Back returns the user to where they were,
+A component issues `NavigateToDatum` with `{reference, key, success, missing, focus}`
+to take the user to the first element `key` names in the widget the attribute
+`reference` refers to: a visual part's id, a projected datum's key, or whatever the
+target's `lfElementsFor(key)` maps it to (`lf-code` takes line ranges such as
+`"3-5,8"`). Leaf loads the datum, opens what holds it, reveals it, sets the URL's
+fragment to the widget's id and the key, and announces `success`. Where it moves focus or the page, Back returns the user to where they were,
 as after a followed link. An absent destination keeps the reader's place and history
-and shows `missing` in Leaf's notice seat. Pass
-`focus: false` when the source stays the user's input surface, as a file navigator does
-beside the evidence it selects. A lazy target can implement
+and shows `missing` in Leaf's notice seat; an empty `success` or `missing` says
+nothing. Focus stays on the source unless `focus` is true, as it stays on a file
+navigator beside the evidence it selects. A lazy target can implement
 `lfRevealDatum(key)`, returning a promise that resolves once the datum is loaded,
 `lfDataDatum(key)` to map a key to its projected element, and `lfDatumLabel(key)` to
 name a datum not yet drawn. Leaf also asks `lfRevealDatum` for the key of a thread on
@@ -106,7 +106,7 @@ rather than selecting or redrawing it again.
 
 A URL reaches the same parts, as `#<widget-id>:<key>`. Loading, following, reloading, or going Back or Forward to that URL draws the part
 through the same hooks; a load or followed link lands on it, or on the widget where the
-key names nothing. A widget that answers `navigateToDatum` needs nothing more for links
+key names nothing. A widget that answers `NavigateToDatum` needs nothing more for links
 to its parts.
 
 ## Content helpers
@@ -219,8 +219,8 @@ this way. Each record looks like this:
 Every record says where it stands in `next_actor`, `state`, `reason` and `outcome`, the
 same words a thread, a plan step and the page's status use. An open one is `waiting` on
 its `next_actor`; one the agent has in hand is `running`; one that is owed while nothing
-moves it is `blocked`, with the `reason`: `stopped` or `interrupted` (its turn ended
-first), `quiet` (nothing has renewed it for a quarter of an hour), `undelivered` (no
+moves it is `blocked`, with the `reason`: `stopped` (its turn ended first),
+`quiet` (nothing has renewed it for a quarter of an hour), `undelivered` (no
 turn has taken it in), `terminal` (the agent's turn waits on the user in its own window)
 or `failed` (handed back to send again). A `done` one is `answered` when the answer its
 source takes stands on it, and was withdrawn when `outcome` is `dropped`.

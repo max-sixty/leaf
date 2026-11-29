@@ -35,7 +35,6 @@ from leaf.agents import codex as codex_model
 from leaf.agents import delivery as delivery_model
 from leaf.base import harness as harness_model
 from leaf.base import schema as schema_model
-from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding
 from leaf.base.json_block import read_json_block
@@ -521,15 +520,13 @@ How this text reaches the agent, by example
    delivery for the comment. The explicit wait carries the input even if the
    session's hooks no longer run.
    The comment is owed a reply, which the delivery records as its `answer` (step
-   4): a `reply` for `leaf thread reply <answer.ref>` here; the Codex App Server route
-   would record a `turn`, which the turn's own messages write. For the
-   instructions, `leaf wait` reads the clauses under
-   `$events.handling.comment` in the page's copy of registry.json, then those
-   under `$events.answering.reply`, the answer it owes. Each clause has a `text`
-   and may have a `when`, a JSON Schema that must hold for the clause to apply.
-   It is tested against the log line together with its `answer`, its
-   `thread`'s entry in the delivery's `threads` (step 4) and its batch's `held`
-   to-dos, of which this page has none. There are
+   4): a `reply` for `leaf thread reply <answer.ref>`. For the instructions,
+   `leaf wait` reads the clauses under `$events.handling.comment` in the page's
+   copy of registry.json, then those under `$events.answering.reply`, the answer
+   it owes. Each clause has a `text` and may have a `when`, a JSON Schema that
+   must hold for the clause to apply. It is tested against the log line together
+   with its `answer`, its `thread`'s entry in the delivery's `threads` (step 4)
+   and its batch's `held` to-dos, of which this page has none. There are
    @COUNT@; here they all are, with whether the comment satisfies each `when`:
 
 @CLAUSES@
@@ -617,22 +614,12 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
     on_page = {"scope": "page"}
 
     def owes(kind):
-        return {
-            "answer": {
-                "kind": "reply" if kind == "turn" else kind,
-                **(
-                    {"writer": "turn" if kind == "turn" else "agent"}
-                    if kind in {"reply", "turn"}
-                    else {}
-                ),
-            }
-        }
+        return {"answer": {"kind": kind}}
 
     untitled = {"thread": {"title": None}}
     titled = {"thread": {"title": "Tuesday backfill"}}
     cases = {
         "comment": {"kind": "comment", **untitled, **owes("reply")},
-        "comment over App Server": {"kind": "comment", **untitled, **owes("turn")},
         "comment on the page, written while slides showed": {
             "kind": "comment",
             "viewing": ["results"],
@@ -762,11 +749,6 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
             "kind": "action",
             "meaning": {"scope": "thread"},
             **owes("reply"),
-        },
-        "pick inside a thread over App Server": {
-            "kind": "action",
-            "meaning": {"scope": "thread"},
-            **owes("turn"),
         },
         "resolve": {"kind": "resolve"},
         "unresolve": {"kind": "unresolve"},
@@ -951,11 +933,10 @@ A route is how new user input reaches the agent's task:
                      with `leaf delivery ack <id>` before answering with
                      `leaf thread reply <answer.ref>`.
   Codex App Server   Leaf starts a turn with `turn/start`, carrying the
-                     delivery as a `leaf_delivery` tool output, and binds the
-                     turn's opening and final messages as the reply. Leaf
-                     acknowledges the delivery once it enters that turn.
-                     leaf.page's hosted agent and a `leaf codex launch`
-                     terminal use this route.
+                     delivery as a `leaf_delivery` tool output. Leaf
+                     acknowledges the delivery once it enters that turn, and
+                     the agent answers with `leaf thread reply <answer.ref>`.
+                     leaf.page's hosted agent uses this route.
 
 CLI readings print bounded, indented JSON. Large deliveries expose numbered
 parts and a `next` command; read all parts before acknowledging. A CLI reading
@@ -963,11 +944,8 @@ requires explicit receipt even when the original envelope's transport could
 confirm it. This comment fits in one reading on every route.
 
 Each route freezes a delivery of its own. The envelope's shape is the same on
-all four. Two things differ, each stated once: `acknowledge` says how the agent
-confirms the delivery, or is null where the route confirmed it; and the
-comment's `answer` is a `reply`, for `leaf thread reply`, except on App Server,
-where it is a `turn` the turn's own messages write. The `handling` follows from
-the answer, so each agent is told only its own route.
+all four, and one thing differs: `acknowledge` says how the agent confirms the
+delivery, or is null where the route confirmed it.
 The agent's lasting instructions (its harness contract, and on leaf.page the
 developer instructions) are not part of a delivery; test_website_server records
 leaf.page's.
@@ -1045,7 +1023,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
         path, _, _ = append_batch_result
     record_2 = codex_model.read_record(path)
     assert isinstance(record_2, (codex_model.Collecting, codex_model.Offering))
-    queued = codex_model.offer_delivery(path, record_2, transport="queue")
+    queued = codex_model.offer_delivery(path, record_2)
     read = json.dumps(
         delivery_model.cmd_delivery_read(queued.payload["id"]), ensure_ascii=False
     )
@@ -1087,10 +1065,6 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
         prepared.payload["id"]: "33333333",
         hooked["id"]: "44444444",
         session: "claude-session",
-        # The turn's reply attempt is derived from the delivery id.
-        service_model.delivery_reply_attempt(
-            prepared.payload["id"]
-        ): service_model.delivery_reply_attempt("33333333"),
         str(page_dir): "/path/to/page",
     }
 

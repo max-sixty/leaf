@@ -1,6 +1,6 @@
-"""How an agent's replies draw in a thread: streaming into a card, completing as a
-durable answer, the working message while the agent works, what an answer's head says it
-leaves, and the widgets its markup carries."""
+"""How an agent's replies draw in a thread: an answer taking the working message's
+place, the working message while the agent works, what an answer's head says it leaves,
+and the widgets its markup carries."""
 
 import json
 import re
@@ -37,11 +37,10 @@ from browser.threads import (
     PANEL_NEWS,
     PANEL_REPLY,
     SEAT_FILLER,
-    STREAM_ATTEMPT,
+    append_agent_reply,
     append_user_reply,
     claim_for_codex,
     open_panel_thread,
-    stream_reply,
     thread_row,
 )
 from leaf.agents import thread as thread_model
@@ -208,318 +207,87 @@ def test_a_message_obligation_opens_its_question_and_accepts_an_answer(
     )
 
 
-def test_a_durable_answer_retires_the_placeholder_its_attempt_reserved(
-    browser, serve, request
+def test_an_agent_s_edit_draws_the_island_its_words_hold_in_the_same_message(
+    browser, serve
 ):
-    """The answer the log holds is what the panel draws, not the draft it replaced.
+    """One retained message gains the validated authored island an edit gives it.
 
-    A provisional reply retired only by the response address it was sent to would let
-    an answer that named only the attempt it was reserved under stand beside its own
-    placeholder, and the draft would be what got drawn: its stale words in place of the
-    answer. A logged event naming either identity retires the draft.
-    """
-    url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Answer me here", {"section": "h-how"})
-    claim_for_codex(serve.page_dir, request)
-    stream_reply(serve.page_dir, root, "Checking the deployment.")
-
-    page = open_page(browser, url)
-    open_margin_card(page, "h-how")
-    drafted = page.locator(
-        f'.lf-margin-preview .lf-msg[data-lf-attempt="{STREAM_ATTEMPT}"] .lf-msg-text'
-    )
-    expect(drafted).to_have_text("Checking the deployment.")
-
-    # An answer that names the attempt it was reserved under and nothing else.
-    reply = append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "reply",
-            "author": "agent",
-            "agent": "Codex",
-            "session": "codex-thread",
-            "parent": root,
-            "revision": 1,
-            "attempt": STREAM_ATTEMPT,
-            "text": "deployment verified",
-        },
-    )
-    assert "responds" not in reply
-    told(page)
-
-    thread = page.locator(card_of(root))
-    notice = thread.get_by_role("button", name="1 new", exact=True)
-    expect(notice).to_be_visible()
-    expect(drafted).to_have_text("Checking the deployment.")
-    notice.click()
-    answered = thread.locator(f'.lf-msg[data-lf-attempt="{STREAM_ATTEMPT}"]')
-    expect(thread.locator(".lf-msg[data-lf-author=agent]")).to_have_count(1)
-    expect(answered).to_have_attribute("data-lf-event", reply["id"])
-    expect(answered.locator(".lf-msg-text")).to_have_text("deployment verified")
-
-
-def test_a_durable_reply_completes_its_stream_placeholder_in_place(
-    browser, serve, request
-):
-    """One retained message gains its durable prose and validated authored island.
-
-    The stream placeholder exists before the final event, so its owner must not freeze
-    the absence of markup at construction. The answer completes the reply the open
-    thread was already streaming, so it shows as it lands. A later edit keeps that
-    owner and draws the island its new words hold, in place of the one before. The
-    panel's view reads it: a passage's margin card draws no reply markup, which opens
-    in the panel.
+    The reply is drawn as words before any edit gives it markup, so its owner must not
+    freeze the absence of markup at construction. A later edit keeps that owner and
+    draws the island its new words hold, in place of the one before, and words alone
+    draw as prose again. The panel's view reads it: a passage's margin card draws no
+    reply markup, which opens in the panel.
     """
     url = serve(PANEL_PAGE)
     root = panel_comment(serve.page_dir, "Answer me here")
-    claim_for_codex(serve.page_dir, request)
-    stream_reply(serve.page_dir, root, "Looking at it now.")
+    reply = append_agent_reply(serve.page_dir, root, "Looking at it now.")
 
     page = open_page(browser, url)
-    expect(thread_row(page, root).locator(".lf-row-end")).to_have_text("Replying")
     thread = open_panel_thread(page, root)
-    message = thread.locator(f'.lf-msg[data-lf-attempt="{STREAM_ATTEMPT}"]')
+    message = thread.locator(f'.lf-msg[data-lf-event="{reply["id"]}"]')
     expect(message.locator(".lf-msg-text")).to_have_text("Looking at it now.")
-    expect(message.locator(".lf-msg-head .lf-msg-sending")).to_have_count(0)
     page.evaluate(
-        "attempt => { window.__streamMessage = document.querySelector("
-        '`.lf-fp-view .lf-msg[data-lf-attempt="${attempt}"]`); }',
-        STREAM_ATTEMPT,
+        "id => { window.__drawnMessage = document.querySelector("
+        '`.lf-fp-view .lf-msg[data-lf-event="${id}"]`); }',
+        reply["id"],
     )
 
     def ask(choice, label):
         return (
-            '<lf-group id="stream-reply-ask" label="Use this answer?">\n'
-            '<h3 id="stream-reply-ask-h">Use this answer?</h3>'
+            '<lf-group id="reply-ask" label="Use this answer?">\n'
+            '<h3 id="reply-ask-h">Use this answer?</h3>'
             f'<lf-options id="{choice}">'
             f'<lf-option id="{choice}-now">{label}</lf-option>'
             "</lf-options></lf-group>"
         )
 
-    reply = thread_model.post_reply(
-        serve.page_dir,
-        {"responds": root},
-        "The complete answer.\n\n" + ask("stream-reply-choice", "Use it now"),
-        attempt=STREAM_ATTEMPT,
-        identity={"agent": "Codex", "session": "codex-thread"},
-    )
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        transaction.clear_stream_reply("codex-thread", "leaf-turn")
+    def edit(text, shows):
+        append_carried_log_record(
+            serve.page_dir,
+            {
+                "kind": "edit",
+                "author": "agent",
+                "agent": "Codex",
+                "session": "pytest-summary",
+                "message": reply["id"],
+                "text": text,
+            },
+        )
+        told(page)
+        # The edit shows at once, or behind the view's notice where it would move what
+        # the user reads.
+        notice = page.locator(f"{PANEL_NEWS}:not([hidden])")
+        expect(
+            notice.or_(message.locator(".lf-msg-text", has_text=shows)).first
+        ).to_be_visible()
+        if notice.count():
+            notice.click()
+        expect(message.locator(".lf-msg-text")).to_contain_text(shows)
 
-    told(page)
-    expect(message).to_have_attribute("data-lf-event", reply["id"])
-    expect(message.locator(".lf-msg-text")).to_contain_text("The complete answer.")
-    expect(message.locator("#stream-reply-choice")).to_have_count(1)
-    expect(page.locator(PANEL_NEWS)).to_be_hidden()
+    edit("The complete answer.\n\n" + ask("reply-choice", "Use it now"), "complete")
+    expect(message.locator("#reply-choice")).to_have_count(1)
 
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "edit",
-            "author": "agent",
-            "agent": "Codex",
-            "session": "codex-thread",
-            "message": reply["id"],
-            "text": "The complete edited answer.\n\n"
-            + ask("stream-reply-later", "Use it later"),
-        },
+    edit(
+        "The complete edited answer.\n\n" + ask("reply-later", "Use it later"),
+        "edited",
     )
-    told(page)
-    # The edit shows at once, or behind the view's notice where it would move what
-    # the user reads.
-    edited = page.locator(f"{PANEL_NEWS}:not([hidden])")
-    expect(
-        edited.or_(message.locator(".lf-msg-text", has_text="edited")).first
-    ).to_be_visible()
-    if edited.count():
-        edited.click()
-    expect(message.locator(".lf-msg-text")).to_contain_text(
-        "The complete edited answer."
-    )
-    expect(message.locator("#stream-reply-later")).to_contain_text("Use it later")
-    expect(page.locator("#stream-reply-choice")).to_have_count(0)
+    expect(message.locator("#reply-later")).to_contain_text("Use it later")
+    expect(page.locator("#reply-choice")).to_have_count(0)
     assert page.evaluate(
-        f"""() => window.__streamMessage === document.querySelector(
+        f"""() => window.__drawnMessage === document.querySelector(
           '.lf-fp-view .lf-msg[data-lf-event="{reply["id"]}"]')"""
-    ), "the durable reply was replaced after the edit"
+    ), "the reply was replaced after the edit"
 
     # Words alone draw as prose, the island gone with the HTML.
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "edit",
-            "author": "agent",
-            "agent": "Codex",
-            "session": "codex-thread",
-            "message": reply["id"],
-            "text": "Withdrawn: the plan changed.",
-        },
-    )
-    told(page)
-    if page.locator(f"{PANEL_NEWS}:not([hidden])").count():
-        page.locator(PANEL_NEWS).click()
+    edit("Withdrawn: the plan changed.", "Withdrawn")
     expect(message.locator(".lf-msg-text")).to_have_text("Withdrawn: the plan changed.")
-    expect(page.locator("#stream-reply-later")).to_have_count(0)
-
-
-def test_a_codex_reply_streams_into_an_open_card_and_its_answer_completes_it(
-    browser, serve, request
-):
-    """The agent's opening streams into the open card the user is reading, and the
-    explicit answer completes that same message.
-
-    The card must not draw an empty agent bubble as the turn starts, hold the opening's
-    first words as an edit of it behind "1 new reply", and let the answer, written by
-    `leaf thread reply` under a retry key of its own, take the bubble away and append
-    itself. The provisional reply joins the thread with its first words, its words join
-    it as they come, and the answer to the same input is the same message.
-    """
-    url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Record the release", {"section": "h-how"})
-    claim_for_codex(serve.page_dir, request)
-    stream_reply(serve.page_dir, root, "")
-
-    page = open_page(browser, url)
-    expect(thread_row(page, root).locator(".lf-row-end")).to_have_text("Replying")
-    open_margin_card(page, "h-how")
-    thread = page.locator(card_of(root))
-    expect(thread.locator(".lf-msg[data-lf-author=agent]")).to_have_count(0)
-
-    stream_reply(serve.page_dir, root, "I'll")
-    told(page)
-    streamed = thread.locator(".lf-msg[data-lf-author=agent]")
-    expect(streamed.locator(".lf-msg-text")).to_have_text("I'll")
-    streamed.evaluate("node => { window.__streamMessage = node; }")
-    stream_reply(serve.page_dir, root, "I'll record it on the board now.")
-    told(page)
-    expect(streamed.locator(".lf-msg-text")).to_have_text(
-        "I'll record it on the board now."
-    )
-    expect(thread.locator(".lf-thread-news")).to_have_count(0)
-
-    reply = thread_model.post_reply(
-        serve.page_dir,
-        {"responds": root},
-        "Recorded the release on the board.",
-        attempt="leaf-response-explicit",
-        identity={"agent": "Codex", "session": "codex-thread"},
-    )
-    assert reply["responds"] == root
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        transaction.clear_stream_reply("codex-thread", "leaf-turn")
-    told(page)
-    expect(streamed).to_have_count(1)
-    expect(streamed).to_have_attribute("data-lf-event", reply["id"])
-    expect(streamed.locator(".lf-msg-text")).to_have_text(
-        "Recorded the release on the board."
-    )
-    expect(thread.locator(".lf-thread-news")).to_have_count(0)
-    assert streamed.evaluate("node => node === window.__streamMessage"), (
-        "the answer replaced the message it completes"
-    )
-
-
-def test_a_held_card_counts_a_streaming_reply_once_and_names_the_users_own_message(
-    browser, serve, request
-):
-    """While the user writes in a card, its news waits, and the notice says what waits.
-
-    A reply the card already streams is one new reply however often its words grow
-    and whatever answer completes it, through every later reading while it waits, and
-    a turn of the user's own from another tab is a message of theirs, not a reply.
-    """
-    url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Record the release", {"section": "h-how"})
-    claim_for_codex(serve.page_dir, request)
-    stream_reply(serve.page_dir, root, "First words")
-
-    page = open_page(browser, url)
-    open_margin_card(page, "h-how")
-    thread = page.locator(card_of(root))
-    drawn = thread.locator(".lf-msg[data-lf-author=agent] .lf-msg-text")
-    expect(drawn).to_have_text("First words")
-    write(thread.locator(":scope > .lf-thread-reply leaf-text"), "Also note the date")
-
-    notice = thread.locator(".lf-thread-news")
-    for words in ("First words and more", "First words and more of them"):
-        stream_reply(serve.page_dir, root, words)
-        told(page)
-        expect(notice).to_have_text("1 new")
-        expect(drawn).to_have_text("First words")
-
-    thread_model.post_reply(
-        serve.page_dir,
-        {"responds": root},
-        "Recorded the release on the board.",
-        attempt="leaf-response-explicit",
-        identity={"agent": "Codex", "session": "codex-thread"},
-    )
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        transaction.clear_stream_reply("codex-thread", "leaf-turn")
-    told(page)
-    expect(notice).to_have_text("1 new")
-    expect(drawn).to_have_text("First words")
-
-    # A later reading compares against the held drawing, which still stands for the
-    # streaming reply the answer completed rather than an answer since reworded.
-    append_user_reply(serve.page_dir, root, "Sent from my other tab")
-    told(page)
-    expect(notice).to_have_text("2 new")
-    notice.click()
-    expect(drawn).to_have_text("Recorded the release on the board.")
-    expect(thread.locator(".lf-msg[data-lf-author=user]")).to_have_count(2)
-
-
-def test_an_answer_completing_its_stream_with_the_same_words_keeps_progress_hidden(
-    browser, serve, request
-):
-    """A final with the streamed words completes in place without news or bringing
-    back progress while the user writes their next message."""
-    url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Record the release", {"section": "h-how"})
-    claim_for_codex(serve.page_dir, request)
-    thread_model.post_reply(
-        serve.page_dir,
-        {"responds": root},
-        "Checking the board",
-        ephemeral=True,
-        identity={"agent": "Codex", "session": "codex-thread"},
-    )
-    stream_reply(serve.page_dir, root, "Recorded the release.")
-
-    page = open_page(browser, url)
-    open_margin_card(page, "h-how")
-    thread = page.locator(card_of(root))
-    expect(thread.locator(".lf-msg[data-lf-author=agent]:visible")).to_have_count(1)
-    write(thread.locator(":scope > .lf-thread-reply leaf-text"), "Also note the date")
-
-    answer = thread_model.post_reply(
-        serve.page_dir,
-        {"responds": root},
-        "Recorded the release.",
-        attempt=STREAM_ATTEMPT,
-        identity={"agent": "Codex", "session": "codex-thread"},
-    )
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        transaction.clear_stream_reply("codex-thread", "leaf-turn")
-    told(page)
-    expect(thread.locator(".lf-thread-news")).to_have_count(0)
-    message = thread.locator(f'.lf-msg[data-lf-event="{answer["id"]}"]')
-    expect(message.locator(".lf-msg-text")).to_have_text("Recorded the release.")
-    expect(thread.locator(".lf-thread-working")).to_have_count(0)
-    expect(thread.locator(".lf-msg[data-lf-author=agent]:visible")).to_have_count(1)
-    expect(thread.locator(":scope > .lf-thread-reply leaf-text")).to_have_js_property(
-        "value", "Also note the date"
-    )
+    expect(page.locator("#reply-later")).to_have_count(0)
 
 
 @pytest.mark.watch_shifts
-@pytest.mark.parametrize("streamed", [False, True])
-def test_an_idle_card_replaces_progress_with_the_answer(
-    browser, serve, request, streamed
-):
-    """An idle card replaces progress with the answer as its first words arrive,
-    streamed or durable, and keeps everything above the progress in place."""
+def test_an_idle_card_replaces_progress_with_the_answer(browser, serve, request):
+    """An idle card replaces progress with the answer as it arrives, and keeps
+    everything above the progress in place."""
     url = serve(PANEL_PAGE)
     root = panel_comment(serve.page_dir, "Record the release", {"section": "h-how"})
     claim_for_codex(serve.page_dir, request)
@@ -535,10 +303,6 @@ def test_an_idle_card_replaces_progress_with_the_answer(
     open_margin_card(page, "h-how")
     thread = page.locator(card_of(root))
     expect(thread.locator(".lf-thread-working")).to_contain_text("Checking the board")
-    if streamed:
-        stream_reply(serve.page_dir, root, "Recording the release now.")
-        told(page)
-        expect(thread.locator(".lf-msg[data-lf-author=agent]:visible")).to_have_count(1)
     opening = thread.locator(".lf-msg").first
     resting = opening.bounding_box()
 
@@ -546,11 +310,8 @@ def test_an_idle_card_replaces_progress_with_the_answer(
         serve.page_dir,
         {"responds": root},
         "Recorded the release on the board.",
-        attempt=STREAM_ATTEMPT,
         identity={"agent": "Codex", "session": "codex-thread"},
     )
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        transaction.clear_stream_reply("codex-thread", "leaf-turn")
     told(page)
     answer = thread.locator(".lf-msg[data-lf-author=agent]:visible")
     expect(answer.locator(".lf-msg-text")).to_have_text(
@@ -808,54 +569,6 @@ def test_held_news_says_one_count_of_all_it_holds(browser, serve):
     assert notice.bounding_box()["width"] == pytest.approx(width, abs=0.5)
     # The room "1 new" made holds "2 new" whole, figures of one width in both.
     assert notice.evaluate(WORDS_FIT), "the notice cut its count short"
-
-
-def test_a_streaming_answer_hides_the_working_message_and_its_progress(
-    browser, serve, request
-):
-    """The first words of a streamed answer end the step before them."""
-    url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Record the release", {"section": "h-how"})
-    claim_for_codex(serve.page_dir, request)
-    step = thread_model.post_reply(
-        serve.page_dir,
-        {"responds": root},
-        "Checking the board",
-        ephemeral=True,
-        identity={"agent": "Codex", "session": "codex-thread"},
-    )
-    page = open_page(browser, url)
-    open_margin_card(page, "h-how")
-    thread = page.locator(card_of(root))
-    expect(thread.locator(".lf-thread-working")).to_be_visible()
-
-    stream_reply(serve.page_dir, root, "Recording the release now.")
-    told(page)
-    expect(thread.locator(".lf-thread-working")).to_have_count(0)
-    streamed = thread.locator(".lf-msg[data-lf-author=agent]").last
-    expect(streamed.locator(".lf-msg-text")).to_have_text("Recording the release now.")
-    expect(thread.locator(f'.lf-msg[data-lf-event="{step["id"]}"]')).to_have_count(0)
-
-    # The failure receipt, an agent message too, ends the step: neither the held
-    # stream nor the receipt it gives way to brings it back.
-    write(thread.locator(":scope > .lf-thread-reply leaf-text"), "Keep this draft")
-    failure = thread_model.post_reply(
-        serve.page_dir,
-        {"responds": root},
-        "The turn failed; please retry.",
-        failure="turn_failed",
-        identity={"agent": "Codex", "session": "codex-thread"},
-    )
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        transaction.clear_stream_reply("codex-thread", "leaf-turn")
-    told(page)
-    expect(streamed.locator(".lf-msg-text")).to_have_text("Recording the release now.")
-    expect(thread.locator(".lf-thread-working")).to_have_count(0)
-    thread.get_by_role("button", name="1 new", exact=True).click()
-    expect(
-        thread.locator(f'.lf-msg[data-lf-event="{failure["id"]}"] .lf-msg-failure')
-    ).to_have_text("Not answered")
-    expect(thread.locator(".lf-thread-working")).to_have_count(0)
 
 
 def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request):
@@ -1162,42 +875,6 @@ def test_a_bounded_log_in_an_agent_reply_follows_its_end_as_a_reading_region(
         }"""
     )
     assert held == {"scroller": True, "atEnd": True}, held
-
-
-def test_canceling_a_long_stream_keeps_the_panel_reading(browser, serve, request):
-    """Measuring removed content must not reset the thread's scroll: a long stream
-    canceled under a reader at the thread's end leaves them at its end, with the reply
-    they are writing where it stood."""
-    url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Keep this thread here.")
-    claim_for_codex(serve.page_dir, request)
-    stream_reply(
-        serve.page_dir,
-        root,
-        "\n\n".join(["A provisional answer with useful detail. " * 5] * 25),
-    )
-    page = open_page(browser, url)
-    resized(page, 1400, 700)
-    view = open_panel_thread(page, root)
-    reply = page.locator(PANEL_REPLY)
-    write(reply, "Half a thought")
-    view.evaluate("node => node.scrollTop = node.scrollHeight")
-    rendered(page)
-    top = view.evaluate("node => node.scrollTop")
-    reply_top = reply.bounding_box()["y"]
-    assert top > 500
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        transaction.clear_stream_reply("codex-thread", "leaf-turn")
-    told(page)
-    expect(view.locator(f'.lf-msg[data-lf-attempt="{STREAM_ATTEMPT}"]')).to_have_count(
-        0
-    )
-    rendered(page)
-    assert view.evaluate(
-        "node => node.scrollHeight - node.scrollTop - node.clientHeight"
-    ) == pytest.approx(0, abs=1)
-    assert reply.bounding_box()["y"] == pytest.approx(reply_top, abs=1)
-    expect(reply).to_have_js_property("value", "Half a thought")
 
 
 # The open thread view's user messages and working message in the order they stand, each

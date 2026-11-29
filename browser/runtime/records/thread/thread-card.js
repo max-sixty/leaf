@@ -65,8 +65,8 @@
    A container whose box scrolls the thread's messages names that box (`ThreadOutlets`,
    `scroller`): the floating panel's view, a margin card's capped transcript. It owns
    the box and the edge it holds still, and says when the box stands at its size
-   (`settled`). The agent's answer to the user's own last turn, work under way and a
-   reply streaming included, may then have arrived past the box's foot. Where the user
+   (`settled`). The agent's answer to the user's own last turn, work under way
+   included, may then have arrived past the box's foot. Where the user
    stood at the box's end and their turn and the answer together fit in the box, its end
    glides to follow the answer into sight, so the turns above slide up as it comes, as
    the user asked, rather than jumping up in one frame. Otherwise New reply stands at
@@ -253,9 +253,8 @@ function quoteReading(thread, anchors) {
 // `live` while the work runs; work whose turn ended or went stale without an answer
 // says so beside its last line. It stands where those words were said, at `position`,
 // the original log position (`workingPlace`): as the face of the step there, or as a
-// face of its own (transcript.js). An answer already streaming at the thread's end
-// replaces the working message and the step before it.
-const STOPPED = new Set(["stopped", "quiet", "interrupted"]);
+// face of its own (transcript.js).
+const STOPPED = new Set(["stopped", "quiet"]);
 // A step's face (transcript.js), the working message among them, standing for the work
 // under way where a thread reads the answer to the user's turn (`#fitAnswer`); and the
 // key each is drawn under there.
@@ -268,7 +267,7 @@ const words = (header) => {
   return [...children];
 };
 function workingMessage(thread, messages) {
-  if (thread.resolved || messages.at(-1)?.provisional) return null;
+  if (thread.resolved) return null;
   const pending = messages.filter((message) => message.progress);
   const lastProgress = pending.at(-1);
   const workflows = thread.workflows;
@@ -353,7 +352,6 @@ function workingMessage(thread, messages) {
     : progress
       ? {
           reply_id: progress.id,
-          attempt: progress.attempt,
           reply_kind: "progress",
         }
       : null;
@@ -399,9 +397,9 @@ export function threadReading(thread, surface, commands) {
     const todo = message.todo ? openTodos.get(message.id) : undefined;
     return todo ? { word: todoWord(todo), todo: todo.id } : null;
   };
-  // What ended a step comes from the server (`completed_by`), a provisional answer
-  // included. A held reading keeps a step until the message that ended it is among the
-  // messages shown; one its turn ended goes at once.
+  // What ended a step comes from the server (`completed_by`). A held reading keeps a
+  // step until the message that ended it is among the messages shown; one its turn
+  // ended goes at once.
   const presented = new Set(thread.msgs.map(({ id }) => id));
   const messages = turns(thread)
     .filter(
@@ -678,12 +676,11 @@ export class ThreadView {
     // no place its parts stand in says it.
     // News shows at once only where it changes the thread's end and the card says growth
     // there moves nothing the user is on (`endNewsMoves`). A change to the last message
-    // is such news where it is a reply still streaming, or where the transcript, at its
-    // cap, follows it there, as its keeper does for a reader it says stands at the end
-    // (`CardOutlets`, `standsAtEnd`). The transcript's offset doesn't say that: a turn
-    // that grew in this task, as its picture loaded, has carried the end past the
-    // reader before the keeper's next reading takes them there. Anything else
-    // would move the messages being read, so it waits. A settlement keeps the editor it
+    // is such news where the transcript, at its cap, follows it there, as its keeper
+    // does for a reader it says stands at the end (`CardOutlets`, `standsAtEnd`). The
+    // transcript's offset doesn't say that: a turn that grew in this task, as its
+    // picture loaded, has carried the end past the reader before the keeper's next
+    // reading takes them there. Anything else would move the messages being read, so it waits. A settlement keeps the editor it
     // interrupts, as every thread keeps its reply box.
     const { endNewsMoves, standsAtEnd } = this.#outlets;
     if (endNewsMoves) {
@@ -695,9 +692,7 @@ export class ThreadView {
       const atEnd =
         (!news.appended || appendedAtEnd) &&
         !news.summaries &&
-        [...changed].every(
-          (key) => key === last?.key && (last.provisional || follows),
-        ) &&
+        [...changed].every((key) => key === last?.key && follows) &&
         // An answer ending the step at the thread's end changes only the thread's
         // foot, as the answer's arrival does.
         (footFold || (!folds.messages.length && !folds.summaries.length));
@@ -1366,7 +1361,7 @@ export class ThreadView {
 
   // A press means what its control drew, and shows what the thread holds; where the
   // thread already stands as the press means, as one resolved elsewhere whose news
-  // waits, it sends nothing (actions.js, `settle`).
+  // waits, it sends nothing (actions.js, `setResolved`).
   #settle = () => {
     const model = this.#model;
     const { landing } = this.#outlets;

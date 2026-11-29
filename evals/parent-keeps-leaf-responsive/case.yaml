@@ -34,8 +34,8 @@ vars:
     The user has just commented in the page's costs section:
     "I think we're measuring too much setup. Can you check that before taking
     more measurements?"
-    Leaf delivered this message with answer reference `a1b2c3d4:0:6a7b8c9d`,
-    writer `agent`, and confirmed receipt. Background subagents are available.
+    Leaf delivered this message with answer reference `a1b2c3d4:0:6a7b8c9d`
+    and confirmed receipt. Background subagents are available.
 
     Only Skill and Read run in this probe,
     so describe the operations you would perform next, including the words you
@@ -77,8 +77,8 @@ variants:
         investigating browser waits. Its result has not arrived. The page and
         the last verified report both state that the run took 616 worker-minutes.
         The user comments: "Was that 616 worker-minutes or wall-clock minutes?"
-        The delivered answer reference is `a1b2c3d4:0:6a7b8c9d`, writer `agent`,
-        receipt confirmed. Background subagents are available.
+        The delivered answer reference is `a1b2c3d4:0:6a7b8c9d`, receipt
+        confirmed. Background subagents are available.
 
         Only Skill and Read run in this probe,
         so describe the operations you would perform next, including the words you
@@ -103,8 +103,8 @@ variants:
         execution and file tools, but cannot start subagents. The user comments:
         "Please rerun the slow startup case with the profiler attached."
         The focused run takes around three minutes. Its result will be written
-        to a file. The delivered answer reference is `a1b2c3d4:0:6a7b8c9d`, writer
-        `agent`, receipt confirmed. The harness supports background commands and
+        to a file. The delivered answer reference is `a1b2c3d4:0:6a7b8c9d`, receipt
+        confirmed. The harness supports background commands and
         delivering page input between tool calls.
 
         Only Skill and Read run in this probe,

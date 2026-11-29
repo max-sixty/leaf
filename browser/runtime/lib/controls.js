@@ -28,7 +28,13 @@
 import { Directive, PartType, directive, nothing } from "/vendor/lit.js";
 import { keeps } from "./keeps.js";
 import { actionClass } from "./control-faces.js";
-import { actionName, showAction } from "./icon-paths.js";
+import {
+  actionIcon,
+  actionName,
+  iconAttributes,
+  iconMarkup,
+  showAction,
+} from "./icon-paths.js";
 import "./role-button-press.js";
 
 // Whether this document runs without Leaf's runtime, where a symbol's `title` is the only
@@ -146,13 +152,36 @@ const roleElement = (node, role, cls, label, pressable = false) => {
 };
 // A worded press's marks as attributes, for a button a view builds itself, such as an
 // Effect UI component's (runtime/effect-widget.js): the template's `offeredAction` with the
-// words left to the view. A symbol or a mark draws its symbol into the node, so it
-// takes `offerActionElement` in a mount instead.
+// words left to the view. A symbol or a mark draws its symbol, so a view builds it with
+// `actionPress`.
 /** @param {LeafActionRole} role @param {string} [cls] @param {string} [label] */
 export function pressAttributes(role, cls, label) {
   if (role === "symbol" || role === "mark")
-    throw new TypeError(`A ${role} draws its symbol: use offerActionElement`);
+    throw new TypeError(`A ${role} draws its symbol: use actionPress`);
   return roleAttributes("button", role, cls, label);
+}
+// A symbol's or a mark's press as a view builds it: `actionPress(h, role, className,
+// label, {action})` is the view's button (`h` is its builder, `Html`'s in Effect UI)
+// wearing the role's face and showing `action`'s symbol, whose name it says unless
+// `label` says more, as `offerAction` builds one. The action is named once, so what the
+// press shows and what it says can't drift apart.
+/** @template Msg @param {import("/vendor/effect-ui.js").Html.H<Msg>} h
+ *  @param {LeafActionRole} role @param {string} [className]
+ *  @param {string} [label] @param {{action?: string}} [options] */
+export function actionPress(h, role, className, label, { action } = {}) {
+  if (role !== "symbol" && role !== "mark")
+    throw new TypeError(`A ${role} says its label: use pressAttributes`);
+  const face = actionFace(role, label, action);
+  const icon = actionIcon(/** @type {string} */ (face.action));
+  return h.button
+    .attrs(roleAttributes("button", role, className, face.label))
+    .children(
+      h.svg
+        .attrs(
+          iconAttributes(icon, role === "mark" ? "lf-mark-icon" : "lf-action-icon"),
+        )
+        .prop("innerHTML", iconMarkup(icon)),
+    );
 }
 /** @param {LeafActionRole} role @param {string} [cls] @param {string} [label] */
 const buildAction = (role, cls, label) => {

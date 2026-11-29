@@ -12,8 +12,6 @@ from websockets.exceptions import ConnectionClosedError
 
 import leaf_website as website_server
 from leaf.agents.thread import cmd_resolve
-from leaf.base.refusals import Refused
-from leaf.base.state import session_record
 from leaf.log.event_log import read_events
 from leaf.log.interaction_log import read_interactions
 
@@ -31,16 +29,16 @@ def unfollowed_turn(harness, page_dir, *, following=None, event_ids=("first-even
             if following is not None:
                 following()
 
-    turn = FollowingTurn(
+    return FollowingTurn(
         harness,
         page_dir,
         "hosted-thread",
         "delivery-1",
         event_ids,
         "provider-turn",
-        lifecycle=session_record("hosted-thread"),
+        None,
+        lifecycle={"generation": 1},
     )
-    return turn
 
 
 def test_a_turn_follower_releases_its_seat_before_continuing(page_dir, monkeypatch):
@@ -165,8 +163,8 @@ def test_a_move_queued_behind_one_that_could_not_start_is_reached_too(
 ):
     """Receipting a move the container could not start is not the end of the chain.
 
-    A delivery carries at most one reply-owing move, so two messages sent during a
-    turn are two obligations, both answered `started` on that turn's thread. The
+    Two messages sent during a turn are two obligations, both answered `started` on
+    that turn's thread, and a start that fails gives back every move it carried. The
     ending is the only scan either gets: one that stopped at the first failure would
     leave the second with no delivery, no dispatch and nothing coming, which reads as
     `listening` until the user sends a third.
@@ -226,50 +224,6 @@ def test_a_follower_that_faults_still_hands_the_page_on(page_dir, monkeypatch):
         if row["type"] == "turn_following_ended"
     ]
     assert ended["completed"] is False
-
-
-def test_a_refused_correction_receipt_still_hands_the_page_on(
-    page_dir, monkeypatch, capsys
-):
-    """A correction turn that cannot restart receipts what it owed, and the page can
-    refuse that receipt while a reply is still held. The refusal is recorded and
-    the page's next move is still started. A restart that fails with App Server's
-    whole log as its message records only the log's bounded tail."""
-    comment = append_event(
-        page_dir,
-        {"kind": "comment", "author": "user", "text": "edit the page"},
-    )
-    harness = website_server.WebsiteCodexHarness("codex")
-    harness.following_threads.add("hosted-thread")
-    turn = unfollowed_turn(harness, page_dir)
-    turn.correction = {"source": "index.html"}
-
-    log = "App Server starting\n" * 200 + "exited: no App Server"
-
-    def no_server():
-        raise RuntimeError(log)
-
-    def refused_receipt():
-        raise Refused("failure receipts wait for this turn to release the answer")
-
-    continued = []
-    monkeypatch.setattr(harness, "_ensure_server", no_server)
-    monkeypatch.setattr(turn, "_receipt_unanswered", refused_receipt)
-    monkeypatch.setattr(
-        harness, "attach", lambda target, event_id: continued.append(event_id)
-    )
-    harness._run_follow_turn(turn)
-
-    assert continued == [comment["id"]]
-    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    [start] = [r for r in records if r["event"] == "turn_correction_start_failed"]
-    assert start["error"] == "RuntimeError"
-    assert start["detail"] == website_server.bounded_detail(log)
-    assert start["detail"].endswith("exited: no App Server")
-    [record] = [r for r in records if r["event"] == "turn_receipt_refused"]
-    assert (
-        record["detail"] == "failure receipts wait for this turn to release the answer"
-    )
 
 
 def test_an_ending_on_an_unopenable_page_still_answers_every_move(

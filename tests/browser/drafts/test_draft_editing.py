@@ -17,6 +17,7 @@ from render_harness import (
     consume_browser_errors,
     draft_control,
     example_media,
+    expect_error_waits_in_menu,
     expect_panel_says,
     field_press,
     hold_selection,
@@ -24,6 +25,7 @@ from render_harness import (
     http_error_console,
     leaf_page,
     open_page,
+    panel_says,
     press_draft_control,
     resized,
     round_trip,
@@ -543,7 +545,10 @@ def test_keys_at_the_edge_of_a_draft_s_words_act_on_what_it_shows(
     paragraph; a double press on a bold first word selected the `**` the first press
     revealed beside it; two pasted paragraphs left the quote they were pasted into;
     and words typed in the gap between two paragraphs joined both. Each of these keys
-    and gestures acts on the blocks the draft shows instead."""
+    and gestures acts on the blocks the draft shows instead. Home in a paragraph whose
+    source lines soft breaks join goes to the start of the row the caret stands on,
+    though that row starts on a line above, and stays there where the row starts at
+    the joined line's words."""
     url = serve(
         leaf_page(
             "Keys at the edge",
@@ -551,7 +556,9 @@ def test_keys_at_the_edge_of_a_draft_s_words_act_on_what_it_shows(
             '<lf-draft id="heading"><pre># Title here\n\nBody.</pre></lf-draft>'
             '<lf-draft id="bold"><pre>Some **bold words** here.</pre></lf-draft>'
             '<lf-draft id="quote"><pre>Before.\n\n&gt; Quoted here.\n\nAfter.</pre></lf-draft>'
-            '<lf-draft id="gap"><pre>Alpha one two.\n\nBravo three four.</pre></lf-draft>',
+            '<lf-draft id="gap"><pre>Alpha one two.\n\nBravo three four.</pre></lf-draft>'
+            '<lf-draft id="soft"><pre>A short line\nwhich the next one joins.</pre></lf-draft>'
+            f'<lf-draft id="joined"><pre>&gt; Short\n&gt; {"x" * 120}</pre></lf-draft>',
         )
     )
     page = open_page(request.getfixturevalue(engine), url)
@@ -603,6 +610,29 @@ def test_keys_at_the_edge_of_a_draft_s_words_act_on_what_it_shows(
     expect(editor).to_have_js_property(
         "value", "Alpha one two.\n\nZed\n\nBravo three four."
     )
+    page.keyboard.press("Escape")
+
+    draft_control(page, "edit", "soft").click()
+    editor = page.locator("#soft leaf-text")
+    expect(editor).to_be_focused()
+    rendered(page)
+    editor.evaluate("field => field.setSelectionRange(16, 16)")
+    page.keyboard.press("Home")
+    expect(editor).to_have_js_property("selectionStart", 0)
+    page.keyboard.press("Escape")
+
+    # A word too long for the rest of the row wraps at the soft break before it, so its
+    # row starts where its words do, past the `> ` the break hides.
+    draft_control(page, "edit", "joined").click()
+    editor = page.locator("#joined leaf-text")
+    expect(editor).to_be_focused()
+    rendered(page)
+    editor.evaluate("field => field.setSelectionRange(15, 15)")
+    landed = []
+    for _ in range(3):
+        page.keyboard.press("Home")
+        landed.append(editor.evaluate("field => field.selectionStart"))
+    assert landed == [10, 10, 10]
 
 
 def test_a_draft_uses_shared_editing_and_saves_exact_markdown_source(browser, serve):
@@ -973,7 +1003,8 @@ def test_a_refused_save_from_a_press_away_leaves_the_focus_where_it_went(
 ):
     """The user leaves one draft by pressing Edit on the next, which saves the first.
     When that save is refused, the first reopens with Retry, and the user keeps typing
-    in the second rather than having the focus pulled back."""
+    in the second rather than having the focus pulled back. The words stand in the box
+    that reopened, so the refusal says nothing of keeping them out of view."""
     page = open_page(
         browser,
         serve(
@@ -998,6 +1029,7 @@ def test_a_refused_save_from_a_press_away_leaves_the_focus_where_it_went(
         re.compile(r"\bRetry\b")
     )
     expect(second.locator("leaf-text")).to_be_focused()
+    assert "Draft kept" not in panel_says(page)
     consume_browser_errors(page, http_error_console(400))
 
 
@@ -1039,6 +1071,9 @@ def test_first_draft_save_and_refusal_keep_the_local_editor_controls(browser, se
     )
     expect(draft_control(page, "cancel", "first-draft")).to_be_visible()
     assert page.locator("#following").bounding_box() == before
+    # The refusal is about the editor the words came back to, which no panel field
+    # stands for, so its reason waits in the leaf's menu.
+    expect_error_waits_in_menu(page, "Couldn't take this — refused first edit")
     consume_browser_errors(page, http_error_console(400))
 
 

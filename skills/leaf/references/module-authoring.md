@@ -72,16 +72,12 @@ In [module-state.md](module-state.md):
   which Leaf remembers, names in the address and returns the user to their place in.
 - "Time readings": `clockValue` reads the server's time.
 - "Editing a bound file": `boundFile`.
-- "Authenticated HTTP connections": `connection`.
-- "LLM generation": `generate`.
 
 In [module-reading.md](module-reading.md):
 
 - "Reading the page": `says`, `named` and `phrasing` read an element's words, and
   `elementById` finds the element an address names.
 - "Naming": `nameOf`, `titledElement` and `anchorLabel`.
-- "Following a reference": `navigateToDatum` takes the user to a part of another
-  widget.
 - "Markdown": `pageLinks`.
 - "Code": `langForPath`, `dressCode` and `copyControl`.
 - "Media URLs": `scopedMediaUrl`.
@@ -113,8 +109,7 @@ In [module-scroll-and-motion.md](module-scroll-and-motion.md):
 In [module-annotations.md](module-annotations.md):
 
 - "Margin contributions": `registerContribution` and `presentContributionEntry`.
-- "Reading and opening Threads from a widget": `readThreads`, `threadActions` and
-  `agentName`.
+- "Reading and acting on Threads from a widget": `readThreads` and `agentName`.
 - "Owning the primary conversation presentation": `registerThreadPresentation`.
 - "Widget-local Thread placement": `threadSurface`.
 - "Page annotation presentation": `placePageThreads`.
@@ -167,8 +162,9 @@ does without them, on a Leaf page too:
 `effect-widget.js` and `widget-services.js` load there too. Leaf adds its services
 through the element's props, Commands and declarations (`module-widgets.md`), and a
 plain host ignores them all: there the widget's `state` is never set, a Command of
-Leaf's records nothing, and the widget binds no key, shows no preview, offers no
-comment target and says nothing aloud. Off Leaf:
+Leaf's records nothing, a request to the page's server fails (`module-state.md`,
+"Requests to the page's server"), and the widget binds no key, shows no preview,
+offers no comment target and says nothing aloud. Off Leaf:
 
 - A button that must work there makes its own press, from its own click listener: its
   command row names it as `control` and has no `run`, and the widget draws it
@@ -211,7 +207,7 @@ script", lists.
   puts it: record what the user makes with `RecordAction`, keep what they are doing in
   the widget in the component's Model, and keep how they look at the widget in
   `tabStore`.
-- Declare commands with `declare`, as the element's `lfCommands` (`module-input.md`,
+- Declare keys from the view with `Keys`, on the node they apply in (`module-input.md`,
   "Commands and keyboard routes").
 - Move focus with `focusDestination`, never `element.focus()` (`module-input.md`,
   "Focus and layers").

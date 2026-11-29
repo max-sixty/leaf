@@ -25,8 +25,6 @@ import pytest
 from click.testing import CliRunner
 from playwright.sync_api import Frame, Page, sync_playwright
 
-from leaf.agents import codex as codex_model
-from leaf.agents import codex_adapter as codex_adapter_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import machine as machine_model
@@ -190,7 +188,7 @@ class PagePool:
     way to stop paying for them per test is to stop making a page per test.
 
     What a test leaves behind is small: a served page differs from the shape it
-    was made from in `index.html`, `events.jsonl`, `stream.json`, `user-views.json`,
+    was made from in `index.html`, `events.jsonl`, `user-views.json`,
     the revision it stamped. `reset` reads the
     difference off the filesystem rather than a list — every file whose identity,
     size or modification time moved is put back from the shape, every file and
@@ -673,8 +671,6 @@ def isolated_session(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("XDG_STATE_HOME", str(home / "state"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home / "config"))
     monkeypatch.setenv("CODEX_HOME", str(home / "codex"))
-    monkeypatch.delenv(codex_model.APP_SERVER_ENV, raising=False)
-    monkeypatch.delenv("LEAF_HOST_LAUNCHER", raising=False)
     monkeypatch.delenv("CODEX_INTERNAL_ORIGINATOR_OVERRIDE", raising=False)
     for name in (*harness_model.IDENTITY_VARIABLES, *machine_model.SANDBOX_REMEDIES):
         monkeypatch.delenv(name, raising=False)
@@ -811,42 +807,14 @@ def app_server_message_error(message: dict, sender: str) -> str | None:
 
 def collect_app_server_error(found: list, message: dict, sender: str) -> None:
     """Add to `found` where `message` breaks Codex's schema, or that it could not be
-    checked: a reader runs a check on its own thread, where a raise would read as a
-    connection failure rather than reach the test."""
+    checked: the `app_server` stand-in runs a check on its own thread, where a raise
+    would read as a connection failure rather than reach the test."""
     try:
         error = app_server_message_error(message, sender)
     except Exception as failure:
         error = f"{message.get('method')}: not checked: {failure!r}"
     if error:
         found.append(error)
-
-
-@pytest.fixture(autouse=True)
-def app_server_messages(monkeypatch):
-    """Every App Server message a test hands Leaf's readers holds Codex's own schema,
-    whether a stand-in sent it or the test built it, so a fixture can't drift from
-    what Codex sends: each notification `AppServerEvents` or `TaskConnection` reads,
-    and each message a test asks `app_server_delivery_id` about. The `app_server`
-    stand-in adds what Leaf sends it. The test fails at its end on what was found."""
-    found = []
-    for owner in (codex_model.AppServerEvents, codex_adapter_model.TaskConnection):
-
-        def checked(self, message, read=owner._read):
-            collect_app_server_error(found, message, "Server")
-            return read(self, message)
-
-        monkeypatch.setattr(owner, "_read", checked)
-    delivery_id = codex_model.app_server_delivery_id
-
-    def checked_delivery_id(message):
-        collect_app_server_error(found, message, "Server")
-        return delivery_id(message)
-
-    monkeypatch.setattr(codex_model, "app_server_delivery_id", checked_delivery_id)
-    yield found
-    assert not found, "App Server messages outside Codex's schema:\n" + "\n".join(
-        dict.fromkeys(found)
-    )
 
 
 @pytest.fixture

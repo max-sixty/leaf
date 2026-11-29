@@ -500,8 +500,9 @@ request's path carries its event id, and the Worker's records also carry `refere
 addresses, cookies, or private session ids; Cloudflare wraps each record in its own
 invocation metadata. The container's records follow the event through App Server
 startup, task and turn start, each App Server item's start and completion (type,
-duration, and command outcome, without content), first model activity, and turn
-completion.
+duration, and command outcome, without content), each run of the Leaf plugin's hooks
+the turn's follower sees (`turn_hook_completed`: the hook's event, status and
+duration), and turn completion.
 
 The records to read first:
 
@@ -511,15 +512,11 @@ The records to read first:
 | `container_start_failed`                                                 | The turn could not be started; the Worker and the container each write one from their side                                                                                   |
 | `turn_start_acknowledged`                                                | App Server started the turn; carries Codex's `turnId`                                                                                                                        |
 | `turn_delivery_bound`                                                    | The Leaf turn opened for that Codex turn                                                                                                                                     |
-| `turn_reply_first_text_published`                                        | The turn's first words reached the user's thread, its opening line or its answer, the first thing the user sees                                                              |
 | `turn_stream_completed`                                                  | The turn ended, whether it finished, lost its connection, went silent, or failed; carries status, fault, `modelRequests`, `inputTokens`, `cachedInputTokens`, `outputTokens` |
-| `turn_reply_published`                                                   | A completed reply update was published; carries item identity and phase, without text                                                                                        |
 | `turn_following_ended`                                                   | Follower cleanup and continuation ended; `completed` is false if that work raised                                                                                            |
-| `turn_reply_commit_failed`                                               | Leaf could not validate or append the reply                                                                                                                                  |
 | `turn_interrupted`, `turn_interrupt_failed`                              | The container stopped a turn it could no longer follow, or App Server refused, usually because the turn had already ended                                                    |
 | `turn_abandoned_interrupt_started`, `turn_abandoned_interrupt_completed` | The same for a turn found running on a resumed thread                                                                                                                        |
 | `turn_failure_reported`                                                  | How many of the turn's updates got a failure receipt, and how many could not; absent when the turn answered everything                                                       |
-| `turn_receipt_refused`                                                   | The page refused a failure receipt                                                                                                                                           |
 | `container_continuation_receipted`                                       | The container wrote `startup_failed` for a waiting message it could not start, and whether that settled it                                                                   |
 | `thread_title_generated`, `thread_title_skipped`, `thread_title_failed`  | The title request for an untitled thread                                                                                                                                     |
 | `page_fault`                                                             | The adapter answered `500`: route, method, page path, exception class, and `detail`                                                                                          |
@@ -544,11 +541,10 @@ records (below) to tell a container the host stopped running from one whose
 server stopped answering.
 
 The page's private `observations.jsonl` also records these hosted-turn boundaries.
-Only that private diagnostic stream retains the complete published reply updates,
-including the opening before a final answer replaced it. Developer response evals
-query that stream through `read_interactions`; they install no observer inside the
-adapter. `turn_stream_completed` precedes reply accounting; `turn_following_ended`
-follows cleanup and scheduling, so the former alone does not establish completion.
+Developer response evals query that file through `read_interactions`; they install
+no observer inside the adapter. `turn_stream_completed` precedes receipt accounting;
+`turn_following_ended` follows cleanup and scheduling, so the former alone does not
+establish completion.
 
 A failure record carries `error`, the exception's class, and `detail`, the message the
 refusing code wrote, cut to its last 500 characters with a leading ellipsis. A

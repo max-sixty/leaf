@@ -44,16 +44,13 @@
    does not hold, so news at the thread's end shows at once where that edge keeps still
    what the user is on, and waits otherwise (thread-preview.js, `endNewsMoves`);
    everything else waits, but a settlement, which keeps the editor it interrupts
-   (thread-card.js, `newsMoves`). A reply the agent is still streaming at the thread's
-   end is such an appended message, its words joining it as they come and its answer
-   completing it in place, so it streams into an idle open card and a held one counts
-   it once as a new reply. So is an answer ending the step before it where that
-   step's face stands at the thread's end, as the agent's acknowledgement does. Ending
-   a step above a user's later message changes earlier content and uses the ordinary
-   reading hold. A step itself is no reply: it is the thread's working message while
-   the work runs, not one of its replies (transcript.js). The
-   working message's arrival, its departure, and a new step whose words wrap to
-   another height change the thread's height, so a seat holds any change of its words
+   (thread-card.js, `newsMoves`). An answer ending the step before it is such an
+   appended message where that step's face stands at the thread's end, as the agent's
+   acknowledgement does. Ending a step above a user's later message changes earlier
+   content and uses the ordinary reading hold. A step itself is no reply: it is the
+   thread's working message while the work runs, not one of its replies
+   (transcript.js). The working message's arrival, its departure, and a new step
+   whose words wrap to another height change the thread's height, so a seat holds any change of its words
    when that growth would move the reader. Its notice doesn't say that change (the
    user's choice): progress never counts as unread, and the receipt on the
    user's message, such as "On it", already says the agent is working, so a red
@@ -68,7 +65,7 @@
    A reply pinned to its scrollport lets a turn joining the thread's end grow up into
    the room scrolled past, though nothing that changes above that end. A held change leaves the controls it touches drawn as they
    were, and a press on one means what it drew (actions.js, `setReaction` and
-   `settle`) and shows what the thread holds.
+   `setResolved`) and shows what the thread holds.
 
    `HeldNews` is that one owner for a seat. It reads every reading against the one it
    drew last, the only baseline: news is whatever the seat would draw differently, the
@@ -99,11 +96,9 @@
    drawn, so it stays unread until it shows.
 
    Decisions. An idle open panel card shows appended messages (the user's decision,
-   over a blanket hold), and a streaming reply's words as they
-   come (holding them as an edit leaves the agent's opening an empty bubble
-   behind "1 new reply" until the user presses it), and an answer ending the step at
-   the thread's end (the agent's first move is a progress acknowledgement, so holding
-   that end holds nearly every answer). Everything above that step, the message the user
+   over a blanket hold), and an answer ending the step at the thread's end (the
+   agent's first move is a progress acknowledgement, so holding that end holds nearly
+   every answer). Everything above that step, the message the user
    is on and an active editor remain protected. Rejected: filling the list, which makes the
    open card as tall as the panel and leaves later cards below the fold; and letting a
    list that cannot scroll push its contents down, which needs the shift watch to stop
@@ -185,16 +180,12 @@ const rewritten = (message) => (message.base === message.id ? null : message.bas
 // How the seat would draw `message` differently in its words from `prior`, the same
 // message as it drew it, or null where they stand as drawn:
 // - "joined": a turn new to the thread, the agent's reply or a message of the user's
-//   such as one from another tab, or words joining the reply still streaming, which a
-//   provisional message stands for at the thread's end and which grows there as an
-//   appended turn does;
+//   such as one from another tab;
 // - "rewritten": words a new revision changed, an edit;
 // - "grew": words that changed under the same revision, still that message arriving.
 function messageChange(prior, message) {
   if (!prior) return "joined";
-  const reworded = JSON.stringify(prior.body) !== JSON.stringify(message.body);
-  if (prior.provisional) return reworded ? "joined" : null;
-  if (!reworded) return null;
+  if (JSON.stringify(prior.body) === JSON.stringify(message.body)) return null;
   return rewritten(prior) === rewritten(message) ? "grew" : "rewritten";
 }
 
@@ -238,7 +229,7 @@ export function threadChange(was, now) {
   for (const message of now.messages) {
     const prior = drawn.get(message.key);
     const change = messageChange(prior, message);
-    if (!prior || prior.provisional) arrived.add(message.id);
+    if (!prior) arrived.add(message.id);
     // A step joins the thread as its working message, not as a reply, so it is the
     // working message's news (`news.working`), which the notice doesn't say.
     if (change === "joined" && message.progress) continue;
@@ -323,9 +314,7 @@ export function threadChange(was, now) {
   const answering =
     previousTurn !== undefined &&
     currentTurn >= 0 &&
-    was.messages
-      .slice(turn + 1)
-      .every((message) => message.progress || message.provisional) &&
+    was.messages.slice(turn + 1).every((message) => message.progress) &&
     !settled &&
     !news.messages &&
     !news.edits &&
@@ -347,9 +336,9 @@ export function threadChange(was, now) {
 
 // The thread `now` with what `was`, the thread as the seat drew it, did not show held
 // back: what the log's news changed, as drawn. That is its settlement; its messages, the
-// new ones left out, a reaction taken off or a streaming reply gone still present, and
-// each one's words or mark as drawn, which only an edit, an undo of a reaction or a
-// stream changes; and its summaries as drawn. A held thread is read from this as from
+// new ones left out and a reaction taken off still present, and each one's words or
+// mark as drawn, which only an edit or an undo of a reaction changes; and its
+// summaries as drawn. A held thread is read from this as from
 // any other, so what the reading derives from those, such as its title, its reaction
 // strips or its controls, agrees with what it draws. A message with words the user took
 // back in another tab is no news: it reads Deleted, or goes, at once.
@@ -363,29 +352,19 @@ function withheld(was, now) {
   const drawnEnd = new Map();
   const msgs = was.msgs.flatMap((prior) => {
     const message = current.get(messageKey(prior));
-    if (!message) return isReaction(prior) || prior.provisional ? [prior] : [];
+    if (!message) return isReaction(prior) ? [prior] : [];
     // A reaction taken back while something stands on it is still the mark drawn.
     if (isReaction(prior) && !isReaction(message)) return [prior];
-    // A streaming reply held as drawn is still the reply arriving, whatever completed it.
     // Its content version is the one its drawn words are, so the words a rewrite holds
     // back are neither marked read nor taken for the rewrite.
-    const { text, body, edited, content_version, provisional, reactions } = prior;
-    const held = {
-      ...message,
-      text,
-      body,
-      edited,
-      content_version,
-      provisional,
-      reactions,
-    };
+    const { text, body, edited, content_version, reactions } = prior;
+    const held = { ...message, text, body, edited, content_version, reactions };
     drawnEnd.set(held, prior.completed_by);
     return [held];
   });
   // A step stands as drawn: one the drawn reading ended, by its turn or by a message
-  // this one shows, stays ended, as a stream held after its failure receipt replaced
-  // it still ends the step before it, and one its turn ended since stands until the
-  // news shows. A step a message held here ends stands too, as that message waits.
+  // this one shows, stays ended, and one its turn ended since stands until the news
+  // shows. A step a message held here ends stands too, as that message waits.
   const shown = new Set(msgs.map(({ id }) => id));
   const held = msgs.map((message) => {
     const ended = drawnEnd.get(message);

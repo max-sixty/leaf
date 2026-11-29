@@ -4,41 +4,61 @@ Read with [module-authoring.md](module-authoring.md).
 
 ## Commands and keyboard routes
 
-A widget declares its commands as data on the element they apply in: the element's
-`lfCommands` is the scope, which a component states with `declare` from a Mount
-(`module-widgets.md`, "`lf-commands`"), and other code sets before it dispatches an
-`lf-commands` event on the element. The scope holds `title`,
+A widget declares its keys as data on the element they apply in, that element's
+`lfCommands`, the scope. A component's view states it with `Keys`, a Mount from
+`/runtime/effect-widget.js` on the node the keys apply in, built from the Model:
+
+```javascript
+h.div.onMount(
+  Keys({
+    scope: {
+      title: "On a timeline",
+      rows: [
+        {
+          id: "timeline.first",
+          title: "First step",
+          keys: ["Home"],
+          when: step > 0,
+          message: Message.PressedStep({ step: 0 }),
+        },
+      ],
+    },
+  }),
+);
+```
+
+On the view's outermost node the scope stands for the whole widget, its element
+included; on any other node, such as a mark inside a row, for that node alone. `Keys`
+states the scope once the draw has committed, and again whenever it differs, comparing
+data by value and a function or node by itself, so rows written as data say nothing
+while they read the same. An element takes one Mount, so `Keys` goes on a node no other
+Mount stands on. The scope leaves with the Mount.
+
+Code that draws its own nodes, such as a library's rows or a page's script, sets the
+element's `lfCommands` and dispatches `lf-commands` on it.
+
+The scope holds `title`,
 the heading the command reference lists it under, and `rows` ("Command rows"). It may
 also hold `when`, whether the page has the scope at all, which gates the reference as a
 row's own `when` gates its press; `ready` (`module-authoring.md`, "Startup and
 presentation"); and `escape: "inner"`, for a scope whose own Escape step comes before
 every step outside it.
 
-Leaf reads the declaration when it hears the event, binds its keys, lists them in
+Leaf reads the declaration when it hears it, binds its keys, lists them in
 the command reference and hints, and writes their `aria-keyshortcuts`. A page
 without Leaf reads nothing, so a widget that also runs there (`module-authoring.md`, "A
-widget that also runs off Leaf") binds no key. Declare as the view first draws.
+widget that also runs off Leaf") binds no key.
 
-Declaring a new object, or assigning one to `lfCommands` and dispatching the event,
-replaces the scope, and Leaf checks the new rows then, reporting a malformed one as the
-element's failure. `null` withdraws the scope. Leaf checks an object once, the first
+Stating a new object replaces the scope, and Leaf checks the new rows then, reporting
+a malformed one as the element's failure, while the scope standing stays. `null` withdraws the scope. Leaf checks an object once, the first
 time it is given. Saying the event with that object again, standing or given back after
 `null`, only has Leaf read its rows' titles and availability again, so a row or title
 edited in place goes unchecked; give a new object to change them.
 
-```javascript
-declare(node, {
-  lfCommands: {
-    title: "On a code block",
-    rows: [{ id: "code.wrap", keys: ["w"], title: "wrap lines", run: toggleWrap }],
-  },
-});
-```
-
 One object is one scope wherever it is given. Where the same commands apply in several
 elements, such as a widget and the editor it opens, set the one object as the
 `lfCommands` of each and dispatch the event on each, and Leaf lists and runs the
-commands once. For a control Leaf draws, such as a margin entry, put the same object on
+commands once. Each `Keys` states a scope of its own. For a control Leaf draws, such as a margin entry, put the same object on
 the entry's `scope` (`module-annotations.md`, "Margin contributions"):
 
 ```javascript
@@ -63,10 +83,6 @@ classifier.dispatchEvent(
   new CustomEvent("lf-commands", { bubbles: true, composed: true }),
 );
 ```
-
-A node a component's view draws takes a scope of its own from a Mount on that node,
-which sets the node's `lfCommands` and says `lf-commands` on it as the Mount starts and
-on each change of what the rows read (the Mount's `changes`).
 
 ### Command rows
 
@@ -93,9 +109,14 @@ and runs each route.
 `run()` performs a command whose meaning is independent of its key. Use
 `runKey(binding)` instead when the binding determines the action; Leaf supplies the
 actual binding that invoked it, including when the command reference selects a route.
-A row declares at most one of these handlers. A row without either names a press the
-browser or an outer handler makes, and one that names a `control` is pressed by a
-click on it. `control` is the visible element that activates it. `lands(from)` says
+A row a view draws with `Keys` names its press as data, since the view holds no node
+to close over: `message` is a message of the component's own, which a press sends to
+the instance whose view drew the row, as a click's message reaches it; a `control` may
+be a selector, naming the first element at or under the node `Keys` stands on; and
+`when` may be the boolean the Model gives. A row declares at most one of `run`,
+`runKey` and `message`, and `Keys` reports one that declares two. A row with none names a press the browser or an outer handler makes, and
+one that names a `control` is pressed by a click on it. `control` is the visible
+element that activates it. `lands(from)` says
 where a press takes the user, such as a step list's arrow to the new step's row, after
 Leaf runs the row for a key, a command-reference pick or a click on its `control`: Leaf
 calls it right after the run, so it reads the state the
@@ -115,8 +136,8 @@ keeps them where reopening finds them and shows that the widget holds them.
 
 Leaf re-evaluates a `when` or a computed field when the page readings it uses change,
 such as the threads. For any other state a row reads, such as the widget's `state`,
-the widget says `lf-commands` again after the change (`module-widgets.md`,
-"`lf-commands`").
+a view draws the row from it, and other code says `lf-commands` again after the
+change.
 
 ### How scopes compose
 
@@ -143,11 +164,13 @@ roles), letters and digits reach no scope around it. Escape pressed in an open p
 goes no further than the popover. In a modal dialog no key but the command reference's
 reaches the page.
 
-Give a native button's row both `control` and `run`, and Leaf runs `run` for its click
-and its key alike. Don't add a click listener, and don't call the button's own `click()`
-from `run`. Put every condition in `when`: Leaf shows the button disabled with
-`aria-disabled` and refuses the press while keeping focus there. Native inputs keep
-their own activation and editing.
+A button a view draws carries its own `.on("click", message)` and `aria-disabled`, and
+its row names it as the `control` with no handler, so its key presses it. A native
+button that other code builds takes a row with both
+`control` and `run`, and Leaf runs `run` for its click and its key alike. Don't add a
+click listener, and don't call the button's own `click()` from `run`. Put every
+condition in `when`: Leaf shows the button disabled with `aria-disabled` and refuses the
+press while keeping focus there. Native inputs keep their own activation and editing.
 
 A disclosure needs no row. On every `details > summary` and every button with
 `aria-expanded` on the page, a widget's included, Leaf answers Enter, Space and the
@@ -377,7 +400,7 @@ turns false once the user presses, types, scrolls, leaves the window or moves fo
 the navigation then opens or closes a surface that moves focus, wrap that change in
 `intent.handoff(() => changeSurface())` so the move doesn't count as the user's; it
 returns false if the change had already moved focus. `OpenThread` handles this itself
-(`module-annotations.md`, "Reading and opening Threads from a widget").
+(`module-annotations.md`, "Reading and acting on Threads from a widget").
 
 ### Pointer presses
 

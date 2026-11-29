@@ -1,24 +1,22 @@
-"""The `codex-app-server` and `codex-queue` journeys: a real Codex task reaching Leaf
-through one transport, and the steps a user takes at its terminal.
+"""The `codex` journey: a real Codex task reaching Leaf through its hooks and the
+queue, and the steps a user takes at its terminal.
 
-    uv run leaf-dev journey run codex-app-server|codex-queue [--sandbox]
+    uv run leaf-dev journey run codex [--sandbox]
 
-The suite drives the adapter with scripted App Server messages; this drives it with
-Codex itself. It installs this working tree's plugin payload (`extract_payload`) into
-a throwaway Codex home (`codex_home`), trusts the plugin's hooks there, and starts a
-private App Server the way `leaf codex launch` does (`private_app_server`). On
-`codex-app-server` Leaf's adapter observes that server; on `codex-queue` the task
-sees no App Server environment variable, as in the desktop app or IDE extension, and
-the real `codex queue` command is routed to the private server (`task_codex`). The
-journey is then the terminal: it opens the task and types the user's turns, and
-sends the user's comments at the journey's user end. It reads the page's log and
-claim in process, and stops at the first check that fails.
+The suite drives the adapter with scripted queue commands; this drives it with Codex
+itself. It installs this working tree's plugin payload (`extract_payload`) into a
+throwaway Codex home (`codex_home`), trusts the plugin's hooks there, and starts a
+private App Server (`private_app_server`), to which the real `codex queue` command
+is routed (`codex_task.queue_to_server`). The journey is then the terminal: it opens
+the task and types the user's turns, and sends the user's comments at the journey's
+user end. It reads the page's log and claim in process, and stops at the first check
+that fails.
 
 The steps, in order; `setup`, `release`, `answered-twice` and `mid-turn` are those
 more than one harness takes, as `_journey.Terminal` has them, with the task's adapter
 as what listens for the task between turns:
 
-- `setup`, serving the page connecting delivery through this journey's transport.
+- `setup`, serving the page connecting delivery through the queue.
   With `--sandbox`, the task's shell commands run in Codex's `workspace-write`
   sandbox, which may write the task's directory but not the state home, and nothing
   approves an escalation, so the task must serve through the plugin's MCP server
@@ -29,20 +27,17 @@ as what listens for the task between turns:
   moving its thread to the release rationale, are answered so;
 - `answered-twice`: the user answers the agent's question in words, then picks the
   same choice once the task has taken the words in, and the thread gets one answer;
-- `mid-turn`, whose comment, on `codex-queue`, is answered before the user's
-  turn's first final response rather than at its Stop;
+- `mid-turn`, whose comment is answered before the user's turn's first final
+  response rather than at its Stop;
 - `resume`: a turn interrupted during its shell command is resumed with empty input,
   as the desktop app resumes one, to report the interruption, so its first boundary is
-  its Stop. On `codex-app-server` a comment sent as it starts doesn't enter it, since
-  the Stop hook leaves input to the adapter's own turn, and is answered in a turn of
-  its own. On `codex-queue` it enters the resumed turn, starting no turn of its own,
-  since a queued turn would open on a message in the user's name;
+  its Stop. A comment sent as it starts enters the resumed turn, starting no turn of
+  its own, since a queued turn would open on a message in the user's name;
 - `unload`: the user's next turn holds its first shell command at a checkpoint.
-  A comment sent there must enter that turn, starting no turn of its own. On
-  `codex-queue` the user first leaves the task; the isolated server expires idle
-  instances immediately, and the journey waits for native closure and Leaf's
-  SessionEnd evidence before resuming it. Over App Server the adapter's own
-  subscription keeps the task loaded;
+  A comment sent there must enter that turn, starting no turn of its own. The user
+  first leaves the task; the isolated server expires idle instances immediately,
+  and the journey waits for native closure and Leaf's SessionEnd evidence before
+  resuming it;
 - `restart`: with the adapter killed, the user's next turn ends with the agent having
   started it again, and a comment sent afterwards is answered.
 
@@ -60,7 +55,6 @@ host's Codex login, so CI does not run it.
 import json
 import os
 import shutil
-import sys
 import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
@@ -69,7 +63,7 @@ from pathlib import Path
 import click
 import psutil
 
-from leaf.agents.codex import private_app_server
+from leaf.agents.app_server import private_app_server
 from leaf.base.leases import adapter_is_live, hooks_ran
 from leaf.base.server import running_server
 from leaf.commands.agent_state import cmd_page_state
@@ -84,7 +78,7 @@ from leaf_dev.arms import (
     install_codex_plugin,
     now,
 )
-from leaf_dev.codex_task import Task, trust_plugin_hooks
+from leaf_dev.codex_task import Task, queue_to_server, trust_plugin_hooks
 from leaf_dev.commands.journey._journey import (
     Isolation,
     Terminal,
@@ -221,28 +215,14 @@ def adapter_processes(codex: str) -> list[psutil.Process]:
     ]
 
 
-def setup(
-    codex: Codex,
-    page: Path,
-    executable: str,
-    transport: str,
-    *,
-    sandbox: bool,
-):
-    """`setup` (`Terminal.setup`), requiring delivery connected through `transport`
-    by this journey's Codex, and in the sandbox by a `leaf` command run through the
-    plugin's MCP server."""
+def setup(codex: Codex, page: Path, executable: str, *, sandbox: bool):
+    """`setup` (`Terminal.setup`), requiring delivery connected by this journey's
+    Codex, and in the sandbox by a `leaf` command run through the plugin's MCP
+    server."""
     codex.setup(page, REQUEST)
     require(
         bool(adapter_processes(executable)),
         "the adapter did not use this journey's Codex",
-    )
-    require(
-        all(
-            ("--app-server" in process.cmdline()) == (transport == "app-server")
-            for process in adapter_processes(executable)
-        ),
-        f"the adapter did not select the {transport} transport",
     )
     if sandbox:
         require(
@@ -251,9 +231,7 @@ def setup(
         )
 
 
-def steps(
-    codex: Codex, user: User, page: Path, executable: str, transport: str
-) -> None:
+def steps(codex: Codex, user: User, page: Path, executable: str) -> None:
     """The steps after setup, as the module docstring lists them."""
     task = codex.task
 
@@ -310,24 +288,21 @@ def steps(
     codex.passed(user, page, "answered-twice", started, detail=detail)
 
     started = time.monotonic()
-    if transport == "queue":
-        # The comment enters the user's turn at a tool boundary, so its answer comes
-        # before the turn's final response, not after it at the turn's Stop. Only the
-        # queue's Stop hands input into the ending turn; over App Server it leaves
-        # input to the adapter, so the pickup in the user's turn proves the boundary.
-        def answered_first(turn: str) -> None:
-            comment = user.ids.get("mid-turn")
-            require(
-                comment is not None and answers(page, comment),
-                "mid-turn: the agent sent its final response before answering the "
-                "comment",
-            )
 
-        task.on_final = answered_first
+    # The comment enters the user's turn at a tool boundary, so its answer comes
+    # before the turn's final response, not after it at the turn's Stop.
+    def answered_first(turn: str) -> None:
+        comment = user.ids.get("mid-turn")
+        require(
+            comment is not None and answers(page, comment),
+            "mid-turn: the agent sent its final response before answering the comment",
+        )
+
+    task.on_final = answered_first
     codex.mid_turn(user, page)
     task.on_final = None
     require(
-        transport != "queue" or task.started[-1] in task.final_answers,
+        task.started[-1] in task.final_answers,
         "mid-turn: the user's turn emitted no final response to check",
     )
     step("mid-turn", started, "mid-turn")
@@ -362,44 +337,35 @@ def steps(
         lambda: user.answered("resume"),
         "the comment sent during resume was not answered",
     )
-    entered = resumed in picked_up(page, during)
-    if transport == "queue":
-        require(entered, "the comment did not enter the empty-input resumed turn")
-        require(
-            task.started[previous_turns:] == [resumed],
-            "the resumed-turn comment started another turn",
-        )
-    else:
-        require(
-            not entered,
-            "the Stop hook handed the comment into the empty-input resumed turn",
-        )
-        require(
-            len(task.started[previous_turns:]) == 2,
-            "the resumed-turn comment was not answered in one turn of its own",
-        )
+    require(
+        resumed in picked_up(page, during),
+        "the comment did not enter the empty-input resumed turn",
+    )
+    require(
+        task.started[previous_turns:] == [resumed],
+        "the resumed-turn comment started another turn",
+    )
     step("resume", started, "resume")
 
     started = time.monotonic()
-    if transport == "queue":
-        previous_records = len(codex.trace)
-        task.request("thread/unsubscribe", {"threadId": codex.session})
-        # SessionEnd runs before shutdown completes; only thread/closed makes
-        # the unloaded thread ready to resume.
-        codex.until(
-            lambda: any(
-                record["type"] == "thread_closed"
-                for record in codex.trace[previous_records:]
-            ),
-            "the task left by its last client did not close",
-        )
-        # The instance's SessionEnd retires the evidence that Leaf's hooks run in
-        # it (`state.end_harness_instance`).
-        require(
-            not hooks_ran(codex.session),
-            "the task left by its last client did not end its instance",
-        )
-        task.request("thread/resume", {"threadId": codex.session, **codex.settings})
+    previous_records = len(codex.trace)
+    task.request("thread/unsubscribe", {"threadId": codex.session})
+    # SessionEnd runs before shutdown completes; only thread/closed makes the
+    # unloaded thread ready to resume.
+    codex.until(
+        lambda: any(
+            record["type"] == "thread_closed"
+            for record in codex.trace[previous_records:]
+        ),
+        "the task left by its last client did not close",
+    )
+    # The instance's SessionEnd retires the evidence that Leaf's hooks run in it
+    # (`state.end_harness_instance`).
+    require(
+        not hooks_ran(codex.session),
+        "the task left by its last client did not end its instance",
+    )
+    task.request("thread/resume", {"threadId": codex.session, **codex.settings})
     previous_turns = len(task.started)
     early = task.say(UNLOAD_TURN)
     codex.await_command(UNLOAD_READY, "the resumed turn did not reach its checkpoint")
@@ -440,41 +406,10 @@ def steps(
     step("restart", started, "restart")
 
 
-def task_codex(root: Path, executable: str, transport: str) -> str:
-    """Route the queue to the private server without exposing Leaf's observed
-    App Server transport to the task. Both transports use the real Codex executable.
-
-    The server's endpoint is kept in a file beside the wrapper rather than in the
-    environment, since Codex starts a plugin's MCP server, through which a sandboxed
-    task runs `leaf`, with only the variables the plugin names."""
-    directory = root / "bin"
-    directory.mkdir()
-    wrapper = directory / "codex"
-    endpoint = directory / "endpoint"
-    wrapper.write_text(
-        f"#!{sys.executable}\n"
-        "import os, sys\n"
-        "from pathlib import Path\n"
-        "arguments = sys.argv[1:]\n"
-        f"endpoint = Path({str(endpoint)!r})\n"
-        f"if {transport!r} == 'queue':\n"
-        "    if arguments[0] == 'app-server':\n"
-        "        endpoint.write_text(arguments[arguments.index('--listen') + 1])\n"
-        "        os.environ.pop('LEAF_CODEX_APP_SERVER', None)\n"
-        "    elif arguments[0] == 'queue':\n"
-        "        arguments += ['--remote', endpoint.read_text()]\n"
-        f"os.execv({executable!r}, [{executable!r}, *arguments])\n"
-    )
-    wrapper.chmod(0o700)
-    return str(wrapper)
-
-
 @contextmanager
-def answering(
-    browser, transport: str, *, sandbox: bool
-) -> Generator[tuple[User, Callable]]:
-    """The user at the page a Codex task serves through `transport`, once it has,
-    and the steps that follow. With `sandbox`, the task's shell commands run in
+def answering(browser, *, sandbox: bool) -> Generator[tuple[User, Callable]]:
+    """The user at the page a Codex task serves, once it has, and the steps that
+    follow. With `sandbox`, the task's shell commands run in
     Codex's sandbox and nothing approves an escalation, so a `leaf` command the
     sandbox refuses reaches Leaf only through the plugin's MCP server."""
     codex_path = shutil.which("codex")
@@ -503,7 +438,7 @@ def answering(
                 'default_tools_approval_mode = "approve"\n'
             )
         home = codex_home(place.root / "codex-home", config)
-        executable = task_codex(place.root, codex_path, transport)
+        executable = queue_to_server(place.root, codex_path)
         return environment(
             XDG_STATE_HOME=str(place.state),
             CODEX_HOME=str(home),
@@ -511,7 +446,7 @@ def answering(
             PATH=f"{Path(executable).parent}{os.pathsep}{os.environ['PATH']}",
         )
 
-    with isolated(f"codex-{transport}", isolated_environment) as place:
+    with isolated("codex", isolated_environment) as place:
         prepare(ROOT, place.state, place.page)
         with (place.evidence / "stderr.txt").open("w") as output:
             install_codex_plugin(
@@ -534,17 +469,11 @@ def answering(
                     }
                 )
                 started = time.monotonic()
-                setup(
-                    codex,
-                    place.page,
-                    executable,
-                    transport,
-                    sandbox=sandbox,
-                )
+                setup(codex, place.page, executable, sandbox=sandbox)
                 with user_at(browser, place, codex, started) as user:
                     yield (
                         user,
-                        lambda: steps(codex, user, place.page, executable, transport),
+                        lambda: steps(codex, user, place.page, executable),
                     )
             finally:
                 (place.evidence / "hooks.json").write_text(

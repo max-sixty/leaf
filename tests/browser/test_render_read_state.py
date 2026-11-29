@@ -9,7 +9,6 @@ from interact_support import STATED_TIMEOUT, append_carried_log_record
 from journeys.test_render_read_state import (
     _CARD_BOXES,
     TASK_SEAT_PAGE,
-    _agent_update_reply,
     _box_height,
     _expect_news,
     _first_unread,
@@ -59,6 +58,12 @@ from leaf_dev.browser import (
     threads_tab,
 )
 from leaf_dev.example_data import named_source
+
+
+def _agent_update_reply(page_dir, root, number):
+    return thread_model.post_reply(
+        page_dir, {"parent": root}, f"Update {number}.\n\nCompleted steps: {number}."
+    )["id"]
 
 
 def test_opening_threads_acknowledges_the_first_visible_answer(

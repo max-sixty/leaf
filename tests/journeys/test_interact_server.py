@@ -187,7 +187,6 @@ def test_server_round_trip(server, page_dir):
     for path in [
         "/events.jsonl",
         "/vendor/..",
-        "/stream.json",
         "/../secret",
     ]:
         assert fetch(server + path)[0] == 404, path
@@ -785,13 +784,6 @@ def test_pages_lists_the_machines_other_live_leaves(page_dir, server, tmp_path):
     # stays its own — skipped, rather than 500ing every other page's poll.
     corrupt_url = neighbour_page(pages / "corrupt", title="A corrupted page")
     (pages / "corrupt" / "events.jsonl").write_text('{"kind": "note", "author"')
-    # Presence belongs to the same isolation boundary as the log and version. A
-    # stream record carrying a field no version reads, as an older leaf's work list,
-    # must not make this page's poll fail: the field is ignored.
-    malformed = pages / "malformed-stream"
-    neighbour_page(malformed, title="Malformed stream")
-    declare(malformed)
-    write_record(malformed / "stream.json", {"work": [{}]})
     # A page served from a session's scratch directory, plus the asking page
     # itself: the claim index finds the first, and the second stays out of its own
     # list. Untitled, so the title falls back to the directory's name.
@@ -799,12 +791,11 @@ def test_pages_lists_the_machines_other_live_leaves(page_dir, server, tmp_path):
     claimed_url = neighbour_page(scratch)
     record_claim(scratch, turn_opened="2026-01-01T00:00:00-08:00")
 
-    for directory in (pages / "live", malformed, scratch):
+    for directory in (pages / "live", scratch):
         server_rows_model.RowPublisher(directory, "fixture-server").refresh()
     rows = {row["title"]: row for row in json.loads(fetch(f"{server}/api/pages")[1])}
     assert list(rows) == [
         "A corrupted page",
-        "Malformed stream",
         "Nothing to link",
         "scratch",
         "The other page",
@@ -815,7 +806,6 @@ def test_pages_lists_the_machines_other_live_leaves(page_dir, server, tmp_path):
     assert rows["The other page"]["url"] == live_url
     assert rows["The other page"]["session_cwd"] == "/work/api"
     assert rows["The other page"]["activity"]["presence"] == "away"
-    assert rows["Malformed stream"]["activity"]["presence"] == "away"
     assert all("obligations" not in row["activity"] for row in rows.values())
 
 
@@ -917,7 +907,9 @@ def test_a_failed_row_producer_retires_and_revives_with_its_service(page_dir):
     )
     original = server_model.running_server(neighbor)
     assert original is not None
-    service_model.STREAM.file(neighbor / "stream.json").write_text("{invalid")
+    claim = service_model.CLAIM.file(service_model.claim_path(neighbor))
+    claim.parent.mkdir(parents=True, exist_ok=True)
+    claim.write_text("{invalid")
     wait_for(
         lambda: server_model.running_server(neighbor),
         lambda service: service is None,
@@ -925,7 +917,7 @@ def test_a_failed_row_producer_retires_and_revives_with_its_service(page_dir):
     )
     assert presence_model.other_leaves(page_dir) == []
     assert read_record(neighbor / "service.json")["enabled"]
-    write_record(neighbor / "stream.json", {})
+    claim.unlink()
     declare_work(neighbor, "repaired", ts=cleanup_model.now_iso())
     hosting_model.start_server(neighbor, persistent=True, revive=True, harness=None)
     renewed = server_model.running_server(neighbor)

@@ -318,7 +318,7 @@ RING_CASES = (
                 ("#pr-path-tree > summary", "[data-lf-mark]"),
                 ("#pr-flow-tab", ".lf-ring-frame"),
                 (
-                    "lf-gloss:visible > .lf-gloss-mark",
+                    "lf-gloss:visible .lf-gloss-mark",
                     "lf-gloss[data-lf-control-focus-visible]",
                 ),
                 (".lf-diff-search input", "wa-input::part"),

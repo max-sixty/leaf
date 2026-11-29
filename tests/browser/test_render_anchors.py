@@ -4604,26 +4604,26 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
         expect(page.locator(".lf-margin-preview .lf-anchor-status")).to_be_hidden()
 
 
-def test_a_thread_a_closed_box_hides_stands_its_marker_on_the_box(
+def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
     browser, serve, subtests
 ):
-    """A thread whose passage a closed box hides, a closed disclosure, a tab not
-    chosen or a diff file opened and closed again, stands its marker level with what
-    the page shows for the box, its summary or tab, so the page shows that the box
-    holds a thread. A press
-    on the marker opens the box and lands the user on the thread, on a phone too and
-    after the box closed round the thread's open card. A suggestion the box hides
-    offers no Accept until the box opens, even where a stylesheet lays the box out."""
+    """Annotations whose target sits inside a closed box (a closed disclosure, an
+    unchosen tab or part, a diff file closed again, or an `until-found` box laid out
+    unseen) stay withheld in the margin just like scrolled-away targets. Opening the box
+    — directly or via the Threads panel — reveals the target and its margin marker."""
     url = serve(
         leaf_page(
             "closed boxes",
             '<h1 id="title">Review</h1>'
-            '<details id="fold"><summary>Notes</summary>'
+            '<details id="direct-fold"><summary>Notes</summary>'
+            "Direct folded text."
             '<p id="folded">The retry waits grow without bound.</p></details>'
+            '<details id="summary-fold"><summary>Notes summary</summary>'
+            "<p>Body behind summary.</p></details>"
             '<details id="offers"><summary>Offers</summary><p>Plain words '
             '<lf-suggestion id="offer"><lf-old>two</lf-old><lf-new>three</lf-new>'
             "</lf-suggestion> follow.</p></details>"
-            '<div id="laid" hidden="until-found"><p>Also '
+            '<div id="laid" hidden="until-found"><p id="laid-note">Also '
             '<lf-suggestion id="laid-offer"><lf-old>red</lf-old><lf-new>blue</lf-new>'
             "</lf-suggestion>.</p></div>"
             '<lf-tabs id="tabs">'
@@ -4639,227 +4639,81 @@ def test_a_thread_a_closed_box_hides_stands_its_marker_on_the_box(
     page_data_model.cmd_data_set(serve.page_dir, "patch", TWO_FILE_MANIFEST)
     for anchor in (
         {"section": "folded"},
+        {"section": "direct-fold", "quote": "Direct folded text."},
+        {"section": "summary-fold", "quote": "Notes summary"},
+        {"section": "laid-note"},
         {"section": "unchosen"},
         {"section": "patch", "datum": '["first.py","new",1]'},
     ):
-        append_carried_log_record(
-            serve.page_dir,
-            {
-                "kind": "comment",
-                "author": "user",
-                "revision": 1,
-                "text": f"About {anchor['section']}.",
-                "anchor": anchor,
-            },
-        )
+        record = {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": f"About {anchor.get('quote') or anchor['section']}.",
+            "anchor": anchor,
+        }
+        if anchor["section"] == "unchosen":
+            record["id"] = "t-unchosen"
+        append_carried_log_record(serve.page_dir, record)
     page = open_page(browser, url)
     file = page.locator("#patch .lf-diff-file > details").first
     line = page.locator('#patch [data-lf-datum=\'["first.py","new",1]\']')
     file.evaluate("details => { details.open = true; }")
     expect(line).to_be_attached()
     file.evaluate("details => { details.open = false; }")
-    suggestion = page.locator('.lf-margin-cluster[data-lf-margin-for="offer"]')
-    laid = page.locator('.lf-margin-cluster[data-lf-margin-for="laid-offer"]')
-
-    def marker(key):
-        return page.locator(f'[data-lf-margin-for^="{key}"] .lf-margin-marker')
-
-    with subtests.test(case="suggestion"):
-        expect(suggestion).to_be_hidden()
-        expect(laid).to_be_hidden()
-        page.locator("#offers > summary").click()
-        expect(suggestion).to_be_visible()
-        page.locator("#laid").evaluate("box => box.removeAttribute('hidden')")
-        expect(laid).to_be_visible()
-
-    for case, face, opened, key in (
-        (
-            "tab not chosen",
-            # The tab's name, which the panel's label names.
-            page.locator(
-                "#" + page.locator("#tab-two").get_attribute("aria-labelledby")
-            ),
-            "#unchosen",
-            "unchosen",
-        ),
-        (
-            "file opened and closed again",
-            file.locator(":scope > summary"),
-            line,
-            "id:patch/",
-        ),
-        ("closed disclosure", page.locator("#fold > summary"), "#folded", "folded"),
-    ):
-        with subtests.test(case=case):
-            entry = marker(key)
-            entry.scroll_into_view_if_needed()
-            expect(entry).to_be_visible()
-            assert abs(entry.bounding_box()["y"] - face.bounding_box()["y"]) <= 2, (
-                "the marker stands apart from what the page shows for its closed box"
-            )
-            entry.click()
-            target = page.locator(opened) if isinstance(opened, str) else opened
-            expect(target).to_be_in_viewport()
-            expect(target).to_have_class(re.compile(r"\blf-mark-here\b"))
-
-    with subtests.test(case="closed round its card"):
-        expect(marker("folded")).to_have_attribute("aria-expanded", "true")
-        page.locator("#fold").evaluate("details => { details.open = false; }")
-        expect(marker("folded")).to_be_visible()
-        marker("folded").click()
-        expect(page.locator("#fold")).to_have_attribute("open", "")
-        expect(page.locator("#folded")).to_be_in_viewport()
-
-    with subtests.test(case="phone"):
-        page.get_by_role("tab", name="One").click()
-        resized(page, 400, 900)
-        entry = marker("unchosen")
-        entry.scroll_into_view_if_needed()
-        entry.click()
-        expect(page.locator("#unchosen")).to_be_visible()
-        expect(page.locator(PANEL_THREAD)).to_contain_text("About unchosen.")
-
-
-def test_a_thread_in_a_view_not_shown_stands_by_the_name_that_shows_it(
-    browser, serve, subtests
-):
-    """A thread in a part the page doesn't show stands its marker by that part's name
-    in the column of parts, not at the top of the page the parts fill, and a press on
-    it opens the part and lands on the thread. A thread in a side list's unchosen item
-    stands by that item's name, not by the first row of the list, and one whose item
-    the list has scrolled out of its view stands there once the list brings it back."""
-    url = serve(
-        leaf_page(
-            "Views not shown",
-            '<header><h1 id="title">Review</h1></header><lf-parts id="parts">'
-            '<lf-part id="part-one" label="One" summary="The part on screen">'
-            '<article class="layout-column"><p>Shown first.</p>'
-            '<lf-tabs id="queue" list="side">'
-            + "".join(
-                f'<lf-tab id="item-{n}" label="Item {n}">'
-                f'<p id="item-{n}-words">Item {n} words.</p></lf-tab>'
-                for n in range(1, 41)
-            )
-            + "</lf-tabs></article></lf-part>"
-            '<lf-part id="part-two" label="Two" summary="A part not shown">'
-            '<article class="layout-column"><p id="hidden-words">Words in part two.</p>'
-            "</article></lf-part></lf-parts>",
-            layout=None,
-        )
-    )
-    for section in ("hidden-words", "item-5-words", "item-38-words"):
-        append_carried_log_record(
-            serve.page_dir,
-            {
-                "kind": "comment",
-                "author": "user",
-                "revision": 1,
-                "text": f"About {section}.",
-                "anchor": {"section": section},
-            },
-        )
-    page = open_page(browser, url)
-
-    def marker(key):
-        return page.locator(f'[data-lf-margin-for="{key}"] .lf-margin-marker')
-
-    def stands_by_name(key, panel):
-        entry = marker(key)
-        expect(entry).to_be_visible()
-        tab = page.locator(f'[role="tab"][aria-controls="{panel}"]').bounding_box()
-        top = entry.bounding_box()["y"]
-        assert tab["y"] - 2 <= top <= tab["y"] + tab["height"] / 2, (
-            f"the marker stands apart from the tab that shows #{panel}"
-        )
-
-    with subtests.test(case="part not shown"):
-        stands_by_name("hidden-words", "part-two")
-
-    with subtests.test(case="side list item not chosen"):
-        stands_by_name("item-5-words", "item-5")
-
-    with subtests.test(case="side list item scrolled into view"):
-        expect(marker("item-38-words")).to_be_hidden()
-        page.locator("#queue > [data-lf-gen] .lf-tabstrip").evaluate(
-            "strip => { strip.scrollTop = strip.scrollHeight; }"
-        )
-        stands_by_name("item-38-words", "item-38")
-
-    with subtests.test(case="press"):
-        marker("hidden-words").click()
-        expect(page.locator("#hidden-words")).to_be_in_viewport()
-        expect(page.locator("#hidden-words")).to_have_class(
-            re.compile(r"\blf-mark-here\b")
-        )
-
-
-def test_the_threads_a_part_not_shown_holds_stand_one_marker_counting_them(
-    browser, serve
-):
-    """Threads on several passages of a part not shown stand one marker by the part's
-    name, badged with how many there are, rather than a marker each crowding the name.
-    A press opens the part, where each stands by its own words, and choosing another
-    part gathers them again."""
-    url = serve(
-        leaf_page(
-            "Gathered threads",
-            '<header><h1 id="title">Review</h1></header><lf-parts id="parts">'
-            '<lf-part id="part-one" label="One" summary="The part on screen">'
-            '<article class="layout-column"><p>Shown first.</p></article></lf-part>'
-            '<lf-part id="part-two" label="Two" summary="A part not shown">'
-            '<article class="layout-column"><p id="two-a">First words of two.</p>'
-            '<p id="two-b">Second words of two.</p></article></lf-part></lf-parts>',
-            layout=None,
-        )
-    )
-    for section in ("two-a", "two-b"):
-        append_carried_log_record(
-            serve.page_dir,
-            {
-                "kind": "comment",
-                "author": "user",
-                "revision": 1,
-                "text": f"About {section}.",
-                "anchor": {"section": section},
-            },
-        )
-    page = open_page(browser, url)
 
     def row(key):
-        return page.locator(f'[data-lf-margin-for="{key}"]')
+        return page.locator(f'.lf-margin-cluster[data-lf-margin-for="{key}"]')
 
-    gathered = row("two-a").locator(".lf-margin-marker")
-    expect(gathered.locator(".lf-badge-count")).to_have_text("2")
-    expect(row("two-b").locator(".lf-margin-marker")).to_be_hidden()
-    tab = page.locator('[role="tab"][aria-controls="part-two"]').bounding_box()
-    top = gathered.bounding_box()["y"]
-    assert tab["y"] - 2 <= top <= tab["y"] + tab["height"] / 2, (
-        "the gathered marker stands apart from the part's name"
-    )
+    with subtests.test(case="suggestions and threads withheld while closed"):
+        for key in (
+            "offer",
+            "laid-offer",
+            "laid-note",
+            "folded",
+            "direct-fold",
+            "unchosen",
+        ):
+            expect(row(key)).to_be_attached()
+            expect(row(key)).to_be_hidden()
+        diff_row = page.locator('.lf-margin-cluster[data-lf-margin-for^="id:patch/"]')
+        expect(diff_row).to_be_attached()
+        expect(diff_row).to_be_hidden()
+        # A quote inside `<summary>` itself stays visible while closed.
+        expect(
+            page.locator('.lf-margin-cluster[data-lf-margin-for^="id:summary-fold/"]')
+        ).to_be_visible()
 
-    gathered.click()
-    expect(page.locator("#two-a")).to_be_in_viewport()
-    for key in ("two-a", "two-b"):
-        expect(row(key).locator(".lf-margin-marker")).to_be_visible()
-    expect(gathered.locator(".lf-badge-count")).to_have_count(0)
+    with subtests.test(case="opening closed boxes reveals their annotations"):
+        page.locator("#offers > summary").click()
+        expect(row("offer")).to_be_visible()
+        page.locator("#laid").evaluate("box => box.removeAttribute('hidden')")
+        expect(row("laid-offer")).to_be_visible()
+        expect(row("laid-note")).to_be_visible()
+        page.locator("#direct-fold > summary").click()
+        expect(row("folded")).to_be_visible()
+        expect(row("direct-fold")).to_be_visible()
+        page.get_by_role("tab", name="Two").click()
+        expect(row("unchosen")).to_be_visible()
+        file.evaluate("details => { details.open = true; }")
+        expect(
+            page.locator("#patch .lf-diff-thread-outlet .lf-page-thread")
+        ).to_be_visible()
 
-    # The press opened the first thread's card, which holds the user in part two.
-    page.locator(".lf-margin-preview-close").click()
-    page.locator('[role="tab"][aria-controls="part-one"]').click()
-    expect(row("two-b").locator(".lf-margin-marker")).to_be_hidden()
-    expect(gathered.locator(".lf-badge-count")).to_have_text("2")
+    with subtests.test(case="Threads panel reaches and opens a hidden tab"):
+        page.get_by_role("tab", name="One").click()
+        expect(row("unchosen")).to_be_hidden()
+        thread_row(page, "t-unchosen").click()
+        expect(page.locator("#unchosen")).to_be_visible()
+        expect(row("unchosen")).to_be_visible()
 
 
-def test_threads_on_hidden_deck_cards_gather_on_the_deck_bar_without_leaking_on_me(
-    browser, serve
-):
-    """Threads on several hidden cards of a deck share one face (the deck), so they
-    gather into one count-badged marker level with the deck's bar rather than stacking
-    over the active card. A hidden card's On Me obligation waits for the card to open
-    instead of appearing beside its thread marker."""
+def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
+    """Hidden deck cards withhold both their thread and On Me margin markers just like
+    scrolled-away targets, leaving only the active card's own markers on screen."""
     url = serve(
         leaf_page(
-            "Deck gathered threads",
+            "Deck hidden annotations",
             '<header><h1 id="title">Decisions</h1></header>'
             '<lf-deck id="deck">'
             '<lf-group id="card-one" label="First decision">'
@@ -4925,72 +4779,30 @@ def test_threads_on_hidden_deck_cards_gather_on_the_deck_bar_without_leaking_on_
     expect(page.locator("#card-three")).to_be_visible()
 
     def row(key):
-        return page.locator(f'[data-lf-margin-for="{key}"]')
+        return page.locator(f'.lf-margin-cluster[data-lf-margin-for="{key}"]')
 
-    gathered = row("card-one").locator(".lf-margin-marker")
-    expect(gathered).to_be_visible()
-    expect(gathered.locator(".lf-badge-count")).to_have_text("2")
-    expect(row("card-two").locator(".lf-margin-marker")).to_be_hidden()
-    # Card one's On Me obligation stays hidden while card one is hidden.
-    expect(row("card-one").locator(".lf-margin-entry:visible")).to_have_count(1)
-
-    bar = page.locator("#deck .lf-deck-bar").bounding_box()
-    active_card = page.locator("#card-three").bounding_box()
-    marker_box = gathered.bounding_box()
-    assert bar["y"] - 2 <= marker_box["y"] < active_card["y"], (
-        "the gathered deck marker stands inside the active card instead of by the deck bar"
-    )
-    # Active card's own On Me marker keeps its top-right corner, below the deck bar.
+    # Both hidden cards' markers stay withheld; only the active card's On Me shows.
+    expect(row("card-one")).to_be_hidden()
+    expect(row("card-two")).to_be_hidden()
     active_marker = row("card-three").locator(".lf-margin-marker")
     expect(active_marker).to_be_visible()
+    active_card = page.locator("#card-three").bounding_box()
     assert active_marker.bounding_box()["y"] >= active_card["y"] - 2
 
-    # Pressing the gathered marker opens card one, restoring its own On Me peer while
-    # card two's thread remains on the deck bar as an unbadged marker.
-    gathered.click()
+    # Opening card one's thread from the Threads panel reveals card one with both its
+    # thread and On Me entries, and withholds card three.
+    thread_row(page, "c1").click()
     expect(page.locator("#card-one")).to_be_visible()
-    expect(gathered.locator(".lf-badge-count")).to_have_count(0)
     expect(row("card-one").locator(".lf-margin-entry:visible")).to_have_count(2)
-    expect(row("card-two").locator(".lf-margin-marker")).to_be_visible()
-    expect(row("card-two").locator(".lf-margin-marker .lf-badge-count")).to_have_count(
-        0
-    )
+    expect(row("card-two")).to_be_hidden()
+    expect(row("card-three")).to_be_hidden()
 
-    # Stepping away gathers both hidden cards' threads back into one badged marker.
+    # Stepping away withholds card one again.
     page.keyboard.press("Escape")
     page.locator(".lf-deck-forward").click()
     expect(page.locator("#card-three")).to_be_visible()
-    expect(gathered.locator(".lf-badge-count")).to_have_text("2")
-    expect(row("card-two").locator(".lf-margin-marker")).to_be_hidden()
-    expect(row("card-one").locator(".lf-margin-entry:visible")).to_have_count(1)
-
-    # Below the workspace breakpoint, scrolling into a tall card and stepping keeps the
-    # deck bar and its gathered marker below the sticky header and clickable beside Next.
-    resized(page, 640, 800)
-    page.locator("#card-three").evaluate("el => { el.style.minHeight = '900px'; }")
-    page.evaluate("() => window.scrollTo(0, 260)")
-    page.locator(".lf-deck-back").click()
-    page.locator(".lf-deck-forward").click()
-    expect(page.locator("#card-three")).to_be_visible()
-    expect(gathered).to_be_visible()
-    header_box = page.locator("header").bounding_box()
-    header_bottom = header_box["y"] + header_box["height"]
-    narrow_bar = page.locator("#deck .lf-deck-bar").bounding_box()
-    narrow_box = gathered.bounding_box()
-    assert narrow_bar["y"] >= header_bottom - 1, (
-        "the deck bar scrolled behind the sticky header at a narrow width"
-    )
-    assert narrow_box["y"] >= header_bottom - 1, (
-        "the gathered marker hid behind the sticky header at a narrow width"
-    )
-    assert page.evaluate(
-        """({ x, y, width, height }) => {
-          const hit = document.elementFromPoint(x + width / 2, y + height / 2);
-          const marker = document.querySelector('[data-lf-margin-for="card-one"] .lf-margin-marker');
-          return Boolean(marker && hit && marker.contains(hit));
-        }""",
-        narrow_box,
-    )
+    expect(row("card-one")).to_be_hidden()
+    expect(row("card-two")).to_be_hidden()
 
 
 def test_back_while_a_thread_s_file_loads_leaves_the_user_where_back_took_them(

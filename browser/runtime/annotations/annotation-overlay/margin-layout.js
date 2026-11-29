@@ -67,11 +67,9 @@
    bounded reading region (one whose body scrolls on its own) gets a lane of its own,
    cut to what that region shows, and across to the rail for a bounded block in the
    column's flow. A target or its rendered part leaving
-   withholds the row before the next paint; layout withholds it when its region hides it.
-   A row whose threads a closed disclosure or an unchosen tab hides stands by the box
-   the page shows for it, which the user can open (`face`, `closedFaceOver`), and a
-   row another row stands for meanwhile, as one marker counts every thread the box
-   hides, stands nowhere (`gathered`).
+   withholds the row before the next paint; layout withholds it when its region or a
+   closed box (`closedOver`, such as a closed disclosure, unchosen tab, or hidden deck
+   card) hides it.
 
    A control carries its label as a native descendant. This owner chooses its place
    before CSS reveals it and clears that readiness while the label is inactive, so a
@@ -90,7 +88,6 @@ import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js"
 import {
   clippedContents,
   clippedRect,
-  headerCuts,
   inWindow,
   scrolledBox,
   scrollsContent,
@@ -103,15 +100,12 @@ import {
 } from "../../dom/geometry.js";
 import {
   closedOver,
-  drawn,
   eachRenderedChild,
   eachRenderedElement,
   isText,
-  labelledBy,
   openRoot,
   skipped,
   skipper,
-  untilFound,
   composedParentNode,
   renderedParent,
   renderedUnder,
@@ -165,14 +159,14 @@ import { inChrome } from "../../base/ui-marks.js";
 /** @typedef {import("../../base/box.js").Box} Box
  * @typedef {import("../../readings/resolved-target.js").ResolvedTarget} ResolvedTarget
  * @typedef {{able: () => boolean, controls: () => number, open: () => boolean, changed: () => void}} Fold
- * @typedef {{anchor: () => Element | null, point: () => Element | null, passage: () => ResolvedTarget | null, face: () => Element | null, gathered: () => boolean, order: number, fold: Fold}} RowOptions
+ * @typedef {{anchor: () => Element | null, point: () => Element | null, passage: () => ResolvedTarget | null, order: number, fold: Fold}} RowOptions
  * @typedef {{root: HTMLElement, projection: HTMLElement, lanes: Map<Element, HTMLElement>, sizes: ResizeObserver}} Layer
  */
 /** @typedef {import("../../dom/css-anchors.js").Anchor} Anchor
  * @typedef {ReturnType<typeof headerLevels>[number]} HeaderLevel
  * @typedef {import("../../dom/css-anchors.js").CutLevel} CutLevel
  * @typedef {{row: HTMLElement, options: RowOptions, target: Element, point: Element | null,
- * face: boolean, words: DOMRect[] | null, passageNode: Text | null, block: {node: Element, box: Box} | null,
+ * words: DOMRect[] | null, passageNode: Text | null, block: {node: Element, box: Box} | null,
  * shownWords: Box[], preformatted: Box | null, anchor: Element,
  * scroller: Element, lane: HTMLElement | null, shown: boolean,
  * place: "pin" | "rail", box: DOMRect, subject: DOMRect, extent: Box | null, view: Box | null, top: number | undefined,
@@ -205,8 +199,8 @@ const rows = new Map();
 const anchors = new WeakMap();
 // The rows withheld now that a scroll can bring back, kept where they are withheld, so
 // a scroll of the document, which carries every other row, reads only these again
-// (`scheduleStirReading`). A row another row stands for (`gathered`) comes back only
-// with a pass, so a scroll reads none of those.
+// (`scheduleStirReading`). A row withheld because its target is gone, skipped, or inside
+// a closed box comes back only with a pass, so a scroll reads none of those.
 /** @type {Set<HTMLElement>} */
 const withheldRows = new Set();
 /** @param {HTMLElement} row @param {boolean} on @param {boolean} [scrollReturns] */
@@ -506,21 +500,12 @@ export const flowOf = (scroller) => {
 // rows pin wherever it stands.
 /** @param {Element} scroller */
 const railBeside = (scroller) => flowOf(scroller).flow === pageScroller;
-// A scroll container scrolls what it holds (`inside`: a point or passage inside it),
-// never its own box; a row or composer standing on the container's own box is carried
-// by the scroller around it, so the container's lane never clips its top badges or
-// scrolls it away.
-/** @param {Element} target @param {boolean} [inside] */
-const targetScroller = (target, inside = false) => {
-  const own = scrollerFor(target);
-  return own === target && !inside ? scrollerFor(renderedParent(target)) : own;
-};
 // Whether the rail stands beside `target`, so its rows stand in the rail rather than
 // as pins: the margin layer is mounted, the rail stands, and `target` flows in the
 // column it lies beside.
 /** @param {Element} target */
 export const railStandsBeside = (target) =>
-  Boolean(layer) && railStands(marginColumn()) && railBeside(targetScroller(target));
+  Boolean(layer) && railStands(marginColumn()) && railBeside(scrollerFor(target));
 // The column's edge the rail hangs off: the right of `main`'s prose. What stands right
 // of a box ending short of it stands over the column, not in the rail's margin.
 export const railEdge = () => proseRect(marginColumn()).right;
@@ -556,10 +541,7 @@ function restingRail(layer) {
     const children = [...parts].filter((child) => child.checkVisibility());
     const [only] = children;
     if (only && children.length === 1 && only.matches(".lf-margin-entry"))
-      return {
-        entry: only.offsetWidth,
-        row: row.getBoundingClientRect().width,
-      };
+      return { entry: only.offsetWidth, row: row.getBoundingClientRect().width };
   }
   // Append and remove within this synchronous read, so the measuring primitive
   // never paints or enters the keyboard route. Chrome mutations do not invalidate
@@ -701,12 +683,7 @@ export function syncMarginContentLayout(changed) {
 // here, rather than per lane: a table or a board scrolled sideways is no lane of its own.
 /** @param {HTMLElement} root @param {HTMLElement} projection */
 export function mountMarginLayer(root, projection) {
-  layer = {
-    root,
-    projection,
-    lanes: new Map(),
-    sizes: sizeObserver(layoutMovedPage),
-  };
+  layer = { root, projection, lanes: new Map(), sizes: sizeObserver(layoutMovedPage) };
   seatings.clear();
   // A window resize can change the posture and bounds of every row.
   window.addEventListener("resize", () => {
@@ -1296,7 +1273,7 @@ export const standsWithheld = (node) => Boolean(node.closest(".lf-withheld"));
 export function paintedBox(part, row) {
   const box = part.getBoundingClientRect();
   const options = row && isCarrier(row.parentElement) ? rows.get(row) : null;
-  const target = options && (options.face() ?? options.anchor());
+  const target = options?.anchor() ?? null;
   if (!row || !target?.isConnected || skipped(target)) return box;
   const stands = standsNow(row);
   if (!stands) return box;
@@ -1379,10 +1356,7 @@ function pinSeating(rows, { bands, shell, pinInset, documentScrolls }) {
       entry.pin = null;
       // A rail row reads the page only level with itself, for a note it would cover.
       const around = entry.rect.bottom - entry.rect.top + GAP;
-      entry.band = {
-        top: entry.rect.top - around,
-        bottom: entry.rect.bottom + around,
-      };
+      entry.band = { top: entry.rect.top - around, bottom: entry.rect.bottom + around };
       continue;
     }
     shared ??= readShared();
@@ -1418,19 +1392,7 @@ function pinSeating(rows, { bands, shell, pinInset, documentScrolls }) {
     // A pin level with a pointed row keeps to that row, as a pin keeps to its target;
     // the row's boxes are read wherever it is drawn, a widget's shadow tree included,
     // since the walk below reads the room around the target, which is the document's.
-    // A row standing by a closed box's face stands level with its top (`closedFaceOver`),
-    // so its seats read that top band rather than the bottom of a tall container such as
-    // a deck.
-    const rawParts = words ?? partsOf(point ?? target);
-    const faceParts = read.face
-      ? rawParts.filter((part) => part.top < home.bottom)
-      : [];
-    const parts = faceParts.length
-      ? faceParts.map((part) => ({
-          ...part,
-          bottom: Math.min(part.bottom, home.bottom),
-        }))
-      : rawParts;
+    const parts = words ?? partsOf(point ?? target);
     // A passage's pin falls back to its block's own seats (`passageBlock`), which cover
     // nothing more often than the words' do, before it stands over words: the passage's
     // highlight already says which words it is about.
@@ -1513,18 +1475,6 @@ function pinSeating(rows, { bands, shell, pinInset, documentScrolls }) {
     // Seat only in the room it shows; otherwise the seat can leave the scroller and
     // targetShown withholds an otherwise reachable action.
     const clipped = clippedRect(EVERYWHERE, target, bands, stop);
-    // A sticky header at the top of the document, such as a workspace header, covers
-    // that band from the document's start, so a pin below it never takes an `above`
-    // seat that lands behind the header even at scroll 0.
-    const pageHead =
-      !still && stop === pageScroller && documentScrolls
-        ? Math.max(
-            0,
-            ...headerCuts(target, bands)
-              .filter(({ box }) => box === pageScroller)
-              .map(({ band }) => band?.top ?? 0),
-          )
-        : 0;
     entry.pin = {
       held: entry.holding ?? null,
       came: entry.came,
@@ -1543,7 +1493,7 @@ function pinSeating(rows, { bands, shell, pinInset, documentScrolls }) {
       bounds: {
         left: Math.max(within.left ?? 0, clipped?.left ?? 0) + pinInset,
         right: Math.min(within.right ?? shell, clipped?.right ?? shell) - pinInset,
-        top: Math.max(within.top + pageHead, clipped?.top ?? -Infinity),
+        top: Math.max(within.top, clipped?.top ?? -Infinity),
         bottom: Math.min(within.bottom ?? Infinity, clipped?.bottom ?? Infinity),
       },
     };
@@ -1590,44 +1540,18 @@ function scheduleRowLayout() {
   if (pending) return;
   pending = nextRender(layoutMarginRows);
 }
-// What the page shows in place of `node` while a closed box hides it (lib/shadow-tree.js,
-// `closedOver`): what names the box, a closed disclosure's summary or the drawn label
-// its `aria-labelledby` names, as a tab names its panel wherever the set lists it: in a
-// strip over the panels, a list beside them or a page's column of parts. A box that
-// names none stands by the nearest box round it that draws one of its own, as a deck
-// does round a card it doesn't show. A row stands by it level with its top, since the
-// line and words it would stand by are inside (`face`). None where nothing round the
-// closed box draws, or the page doesn't draw the closed box itself, as under `display:
-// none` or in skipped content off screen, where reading round it would force that
-// content's layout.
-/** @param {Node} node @returns {Element | null} */
-export function closedFaceOver(node) {
-  const closed = closedOver(node);
-  if (!closed) return null;
-  if (closed instanceof HTMLDetailsElement && !untilFound(closed)) {
-    const summary = closed.querySelector(":scope > summary") ?? closed;
-    return drawn(summary) ? summary : null;
-  }
-  const label = labelledBy(closed).find((named) => drawn(named) && !closedOver(named));
-  if (label) return label;
-  if (!drawn(closed)) return null;
-  for (
-    let at = renderedParent(closed);
-    at && at !== pageScroller;
-    at = renderedParent(at)
-  ) {
-    const { width, height } = at.getBoundingClientRect();
-    if (width && height) return at;
-  }
-  return null;
-}
-
-// Whether a row with no face stands where the page doesn't show its target until the
-// target is drawn (`skippedUntilDrawn`) or the closed box round it opens (lib/shadow-tree.js,
+// Whether a row stands where the page doesn't show its target until the target is drawn
+// (`skippedUntilDrawn`) or the closed box round it opens (lib/shadow-tree.js,
 // `closedOver`), which a stylesheet may lay out unseen. Opening the box changes its
-// `hidden` or `open`, which the page's observer hears (`heardPage`).
-/** @param {Element} target */
-const unshown = (target) => skippedUntilDrawn(target) || Boolean(closedOver(target));
+// `hidden` or `open`, which the page's observer hears (`heardPage`). A row's pointed
+// line or quoted words can also sit inside a closed box while its anchor target itself
+// is drawn, as when the target is a closed `<details>` or a section holding one.
+/** @param {Element} target @param {RowOptions} [options] */
+const unshown = (target, options) => {
+  if (skippedUntilDrawn(target) || Boolean(closedOver(target))) return true;
+  const subject = options && (options.point() ?? wordsStart(options));
+  return Boolean(subject && closedOver(subject));
+};
 
 // Whether `target` stands in content the browser skips (`skipped`), whose row is
 // withheld until a pass after it is drawn. Revealing a panel or opening a disclosure
@@ -1654,18 +1578,17 @@ function drawnAgain(event) {
 }
 
 // Each row states its target (`anchor`), the row inside it it stands level with, if any
-// (`point`, readings/pointed-place.js), whether another row stands for it (`gathered`),
-// and its place among the others in the layer (`order`). The projection registers every
-// row each time it renders, so a pass is asked for only where a row is new or names
-// another target, point, passage, gathering or place in the order, and it reads again
-// only a row that is new or names another target, point, passage or gathering.
+// (`point`, readings/pointed-place.js), and its place among the others in the layer
+// (`order`). The projection registers every row each time it renders, so a pass is asked
+// for only where a row is new or names another target, point, passage or place in the
+// order, and it reads again only a row that is new or names another target, point or
+// passage.
 /** @param {HTMLElement} row @param {RowOptions} options */
 export function registerMarginRow(row, options) {
   const named = {
     target: options.anchor(),
     point: options.point(),
     passage: options.passage(),
-    gathered: options.gathered(),
     order: options.order,
   };
   const was = registered.get(row);
@@ -1685,7 +1608,6 @@ export function registerMarginRow(row, options) {
     was &&
     was.target === named.target &&
     was.point === named.point &&
-    was.gathered === named.gathered &&
     samePassages(was.passage, named.passage)
   ) {
     // A new place in the order moves the row among its lane's children, not its seat.
@@ -1696,7 +1618,7 @@ export function registerMarginRow(row, options) {
   scheduleRowLayout();
 }
 // What each row named when it was last registered (`registerMarginRow`).
-/** @type {WeakMap<HTMLElement, {target: Element | null, point: Element | null, passage: ResolvedTarget | null, gathered: boolean, order: number | undefined}>} */
+/** @type {WeakMap<HTMLElement, {target: Element | null, point: Element | null, passage: ResolvedTarget | null, order: number | undefined}>} */
 const registered = new WeakMap();
 // Whether two resolved passages are the same words.
 /** @param {ResolvedTarget | null} a @param {ResolvedTarget | null} b */
@@ -1828,32 +1750,26 @@ function scheduleStirReading() {
     const documentOnly = boxes.every((box) => box === pageScroller);
     for (const row of documentOnly ? [...withheldRows] : [...rows.keys()]) {
       const options = rows.get(row);
-      if (!options || options.gathered()) continue;
-      const anchored = options.anchor();
-      if (!anchored?.isConnected) continue;
+      const target = options?.anchor();
+      if (!options || !target?.isConnected) continue;
       const withheld = row.classList.contains("lf-withheld");
-      // A box inside the target that scrolls a passage's words moves them too, and so
-      // does one round the box the row last stood by (`anchors`): a face may stand
-      // apart from the target, as a list beside a closed panel scrolls its tab.
-      const from = (options.point() ? null : wordsStart(options)) ?? anchored;
-      const stoodBy = anchors.get(row);
-      /** @param {Node | null | undefined} at @param {Element} box */
-      const inside = (at, box) => {
-        for (; at; at = renderedParent(at)) if (at === box) return true;
-        return false;
-      };
+      // A box inside the target that scrolls a passage's words moves them too.
+      const from = (options.point() ? null : wordsStart(options)) ?? target;
       const moving =
-        documentOnly || boxes.some((box) => inside(from, box) || inside(stoodBy, box));
+        documentOnly ||
+        boxes.some((box) => {
+          for (let /** @type {Node | null} */ at = from; at; at = renderedParent(at))
+            if (at === box) return true;
+          return false;
+        });
       if (!moving) continue;
       if (!withheld && documentOnly) continue;
-      const face = options.face();
-      if (!face && withheld && unshown(anchored)) continue;
-      const target = face ?? anchored;
-      const words = face ? [] : quotedBoxes(options);
+      if (withheld && unshown(target, options)) continue;
+      const words = quotedBoxes(options);
       const start = words.length ? wordsStart(options) : null;
       // A transform that moved the row's subject brings the pass, which stands the row
       // by it again.
-      const point = face ? null : options.point();
+      const point = options.point();
       const subject =
         point?.getBoundingClientRect() ??
         words[0] ??
@@ -2056,22 +1972,18 @@ function layoutMountedRows(layer) {
       reads.push(read);
       continue;
     }
-    const anchored = options.anchor();
-    if (!anchored?.isConnected) {
+    const target = options.anchor();
+    if (!target?.isConnected) {
       present.push({ row, at: null });
       reads.push({ row, options, lane: layer.root, shown: false });
       continue;
     }
-    // A row whose threads a closed box hides, such as a closed disclosure or a tab not
-    // chosen, stands by what the page shows for that box (`face`). A target in other
-    // skipped content, such as lines out of view, has nowhere to stand, and every
-    // reading below would force that content's style and layout to say so. Withheld
-    // like a target that has gone, it is anchored by the pass that runs once it is
-    // drawn (`skippedUntilDrawn`), and keeps the lane it stands in meanwhile.
-    // A row another row stands for, as one marker stands for every thread a closed box
-    // hides (margin-projection.js, `gatherFaces`), stands nowhere of its own meanwhile.
-    const face = options.face();
-    if (options.gathered() || (!face && unshown(anchored))) {
+    // A target inside skipped content or a closed box (a closed disclosure, an unchosen
+    // tab, or a hidden deck card) has nowhere to stand, and every reading below would
+    // force skipped content's style and layout to say so. Withheld like a target that has
+    // scrolled away, it is anchored by the pass that runs once it is drawn or opened
+    // (`unshown`), and keeps the lane it stands in meanwhile.
+    if (unshown(target, options)) {
       present.push({ row, at: null });
       const home = row.parentElement ?? layer.root;
       const container = isCarrier(home) ? home.parentElement : home;
@@ -2085,26 +1997,20 @@ function layoutMountedRows(layer) {
       });
       continue;
     }
-    const target = face ?? anchored;
     const anchor = targetBox(target);
     anchors.set(row, anchor);
     // Level with the row a gesture pointed into, where the row's comment has one
     // (readings/pointed-place.js), or with the first line of the passage its comments quote;
-    // otherwise level with the target's top. A closed box draws neither.
-    const point = face ? null : options.point();
-    const words = face ? [] : quotedBoxes(options);
+    // otherwise level with the target's top.
+    const point = options.point();
+    const words = quotedBoxes(options);
     const passageNode = words.length ? wordsStart(options) : null;
-    // A face is watched from the line or words its threads are about, so opening the
-    // box, in a shadow tree too, resizes a box the pass watches.
-    const watched = face
-      ? (options.point() ?? renderedParent(wordsStart(options)))
-      : point;
-    observeGeometry(watched ?? anchored);
+    observeGeometry(point ?? target);
     present.push({
       row,
       at: point ?? passageNode ?? target,
     });
-    const scroller = targetScroller(target, Boolean(point || passageNode));
+    const scroller = scrollerFor(target);
     const rootLane = scroller === pageScroller;
     const box = anchor.getBoundingClientRect();
     const whole = shownExtent(target);
@@ -2144,7 +2050,6 @@ function layoutMountedRows(layer) {
       options,
       target,
       point,
-      face: Boolean(face),
       words: words.length ? words : null,
       shownWords,
       passageNode,
@@ -2170,9 +2075,9 @@ function layoutMountedRows(layer) {
   came = arrivals(came, present, pass);
   // Posture determines row size. Write every posture before measuring those sizes;
   // every coordinate is then written together after packing.
-  for (const { row, options, target, shown, place } of reads) {
+  for (const { row, target, shown, place } of reads) {
     if (keeping.has(row)) continue;
-    withhold(row, !shown, !shown && !options.gathered());
+    withhold(row, !shown, !shown && Boolean(target));
     if (!target) continue;
     if (row.dataset.lfPlace !== place) {
       // A push in one posture says nothing of where the row stands in the other.
@@ -2252,10 +2157,7 @@ function layoutMountedRows(layer) {
     if (seating) {
       // Seated from its record, the scroll and its subject's move since carrying what it
       // read.
-      const scroll = {
-        x: seating.frame.x - windowX,
-        y: seating.frame.y - windowY,
-      };
+      const scroll = { x: seating.frame.x - windowX, y: seating.frame.y - windowY };
       const pin =
         seating.pin &&
         (dx || dy

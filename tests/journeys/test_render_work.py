@@ -65,6 +65,12 @@ def test_atlas_report_waits_behind_a_stationary_refresh_control(browser, serve):
     expect(observed).to_have_text("just now")
     expect(observed).to_have_attribute("datetime", refreshed_at)
 
+    observed.scroll_into_view_if_needed()
+    worktrees["tree-w-2"]["head"] = "neighbor-revised"
+    page_data_model.cmd_data_set(serve.page_dir, "atlas-worktrees", worktrees)
+    told(page)
+    expect(tree.locator("[data-atlas-pending]")).to_have_count(0)
+
     report = page.locator("#w-1 .atlas-worker-report")
     # The report's own words: the age after them is drawn by its own element.
     before = report.inner_text()

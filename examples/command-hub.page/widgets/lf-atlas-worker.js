@@ -1,63 +1,45 @@
 /* The worker puts its name and remit in a native disclosure. Its shadow view draws
  * the current state beside the authored name and the report before the remit. The
  * browser owns the fold; HeldReading lets the report stay still while it is read. */
-import {
-  Command,
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Schema,
-  Stream,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { HeldReading, readReports, readWork } from "/runtime/widget-api.js";
 import { ShowHeld } from "/runtime/widget-services.js";
 
-const ElementNode = Schema.instanceOf(HTMLElement).pipe(
-  Schema.overrideToEquivalence(() => Object.is),
-);
+const ElementNode = Schema.instanceOf(HTMLElement);
 const Report = Schema.Struct({
   text: Schema.String,
   heard: Schema.NullOr(Schema.String),
 });
-const decodeReport = Schema.decodeUnknownSync(Schema.fromJsonString(Report));
 
 const Status = {
   stateWord: Schema.NullOr(Schema.String),
   pending: Schema.Boolean,
 };
-const Message = UiSchema.TaggedEnum({
-  Observed: {},
-  ShowLatest: {},
-});
+const Message = UiSchema.TaggedEnum({ ShowLatest: {} });
 
-const PublishWorker = Command.make(
-  "PublishAtlasWorker",
-  { args: { host: ElementNode, ...Status } },
-  ({ host, stateWord, pending }) =>
-    Effect.sync(() => {
-      if (stateWord !== null) keeps(host, "state", stateWord);
-      if (host.hasAttribute("data-atlas-pending") !== pending) {
-        host.toggleAttribute("data-atlas-pending", pending);
-        host.dispatchEvent(new CustomEvent("atlas-reading", { bubbles: true }));
-      }
-      return Component.noop;
-    }),
-);
-
-// The plan's button requests release on each worker. Publish pending changes from
-// the same Mount, so the plan observes a worker only while it draws.
+// Publish the host's reading for the lifetime of the disclosure. A refresh
+// request goes to update, which asks Leaf to release the hold.
 const WorkerDisclosure = Mount.makeStream(
   "AtlasWorkerDisclosure",
   { args: { host: ElementNode, ...Status } },
   (_details, { host }, changes) =>
     Stream.merge(
-      Stream.map(changes, () => Message.Observed()),
+      changes.pipe(
+        Stream.tap(({ stateWord, pending }) =>
+          Effect.sync(() => {
+            if (stateWord !== null) keeps(host, "state", stateWord);
+            if (host.hasAttribute("data-atlas-pending") !== pending) {
+              host.toggleAttribute("data-atlas-pending", pending);
+              host.dispatchEvent(new Event("atlas-reading", { bubbles: true }));
+            }
+          }),
+        ),
+        Stream.drain,
+      ),
       Stream.fromEventListener(host, "atlas-show-latest").pipe(
-        Stream.map(() => Message.ShowLatest()),
+        Stream.as(Message.ShowLatest()),
       ),
     ),
 );
@@ -75,10 +57,6 @@ export const AtlasWorker = Html.component({
 }).make({
   init: () => ({}),
   update: {
-    Observed: ($) => {
-      const { host, stateWord, pending } = $.props;
-      return $.run(PublishWorker.make({ host, stateWord, pending }));
-    },
     ShowLatest: ($) => $.run(ShowHeld.make()),
   },
   view: (h) => {
@@ -87,7 +65,7 @@ export const AtlasWorker = Html.component({
       .onMount(WorkerDisclosure({ host, stateWord, pending }))
       .children(
         h.summary.attr("part", "summary").children(
-          h.slot.attr("name", "name"),
+          h.slot.attr("name", "name").children(host.id),
           h.span
             .class("atlas-worker-state")
             .attr("part", "state")
@@ -108,9 +86,7 @@ export const AtlasWorker = Html.component({
               .children(
                 report?.text ?? "",
                 report?.heard ? " Last heard " : null,
-                report?.heard
-                  ? h.el("lf-age").attr("datetime", report.heard)
-                  : null,
+                report?.heard ? h.el("lf-age").attr("datetime", report.heard) : null,
               ),
             h.slot,
           ),
@@ -130,9 +106,7 @@ function readingOf(host, reread) {
     reading = {
       held: new HeldReading(
         host,
-        () => [
-          ...(host.shadowRoot?.querySelectorAll(".atlas-worker-body") ?? []),
-        ],
+        () => [...(host.shadowRoot?.querySelectorAll(".atlas-worker-body") ?? [])],
         reread,
       ),
       shown: null,
@@ -160,14 +134,14 @@ defineWidget("lf-atlas-worker", AtlasWorker, {
       reading.shown = reading.held.hold(wanted);
       reading.pending = reading.shown !== wanted;
     }
+    /** @type {typeof Report.Type | null} */
+    const report = reading.shown === null ? null : JSON.parse(reading.shown);
     return {
       host,
       stateWord:
-        typeof worker?.state === "string"
-          ? worker.state
-          : host.getAttribute("state"),
+        typeof worker?.state === "string" ? worker.state : host.getAttribute("state"),
       quiet: worker?.quiet ?? false,
-      report: reading.shown === null ? null : decodeReport(reading.shown),
+      report,
       pending: reading.pending,
     };
   },

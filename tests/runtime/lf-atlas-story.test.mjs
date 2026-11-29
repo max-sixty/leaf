@@ -29,7 +29,7 @@ test("the worktree keeps the snapshot it can show while new evidence is held", (
       },
     };
     const latest = { [id]: { ...value[id], head: "3c", tests: "passing" } };
-    const s = yield* Story.make(AtlasTree, { host, id, value });
+    const s = yield* Story.make(AtlasTree, { host, id, ready: true, value });
 
     s.send({ _tag: "SnapshotRead", value: latest, pending: true });
     assert.equal(s.model.value, value);

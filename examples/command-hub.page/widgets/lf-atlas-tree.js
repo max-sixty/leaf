@@ -12,12 +12,10 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { HeldReading } from "/runtime/widget-api.js";
+import { HeldReading, readHistory } from "/runtime/widget-api.js";
 import { ShowHeld } from "/runtime/widget-services.js";
 
-const Host = Schema.instanceOf(HTMLElement).pipe(
-  Schema.overrideToEquivalence(() => (a, b) => a === b),
-);
+const Host = Schema.instanceOf(HTMLElement);
 const Worktree = Schema.Struct({
   branch: Schema.String,
   base: Schema.String,
@@ -71,7 +69,7 @@ const ReadSnapshot = Mount.makeStream(
       host: Host,
       id: Schema.String,
       value: SnapshotIdentity,
-      presented: Schema.Boolean,
+      ready: Schema.Boolean,
     },
   },
   (_summary, initial, changes) =>
@@ -87,10 +85,12 @@ const ReadSnapshot = Mount.makeStream(
       ).pipe(
         Stream.map((next) => {
           current = next ?? current;
-          const { id, value } = current;
+          const { id, value, ready } = current;
           // A shared source can change other worktrees without moving this one.
           const wanted = JSON.stringify(worktree(value, id));
-          return Message.SnapshotRead({ value, pending: held.hold(wanted) !== wanted });
+          // The phase change seeds the hold even when the snapshot stays equal.
+          const shown = held.hold(wanted);
+          return Message.SnapshotRead({ value, pending: ready && shown !== wanted });
         }),
       );
       const requests = Stream.fromEventListener(host, "atlas-show-latest").pipe(
@@ -125,7 +125,7 @@ export const AtlasTree = Html.component({
     ...widgetProps,
     host: Host,
     id: Schema.String,
-    presented: Schema.optional(Schema.Boolean),
+    ready: Schema.Boolean,
     value: Schema.optional(Snapshot),
   }),
   model: Schema.Struct({ value: Snapshot, pending: Schema.Boolean }),
@@ -138,7 +138,7 @@ export const AtlasTree = Html.component({
     ShowLatest: ($) => $.run(ShowHeld.make()),
   },
   view: (h, { value, pending }) => {
-    const { host, id, presented = false } = h.props;
+    const { host, id, ready } = h.props;
     const record = worktree(value, id);
     return h.details
       .class("atlas-tree")
@@ -149,7 +149,7 @@ export const AtlasTree = Html.component({
       .onMount(ReportDrawn({ host, id, value, pending }))
       .children(
         h.summary
-          .onMount(ReadSnapshot({ host, id, presented, value: h.props.value ?? null }))
+          .onMount(ReadSnapshot({ host, id, ready, value: h.props.value ?? null }))
           .children("Worktree evidence"),
         record
           ? [
@@ -181,13 +181,5 @@ export const AtlasTree = Html.component({
 
 defineWidget("lf-atlas-tree", AtlasTree, {
   properties: ["value"],
-  inputs: (host, reread, signal) => {
-    const page = host.ownerDocument;
-    const presented = page.body.hasAttribute("data-lf-presented");
-    // A draw during preparation is not a HeldReading baseline. Give it the
-    // first complete presentation even when the bound value has stayed equal.
-    if (!presented)
-      page.addEventListener("lf-presentation", reread, { once: true, signal });
-    return { host, id: host.id, presented };
-  },
+  inputs: (host) => ({ host, id: host.id, ready: readHistory().phase === "ready" }),
 });

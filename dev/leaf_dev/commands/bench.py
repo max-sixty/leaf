@@ -878,9 +878,9 @@ def atlas_sections(n: int) -> str:
         f'<lf-atlas-plan id="scope-{i}" overview="overview-{i}">'
         f'<lf-atlas-task id="task-{i}" status="blocked"><strong>Parser review</strong>'
         f'<lf-atlas-worker id="worker-{i}" state="working" on="task-{i}">'
-        '<strong slot="name">Parser worker</strong>Checking declarations.'
+        '<strong slot="name">Parser worker</strong><div>Checking declarations.'
         f'<lf-atlas-tree id="tree-{i}" source="atlas-worktrees"></lf-atlas-tree>'
-        "</lf-atlas-worker></lf-atlas-task></lf-atlas-plan></section>"
+        "</div></lf-atlas-worker></lf-atlas-task></lf-atlas-plan></section>"
         for i in range(n)
     )
     return page("Atlas plans", "".join(scopes))

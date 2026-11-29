@@ -22,9 +22,7 @@ import {
 } from "/runtime/widget-api.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 
-const ElementNode = Schema.instanceOf(HTMLElement).pipe(
-  Schema.overrideToEquivalence(() => (a, b) => a === b),
-);
+const ElementNode = Schema.instanceOf(HTMLElement);
 const Counts = Schema.Struct({
   progress: Schema.String,
   running: Schema.Number,
@@ -33,7 +31,6 @@ const Counts = Schema.Struct({
   stopped: Schema.Number,
 });
 const Stopped = Schema.Array(Schema.Tuple([Schema.String, Schema.String]));
-const decodeStopped = Schema.decodeUnknownSync(Schema.fromJsonString(Stopped));
 const Props = Schema.Struct({
   host: ElementNode,
   label: Schema.String,
@@ -49,29 +46,7 @@ const Props = Schema.Struct({
   ),
 });
 
-const Message = UiSchema.TaggedEnum({
-  OverviewChanged: {},
-  ChildrenChanged: {},
-  PressedLatest: {},
-});
-
-/** @param {HTMLElement} host @param {HTMLElement} button @param {boolean} pending */
-function setLatestButton(host, button, pending) {
-  button.toggleAttribute(
-    "disabled",
-    !pending && !host.querySelector("[data-atlas-pending]"),
-  );
-}
-
-const LatestButton = Command.make(
-  "SetAtlasLatestButton",
-  { args: { host: ElementNode, button: ElementNode, pending: Schema.Boolean } },
-  ({ host, button, pending }) =>
-    Effect.sync(() => {
-      setLatestButton(host, button, pending);
-      return Component.noop;
-    }),
-);
+const Message = UiSchema.TaggedEnum({ PressedLatest: {} });
 
 export const ShowAtlasChildren = Command.make(
   "ShowAtlasChildren",
@@ -84,78 +59,85 @@ export const ShowAtlasChildren = Command.make(
     }),
 );
 
-// This list is inside the author's disclosure, outside the component's root. Effect UI has no portal
-// from the component's view to that list. Reuse the links by destination so a reorder retains
-// the link the reader is on.
-const WriteOverview = Command.make(
-  "WriteAtlasOverview",
-  { args: Props },
-  ({ host, label, overview }) =>
-    Effect.sync(() => {
-      keeps(host, "role", "group");
-      keeps(host, "aria-label", label);
-      if (!overview) return Component.noop;
-      const { region, list, button, counts, stopped, pending } = overview;
-      setLatestButton(host, button, pending);
-      for (const [name, value] of Object.entries(counts)) {
-        const count = region.querySelector(`[data-atlas-count="${name}"]`);
-        keeps(count, "data-lf-gen", "1");
-        count?.toggleAttribute("data-lf-said", true);
-        keepsText(count, value);
+// The list sits inside the authored disclosure, which needs a portal from this
+// component's view. Retain links by destination so they keep focus on reorder.
+/** @param {typeof Props.Type} reading */
+function writeOverview({ host, label, overview }) {
+  keeps(host, "role", "group");
+  keeps(host, "aria-label", label);
+  if (!overview) return;
+  const { region, list, counts, stopped } = overview;
+  for (const [name, value] of Object.entries(counts)) {
+    const count = region.querySelector(`[data-atlas-count="${name}"]`);
+    keeps(count, "data-lf-gen", "1");
+    count?.toggleAttribute("data-lf-said", true);
+    keepsText(count, value);
+  }
+  keeps(list, "data-lf-gen", "1");
+  list.toggleAttribute("data-lf-echo", true);
+  /** @type {Map<string, {row: Element, link: Element}>} */
+  const existing = new Map();
+  for (const row of list.children) {
+    const link = row.querySelector("a[href]");
+    const href = link?.getAttribute("href");
+    if (link && href) existing.set(href, { row, link });
+  }
+  setChildren(
+    list,
+    stopped.map(([id, title]) => {
+      const href = `#${id}`;
+      const row = existing.get(href);
+      if (row) {
+        keepsText(row.link, title);
+        return row.row;
       }
-      keeps(list, "data-lf-gen", "1");
-      list.toggleAttribute("data-lf-echo", true);
-      /** @type {Map<string, {row: Element, link: Element}>} */
-      const existing = new Map();
-      for (const row of list.children) {
-        const link = row.querySelector("a[href]");
-        const href = link?.getAttribute("href");
-        if (link && href) existing.set(href, { row, link });
-      }
-      setChildren(
-        list,
-        stopped.map(([id, title]) => {
-          const href = `#${id}`;
-          const row = existing.get(href);
-          if (row) {
-            keepsText(row.link, title);
-            return row.row;
-          }
-          const li = list.ownerDocument.createElement("li");
-          const link = list.ownerDocument.createElement("a");
-          link.setAttribute("href", href);
-          link.textContent = title;
-          li.append(link);
-          return li;
-        }),
-      );
-      return Component.noop;
+      const li = list.ownerDocument.createElement("li");
+      const link = list.ownerDocument.createElement("a");
+      link.setAttribute("href", href);
+      link.textContent = title;
+      li.append(link);
+      return li;
     }),
-);
+  );
+}
 
 const WatchOverview = Mount.makeStream(
   "WatchAtlasOverview",
   { args: Props },
-  (_marker, { host }, changes) =>
-    Stream.merge(
-      changes.pipe(Stream.map(() => Message.OverviewChanged())),
-      Stream.merge(
-        changes.pipe(
-          Stream.map(({ overview }) => overview?.button),
-          Stream.changesWith((a, b) => a === b),
-          Stream.switchMap((button) =>
-            button
-              ? Stream.fromEventListener(button, "click").pipe(
-                  Stream.map(() => Message.PressedLatest()),
-                )
-              : Stream.empty,
-          ),
-        ),
-        Stream.fromEventListener(host, "atlas-reading").pipe(
-          Stream.map(() => Message.ChildrenChanged()),
-        ),
+  (_marker, initial, changes) => {
+    const { host } = initial;
+    let overview = initial.overview;
+    const writes = Stream.merge(
+      changes,
+      Stream.fromEventListener(host, "atlas-reading").pipe(Stream.as(null)),
+    ).pipe(
+      Stream.tap((next) =>
+        Effect.sync(() => {
+          if (next) {
+            overview = next.overview;
+            writeOverview(next);
+          }
+          overview?.button.toggleAttribute(
+            "disabled",
+            !overview.pending && !host.querySelector("[data-atlas-pending]"),
+          );
+        }),
       ),
-    ),
+      Stream.drain,
+    );
+    const presses = changes.pipe(
+      Stream.map(({ overview }) => overview?.button),
+      Stream.changesWith((a, b) => a === b),
+      Stream.switchMap((button) =>
+        button
+          ? Stream.fromEventListener(button, "click").pipe(
+              Stream.as(Message.PressedLatest()),
+            )
+          : Stream.empty,
+      ),
+    );
+    return Stream.merge(writes, presses);
+  },
 );
 
 export const AtlasPlan = Html.component({
@@ -166,19 +148,6 @@ export const AtlasPlan = Html.component({
 }).make({
   init: () => ({}),
   update: {
-    OverviewChanged: ($) => $.run(WriteOverview.make($.props)),
-    ChildrenChanged: ($) => {
-      const { host, overview } = $.props;
-      return overview
-        ? $.run(
-            LatestButton.make({
-              host,
-              button: overview.button,
-              pending: overview.pending,
-            }),
-          )
-        : $;
-    },
     PressedLatest: ($) =>
       $.run(ShowHeld.make()).run(ShowAtlasChildren.make({ host: $.props.host })),
   },
@@ -229,6 +198,8 @@ defineWidget("lf-atlas-plan", AtlasPlan, {
       heldByPlan.set(host, held);
     }
     const shown = held.hold(latest);
+    /** @type {typeof Stopped.Type} */
+    const shownStopped = JSON.parse(shown);
     return {
       host,
       label,
@@ -237,7 +208,7 @@ defineWidget("lf-atlas-plan", AtlasPlan, {
         list,
         button,
         counts,
-        stopped: decodeStopped(shown),
+        stopped: shownStopped,
         pending: latest !== shown,
       },
     };

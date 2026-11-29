@@ -718,8 +718,10 @@ def test_task_hierarchy_is_accessible_through_reports_and_revisions(browser, ser
 
     # Naming references the title node, so a revision's replacement title is what
     # the group says. The command root also reads its current label after patching.
-    changed = COMMAND_HUB_PAGE.replace(path[-1], "Verify the final corpus").replace(
-        path[0], "Ready for the shadow week"
+    changed = (
+        COMMAND_HUB_PAGE.replace(path[-1], "Verify the final corpus")
+        .replace(path[0], "Ready for the shadow week")
+        .replace('<strong slot="name">w-1</strong>', "<strong>w-1</strong>")
     )
     changed_path = ["Ready for the shadow week", *path[1:-1], "Verify the final corpus"]
     stamp_page(serve.page_dir, changed, "Clarify the plan's current titles")
@@ -728,6 +730,8 @@ def test_task_hierarchy_is_accessible_through_reports_and_revisions(browser, ser
     assert path[-1] not in groups
     assert path[0] not in groups
     summary = page.locator("#w-1 summary:has(.atlas-worker-state)")
+    expect(page.locator("#w-1 > strong")).not_to_have_attribute("slot", "name")
+    expect(summary).to_contain_text("w-1")
     summary.click()
     expect(
         page.locator("#w-1 details:has(> summary .atlas-worker-state)")

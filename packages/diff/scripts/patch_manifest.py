@@ -10,17 +10,27 @@ Reads a UTF-8 patch on stdin and writes manifest JSON on stdout, ready for
 
     git diff main... | leaf package run diff patch_manifest.py | leaf data set PAGE SOURCE
 
-Each record keys a file's raw Git evidence by its destination path. The browser
-alone derives and validates display metadata. Textual hunks render when opened;
-compressed binary payloads are omitted after their Git marker. Sections sharing
-a path travel together, including a native delete/add file-type replacement.
+Each record keys a file's raw Git evidence by its destination path. When run inside the
+Git repository that produced the patch, each modified textual file whose preimage blob
+is in the object store and within `MAX_BEFORE_BYTES` also carries `before`, so `lf-diff`
+can expand lines outside its hunks. The browser alone derives and validates display
+metadata. Textual hunks render when opened; compressed binary payloads are omitted after
+their Git marker. Sections sharing a path travel together, including a native delete/add
+file-type replacement.
 """
 
 import codecs
 import io
 import json
 import re
+import subprocess
 import sys
+
+MAX_BEFORE_BYTES = 256 * 1024
+_INDEX_RE = re.compile(r"^index ([0-9a-f]+)\.\.[0-9a-f]+", re.MULTILINE)
+_BINARY_RE = re.compile(r"^(?:Binary files .+ differ|GIT binary patch)$", re.MULTILINE)
+_ONE_SIDED_RE = re.compile(r"^(?:new|deleted) file mode ", re.MULTILINE)
+_HUNK_RE = re.compile(r"^@@ ", re.MULTILINE)
 
 
 def _git_path(token: str) -> str:
@@ -28,6 +38,60 @@ def _git_path(token: str) -> str:
     if token.startswith('"'):
         return codecs.escape_decode(token[1:-1].encode())[0].decode()
     return token
+
+
+def _preimage_oid(patch: str) -> str | None:
+    """The preimage blob id of a single-section textual change, or None."""
+    if patch.count("\ndiff --git ") > 0:
+        return None
+    if _BINARY_RE.search(patch) or _ONE_SIDED_RE.search(patch) or not _HUNK_RE.search(patch):
+        return None
+    header = patch.partition("\n@@ ")[0]
+    match = _INDEX_RE.search(header)
+    if not match:
+        return None
+    oid = match.group(1)
+    return None if set(oid) == {"0"} else oid
+
+
+def _read_git_blobs(oids: list[str]) -> dict[str, str]:
+    """Read UTF-8 text blobs from the current Git repository in one batch call."""
+    if not oids:
+        return {}
+    unique = list(dict.fromkeys(oids))
+    try:
+        proc = subprocess.run(
+            ["git", "cat-file", "--batch"],
+            input="".join(f"{oid}\n" for oid in unique).encode("ascii"),
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        return {}
+    if proc.returncode != 0:
+        return {}
+    stream = io.BytesIO(proc.stdout)
+    blobs: dict[str, str] = {}
+    for oid in unique:
+        header = stream.readline()
+        if not header:
+            break
+        parts = header.rstrip(b"\r\n").split(b" ")
+        if len(parts) != 3:
+            continue
+        try:
+            size = int(parts[2])
+        except ValueError:
+            continue
+        raw = stream.read(size)
+        stream.read(1)  # trailing LF written by `git cat-file --batch`
+        if parts[1] != b"blob" or len(raw) != size or size > MAX_BEFORE_BYTES:
+            continue
+        try:
+            blobs[oid] = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+    return blobs
 
 
 def patch_manifest(source: str) -> dict:
@@ -46,7 +110,19 @@ def patch_manifest(source: str) -> dict:
         if marker := re.search(r"^GIT binary patch$", section, re.MULTILINE):
             section = section[: marker.end()] + "\n"
         files[path] = files.get(path, "") + section
-    return {"files": [{"path": path, "patch": patch} for path, patch in files.items()]}
+    oids = {
+        path: oid
+        for path, patch in files.items()
+        if (oid := _preimage_oid(patch)) is not None
+    }
+    blobs = _read_git_blobs(list(oids.values()))
+    entries = []
+    for path, patch in files.items():
+        entry: dict[str, str] = {"path": path, "patch": patch}
+        if (oid := oids.get(path)) is not None and (before := blobs.get(oid)) is not None:
+            entry["before"] = before
+        entries.append(entry)
+    return {"files": entries}
 
 
 def main() -> int:

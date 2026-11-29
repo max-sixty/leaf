@@ -505,7 +505,10 @@ pre[data-overflow="wrap"] .lf-diff-rows {
 /* A separator's label describes the source rather than quoting it, so it takes the
    chrome's face, as the path does the reverse. The row keeps the source's face,
    so its inset measures the code column in the code's `ch`; the label is a block so
-   its line box holds only its own face and the row stays one source line tall. */
+   its line box holds only its own face and the row stays one source line tall. An
+   expandable separator keeps its label and inline presses pinned to the code column
+   while wide source lines scroll sideways, with inset focus rings so the scroller's
+   overflow never clips a ring on the first or last separator. */
 :where(:host(lf-diff))
   :where([data-separator-wrapper]):is(
     [data-separator-wrapper],
@@ -515,6 +518,18 @@ pre[data-overflow="wrap"] .lf-diff-rows {
   display: block;
   font: var(--lf-font-small);
   line-height: var(--lf-code-line);
+}
+.lf-diff-separator-bar {
+  position: sticky;
+  inset-inline-start: calc(var(--lf-diff-gutter) + 2ch);
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 1.25ch;
+  max-inline-size: calc(100cqw - var(--lf-diff-gutter) - 2ch - 8px);
+}
+.lf-diff-expand {
+  --lf-ring-at: var(--lf-focus-ring-inset);
 }
 /* Container units are the visible reader width, while max-content lets source rows
    extend horizontally. Inline-size containment keeps a long remark from widening
@@ -607,6 +622,10 @@ pre[data-overflow="wrap"] .lf-diff-rows {
   .lf-diff-thread-outlet:not(.lf-diff-file-thread-outlet) {
     position: static;
     inline-size: 100%;
+  }
+  .lf-diff-separator-bar {
+    position: static;
+    max-inline-size: none;
   }
 }
 

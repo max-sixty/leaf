@@ -12,8 +12,8 @@
  * or of a page of parts. `inputs` reads the panels (`viewMembers`) and what each tab
  * shows of its panel, and the Model holds which panel is open, as view state for this
  * user. One Mount on the view's node (`SwitchPanels`) does what the view can't draw:
- * it dresses the panels, shows the open one, keeps the strip's measured marks, and
- * hears the browser reveal a panel.
+ * it dresses the panels, shows the open one, hears the browser reveal a panel, and
+ * measures the strip, whose measure the view draws (`ResizedStrip`).
  *
  * The open panel. Which tab a set opens on is the runtime's (`openingView`), which
  * selects the member before its first paint (`views`); it seeds the Model. Switching is
@@ -31,10 +31,12 @@
  * panel is still fragment travel (records/history.js).
  *
  * Each opening is a cue the Model counts (`cue`, `cues`): the set's arrival, a press,
- * a step by key, or a reveal. The Mount reads the count to tell a new opening from a
- * draw that changes nothing it acts on, so a press on the open tab, which opens nothing
- * new, still brings the tab back into the strip, the user's way back to it after
- * scrolling the row away.
+ * a step by key, or a reveal. What an opening does to the strip is the Mount's, since
+ * a reveal kept within the strip, a highlight and a walk's place act on nodes the view
+ * drew that no Command reaches (effect-widget.js, "Effect UI's limits"), so the Mount
+ * reads the count to tell a new opening from a draw that changes nothing it acts on. A
+ * press on the open tab, which opens nothing new, still brings the tab back into the
+ * strip, the user's way back to it after scrolling the row away.
  *
  * The authored `flow="page"` puts the set in the document's flow (`flow`), and the
  * package styles its unframed face, separately from the address above. In document flow
@@ -77,7 +79,7 @@
  * and Home and End reach the ends, as in the ARIA tabs pattern; a list that runs down
  * beside its panels is walked down too. A step goes from the tab focus is on, which the
  * Model hears as focus arrives (`FocusedTab`), and lands the user on the tab it opens
- * (`lands`), whose place the panel says (`lf-walk`). Enter and Space open a focused tab
+ * (`lands`), whose place Leaf's panel says (`lf-walk`). Enter and Space open a focused tab
  * that isn't open, as after travel put focus on a tab's name. A pointer's press opens
  * its tab too (`PressedTab`).
  *
@@ -154,8 +156,10 @@ import { Keys, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { offerAttributes, selectableAttributes } from "/runtime/lib/controls.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionIcon, iconAttributes, iconMarkup } from "/runtime/lib/icon-paths.js";
-import { PRESS } from "/runtime/lib/keys.js";
+import { PRESS, rowArrows } from "/runtime/lib/keys.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
+import { rove } from "/runtime/lib/roving.js";
+import { WALK, layoutChanged } from "/runtime/lib/widget-events.js";
 import { tally } from "/runtime/lib/obligation-tally.js";
 
 const ElementNode = Schema.instanceOf(Element);
@@ -196,7 +200,9 @@ export const TabsProps = Schema.Struct({
   // panels stand in the page's flow.
   root: Schema.Boolean,
   flow: Schema.Boolean,
-  rtl: Schema.Boolean,
+  // The arrows that step back and ahead along the strip's row (`rowArrows`).
+  back: Schema.String,
+  ahead: Schema.String,
   // The strip's name (`nameOf`).
   label: Schema.String,
   agent: Schema.String,
@@ -213,6 +219,12 @@ export const TabsModel = Schema.Struct({
   // How the open panel last opened, and how many openings there have been.
   cue: TabsCue,
   cues: Schema.Number,
+  // What the strip's last measure found: whether its names run down a column, whether
+  // a side list's list scrolls on its own (`--lf-holds-height`), and whether a page's
+  // list of parts stands over the open part rather than beside it.
+  vertical: Schema.Boolean,
+  holds: Schema.Boolean,
+  over: Schema.Boolean,
 });
 
 export const TabsMessage = UiSchema.TaggedEnum({
@@ -221,7 +233,11 @@ export const TabsMessage = UiSchema.TaggedEnum({
   SteppedToTab: { id: Schema.String },
   RevealedPanel: { id: Schema.String },
   ScrolledStrip: {},
-  ResizedStrip: {},
+  ResizedStrip: {
+    vertical: Schema.Boolean,
+    holds: Schema.Boolean,
+    over: Schema.Boolean,
+  },
 });
 
 // The id of the tab that shows the panel `id`, which the panel's `aria-labelledby`
@@ -238,8 +254,8 @@ function opened(panels, model, id, cue, pointer) {
   if (to < 0) return null;
   const from = model.open === null ? -1 : ids.indexOf(model.open);
   return {
+    ...model,
     open: id,
-    focused: model.focused,
     travel:
       to === from ? model.travel : pointer && from >= 0 && Math.abs(to - from) === 1,
     cue,
@@ -309,10 +325,19 @@ function runsOf(panels) {
 }
 
 // The tab a step lands the user on: the one showing the panel `id`, in the strip the
-// step was pressed in.
-const landsOn = (id) => (from) =>
-  from?.closest('[role="tablist"]')?.querySelector(`[id="${CSS.escape(tabId(id))}"]`) ??
-  null;
+// step was pressed in. One reader per id, so a row drawn again reads the same and its
+// scope states nothing new (effect-widget.js, `Keys`).
+const landers = new Map();
+function landsOn(id) {
+  let lands = landers.get(id);
+  if (!lands) {
+    const selector = `[id="${CSS.escape(tabId(id))}"]`;
+    lands = (from) =>
+      from?.closest('[role="tablist"]')?.querySelector(selector) ?? null;
+    landers.set(id, lands);
+  }
+  return lands;
+}
 
 /** The keys on a tab, which step from the tab focus is on, as in the ARIA tabs
  *  pattern. The keys apply only while focus is on a tab, which says so as it arrives
@@ -333,9 +358,7 @@ function tabKeys(props, model) {
       : { message: TabsMessage.SteppedToTab({ id }), lands: landsOn(id) };
   // Across the row, back is the way the names run from; a list standing beside its
   // panels is read down, so it walks down too.
-  const [back, ahead] = props.rtl
-    ? ["ArrowRight", "ArrowLeft"]
-    : ["ArrowLeft", "ArrowRight"];
+  const { back, ahead } = props;
   const down = props.side || (props.parts && props.root);
   return {
     title: "On a tab",
@@ -496,10 +519,7 @@ const childOf = (panel) => {
 // each panel that changed and on itself, so what the panels hold, such as a widget that
 // fills its panel, and what Leaf measured of the set, read their layout again.
 const sayLayout = (...owners) => {
-  for (const owner of owners)
-    owner?.dispatchEvent(
-      new CustomEvent("lf-layout", { bubbles: true, composed: true }),
-    );
+  for (const owner of owners) if (owner) layoutChanged(owner);
 };
 
 /** The strip's and the panels' side of the set: what the view leaves to the nodes it
@@ -550,19 +570,17 @@ class Strip {
       // a scrolling panel takes a native stop without tabindex, so closed panels are
       // taken out of the tab order.
       keepView(host, open);
-      for (const panel of panels) keeps(panel, "tabindex", panel === open ? "0" : "-1");
+      rove(panels, open);
       this.#flash?.cancel();
       this.#flash = null;
     }
-    this.#syncListRegion();
-    this.#declareHeader();
     const tab = this.#openTab();
     if (cue === "step" && tab) {
       // Said at the step, before its landing scrolls, so a list running past the
       // window's edge says the place even where the landing brings the rest in.
       const all = [...this.#strip.querySelectorAll('[role="tab"]')];
       tab.dispatchEvent(
-        new CustomEvent("lf-walk", {
+        new CustomEvent(WALK, {
           bubbles: true,
           composed: true,
           detail: {
@@ -598,7 +616,7 @@ class Strip {
     host.classList.toggle("lf-ring-frame", true);
     for (const panel of panels) {
       // Every panel is a scroll surface, and a side list's is a reading region too
-      // (`#syncListRegion`).
+      // (`#position`).
       keeps(panel, "data-lf-scroll", side ? "panel" : "");
       keeps(panel, "role", "tabpanel");
       keeps(panel, "aria-label", panel.getAttribute("label"));
@@ -651,61 +669,43 @@ class Strip {
     });
   };
 
-  // A side list's panels are reading regions whatever their posture, as panes are
-  // (`#arrive` marks them), so the user's place in an item survives the workspace
-  // flowing and filling the window again. Its list is one only while it scrolls on its
-  // own, which the theme declares on it (`--lf-holds-height`): a column, sticking
-  // beside the item or filling the height a full-height workspace gives it, or that
-  // workspace's stacked row. A row over the item elsewhere keeps its open tab in view
-  // itself (`#showTab`), and observed as a region there, its own scrolling as it turned
-  // into a row ended the size observers' pass with notifications undelivered. Which it
-  // is follows the window, so the strip's size observer asks again.
-  #syncListRegion() {
-    const strip = this.#strip;
-    const holds =
-      this.#now?.side &&
-      strip.isConnected &&
-      getComputedStyle(strip).getPropertyValue("--lf-holds-height").trim() === "1";
-    keeps(strip, "data-lf-scroll", holds ? "list" : "");
-  }
-
-  // A page-flow strip sticks at the window's top over the whole document, so it is a
-  // sticky header of the root: its border-box height joins the root landing inset
-  // through its `data-lf-root-header` mark, and every landing arrives below it. What
-  // the strip stands over inside its panels stacks through `--lf-top` (the package
-  // theme). A page's list of parts is that header only while it is a row over the open
-  // part, as on a phone; beside the part it covers none of it. Which the list is
-  // follows the window, so the strip's size observer asks again.
-  #declareHeader() {
-    const now = this.#now;
-    const strip = this.#strip;
-    if (!now) return;
-    const over =
-      !now.parts ||
-      Boolean(
-        now.open &&
-        strip.getBoundingClientRect().right > now.open.getBoundingClientRect().left + 1,
-      );
-    strip.toggleAttribute("data-lf-root-header", now.flow && over && strip.isConnected);
-  }
-
-  // The open tab stays in the row as the strip's width changes, and not only when a tab
-  // opens: a narrowed window, a panel opening beside the page, or a side list's column
-  // turning into a row would otherwise leave the open tab past the edge. It follows the
-  // size delivery before the resized strip paints. The tablist says which way its names
-  // run, the way the theme lays them (`--lf-tabstrip-flow`): down a column, and across
-  // the row a narrow window stacks a side list or a page's parts into, as every other
-  // strip runs (the tablist default).
+  // The strip's measure, which the view draws (`ResizedStrip`), and the open tab kept
+  // in the row as the strip's width changes, and not only when a tab opens: a narrowed
+  // window, a panel opening beside the page, or a side list's column turning into a row
+  // would otherwise leave the open tab past the edge. It follows the size delivery
+  // before the resized strip paints, and each of these follows the window.
+  //
+  // - The tablist says which way its names run, the way the theme lays them
+  //   (`--lf-tabstrip-flow`): down a column, and across the row a narrow window stacks a
+  //   side list or a page's parts into, as every other strip runs (the tablist default).
+  // - A side list's panels are reading regions whatever their posture, as panes are
+  //   (`#arrive` marks them), so the user's place in an item survives the workspace
+  //   flowing and filling the window again. Its list is one only while it scrolls on
+  //   its own, which the theme declares on it (`--lf-holds-height`): a column, sticking
+  //   beside the item or filling the height a full-height workspace gives it, or that
+  //   workspace's stacked row. A row over the item elsewhere keeps its open tab in view
+  //   itself (`#showTab`), and observed as a region there, its own scrolling as it
+  //   turned into a row ended the size observers' pass with notifications undelivered.
+  // - A page-flow strip sticks at the window's top over the whole document, so it is a
+  //   sticky header of the root: its border-box height joins the root landing inset
+  //   through its `data-lf-root-header` mark, and every landing arrives below it. What
+  //   the strip stands over inside its panels stacks through `--lf-top` (the package
+  //   theme). A page's list of parts is that header only while it is a row over the
+  //   open part, as on a phone; beside the part it covers none of it.
   #position() {
     const strip = this.#strip;
-    keeps(
-      strip,
-      "aria-orientation",
-      getComputedStyle(strip).flexDirection === "column" ? "vertical" : null,
+    const style = getComputedStyle(strip);
+    const open = this.#now?.open;
+    this.#send(
+      TabsMessage.ResizedStrip({
+        vertical: style.flexDirection === "column",
+        holds: style.getPropertyValue("--lf-holds-height").trim() === "1",
+        over: Boolean(
+          open &&
+          strip.getBoundingClientRect().right > open.getBoundingClientRect().left + 1,
+        ),
+      }),
     );
-    this.#send(TabsMessage.ResizedStrip());
-    this.#syncListRegion();
-    this.#declareHeader();
     this.#showTab(this.#openTab());
   }
 
@@ -769,10 +769,10 @@ const SwitchPanels = Mount.makeStream(
           ),
           (strip) => Effect.sync(() => strip.close()),
         );
-        // `changes` starts with the args the view first drew. Effect UI hands a Mount a
-        // later draw's args while it is still patching the nodes; the strip reads only
-        // nodes every draw keeps, the panels and the tabs by their ids, so it follows
-        // them at once, and a reveal's highlight starts with the selection it marks.
+        // `changes` starts with the args the view first drew. Effect UI hands the view's
+        // own node a later draw's args once it has patched the nodes inside it, before
+        // that draw commits, so the strip stands drawn and the Mount follows at once,
+        // and a reveal's highlight starts with the selection it marks.
         yield* Stream.runForEach(Stream.zipWithPrevious(changes), ([before, now]) =>
           Effect.sync(() =>
             strip.follow(before._tag === "Some" ? before.value : null, now),
@@ -798,6 +798,9 @@ export const TabSet = Html.component({
     travel: false,
     cue: "arrival",
     cues: 0,
+    vertical: false,
+    holds: false,
+    over: false,
   }),
   update: {
     PressedTab: ($, { id, pointer }) => {
@@ -815,7 +818,15 @@ export const TabSet = Html.component({
     FocusedTab: ($, { id }) =>
       $.model.focused === id ? $.model : $.evolve({ focused: id }),
     ScrolledStrip: ($) => ($.model.travel ? $.evolve({ travel: false }) : $.model),
-    ResizedStrip: ($) => ($.model.travel ? $.evolve({ travel: false }) : $.model),
+    ResizedStrip: ($, { vertical, holds, over }) => {
+      const { model } = $;
+      return model.travel ||
+        model.vertical !== vertical ||
+        model.holds !== holds ||
+        model.over !== over
+        ? $.evolve({ travel: false, vertical, holds, over })
+        : model;
+    },
   },
   view: (h, model) => {
     const props = h.props;
@@ -849,6 +860,12 @@ export const TabSet = Html.component({
       .attrs(offerAttributes("div", "lf-tabstrip"))
       .attr("role", "tablist")
       .attr("aria-label", props.label || undefined)
+      .attr("aria-orientation", model.vertical ? "vertical" : undefined)
+      .attr("data-lf-scroll", side && model.holds ? "list" : "")
+      .attr(
+        "data-lf-root-header",
+        props.flow && (!props.parts || model.over) ? "" : undefined,
+      )
       .attr("data-lf-down", down ? "" : undefined)
       .attr("data-lf-selection-travel", model.travel ? "" : undefined)
       .onMount(Keys({ scope: tabKeys(props, model) }))
@@ -884,7 +901,15 @@ export const TabSet = Html.component({
 const places = new WeakMap();
 function watchPlace(host, reread) {
   if (places.has(host)) return;
-  const observer = new MutationObserver(reread);
+  const observer = new MutationObserver((records) => {
+    const set = (node) => node instanceof Element && node.localName === host.localName;
+    if (
+      records.some(({ addedNodes, removedNodes }) =>
+        [...addedNodes, ...removedNodes].some(set),
+      )
+    )
+      reread();
+  });
   places.set(host, observer);
   whileConnected(host, () => {
     const main = host.parentElement;
@@ -906,6 +931,7 @@ function watchPlace(host, reread) {
 export const tabSetInputs = (parts) => (host, reread) => {
   watchPlace(host, reread);
   const side = host.getAttribute("list") === "side";
+  const [back = "ArrowLeft", ahead = "ArrowRight"] = rowArrows(host);
   const main = host.parentElement;
   const root =
     !!main &&
@@ -942,7 +968,8 @@ export const tabSetInputs = (parts) => (host, reread) => {
     parts,
     root,
     flow: parts ? root : host.getAttribute("flow") === "page",
-    rtl: host.matches(":dir(rtl)"),
+    back,
+    ahead,
     label: nameOf(host) || (root ? nameOf(document) : ""),
     agent: agentName(),
     initialOpen: openingView(host)?.id ?? null,

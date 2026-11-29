@@ -171,14 +171,21 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     }""")
     assert clearance["ringBottom"] <= clearance["answerTop"], clearance
 
-    # A move puts the set back before the microtask in which leaving the page would
-    # close its root (effect-widget.js, "Lifecycle").
+    # The set moves elsewhere in the page and back, each move a mutation batch of its
+    # own. A move keeps the set in the page, so it keeps its root (effect-widget.js,
+    # "Lifecycle"); one taken out of the page past a microtask would draw anew.
     moved = page.locator("#queue").evaluate(
-        """queue => {
+        """async queue => {
           const parent = queue.parentElement;
           const next = queue.nextSibling;
           const firstTab = queue.querySelector('.lf-tab-btn');
-          queue.remove();
+          await new Promise(resolve => {
+            const observer = new MutationObserver(() => {
+              observer.disconnect(); resolve();
+            });
+            observer.observe(parent, {childList: true});
+            parent.insertBefore(queue, next ? null : parent.firstChild);
+          });
           parent.insertBefore(queue, next);
           return firstTab === queue.querySelector('.lf-tab-btn');
         }"""

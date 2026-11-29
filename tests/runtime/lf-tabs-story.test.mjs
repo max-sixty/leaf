@@ -32,7 +32,8 @@ const props = {
   parts: false,
   root: false,
   flow: false,
-  rtl: false,
+  back: "ArrowLeft",
+  ahead: "ArrowRight",
   label: "Views",
   agent: "Claude",
   initialOpen: "one",
@@ -102,8 +103,17 @@ test("scrolling or resizing the strip ends the underline's travel", () =>
     s.send(TabsMessage.ScrolledStrip());
     assert.equal(s.model.travel, false);
     s.send(TabsMessage.PressedTab({ id: "three", pointer: true }));
-    s.send(TabsMessage.ResizedStrip());
+    s.send(TabsMessage.ResizedStrip({ vertical: false, holds: false, over: false }));
     assert.equal(s.model.travel, false);
+  }));
+
+test("the strip draws what its last measure found", () =>
+  tell((s) => {
+    s.send(TabsMessage.ResizedStrip({ vertical: true, holds: true, over: false }));
+    assert.deepEqual(
+      { vertical: s.model.vertical, holds: s.model.holds, over: s.model.over },
+      { vertical: true, holds: true, over: false },
+    );
   }));
 
 test("a press naming no panel the set holds opens nothing", () =>

@@ -1204,7 +1204,11 @@ def arrived(page, thread_id):
 
 THREAD_ACTIONS = r"""
 import { noChange } from '/vendor/lit.js';
-import { readThreads, threadActions } from '/runtime/widget-api.js';
+import { Effect } from '/vendor/effect-ui.js';
+import { readThreads } from '/runtime/widget-api.js';
+import {
+  ReactToMessage, ReplyInThread, ResolveThread, leafServices,
+} from '/runtime/widget-services.js';
 import { LeafElement } from '/runtime/lib/leaf-element.js';
 import { keeps } from '/runtime/lib/keeps.js';
 customElements.define('lf-thread-actions', class extends LeafElement {
@@ -1212,16 +1216,17 @@ customElements.define('lf-thread-actions', class extends LeafElement {
     this.innerHTML = '<input aria-label="Package reply"><button>Reply</button>' +
       '<button>Resolve</button><button>Reopen</button><button>React</button>';
     this.querySelectorAll('button').forEach(button => button.onclick = () => {
-      const key = this.thread.key;
+      const thread = this.thread.key;
       const agent = this.thread.msgs.find(message => message.author === 'agent');
-      this.last = button.textContent === 'Reply'
-        ? threadActions.reply(key, this.querySelector('input').value)
-        : button.textContent === 'Resolve'
-          ? threadActions.resolve(key)
-          : button.textContent === 'Reopen'
-            ? threadActions.reopen(key)
-            : threadActions.setReaction(key, agent.key, '👍', !agent.reactions.choices.find(choice => choice.emoji === '👍').inForce);
-      keeps(this, 'data-accepted', this.last !== null);
+      const command = button.textContent === 'Reply'
+        ? ReplyInThread.make({thread, text: this.querySelector('input').value})
+        : button.textContent === 'React'
+          ? ReactToMessage.make({thread, message: agent.key, emoji: '👍',
+              on: !agent.reactions.choices.find(choice => choice.emoji === '👍').inForce})
+          : ResolveThread.make({thread, resolved: button.textContent === 'Resolve'});
+      keeps(this, 'data-delivery', null);
+      void Effect.runPromise(command.effect.pipe(leafServices(this))).then(
+        delivery => keeps(this, 'data-delivery', delivery));
     });
   }
   render() {
@@ -1692,7 +1697,10 @@ def test_package_thread_widgets_keep_local_filters_and_independent_subscriptions
 def test_package_thread_actions_share_core_admission_and_current_availability(
     browser, serve
 ):
-    """Package controls use the core reply, settlement, reaction and undo paths."""
+    """A package's controls reply, resolve, reopen and react through Leaf's services
+    (`ReplyInThread`, `ResolveThread`, `ReactToMessage`), which take the core reply,
+    settlement, reaction and undo paths and send nothing where the thread already
+    stands as asked."""
     url = serve(
         leaf_page(
             "Thread actions",
@@ -1725,22 +1733,53 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
     actions.get_by_role("textbox", name="Package reply").fill("Package answer")
     with sending(page, "a package reply"):
         actions.get_by_role("button", name="Reply").click()
+    expect(actions).to_have_attribute("data-delivery", "admitted")
     assert (
         events_model.read_events(serve.page_dir)[-1]["parent"] == "thread-action-root"
+    )
+    # Words to send are owed to reply, and an open thread has nothing to reopen.
+    empty = {"thread": "thread-action-root", "text": ""}
+    assert issue(page, "ReplyInThread", empty) == "unrecorded"
+    reopen = {"thread": "thread-action-root", "resolved": False}
+    assert issue(page, "ResolveThread", reopen) == "unrecorded"
+    # A reply box's draft names its words' attempt, which the reply carries.
+    with sending(page, "a package reply with its draft's attempt"):
+        replied = issue(
+            page,
+            "ReplyInThread",
+            {
+                "thread": "thread-action-root",
+                "text": "Drafted",
+                "attempt": "drafted-reply-attempt",
+            },
+        )
+    assert replied == "admitted"
+    assert (
+        events_model.read_events(serve.page_dir)[-1]["attempt"]
+        == "drafted-reply-attempt"
     )
     view = open_panel_thread(page, "thread-action-root")
     expect(view).to_contain_text("Package answer")
 
     with sending(page, "a package resolution"):
         actions.get_by_role("button", name="Resolve").click()
+    expect(actions).to_have_attribute("data-delivery", "admitted")
+    expect(actions).to_have_attribute("data-lf-resolved", "true")
+    with sending(page, "a package reopening"):
+        actions.get_by_role("button", name="Reopen").click()
+    expect(actions).to_have_attribute("data-delivery", "admitted")
+    expect(actions).to_have_attribute("data-lf-resolved", "false")
+    with sending(page, "a package resolution again"):
+        actions.get_by_role("button", name="Resolve").click()
     expect(actions).to_have_attribute("data-lf-resolved", "true")
     with sending(page, "a package reply that reopens the thread"):
         actions.get_by_role("button", name="Reply").click()
-    expect(actions).to_have_attribute("data-accepted", "true")
+    expect(actions).to_have_attribute("data-delivery", "admitted")
     expect(actions).to_have_attribute("data-lf-resolved", "false")
 
     with sending(page, "a package reaction"):
         actions.get_by_role("button", name="React").click()
+    expect(actions).to_have_attribute("data-delivery", "admitted")
     expect(actions).to_have_attribute("data-reacted", "true")
     assert actions.evaluate("""node => {
       const thread = node.thread;
@@ -1749,12 +1788,22 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
       return !thread.resolved &&
         choice.inForce && Object.isFrozen(choice);
     }""")
-    assert page.evaluate("""async () => {
-      const {threadActions,readThreads} = await window.__lfWidgetApi();
-      const thread = readThreads().threads[0];
-      const agent = thread.msgs.find(message => message.author === 'agent');
-      return threadActions.setReaction(thread.key, agent.key, '👍', true) === null;
-    }""")
+    agent = actions.evaluate(
+        "node => node.thread.msgs.find(message => message.author === 'agent').key"
+    )
+    assert (
+        issue(
+            page,
+            "ReactToMessage",
+            {
+                "thread": "thread-action-root",
+                "message": agent,
+                "emoji": "👍",
+                "on": True,
+            },
+        )
+        == "unrecorded"
+    )
     # The package's resolve moved the panel on from the thread; the user reads its
     # reaction back in the thread's view.
     open_panel_thread(page, "thread-action-root")
@@ -1772,12 +1821,13 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
     held[0].continue_()
     page.unroute("**/api/event")
     round_trip(page)
+    expect(actions).to_have_attribute("data-delivery", "admitted")
     expect(pressed).to_have_count(0)
     assert [
         event["kind"]
         for event in events_model.read_events(serve.page_dir)
         if event.get("author") == "user" and event["kind"] != "comment"
-    ] == ["reply", "resolve", "reply", "reply", "undo"]
+    ] == ["reply", "reply", "resolve", "unresolve", "resolve", "reply", "reply", "undo"]
 
 
 def test_nested_primary_reader_keeps_native_scope_navigation_and_read_evidence(

@@ -87,11 +87,13 @@ export function createThreadActions({
 
   // A thread that already stands as asked, such as one resolved elsewhere while its
   // card still draws it open (held-news.js), sends nothing.
-  const settle = (
+  const setResolved = (
     key: string,
     resolved: boolean,
     { attempt }: { attempt?: string } = {},
   ) => {
+    if (typeof resolved !== "boolean")
+      throw new TypeError("A settlement needs its desired state");
     const thread = threadNamed(key);
     if (!thread || Boolean(thread.resolved) === resolved) return null;
     return post({
@@ -154,10 +156,7 @@ export function createThreadActions({
     create,
     reply,
     edit,
-    resolve: (key: string, options?: { attempt?: string }) =>
-      settle(key, true, options),
-    reopen: (key: string, options?: { attempt?: string }) =>
-      settle(key, false, options),
+    setResolved,
     setReaction,
   });
 }

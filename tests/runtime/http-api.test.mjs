@@ -1,5 +1,6 @@
 /* The host transport stands in for an authenticated upstream. The browser only
-   names its grant and path, with no credential or configurable request method. */
+   names its grant and path, with no credential or configurable request method. A
+   widget asks through Leaf's services, with the application's routes mounted. */
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -9,8 +10,21 @@ canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/pages/feed/";
 document.head.append(canonical);
 globalThis.fetch = async () => new Response(null, { status: 204 });
-const { connection } = await import("/runtime/host/http-api.js");
+const { fetchConnection } = await import("/runtime/host/http-api.js");
+const { readFile, saveFile } = await import("/runtime/host/file-api.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
+const { setMounted } = await import("/runtime/host/mounted.js");
+const { Effect } = await import("/vendor/effect-ui.js");
+const { FetchFromConnection, ReadFile, SaveFile, leafServices } =
+  await import("/runtime/widget-services.js");
+setMounted(/** @type {any} */ ({ fetchConnection, readFile, saveFile }));
+/** @param {any} command */
+const issue = (command) =>
+  Effect.runPromise(command.effect.pipe(leafServices(document.body)));
+const read = (/** @type {string} */ path) =>
+  issue(FetchFromConnection.make({ connection: "example", path }));
+const snapshot = { revision: "old-revision", text: "draft" };
+const save = () => issue(SaveFile.make({ binding: "notes", ...snapshot }));
 
 test("a connection returns the host response without publishing or retrying", async (t) => {
   applicationState.identify(1, null, true);
@@ -26,7 +40,7 @@ test("a connection returns the host response without publishing or retrying", as
     assert.deepEqual(JSON.parse(init.body), { path: "/items?page=2" });
     return new Response(JSON.stringify(answer));
   });
-  assert.deepEqual(await connection("example").fetch("/items?page=2"), answer);
+  assert.deepEqual(await read("/items?page=2"), answer);
   assert.equal(applicationState.read(), before);
   assert.equal(fetch.mock.callCount(), 1);
   fetch.mock.mockImplementation(
@@ -36,7 +50,7 @@ test("a connection returns the host response without publishing or retrying", as
         headers: { "Content-Type": "application/json" },
       }),
   );
-  await assert.rejects(connection("example").fetch("/items"), /Grant exhausted/);
+  await assert.rejects(read("/items"), /Grant exhausted/);
   assert.equal(fetch.mock.callCount(), 2);
 });
 
@@ -45,26 +59,25 @@ test("captured documents cannot use host connections", async (t) => {
   const fetch = t.mock.method(globalThis, "fetch", async () => {
     throw new Error("Unexpected network access");
   });
-  await assert.rejects(connection("example").fetch("/items"), /live pages/);
+  await assert.rejects(read("/items"), /live pages/);
   assert.equal(fetch.mock.callCount(), 0);
 });
 
 test("a refused save resolves the server's reason and the newer file it holds", async (t) => {
-  const { boundFile } = await import("/runtime/widget-api.js");
   applicationState.identify(1, null, true);
   const current = { label: "Notes", text: "new disk text", revision: "disk-revision" };
-  const fetch = t.mock.method(
-    globalThis,
-    "fetch",
-    async () =>
-      new Response(JSON.stringify({ error: "Changed on disk", current }), {
-        status: 409,
-        headers: { "Content-Type": "application/json" },
-      }),
-  );
-  const file = boundFile("notes");
-  const snapshot = { revision: "old-revision", text: "draft" };
-  assert.deepEqual(await file.save(snapshot), { refused: "Changed on disk", current });
+  const fetch = t.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.ok(String(url).endsWith("/api/files/notes"));
+    assert.deepEqual(JSON.parse(init.body), snapshot);
+    return new Response(JSON.stringify({ error: "Changed on disk", current }), {
+      status: 409,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+  assert.deepEqual(await save(), {
+    refused: "Changed on disk",
+    current,
+  });
   fetch.mock.mockImplementation(
     async () =>
       new Response(JSON.stringify({ error: "The file is not writable" }), {
@@ -72,7 +85,7 @@ test("a refused save resolves the server's reason and the newer file it holds", 
         headers: { "Content-Type": "application/json" },
       }),
   );
-  assert.deepEqual(await file.save(snapshot), {
+  assert.deepEqual(await save(), {
     refused: "The file is not writable",
     current: null,
   });
@@ -81,7 +94,7 @@ test("a refused save resolves the server's reason and the newer file it holds", 
   fetch.mock.mockImplementation(
     async () => new Response("Bad gateway", { status: 502 }),
   );
-  await assert.rejects(file.save(snapshot), /HTTP 502/);
+  await assert.rejects(save(), /HTTP 502/);
   // A fault in the server's words may come after the write, as when the host's store
   // refuses to keep it.
   fetch.mock.mockImplementation(
@@ -91,17 +104,16 @@ test("a refused save resolves the server's reason and the newer file it holds", 
         headers: { "Content-Type": "application/json" },
       }),
   );
-  await assert.rejects(file.save(snapshot), /PageStoreRefused/);
+  await assert.rejects(save(), /PageStoreRefused/);
 });
 
 test("a file request without an answer retains its original cause", async (t) => {
-  const { boundFile } = await import("/runtime/widget-api.js");
   applicationState.identify(1, null, true);
   const fault = new TypeError("Network unavailable");
   t.mock.method(globalThis, "fetch", async () => {
     throw fault;
   });
-  await assert.rejects(boundFile("notes").read(), (error) => {
+  await assert.rejects(issue(ReadFile.make({ binding: "notes" })), (error) => {
     assert.equal(error.message, "The page's server did not answer.");
     assert.equal(error.cause, fault);
     return true;

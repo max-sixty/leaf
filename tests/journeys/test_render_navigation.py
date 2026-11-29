@@ -824,13 +824,19 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_le
     expect(shown).to_have_attribute(
         "data-lf-thread", "bab3cdfcfb8c02aacbb27da731de947a"
     )
-    # When a page requests two views together, the last target is the one displayed.
-    page.locator("#bg-panel-sample").evaluate(
-        """sample => {
-          sample.threadTarget = {id: '72e031c5bf0d485ba9054628e09869d4', surface: 'panel'};
-          sample.threadTarget = {id: '9ee465bb3f9c1fa309ea9cb1767fa365', surface: 'panel'};
+    # A press that requests two views displays the last target, the one from
+    # the preset's own handler.
+    summary = page.locator('#bg-panel-presets [data-view="summary"]')
+    summary.evaluate(
+        """button => {
+          button.addEventListener('click', () => {
+            document.querySelector('#bg-panel-sample').threadTarget = {
+              id: '72e031c5bf0d485ba9054628e09869d4', surface: 'panel',
+            };
+          }, {capture: true, once: true});
         }"""
     )
+    summary.click()
     expect(frame.locator(".lf-fp-title")).to_have_text("Afternoon workshop")
 
     panel_control(page, "versions").click()

@@ -256,8 +256,6 @@ const DECLARED = [
 
 /** What a widget states on its element for Leaf to read. */
 
-// What the element uses of the root `BrowserHost.mountEffect` returns.
-
 let mounts = 0;
 
 // The scheduler a root's Commands and Subscriptions run on: microtasks of the task that

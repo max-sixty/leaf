@@ -220,6 +220,7 @@ import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import { leafServices } from "./widget-services.js";
 import { share } from "./base/snapshot.js";
+import type { Renderer } from "@effect/ui";
 import type { ScopeOptions } from "./base/command-declaration.js";
 import type { Command } from "./dom/keyboard/bindings.js";
 
@@ -271,13 +272,6 @@ const DECLARED = [
 
 /** What a widget states on its element for Leaf to read. */
 export type Declarations = Partial<Pick<HTMLElement, (typeof DECLARED)[number]>>;
-
-// What the element uses of the root `BrowserHost.mountEffect` returns.
-type Root<Props, Model, Msg> = {
-  setProps: (props: Props) => void;
-  model: () => Model | undefined;
-  send: (message: Msg) => void;
-};
 
 let mounts = 0;
 
@@ -513,7 +507,7 @@ export function defineWidget<Props extends object, Model, Msg>(
     #state: unknown = undefined;
     #inputs: Partial<Props> = {};
     #properties: Record<string, unknown> = {};
-    #root: Root<Props, Model, Msg> | undefined = undefined;
+    #root: Renderer.Root<Model, Msg, Props> | undefined = undefined;
     // The Model the last root ended with, which `members` read while none stands.
     #ended: Model | undefined = undefined;
     // The messages `members` set while no root stood, which the next root takes.

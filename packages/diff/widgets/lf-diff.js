@@ -230,11 +230,10 @@ function comparedFiles({ before, after }) {
   return sourceFiles(patch);
 }
 
-// The records of each source the widget has read lately, so every draw and update
-// reads one parse of a source. A comparison is keyed by its current text and keeps the
-// earlier text it was made against.
-const parses = new Map();
-const PARSES_KEPT = 32;
+// The records of the source each diff last read, so every draw and update of it reads
+// one parse, and its files keep their identity for `h.lazy` while the source stands. A
+// comparison is keyed by its current text and the earlier text it was made against.
+const parses = new WeakMap();
 
 /** The source the props hold: two compared texts while both stand, else `value`. */
 function sourceOf({ value, beforeText, afterText }) {
@@ -251,12 +250,8 @@ function sourceOf({ value, beforeText, afterText }) {
 function recordsOf(props) {
   const held = sourceOf(props);
   if (!held) return null;
-  const hit = parses.get(held.key);
-  if (hit && hit.before === held.before) {
-    parses.delete(held.key);
-    parses.set(held.key, hit);
-    return hit.records;
-  }
+  const hit = parses.get(props.host);
+  if (hit && hit.key === held.key && hit.before === held.before) return hit.records;
   let records;
   try {
     records = { files: sourceFiles(held.source) };
@@ -266,8 +261,7 @@ function recordsOf(props) {
       text: typeof held.source === "string" ? held.source : null,
     };
   }
-  parses.set(held.key, { before: held.before, records });
-  if (parses.size > PARSES_KEPT) parses.delete(parses.keys().next().value);
+  parses.set(props.host, { key: held.key, before: held.before, records });
   return records;
 }
 

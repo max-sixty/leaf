@@ -410,15 +410,15 @@ def ask(g: int, options: int = 4) -> str:
     )
 
 
-def one_file_patch(id: str) -> str:
-    """One file's patch, sixteen lines with four changed, which `lf-diff` draws with a
-    comment control on each line."""
+def one_file_patch(id: str, step: int = 1) -> str:
+    """One file's patch, sixteen lines with four changed by `step`, which `lf-diff`
+    draws with a comment control on each line."""
     return (
         f'<lf-diff id="{id}"><pre>\n'
         "diff --git a/steps.py b/steps.py\n--- a/steps.py\n+++ b/steps.py\n"
         "@@ -1,16 +1,16 @@\n"
         + "".join(
-            f"-step_{g} = {g}\n+step_{g} = {g} + 1\n"
+            f"-step_{g} = {g}\n+step_{g} = {g} + {step}\n"
             if g % 4 == 3
             else f" step_{g} = {g}\n"
             for g in range(16)
@@ -431,12 +431,13 @@ PATCH = one_file_patch("patch")
 
 
 def diff_sections(n: int) -> str:
-    """`n` sections, each a heading and a patch of its own (`one_file_patch`): diffs,
-    their rows and headings grow with `n`."""
+    """`n` sections, each a heading and a patch of its own text (`one_file_patch`), so
+    diffs, their rows, their parses and headings all grow with `n`."""
     return page(
         "Diffs",
         "".join(
-            f'<section id="s{g}"><h2>Patch {g}</h2>{one_file_patch(f"patch-{g}")}</section>'
+            f'<section id="s{g}"><h2>Patch {g}</h2>{one_file_patch(f"patch-{g}", g)}'
+            "</section>"
             for g in range(1, n + 1)
         ),
     )

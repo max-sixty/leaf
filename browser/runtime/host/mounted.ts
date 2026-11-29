@@ -7,10 +7,14 @@
    the routes take. */
 import type { navigateToDatum, ServiceRoutes } from "./application.js";
 import type { showHeldReadings } from "../records/thread/held-news.js";
+import type { holdPlace } from "../readings/user-place.js";
+import type { motion } from "../dom/motion.js";
 
 export type MountedApplication = ServiceRoutes & {
   navigateToDatum: typeof navigateToDatum;
   showHeldReadings: typeof showHeldReadings;
+  holdPlace: typeof holdPlace;
+  motion: typeof motion;
 };
 
 let current: MountedApplication | null = null;

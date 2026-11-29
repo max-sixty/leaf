@@ -36,7 +36,7 @@
      `missing`. Focus stays where the user is, unless `focus` takes it to the datum,
      as a followed link takes it to its destination.
    - `Announce` is `lf-announce`: words a listener should hear now.
-   - `KeepInTab` writes a string through `tabStore.set` and drops its result: how the
+   - `KeepInTab` writes or clears a value through `tabStore.set`: how the
      user looks at the widget, kept for this tab, which the widget's inputs read back
      with `tabStore.get`.
    - `OpenThread` opens the thread `thread` names, by its id or its `key`, where Leaf
@@ -51,10 +51,18 @@
      succeeds with the delivery as `RecordAction` does, `unrecorded` where Leaf
      started nothing, as for empty `text` or off Leaf.
    - `ShowHeld` shows what the element's `HeldReading`s hold back, since the reader
-     asked to see it (held-news.js, `showHeldReadings`). */
+     asked to see it (held-news.js, `showHeldReadings`).
+   - `HoldReadingPlace` returns the restoration from `holdPlace` for a column. The
+     widget runs it after drawing the changed page, with a stand-in for a folded node.
+   - `FocusAuthored` places focus through `focusDestination` on a node the view did
+     not draw. Use `HtmlCommand.focus` for the view's nodes.
+   - `PlayMotion` plays a batch of animations through `motion`.
+   - `AimPreview` tells Leaf the user aimed at a new preview (`lf-preview` with
+     `aim: true`). */
 import { Command, Effect, Schema } from "/vendor/effect-ui.js";
 import { mounted } from "./host/mounted.js";
 import { tabStore } from "./state/tab-store.js";
+import { focusDestination } from "./dom/focus.js";
 import { ANNOUNCE, sendGesture } from "./lib/widget-events.js";
 
 /** Where a thread a widget starts stands (`events.md`, "Anchors"). */
@@ -100,7 +108,7 @@ export class Announce extends Command.Service()("leaf/Announce", {
 }) {}
 
 export class KeepInTab extends Command.Service()("leaf/KeepInTab", {
-  args: { key: Schema.String, value: Schema.String },
+  args: { key: Schema.String, value: Schema.NullOr(Schema.String) },
 }) {}
 
 export class OpenThread extends Command.Service()("leaf/OpenThread", {
@@ -116,6 +124,48 @@ export class StartThread extends Command.Service()("leaf/StartThread", {
 }) {}
 
 export class ShowHeld extends Command.Service()("leaf/ShowHeld", {}) {}
+
+const ElementNode = Schema.instanceOf(Element);
+
+export class HoldReadingPlace extends Command.Service()("leaf/HoldReadingPlace", {
+  args: {
+    column: ElementNode,
+    standIn: Schema.declare((value) => typeof value === "function"),
+  },
+  success: Schema.declare((value) => typeof value === "function"),
+}) {}
+
+export class FocusAuthored extends Command.Service()("leaf/FocusAuthored", {
+  args: {
+    node: ElementNode,
+    cause: Schema.Literals(["move", "step", "return", "press"]),
+  },
+}) {}
+
+const MotionParameters = Schema.Struct({
+  duration: Schema.Number,
+  targets: Schema.Array(
+    Schema.Struct({
+      node: ElementNode,
+      frames: Schema.Array(
+        Schema.Record(
+          Schema.String,
+          Schema.Union([Schema.String, Schema.Number, Schema.Null, Schema.Undefined]),
+        ),
+      ),
+    }),
+  ),
+});
+
+export class PlayMotion extends Command.Service()("leaf/PlayMotion", {
+  args: MotionParameters.fields,
+}) {
+  static parameters = MotionParameters;
+}
+
+export class AimPreview extends Command.Service()("leaf/AimPreview", {
+  args: { at: ElementNode },
+}) {}
 
 /** Send a gesture on `element` and wait for what became of it. */
 const send = (element, type, detail) =>
@@ -188,6 +238,32 @@ export const leafServices = (element) => (effect) =>
     Effect.provideService(ShowHeld, () =>
       Effect.sync(() => {
         mounted()?.showHeldReadings(element);
+      }),
+    ),
+    Effect.provideService(HoldReadingPlace, ({ column, standIn }) =>
+      Effect.sync(() => mounted()?.holdPlace(column, standIn) ?? (() => {})),
+    ),
+    Effect.provideService(FocusAuthored, ({ node, cause }) =>
+      Effect.sync(() => {
+        focusDestination(node, cause);
+      }),
+    ),
+    Effect.provideService(PlayMotion, ({ duration, targets }) =>
+      Effect.sync(() => {
+        const play = mounted()?.motion;
+        if (play)
+          for (const { node, frames } of targets) play(node, [...frames], duration);
+      }),
+    ),
+    Effect.provideService(AimPreview, ({ at }) =>
+      Effect.sync(() => {
+        at.dispatchEvent(
+          new CustomEvent("lf-preview", {
+            bubbles: true,
+            composed: true,
+            detail: { aim: true },
+          }),
+        );
       }),
     ),
   );

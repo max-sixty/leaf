@@ -187,6 +187,53 @@ def test_a_sidebar_page_track_beside_the_body_stands_its_outline_open(browser, s
     expect(disclosure).not_to_have_attribute("open", "")
 
 
+def test_contents_open_after_a_reload_as_the_reader_left_them(browser, serve):
+    """The tab keeps the reader's fold of the contents, so a reload opens it as they
+    left it. The opening the form makes beside the body is no fold of theirs: a reload
+    taken there, narrowed back to the stacked track, finds the contents as they left
+    them."""
+    sections = "".join(
+        f'<section id="s{n}"><h2>Section {n}</h2><p>{"Words. " * 80}</p></section>'
+        for n in range(1, 4)
+    )
+    source = leaf_page(
+        "kept contents",
+        '<header><h1>Review</h1></header><aside id="rail">'
+        '<div class="layout-track"><section class="lf-panel">'
+        '<lf-toc id="contents"></lf-toc></section></div></aside>'
+        f'<div id="body">{sections}</div>',
+        layout="sidebar",
+    )
+    page = open_page(browser, live_url(serve(source)))
+    resized(page, 700, 900)
+    toc = page.locator("lf-toc")
+    disclosure = toc.locator("details")
+    expect(disclosure).not_to_have_attribute("open", "")
+
+    def fold():
+        # The widget hears a fold with the `toggle` the browser queues as a task after
+        # the press, so the reload waits for it.
+        disclosure.evaluate("""details => new Promise((resolve) => {
+          details.addEventListener('toggle', () => setTimeout(resolve), {once: true});
+          details.querySelector(':scope > summary').click();
+        })""")
+
+    fold()
+    page.reload()
+    rendered(page)
+    expect(disclosure).to_have_attribute("open", "")
+    fold()
+    expect(disclosure).not_to_have_attribute("open", "")
+    resized(page, 1440, 900)
+    expect(toc.locator("summary")).to_be_hidden()
+    expect(disclosure).to_have_attribute("open", "")
+    page.reload()
+    rendered(page)
+    resized(page, 700, 900)
+    expect(toc.locator("summary")).to_be_visible()
+    expect(disclosure).not_to_have_attribute("open", "")
+
+
 def test_a_spine_sidebar_draws_its_map_only_beside_the_body(browser, serve):
     """Stacked above the body, the contents is the in-flow disclosure, since the map,
     a window tall, would push the body's first words a screen down. Stacked, the aside and

@@ -941,6 +941,48 @@ def test_file_tree_keeps_the_folders_the_reader_closed_when_its_paths_change(
     )
 
 
+def test_file_tree_keeps_the_folders_the_reader_closed_across_a_return_and_a_reload(
+    browser, serve
+):
+    """The tab keeps the folders the reader closed, so a tree that leaves the page and
+    comes back in a later task, as a reply's does when its thread view closes and opens
+    again, and the tree a reload draws, close them again."""
+    url = serve(
+        leaf_page(
+            "Explore project files",
+            '<lf-file-tree id="project-files" source="project"></lf-file-tree>',
+        ),
+        packages=("file-tree",),
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "project",
+        {"files": [{"path": "src/main.py"}, {"path": "tests/test_main.py"}]},
+    )
+    page = open_page(browser, url)
+    tree = page.locator("#project-files")
+    src = tree.get_by_role("treeitem", name="src", exact=True)
+    tests = tree.get_by_role("treeitem", name="tests", exact=True)
+    expect(src).to_have_attribute("aria-expanded", "true")
+    src.click()
+    expect(src).to_have_attribute("aria-expanded", "false")
+    page.evaluate("""async () => {
+        const tree = document.getElementById('project-files');
+        const parent = tree.parentNode;
+        const next = tree.nextSibling;
+        tree.remove();
+        // A separate task makes this a departure and return, not an in-page move.
+        await new Promise((resolve) => setTimeout(resolve));
+        parent.insertBefore(tree, next);
+    }""")
+    expect(src).to_have_attribute("aria-expanded", "false")
+    expect(tests).to_have_attribute("aria-expanded", "true")
+    page.reload()
+    wait_until_ready(page)
+    expect(src).to_have_attribute("aria-expanded", "false")
+    expect(tests).to_have_attribute("aria-expanded", "true")
+
+
 @pytest.mark.shifts_unsurveyed  # The test explicitly scrubs native CSS transitions.
 @pytest.mark.parametrize("kind", ["call", "file"])
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

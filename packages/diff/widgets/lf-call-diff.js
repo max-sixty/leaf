@@ -17,11 +17,16 @@
  *
  * An Effect UI component (runtime/effect-widget.js) draws the document Leaf sets as
  * `value` in defineWidget's box, since the element holds no authored content. Each
- * root's fold is the browser's, as root AGENTS.md has open disclosures, and no copy of
- * it stands in the Model: the view opens a root as it arrives and writes its `open` no
- * more, and one Mount (`Folds`) reads the roots' folds where it needs them, makes the
- * widget's own folds through their nodes, and keeps Expand all and Collapse all saying
- * which they do. A capture that keeps a root keeps its node, and its fold.
+ * root's fold is the browser's, as root AGENTS.md has open disclosures: the view opens
+ * a root as it arrives and writes its `open` no more, and one Mount (`Folds`) reads the
+ * roots' folds where it needs them, makes the widget's own folds through their nodes,
+ * and keeps Expand all and Collapse all saying which they do. A capture that keeps a
+ * root keeps its node, and its fold. Which roots the reader closed is how they look at
+ * the capture in this tab: `Folds` says them as the browser reports each fold with
+ * `toggle`, and the Model holds them and keeps them for the tab (`KeepInTab`,
+ * module-state.md, "State only this tab keeps"). `Folds` closes each of them as it
+ * arrives, so a call diff that mounts again, as one in a thread view the user closes
+ * and opens again does, or after a reload, folds as they left it.
  * Rows are keyed by call within their root, so a row the next capture keeps under the
  * same root keeps its nodes, and the selection or focus on it. A row a capture moves
  * under another root is a new node there, in that root's fold, since Effect UI keys
@@ -37,14 +42,15 @@ import {
   Effect,
   Html,
   Mount,
+  Option,
   Queue,
   Schema,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Announce, NavigateToDatum } from "/runtime/widget-services.js";
+import { Announce, KeepInTab, NavigateToDatum } from "/runtime/widget-services.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { onCurrentLocation } from "/runtime/widget-api.js";
+import { onCurrentLocation, tabStore } from "/runtime/widget-api.js";
 import { offerActionElement } from "/runtime/lib/controls.js";
 
 import { diffLocationKey } from "./diff-coordinates.js";
@@ -136,16 +142,27 @@ function labelOf(record) {
 // a drawing by the value object it set.
 const Document = Schema.declare((value) => typeof value === "object" && value !== null);
 
+// The roots the reader closed, by key.
+const Closed = Schema.Array(Schema.String);
+const closedKey = (id) => `call-diff-closed:${id}`;
+const decodeClosed = Schema.decodeUnknownOption(Schema.fromJsonString(Closed));
+
 const CallDiffProps = Schema.Struct({
   ...widgetProps,
   value: Schema.optional(Schema.NullOr(Document)),
+  id: Schema.String,
   diff: Schema.String,
+  // The roots closed as this tab kept them.
+  savedClosed: Closed,
 });
 
-const CallDiffModel = Schema.Struct({});
+const CallDiffModel = Schema.Struct({ closed: Closed });
 
 export const CallDiffMessage = UiSchema.TaggedEnum({
+  // Expand all or Collapse all folded every root.
   Folded: { open: Schema.Boolean },
+  // The roots the reader has closed, which changed.
+  Closed: { closed: Closed },
   ClickedLocation: { key: Schema.String, text: Schema.String },
 });
 
@@ -165,8 +182,15 @@ const ReportDrawn = Mount.make(
 );
 
 // The roots' folds, which the browser holds (each root's `open`, which the view writes
-// only as the root arrives), read and made here, where the widget needs them:
+// only as the root arrives), heard, read and made here, where the widget needs them:
 //
+// - The roots the reader closed: each root's `toggle` says its fold, and whenever a fold
+//   changes them the mount says every root closed so far, those a later capture took
+//   away included, which the Model holds. A root that arrives among the Model's closed
+//   roots, as after a reload or a return, is closed as it arrives, before the browser
+//   paints it. The mount keeps its own set of them, seeded from the Model's as it
+//   starts, since a bulk press's toggles arrive before the Model's update reaches its
+//   args.
 // - Expand all and Collapse all: the control reads the roots' folds as it is pressed,
 //   folds every root, and says the fold it made, which the update announces. Its face,
 //   the action's symbol and the count as its name, which a view's attributes can't
@@ -179,8 +203,8 @@ const ReportDrawn = Mount.make(
 //   the node they lost.
 const Folds = Mount.makeStream(
   "Folds",
-  { args: { value: Schema.NullOr(Document) } },
-  (node, _args, changes) =>
+  { args: { value: Schema.NullOr(Document), closed: Closed } },
+  (node, args, changes) =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
         const roots = () => [...node.querySelectorAll("details.lf-call-group")];
@@ -188,6 +212,18 @@ const Folds = Mount.makeStream(
         let face = null;
         let faced = null;
         let expanding = false;
+        // The Model's closed roots as this mount started, with each fold since.
+        const closed = new Set(args.closed);
+        // Record `root`'s fold, and say the closed roots where that changed them.
+        const fold = (root) => {
+          const key = root.getAttribute("data-lf-call-group");
+          if (key === null || closed.has(key) !== root.open) return false;
+          if (root.open) closed.delete(key);
+          else closed.add(key);
+          return true;
+        };
+        const sayClosed = () =>
+          Queue.offerUnsafe(queue, CallDiffMessage.Closed({ closed: [...closed] }));
         const paint = () => {
           const button = control();
           if (!button) return;
@@ -215,7 +251,8 @@ const Folds = Mount.makeStream(
           const open = all.some((root) => !root.open);
           for (const root of all) if (root.open !== open) root.open = open;
           paint();
-          Queue.offerUnsafe(queue, open);
+          Queue.offerUnsafe(queue, CallDiffMessage.Folded({ open }));
+          if (all.map(fold).some(Boolean)) sayClosed();
         };
         let held = null;
         const stop = onCurrentLocation((at, cause) => {
@@ -225,8 +262,9 @@ const Folds = Mount.makeStream(
         // from it, so the toggles a bulk press sets off read nothing.
         const toggled = (event) => {
           const root = event.target;
-          if (root.matches?.("details.lf-call-group") && root.open === expanding)
-            paint();
+          if (!root.matches?.("details.lf-call-group")) return;
+          if (fold(root)) sayClosed();
+          if (root.open === expanding) paint();
         };
         node.addEventListener("click", press);
         node.addEventListener("toggle", toggled, true);
@@ -238,9 +276,17 @@ const Folds = Mount.makeStream(
           }),
         );
         paint();
+        // The roots that have arrived, each closed as it came where the reader closed it.
+        const arrived = new WeakSet();
         yield* Effect.forkScoped(
           Stream.runForEach(changes, () =>
             Effect.sync(() => {
+              for (const root of roots()) {
+                if (arrived.has(root)) continue;
+                arrived.add(root);
+                const key = root.getAttribute("data-lf-call-group");
+                if (key !== null && closed.has(key)) root.open = false;
+              }
               // The folded root that now holds the row the commit took the user from.
               const key = held?.isConnected
                 ? null
@@ -265,12 +311,19 @@ export const CallDiff = Html.component({
   model: CallDiffModel,
   message: CallDiffMessage,
 }).make({
-  init: () => ({}),
+  init: ($) => ({ closed: $.props.savedClosed }),
   update: {
     Folded: ($, { open }) =>
       $.run(
         Announce.make({
           words: `${open ? "Expanded" : "Collapsed"} all call-tree roots`,
+        }),
+      ),
+    Closed: ($, { closed }) =>
+      $.set({ closed }).run(
+        KeepInTab.make({
+          key: closedKey($.props.id),
+          value: closed.length ? JSON.stringify(closed) : null,
         }),
       ),
     ClickedLocation: ($, { key, text }) =>
@@ -284,7 +337,7 @@ export const CallDiff = Html.component({
         }),
       ),
   },
-  view: (h) => {
+  view: (h, model) => {
     const value = h.props.value ?? null;
     const frame = h.div.style({ display: "contents" }).onMount(ReportDrawn({ value }));
     if (!value)
@@ -354,9 +407,7 @@ export const CallDiff = Html.component({
     return frame.children(
       h.div
         .style({ display: "contents" })
-        .onMount(
-          Folds({ value }).pipe(Mount.map((open) => CallDiffMessage.Folded({ open }))),
-        )
+        .onMount(Folds({ value, closed: model.closed }))
         .children(
           h.div
             .key("tools")
@@ -423,5 +474,12 @@ export const CallDiff = Html.component({
 
 defineWidget("lf-call-diff", CallDiff, {
   properties: ["value"],
-  inputs: (element) => ({ diff: element.getAttribute("diff") ?? "" }),
+  inputs: (element) => ({
+    id: element.id,
+    diff: element.getAttribute("diff") ?? "",
+    savedClosed: Option.getOrElse(
+      decodeClosed(tabStore.get(closedKey(element.id))),
+      () => [],
+    ),
+  }),
 });

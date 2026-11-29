@@ -30,13 +30,15 @@
  * panel again on Back and Forward (the runtime's records/views.js). A link inside a
  * panel is still fragment travel (records/history.js).
  *
- * Each opening is a cue the Model counts (`cue`, `cues`): the set's arrival, a press,
- * a step by key, or a reveal. What an opening does to the strip is the Mount's, since
- * a reveal kept within the strip, a highlight and a walk's place act on nodes the view
- * drew that no Command reaches (effect-widget.js, "Effect UI's limits"), so the Mount
- * reads the count to tell a new opening from a draw that changes nothing it acts on. A
- * press on the open tab, which opens nothing new, still brings the tab back into the
- * strip, the user's way back to it after scrolling the row away.
+ * Each act on the strip is a cue the Model counts (`cue`, `cues`): an opening (the
+ * set's arrival, a press, a step by key, a reveal), or a press at the strip's edge,
+ * which pages the names that run past it. What an act does to the strip is the
+ * Mount's, since a reveal kept within the strip, a page of its names, a highlight and a
+ * walk's place act on nodes the view drew that no Command reaches (effect-widget.js,
+ * "Effect UI's limits"), so the Mount reads the count to tell a new act from a draw
+ * that changes nothing it acts on. A press on the open tab, which opens nothing new,
+ * still brings the tab back into the strip, the user's way back to it after scrolling
+ * the row away.
  *
  * The authored `flow="page"` puts the set in the document's flow (`flow`), and the
  * package styles its unframed face, separately from the address above. In document flow
@@ -209,14 +211,16 @@ export const TabsProps = Schema.Struct({
   initialOpen: Schema.NullOr(Schema.String),
 });
 
-const TabsCue = Schema.Literals(["arrival", "press", "step", "reveal"]);
+// What the user last did to the strip: an opening (the set's arrival, a press, a step
+// by key, a reveal), or a press at its start or end edge.
+const TabsCue = Schema.Literals(["arrival", "press", "step", "reveal", "start", "end"]);
 export const TabsModel = Schema.Struct({
   // The open panel, and the tab focus was last on, by their panels' ids.
   open: Schema.NullOr(Schema.String),
   focused: Schema.NullOr(Schema.String),
   // Whether the selection underline travels to the open tab.
   travel: Schema.Boolean,
-  // How the open panel last opened, and how many openings there have been.
+  // The user's last act on the strip, and how many there have been.
   cue: TabsCue,
   cues: Schema.Number,
   // What the strip's last measure found: whether its names run down a column, whether
@@ -232,6 +236,7 @@ export const TabsMessage = UiSchema.TaggedEnum({
   FocusedTab: { id: Schema.String },
   SteppedToTab: { id: Schema.String },
   RevealedPanel: { id: Schema.String },
+  PressedStripEdge: { to: Schema.Literals(["start", "end"]) },
   ScrolledStrip: {},
   ResizedStrip: {
     vertical: Schema.Boolean,
@@ -414,9 +419,9 @@ const Icon = (h, action, className) => {
 };
 
 // A press at one edge of the strip, which pages the names that run past it (the
-// package theme shows it only while there is more that way; `SwitchPanels` hears it).
-// It takes no tab stop: the tabs are the keyboard's route, and a focused tab brings
-// itself into view.
+// package theme shows it only while there is more that way; `SwitchPanels` pages
+// them). It takes no tab stop: the tabs are the keyboard's route, and a focused tab
+// brings itself into view.
 const Edge = (h, to) =>
   h.span
     .key(`edge:${to}`)
@@ -424,9 +429,11 @@ const Edge = (h, to) =>
     .attr("data-lf-to", to)
     .attr("aria-hidden", "true")
     .children(
-      h.span.children(
-        Icon(h, to === "start" ? "previous" : "next", "lf-tabstrip-scroll-icon"),
-      ),
+      h.span
+        .on("click", () => TabsMessage.PressedStripEdge({ to }))
+        .children(
+          Icon(h, to === "start" ? "previous" : "next", "lf-tabstrip-scroll-icon"),
+        ),
     );
 
 const Tab = (h, panel, open, { side, down, agent }) => {
@@ -536,7 +543,6 @@ class Strip {
     this.#strip = strip;
     this.#send = send;
     this.#sizes.observe(strip);
-    strip.addEventListener("click", this.#paged, { signal: this.#listening.signal });
   }
 
   close() {
@@ -554,7 +560,9 @@ class Strip {
     // address.
     keeps(host, "data-lf-page-views", now.root ? "" : null);
     const switched = open !== null && before?.open !== open;
-    const cue = before && before.cues !== now.cues ? now.cue : null;
+    const act = before && before.cues !== now.cues ? now.cue : null;
+    const paged = act === "start" || act === "end" ? act : null;
+    const cue = paged ? null : act;
     // A box's own switch made while its strip is pinned opens the panel at its start.
     const pinned =
       before &&
@@ -605,6 +613,7 @@ class Strip {
       if (name) this.#flash = backgroundFlash(name);
     }
     if (pinned) scrollIntoView(host, { block: "start", behavior: "instant" });
+    if (paged) this.#page(paged);
     if (switched)
       sayLayout(before?.open && childOf(before.open), open && childOf(open), host);
     else if (before && before.flow !== now.flow && open) sayLayout(childOf(open), host);
@@ -652,22 +661,16 @@ class Strip {
 
   // A press at the strip's edge pages the names that run past it, four fifths of the
   // strip's width at a time.
-  #paged = (event) => {
-    const edge =
-      event.target instanceof Element
-        ? event.target.closest(".lf-tabstrip-scroll")
-        : null;
-    if (!edge) return;
+  #page(to) {
     const strip = this.#strip;
     const ahead = getComputedStyle(strip).direction === "rtl" ? -1 : 1;
-    const to = edge.getAttribute("data-lf-to") === "start" ? -0.8 : 0.8;
     strip.scrollBy({
-      left: ahead * to * strip.clientWidth,
+      left: ahead * (to === "start" ? -0.8 : 0.8) * strip.clientWidth,
       behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
         ? "instant"
         : "smooth",
     });
-  };
+  }
 
   // The strip's measure, which the view draws (`ResizedStrip`), and the open tab kept
   // in the row as the strip's width changes, and not only when a tab opens: a narrowed
@@ -817,6 +820,7 @@ export const TabSet = Html.component({
     },
     FocusedTab: ($, { id }) =>
       $.model.focused === id ? $.model : $.evolve({ focused: id }),
+    PressedStripEdge: ($, { to }) => $.evolve({ cue: to, cues: (cues) => cues + 1 }),
     ScrolledStrip: ($) => ($.model.travel ? $.evolve({ travel: false }) : $.model),
     ResizedStrip: ($, { vertical, holds, over }) => {
       const { model } = $;

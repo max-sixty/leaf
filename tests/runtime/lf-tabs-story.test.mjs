@@ -107,6 +107,15 @@ test("scrolling or resizing the strip ends the underline's travel", () =>
     assert.equal(s.model.travel, false);
   }));
 
+test("a press at the strip's edge pages its names and opens nothing", () =>
+  tell((s) => {
+    s.send(TabsMessage.PressedStripEdge({ to: "end" }));
+    assert.deepEqual(
+      { open: s.model.open, cue: s.model.cue, cues: s.model.cues },
+      { open: "one", cue: "end", cues: 1 },
+    );
+  }));
+
 test("the strip draws what its last measure found", () =>
   tell((s) => {
     s.send(TabsMessage.ResizedStrip({ vertical: true, holds: true, over: false }));

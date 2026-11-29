@@ -1402,12 +1402,14 @@ def test_a_tab_strip_keeps_its_open_tab_in_its_one_row(browser, serve):
     page.emulate_media(reduced_motion="reduce")
     for strip_id, sign in (("framed", 1), ("rtl", -1)):
         paged = page.evaluate(
-            """([id, sign]) => {
+            """async ([id, sign]) => {
           const strip = document.querySelector(`#${id} > [data-lf-gen] .lf-tabstrip`);
           strip.scrollLeft = 0;
           const expected = sign * Math.min(
             0.8 * strip.clientWidth, strip.scrollWidth - strip.clientWidth);
           strip.querySelector('.lf-tabstrip-scroll[data-lf-to="end"] > span').click();
+          // The press pages the names as the set draws it, a microtask after it.
+          await new Promise((resolve) => setTimeout(resolve));
           return {expected, actual: strip.scrollLeft};
         }""",
             [strip_id, sign],

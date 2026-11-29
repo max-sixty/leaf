@@ -1529,6 +1529,9 @@ def test_an_example_paints_while_every_stage_of_site_startup_is_held(
         )
         expect(page.locator("#pr-exact-patch details").first).to_be_visible()
         wait_until_ready(page)
+        expect(page.locator("#pr-reviewed-request .pr-brief")).to_have_attribute(
+            "data-lf-projection", "pr-reviewed-request"
+        )
         presented_shell = {
             key: page.locator("body > main").bounding_box()[key]
             for key in initial_shell

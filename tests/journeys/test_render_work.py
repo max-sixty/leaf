@@ -42,6 +42,29 @@ def test_atlas_report_waits_behind_a_stationary_refresh_control(browser, serve):
         page.locator("#w-1 details:has(> summary .atlas-worker-state)")
     ).to_have_attribute("open", "")
     expect(page.locator("#ground-corpus .atlas-task-state")).to_have_text("done")
+    latest = page.get_by_role("button", name="Show latest", exact=True)
+    tree = page.locator("#tree-w-1")
+    tree.locator("summary").click()
+    observed = tree.locator("lf-age")
+    expect(observed).to_have_attribute("datetime", "2026-08-21T11:42:00-07:00")
+    expect(observed).to_have_text(re.compile(r"\d+d ago"))
+    # The first update after arrival holds the worktree while its evidence is read.
+    # Revealing it replaces the shared clock subscription even when the old age
+    # would otherwise stay unchanged for another day.
+    observed.scroll_into_view_if_needed()
+    worktrees = json.loads(COMMAND_HUB_EXAMPLE.with_suffix(".data.json").read_text())[
+        "atlas-worktrees"
+    ]
+    refreshed_at = datetime.now().astimezone().isoformat(timespec="seconds")
+    worktrees["tree-w-1"]["observedAt"] = refreshed_at
+    page_data_model.cmd_data_set(serve.page_dir, "atlas-worktrees", worktrees)
+    told(page)
+    expect(observed).to_have_text(re.compile(r"\d+d ago"))
+    expect(latest).to_be_enabled()
+    latest.click()
+    expect(observed).to_have_text("just now")
+    expect(observed).to_have_attribute("datetime", refreshed_at)
+
     report = page.locator("#w-1 .atlas-worker-report")
     # The report's own words: the age after them is drawn by its own element.
     before = report.inner_text()
@@ -65,7 +88,6 @@ def test_atlas_report_waits_behind_a_stationary_refresh_control(browser, serve):
     expect(report).not_to_contain_text("Expanded report.")
     after = report.bounding_box()
     assert abs(after["y"] - box["y"]) < 1
-    latest = page.get_by_role("button", name="Show latest", exact=True)
     expect(latest).to_be_enabled()
     latest.click()
     expect(report).to_contain_text("Expanded report.")
@@ -78,27 +100,6 @@ def test_atlas_report_waits_behind_a_stationary_refresh_control(browser, serve):
     )
     expect(heard).to_have_attribute("datetime", event["ts"])
     expect(heard).to_have_text("just now")
-    tree = page.locator("#tree-w-1")
-    tree.locator("summary").click()
-    observed = tree.locator("lf-age")
-    expect(observed).to_have_attribute("datetime", "2026-08-21T11:42:00-07:00")
-    expect(observed).to_have_text(re.compile(r"\d+d ago"))
-    # A new datum is held while its evidence is being read. Revealing it must
-    # also replace the shared clock subscription, even when the old age would
-    # otherwise stay unchanged for another day.
-    observed.scroll_into_view_if_needed()
-    worktrees = json.loads(COMMAND_HUB_EXAMPLE.with_suffix(".data.json").read_text())[
-        "atlas-worktrees"
-    ]
-    refreshed_at = datetime.now().astimezone().isoformat(timespec="seconds")
-    worktrees["tree-w-1"]["observedAt"] = refreshed_at
-    page_data_model.cmd_data_set(serve.page_dir, "atlas-worktrees", worktrees)
-    told(page)
-    expect(observed).to_have_text(re.compile(r"\d+d ago"))
-    expect(latest).to_be_enabled()
-    latest.click()
-    expect(observed).to_have_text("just now")
-    expect(observed).to_have_attribute("datetime", refreshed_at)
 
     # Finish the input rendering before advancing only the clock. Both newly
     # revealed ages advance while the native details stays open.

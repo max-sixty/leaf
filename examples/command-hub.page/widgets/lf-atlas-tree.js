@@ -66,7 +66,14 @@ function readingFor(host) {
 
 const ReadSnapshot = Mount.makeStream(
   "ReadAtlasWorktree",
-  { args: { host: Host, id: Schema.String, value: SnapshotIdentity } },
+  {
+    args: {
+      host: Host,
+      id: Schema.String,
+      value: SnapshotIdentity,
+      presented: Schema.Boolean,
+    },
+  },
   (_summary, initial, changes) =>
     Stream.suspend(() => {
       const { host } = initial;
@@ -118,6 +125,7 @@ export const AtlasTree = Html.component({
     ...widgetProps,
     host: Host,
     id: Schema.String,
+    presented: Schema.optional(Schema.Boolean),
     value: Schema.optional(Snapshot),
   }),
   model: Schema.Struct({ value: Snapshot, pending: Schema.Boolean }),
@@ -130,7 +138,7 @@ export const AtlasTree = Html.component({
     ShowLatest: ($) => $.run(ShowHeld.make()),
   },
   view: (h, { value, pending }) => {
-    const { host, id } = h.props;
+    const { host, id, presented = false } = h.props;
     const record = worktree(value, id);
     return h.details
       .class("atlas-tree")
@@ -141,7 +149,7 @@ export const AtlasTree = Html.component({
       .onMount(ReportDrawn({ host, id, value, pending }))
       .children(
         h.summary
-          .onMount(ReadSnapshot({ host, id, value: h.props.value ?? null }))
+          .onMount(ReadSnapshot({ host, id, presented, value: h.props.value ?? null }))
           .children("Worktree evidence"),
         record
           ? [
@@ -173,5 +181,13 @@ export const AtlasTree = Html.component({
 
 defineWidget("lf-atlas-tree", AtlasTree, {
   properties: ["value"],
-  inputs: (host) => ({ host, id: host.id }),
+  inputs: (host, reread, signal) => {
+    const page = host.ownerDocument;
+    const presented = page.body.hasAttribute("data-lf-presented");
+    // A draw during preparation is not a HeldReading baseline. Give it the
+    // first complete presentation even when the bound value has stayed equal.
+    if (!presented)
+      page.addEventListener("lf-presentation", reread, { once: true, signal });
+    return { host, id: host.id, presented };
+  },
 });

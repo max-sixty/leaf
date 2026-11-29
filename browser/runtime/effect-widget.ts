@@ -41,10 +41,11 @@
    the root, but an element still out of the document a microtask after it left
    closes its root, and its next connection mounts a fresh one from `init` (Lifecycle,
    below), as a reload does, and as a thread view's close and reopen do for the widgets
-   in an agent's message. So the Model takes how the user set the widget to look,
-   such as a collapsed group, an open panel, a step or a filter's words, from the tab,
-   and keeps it there (module-state.md, "State only this tab keeps"), as lf-code.ts
-   keeps its wrap. What Leaf knows arrives as props:
+   in an agent's message. So a widget keeps how the user set it to look, such as an
+   open panel, a step or a filter's words, in the tab, and the next root starts from
+   it (module-state.md, "State only this tab keeps"). In `options.inputs` a component
+   reads the choice the tab kept, and its `init` starts the Model from that prop, as
+   lf-code.ts does with its wrap. What Leaf knows arrives as props:
 
    - `state`, the reading Leaf sets on a widget whose tag declares `verbs`, as the
      `state` property every widget gets (`widgetProps`). A new reading reaches the
@@ -198,9 +199,11 @@
      selection, so the editor writes back the caret it holds.
    - A native disclosure's `open` is the browser's until a gesture makes the fold part
      of the page's state (root AGENTS.md). The view writes `open` as an attribute that
-     doesn't change, which Effect UI writes only as the element arrives, hears folds
-     with `toggle`, and folds through the node from a Mount where the widget folds
-     (lf-call-diff.js, lf-toc.js).
+     doesn't change, which Effect UI writes only as the element arrives. A Mount hears
+     each fold with `toggle` and makes the widget's own folds through the node
+     (lf-call-diff.js, lf-toc.js). Leaf keeps the fold for the tab where the view
+     gives the disclosure `data-lf-open-key` (module-state.md, "State only this tab
+     keeps").
 
    Failure. A root that fails, or inputs that throw, report the failure as the
    element's `error` and show Leaf's failure box beside the authored children, which

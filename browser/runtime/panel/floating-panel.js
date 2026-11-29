@@ -2129,13 +2129,17 @@ export function createFloatingPanel({
   // stands for the page again, with nothing open above it.
   // Whether the paint that next stands the page's field in the row puts the caret in it.
   let caretToField = false;
-  function clearRow() {
-    const before = trail.value.at(-1);
-    if (prefs().rest === "mark") prefs().setRest("row");
+  function emptyTrail() {
     // Thread presentation may nominate this seat again after its own commit. An
     // already empty route must keep its signal identity or that commit reads the
     // new route as an input and starts the same presentation again.
     if (trail.value.length) trail.value = [];
+    searching = false;
+  }
+  function clearRow() {
+    const before = trail.value.at(-1);
+    if (prefs().rest === "mark") prefs().setRest("row");
+    emptyTrail();
     transition(before, { focus: false });
   }
   function writeOnPage() {
@@ -2248,8 +2252,7 @@ export function createFloatingPanel({
   }
   function close({ handedOn = false } = {}) {
     const before = trail.value.at(-1);
-    trail.value = [];
-    searching = false;
+    emptyTrail();
     unfolded.clear();
     transition(before, { handedOn });
   }
@@ -6233,7 +6236,7 @@ export function createFloatingPanel({
     return shown;
   }
 
-  // The page's comment box in this chrome, as `c` and Resume writing find it
+  // The page's comment box in this chrome, as `c`, `g C`, and Resume writing find it
   // (annotations/composing/surface.js, `commentDestination`), and the selected words a press on it
   // comments on (`offer`, `selectedWords`).
   const pageComment = Object.freeze({

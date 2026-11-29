@@ -11,7 +11,7 @@ code of its own. Choose by what the state is:
 | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | What the user makes: a choice, a move, an edit, a playground's settings before they submit | a verb under `verbs` ([package-data.md, "User state"](package-data.md#user-state)), recorded with `RecordAction` | every tab and device, and the agent; the verb's `attention` or `unsent` says whether a change asks the agent to act | Leaf sets `state` again, whether this tab, another one, Undo or a new version changed it |
 | Words the user writes to send                                                              | a draft ([module-input.md, "Text entry and drafts"](module-input.md#text-entry-and-drafts))                      | every tab and device showing the page, until sent                                                                   | the draft's `watch`                                                                      |
-| How the user looks at the widget in this tab: an open panel, a step, a collapsed group     | `tabStore` ("State only this tab keeps")                                                                         | this tab                                                                                                            | only this tab writes it; the Model draws the current choice                              |
+| How the user looks at the widget in this tab: an open panel, a step, a collapsed group     | `tabStore` ("State only this tab keeps")                                                                         | this tab                                                                                                            | `tabStore` sends nothing; a native `<details>` fires `toggle`                            |
 | Data the agent or a source publishes                                                       | a bound property ("Bound data and projections")                                                                  | everyone                                                                                                            | Leaf sets the property                                                                   |
 | What the widget shows or derives now, for another widget to follow: a step, a selection    | an output ([package-data.md, "Widget outputs"](package-data.md#widget-outputs))                                  | the widgets on this page that name it, in this tab                                                                  | the widget sets it, and Leaf sets a reader's bound property                              |
 | A text file on disk                                                                        | `SaveFile` ("Editing a bound file")                                                                              | whoever reads the file                                                                                              | `boundFile(binding).watch(callback)`                                                     |
@@ -58,12 +58,34 @@ A widget says its own drawing under way, such as a renderer loading, with a
 `tabStore.get(key)` and `tabStore.set(key, value)` keep a string for this page in this
 tab, such as which groups the user collapsed; set `null` to remove it. A component
 reads it in `options.inputs` for its first draw (`module-authoring.md`, "First paint").
-The store tells nothing of a change, so the component keeps the current choice in its
-Model, which the view draws. The `KeepInTab` Command takes a string to keep the
-choice or `null` to remove it. `tabStore.keys()` lists the keys
-set, and `tabStore.read(key)` answers `{available, value}`, which tells a key never set
-from a store the browser has switched off; `tabStore.where(key)` names the browser's
-storage entry behind a key.
+The store tells nothing of a change, so the current choice stays with whatever draws
+it. A choice the view draws is in the component's Model, and the `KeepInTab` Command
+keeps it, taking a string to keep the choice or `null` to remove it. A choice the
+browser draws, as a native disclosure's fold, stays in the browser, and Leaf keeps it
+(below). `tabStore.keys()` lists the keys set, and `tabStore.read(key)` answers
+`{available, value}`, which tells a key never set from a store the browser has
+switched off; `tabStore.where(key)` names the browser's storage entry behind a key.
+
+A native `<details>` a widget draws holds its own fold, and Leaf keeps that fold for the
+tab where the view gives the disclosure `data-lf-open-key` as it creates it. The key is
+nonempty and used by no other value in this tab's store, such as the widget's id joined
+to the part the disclosure folds, and the view gives the same key whenever it draws that
+fold again. Leaf reads the key once, as it first sees the disclosure. Leave the key out
+where nothing makes it unique, as for a widget with no id. Page markup refuses the
+attribute: it is for disclosures a widget draws.
+
+Leaf keeps the fold of a disclosure drawn as Leaf starts its widgets or later, which is
+every disclosure a widget draws, and restores it before the disclosure first paints,
+whether the widget draws it in its own box in the light DOM or in its shadow root,
+which Leaf watches once the widget connects (`lf-connect`). It makes no such promise
+for one a page's script draws before then. Leaf skips a saved close when it would hide
+focus, and keeps the open fold the disclosure then shows. On each `toggle`, after the
+user's press or the widget's own fold through the node, Leaf keeps whether the
+disclosure is open, and removes the key once it is back to the fold it had when Leaf
+first saw it. A keyed disclosure stays unnamed: Leaf keeps no fold for a disclosure in
+a `name` group. The view writes `open` only as the disclosure arrives, as an attribute
+that never changes, and the Model holds no copy of the fold (`effect-widget.js`,
+"Effect UI's limits", says why).
 
 A widget that shows one member at a time (`views`, `module-authoring.md`, "First paint")
 keeps the open member in the tab too, through these helpers. A member's native `hidden`

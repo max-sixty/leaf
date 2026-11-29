@@ -62,6 +62,7 @@ const claimedStops = new WeakSet();
 // Keep the borrowed state with the lending owner. Consumers of authored working
 // regions must never infer a region from this layout-dependent keyboard stop.
 function lendStop(el) {
+  if (!el.hasAttribute(LENT_REACH_STOP) && el.getAttribute("tabindex") === "0") return;
   keeps(el, LENT_REACH_STOP, "");
   keeps(el, "tabindex", 0);
 }
@@ -85,8 +86,10 @@ export function releaseReachStop(el) {
   else returnStop(el, null);
 }
 // Takes back the stop this pass lent: to `-1` where focus.js has lent one for an
-// arrival, which it takes back on the blur, and otherwise to the author's value.
+// arrival, which it takes back on the blur, and otherwise to the author's value. A `0`
+// without the pass's mark is another owner's, such as the open panel of a tab set.
 function returnStop(el, authored) {
+  if (!el.hasAttribute(LENT_REACH_STOP)) return;
   keeps(el, LENT_REACH_STOP, null);
   if (el.getAttribute("tabindex") === "0")
     keeps(el, "tabindex", wearsLentStop(el) ? -1 : authored);

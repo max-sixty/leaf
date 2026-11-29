@@ -1,12 +1,11 @@
 // Hold a document as the `document` output and say `change`; the reader that names this
 // element owns its views.
 import {
+  Command,
   Component,
   Effect,
   Html,
-  Mount,
   Schema,
-  Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
@@ -14,16 +13,14 @@ import { defineWidget } from "/runtime/effect-widget.js";
 const Host = Schema.instanceOf(HTMLElement);
 const Message = UiSchema.TaggedEnum({ Updated: {} });
 
-const Publish = Mount.make(
+export const Publish = Command.make(
   "PublishGalleryDocument",
-  { args: { host: Host, text: Schema.String } },
-  (_button, _args, changes) =>
-    Stream.runForEach(changes, ({ host, text }) =>
-      Effect.sync(() => {
-        Object.assign(host, { document: text });
-        host.dispatchEvent(new Event("change"));
-      }),
-    ).pipe(Effect.as(Component.noop)),
+  { args: { host: Host } },
+  ({ host }) =>
+    Effect.sync(() => {
+      host.dispatchEvent(new Event("change"));
+      return Component.noop;
+    }),
 );
 
 export const DocumentGallery = Html.component({
@@ -32,23 +29,27 @@ export const DocumentGallery = Html.component({
   model: Schema.Struct({ edition: Schema.Number }),
   message: Message,
 }).make({
-  init: () => ({ edition: 1 }),
+  init: ($) => $.set({ edition: 1 }).run(Publish.make({ host: $.props.host })),
   update: {
-    Updated: ($) => $.set({ edition: $.model.edition + 1 }),
+    Updated: ($) =>
+      $.set({ edition: $.model.edition + 1 }).run(Publish.make({ host: $.props.host })),
   },
-  view: (h, { edition }) =>
+  view: (h) =>
     h.button
       .attr("type", "button")
       .on("click", Message.Updated())
-      .onMount(
-        Publish({
-          host: h.props.host,
-          text: `# Release note ${edition}\n\nThe library opens on **Sunday**.\n`,
-        }),
-      )
       .children("Update document"),
 });
 
 defineWidget("lf-document-gallery", DocumentGallery, {
   inputs: (host) => ({ host }),
+  members: {
+    document: {
+      get: ({ edition }) =>
+        `# Release note ${edition}\n\nThe library opens on **Sunday**.\n`,
+      set: () => {
+        throw new TypeError("The gallery document is a read-only output");
+      },
+    },
+  },
 });

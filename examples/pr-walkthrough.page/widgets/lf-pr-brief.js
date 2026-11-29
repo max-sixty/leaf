@@ -13,9 +13,9 @@ import {
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { loadMarkdown, markdownReady, renderMarkdown } from "/runtime/lib/markdown.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
-import { closestAcross } from "/runtime/lib/shadow-tree.js";
 import { dressCode, pageLinks } from "/runtime/widget-api.js";
 
+const Host = Schema.instanceOf(HTMLElement);
 const PullRequest = Schema.Struct({
   repository: Schema.String,
   number: Schema.Number,
@@ -52,16 +52,16 @@ const TONES = new Map([
   ["failure", "danger"],
 ]);
 
-// The root outlives both the parser's wait and the article. Its pending task
-// covers the committed report and code dressing, and leaves when the root does.
+// A bound delivery redraws without sending an update message. The Mount starts the
+// parser when a value first arrives and retries on the next delivery after a failure.
+// Its pending task follows the latest delivery through the committed report and code
+// dressing, and leaves with the root.
 const Present = Mount.makeStream(
   "PresentPrBrief",
-  { args: { value: Value, drawable: Schema.Boolean } },
-  (/** @type {HTMLElement} */ node, _args, changes) =>
+  { args: { host: Host, value: Value, drawable: Schema.Boolean } },
+  (/** @type {HTMLElement} */ node, { host }, changes) =>
     Stream.unwrap(
       Effect.gen(function* () {
-        const host = closestAcross(node, "lf-pr-brief");
-        if (!host) throw new Error("PR brief drawn outside lf-pr-brief");
         /** @type {PromiseWithResolvers<void> | undefined} */
         let pending;
         yield* Effect.addFinalizer(() => Effect.sync(() => pending?.resolve()));
@@ -97,7 +97,7 @@ const Present = Mount.makeStream(
 
 const PrBrief = Html.component({
   name: "PrBrief",
-  props: Schema.Struct({ ...widgetProps, value: Schema.optional(Value) }),
+  props: Schema.Struct({ ...widgetProps, host: Host, value: Schema.optional(Value) }),
   model: Schema.Struct({ ready: Schema.Boolean, failedFor: Value }),
   message: Message,
 }).make({
@@ -113,7 +113,7 @@ const PrBrief = Html.component({
     const drawable = !value || model.ready || model.failedFor === value;
     const drawing = h.div
       .style({ display: "contents" })
-      .onMount(Present({ value, drawable }));
+      .onMount(Present({ host: h.props.host, value, drawable }));
     if (!value)
       return drawing.children(
         h.p
@@ -194,4 +194,7 @@ const PrBrief = Html.component({
   },
 });
 
-defineWidget("lf-pr-brief", PrBrief, { properties: ["value"] });
+defineWidget("lf-pr-brief", PrBrief, {
+  properties: ["value"],
+  inputs: (host) => ({ host }),
+});

@@ -3,7 +3,12 @@
  * outlets; Leaf places its retained thread parts there through the primary reader.
  * That reader offers a held collection and waits for its nominations. The reader
  * Mount submits just the collection's keys to update and nominates the outlets after
- * the corresponding draw commits. A superseding reading aborts the old nomination. */
+ * the corresponding draw commits. A superseding reading aborts the old nomination.
+ *
+ * Each layout press advances the layout target, including a press on the selected mode.
+ * The reader Mount releases held news when it sees a new target. The latest target wins
+ * if draws coalesce. A fresh Mount takes the current target as its baseline and lets
+ * registration request the initial reading. */
 import {
   Command,
   Component,
@@ -71,9 +76,18 @@ sheet.replaceSync(`@layer lf-base {
 }
 `);
 
-const Host = Schema.instanceOf(HTMLElement).pipe(
-  Schema.overrideToEquivalence(() => (a, b) => a === b),
+const Dress = Mount.make(
+  "DressConversationWorkspace",
+  {},
+  (/** @type {HTMLElement} */ node) =>
+    Effect.sync(() => {
+      const root = node.getRootNode();
+      if (root instanceof ShadowRoot && !root.adoptedStyleSheets.includes(sheet))
+        root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+      return Component.noop;
+    }),
 );
+const Host = Schema.instanceOf(HTMLElement);
 const Mode = Schema.Literals(["Conversation", "Shelf", "Feed"]);
 const Thread = Schema.Struct({
   key: Schema.String,
@@ -205,9 +219,6 @@ const RegisterReader = Mount.makeStream(
         /** @type {Queue.Queue<typeof WorkspaceMessage.Type, import("effect/Cause").Done>} */ queue,
       ) =>
         Effect.gen(function* () {
-          const root = args.host.shadowRoot;
-          if (root && !root.adoptedStyleSheets.includes(sheet))
-            root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
           const send = (/** @type {typeof WorkspaceMessage.Type} */ message) =>
             Queue.offerUnsafe(queue, message);
           let layout = args.layout;
@@ -411,6 +422,7 @@ export const ConversationWorkspace = Html.component({
       .children(
         h.div
           .attrs(offerAttributes("div", "toolbar"))
+          .onMount(Dress())
           .attr("role", "group")
           .attr("aria-label", "Reader layout")
           .children(

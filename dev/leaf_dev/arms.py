@@ -138,8 +138,8 @@ def environment(*, payload: Path | str | None = None, **extra: str) -> dict[str,
     A harness run from a Claude Code or Codex session inherits that session's
     identity: its id, job directory, effort level and App Server endpoint. A `leaf`
     command would sign events as that session, and a child would use its transport
-    and settings. Inherited LEAF and LEAF_HOST_LAUNCHER would point at the parent's
-    launcher instead of the arm's.
+    and settings. An inherited LEAF would point at the parent's launcher instead of
+    the arm's.
     `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_OAUTH_TOKEN` stay, since one names where
     the login lives and the other is a login, such as CI's. Nor does PATH
     keep `uv run`'s environment or the bin directory of a Leaf tree, such as the
@@ -170,7 +170,6 @@ def environment(*, payload: Path | str | None = None, **extra: str) -> dict[str,
         not in (
             *IDENTITY_VARIABLES,
             "LEAF",
-            "LEAF_HOST_LAUNCHER",
             "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
         )
         # The session's own, and its Codex companion plugin's.

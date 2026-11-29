@@ -1035,9 +1035,9 @@ rule:
   head, and keeps the budgets and growth root `AGENTS.md` sets under
   "Responsiveness". Where no page the bench generates holds the widget, the port adds
   one to `COLLECTIONS` (`dev/leaf_dev/commands/bench.py`).
-- **A widget that decorates the author's children draws in a light-DOM part beside
-  them first**, as a `LeafElement` can and `defineWidget` does by default, and takes a
-  shadow root only where that part fails.
+- **A widget that decorates the author's children draws in a light-DOM part before
+  them**, as `defineWidget` does by default, and takes a shadow root only where it
+  draws on both sides of them or around them.
 
 A view that can't meet this rule is the point to stop porting and raise it with the
 maintainer.

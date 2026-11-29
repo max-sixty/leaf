@@ -173,7 +173,8 @@ test("worktree presentation keeps native disclosure and authored evidence while 
   collection.append(host);
   document.querySelector("main").append(collection);
   const root = /** @type {ShadowRoot} */ (host.shadowRoot);
-  const overview = /** @type {ShadowRoot} */ (collection.shadowRoot);
+  // The collection draws its overview in light DOM, before its members.
+  const overview = /** @type {Element} */ (collection.firstElementChild);
   const disclosure = root.querySelector("details");
   const summary = root.querySelector("summary");
   disclosure.open = true;
@@ -195,4 +196,6 @@ test("worktree presentation keeps native disclosure and authored evidence while 
   assert.equal(root.querySelector("slot").assignedNodes()[0], evidence);
   assert.match(root.querySelector(".lf-worktree-stats").textContent, /2 files/);
   assert.match(overview.querySelector(".lf-worktree-stats").textContent, /\+7/);
+  assert.equal(overview.nextElementSibling, host);
+  assert.equal(collection.shadowRoot, null);
 });

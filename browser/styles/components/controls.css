@@ -1224,32 +1224,17 @@ wa-copy-button.lf-icon-action {
 /* The gutter face: what makes a line's number in a code view's gutter a press that
    takes a comment on its line, as a diff's do (lf-diff.js). The number stands in the
    code's muted ink, as its code view sets every line's number, a press or not; the
-   face adds no frame of its own, the hand, and a + in the accent's tint standing
-   before the number once the keys stand on it. While its scroller has scrolled past
-   its start edge on screen (`data-lf-more-before`), the gutter wears its host's
-   `--lf-ground` and a 1px edge hairline so code scrolling underneath stays masked.
-   Its seat shows the + for the line under the pointer too, and places it over
-   the gutter's width. The + stands one band in from its line's start edge, clear of the
-   band a mark on the line draws just inside it (base.css, "Where it stands"), so
-   the line's brackets show beside it. */
+   face adds no frame or ground of its own, the hand, and a + in the accent's tint
+   standing before the number once the keys stand on it. Its seat shows the + for the
+   line under the pointer too, and places it over the gutter's width. The + stands one
+   band in from its line's start edge, clear of the band a mark on the line draws just
+   inside it (base.css, "Where it stands"), so the line's brackets show beside it. */
 .lf-gutter {
   border: 0;
   border-radius: 0;
   background: transparent;
   color: var(--lf-code-muted);
   cursor: pointer;
-}
-@media screen {
-  [data-lf-more-before] .lf-gutter {
-    background:
-      linear-gradient(to left, var(--lf-code-border) 1px, transparent 1px),
-      var(--lf-ground);
-  }
-  [data-lf-more-before][data-lf-scroll-direction="rtl"] .lf-gutter {
-    background:
-      linear-gradient(to right, var(--lf-code-border) 1px, transparent 1px),
-      var(--lf-ground);
-  }
 }
 .lf-gutter::before {
   content: "+";

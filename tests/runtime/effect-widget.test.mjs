@@ -658,6 +658,25 @@ test("a root that fails holds no output, and says so", async () => {
   await settled();
   assert.equal(leaving.el.count, null);
   assert.equal(leaving.said.length, heard + 1);
+  // One that comes back within the same task, under a root that draws, says only that
+  // root's outputs.
+  const back = fragile();
+  document.body.append(back.el);
+  try {
+    back.el.at = 3;
+    await settled();
+    const before = back.said.length;
+    back.el.state = { bad: true };
+    back.el.remove();
+    queueMicrotask(() => {
+      back.el.state = {};
+      document.body.append(back.el);
+    });
+    await settled();
+    assert.deepEqual(back.said.slice(before), [[0, true]]);
+  } finally {
+    back.el.remove();
+  }
 });
 
 // A widget whose view throws, so its root fails as it mounts.

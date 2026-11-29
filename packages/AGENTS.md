@@ -29,8 +29,8 @@ So a change that finds a widget needing something of Leaf asks:
   every widget with the need follows.
 - **Which kind of thing it is.** Each kind of thing a package leans on Leaf for takes
   one form (`../skills/leaf/references/module-authoring.md`, "The interface"). A need
-  takes its kind's form. A need that fits no kind shows a gap in the contract, and the
-  change that meets the need adds a kind to it.
+  takes its kind's form. A need that fits no kind shows a gap in the contract, and
+  adding a kind to fill it grows the interface.
 - **Who else would use it.** A name only one bundled widget uses is usually in the wrong
   place: the promise belongs to Leaf, kept for every element, or the code belongs to
   that widget. A need a page's author has too, who writes no module, is an element both

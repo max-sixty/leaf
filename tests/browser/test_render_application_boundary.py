@@ -96,9 +96,9 @@ customElements.define('lf-thread-filter', class extends LeafElement {
     return html`<input aria-label=${`Filter ${this.id}`} .value=${this.query}
       @input=${event => { this.query = event.target.value; }}>
       <ul>${repeat(shown, thread => thread.key, thread => html`<li><button
-        @click=${() => Effect.runFork(Effect.provide(
-          OpenThread.make({thread: thread.key, part: 'thread'}).effect,
-          leafServices(this)))}>${nameOf(thread)}</button></li>`)}</ul>`;
+        @click=${() => Effect.runFork(
+          OpenThread.make({thread: thread.key, part: 'thread'}).effect.pipe(
+            leafServices(this)))}>${nameOf(thread)}</button></li>`)}</ul>`;
   }
 });
 """

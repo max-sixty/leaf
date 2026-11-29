@@ -19,7 +19,11 @@ it asks of Leaf, and declares what Leaf reads off the element. The header of
 `widget-services.js` says what each Command does, which can be less than the function
 or event a reference describes, as `Announce` carries no `rows`. Where no Command of
 Leaf's does what a widget needs, it calls the function or dispatches the event itself,
-from a Command of its own (`Command.make`) or a Mount. The component's
+from a Command of its own (`Command.make`) that its `update` returns, so a Story that
+sends the message sees the effect. Such a Command takes the nodes it acts on as
+arguments, such as the authored children `inputs` read. A Mount, Effect UI's hook on a
+node the view drew, listens and sends messages, reads and declares, and acts itself
+only on a node no prop carries, such as an editor it built. The component's
 Model holds only what the user is doing in the widget, such as a drag under way; a
 native disclosure's `open` is the browser's, which the view writes once, as an attribute
 that doesn't change, and which a Mount reads off the live `<details>`, and folds there,
@@ -130,9 +134,10 @@ thread outlets (`threadOutlets`), the component sets with
 `declare(node, {…})` from a Mount, Effect UI's hook on a node its view drew, where
 `node` is that node. The `DECLARED` list in `effect-widget.js` names those members, and
 `declare` refuses any other key. Each stands on the element until the root closes, and
-each call says `lf-layout`, so Leaf reads it again; a preview already on screen reads
-again only on `lf-preview`
-(`module-previews.md`). A member Leaf reads off a node the view draws, such as
+each call says `lf-layout`, so Leaf reads it again, apart from `lfPreview`, which Leaf
+reads each time the user aims; a preview already on screen reads again only on
+`lf-preview` (`module-previews.md`). A member Leaf reads off a node the view draws,
+such as
 `lfPreview` on a row or a child outlet's `lfHold`, the view sets on that node with
 `.prop()`.
 
@@ -286,8 +291,8 @@ element.dispatchEvent(hold);
 - **`lf-layout`.** When the element says it, Leaf reads again whatever it measured or
   read inside the element, such as which parts are comment targets and which outlets the
   element offers its threads (`module-annotations.md`, "Widget-local Thread placement").
-  `declare` says it for each member but keys, such as `lfParts`, and the element says
-  it after each draw a set starts where the component declares parts. After a draw of
+  `declare` says it for each member but keys and `lfPreview`, such as `lfParts`, and
+  the element says it after each draw a set starts where the component declares parts. After a draw of
   its own messages that rearranges what it holds without changing its size, as a view
   swap does, the component says it from the Mount that hears the draw.
 - **`error`.** A root that fails, or an `options.inputs` that throws, reports the

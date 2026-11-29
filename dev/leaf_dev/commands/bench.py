@@ -537,6 +537,21 @@ def call_diff_sections(n: int) -> str:
     )
 
 
+def trace_comparisons(n: int) -> str:
+    """Real comparison controls with a shared empty manifest, so image and archive
+    size contribute no startup growth."""
+    return page(
+        "Recording comparisons",
+        "".join(
+            f'<lf-trace-compare id="recordings-{i}">'
+            f'<lf-trace id="before-{i}" label="Before" source="recording"></lf-trace>'
+            f'<lf-trace id="after-{i}" label="After" source="recording"></lf-trace>'
+            "</lf-trace-compare>"
+            for i in range(n)
+        ),
+    )
+
+
 def prose_sections(n: int, track: str = "") -> str:
     """`n` sections of headings and paragraphs after one ask: the document grows, and
     the widgets don't. `track` is what a sidebar beside it holds, if anything."""
@@ -851,6 +866,19 @@ COLLECTIONS: dict[str, Collection] = {
     "calldiffs": Collection(
         call_diff_sections,
         data=lambda n: {f"c{g}": call_diff(g) for g in range(1, n + 1)},
+    ),
+    "trace-comparisons": Collection(
+        trace_comparisons,
+        data=lambda _: {
+            "recording": {
+                "archive": {"sha256": "0" * 64, "format": 10},
+                "viewerUrl": "https://example.com/trace",
+                "streams": [],
+                "pages": [],
+                "actions": [],
+                "images": [],
+            }
+        },
     ),
     "options": Collection(
         lambda n: page("Options", ask(1, options=n)),
@@ -1200,6 +1228,14 @@ def aim_at_press(tab: Tab, selector: str) -> Goals:
     tab.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     tab.quiet(600)
     return {}
+
+
+def aim_at_hidden_recording(tab: Tab) -> Goals:
+    """Rest the mouse over the other source of the first comparison."""
+    chooser = "#recordings-0"
+    aim_at_press(tab, f'{chooser} .lf-trace-source[aria-checked="false"]')
+    hidden = tab.page.locator(f"{chooser} > lf-trace[hidden]").get_attribute("id")
+    return {"painted": ("shows", [f"#{hidden}", ""])}
 
 
 def focus_option(tab: Tab) -> Goals:
@@ -1683,6 +1719,13 @@ INPUTS: dict[str, Input] = {
         paints=True,
         after=400,
         needs="lf-option",
+    ),
+    "switch-recording": Input(
+        press,
+        4,
+        aim_at_hidden_recording,
+        paints=True,
+        needs="#recordings-0",
     ),
     "key": Input(type_letter, 20, enter_field, each=False, after=60),
     "leave": Input(leave_field, 4, enter_field, after=200),

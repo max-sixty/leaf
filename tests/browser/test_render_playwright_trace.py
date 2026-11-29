@@ -525,7 +525,7 @@ def test_trace_tree_opens_at_each_checkpoints_reading(browser, serve):
 
 
 def test_trace_comparison_pairs_authored_results_across_delayed_sources(browser, serve):
-    """A shared semantic result resolves each archive's own target, even on late arrival."""
+    """A late recording resolves its paired result before applying image inspection."""
     source = named_source("playwright-trace-gallery")
     record = json.loads(source.with_suffix(".data.json").read_text())["release-journey"]
     actions = [action for action in record["actions"] if "click" in action["title"]]
@@ -533,13 +533,41 @@ def test_trace_comparison_pairs_authored_results_across_delayed_sources(browser,
         f"trace-{record['archive']['sha256']}-phase-{action['id']}-after"
         for action in actions[:2]
     ]
+    # The delayed recording would open on an earlier, unpaired bookmark. Its
+    # paired result lives in another stream with an independent inspection view.
+    stream = record["streams"][0] | {"id": "paired-stream"}
+    page = record["pages"][0] | {"id": "paired-page", "stream": stream["id"]}
+    paired = actions[1] | {
+        "stream": stream["id"],
+        "pageId": page["id"],
+        "phases": {
+            name: phase | {"pageId": page["id"]}
+            for name, phase in actions[1]["phases"].items()
+        },
+    }
+    paired_images = {phase["imageId"] for phase in paired["phases"].values()}
+    delayed = record | {
+        "streams": [*record["streams"], stream],
+        "pages": [*record["pages"], page],
+        "actions": [
+            paired if action == actions[1] else action for action in record["actions"]
+        ],
+        "images": [
+            image | {"stream": stream["id"], "pageId": page["id"]}
+            if image["id"] in paired_images
+            else image
+            for image in record["images"]
+        ],
+    }
+    opening = f'<lf-trace-bookmark label="Opening result" target="{targets[0]}"></lf-trace-bookmark>'
     media = {
         image["url"]: (example_media() / Path(image["url"]).name).read_bytes()
         for image in record["images"]
     }
     viewers = "".join(
         f'<lf-trace id="{name}" label="{name.title()}" source="{name}-trace">'
-        f'<lf-trace-bookmark key="settled" label="{name.title()} result" target="{target}"></lf-trace-bookmark>'
+        + (opening if name == "after" else "")
+        + f'<lf-trace-bookmark key="settled" label="{name.title()} result" target="{target}"></lf-trace-bookmark>'
         "</lf-trace>"
         for name, target in zip(("before", "after"), targets, strict=True)
     )
@@ -580,13 +608,13 @@ def test_trace_comparison_pairs_authored_results_across_delayed_sources(browser,
     # it has any data or an archive-specific scope in which to save that view.
     user.get_by_role("radio", name="After", exact=True).click()
     after = user.locator("#after")
-    page_data_model.cmd_data_set(serve.page_dir, "after-trace", record)
+    page_data_model.cmd_data_set(serve.page_dir, "after-trace", delayed)
     expect(after.locator(".lf-trace-phase")).to_have_attribute(
         "data-lf-datum", targets[1]
     )
-    expect(after.locator(".lf-trace-bookmark")).to_have_attribute(
-        "aria-current", "true"
-    )
+    expect(
+        after.locator(".lf-trace-bookmark").filter(has_text="After result")
+    ).to_have_attribute("aria-current", "true")
     wait_until_ready(user)
     assert image_view(after) == pytest.approx(inspected, abs=1)
     expect(after.locator(".lf-trace-position")).to_be_visible()

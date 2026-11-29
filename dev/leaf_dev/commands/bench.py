@@ -489,6 +489,20 @@ def gloss_paragraphs(n: int) -> str:
     )
 
 
+def sample_sections(n: int) -> str:
+    """A page of live sample windows, with a fixed set of child pages near its top."""
+    return page(
+        "Live samples",
+        "".join(
+            f'<lf-sample id="sample-{g}" label="Practice {g}" window>'
+            f'<template id="practice-{g}" data-sample>'
+            f"<h1>Practice {g}</h1><p>Try this in its own Leaf window.</p>"
+            "</template></lf-sample>"
+            for g in range(1, n + 1)
+        ),
+    )
+
+
 def call_diff(g: int) -> dict:
     """Call diff `g`, CallDiff's native JSON for one entry point whose call tree keeps
     two calls and changes a third, removed with its callee and added with another, at
@@ -836,6 +850,7 @@ COLLECTIONS: dict[str, Collection] = {
     ),
     "drafts": Collection(draft_sections),
     "glosses": Collection(gloss_paragraphs),
+    "samples": Collection(sample_sections),
     "calldiffs": Collection(
         call_diff_sections,
         data=lambda n: {f"c{g}": call_diff(g) for g in range(1, n + 1)},

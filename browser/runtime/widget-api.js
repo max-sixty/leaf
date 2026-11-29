@@ -21,9 +21,6 @@
    Each export is a name every package author learns, so one joins this file only
    after the questions in packages/AGENTS.md, "A widget's need of Leaf". */
 import "./host/element-integration.js";
-import { deferredArrival } from "./readings/presentation.js";
-import { growthIsSeen } from "./dom/geometry.js";
-import { PendingTaskEvent } from "./lib/pending-task.js";
 export * from "./portable-api.js";
 
 // `elementById(address, from)`: the element an id, a widget's `id:key` or a fragment
@@ -108,25 +105,7 @@ export { aimedAt } from "./dom/widget-elements.js";
 // the page has presented.
 export { leafEditorView } from "./annotations/editor-view.js";
 
-// Render a declared template or a generated document as an isolated live Leaf page.
-// The returned host owns readiness, the frame's height, Reset and disposal
-// (live-samples.md). A block's frame the reader sees as it mounts is drawing under way
-// (lib/pending-task.js), read here in the caller's stack: the page's presentation
-// waits for it, or the gesture whose rendering showed the frame owns its fit. The host
-// says when that drawing is in (host/sample.js, `landed`).
-export async function mountSample(frame, options) {
-  const landing =
-    !options.window && growthIsSeen(frame) ? Promise.withResolvers() : null;
-  if (landing) frame.dispatchEvent(new PendingTaskEvent(landing.promise));
-  try {
-    // The page counts the sample's arrival from here; the host counts it once it starts.
-    const owner = await deferredArrival(import("./host/sample.js"));
-    return owner.mountSample(frame, options, landing && landing.resolve);
-  } catch (error) {
-    landing?.resolve();
-    throw error;
-  }
-}
+export { mountSample } from "./host/sample-mount.js";
 export { wear } from "./dom/dress.js";
 // What the page calls its agent, as On <agent> names it, for `lf-tally`'s words.
 export { agentName } from "./state/semantic-state.js";

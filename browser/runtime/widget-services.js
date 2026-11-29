@@ -52,8 +52,17 @@
      started nothing, as for empty `text` or off Leaf.
    - `ShowHeld` shows what the element's `HeldReading`s hold back, since the reader
      asked to see it (held-news.js, `showHeldReadings`). */
-import { Command, Effect, Schema } from "/vendor/effect-ui.js";
+import {
+  BrowserHost,
+  Command,
+  Component,
+  Effect,
+  Html,
+  HtmlCommand,
+  Schema,
+} from "/vendor/effect-ui.js";
 import { mounted } from "./host/mounted.js";
+import { focusDestination } from "./dom/focus.js";
 import { tabStore } from "./state/tab-store.js";
 import { ANNOUNCE, sendGesture } from "./lib/widget-events.js";
 
@@ -116,6 +125,49 @@ export class StartThread extends Command.Service()("leaf/StartThread", {
 }) {}
 
 export class ShowHeld extends Command.Service()("leaf/ShowHeld", {}) {}
+
+const HostedSample = Schema.declare(
+  (value) =>
+    typeof value === "object" &&
+    value !== null &&
+    "ready" in value &&
+    "destroy" in value &&
+    typeof value.destroy === "function",
+);
+
+const sampleFrame = {
+  frame: Schema.instanceOf(HTMLIFrameElement),
+  window: Schema.Boolean,
+};
+
+/** Wait for the frame to near the reader, or start a visible block in this task. */
+export class WhenSampleNear extends Command.Service()("leaf/WhenSampleNear", {
+  args: sampleFrame,
+}) {}
+
+/** Mount the same isolated child as widget-api's mountSample, for this frame's lifetime. */
+export class MountSample extends Command.Service()("leaf/MountSample", {
+  args: {
+    ...sampleFrame,
+    template: Schema.String,
+    lifetime: Schema.instanceOf(AbortSignal),
+  },
+  success: HostedSample,
+  error: Schema.Unknown,
+}) {}
+
+/** Return to an external element or to a drawn opener named by its Html.ref key. */
+export class ReturnFocus extends Command.Service()("leaf/ReturnFocus", {
+  args: { at: Schema.Union([Schema.instanceOf(Element), Schema.String]) },
+}) {}
+
+const returnFocus = (element) => {
+  focusDestination(element, "return");
+};
+const returnHost = { ...BrowserHost.htmlHost, focus: returnFocus };
+const afterDraw = Effect.callback((resume) => {
+  queueMicrotask(() => resume(Effect.void));
+});
 
 /** Send a gesture on `element` and wait for what became of it. */
 const send = (element, type, detail) =>
@@ -185,6 +237,46 @@ export const leafServices = (element) => (effect) =>
         return (await started.delivery) ? "admitted" : "refused";
       }),
     ),
+    Effect.provideService(WhenSampleNear, ({ frame, window }) =>
+      Effect.callback((resume) => {
+        const app = mounted();
+        if (!app) return resume(Effect.void);
+        const stop = app.whenSampleNear(frame, window, () => resume(Effect.void));
+        return Effect.sync(() => stop?.());
+      }),
+    ),
+    Effect.provideService(MountSample, ({ frame, template, window, lifetime }) =>
+      Effect.tryPromise({
+        try: async () => {
+          const app = mounted();
+          if (!app) throw new Error("No Leaf page to host this sample");
+          lifetime.throwIfAborted();
+          const host = await app.mountSample(frame, { template, window });
+          const destroy = () => {
+            void host.ready.catch(() => {});
+            void host.destroy().catch(() => {});
+          };
+          if (lifetime.aborted) {
+            destroy();
+            lifetime.throwIfAborted();
+          }
+          lifetime.addEventListener("abort", destroy, { once: true });
+          return host;
+        },
+        catch: (error) => error,
+      }),
+    ),
+    Effect.provideService(ReturnFocus, ({ at }) => {
+      if (typeof at !== "string") return Effect.sync(() => returnFocus(at));
+      // HtmlCommand resolves the existing opener's ref. Its default host names
+      // every placement a move, which can reveal held content on returning.
+      return Effect.andThen(
+        afterDraw,
+        HtmlCommand.focus(Html.ref(at, "button"), () => Component.noop).effect.pipe(
+          Effect.provideService(Html.Host, returnHost),
+        ),
+      );
+    }),
     Effect.provideService(ShowHeld, () =>
       Effect.sync(() => {
         mounted()?.showHeldReadings(element);

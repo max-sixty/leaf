@@ -130,7 +130,7 @@ lf-sample:not([interactive], :has(> template[data-sample]))::before {
   color: inherit;
   background: transparent;
 }
-lf-sample:has(> .lf-sample-view:modal) {
+lf-sample:has(> [data-lf-gen] > .lf-sample-view:modal) {
   height: var(--lf-sample-height);
 }
 lf-sample:has(> template[data-sample]) {

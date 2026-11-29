@@ -1,429 +1,655 @@
-/* lf-sample: inline content (quoted by default, interactive on the parent page
- * when declared), or a complete live page authored in a template. Its `label` is its
- * name wherever Leaf names it, and nothing draws it: the page introduces a sample in
- * its own words, and a caption it shows is the author's HTML, such as a `<figure>`'s
- * `<figcaption>`. The user chose this, as for option and board cards (lf-options.js):
- * a name Leaf reads is data apart from any title the page shows. The inline modes need
- * no controller; the registry owns their quotation semantics.
- * The shared host owns the child page, its independent event log and the frame's
- * height (host/sample.js): the frame takes its child's height, so the surrounding page
- * scrolls the sample like any other block and focus moves into it the way it moves into
- * any iframe, and a resize the reader did not ask for waits while it would move what
- * they see. A `window`
- * sample is instead a whole Leaf window at the frame's own height, chrome included,
- * and scrolls inside itself. The child's
- * final Escape brings focus back to this element. Full view promotes the same frame
- * into a native modal dialog, keeping its document, gestures, and drafts alive. The
- * sample retains its embedded allocation while the dialog fills the viewport; Return
- * to page and the child's final Escape restore the Full view button. Each child announces
- * lf-sample-ready with its sample element after upgrade, on first mount, Reset and
- * reload; its loading saved state does not hold the parent.
- * A child starts as its frame nears the window (`whenNear`), so a page loads only the
- * children its reader comes near; one in a shut tab or a closed disclosure starts
- * when that opens. Until then nothing loads, the frame keeps its placeholder height
- * and the status line stays empty, so starting moves nothing; `ready` waits, and
- * Reset starts the child. The browser's Find searches only the children that have
- * started. A frame the reader sees as it mounts starts at once, in the task that
- * shows it to them, the page arriving or a view they opened: the host makes that
- * showing wait for the frame's fit to its child only where it starts in that task.
- * The sample's arrival is its child's,
- * which the host counts; a frame waiting to start counts until the
- * browser's first reading of it has said whether it starts (`whenNear`). The status line
- * keeps its room through loading, ready and failure, so the frame below it stays put; a
- * failure's words that run past it stand in a disclosure the reader opens over the
- * frame.
- * Reset stays focusable
- * while loading but accepts no new press, preserving the parent's keyboard position.
- * Ordinary children remain static
- * quotation. A disconnect releases the child; moving the retained element within a
- * document does not reset its work. */
+// Compiled from lf-sample.ts by build/typescript.mjs; edit that file.
+/* lf-sample exhibits authored inline content, quoted unless interactive, or a
+ * live Leaf page in a template. The registry owns inline quotation. The label
+ * names the sample to Leaf and the frame to assistive technology. Its visible
+ * caption, if any, is authored HTML.
+ *
+ * The shared sample host owns the child document, log, and frame height. A visible
+ * block starts in the task that shows it. Other frames wait until near, or until
+ * Reset. The child's saved state does not delay the parent. Reset stays focusable
+ * while loading, and the status row reserves the same room for every outcome.
+ *
+ * The view keeps the iframe in one dialog for the entire connection. Full view
+ * makes that dialog modal and reserves its embedded height. Returning restores
+ * the Full view button, and the child's final Escape returns to the sample or
+ * leaves Full view. Moving the retained element preserves the frame and host.
+ *
+ * SampleSession bridges the page-facing API to the component's messages and the
+ * host's promises. One ready promise follows each document, including reloads.
+ * A newer selection or Reset supersedes a pending selection. */
 import {
-  growthIsSeen,
-  whileConnected,
-  mountSample,
-  focusDestination,
-  whenNear,
-} from "/runtime/widget-api.js";
-import { nameAction, offer, offerAction } from "/runtime/lib/controls.js";
-import { once } from "/runtime/lib/once.js";
-import { keeps, keepsText, layoutPx } from "/runtime/lib/keeps.js";
+  Command,
+  Component,
+  Effect,
+  Html,
+  HtmlCommand,
+  Mount,
+  Queue,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { defineWidget } from "/runtime/effect-widget.js";
+import { MountSample, ReturnFocus, WhenSampleNear } from "/runtime/widget-services.js";
+import { actionPress } from "/runtime/lib/controls.js";
 import { describeFailure } from "/runtime/lib/exception.js";
+import { layoutPx } from "/runtime/lib/keeps.js";
 
-export class Sample extends HTMLElement {
-  /** @typedef {Awaited<ReturnType<typeof mountSample>>} SampleHost */
-  /** @typedef {Awaited<SampleHost["ready"]>} SampleReady */
-  /** @typedef {{template: HTMLTemplateElement, frame: HTMLIFrameElement, view: HTMLDialogElement, reset: HTMLButtonElement, status: HTMLSpanElement, full: HTMLButtonElement}} SampleView */
-  /** @type {SampleHost | null} */
-  #host = null;
-  get #activeHost() {
-    if (!this.#host) throw new Error("Sample has no active child");
-    return this.#host;
-  }
-  /** @type {SampleView | null} */
-  #pageView = null;
-  get #page() {
-    if (!this.#pageView) throw new Error("Inline sample has no child page");
-    return this.#pageView;
-  }
-  get #frame() {
-    return this.#page.frame;
-  }
-  get #template() {
-    return this.#page.template;
-  }
-  get #view() {
-    return this.#page.view;
-  }
-  // Whether the view stands over the page as Full view's modal dialog.
-  get #modal() {
-    return this.#view.matches(":modal");
-  }
-  get #reset() {
-    return this.#page.reset;
-  }
-  get #status() {
-    return this.#page.status;
-  }
-  get #full() {
-    return this.#page.full;
-  }
-  /** @type {HTMLDetailsElement | null} */
-  #disclosure = null;
-  /** @type {{source: Promise<SampleReady>, ready: Promise<SampleReady>} | null} */
-  #following = null;
-  get #ready() {
-    return this.#following?.ready;
-  }
-  // The first document's readiness, for whoever awaits it before the sample starts.
-  // Its outcome is the owner's to read, as the readiness it adopts is.
-  /** @type {PromiseWithResolvers<SampleReady>} */
-  #starting = Promise.withResolvers();
-  // What stops waiting for the frame to near the window, while the sample waits.
-  /** @type {(() => void) | null} */
-  #nearing = null;
-  #focusedContent = false;
-  #mounting = false;
-  /** @type {AbortController | undefined} */
-  #viewOperation;
+class ResetReply {
+  completion;
 
-  constructor() {
-    super();
-    this.#starting.promise.catch(() => {});
-  }
-
-  get ready() {
-    return this.#ready ?? (this.#pageView ? this.#starting.promise : undefined);
-  }
-
-  get focusedContent() {
-    return this.#focusedContent;
-  }
-
-  restoreCurrentLocation() {
-    return this.#host?.restoreCurrentLocation();
-  }
-
-  connectedCallback() {
-    if (!once(this)) return;
-    if (!this.#build()) return;
-    whileConnected(this, () => {
-      this.#mount();
-      return () => {
-        this.#nearing?.();
-        this.#nearing = null;
-        this.#viewOperation?.abort();
-        const host = this.#host;
-        this.#host = null;
-        host?.destroy().catch((/** @type {unknown} */ error) => this.#failure(error));
-      };
-    });
-  }
-
-  #mount() {
-    // Removal ends native modality even when a retained widget reconnects before
-    // its host is retired. Reconcile the presentation with that platform state.
-    if (this.#pageView?.view.getAttribute("role") === "dialog" && !this.#modal)
-      this.#embed();
-    if (!this.#pageView || this.#host || this.#mounting || this.#nearing) return;
-    // A frame the reader sees as it mounts is part of what they are being shown, the
-    // page arriving or a view they opened, such as a thread in the floating panel: it
-    // starts at once, in the task that shows it, so that showing waits for its resize
-    // to its child (host/sample.js). Any other starts as it nears the window. A window
-    // keeps its height.
-    if (!this.hasAttribute("window") && !this.#modal && growthIsSeen(this.#frame)) {
-      this.#start();
-      return;
-    }
-    this.#nearing = whenNear(this.#frame, () => {
-      this.#nearing = null;
-      this.#start();
-    });
-  }
-
-  #start() {
-    this.#mounting = true;
-    const ready = mountSample(this.#frame, {
-      template: this.#template.id,
-      window: this.hasAttribute("window") || this.#modal,
-    }).then(
-      async (host) => {
-        this.#mounting = false;
-        if (!this.isConnected) {
-          // Destroy cancels presentation; nobody awaits this removed element.
-          host.ready.catch(() => {});
-          await host.destroy();
-          throw new DOMException("sample disconnected", "AbortError");
-        }
-        this.#host = host;
-        host.on("loading", () => {
-          this.#focusedContent = false;
-          this.#track(host.ready);
-        });
-        host.on("current-location", ({ focused }) => {
-          this.#focusedContent = focused;
-        });
-        // The departed document's frame shows the browser's destination, which
-        // Reset replaces; a reload's `loading` follows the same promise.
-        host.on("departed", () => {
-          this.#focusedContent = false;
-          this.#follow(host.ready);
-          this.#say("");
-          keeps(this.#reset, "aria-disabled", null);
-        });
-        return host.ready;
-      },
-      (error) => {
-        this.#mounting = false;
-        throw error;
-      },
-    );
-    // A failed child is drawn by this widget's status and Reset. That is a
-    // completed parent rendering; the public sample.ready still rejects. The child's
-    // startup is another document's, and nothing in this page reads it: a window, and
-    // a frame below the window or scrolled past, let the page present and take keys
-    // without them while they load. The page reads as arriving until each started
-    // child has.
-    this.#starting.resolve(this.#track(ready));
-  }
-
-  // Removal closes a modal Full view at once, so the view returns to its embedded
-  // posture in the same task rather than at the arrival batch.
-  disconnectedCallback() {
-    if (this.#pageView?.view.getAttribute("role") === "dialog") this.#embed();
-  }
-
-  #build() {
-    /** @type {HTMLTemplateElement | null} */
-    const template = this.querySelector(":scope > template[data-sample]");
-    if (!template) return false;
-    this.#pageView = {
-      template,
-      frame: document.createElement("iframe"),
-      view: document.createElement("dialog"),
-      reset: offerAction("symbol", "lf-sample-action", "Reset", { action: "reset" }),
-      status: offer("span", "lf-sample-status"),
-      full: offerAction("symbol", "lf-sample-action", undefined, { action: "expand" }),
-    };
-    this.#frame.className = "lf-sample-frame";
-    this.#frame.title = this.getAttribute("label") || "Leaf sample";
-    this.#frame.addEventListener("lf-sample-return", () => {
-      if (this.#modal) this.#return();
-      else focusDestination(this, "return");
-    });
-
-    this.#view.className = "lf-sample-view";
-    keeps(this.#view, "data-lf-gen", "1");
-    this.#view.setAttribute("open", "");
-    this.#view.setAttribute("role", "presentation");
-    this.#view.addEventListener("cancel", (event) => {
-      event.preventDefault();
-      this.#return();
-    });
-
-    const controls = document.createElement("div");
-    controls.className = "lf-sample-controls lf-ui";
-    keeps(controls, "data-lf-gen", "1");
-    const actions = document.createElement("div");
-    this.#reset.addEventListener("click", () => {
-      if (this.#reset.ariaDisabled === "true") return;
-      this.reset().catch(() => {}); // #track paints the failed operation.
-    });
-    this.#status.setAttribute("role", "status");
-    this.#paintFull(false);
-    this.#full.addEventListener("click", () => {
-      if (this.#modal) this.#return();
-      else {
-        // The frame never moves in the DOM: reparenting it destroys its browsing
-        // context. Native modality supplies focus containment and parent isolation.
-        // Reserve the height of the controls and frame leaving the flow.
-        const height =
-          this.#frame.getBoundingClientRect().bottom -
-          controls.getBoundingClientRect().top;
-        this.style.setProperty("--lf-sample-height", layoutPx(height));
-        this.#view.close();
-        this.#view.setAttribute("role", "dialog");
-        this.#view.setAttribute("aria-label", this.#frame.title);
-        this.#paintFull(true);
-        this.#view.showModal();
-        this.#setWindow(true);
-        focusDestination(this.#full, "move");
-      }
-    });
-    actions.append(this.#reset, this.#full, this.#status);
-    controls.append(actions);
-    const exhibit = document.createElement("div");
-    exhibit.className = "lf-sample-exhibit";
-    exhibit.append(this.#frame);
-    this.#view.append(controls, exhibit);
-    this.append(this.#view);
-    return true;
-  }
-
-  // The browser hands focus back to wherever it stood as Full view opened: the Full
-  // view button inside the view the close hides, or, where a press leaves a button
-  // unfocused, wherever the user was before. So the user is put on that button once
-  // the view stands embedded again.
-  #return() {
-    this.#embed();
-    focusDestination(this.#full, "return");
-  }
-
-  #embed() {
-    this.#view.close();
-    // Initial open markup keeps the embedded group visible without the native
-    // focusing steps of show(), which could scroll the containing page.
-    this.#view.setAttribute("open", "");
-    this.#view.setAttribute("role", "presentation");
-    this.#view.removeAttribute("aria-label");
-    this.style.removeProperty("--lf-sample-height");
-    this.#paintFull(false);
-    this.#setWindow(this.hasAttribute("window"));
-  }
-
-  /** @param {boolean} expanded */
-  #paintFull(expanded) {
-    nameAction(this.#full, expanded ? "collapse" : "expand", {
-      label: expanded ? "Return to page" : "Full view",
-    });
-  }
-
-  /** @param {boolean} value */
-  #setWindow(value) {
-    this.#host
-      ?.setWindow(value)
-      .catch((/** @type {unknown} */ error) => this.#failure(error));
-  }
-
-  // Cancellation is this widget's own, and the departed notice draws a departure.
-  /** @param {unknown} error */
-  #failure(error) {
-    if (
-      error instanceof Error &&
-      (error.name === "AbortError" || error.name === "SampleDepartedError")
-    )
-      return;
-    this.#sayFailure(describeFailure(error));
-    keeps(this.#reset, "aria-disabled", null);
-  }
-
-  // The status's words. A failure's can run past the row's one line, so they stand in
-  // a disclosure, cut short until the reader opens it by key or by tap to read them
-  // whole (sample.css); a later failure saying the same leaves it as the reader left it.
-  /** @param {string} words */
-  #say(words) {
-    this.#disclosure = null;
-    keepsText(this.#status, words);
-  }
-  /** @param {string} message */
-  #sayFailure(message) {
-    if (this.#disclosure?.textContent === message) return;
-    const disclosure = offer("details", "lf-sample-failure");
-    disclosure.append(offer("summary", "lf-disclosure-marker", message));
-    this.#status.replaceChildren(disclosure);
-    this.#disclosure = disclosure;
-  }
-
-  // Draw the frame's next document loading; the host counts its arrival (host/sample.js).
-  /** @param {Promise<SampleReady>} promise */
-  #track(promise) {
-    keeps(this.#reset, "aria-disabled", "true");
-    this.#say("Loading sample…");
-    return this.#follow(promise);
-  }
-
-  // One `ready` per usable document the host promises, so a departure and the reload
-  // that follows it are one wait for a selection or a page module. The sample draws
-  // the document ready in the turn the host learns it is, before the document reports
-  // its arrival, which the host counts until then (host/sample.js). A command to the
-  // document awaited first would let the page read arrived while the sample still drew
-  // it loading. A posture the document doesn't stand in yet, as one changed while the
-  // host was mounting, reaches it now.
-  /** @param {Promise<SampleReady>} promise */
-  #follow(promise) {
-    if (promise === this.#following?.source) return this.#following.ready;
-    const ready = promise.then((reading) => {
-      if (this.#ready !== ready) return reading;
-      const asWindow = this.hasAttribute("window") || this.#modal;
-      if (reading.block === asWindow) this.#setWindow(asWindow);
-      keeps(this.#reset, "aria-disabled", null);
-      this.#say("");
-      this.dispatchEvent(
-        new CustomEvent("lf-sample-ready", {
-          bubbles: true,
-          detail: { sample: this },
-        }),
-      );
-      return reading;
-    });
-    this.#following = { source: promise, ready };
-    ready.catch((error) => {
-      if (this.#ready === ready) this.#failure(error);
-    });
-    return ready;
-  }
-
-  // Latest selection wins, including a selection waiting on a replacement child. A
-  // newer selection, Reset, removal or the child's departure supersedes it, and the
-  // page reapplies its view on the next document's lf-sample-ready. The outer
-  // control remains the keyboard stop while the child draws its view.
-  /** @param {string} id
-   * @param {{surface?: "page" | "panel"}} [view] */
-  async showThread(id, { surface = "page" } = {}) {
-    this.#viewOperation?.abort();
-    const operation = new AbortController();
-    this.#viewOperation = operation;
-    const { signal } = operation;
-    const ready = this.ready;
-    if (!ready) return false;
-    const shown = ready
-      .then(() =>
-        signal.aborted ? false : this.#activeHost.showThread(id, { surface, signal }),
-      )
-      .catch((error) => {
-        if (error instanceof Error && error.name === "SampleDepartedError")
-          return false;
-        throw error;
-      });
-    /** @type {Promise<boolean>} */
-    const superseded = new Promise((resolve) =>
-      signal.addEventListener("abort", () => resolve(false), { once: true }),
-    );
-    return Promise.race([shown, superseded]);
-  }
-
-  // Reset starts a child that has not started, or whose start failed.
-  async reset() {
-    this.#viewOperation?.abort();
-    if (this.#mounting) await this.#ready;
-    if (!this.#host) {
-      if (!this.#pageView) return this.ready;
-      this.#nearing?.();
-      this.#nearing = null;
-      this.#start();
-      return this.#ready;
-    }
-    return this.#track(this.#host.reset());
+  constructor(completion) {
+    this.completion = completion;
   }
 }
 
-customElements.define("lf-sample", Sample);
+class SampleSession {
+  lifetime = new AbortController();
+  #initial = this.#promise();
+  #following;
+  #pendingReset;
+  #send;
+  #waiting = [];
+  #selection;
+  #host;
+  focusedContent = false;
+
+  constructor(element, template) {
+    this.element = element;
+    this.template = template;
+  }
+
+  get ready() {
+    return (
+      this.#pendingReset?.completion.promise ??
+      this.#following?.ready ??
+      this.#initial.promise
+    );
+  }
+
+  element;
+  template;
+
+  listen(send) {
+    this.#send = send;
+    for (const message of this.#waiting.splice(0)) send(message);
+  }
+
+  close() {
+    this.lifetime.abort();
+    this.#selection?.abort();
+    this.#send = undefined;
+    this.#waiting = [];
+    this.#host = undefined;
+    this.focusedContent = false;
+  }
+
+  #post(message) {
+    if (this.#send) this.#send(message);
+    else this.#waiting.push(message);
+  }
+
+  begin(reply) {
+    if (this.#following) {
+      this.#following = undefined;
+      this.#initial = this.#promise();
+    }
+    reply?.completion.resolve(this.#initial.promise);
+  }
+
+  connect(host) {
+    this.#host = host;
+    for (const stop of [
+      host.on("loading", () => {
+        this.focusedContent = false;
+        this.#follow(host.ready, "loading");
+      }),
+      host.on("current-location", ({ focused }) => {
+        this.focusedContent = focused;
+      }),
+      host.on("departed", () => {
+        this.focusedContent = false;
+        this.#selection?.abort();
+        this.#follow(host.ready, "idle");
+      }),
+    ]) {
+      this.lifetime.signal.addEventListener("abort", stop, { once: true });
+    }
+    this.#follow(host.ready, "loading");
+  }
+
+  #follow(source, status) {
+    this.#post(Message.Status({ status }));
+    if (source === this.#following?.source) return this.#following.ready;
+    const completion = this.#promise();
+    const following = { source, ready: completion.promise };
+    this.#following = following;
+    this.#initial.resolve(following.ready);
+    const current = () =>
+      this.#following === following && !this.lifetime.signal.aborted;
+    source.then(
+      (reading) => {
+        const finish = () => {
+          if (current())
+            this.element.dispatchEvent(
+              new CustomEvent("lf-sample-ready", {
+                bubbles: true,
+                detail: { sample: this.element },
+              }),
+            );
+          completion.resolve(reading);
+        };
+        if (current()) this.#post(Message.Ready({ block: reading.block, finish }));
+        else finish();
+      },
+      (error) => {
+        const finish = () => completion.reject(error);
+        if (current()) this.#post(Message.Failed({ error, finish }));
+        else finish();
+      },
+    );
+    return following.ready;
+  }
+
+  failMount(error) {
+    this.#follow(Promise.reject(error), "idle");
+  }
+
+  setWindow(window) {
+    this.#host?.setWindow(window).catch((error) => {
+      if (!this.lifetime.signal.aborted) this.#post(Message.Failed({ error }));
+    });
+  }
+
+  reset() {
+    if (this.lifetime.signal.aborted)
+      return Promise.reject(this.lifetime.signal.reason);
+    const reply = new ResetReply(this.#promise());
+    // A script can read ready in the same task as reset(), before the component
+    // gets the message. In an already mounted frame that read follows the reset.
+    if (this.#host) this.#pendingReset = reply;
+    this.#post(Message.Reset({ reply }));
+    return reply.completion.promise;
+  }
+
+  resetChild(reply) {
+    this.#selection?.abort();
+    if (reply && this.#pendingReset === reply) this.#pendingReset = undefined;
+    const reset = () => {
+      if (!this.#host) throw new Error("Sample has no active child");
+      return this.#follow(this.#host.reset(), "loading");
+    };
+    const ready = this.#host ? reset() : this.ready.then(reset);
+    if (reply) reply.completion.resolve(ready);
+    else ready.catch(() => {});
+  }
+
+  restoreCurrentLocation() {
+    const host = this.#host;
+    if (host) return this.#call(() => host.restoreCurrentLocation());
+  }
+
+  showThread(id, { surface = "page" } = {}) {
+    return this.#call(async () => {
+      this.#selection?.abort();
+      const operation = (this.#selection = new AbortController());
+      const { signal } = operation;
+      const shown = this.ready
+        .then(() => {
+          if (signal.aborted) return false;
+          if (!this.#host) throw new Error("Sample has no active child");
+          return this.#host.showThread(id, { surface, signal });
+        })
+        .catch((error) => {
+          if (error instanceof Error && error.name === "SampleDepartedError")
+            return false;
+          throw error;
+        });
+      const superseded = new Promise((resolve) =>
+        signal.addEventListener("abort", () => resolve(false), { once: true }),
+      );
+      return Promise.race([shown, superseded]);
+    });
+  }
+
+  #promise() {
+    const completion = Promise.withResolvers();
+    const { signal } = this.lifetime;
+    const abandon = () => completion.reject(signal.reason);
+    const settled = () => signal.removeEventListener("abort", abandon);
+    signal.addEventListener("abort", abandon, { once: true });
+    completion.promise.then(settled, settled);
+    return completion;
+  }
+
+  #call(work) {
+    if (this.lifetime.signal.aborted)
+      return Promise.reject(this.lifetime.signal.reason);
+    const reply = Promise.withResolvers();
+    const { signal } = this.lifetime;
+    const abandon = () => reply.reject(signal.reason);
+    signal.addEventListener("abort", abandon, { once: true });
+    this.#post(
+      Message.Call({
+        run: () => {
+          signal.removeEventListener("abort", abandon);
+          reply.resolve(work());
+        },
+      }),
+    );
+    return reply.promise;
+  }
+}
+
+class SampleView {
+  dialog;
+  frame;
+  controls;
+  #modal;
+  #modalLost;
+
+  constructor(dialog, modalLost) {
+    const frame = dialog.querySelector("iframe");
+    const controls = dialog.querySelector(".lf-sample-controls");
+    if (!frame || !(controls instanceof HTMLElement))
+      throw new Error("Sample view is incomplete");
+    this.dialog = dialog;
+    this.frame = frame;
+    this.controls = controls;
+    this.#modalLost = modalLost;
+  }
+
+  // Removing a dialog ends browser modality without closing it or firing an
+  // event. A same-task reinsert retains this root, so read its ancestors only
+  // while it is modal. Native state-preserving moves keep the modal open.
+  watchModal() {
+    const observer = (this.#modal = new MutationObserver(() => {
+      if (this.dialog.matches(":modal")) observeAncestors();
+      else {
+        this.stopWatchingModal();
+        if (this.dialog.isConnected) this.#modalLost();
+      }
+    }));
+    const observeAncestors = () => {
+      observer.disconnect();
+      let ancestor = this.dialog.parentNode;
+      while (ancestor) {
+        observer.observe(ancestor, { childList: true });
+        ancestor = ancestor instanceof ShadowRoot ? ancestor.host : ancestor.parentNode;
+      }
+    };
+    observeAncestors();
+  }
+
+  stopWatchingModal() {
+    this.#modal?.disconnect();
+    this.#modal = undefined;
+  }
+}
+
+const Session = Schema.instanceOf(SampleSession);
+const View = Schema.instanceOf(SampleView);
+const Reply = Schema.NullOr(Schema.instanceOf(ResetReply));
+const Status = Schema.Literals(["idle", "loading"]);
+const Callback = Schema.declare((value) => typeof value === "function");
+
+const Message = UiSchema.TaggedEnum({
+  Attached: { view: View },
+  Near: {},
+  Reset: { reply: Reply },
+  Status: { status: Status },
+  Mounted: { connect: Callback },
+  MountFailed: { error: Schema.Unknown },
+  Ready: { block: Schema.Boolean, finish: Callback },
+  Failed: { error: Schema.Unknown, finish: Schema.optional(Callback) },
+  FullView: {},
+  Return: {},
+  FrameReturn: {},
+  ModalLost: {},
+  Posture: { expanded: Schema.Boolean, returnFocus: Schema.Boolean },
+  Call: { run: Callback },
+});
+
+const Listen = Mount.makeStream(
+  "ListenToSample",
+  { args: { session: Session } },
+  (dialog, { session }) =>
+    Stream.callback((queue) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const send = (message) => Queue.offerUnsafe(queue, message);
+          const view = new SampleView(dialog, () => send(Message.ModalLost()));
+          view.frame.addEventListener(
+            "lf-sample-return",
+            () => send(Message.FrameReturn()),
+            {
+              signal: session.lifetime.signal,
+            },
+          );
+          send(Message.Attached({ view }));
+          session.listen(send);
+          return view;
+        }),
+        (view) =>
+          Effect.sync(() => {
+            view.stopWatchingModal();
+            session.close();
+          }),
+      ),
+    ),
+);
+
+const Begin = Command.make(
+  "BeginSample",
+  { args: { session: Session, reply: Reply } },
+  ({ session, reply }) =>
+    Effect.sync(() => {
+      session.begin(reply);
+      return Component.noop;
+    }),
+);
+
+const MountFailed = Command.make(
+  "FailSampleMount",
+  { args: { session: Session, error: Schema.Unknown } },
+  ({ session, error }) =>
+    Effect.sync(() => {
+      session.failMount(error);
+      return Component.noop;
+    }),
+);
+
+const ResetChild = Command.make(
+  "ResetSampleChild",
+  { args: { session: Session, reply: Reply } },
+  ({ session, reply }) =>
+    Effect.sync(() => {
+      session.resetChild(reply);
+      return Component.noop;
+    }),
+);
+
+const Call = Command.make("CallSample", { args: { run: Callback } }, ({ run }) =>
+  Effect.sync(() => {
+    run();
+    return Component.noop;
+  }),
+);
+
+// Readiness is public only after the view has drawn the outcome of the load.
+const AfterStatus = Command.make(
+  "PresentSampleStatus",
+  { args: { finish: Callback } },
+  ({ finish }) =>
+    Effect.sync(() => {
+      queueMicrotask(finish);
+      return Component.noop;
+    }),
+);
+
+const SetWindow = Command.make(
+  "SetSampleWindow",
+  { args: { session: Session, window: Schema.Boolean } },
+  ({ session, window }) =>
+    Effect.sync(() => {
+      session.setWindow(window);
+      return Component.noop;
+    }),
+);
+
+// Native dialog operations preserve the browsing context and supply top-layer focus
+// containment. The view has one constant open attribute for the nonmodal posture.
+const SetPosture = Command.make(
+  "SetSamplePosture",
+  {
+    args: {
+      session: Session,
+      view: View,
+      expanded: Schema.Boolean,
+      returnFocus: Schema.Boolean,
+      window: Schema.Boolean,
+    },
+  },
+  ({ session, view, expanded, returnFocus, window }) =>
+    Effect.sync(() => {
+      const { dialog, frame, controls } = view;
+      if (expanded) {
+        const height =
+          frame.getBoundingClientRect().bottom - controls.getBoundingClientRect().top;
+        session.element.style.setProperty("--lf-sample-height", layoutPx(height));
+        dialog.close();
+        dialog.showModal();
+        view.watchModal();
+      } else {
+        view.stopWatchingModal();
+        dialog.close();
+        // show() would run the browser's focusing steps and can scroll the page.
+        dialog.setAttribute("open", "");
+        session.element.style.removeProperty("--lf-sample-height");
+      }
+      session.setWindow(expanded || window);
+      return Message.Posture({ expanded, returnFocus });
+    }),
+);
+
+const FullButton = Html.ref("Sample.full", "button");
+const Action = "lf-sample-action";
+
+const Props = Schema.Struct({
+  host: Schema.instanceOf(HTMLElement),
+  template: Schema.NullOr(Schema.String),
+  label: Schema.String,
+  window: Schema.Boolean,
+});
+const Model = Schema.Struct({
+  session: Schema.NullOr(Session),
+  view: Schema.NullOr(View),
+  phase: Schema.Literals(["waiting", "mounting", "mounted", "failed"]),
+  status: Status,
+  failure: Schema.NullOr(Schema.String),
+  expanded: Schema.Boolean,
+});
+
+export const SampleComponent = Html.component({
+  name: "Sample",
+  props: Props,
+  model: Model,
+  message: Message,
+}).make({
+  init: ({ props }) => ({
+    session:
+      props.template === null ? null : new SampleSession(props.host, props.template),
+    view: null,
+    phase: "waiting",
+    status: "idle",
+    failure: null,
+    expanded: false,
+  }),
+  update: {
+    Attached: ($, { view }) =>
+      $.set({ ...$.model, view }).run(
+        Command.map(
+          WhenSampleNear.make({ frame: view.frame, window: $.props.window }),
+          () => Message.Near(),
+        ),
+      ),
+    Near: ($) => ($.model.phase === "waiting" ? startSample($, null) : $),
+    Reset: ($, { reply }) => {
+      if (!reply && $.model.status === "loading") return $;
+      return $.model.phase === "mounted" || $.model.phase === "mounting"
+        ? $.model.session
+          ? $.run(ResetChild.make({ session: $.model.session, reply }))
+          : $
+        : startSample($, reply);
+    },
+    Mounted: ($, { connect }) =>
+      $.set({ ...$.model, phase: "mounted" }).run(Call.make({ run: connect })),
+    MountFailed: ($, { error }) =>
+      $.model.session
+        ? $.set({ ...$.model, phase: "failed" }).run(
+            MountFailed.make({ session: $.model.session, error }),
+          )
+        : $,
+    Status: ($, { status }) => $.set({ ...$.model, status, failure: null }),
+    Ready: ($, { block, finish }) => {
+      const window = $.props.window || $.model.expanded;
+      const next = $.set({ ...$.model, status: "idle", failure: null }).run(
+        AfterStatus.make({ finish }),
+      );
+      return $.model.session && block === window
+        ? next.run(SetWindow.make({ session: $.model.session, window }))
+        : next;
+    },
+    Failed: ($, { error, finish }) => {
+      const cancelled =
+        error instanceof Error &&
+        (error.name === "AbortError" || error.name === "SampleDepartedError");
+      const next = cancelled
+        ? $
+        : $.set({
+            ...$.model,
+            status: "idle",
+            failure: describeFailure(error),
+          });
+      return finish ? next.run(AfterStatus.make({ finish })) : next;
+    },
+    FullView: ($) => setPosture($, !$.model.expanded),
+    Return: ($) => setPosture($, false),
+    FrameReturn: ($) =>
+      $.model.expanded
+        ? setPosture($, false)
+        : $.run(ReturnFocus.make({ at: $.props.host })),
+    ModalLost: ($) => setPosture($, false, false),
+    Posture: ($, { expanded, returnFocus }) => {
+      const next = $.set({ ...$.model, expanded });
+      if (expanded)
+        return next.run(HtmlCommand.focus(FullButton, () => Component.noop));
+      return returnFocus ? next.run(ReturnFocus.make({ at: FullButton.key })) : next;
+    },
+    Call: ($, { run }) => $.run(Call.make({ run })),
+  },
+  view: (h, { session, status, failure, expanded }) =>
+    session
+      ? h.dialog
+          .class("lf-sample-view")
+          .attr("open", "")
+          .attr("role", expanded ? "dialog" : "presentation")
+          .attr("aria-label", expanded ? h.props.label : undefined)
+          .on("cancel", Message.Return(), { preventDefault: true })
+          .onMount(Listen({ session }))
+          .children(
+            h.div.class("lf-sample-controls lf-ui").children(
+              h.div.children(
+                actionPress(h, "symbol", Action, "Reset", { action: "reset" })
+                  .attr("aria-disabled", status === "loading" ? "true" : undefined)
+                  .on("click", Message.Reset({ reply: null })),
+                actionPress(
+                  h,
+                  "symbol",
+                  Action,
+                  expanded ? "Return to page" : "Full view",
+                  {
+                    action: expanded ? "collapse" : "expand",
+                  },
+                )
+                  .ref(FullButton)
+                  .on("click", Message.FullView()),
+                h.span
+                  .class("lf-sample-status")
+                  .attr("role", "status")
+                  .children(
+                    failure
+                      ? h.details
+                          .class("lf-sample-failure")
+                          .children(
+                            h.summary.class("lf-disclosure-marker").children(failure),
+                          )
+                      : status === "loading"
+                        ? "Loading sample…"
+                        : "",
+                  ),
+              ),
+            ),
+            h.div
+              .class("lf-sample-exhibit")
+              .children(h.iframe.class("lf-sample-frame").attr("title", h.props.label)),
+          )
+      : h.span.attr("hidden", ""),
+});
+
+function startSample($, reply) {
+  const { session, view } = $.model;
+  if (!session || !view) return $;
+  return $.set({ ...$.model, phase: "mounting", status: "loading", failure: null }).run(
+    Command.interrupt(WhenSampleNear),
+    Begin.make({ session, reply }),
+    Command.match(
+      MountSample.make({
+        frame: view.frame,
+        template: session.template,
+        window: $.props.window || $.model.expanded,
+        lifetime: session.lifetime.signal,
+      }),
+      {
+        onSuccess: (host) => Message.Mounted({ connect: () => session.connect(host) }),
+        onFailure: (error) => Message.MountFailed({ error }),
+      },
+    ),
+  );
+}
+
+function setPosture($, expanded, returnFocus = !expanded) {
+  const { session, view } = $.model;
+  return session && view
+    ? $.run(
+        SetPosture.make({
+          session,
+          view,
+          expanded,
+          returnFocus,
+          window: $.props.window,
+        }),
+      )
+    : $;
+}
+
+const readOnly = () => {
+  throw new TypeError("Sample members are read-only");
+};
+
+defineWidget("lf-sample", SampleComponent, {
+  inputs: (host) => ({
+    host,
+    template: host.querySelector(":scope > template[data-sample]")?.id ?? null,
+    label: host.getAttribute("label") || "Leaf sample",
+    window: host.hasAttribute("window"),
+  }),
+  members: {
+    ready: { get: ({ session }) => session?.ready, set: readOnly },
+    reset: {
+      get:
+        ({ session }) =>
+        () =>
+          session?.reset() ?? Promise.resolve(undefined),
+      set: readOnly,
+    },
+    focusedContent: {
+      get: ({ session }) => session?.focusedContent ?? false,
+      set: readOnly,
+    },
+    showThread: {
+      get:
+        ({ session }) =>
+        (id, view) =>
+          session?.showThread(id, view) ?? Promise.resolve(false),
+      set: readOnly,
+    },
+    restoreCurrentLocation: {
+      get:
+        ({ session }) =>
+        () =>
+          session?.restoreCurrentLocation(),
+      set: readOnly,
+    },
+  },
+});

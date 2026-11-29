@@ -24,6 +24,7 @@ import { watchPendingTraffic } from "../transport/traffic.js";
 import { createCommandDispatch } from "../records/pending/dispatch.js";
 import { widgetAnswered } from "./widget-state.js";
 import { setMounted } from "./mounted.js";
+import { mountSample, whenSampleNear } from "./sample-mount.js";
 import { createDelivery, deliverBookkeeping } from "./delivery.js";
 import { keepRefusedWords } from "../records/drafts.js";
 import { createProjectionPresentation } from "../records/projection/presentation.js";
@@ -89,6 +90,8 @@ export function mountApplication(dependencies) {
     startThread: mounted.startThread,
     postComment: mounted.postComment,
     showHeldReadings,
+    mountSample,
+    whenSampleNear,
   });
   return mounted;
 }

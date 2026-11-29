@@ -6,11 +6,14 @@
    read it too (check-api.js), for the routes under those services with every option
    the routes take. */
 import type { navigateToDatum, ServiceRoutes } from "./application.js";
+import type { mountSample, whenSampleNear } from "./sample-mount.js";
 import type { showHeldReadings } from "../records/thread/held-news.js";
 
 export type MountedApplication = ServiceRoutes & {
   navigateToDatum: typeof navigateToDatum;
   showHeldReadings: typeof showHeldReadings;
+  mountSample: typeof mountSample;
+  whenSampleNear: typeof whenSampleNear;
 };
 
 let current: MountedApplication | null = null;

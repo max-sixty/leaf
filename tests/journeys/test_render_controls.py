@@ -2443,11 +2443,10 @@ def test_live_samples_release_pending_allocations_and_can_reconnect(browser, ser
     )
     page.evaluate("""() => {
         window.detachedPractice = document.querySelector('#first-practice');
+        window.detachedFrame = detachedPractice.querySelector('iframe');
         detachedPractice.remove();
     }""")
-    page.wait_for_function(
-        "!detachedPractice.querySelector('iframe').hasAttribute('src')"
-    )
+    page.wait_for_function("!detachedFrame.hasAttribute('src')")
     page.evaluate("document.querySelector('main').append(detachedPractice)")
     expect(reset).to_be_enabled()
     expect(sample.get_by_role("button", name="Full view", exact=True)).to_be_visible()

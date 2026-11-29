@@ -397,6 +397,13 @@ function lineMerge(base, ours, theirs) {
   return spec(other).map(spec(mine));
 }
 
+/** The text a disjoint external write leaves in the draft, or null for a conflict.
+ * @param {string} base @param {string} ours @param {string} theirs */
+export function mergeFileText(base, ours, theirs) {
+  const changes = lineMerge(base, ours, theirs);
+  return changes?.apply(EditorState.create({ doc: ours }).doc).toString() ?? null;
+}
+
 /** `lineMerge` into what the editor keeps of a file while another is open, or null.
  * @param {KeptFile} kept @param {string} base @param {string} theirs
  * @returns {KeptFile | null} */

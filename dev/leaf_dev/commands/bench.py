@@ -154,7 +154,13 @@ from leaf_dev.browser import (
     load,
     tab,
 )
-from leaf_dev.example_data import data_file, named_source, page_files
+from leaf_dev.example_data import (
+    bindings_file,
+    bound_files,
+    data_file,
+    named_source,
+    page_files,
+)
 from leaf_dev.main_thread import SCRIPT as MAIN_THREAD
 from leaf_dev.main_thread import main_thread
 from leaf_dev.painted import SCRIPT as PAINTED
@@ -921,7 +927,7 @@ class Collection(NamedTuple):
     """A page that holds `n` of one collection and a fixed amount of the rest: its
     authored markup, the events its log holds after it, how many versions of the
     page are saved before the log, and the value of each source it binds. Its
-    optional example companion supplies page-owned modules from the arm being measured."""
+    optional example companion supplies page-owned modules and bound files from the measured arm."""
 
     authored: Callable[[int], str]
     log: Callable[[int], list[dict]] = lambda _: []
@@ -973,6 +979,16 @@ COLLECTIONS: dict[str, Collection] = {
     ),
     "drafts": Collection(draft_sections),
     "decks": Collection(decks),
+    "file-editors": Collection(
+        lambda n: page(
+            "File editors",
+            "".join(
+                f'<lf-file-editor id="editor-{i}" binding="research-notes"></lf-file-editor>'
+                for i in range(n)
+            ),
+        ),
+        companion="file-editor",
+    ),
     "glosses": Collection(gloss_paragraphs),
     "atlas": Collection(atlas_sections, data=atlas_data, companion="command-hub"),
     "charts": Collection(
@@ -1370,6 +1386,14 @@ def open_editor(tab: Tab) -> Goals:
     """Click the first draft's prose, which opens its editor with the caret there."""
     tab.page.locator("lf-draft .lf-markdown-body p").first.click()
     tab.page.locator("lf-draft .lf-draft-edit").first.wait_for()
+    tab.quiet(600)
+    return {}
+
+
+def open_file_editor(tab: Tab) -> Goals:
+    editor = tab.page.locator("lf-file-editor .cm-content[aria-readonly=false]").first
+    editor.click()
+    tab.page.keyboard.press("ControlOrMeta+End")
     tab.quiet(600)
     return {}
 
@@ -1951,6 +1975,14 @@ INPUTS: dict[str, Input] = {
         each=False,
         after=60,
         needs="lf-draft",
+    ),
+    "file-key": Input(
+        type_letter,
+        20,
+        open_file_editor,
+        each=False,
+        after=60,
+        needs="lf-file-editor",
     ),
     "tab": Input(tab_step, 16, focus_option, each=False, after=100, needs="lf-option"),
     "walk": Input(walk_step, 8, halfway, each=False, after=300, needs="lf-option"),
@@ -2885,9 +2917,12 @@ def serving(name: str, n: int | None, arm_dir: Path, scratch: Path):
         for version, markup in enumerate(earlier, 1):
             (source.parent / "versions" / f"page.v{version}.html").write_text(markup)
         if companion := collection.companion:
-            shutil.copytree(
-                arm_dir / "examples" / f"{companion}.page", page_files(source)
-            )
+            example = named_source(companion, root=arm_dir)
+            for folder in (page_files, bound_files):
+                if folder(example).is_dir():
+                    shutil.copytree(folder(example), folder(source))
+            if bindings_file(example).is_file():
+                shutil.copyfile(bindings_file(example), bindings_file(source))
         if values := collection.data(n):
             data_file(source).write_text(json.dumps(values))
         if events := collection.log(n):

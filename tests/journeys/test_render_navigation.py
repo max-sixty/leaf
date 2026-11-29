@@ -820,31 +820,24 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_le
     page.locator("#bg-panel-sample").get_by_role(
         "button", name="Reset", exact=True
     ).click()
-    page.locator("#bg-panel-sample").evaluate("async sample => { await sample.ready; }")
+    expect(page.locator("#bg-panel-sample")).to_have_js_property("loadState", "ready")
     expect(shown).to_have_attribute(
         "data-lf-thread", "bab3cdfcfb8c02aacbb27da731de947a"
     )
-    # Latest commands and Reset cancel pending presentation across the port.
-    result = page.locator("#bg-panel-sample").evaluate(
-        """sample => Promise.all([
-          sample.showThread('2be2443f0bb6cc49fc86b52f340e6073',
-            {surface: 'panel', waiting: 'user'}),
-          sample.showThread('bab3cdfcfb8c02aacbb27da731de947a',
-            {surface: 'panel'})
-        ])"""
-    )
-    assert result == [False, True]
-    expect(frame.locator(".lf-fp-title")).to_have_text("Projector map")
-    result = page.locator("#bg-panel-sample").evaluate(
-        """async sample => {
-          const old = sample.showThread('2be2443f0bb6cc49fc86b52f340e6073',
-            {surface: 'panel', waiting: 'user'});
-          await sample.reset();
-          return old;
+    # A press that requests two views displays the last target, the one from
+    # the preset's own handler.
+    summary = page.locator('#bg-panel-presets [data-view="summary"]')
+    summary.evaluate(
+        """button => {
+          button.addEventListener('click', () => {
+            document.querySelector('#bg-panel-sample').threadTarget = {
+              id: '72e031c5bf0d485ba9054628e09869d4', surface: 'panel',
+            };
+          }, {capture: true, once: true});
         }"""
     )
-    assert result is False
-    expect(frame.locator(".lf-fp-title")).to_have_text("Projector map")
+    summary.click()
+    expect(frame.locator(".lf-fp-title")).to_have_text("Afternoon workshop")
 
     panel_control(page, "versions").click()
     expect(page.locator(".lf-fp-version").filter(has_text="v1")).to_be_visible()

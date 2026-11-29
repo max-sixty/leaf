@@ -297,7 +297,7 @@ def test_the_gutter_runs_beside_the_exhibit_and_no_further(source, browser, serv
         # A live sample paints its gutter on the exhibit around its frame, since its
         # host controls cannot be the table's second caption.
         painter = page.locator(f"#{spec}").evaluate(
-            "el => el.querySelector(':scope > .lf-sample-view > .lf-sample-exhibit')"
+            "el => el.querySelector(':scope > [data-lf-gen] .lf-sample-exhibit')"
             " ? `#${el.id} .lf-sample-exhibit` : `#${el.id}`"
         )
         # Computed style can write the bar's colour in oklab, so it is painted on a

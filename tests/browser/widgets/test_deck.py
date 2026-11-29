@@ -40,7 +40,7 @@ DECK_PAGE = leaf_page(
     + "</lf-deck><p>After the deck.</p>",
 )
 
-OPEN = "() => document.querySelector('lf-deck > [data-lf-deck-open]')?.id ?? null"
+OPEN = "() => document.querySelector('lf-deck > [data-lf-view]:not([hidden], [data-lf-deck-leaving])')?.id ?? null"
 # Whether no card is in flight, so the deck stands where its last change left it.
 LANDED = "() => !document.querySelector('lf-deck[data-lf-deck-flying]')"
 
@@ -77,7 +77,9 @@ def test_a_pass_moves_on_by_answers_keeps_later_and_reviews_every_card(browser, 
     forward(page, "Later")
     open_card(page, "notes-ask")
     answer(page, "notes-no")
-    expect(page.locator("lf-deck > [data-lf-deck-open]")).to_have_count(0)
+    expect(
+        page.locator("lf-deck > [data-lf-view]:not([hidden], [data-lf-deck-leaving])")
+    ).to_have_count(0)
 
     again(page, "Go through the 1 left")
     open_card(page, "beta-ask")
@@ -86,7 +88,9 @@ def test_a_pass_moves_on_by_answers_keeps_later_and_reviews_every_card(browser, 
     forward(page, "Next")
     open_card(page, "beta-ask")
     answer(page, "beta-yes")
-    expect(page.locator("lf-deck > [data-lf-deck-open]")).to_have_count(0)
+    expect(
+        page.locator("lf-deck > [data-lf-view]:not([hidden], [data-lf-deck-leaving])")
+    ).to_have_count(0)
 
     again(page, "Review from the start")
     open_card(page, "store-ask")
@@ -163,7 +167,9 @@ def test_the_end_of_the_pass_lists_each_answer_and_a_row_opens_its_card(browser,
     page.keyboard.press("Enter")
     open_card(page, "beta-ask")
     forward(page, "Later")
-    expect(page.locator("lf-deck > [data-lf-deck-open]")).to_have_count(0)
+    expect(
+        page.locator("lf-deck > [data-lf-view]:not([hidden], [data-lf-deck-leaving])")
+    ).to_have_count(0)
     recap.get_by_role("link", name="Keep Redis?").click()
     open_card(page, "store-ask")
 
@@ -186,7 +192,9 @@ def test_a_recap_row_opens_a_card_with_no_id_of_its_own(browser, serve):
     answer(page, "store-yes")
     expect(page.locator("#docs-ask")).to_be_visible()
     answer(page, "docs-no")
-    expect(page.locator("lf-deck > [data-lf-deck-open]")).to_have_count(0)
+    expect(
+        page.locator("lf-deck > [data-lf-view]:not([hidden], [data-lf-deck-leaving])")
+    ).to_have_count(0)
 
     page.locator("lf-deck .lf-deck-recap").get_by_role(
         "link", name="Ship the docs?"
@@ -216,7 +224,9 @@ def test_a_recap_row_names_a_question_with_no_words_as_on_me_does(browser, serve
     round_trip(page)
     open_card(page, "store-ask")
     answer(page, "store-yes")
-    expect(page.locator("lf-deck > [data-lf-deck-open]")).to_have_count(0)
+    expect(
+        page.locator("lf-deck > [data-lf-view]:not([hidden], [data-lf-deck-leaving])")
+    ).to_have_count(0)
     expect(page.locator("lf-deck .lf-deck-recap > li > a")).to_have_text(
         ["Clear the cache once after installing.", "Keep Redis?"]
     )
@@ -361,7 +371,7 @@ TALL_DECK_PAGE = leaf_page(
 # so once this holds it holds where the scroll ends.
 WHOLE_ABOVE = """(panelTop) => {
   const deck = document.querySelector('lf-deck');
-  const card = deck.querySelector(':scope > [data-lf-deck-open]');
+  const card = deck.querySelector(':scope > [data-lf-view]:not([hidden], [data-lf-deck-leaving])');
   if (!card || deck.matches('[data-lf-deck-flying]')) return false;
   const bar = deck.querySelector('.lf-deck-bar').getBoundingClientRect();
   return bar.top >= 0 && card.getBoundingClientRect().bottom <= panelTop;
@@ -380,7 +390,9 @@ def test_a_card_brought_back_below_the_opening_stands_whole_above_the_panel(
     answer(page, "store-yes")
     open_card(page, "tall-ask")
     forward(page, "Later")
-    expect(page.locator("lf-deck > [data-lf-deck-open]")).to_have_count(0)
+    expect(
+        page.locator("lf-deck > [data-lf-view]:not([hidden], [data-lf-deck-leaving])")
+    ).to_have_count(0)
 
     again(page, "Go through the 1 left")
     open_card(page, "tall-ask")

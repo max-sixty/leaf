@@ -668,7 +668,7 @@ def open_map(page):
     expect(page.get_by_role("dialog", name="Page Map", exact=True)).to_be_visible()
 
 
-DECK_OPEN = "() => document.querySelector('lf-deck > [data-lf-deck-open]')?.id"
+DECK_OPEN = "() => document.querySelector('lf-deck > [data-lf-view]:not([hidden], [data-lf-deck-leaving])')?.id"
 DECK_LANDED = "() => !document.querySelector('lf-deck[data-lf-deck-flying]')"
 
 

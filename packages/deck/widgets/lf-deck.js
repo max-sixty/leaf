@@ -195,11 +195,6 @@ function holdHeight(host, before) {
   return after;
 }
 
-function markOpen(host, cards, next) {
-  for (const card of cards) keeps(card, "data-lf-deck-open", card === next ? "" : null);
-  if (!host.classList.contains("lf-rendered")) host.classList.add("lf-rendered");
-}
-
 const ClearHeight = Command.make(
   "ClearDeckHeight",
   { args: { host: Card } },
@@ -215,12 +210,11 @@ const ShowCards = Command.make(
   {
     args: {
       host: Card,
-      cards: Cards,
       next: Schema.NullOr(Card),
       route: Schema.Literals(["opening", "waiting", "revealed"]),
     },
   },
-  ({ host, cards, next, route }) =>
+  ({ host, next, route }) =>
     Effect.sync(() => {
       const interrupted = motions.get(host);
       interrupted?.();
@@ -229,8 +223,10 @@ const ShowCards = Command.make(
       aims.delete(host);
       // Leaf already switched a native reveal unless a move was taking the deck over.
       if (route !== "revealed" || interrupted) keepView(host, next, null, false);
-      markOpen(host, cards, next);
-      if (route !== "opening") holdHeight(host, 0);
+      if (!host.classList.contains("lf-rendered")) host.classList.add("lf-rendered");
+      // A native reveal already lands on the new box. Only an interrupted resize
+      // needs a new floor after its held animation frame has been released.
+      if (interrupted) holdHeight(host, 0);
       layoutChanged(host);
       return Component.noop;
     }),
@@ -249,7 +245,6 @@ const MoveCards = Command.make(
     mode: "switch",
     args: {
       host: Card,
-      cards: Cards,
       previous: Schema.NullOr(Card),
       next: Schema.NullOr(Card),
       end: Schema.NullOr(Card),
@@ -267,7 +262,6 @@ const MoveCards = Command.make(
   },
   ({
     host,
-    cards,
     previous,
     next,
     end,
@@ -363,7 +357,6 @@ const MoveCards = Command.make(
           if (!back) play(previous, fade(1, 0, LEAVE_MS), LEAVE_MS);
         }
         keepView(host, next, leaving, false);
-        markOpen(host, cards, next);
         if (next && answered) keeps(next, "data-lf-deck-settling", "");
 
         // Commit the toolbar and recap before reading the destination's height.
@@ -626,7 +619,7 @@ function showCard($, open, route) {
   const { host, cards } = $.props;
   const next = cards[open];
   if (!next || open === $.model.open) return $;
-  const shown = openCard($, open).run(ShowCards.make({ host, cards, next, route }));
+  const shown = openCard($, open).run(ShowCards.make({ host, next, route }));
   return route === "waiting"
     ? shown.run(KeepInTab.make(window.lfViews.place(host, next)))
     : shown;
@@ -655,7 +648,6 @@ function requestMove($, open, side, answered = false) {
   const moving = opened.run(
     MoveCards.make({
       host,
-      cards,
       previous,
       next,
       side,
@@ -736,7 +728,7 @@ export const Deck = Html.component({
     Attached: ($) => {
       const { host, cards, saved } = $.props;
       const next = $.model.open === null ? null : (cards[$.model.open] ?? null);
-      const shown = $.run(ShowCards.make({ host, cards, next, route: "opening" }));
+      const shown = $.run(ShowCards.make({ host, next, route: "opening" }));
       if (!next) return shown;
       const place = window.lfViews.place(host, next);
       return place.value === (saved ?? "") ? shown : shown.run(KeepInTab.make(place));

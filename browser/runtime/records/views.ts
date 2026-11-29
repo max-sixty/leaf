@@ -118,11 +118,11 @@ function show(
   const left =
     switched && previous?.id && member.id && inPageFlow(holder) ? previous : null;
   const swap = () => {
-    const from = pageScroller.scrollTop;
+    const from = left && !revealed ? pageScroller.scrollTop : null;
     if (left) leave(holder, left);
     window.lfViews.keep(holder, member, leaving, remember);
     shown.set(holder, member);
-    if (left && member && !revealed) open(holder, member, from);
+    if (left && member && from !== null) open(holder, member, from);
   };
   // The switch hides and shows the reading regions the members hold.
   if (left) void preserveReadingRegions(holder, swap);

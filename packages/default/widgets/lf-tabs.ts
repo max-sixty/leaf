@@ -14,8 +14,10 @@
  * Command its update returns (`OpenPanel`, `ShowTab`, `PageStrip`), which acts on the
  * authored panels the props carry and on the strip and tabs the view drew, reached by
  * their refs once the act's draw has committed (`Renderer.Refs`). One Mount on the
- * view's node (`TrackStrip`) only listens: it hears the browser reveal a panel and
- * measures the strip, whose measure the view draws (`ResizedStrip`).
+ * view's node (`TrackStrip`) listens: it hears the browser reveal a panel and measures
+ * the strip, whose measure the view draws (`ResizedStrip`). It writes one thing, the
+ * set's mark as the page's navigation where that changes after the set arrived, which
+ * no message carries.
  *
  * The open panel. Which tab a set opens on is the runtime's (`openingView`), which
  * selects the member before its first paint (`views`); it seeds the Model. Switching is
@@ -79,12 +81,12 @@
  *
  * Motion. Travel into a hidden panel, as Back or Forward to one, briefly highlights its
  * selected name, without moving focus from the destination or delaying it. Reduced
- * motion keeps the selected state without the highlight; switching again or
- * disconnecting cancels an unfinished cue. Adjacent pointer choices along a strip move
- * only the selection underline, in a mark's time (`--lf-motion-mark`), and a column
- * draws no underline. Content and accessible selection change at once; keyboard steps
- * stay immediate. A reversed choice continues from the line's painted place, and
- * scrolling or resizing the strip ends the cue at its selected tab.
+ * motion keeps the selected state without the highlight, and switching again ends an
+ * unfinished one. Adjacent pointer choices along a strip move only the selection
+ * underline, in a mark's time (`--lf-motion-mark`), and a column draws no underline.
+ * Content and accessible selection change at once; keyboard steps stay immediate. A
+ * reversed choice continues from the line's painted place, and scrolling or resizing
+ * the strip ends the underline's travel at its selected tab.
  *
  * Names. A tab's accessible name is the words it shows, in the order it shows them, so
  * a user who speaks what they see reaches it (WCAG 2.5.3, Label in Name): its label, a
@@ -267,7 +269,7 @@ function dress(host: HTMLElement, panels: readonly Element[], side: boolean) {
   host.classList.toggle("lf-ring-frame", true);
   for (const panel of panels) {
     // Every panel is a scroll surface, and a side list's is a reading region too
-    // (`MeasureStrip`).
+    // (`TrackStrip`).
     keeps(panel, "data-lf-scroll", side ? "panel" : "");
     keeps(panel, "role", "tabpanel");
     keeps(panel, "aria-label", panel.getAttribute("label"));
@@ -492,11 +494,12 @@ function opened(
   const from = model.open === null ? -1 : ids.indexOf(model.open);
   const travel =
     to === from ? model.travel : pointer && from >= 0 && Math.abs(to - from) === 1;
-  return {
-    model: { ...model, open: id, travel },
-    command: opening(props, to, from, how),
-  };
+  const command = opening(props, to, from, how);
+  return { model: { ...model, open: id, travel }, command };
 }
+
+// The counts of a panel whose markup asks the user nothing.
+const unasked = { onUser: 0, onAgent: 0, open: 0, total: 0, words: "" };
 
 /** What a tab says of its panel beyond its name: the words its answer line shows, and
  *  its description, which says what the tab shows only as a mark, its summary where
@@ -506,13 +509,7 @@ export function rowFacts(
   panel: TabsPanel,
   { side, down, agent }: { side: boolean; down: boolean; agent: string },
 ) {
-  const { onUser, onAgent, open, total, words } = panel.asked ?? {
-    onUser: 0,
-    onAgent: 0,
-    open: 0,
-    total: 0,
-    words: "",
-  };
+  const { onUser, onAgent, open, total, words } = panel.asked ?? unasked;
   // Withdrawn items are already left out, so every item that isn't open is answered.
   const answered = total > 0 && open === 0;
   const only = total === 1;
@@ -655,8 +652,9 @@ const Icon = (h: Html.H<TabsMessage>, action: string, className: string) => {
 };
 
 // A press at one edge of the strip, which pages the names that run past it (the
-// package theme shows it only while there is more that way; `PageStrip`). It takes no tab stop: the tabs are the keyboard's route, and a focused tab
-// brings itself into view.
+// package theme shows it only while there is more that way; `PageStrip`). It takes no
+// tab stop: the tabs are the keyboard's route, and a focused tab brings itself into
+// view.
 const Edge = (h: Html.H<TabsMessage>, to: "start" | "end") =>
   h.span
     .key(`edge:${to}`)
@@ -675,13 +673,10 @@ const Tab = (
   h: Html.H<TabsMessage>,
   panel: TabsPanel,
   open: boolean,
-  { side, down, agent }: { side: boolean; down: boolean; agent: string },
+  facts: { side: boolean; down: boolean; agent: string },
 ) => {
-  const { answer, answered, summarized, waiting, description } = rowFacts(panel, {
-    side,
-    down,
-    agent,
-  });
+  const { answer, answered, summarized, waiting, description } = rowFacts(panel, facts);
+  const { down } = facts;
   const mark = h.span.class("lf-tab-mark").attr("aria-hidden", "true");
   return h.span
     .key(`tab:${panel.id}`)
@@ -767,49 +762,57 @@ const Tab = (
 //   part, as on a phone; beside the part it covers none of it.
 const TrackStrip = Mount.makeStream(
   "TrackStrip",
-  { args: { host: HostNode, panels: Schema.Array(ElementNode) } },
-  (view: HTMLElement, { host, panels }) =>
+  { args: { host: HostNode, panels: Schema.Array(ElementNode), root: Schema.Boolean } },
+  (view: HTMLElement, { host, panels }, changes) =>
     Stream.callback<TabsMessage>((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const listening = new AbortController();
-          host.addEventListener(
-            "beforematch",
-            (event) => {
-              const found = event.target;
-              const panel =
-                found instanceof Node && panels.find((each) => each.contains(found));
-              if (panel)
-                Queue.offerUnsafe(queue, TabsMessage.RevealedPanel({ id: panel.id }));
-            },
-            { signal: listening.signal },
-          );
-          const strip = view.firstElementChild;
-          const sizes = sizeObserver(() => {
-            if (!(strip instanceof HTMLElement)) return;
-            const style = getComputedStyle(strip);
-            const open = panels.find((panel) => !panel.hasAttribute("hidden"));
-            Queue.offerUnsafe(
-              queue,
-              TabsMessage.ResizedStrip({
-                vertical: style.flexDirection === "column",
-                holds: style.getPropertyValue("--lf-holds-height").trim() === "1",
-                over: Boolean(
-                  open &&
-                  strip.getBoundingClientRect().right >
-                    open.getBoundingClientRect().left + 1,
-                ),
-              }),
+      Effect.gen(function* () {
+        // A set that becomes the page's navigation after it arrived, as when a revision
+        // takes away the tab set before it in `main`, says so at once, which a prop
+        // change dispatches nothing for; each opening says it too (`OpenPanel`).
+        yield* Stream.runForEach(Stream.drop(changes, 1), ({ root }) =>
+          Effect.sync(() => keeps(host, "data-lf-page-views", root ? "" : null)),
+        ).pipe(Effect.forkScoped);
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const listening = new AbortController();
+            host.addEventListener(
+              "beforematch",
+              (event) => {
+                const found = event.target;
+                const panel =
+                  found instanceof Node && panels.find((each) => each.contains(found));
+                if (panel)
+                  Queue.offerUnsafe(queue, TabsMessage.RevealedPanel({ id: panel.id }));
+              },
+              { signal: listening.signal },
             );
-          });
-          if (strip) sizes.observe(strip);
-          return () => {
-            listening.abort();
-            sizes.disconnect();
-          };
-        }),
-        (close) => Effect.sync(close),
-      ),
+            const strip = view.firstElementChild;
+            const sizes = sizeObserver(() => {
+              if (!(strip instanceof HTMLElement)) return;
+              const style = getComputedStyle(strip);
+              const open = panels.find((panel) => !panel.hasAttribute("hidden"));
+              Queue.offerUnsafe(
+                queue,
+                TabsMessage.ResizedStrip({
+                  vertical: style.flexDirection === "column",
+                  holds: style.getPropertyValue("--lf-holds-height").trim() === "1",
+                  over: Boolean(
+                    open &&
+                    strip.getBoundingClientRect().right >
+                      open.getBoundingClientRect().left + 1,
+                  ),
+                }),
+              );
+            });
+            if (strip) sizes.observe(strip);
+            return () => {
+              listening.abort();
+              sizes.disconnect();
+            };
+          }),
+          (close) => Effect.sync(close),
+        );
+      }),
     ),
 );
 
@@ -906,6 +909,7 @@ export const TabSet = Html.component({
         TrackStrip({
           host: props.host,
           panels: props.panels.map((panel) => panel.node),
+          root: props.root,
         }),
       )
       .children(

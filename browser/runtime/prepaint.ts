@@ -466,12 +466,8 @@
     const at = raw.indexOf(":");
     return at > 0 ? [decoded(raw), decoded(raw.slice(0, at))] : [decoded(raw)];
   };
-  const viewPlace = (holder: Element, member?: Element) => ({
-    key: "lf-open:" + holder.id,
-    value: member?.id || member?.querySelector("[id]")?.id || "",
-  });
   const chooseView = (holder: Element, members: Element[]) => {
-    const named = [fragmentIds(), [tabStore.get(viewPlace(holder).key)]];
+    const named = [fragmentIds(), [tabStore.get("lf-open:" + holder.id)]];
     if (reloaded) named.reverse();
     for (const ids of named) {
       if (!ids[0]) continue;
@@ -512,7 +508,6 @@
   };
   window.lfViews = {
     members: viewMembers,
-    place: viewPlace,
     opening(holder, fallback = undefined, selector = undefined) {
       const members = viewMembers(holder, selector);
       const selected = viewState(holder, members).selected;
@@ -520,14 +515,15 @@
         ? null
         : selected || (fallback === undefined ? members[0] : fallback);
     },
-    keep(holder, member, leaving = null, remember = true) {
+    keep(holder, member, leaving = null) {
       // null from source means implicit first; false is an explicit empty view.
       viewStates.set(holder, { selected: member ?? false });
       showView(holder, member, leaving);
-      if (member && remember) {
-        const { key, value } = viewPlace(holder, member);
-        tabStore.set(key, value || null);
-      }
+      if (member)
+        tabStore.set(
+          "lf-open:" + holder.id,
+          member.id || member.querySelector("[id]")?.id || null,
+        );
     },
   };
   let shown = false;

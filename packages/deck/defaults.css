@@ -77,13 +77,6 @@ lf-deck[data-lf-deck-flying] {
   border-radius: var(--lf-r);
   color: var(--lf-muted);
 }
-/* A fragment or Find reveals its authored card before the component redraws. */
-lf-deck:has(> [data-lf-view]:not([hidden], [data-lf-deck-leaving]))
-  > [data-lf-gen]
-  > .lf-deck-drawing
-  > .lf-deck-end {
-  display: none;
-}
 .lf-deck-end > p {
   margin: 0;
 }
@@ -174,15 +167,11 @@ lf-deck:has(> [data-lf-view]:not([hidden], [data-lf-deck-leaving]))
     :scope:is(lf-deck) > [data-lf-view] > :last-child {
       margin-block-end: 0;
     }
-    :scope:is(lf-deck):has(
-        > [data-lf-gen] > .lf-deck-drawing > .lf-deck-bar[data-lf-deck-behind="1"]
-      )
+    :scope:is(lf-deck)[data-lf-deck-behind="1"]
       > [data-lf-view]:not([hidden], [data-lf-deck-leaving]) {
       box-shadow: var(--lf-deck-first-edge);
     }
-    :scope:is(lf-deck):has(
-        > [data-lf-gen] > .lf-deck-drawing > .lf-deck-bar[data-lf-deck-behind="2"]
-      )
+    :scope:is(lf-deck)[data-lf-deck-behind="2"]
       > [data-lf-view]:not([hidden], [data-lf-deck-leaving]) {
       box-shadow: var(--lf-deck-first-edge), var(--lf-deck-second-edge);
     }

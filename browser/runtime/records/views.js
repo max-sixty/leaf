@@ -83,11 +83,10 @@ export function markViews(holder) {
   keeps(holder, PAGE_PAINT_ATTRIBUTE.viewMembers, declaration.members);
 }
 // Show `member` and remember it, or show none where it is null, without forgetting the
-// last member. `leaving` keeps one outgoing member visible too, for its exit. A widget
-// issuing its own KeepInTab command still uses this route for visibility and placement.
-export function keepView(holder, member, leaving = null, remember = true) {
+// last member. `leaving` keeps one outgoing member visible too, for its exit.
+export function keepView(holder, member, leaving = null) {
   markViews(holder);
-  show(holder, member, leaving, false, remember);
+  show(holder, member, leaving, false);
 }
 // The prepaint hands each member the browser or Leaf reveals to this module as the
 // member's `beforematch` reaches the document, before the member's own listeners hear
@@ -95,7 +94,7 @@ export function keepView(holder, member, leaving = null, remember = true) {
 // press, finds it showing and switches nothing.
 window.lfViews.reveal = (holder, member) => show(holder, member, null, true);
 
-function show(holder, member, leaving, revealed, remember = true) {
+function show(holder, member, leaving, revealed) {
   const previous = shown.get(holder);
   const switched = member !== null && previous !== undefined && member !== previous;
   if (member && holder.hasAttribute(PAGE_VIEWS))
@@ -105,11 +104,11 @@ function show(holder, member, leaving, revealed, remember = true) {
   const left =
     switched && previous?.id && member.id && inPageFlow(holder) ? previous : null;
   const swap = () => {
-    const from = left && !revealed ? pageScroller.scrollTop : null;
+    const from = pageScroller.scrollTop;
     if (left) leave(holder, left);
-    window.lfViews.keep(holder, member, leaving, remember);
+    window.lfViews.keep(holder, member, leaving);
     shown.set(holder, member);
-    if (left && member && from !== null) open(holder, member, from);
+    if (left && member && !revealed) open(holder, member, from);
   };
   // The switch hides and shows the reading regions the members hold.
   if (left) void preserveReadingRegions(holder, swap);

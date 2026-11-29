@@ -13,8 +13,8 @@
  * beforematch reveals the member for a fragment, the On Me walk, browser Find and
  * Undo. A tab with no kept member starts at the first waiting card once the reading
  * arrives. The model owns the pass and the current gesture. The toolbar and recap
- * share one light-DOM view. Commands act on the authored cards in place, then
- * measure the height the committed view gives the deck, including its recap.
+ * share one light-DOM view. A native reveal already shows the authored card. A
+ * move measures the outgoing view, switches the card, and animates the new view.
  *
  * Motion holds the tallest height shown so Back at the page's end doesn't pull the
  * bar out from under the pointer. Outgoing cards take no focus, and an answer
@@ -30,14 +30,17 @@ import {
   Equal,
   Html,
   HtmlCommand,
+  HtmlSubscription,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { defineWidget, Keys, widgetProps } from "/runtime/effect-widget.js";
-import { KeepInTab, OpenObligation } from "/runtime/widget-services.js";
+import { OpenObligation } from "/runtime/widget-services.js";
 import {
   agentName,
   answerWords,
@@ -45,13 +48,11 @@ import {
   keepView,
   motion,
   nameOf,
-  onUserInput,
   openingView,
   placeOf,
   readObligations,
   retainUserIntent,
   scrollIntoView,
-  tabStore,
   viewMembers,
 } from "/runtime/widget-api.js";
 import {
@@ -60,7 +61,7 @@ import {
   pressAttributes,
 } from "/runtime/lib/controls.js";
 import { rowArrows } from "/runtime/lib/keys.js";
-import { HOLD, layoutChanged } from "/runtime/lib/widget-events.js";
+import { COMMANDS, HOLD, layoutChanged } from "/runtime/lib/widget-events.js";
 import { under } from "/runtime/lib/shadow-tree.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -107,6 +108,8 @@ function readCard(card) {
 
 const answersOf = (held) =>
   JSON.stringify(held.map((item) => item.answer?.value ?? null));
+const answered = (held) =>
+  held.length > 0 && held.every((item) => item.state === "done" && item.answered);
 
 function recapWords({ held, waiting }, agent) {
   if (waiting) return { words: "Still waiting", voice: "leaf" };
@@ -136,63 +139,41 @@ const Gesture = Schema.Struct({
   moving: Schema.Boolean,
   stays: Schema.Boolean,
 });
-const Pointer = Schema.instanceOf(PointerEvent);
-const BlockSize = Schema.Struct({ content: Schema.Number, border: Schema.Number });
+const Index = Schema.NullOr(Schema.Number);
+const Move = Schema.Struct({
+  id: Schema.Number,
+  next: Index,
+  side: Side,
+  from: Schema.String,
+  answered: Schema.Boolean,
+  aimed: Schema.NullOr(Schema.Boolean),
+});
+const PointerPosition = {
+  id: Schema.Number,
+  x: Schema.Number,
+  y: Schema.Number,
+  t: Schema.Number,
+};
 export const DeckMessage = UiSchema.TaggedEnum({
-  Attached: {},
-  ReadingChanged: { reading: Reading },
-  Revealed: { card: Card },
+  ReadingChanged: {},
+  Revealed: { card: Schema.Number },
   Aimed: {},
-  WidthChanged: {},
-  RevealMeasured: { size: BlockSize },
-  DragEnded: {},
+  CheckedAim: { id: Schema.Number, aimed: Schema.Boolean },
   Back: {},
   Forward: {},
-  PressedCard: { event: Pointer },
-  Dragged: { event: Pointer },
-  Released: { event: Pointer },
-  Cancelled: { event: Pointer, lost: Schema.Boolean },
-  FocusReady: { serial: Schema.Number },
+  PressedCard: { ...PointerPosition, card: Schema.Number },
+  Dragged: PointerPosition,
+  Released: { id: Schema.Number, t: Schema.Number },
+  Cancelled: { id: Schema.Number },
+  SwitchedCard: { id: Schema.Number },
+  FinishedMotion: { id: Schema.Number },
+  FinishedReturn: { id: Schema.Number },
+  FocusReady: { id: Schema.Number },
 });
 const Msg = DeckMessage;
 const Again = Html.ref("Deck.again", "button");
-
-// Only Commands own physical resources. They release them on interruption or
-// disconnect. Model generations identify the move that may still hand over focus.
-const motions = new WeakMap();
-const drags = new WeakMap();
-const returns = new WeakMap();
-const aims = new WeakMap();
-const awaitingRevealSize = new WeakSet();
-
-// A deck hears a gesture in its own path. Route the document's observation once,
-// so a key in one deck doesn't ask every other deck where it landed.
-const aimListeners = new Map();
-let stopAims;
-function listenForAim(host, aimed) {
-  stopAims ??= onUserInput((event) => {
-    if (event.type === "pointerdown" || event.type === "keydown")
-      for (const target of event.composedPath()) aimListeners.get(target)?.();
-  });
-  aimListeners.set(host, aimed);
-  return () => {
-    aimListeners.delete(host);
-    if (!aimListeners.size) {
-      stopAims?.();
-      stopAims = undefined;
-    }
-  };
-}
-
-const RememberAim = Command.make(
-  "RememberDeckAim",
-  { args: { host: Card } },
-  ({ host }) =>
-    Effect.sync(() => {
-      aims.set(host, retainUserIntent());
-      return Component.noop;
-    }),
-);
+const End = Html.ref("Deck.end", "div");
+const Forward = Html.ref("Deck.forward", "button");
 
 function focused() {
   let at = document.activeElement;
@@ -207,7 +188,7 @@ function hold(host) {
       complete: promise,
     }),
   );
-  return { promise, resolve };
+  return resolve;
 }
 
 function setFloor(host, size) {
@@ -221,33 +202,6 @@ function holdHeight(host, before) {
   return after;
 }
 
-const ClearHeight = Command.make(
-  "ClearDeckHeight",
-  { args: { host: Card } },
-  ({ host }) =>
-    Effect.sync(() => {
-      awaitingRevealSize.delete(host);
-      host.style.removeProperty("min-block-size");
-      return Component.noop;
-    }),
-);
-
-const HoldRevealedHeight = Command.make(
-  "HoldRevealedDeckHeight",
-  { args: { host: Card, size: BlockSize } },
-  ({ host, size }) =>
-    Effect.sync(() => {
-      if (awaitingRevealSize.delete(host)) {
-        const height =
-          getComputedStyle(host).boxSizing === "border-box"
-            ? size.border
-            : size.content;
-        setFloor(host, Math.max(parseFloat(host.style.minBlockSize) || 0, height));
-      }
-      return Component.noop;
-    }),
-);
-
 const ShowCards = Command.make(
   "ShowDeckCards",
   {
@@ -258,21 +212,21 @@ const ShowCards = Command.make(
     },
   },
   ({ host, next, route }) =>
-    Effect.sync(() => {
-      const interrupted = motions.get(host);
-      interrupted?.();
-      drags.get(host)?.();
-      returns.get(host)?.cancel();
-      aims.delete(host);
-      awaitingRevealSize.delete(host);
-      // Leaf already switched a native reveal unless a move was taking the deck over.
-      if (route !== "revealed" || interrupted) keepView(host, next, null, false);
-      if (!host.classList.contains("lf-rendered")) host.classList.add("lf-rendered");
-      // A native reveal lands on the new box. Take its floor from the next browser
-      // measurement unless we just released a resize animation's held frame.
-      if (interrupted) holdHeight(host, 0);
-      else if (route === "revealed") awaitingRevealSize.add(host);
-      layoutChanged(host);
+    Effect.gen(function* () {
+      if (route === "opening") {
+        keepView(host, next);
+        if (!host.classList.contains("lf-rendered")) host.classList.add("lf-rendered");
+      } else if (route === "revealed") {
+        // The native reveal already switched the card and Leaf places its pins.
+        // Measure once the view has hidden the recap and released any resize.
+        const refs = yield* Renderer.Refs;
+        yield* refs.lookup(End);
+        holdHeight(host, 0);
+      } else {
+        keepView(host, next);
+        holdHeight(host, 0);
+        layoutChanged(host);
+      }
       return Component.noop;
     }),
 );
@@ -283,197 +237,183 @@ const fade = (from, to, length) => [
   { opacity: to },
 ];
 
-const MoveCards = Command.make(
-  "MoveDeckCards",
+const Motion = Mount.makeStream(
+  "DeckMotion",
   {
-    stream: true,
-    mode: "switch",
     args: {
       host: Card,
       previous: Schema.NullOr(Card),
       next: Schema.NullOr(Card),
-      end: Schema.NullOr(Card),
-      forward: Schema.NullOr(Card),
-      recapBox: Schema.NullOr(
-        Schema.Struct({ height: Schema.Number, above: Schema.Boolean }),
-      ),
-      side: Side,
-      from: Schema.String,
-      focus: Schema.NullOr(Schema.instanceOf(Element)),
-      focusedByKey: Schema.Boolean,
-      answered: Schema.Boolean,
-      serial: Schema.Number,
+      move: Move,
+      switched: Schema.Boolean,
     },
   },
-  ({
-    host,
-    previous,
-    next,
-    end,
-    forward,
-    recapBox,
-    side,
-    from,
-    focus: here,
-    focusedByKey,
-    answered,
-    serial,
-  }) => {
-    const played = [];
-    let leaving = null;
-    let stopped = false;
-    let release;
-    const putAway = () => {
-      if (!leaving) return;
-      keeps(leaving, "data-lf-deck-leaving", null);
-      keeps(leaving, "inert", null);
-      leaving.style.removeProperty("--lf-deck-leave-top");
-      if (openingView(host, null) === next) keepView(host, next, null, false);
-      leaving = null;
-    };
-    const cleanup = () => {
-      if (stopped) return;
-      stopped = true;
-      putAway();
-      for (const animation of played) animation.cancel();
-      if (answered && next) keeps(next, "data-lf-deck-settling", null);
-      keeps(host, "data-lf-deck-flying", null);
-      motions.delete(host);
-      release?.();
-    };
-    const play = (node, frames, time) => {
-      const animation = motion(node, frames, time);
-      if (animation) played.push(animation);
-      return animation;
-    };
-    return Stream.callback((queue) =>
+  (end, _, changes) =>
+    Stream.unwrap(
       Effect.gen(function* () {
-        motions.get(host)?.();
-        awaitingRevealSize.delete(host);
-        const before = recapBox?.height ?? parseFloat(getComputedStyle(host).height);
-        const above = recapBox?.above ?? host.getBoundingClientRect().top < 0;
-        const canMove = answered
-          ? (aims.get(host) ?? (() => false))
-          : retainUserIntent({ source: here });
-        aims.delete(host);
-        const hidden = [previous ?? end, next ? null : forward].filter(Boolean);
-        const place = here && placeOf(here);
-        const inside = hidden.some(
-          (node) => (here !== document.body && under(here, node)) || under(place, node),
-        );
-        const keyed = inside && focusedByKey;
-        const selection = getSelection();
-        if (
-          selection?.rangeCount &&
-          hidden.some((node) => under(selection.anchorNode, node))
-        )
-          selection.removeAllRanges();
-        if (
-          inside &&
-          (!keyed || answered) &&
-          (here instanceof HTMLElement || here instanceof SVGElement)
-        )
-          here.blur();
+        const refs = yield* Renderer.Refs;
+        const forward = Option.getOrUndefined(yield* refs.lookup(Forward));
+        return changes.pipe(
+          Stream.changesWith((a, b) => a.move.id === b.move.id),
+          Stream.switchMap(({ host, previous, next, move }) =>
+            Stream.callback((queue) =>
+              Effect.gen(function* () {
+                const here = focused();
+                const place = here && placeOf(here);
+                const hidden = [previous ?? end, next ? undefined : forward];
+                const inside = hidden.some(
+                  (node) =>
+                    (here !== document.body && under(here, node)) || under(place, node),
+                );
+                const keyed = inside && !!here?.matches(":focus-visible");
+                const canMove = retainUserIntent({
+                  source: here,
+                  available: () => move.aimed === true,
+                });
+                const before = parseFloat(getComputedStyle(host).height);
+                const above = host.getBoundingClientRect().top < 0;
+                const selection = getSelection();
+                if (
+                  selection?.rangeCount &&
+                  hidden.some((node) => under(selection.anchorNode, node))
+                )
+                  selection.removeAllRanges();
+                if (
+                  inside &&
+                  (!keyed || move.answered) &&
+                  (here instanceof HTMLElement || here instanceof SVGElement)
+                )
+                  here.blur();
 
-        // The motion takes the hold before letting a swipe's hold go.
-        release = hold(host).resolve;
-        motions.set(host, cleanup);
-        drags.get(host)?.();
-        returns.get(host)?.cancel();
-        const back = side === "back";
-        const departure =
-          previous &&
-          play(
-            previous,
-            back
-              ? fade(1, 0, ARRIVE_MS)
-              : [
-                  { transform: from },
-                  {
-                    transform: `translateX(${side === "left" ? -40 : 40}%) rotate(${side === "left" ? -3 : 3}deg)`,
-                  },
-                ],
-            back ? ARRIVE_MS : LEAVE_MS,
-          );
-        if (previous && departure) {
-          leaving = previous;
-          previous.style.setProperty("--lf-deck-leave-top", `${previous.offsetTop}px`);
-          keeps(previous, "data-lf-deck-leaving", side);
-          keeps(previous, "inert", "");
-          if (!back) play(previous, fade(1, 0, LEAVE_MS), LEAVE_MS);
-        }
-        keepView(host, next, leaving, false);
-        if (next && answered) keeps(next, "data-lf-deck-settling", "");
+                const played = [];
+                let leaving = null;
+                const back = move.side === "back";
+                const play = (node, frames, time) => {
+                  const animation = motion(node, frames, time);
+                  if (animation) played.push(animation);
+                  return animation;
+                };
+                const putAway = () => {
+                  if (!leaving) return;
+                  keeps(leaving, "data-lf-deck-leaving", null);
+                  keeps(leaving, "inert", null);
+                  leaving.style.removeProperty("--lf-deck-leave-top");
+                  if (openingView(host, null) === next) keepView(host, next);
+                  leaving = null;
+                };
+                const release = hold(host);
+                yield* Effect.addFinalizer(() =>
+                  Effect.sync(() => {
+                    putAway();
+                    for (const animation of played) animation.cancel();
+                    if (next && move.answered)
+                      keeps(next, "data-lf-deck-settling", null);
+                    keeps(host, "data-lf-deck-flying", null);
+                    release();
+                  }),
+                );
+                const departure =
+                  previous &&
+                  play(
+                    previous,
+                    back
+                      ? fade(1, 0, ARRIVE_MS)
+                      : [
+                          { transform: move.from },
+                          {
+                            transform:
+                              move.side === "left"
+                                ? "translateX(-40%) rotate(-3deg)"
+                                : "translateX(40%) rotate(3deg)",
+                          },
+                        ],
+                    back ? ARRIVE_MS : LEAVE_MS,
+                  );
+                if (previous && departure) {
+                  leaving = previous;
+                  previous.style.setProperty(
+                    "--lf-deck-leave-top",
+                    `${previous.offsetTop}px`,
+                  );
+                  keeps(previous, "data-lf-deck-leaving", move.side);
+                  keeps(previous, "inert", "");
+                  if (!back) play(previous, fade(1, 0, LEAVE_MS), LEAVE_MS);
+                }
+                keepView(host, next, leaving);
+                if (next && move.answered) keeps(next, "data-lf-deck-settling", "");
+                Queue.offerUnsafe(queue, Msg.SwitchedCard({ id: move.id }));
+                // The next draw shows the destination and releases the drag's hold.
+                yield* Stream.runHead(
+                  changes.pipe(
+                    Stream.filter(
+                      ({ switched, move: current }) =>
+                        switched && current.id === move.id,
+                    ),
+                  ),
+                );
 
-        // Commit the toolbar and recap before reading the destination's height.
-        yield* Effect.promise(() => Promise.resolve());
-        if (stopped || !host.isConnected) return;
-        const arriving = next ?? end;
-        if (arriving) {
-          const edge = 1 - 12 / Math.max(host.offsetWidth, 12);
-          play(
-            arriving,
-            [
-              {
-                transform: back
-                  ? "translateX(-40%) rotate(-3deg)"
-                  : `translateY(12px) scale(${edge})`,
-              },
-              { transform: "none" },
-            ],
-            ARRIVE_MS,
-          );
-          if (back) play(arriving, fade(0, 1, ARRIVE_MS), ARRIVE_MS);
-        }
-        const after = holdHeight(host, before);
-        if (played.length && after - before > 1)
-          play(
-            host,
-            [
-              { height: `${before}px`, minBlockSize: `${before}px` },
-              { height: `${after}px`, minBlockSize: `${after}px` },
-            ],
-            ARRIVE_MS,
-          );
-        if (played.length) keeps(host, "data-lf-deck-flying", "");
-        layoutChanged(host);
-        if (above && canMove())
-          scrollIntoView(host, { behavior: "smooth", block: "start" });
-        const animations = Effect.promise(() =>
-          Promise.allSettled(played.map((one) => one.finished)),
+                const arriving = next ?? end;
+                if (arriving) {
+                  const edge = 1 - 12 / Math.max(host.offsetWidth, 12);
+                  play(
+                    arriving,
+                    [
+                      {
+                        transform: back
+                          ? "translateX(-40%) rotate(-3deg)"
+                          : `translateY(12px) scale(${edge})`,
+                      },
+                      { transform: "none" },
+                    ],
+                    ARRIVE_MS,
+                  );
+                  if (back) play(arriving, fade(0, 1, ARRIVE_MS), ARRIVE_MS);
+                }
+                const after = holdHeight(host, before);
+                if (played.length && after - before > 1)
+                  play(
+                    host,
+                    [
+                      { height: `${before}px`, minBlockSize: `${before}px` },
+                      { height: `${after}px`, minBlockSize: `${after}px` },
+                    ],
+                    ARRIVE_MS,
+                  );
+                if (played.length) keeps(host, "data-lf-deck-flying", "");
+                layoutChanged(host);
+                if (above && canMove())
+                  scrollIntoView(host, { behavior: "smooth", block: "start" });
+                yield* Effect.all(
+                  [
+                    Effect.promise(() =>
+                      Promise.allSettled(played.map((one) => one.finished)),
+                    ),
+                    departure
+                      ? Effect.promise(() =>
+                          Promise.allSettled([departure.finished]),
+                        ).pipe(Effect.tap(() => Effect.sync(putAway)))
+                      : Effect.void,
+                    Effect.gen(function* () {
+                      if (move.answered) {
+                        yield* Effect.sleep(SETTLE_MS);
+                        if (next) keeps(next, "data-lf-deck-settling", null);
+                      }
+                      // A departing animation can still be running when the new card takes focus.
+                      if (keyed && canMove())
+                        Queue.offerUnsafe(queue, Msg.FocusReady({ id: move.id }));
+                    }),
+                  ],
+                  { concurrency: "unbounded", discard: true },
+                );
+                if (next && !above && canMove())
+                  scrollIntoView(next, { behavior: "smooth", block: "nearest" });
+                Queue.offerUnsafe(queue, Msg.FinishedMotion({ id: move.id }));
+              }),
+            ),
+          ),
         );
-        const exit = departure
-          ? Effect.promise(() => Promise.allSettled([departure.finished])).pipe(
-              Effect.tap(() => Effect.sync(putAway)),
-            )
-          : Effect.void;
-        const settle = Effect.gen(function* () {
-          // Focus can reach the new card even while the departing card is still inert.
-          if (answered) {
-            yield* Effect.sleep(SETTLE_MS);
-            if (next && !stopped) keeps(next, "data-lf-deck-settling", null);
-          }
-          // Leaf's retained intent recognizes focus temporarily carried to the
-          // deck when the old card disappears, and yields to newer user input.
-          if (!stopped && host.isConnected && keyed && canMove())
-            Queue.offerUnsafe(queue, Msg.FocusReady({ serial }));
-        });
-        yield* Effect.all([animations, exit, settle], {
-          concurrency: "unbounded",
-          discard: true,
-        });
-        if (!stopped && host.isConnected && next && !above && canMove())
-          scrollIntoView(next, { behavior: "smooth", block: "nearest" });
-      }).pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            cleanup();
-            Queue.endUnsafe(queue);
-          }),
-        ),
-      ),
-    );
-  },
+      }),
+    ),
 );
 
 const FocusCard = Command.make("FocusDeckCard", { args: { card: Card } }, ({ card }) =>
@@ -483,68 +423,67 @@ const FocusCard = Command.make("FocusDeckCard", { args: { card: Card } }, ({ car
   }),
 );
 
-const DrawDrag = Command.make(
-  "DrawDeckDrag",
-  {
-    args: {
-      host: Card,
-      card: Card,
-      pointer: Schema.Number,
-      shown: Schema.Number,
-      starting: Schema.Boolean,
-    },
-  },
-  ({ host, card, pointer, shown, starting }) => {
-    const draw = () => {
-      card.style.translate = `${shown}px`;
-      card.style.rotate = `${shown / 30}deg`;
-    };
-    if (!starting)
-      return Effect.sync(() => {
-        draw();
-        return Component.noop;
-      });
-    return Effect.acquireUseRelease(
-      Effect.sync(() => {
-        returns.get(host)?.cancel();
-        card.setPointerCapture(pointer);
-        const held = hold(host);
-        const release = () => {
-          if (drags.get(host) !== release) return;
-          drags.delete(host);
+const Drag = Mount.make(
+  "DeckDrag",
+  { args: { host: Card, card: Card, id: Schema.Number, shown: Schema.Number } },
+  (_, { host, card, id }, changes) =>
+    Effect.gen(function* () {
+      if (!card.isConnected) return Component.noop;
+      card.setPointerCapture(id);
+      const release = hold(host);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
           card.style.removeProperty("translate");
           card.style.removeProperty("rotate");
-          held.resolve();
-        };
-        drags.set(host, release);
-        draw();
-        return { ...held, release };
-      }),
-      ({ promise }) => Effect.promise(() => promise).pipe(Effect.as(Component.noop)),
-      ({ release }) => Effect.sync(release),
-    );
-  },
+          release();
+        }),
+      );
+      yield* Stream.runForEach(changes, ({ shown }) =>
+        Effect.sync(() => {
+          card.style.translate = `${shown}px`;
+          card.style.rotate = `${shown / 30}deg`;
+        }),
+      );
+      return Component.noop;
+    }),
 );
 
-const ReturnDrag = Command.make(
-  "ReturnDeckDrag",
-  { args: { host: Card, card: Card, from: Schema.String } },
-  ({ host, card, from }) =>
-    Effect.sync(() => {
-      drags.get(host)?.();
+const Return = Mount.make(
+  "DeckReturn",
+  { args: { card: Card, from: Schema.String, id: Schema.Number } },
+  (_, { card, from, id }) =>
+    Effect.gen(function* () {
       const animation = motion(
         card,
         [{ transform: from }, { transform: "none" }],
         RETURN_MS,
       );
-      if (animation) returns.set(host, animation);
-      return Msg.DragEnded();
+      if (animation) {
+        yield* Effect.addFinalizer(() => Effect.sync(() => animation.cancel()));
+        yield* Effect.promise(() => Promise.allSettled([animation.finished]));
+      }
+      return Msg.FinishedReturn({ id });
     }),
 );
 
+const pointerPosition = (event) => ({
+  id: event.pointerId,
+  x: event.clientX,
+  y: event.clientY,
+  t: event.timeStamp,
+});
+
 const WatchDeck = Mount.makeStream(
   "WatchDeck",
-  { args: { host: Card, reading: Reading, exhibit: Schema.Boolean } },
+  {
+    args: {
+      host: Card,
+      exhibit: Schema.Boolean,
+      aim: Schema.Number,
+      pending: Index,
+      behind: Schema.Number,
+    },
+  },
   (_, { host, exhibit }, changes) =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
@@ -556,74 +495,97 @@ const WatchDeck = Mount.makeStream(
             host.addEventListener(
               "beforematch",
               ({ target }) => {
-                if (target instanceof HTMLElement && target.parentElement === host)
-                  send(Msg.Revealed({ card: target }));
+                if (!(target instanceof HTMLElement) || target.parentElement !== host)
+                  return;
+                const card = viewMembers(host).indexOf(target);
+                if (card >= 0) send(Msg.Revealed({ card }));
               },
               { signal },
             );
-            if (!exhibit) {
-              signal.addEventListener(
-                "abort",
-                listenForAim(host, () => send(Msg.Aimed())),
-              );
-              let width = 0;
-              const sizes = sizeObserver(([entry]) => {
-                const box = entry?.borderBoxSize[0];
-                const content = entry?.contentBoxSize[0];
-                if (!box || !content) return;
-                if (box.inlineSize !== width) {
-                  width = box.inlineSize;
-                  if (host.style.minBlockSize) {
-                    send(Msg.WidthChanged());
-                    return;
-                  }
-                }
-                if (awaitingRevealSize.has(host)) {
-                  send(
-                    Msg.RevealMeasured({
-                      size: { content: content.blockSize, border: box.blockSize },
-                    }),
-                  );
-                }
-              });
-              sizes.observe(host);
-              signal.addEventListener("abort", () => sizes.disconnect());
-              host.addEventListener(
-                "pointerdown",
-                (event) => send(Msg.PressedCard({ event })),
-                { signal },
-              );
-              host.addEventListener(
-                "pointermove",
-                (event) => send(Msg.Dragged({ event })),
-                { signal },
-              );
-              host.addEventListener(
-                "pointerup",
-                (event) => send(Msg.Released({ event })),
-                { signal },
-              );
-              host.addEventListener(
-                "pointercancel",
-                (event) => send(Msg.Cancelled({ event, lost: false })),
-                { signal },
-              );
-              host.addEventListener(
-                "lostpointercapture",
-                (event) => send(Msg.Cancelled({ event, lost: true })),
-                { signal },
-              );
-            }
-            send(Msg.Attached());
+            if (exhibit) return controller;
+            const aim = () => send(Msg.Aimed());
+            host.addEventListener("keydown", aim, { signal, capture: true });
+            let width;
+            const sizes = sizeObserver(([entry]) => {
+              const inline = entry?.borderBoxSize[0]?.inlineSize;
+              if (inline === undefined || inline === width) return;
+              if (width !== undefined) host.style.removeProperty("min-block-size");
+              width = inline;
+            });
+            sizes.observe(host);
+            signal.addEventListener("abort", () => sizes.disconnect());
+            host.addEventListener(
+              "pointerdown",
+              (event) => {
+                aim();
+                const { target } = event;
+                if (
+                  event.pointerType !== "touch" ||
+                  !(target instanceof Element) ||
+                  target.closest("lf-deck") !== host ||
+                  target.closest(TOUCH_CONTROLS)
+                )
+                  return;
+                const card = viewMembers(host).findIndex((one) => one.contains(target));
+                if (card >= 0)
+                  send(Msg.PressedCard({ ...pointerPosition(event), card }));
+              },
+              { signal, capture: true },
+            );
+            host.addEventListener(
+              "pointermove",
+              (event) => {
+                if (event.pointerType === "touch")
+                  send(Msg.Dragged(pointerPosition(event)));
+              },
+              { signal },
+            );
+            host.addEventListener(
+              "pointerup",
+              (event) => {
+                if (event.pointerType === "touch")
+                  send(Msg.Released({ id: event.pointerId, t: event.timeStamp }));
+              },
+              { signal },
+            );
+            const cancel = (event) => {
+              if (event.pointerType === "touch")
+                send(Msg.Cancelled({ id: event.pointerId }));
+            };
+            host.addEventListener("pointercancel", cancel, { signal });
+            host.addEventListener(
+              "lostpointercapture",
+              (event) => {
+                if (
+                  !viewMembers(host).some((card) =>
+                    card.hasPointerCapture(event.pointerId),
+                  )
+                )
+                  cancel(event);
+              },
+              { signal },
+            );
             return controller;
           }),
           (controller) => Effect.sync(() => controller.abort()),
         );
-        yield* Stream.runForEach(changes, ({ reading }) =>
-          Effect.sync(() => {
-            send(Msg.ReadingChanged({ reading }));
-          }),
-        ).pipe(Effect.forkScoped);
+        let intent;
+        yield* changes.pipe(
+          Stream.zipWithPrevious,
+          Stream.runForEach(([previous, { aim, pending, behind }]) =>
+            Effect.sync(() => {
+              const before = Option.getOrUndefined(previous);
+              if (before?.behind !== behind)
+                keeps(host, "data-lf-deck-behind", String(behind));
+              if (before?.aim !== aim) intent = aim ? retainUserIntent() : undefined;
+              // Admit an answer's delayed scroll or focus only if the input
+              // that aimed at the card still holds Leaf's intent.
+              if (pending !== null && before?.pending !== pending)
+                send(Msg.CheckedAim({ id: pending, aimed: intent?.() ?? false }));
+            }),
+          ),
+          Effect.forkScoped,
+        );
       }),
     ),
 );
@@ -633,17 +595,21 @@ const DeckProps = Schema.Struct({
   host: Card,
   cards: Cards,
   opening: Schema.Number,
-  saved: Schema.NullOr(Schema.String),
   reading: Reading,
   arrows: Schema.Tuple([Schema.String, Schema.String]),
   exhibit: Schema.Boolean,
 });
 const DeckModel = Schema.Struct({
-  open: Schema.NullOr(Schema.Number),
+  open: Index,
   defaulted: Schema.Boolean,
   waited: Schema.Boolean,
   answers: Schema.String,
+  aim: Schema.Number,
   drag: Schema.NullOr(Gesture),
+  move: Schema.NullOr(Move),
+  returning: Schema.NullOr(
+    Schema.Struct({ id: Schema.Number, card: Schema.Number, from: Schema.String }),
+  ),
   serial: Schema.Number,
 });
 
@@ -658,105 +624,78 @@ function cardState(reading, open) {
   return { waited: !!card?.waiting, answers: card ? answersOf(card.held) : "" };
 }
 
-function openCard($, open) {
+function openCard($, open, reading) {
   return $.evolve({
-    ...cardState($.props.reading, open),
+    ...cardState(reading, open),
     open,
     defaulted: false,
+    aim: 0,
     drag: null,
-    serial: $.model.serial + 1,
+    returning: null,
   });
 }
 
-function showCard($, open, route) {
-  const { host, cards } = $.props;
+function showCard($, open, route, { host, cards, reading }) {
   const next = cards[open];
   if (!next || open === $.model.open) return $;
-  const shown = openCard($, open).run(ShowCards.make({ host, next, route }));
-  return route === "waiting"
-    ? shown.run(KeepInTab.make(window.lfViews.place(host, next)))
-    : shown;
+  return openCard($, open, reading)
+    .evolve({ move: null })
+    .run(ShowCards.make({ host, next, route }));
 }
 
 function requestMove($, open, side, answered = false) {
+  const { drag, serial, aim } = $.model;
   if (open === $.model.open) return $;
-  const { host, cards } = $.props;
-  const { open: current, drag } = $.model;
-  const previous = current === null ? null : (cards[current] ?? null);
-  const next = open === null ? null : (cards[open] ?? null);
-  // The retained recap and forward button can be named as nodes before the view
-  // changes their visibility. The reveal and animation take their own arguments.
-  const generated = (selector) =>
-    host.querySelector(`:scope > [data-lf-gen] > .lf-deck-drawing ${selector}`);
-  const opened = openCard($, open);
-  const focus = focused();
-  // The model's next draw hides the generated recap. Authored cards stay in flow
-  // until the Command measures and moves them.
-  const recapBox = previous
-    ? null
-    : {
-        height: parseFloat(getComputedStyle(host).height),
-        above: host.getBoundingClientRect().top < 0,
-      };
-  const moving = opened.run(
-    MoveCards.make({
-      host,
-      previous,
-      next,
+  return $.evolve({
+    move: {
+      id: serial + 1,
+      next: open,
       side,
       answered,
-      serial: opened.model.serial,
-      end: generated(".lf-deck-end"),
-      forward: next ? null : generated(".lf-deck-forward"),
-      recapBox,
+      aimed: answered ? (aim ? null : false) : true,
       from: drag?.moving ? dragTransform(drag) : "none",
-      focus,
-      focusedByKey: !!focus?.matches(":focus-visible"),
-    }),
-  );
-  return next ? moving.run(KeepInTab.make(window.lfViews.place(host, next))) : moving;
+    },
+    returning: null,
+    serial: serial + 1,
+  });
 }
 
-function followReading($, reading) {
-  const { open, drag, defaulted, waited, answers } = $.model;
-  if (open === null || !reading || drag?.moving) return $;
+function followReading($, props) {
+  const { open, drag, defaulted, waited, answers, move } = $.model;
+  const { reading, cards } = props;
+  if (open === null || !reading || drag?.moving || (move && move.next !== open))
+    return $;
   const current = reading.cards[open];
   if (!current) return $;
-  const first = firstWaiting(reading);
-  if (defaulted && first !== null && !current.waiting)
-    return showCard($, first, "waiting");
-  if (
-    waited &&
-    current.held.length &&
-    current.held.every((item) => item.state === "done" && item.answered)
-  )
-    return requestMove(
-      $,
-      after(open, $.props.cards.length, reading, false),
-      "right",
-      true,
-    );
+  if (defaulted && !current.waiting) {
+    const first = firstWaiting(reading);
+    if (first !== null) return showCard($, first, "waiting", props);
+  }
+  if (waited && answered(current.held))
+    return requestMove($, after(open, cards.length, reading, false), "right", true);
   const latest = answersOf(current.held);
   const hasWaited = waited || !!current.waiting;
   if (!defaulted && hasWaited === waited && latest === answers) return $;
-  const read = $.evolve({
+  return $.evolve({
     defaulted: false,
     waited: hasWaited,
     answers: latest,
+    // A margin control can answer part of the card from outside the deck.
+    aim: $.model.aim + Number(!!current.waiting && !!answers && answers !== latest),
   });
-  // A margin control can answer part of the card without input inside the deck.
-  return current.waiting && answers && answers !== latest
-    ? read.run(RememberAim.make({ host: $.props.host }))
-    : read;
 }
 
 function endDrag($) {
-  const { drag, open } = $.model;
-  const { host, cards } = $.props;
-  const card = open === null ? null : cards[open];
+  const { drag, open, serial } = $.model;
   const ended = $.evolve({ drag: null });
-  return drag?.moving && card
-    ? ended.run(ReturnDrag.make({ host, card, from: dragTransform(drag) }))
+  return drag?.moving && open !== null
+    ? followReading(
+        ended.evolve({
+          returning: { id: serial + 1, card: open, from: dragTransform(drag) },
+          serial: serial + 1,
+        }),
+        $.props,
+      )
     : ended;
 }
 
@@ -766,33 +705,55 @@ export const Deck = Html.component({
   model: DeckModel,
   message: Msg,
 }).make({
-  init: ({ props: { opening, cards, reading } }) => {
+  init: ($) => {
+    const { host, opening, cards, reading } = $.props;
     const open =
       opening >= 0 ? opening : (firstWaiting(reading) ?? (cards.length ? 0 : null));
-    return {
+    return $.set({
       ...cardState(reading, open),
       open,
       defaulted: opening < 0 && !reading,
+      aim: 0,
       drag: null,
+      move: null,
+      returning: null,
       serial: 0,
-    };
+    }).run(
+      ShowCards.make({
+        host,
+        next: open === null ? null : (cards[open] ?? null),
+        route: "opening",
+      }),
+    );
+  },
+  subscriptions: ({
+    props: { reading },
+    model: { open, defaulted, waited, answers, drag, move },
+  }) => {
+    const card = open === null ? undefined : reading?.cards[open];
+    // The adapter announces after each props draw. Only an open card whose reading
+    // has something for update to decide needs to hear that notification.
+    return [
+      card &&
+        !drag?.moving &&
+        (!move || move.next === open) &&
+        (defaulted ||
+          (!waited && !!card.waiting) ||
+          answersOf(card.held) !== answers ||
+          (waited && answered(card.held))) &&
+        HtmlSubscription.onCustomEvent(COMMANDS, Msg.ReadingChanged()),
+    ];
   },
   update: {
-    Attached: ($) => {
-      const { host, cards, saved } = $.props;
-      const next = $.model.open === null ? null : (cards[$.model.open] ?? null);
-      const shown = $.run(ShowCards.make({ host, next, route: "opening" }));
-      if (!next) return shown;
-      const place = window.lfViews.place(host, next);
-      return place.value === (saved ?? "") ? shown : shown.run(KeepInTab.make(place));
+    ReadingChanged: ($) => followReading($, $.props),
+    Revealed: ($, { card }) => showCard($, card, "revealed", $.props),
+    Aimed: ($) => $.evolve({ aim: $.model.aim + 1 }),
+    CheckedAim: ($, { id, aimed }) => {
+      const move = $.model.move;
+      return move?.id === id && move.aimed === null
+        ? $.evolve({ move: { ...move, aimed } })
+        : $;
     },
-    ReadingChanged: ($, { reading }) => followReading($, reading),
-    Revealed: ($, { card }) => showCard($, $.props.cards.indexOf(card), "revealed"),
-    Aimed: ($) => $.run(RememberAim.make({ host: $.props.host })),
-    WidthChanged: ($) => $.run(ClearHeight.make({ host: $.props.host })),
-    RevealMeasured: ($, { size }) =>
-      $.run(HoldRevealedHeight.make({ host: $.props.host, size })),
-    DragEnded: ($) => followReading($, $.props.reading),
     Back: ($) => {
       const previous = ($.model.open ?? $.props.cards.length) - 1;
       return previous < 0 ? $ : requestMove($, previous, "back");
@@ -807,8 +768,16 @@ export const Deck = Html.component({
         reading?.cards[open]?.waiting ? "left" : "right",
       );
     },
-    FocusReady: ($, { serial }) => {
-      if ($.model.serial !== serial) return $;
+    SwitchedCard: ($, { id }) => {
+      const move = $.model.move;
+      return move?.id === id ? openCard($, move.next, $.props.reading) : $;
+    },
+    FinishedMotion: ($, { id }) =>
+      $.model.move?.id === id ? $.evolve({ move: null }) : $,
+    FinishedReturn: ($, { id }) =>
+      $.model.returning?.id === id ? $.evolve({ returning: null }) : $,
+    FocusReady: ($, { id }) => {
+      if ($.model.move?.id !== id) return $;
       const { open } = $.model;
       if (open === null) return $.run(HtmlCommand.focus(Again, () => Component.noop));
       const waiting = $.props.reading?.cards[open]?.waiting;
@@ -816,48 +785,24 @@ export const Deck = Html.component({
       const card = $.props.cards[open];
       return card ? $.run(FocusCard.make({ card })) : $;
     },
-    PressedCard: ($, { event }) => {
+    PressedCard: ($, { card, id, x, y, t }) => {
       const { open, drag } = $.model;
-      const { host, cards } = $.props;
-      const card = open === null ? null : cards[open];
-      const { target } = event;
-      if (
-        drag?.moving ||
-        !card ||
-        event.pointerType !== "touch" ||
-        !(target instanceof Element) ||
-        !card.contains(target) ||
-        target.closest("lf-deck") !== host ||
-        target.closest(TOUCH_CONTROLS)
-      )
-        return $;
+      if (drag?.moving || card !== open) return $;
       return $.evolve({
-        drag: {
-          id: event.pointerId,
-          x: event.clientX,
-          y: event.clientY,
-          t: event.timeStamp,
-          vx: 0,
-          dx: 0,
-          shown: 0,
-          moving: false,
-          stays: false,
-        },
+        returning: null,
+        drag: { id, x, y, t, vx: 0, dx: 0, shown: 0, moving: false, stays: false },
       });
     },
-    Dragged: ($, { event }) => {
+    Dragged: ($, { id, x, y, t }) => {
       const { drag, open } = $.model;
-      const { host, cards, reading } = $.props;
-      const card = open === null ? null : cards[open];
-      if (!card || open === null || drag?.id !== event.pointerId) return $;
-      const dx = event.clientX - drag.x;
+      if (open === null || drag?.id !== id) return $;
+      const dx = x - drag.x;
       if (!drag.moving) {
         // Vertical moves remain native page scrolls.
-        if (Math.abs(event.clientY - drag.y) > Math.abs(dx))
-          return $.evolve({ drag: null });
+        if (Math.abs(y - drag.y) > Math.abs(dx)) return $.evolve({ drag: null });
         if (Math.abs(dx) < 8) return $;
       }
-      const stays = drag.moving ? drag.stays : !!reading?.cards[open]?.waiting;
+      const stays = drag.moving ? drag.stays : !!$.props.reading?.cards[open]?.waiting;
       const shown = dx > 0 && stays ? 24 * Math.log1p(dx / 24) : dx;
       return $.evolve({
         drag: {
@@ -866,19 +811,17 @@ export const Deck = Html.component({
           stays,
           moving: true,
           shown,
-          t: event.timeStamp,
-          vx: (dx - drag.dx) / Math.max(1, event.timeStamp - drag.t),
+          t,
+          vx: (dx - drag.dx) / Math.max(1, t - drag.t),
         },
-      }).run(
-        DrawDrag.make({ host, card, pointer: drag.id, shown, starting: !drag.moving }),
-      );
+      });
     },
-    Released: ($, { event }) => {
+    Released: ($, { id, t }) => {
       const { drag, open } = $.model;
-      if (drag?.id !== event.pointerId || open === null) return $;
+      if (drag?.id !== id || open === null) return $;
       if (!drag.moving) return endDrag($);
       const reach = Math.abs(drag.dx);
-      const speed = event.timeStamp - drag.t > REST_MS ? 0 : drag.vx;
+      const speed = t - drag.t > REST_MS ? 0 : drag.vx;
       const sent =
         reach >= SWIPE ||
         (reach >= SWIPE / 4 &&
@@ -892,14 +835,10 @@ export const Deck = Html.component({
       }
       return endDrag($);
     },
-    Cancelled: ($, { event, lost }) => {
-      const { drag, open } = $.model;
-      if (
-        drag?.id !== event.pointerId ||
-        (lost && open !== null && $.props.cards[open]?.hasPointerCapture(drag.id))
-      )
-        return $;
-      return endDrag($);
+    Cancelled: ($, { id }) => {
+      const { drag, move, open } = $.model;
+      // A swipe already leaving hands its hold to Motion before it releases capture.
+      return drag?.id === id && (!move || move.next === open) ? endDrag($) : $;
     },
   },
   view: (h, model) => {
@@ -911,7 +850,9 @@ export const Deck = Html.component({
       exhibit,
     } = h.props;
     if (!cards.length) return h.span.attr("hidden", "");
-    const { open } = model;
+    const { open, move, aim, drag, returning } = model;
+    const current = open === null ? null : (cards[open] ?? null);
+    const returned = returning ? cards[returning.card] : undefined;
     const left = reading?.cards.filter((card) => card.waiting).length ?? 0;
     const review = left ? `Go through the ${left} left` : "Review from the start";
     const word =
@@ -920,16 +861,30 @@ export const Deck = Html.component({
       open === null
         ? 0
         : (reading?.cards.slice(open + 1).filter((card) => card.waiting).length ?? 0);
+    const pips = h.span.class("lf-deck-pips").attr("aria-hidden", "true");
+    const count = h.span.class("lf-deck-count").attr("role", "status");
     const bar = h.div
       .attrs(offerAttributes("div", "lf-deck-bar"))
-      .attr("data-lf-deck-behind", String(Math.min(behind, 2)))
+      .onMount(
+        WatchDeck({
+          host,
+          exhibit,
+          aim,
+          pending: move?.aimed === null ? move.id : null,
+          behind: Math.min(behind, 2),
+        }),
+      )
       .children(
         actionPress(h, "symbol", "lf-deck-back", "Back", { action: "previous" }),
-        h.span.class("lf-deck-status").children(
-          h.span
-            .class("lf-deck-pips")
-            .attr("aria-hidden", "true")
-            .children(
+        h.span
+          .class("lf-deck-status")
+          .children(
+            (current && drag?.moving
+              ? pips.onMount(
+                  Drag({ host, card: current, id: drag.id, shown: drag.shown }),
+                )
+              : pips
+            ).children(
               ...cards.map((_, index) =>
                 h.span
                   .class("lf-deck-pip")
@@ -939,14 +894,18 @@ export const Deck = Html.component({
                   ),
               ),
             ),
-          h.span
-            .class("lf-deck-count")
-            .attr("role", "status")
-            .children(reading?.count ?? ""),
-        ),
+            (returning && returned
+              ? count.onMount(
+                  Return({ card: returned, id: returning.id, from: returning.from }),
+                )
+              : count
+            ).children(reading?.count ?? ""),
+          ),
         actionPress(h, "symbol", "lf-deck-forward", word, {
           action: open === null ? "start" : "next",
-        }).attr("hidden", open === null ? "" : undefined),
+        })
+          .attr("hidden", open === null ? "" : undefined)
+          .ref(Forward),
       );
     const rows =
       open === null && reading
@@ -967,23 +926,35 @@ export const Deck = Html.component({
             ];
           })
         : [];
-    const end = h.div
+    const frame = h.div
       .attrs(offerAttributes("div", "lf-deck-end"))
       .attr("hidden", open === null ? undefined : "")
-      .onMount(WatchDeck({ host, reading, exhibit }))
-      .children(
-        h.p.children(
-          left
-            ? `You've been through every card. ${left === 1 ? "One still waits" : `${left} still wait`} on you.`
-            : "You've been through every card, and none waits on you.",
-        ),
-        h.button
-          .attrs(pressAttributes("word", "lf-deck-again"))
-          .ref(Again)
-          .on("click", Msg.Forward())
-          .children(review),
-        rows.length ? h.ol.class("lf-deck-recap").children(...rows) : null,
-      );
+      .ref(End);
+    const end = (
+      move && move.aimed !== null
+        ? frame.onMount(
+            Motion({
+              host,
+              previous: current,
+              next: move.next === null ? null : (cards[move.next] ?? null),
+              move,
+              switched: open === move.next,
+            }),
+          )
+        : frame
+    ).children(
+      h.p.children(
+        left
+          ? `You've been through every card. ${left === 1 ? "One still waits" : `${left} still wait`} on you.`
+          : "You've been through every card, and none waits on you.",
+      ),
+      h.button
+        .attrs(pressAttributes("word", "lf-deck-again"))
+        .ref(Again)
+        .on("click", Msg.Forward())
+        .children(review),
+      rows.length ? h.ol.class("lf-deck-recap").children(...rows) : null,
+    );
     return h.div
       .class("lf-deck-drawing")
       .onMount(
@@ -1030,7 +1001,6 @@ defineWidget("lf-deck", Deck, {
       host,
       cards,
       opening: opening instanceof HTMLElement ? cards.indexOf(opening) : -1,
-      saved: tabStore.get(window.lfViews.place(host).key),
       reading:
         readObligations().phase === "ready"
           ? {

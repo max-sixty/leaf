@@ -121,13 +121,7 @@ interface Window {
       fallback?: Element | null,
       selector?: string,
     ): Element | null | undefined;
-    place(holder: Element, member?: Element): { key: string; value: string };
-    keep(
-      holder: Element,
-      member: Element | null,
-      leaving?: Element | null,
-      remember?: boolean,
-    ): void;
+    keep(holder: Element, member: Element | null, leaving?: Element | null): void;
     /** The runtime's showing of a member something reveals, once it loads (records/views.js). */
     reveal?: (holder: Element, member: Element) => void;
   };

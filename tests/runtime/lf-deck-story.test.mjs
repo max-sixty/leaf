@@ -10,83 +10,84 @@ const answered = {
   held: [{ state: "done", answered: true, answer: { value: "yes" } }],
 };
 const withAgent = { mark: "agent", held: [{ state: "open" }] };
-const reading = (...cards) => ({ cards, count: "", agent: "Leaf" });
+const reading = (first) => ({
+  cards: [first, answered, waiting("three")],
+  count: "",
+  agent: "Leaf",
+});
 
-const attached = (story) => {
-  const host = document.createElement("lf-deck");
-  host.id = "catch-up";
-  const cards = Array.from({ length: 3 }, (_, index) => {
-    const card = document.createElement("section");
-    card.id = `card-${index}`;
-    return card;
-  });
-  return Effect.gen(function* () {
-    const cursor = yield* Story.make(Deck, {
+const tell = (story) =>
+  Effect.gen(function* () {
+    const host = document.createElement("lf-deck");
+    const cards = Array.from({ length: 3 }, () => document.createElement("section"));
+    const s = yield* Story.make(Deck, {
       host,
       cards,
       opening: 0,
-      saved: cards[0].id,
-      reading: reading(waiting("one"), answered, waiting("three")),
+      reading: reading(waiting("one")),
       arrows: ["ArrowLeft", "ArrowRight"],
       exhibit: false,
     });
-    cursor.send(Msg.Attached());
-    const [opening] = cursor.pending.map(({ command }) => command);
-    assert.equal(opening.name, "ShowDeckCards");
-    cursor.resolve(opening, Component.noop);
-    cursor.expectNone();
-    story(cursor, cards);
+    const [{ command }] = s.pending;
+    assert.equal(command.name, "ShowDeckCards");
+    assert.equal(command.args.next, cards[0]);
+    s.resolve(command, Component.noop);
+    story(s);
+    s.expectNone();
   }).pipe(Effect.scoped, Effect.runSync);
-};
 
-const move = (cursor, card, open, side, answered, focus = false) => {
-  assert.equal(cursor.model.open, open);
-  const [motion, save] = cursor.pending.map(({ command }) => command);
-  assert.equal(motion.name, "MoveDeckCards");
-  assert.equal(motion.args.next, card);
-  assert.equal(motion.args.side, side);
-  assert.equal(motion.args.answered, answered);
-  assert.equal(save.name, "leaf/KeepInTab");
-  assert.deepEqual(save.args, { key: "lf-open:catch-up", value: card.id });
-  cursor.resolve(save, undefined);
-  if (focus) cursor.next(motion, Msg.FocusReady({ serial: motion.args.serial }));
-  cursor.end(motion);
+const switchCard = (s, next, side, answered) => {
+  const move = s.model.move;
+  assert.deepEqual([move.next, move.side, move.answered], [next, side, answered]);
+  // The motion measures the departing card before it tells the model to switch.
+  assert.notEqual(s.model.open, next);
+  s.send(Msg.SwitchedCard({ id: move.id }));
+  assert.equal(s.model.open, next);
+  return move.id;
 };
 
 test("Later skips answered cards, and Back returns in the authored order", () =>
-  attached((cursor, cards) => {
-    cursor.send(Msg.Forward());
-    move(cursor, cards[2], 2, "left", false);
-    cursor.send(Msg.Back());
-    move(cursor, cards[1], 1, "back", false);
-    cursor.expectNone();
+  tell((s) => {
+    s.send(Msg.Forward());
+    const first = switchCard(s, 2, "left", false);
+    s.send(Msg.Back());
+    const second = switchCard(s, 1, "back", false);
+    s.send(Msg.FinishedMotion({ id: first }));
+    assert.equal(s.model.move.id, second);
+    s.send(Msg.FinishedMotion({ id: second }));
+    assert.equal(s.model.move, null);
   }));
 
 test("A card moves only when an answer settles its wait", () =>
-  attached((cursor, cards) => {
-    cursor.send(
-      Msg.ReadingChanged({ reading: reading(withAgent, answered, waiting("three")) }),
-    );
-    assert.equal(cursor.model.open, 0);
-    cursor.expectNone();
-    cursor.send(
-      Msg.ReadingChanged({ reading: reading(answered, answered, waiting("three")) }),
-    );
-    move(cursor, cards[2], 2, "right", true, true);
-    const [focus] = cursor.pending.map(({ command }) => command);
-    assert.equal(focus.name, "leaf/OpenObligation");
-    assert.deepEqual(focus.args, { id: "three" });
-    cursor.resolve(focus, undefined);
-    cursor.expectNone();
+  tell((s) => {
+    s.props((props) => ({ ...props, reading: reading(withAgent) }));
+    s.send(Msg.ReadingChanged());
+    assert.equal(s.model.move, null);
+    s.send(Msg.Aimed());
+    s.props((props) => ({ ...props, reading: reading(answered) }));
+    assert.equal(s.subscriptions.length, 1);
+    s.send(Msg.ReadingChanged());
+    assert.equal(s.model.move.aimed, null);
+    s.send(Msg.CheckedAim({ id: s.model.move.id, aimed: true }));
+    const id = switchCard(s, 2, "right", true);
+    s.send(Msg.FocusReady({ id }));
+    const [{ command }] = s.pending;
+    assert.equal(command.name, "leaf/OpenObligation");
+    assert.deepEqual(command.args, { id: "three" });
+    s.resolve(command, undefined);
   }));
 
-test("A native reveal changes the pass without starting motion or recording it again", () =>
-  attached((cursor, cards) => {
-    cursor.send(Msg.Revealed({ card: cards[2] }));
-    assert.equal(cursor.model.open, 2);
-    const [reveal] = cursor.pending.map(({ command }) => command);
-    assert.equal(reveal.name, "ShowDeckCards");
-    assert.equal(reveal.args.route, "revealed");
-    cursor.resolve(reveal, Component.noop);
-    cursor.expectNone();
+test("A native reveal supersedes a move without starting motion for the reveal", () =>
+  tell((s) => {
+    s.send(Msg.Forward());
+    const { id } = s.model.move;
+    s.send(Msg.Revealed({ card: 1 }));
+    assert.equal(s.model.open, 1);
+    assert.equal(s.model.move, null);
+    const [{ command }] = s.pending;
+    assert.equal(command.name, "ShowDeckCards");
+    assert.equal(command.args.route, "revealed");
+    s.resolve(command, Component.noop);
+    s.send(Msg.SwitchedCard({ id }));
+    assert.equal(s.model.open, 1);
   }));

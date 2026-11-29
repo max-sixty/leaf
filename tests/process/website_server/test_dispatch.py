@@ -13,19 +13,16 @@ from conftest import app_server_message_error
 from interact_support import (
     STATED_TIMEOUT,
     activity_reading,
-    refused_on,
+    declared,
     running_http_server,
-    status_and_stream,
     wait_for,
 )
 from interact_support import append_carried_log_record as append_event
 from websockets.exceptions import ConnectionClosedError
 
 import leaf_website as website_server
-from leaf.agents import codex as leaf_codex
-from leaf.agents.codex import AppServerRequestRejected, delivery_records
-from leaf.agents.thread import post_reply
-from leaf.base.refusals import Refused
+from leaf.agents.app_server import AppServerRequestRejected
+from leaf.agents.codex import delivery_records
 from leaf.base.state import session_record
 from leaf.commands.session import set_status
 from leaf.log.event_log import read_events
@@ -34,6 +31,7 @@ from leaf.source.registry.storage import layer_record
 from process.website_server import (
     FakeCodexHarness,
     accept_in_turn,
+    answer_as_the_agent,
     post,
     write_manifest,
 )
@@ -53,11 +51,6 @@ def test_the_website_harness_delivers_into_the_existing_codex_thread(
         website_server,
         "page_claim",
         lambda page: {"id": "hosted-thread", "harness": "embedded"},
-    )
-    reserved = []
-    monkeypatch.setattr(
-        "leaf.agents.thread.reserve_delivery_reply",
-        lambda *args: reserved.append(args),
     )
     requests = []
     follows = []
@@ -86,33 +79,6 @@ def test_the_website_harness_delivers_into_the_existing_codex_thread(
         website_server,
         "close_session_turn",
         lambda *args: closed.append(args),
-    )
-    monkeypatch.setattr(
-        website_server,
-        "prepare_codex_delivery",
-        lambda *_: SimpleNamespace(
-            prompt="delivery-pointer",
-            payload={
-                "id": "delivery-1",
-                "batches": [
-                    {
-                        "page": str(page_dir),
-                        "events": [
-                            {
-                                "id": "user-event",
-                                "answer": {
-                                    "kind": "reply",
-                                    "writer": "turn",
-                                    "parent": "user-event",
-                                    "responds": "user-event",
-                                    "attempt": "leaf-delivery-1",
-                                },
-                            }
-                        ],
-                    }
-                ],
-            },
-        ),
     )
     monkeypatch.setattr(
         website_server,
@@ -146,7 +112,6 @@ def test_the_website_harness_delivers_into_the_existing_codex_thread(
         [("hosted-thread", "user-event")] if status == "active" else []
     )
     assert started == [("socket", page_dir, "hosted-thread", process, [])]
-    assert reserved == []
     assert closed == [("hosted-thread",)]
     assert len(follows) == 1
 
@@ -230,57 +195,6 @@ def test_an_active_thread_has_its_unwatched_turn_stopped_before_the_next_starts(
     assert sent[1][1]["clientUserMessageId"]
     [(_, queue)] = delivery_records("hosted-thread")
     assert queue.state == "offering"
-
-
-def test_attach_accepts_its_named_event_after_an_older_reply_slice(
-    page_dir, monkeypatch
-):
-    first = append_event(
-        page_dir,
-        {"kind": "comment", "author": "user", "text": "first"},
-    )
-    second = append_event(
-        page_dir,
-        {"kind": "comment", "author": "user", "text": "second"},
-    )
-    harness = website_server.WebsiteCodexHarness("codex")
-
-    class Process:
-        pid = os.getpid()
-
-    process = Process()
-    deliveries = []
-
-    def accept(turn):
-        prepared = website_server.prepare_codex_delivery(
-            page_dir, website_server.website_harness("hosted-thread", process.pid)
-        )
-        deliveries.append(
-            [
-                event["id"]
-                for batch in prepared.payload["batches"]
-                for event in batch["events"]
-            ]
-        )
-        accept_in_turn("hosted-thread", turn)
-
-    def start_thread(*args):
-        accept("first-turn")
-        return "hosted-thread"
-
-    def resume_and_start(*args):
-        accept("second-turn")
-        return True
-
-    monkeypatch.setattr(harness, "_ensure_server", lambda: process)
-    monkeypatch.setattr(harness, "_start_thread", start_thread)
-    monkeypatch.setattr(harness, "_resume_and_start", resume_and_start)
-
-    assert harness.attach(page_dir, second["id"]) == "hosted-thread"
-    assert deliveries == [[first["id"]], [second["id"]]]
-    assert (
-        website_server.pending_agent_inputs(page_dir)[second["id"]] == "hosted-thread"
-    )
 
 
 @pytest.mark.parametrize("existing_claim", [False, True], ids=["unclaimed", "claimed"])
@@ -551,27 +465,17 @@ def test_a_start_that_names_no_turn_gives_the_user_their_message_back(
     There is nothing to follow and possibly something running: a lost
     acknowledgement is a request App Server may well have acted on. So the
     provider is told to stop whatever it started, and the delivery gives the
-    moves back — both the offer and its reply reservation, because either
-    left held blocks the `startup_failed` receipt this raise asks the Worker
-    for, and that receipt is what invites the user to send again.
+    moves back, because an offer left held blocks the `startup_failed` receipt
+    this raise asks the Worker for, and that receipt is what invites the user to
+    send again.
     """
     comment = append_event(
         page_dir,
         {"kind": "comment", "author": "user", "text": "edit the page"},
     )
     harness = website_server.WebsiteCodexHarness("codex")
-    competing_writer_rejected = []
 
     def refuse(*args, **kwargs):
-        with pytest.raises(Refused) as refused:
-            post_reply(
-                page_dir,
-                {"parent": comment["id"], "responds": comment["id"]},
-                "Competing tool reply",
-                identity={"agent": "Codex", "session": "hosted-thread"},
-            )
-        assert refused_on(refused.value).code == "reserved-answer"
-        competing_writer_rejected.append(True)
         if refusal is None:
             return {"turn": {}}
         raise refusal
@@ -593,14 +497,13 @@ def test_a_start_that_names_no_turn_gives_the_user_their_message_back(
 
     assert interrupts == [("hosted-thread", "")]
     assert delivery_records("hosted-thread") == []
-    assert competing_writer_rejected == [True]
     assert website_server.page_claim(page_dir) is None
     activity = activity_reading(page_dir)
     assert activity["observed_kind"] is None
     assert [(item["state"], item["seen"]) for item in activity["obligations"]] == [
         ("waiting", False)
     ]
-    # The reply reservation is released, so the Worker's own receipt reaches the user.
+    # The offer is withdrawn, so the Worker's own receipt reaches the user.
     assert (
         website_server.write_failure_receipt(page_dir, comment["id"], "startup_failed")
         is not None
@@ -629,26 +532,14 @@ def test_an_acknowledged_start_answers_a_user_with_no_turn_started_notification(
     monkeypatch.setattr(
         harness, "_send", lambda *a, **k: {"turn": {"id": "app-server-turn"}}
     )
-    answer = {
-        "id": "answer",
-        "type": "agentMessage",
-        "phase": "final_answer",
-        "text": "Deployment verified.",
-    }
-    messages = iter(
-        [
-            json.dumps(
-                {
-                    "method": "item/completed",
-                    "params": {
-                        "threadId": "hosted-thread",
-                        "turnId": "app-server-turn",
-                        "completedAtMs": 1_000,
-                        "item": answer,
-                    },
-                }
-            ),
-            json.dumps(
+
+    class Socket:
+        closed = False
+
+        def recv(self, timeout):
+            # The agent answers with `leaf thread reply`, and then its turn completes.
+            answer_as_the_agent(follow.delivery_id, "Deployment verified.")
+            return json.dumps(
                 {
                     "method": "turn/completed",
                     "params": {
@@ -656,19 +547,11 @@ def test_an_acknowledged_start_answers_a_user_with_no_turn_started_notification(
                         "turn": {
                             "id": "app-server-turn",
                             "status": "completed",
-                            "items": [answer],
+                            "items": [],
                         },
                     },
                 }
-            ),
-        ]
-    )
-
-    class Socket:
-        closed = False
-
-        def recv(self, timeout):
-            return next(messages)
+            )
 
         def close(self):
             self.closed = True
@@ -788,16 +671,8 @@ def test_hosted_start_retains_its_admitted_epoch_until_it_begins(
                 website_server.website_harness("hosted-thread", os.getpid())
             )
             set_status(page, "waiting")
-        current = session_record("hosted-thread")
-        assert current is not None
-        leaf_codex.set_stream_activity(
-            "hosted-thread",
-            current["turn"],
-            {"kind": "tool", "detail": "New activity"},
-            expected=current,
-        )
-        winner["epoch"] = current
-        winner["status"] = status_and_stream(page_dir)
+        winner["epoch"] = session_record("hosted-thread")
+        winner["status"] = declared(page_dir)
 
     monkeypatch.setattr(website_server, "log_agent", competing_work)
     try:
@@ -806,8 +681,8 @@ def test_hosted_start_retains_its_admitted_epoch_until_it_begins(
         )
         with pytest.raises(RuntimeError, match="no longer owns"):
             old.begin()
-        old.close({"id": "started-turn", "status": "completed", "items": []}, None)
+        old.commit({"id": "started-turn", "status": "completed", "items": []})
         assert session_record("hosted-thread") == winner["epoch"]
-        assert status_and_stream(page_dir) == winner["status"]
+        assert declared(page_dir) == winner["status"]
     finally:
         harness.close()

@@ -2,9 +2,8 @@
 
 Leaf reaches a Codex task in the desktop app, an IDE or a plain terminal only through
 hooks, a message it queues between turns and, in a chat the desktop app holds open, a
-turn it asks the app to start, which gives it no more control over a
-turn than it has over a Claude Code session. Only on leaf.page and on an experimental
-terminal route does it connect to the task's App Server. [Session lifetime,
+turn it asks the app to start, which gives it no more control over a turn than it has
+over a Claude Code session. Only on leaf.page does it drive the task's App Server. [Session lifetime,
 “Watchers”](../src/leaf/session-lifetime.md#watchers) owns that delivery and
 connection lifecycle, and
 [harness-codex.md](../skills/leaf/references/harness-codex.md) the agent's side of it.
@@ -112,8 +111,7 @@ requirements from rendering the page and starting work on a visible comment.
 Leaf's current alternatives are described by the watcher contract linked above:
 Claude Code normally uses a background Stop-hook watcher to wake its session;
 an explicit `leaf wait` returns input into an already waiting agent call;
-Codex's adapter queues input, or starts a turn through the desktop app or an
-accessible App Server.
+Codex's adapter queues input, or starts a turn through the desktop app.
 
 ## Delivery without user messages
 
@@ -160,8 +158,7 @@ What running each route on 4 November 2026 showed, with the desktop app at
   `codex app-server --listen ws://127.0.0.1:<port>` and the variable set, a second
   client saw the app's open chat in `thread/loaded/list`, `turn/start` with a tool
   output ran in it, and the window drew the answer with no user message. That reaches
-  every chat and would give the desktop the whole App Server route, streamed replies
-  included, without the router. It wasn't built because it asks the user to launch the
+  every chat without the router. It wasn't built because it asks the user to launch the
   app that way, which a Dock launch doesn't, and to keep a server running, and because
   the router is off in that mode, along with what the app coordinates through it. The
   server also takes none of the app's own config overrides.
@@ -246,28 +243,11 @@ drawn. This comes from reading the bundle and hasn't been run.
 Candidate model tools would read page state, reply, declare work and validate
 authored changes. MCP tools or App Server dynamic tools could call the same
 Python functions as the CLI, instead of constructing arguments for the existing
-generic `run` tool (`codex_tool.py`). "Evaluate a typed reply body" below records
-the streaming constraint on such a tool.
+generic `run` tool (`codex_tool.py`).
 
 First test a complete feedback turn with the smallest useful tool set. Compare
 it with the CLI path for target-selection errors and unnecessary model work.
 The model still decides whether feedback calls for a reply, a revision, or both.
-
-## Evaluate a typed reply body
-
-A typed reply tool would own both the streamed text and the durable reply event only
-if App Server streamed its arguments, and 0.160.0 does not. Its schema, experimental
-methods included, streams agent messages, plans, reasoning, command and file output,
-and file-change patches (`item/fileChange/patchUpdated`). No notification carries a
-tool call's arguments while the model writes them, and a dynamic tool call's request
-(`DynamicToolCallParams`) receives them complete. A typed reply would
-therefore appear only when its call finished, later than today's streamed final
-message. Check a later Codex with:
-
-```bash
-codex app-server generate-json-schema --experimental --out .tmp/schema
-jq -r '.oneOf[].properties.method.enum[0]' .tmp/schema/ServerNotification.json
-```
 
 ## Broader product choices
 

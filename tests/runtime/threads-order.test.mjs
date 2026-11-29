@@ -31,11 +31,6 @@ test("Threads reads newest first by each thread's latest turn or its closing", (
       { id: "d", seq: 5 },
       { id: "d2", seq: 7 },
     ]),
-    // A reply still streaming counts once the log holds it.
-    thread("streaming", [
-      { id: "g", seq: 6 },
-      { id: "g2", provisional: true },
-    ]),
     // The user's own change the log doesn't hold yet is newest, the later of two
     // such first.
     thread("resolving", [{ id: "e", seq: 1 }], { author: "user", pending: true }),
@@ -43,14 +38,6 @@ test("Threads reads newest first by each thread's latest turn or its closing", (
   ];
   assert.deepEqual(
     newestFirst(threads, lastChange).map(({ id }) => id),
-    [
-      "rewriting",
-      "resolving",
-      "reacted",
-      "rewritten",
-      "replied",
-      "streaming",
-      "resolved-then-told",
-    ],
+    ["rewriting", "resolving", "reacted", "rewritten", "replied", "resolved-then-told"],
   );
 });

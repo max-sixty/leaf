@@ -16,12 +16,12 @@
  * persistent invocation instances.
  *
  * An Effect UI component (runtime/effect-widget.js) draws the document Leaf sets as
- * `value`, in a box after the element's (empty) authored content. Each root's fold is
- * the browser's, as root AGENTS.md has open disclosures, and no copy of it stands in
- * the Model: the view opens a root as it arrives and writes its `open` no more, and
- * one Mount (`Folds`) reads the roots' folds where it needs them, makes the widget's
- * own folds through their nodes, and keeps Expand all and Collapse all saying which
- * they do. A capture that keeps a root keeps its node, and its fold.
+ * `value` in defineWidget's box, since the element holds no authored content. Each
+ * root's fold is the browser's, as root AGENTS.md has open disclosures, and no copy of
+ * it stands in the Model: the view opens a root as it arrives and writes its `open` no
+ * more, and one Mount (`Folds`) reads the roots' folds where it needs them, makes the
+ * widget's own folds through their nodes, and keeps Expand all and Collapse all saying
+ * which they do. A capture that keeps a root keeps its node, and its fold.
  * Rows are keyed by call within their root, so a row the next capture keeps under the
  * same root keeps its nodes, and the selection or focus on it. A row a capture moves
  * under another root is a new node there, in that root's fold, since Effect UI keys

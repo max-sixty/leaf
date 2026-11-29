@@ -16,11 +16,11 @@ from leaf.base.page_memory import memo
 from leaf.base.rows import ROW, read_row, row_path
 from leaf.base.schema import SERVER_LOCK, UNNAMED_AGENT
 from leaf.base.server import running_server
-from leaf.base.service import claim_is_active, claim_records, page_claim, read_stream
+from leaf.base.service import claim_is_active, claim_records, page_claim
 from leaf.base.state import now_iso, state_home
 from leaf.records.activity import (
     Turn,
-    current_turn,
+    claimant_turn,
     declaration,
     declared_at,
     undeclared,
@@ -315,24 +315,16 @@ def page_agent(claim: dict | None, events: list) -> str:
     )
 
 
-def presence_with_activity(
-    page_dir: Path,
-    events: list,
-    *,
-    process: bool = True,
-) -> tuple[dict, dict | None]:
-    """Gather public presence and server-only live activity as separate values.
-
-    The public reading says what a seat showing this page may know: the agent's
-    claim, everything the directory holds that can answer for it, and where that
-    agent is working. Keeping private activity records out of that dictionary makes
-    them unavailable to every browser-facing consumer by construction.
+def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
+    """Gather the page's public presence: what a seat showing this page may know of
+    the agent's claim, everything the directory holds that can answer for it, and
+    where that agent is working.
 
     `read_served_page` spreads it into the page's own state answer, so the runtime's one
     claim-against-proof judgment reads these fields. The server's row publication
     carries only the compact presentation fields derived from these facts. A captured
     host publication without a process keeps durable acknowledgement and pending
-    input, while omitting claimant, watcher, turn and live activity facts, and the
+    input, while omitting claimant, watcher and turn facts, and the
     declaration its log holds: whoever answers a hosted copy is the host's agent,
     which has declared nothing, and which its served state names
     (`served_state.page.read_served_page`)."""
@@ -389,19 +381,16 @@ def presence_with_activity(
         # None for a page nothing ever claimed, which is the honest nothing.
         "session_cwd": claim.get("cwd") if claim else None,
     }
-    return reading, read_stream(page_dir) if process else None
+    return reading
 
 
 def claimant_reading(page_dir: Path, events: list) -> tuple[dict, Turn]:
     """The page's presence and its claimant's turn, read the way the activity fold
-    reads them (`activity.current_turn`), for a writer that asks outside a state
+    reads them (`activity.claimant_turn`), for a writer that asks outside a state
     read."""
-    present, stream = presence_with_activity(page_dir, events)
-    turn, _ = current_turn(
-        present,
-        declared_at(present, events),
-        (stream or {}).get("activity"),
-        datetime.fromisoformat(now_iso()),
+    present = presence(page_dir, events)
+    turn = claimant_turn(
+        present, declared_at(present, events), datetime.fromisoformat(now_iso())
     )
     return present, turn
 
@@ -409,7 +398,7 @@ def claimant_reading(page_dir: Path, events: list) -> tuple[dict, Turn]:
 def read_work(page_dir: Path, events: list) -> "WorkState":
     """The page's work as the served state folds it (`work_state.work_state`,
     `served_state.context.PageRead.work`): the log over the live revision, with the
-    claim's presence and live activity, for a transport or command that reads no
+    claim's presence, for a transport or command that reads no
     other part of the served page. The fold loads here, so a reader of presence
     alone, such as `leaf page list`, loads none of it."""
     from leaf.records.work_state import work_state
@@ -417,14 +406,12 @@ def read_work(page_dir: Path, events: list) -> "WorkState":
     revision = latest_revision(page_dir)
     source = read_revision(page_dir, revision) if revision is not None else None
     revisions = frozenset(list_revisions(page_dir))
-    present, live_stream = presence_with_activity(page_dir, events)
     return work_state(
         events,
         source,
         revision,
-        present,
+        presence(page_dir, events),
         now_iso(),
-        live_stream,
         revisions=revisions,
         revision_reader=lambda number: read_revision(page_dir, number),
     )
@@ -442,12 +429,6 @@ def session_turn_running(session_id: str) -> bool:
         except FileNotFoundError:
             continue
     return False
-
-
-def presence(page_dir: Path, events: list) -> dict:
-    """Return the public presence projection without private activity evidence."""
-    reading, _ = presence_with_activity(page_dir, events)
-    return reading
 
 
 def presence_fingerprint(present: dict) -> str:

@@ -415,18 +415,6 @@ def test_query_joins_one_browser_clock_and_selects_declared_purpose(
                 "purpose": "user-review",
                 "run": "review-run",
             },
-            {
-                "source": "server",
-                "type": "reply_stream_words",
-                "ts": at(8),
-                "input_id": "one",
-                "parent": "one",
-                "attempt": "answer-attempt",
-                "session": "model-session",
-                "turn": "stream-turn",
-                "agent": "Codex",
-                "context": None,
-            },
         ],
     )
     monkeypatch.setattr("leaf.log.interaction_log.now_iso", lambda: at(20))
@@ -471,9 +459,10 @@ def test_query_joins_one_browser_clock_and_selects_declared_purpose(
             5,
             "reply_visible",
             1500,
-            reply_id="stream:answer-attempt",
-            attempt="answer-attempt",
-            **visible,
+            reply_id="answer",
+            presentation_kind="message_words",
+            reply_kind="answer",
+            surface="panel",
         ),
         row(6, "reply_visible", 1600, reply_id="progress", **visible),
         row(7, "event_submit", 1700, attempt="send-one"),
@@ -514,16 +503,6 @@ def test_query_joins_one_browser_clock_and_selects_declared_purpose(
         ),
     )
     args = ["logs", "response-times", str(tmp_path), "--until", at(30), "--json"]
-    pending = CliRunner().invoke(
-        cli, ["logs", "response-times", str(tmp_path), "--until", at(22), "--json"]
-    )
-    assert pending.exit_code == 0, pending.output
-    [streamed] = [
-        row for row in json.loads(pending.output)["samples"] if row["input_id"] == "one"
-    ]
-    assert streamed["first_reply_kind"] == "stream"
-    assert "answered" not in streamed["milestones"]
-    assert streamed["milestones"]["send_to_visible"]["elapsed_s"] == 0.5
     result = CliRunner().invoke(cli, args)
     assert result.exit_code == 0, result.output
     report = json.loads(result.output)

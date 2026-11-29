@@ -294,6 +294,70 @@ def test_the_band_opens_a_page_from_the_keyboard(
     driven.quit()
 
 
+def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
+    spawn, sessionless, tmp_path
+):
+    """While something is On the user, a page's line has a button that lists On Me
+    under the line, a name to a row, leaving the line to the agent's status and the
+    unread threads; pressed again, it folds the list back into the line."""
+    launcher = tmp_path / "bin" / "leaf"
+    launcher.parent.mkdir()
+    url = "http://127.0.0.1:1/?t=k"
+    page = {
+        "page_key": "k",
+        "url": url,
+        "title": "Release",
+        "on_user": 3,
+        "on_user_names": ["Which route?", "Poll interval"],
+        "threads": {"open": 2, "unread": 1},
+        "activity": {
+            "presence": "here",
+            "state": "running",
+            "reason": None,
+            "detail": "Writing the notes",
+        },
+    }
+    launcher.write_text(
+        "#!/bin/sh\n"
+        'case "$*" in *--pages*)\n'
+        f"  echo '{json.dumps({'pages': [page], 'do': []})}'\n"
+        "  exec sleep 60;;\n"
+        "esac\n"
+    )
+    launcher.chmod(0o755)
+    driven = ClaudeCode(spawn, "cc-listed", {"pluginRoot": str(tmp_path)})
+    driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
+
+    def band(expected):
+        drawn = wait_for(
+            lambda: driven.bands.get(timeout=STATED_TIMEOUT),
+            lambda drawn: all(
+                band_lines(drawn[surface], surface) == expected
+                for surface in ("terminal", "desktop")
+            ),
+            failure=f"the band never showed {expected}",
+        )
+        return {
+            button["props"]["label"]: button["props"]["key"]
+            for button in elements(drawn["terminal"], "Button")
+        }
+
+    folded = [
+        ("Leaf Release · On Me 3: Which route? · Writing the notes · 1 unread", url)
+    ]
+    driven.send({"press": band(folded)["more"]})
+    listed = band(
+        [
+            ("Leaf Release · Writing the notes · 1 unread", url),
+            ("On Me 3: Which route?",),
+            ("Poll interval",),
+        ]
+    )
+    driven.send({"press": listed["less"]})
+    band(folded)
+    driven.quit()
+
+
 @pytest.mark.parametrize("failure", ["exit", "startup", "spawn"])
 def test_a_failed_pages_follower_reports_its_diagnostics(
     spawn, sessionless, tmp_path, failure
@@ -360,6 +424,7 @@ def test_a_follower_that_ends_to_be_renewed_starts_again(spawn, sessionless, tmp
         "url": "http://127.0.0.1:1/?t=k",
         "title": "Release",
         "on_user": 0,
+        "on_user_names": [],
         "threads": {"open": 0, "unread": 0},
         "activity": {
             "presence": "here",

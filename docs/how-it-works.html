@@ -591,10 +591,7 @@ leaf server start ./review</code></pre>
                 delivery’s receipt instructions and first posts a progress message
                 naming the work. This also starts the event, so the user sees which
                 update it is handling. It then reads the current page and thread,
-                revises the policy, and replies. This example posts replies through the
-                CLI;
-                <a href="#host-routes">harness routes</a> describes when Leaf captures a
-                turn’s messages instead.
+                revises the policy, and replies.
               </p>
               <pre
                 id="response-commands"
@@ -706,9 +703,8 @@ leaf page stamp ./review --text "Queue policy: drop the oldest record"</code></p
                       <td><code>answer</code></td>
                       <td>
                         The response owed at capture, with its address and
-                        <code>ref</code>: a thread <code>reply</code>, whose
-                        <code>writer</code> is the agent or the turn’s final message, or
-                        a stamped <code>markup</code> revision.
+                        <code>ref</code>: a thread <code>reply</code>, or a stamped
+                        <code>markup</code> revision.
                       </td>
                     </tr>
                     <tr>
@@ -748,8 +744,7 @@ leaf page stamp ./review --text "Queue policy: drop the oldest record"</code></p
         "kind": "reply",
         "parent": "9d41b20f",
         "responds": "9d41b20f",
-        "ref": "6ba31df0:0:9d41b20f",
-        "writer": "agent"
+        "ref": "6ba31df0:0:9d41b20f"
       }
     }
   ]
@@ -1149,15 +1144,6 @@ flowchart TD
                 </tr>
                 <tr>
                   <td>
-                    <strong>Launch a Codex terminal</strong><br />Run the experimental
-                    terminal client with its own App Server.
-                  </td>
-                  <td>
-                    <code>leaf codex launch</code>
-                  </td>
-                </tr>
-                <tr>
-                  <td>
                     <strong>Extend the vocabulary</strong><br />Create, validate,
                     install or list packages, or run one of a package's scripts through
                     stdin and stdout.
@@ -1177,9 +1163,9 @@ flowchart TD
             <p id="wait-trick">
               Claude Code’s background Stop hook watches between turns and wakes the
               agent; its prompt hook puts the update into the new turn. Codex’s adapter
-              queues the update as the next message, or starts a turn when Leaf is an
-              App Server client. Pi’s experimental extension runs inside Pi. Each route
-              supplies the same delivery format and says who confirms receipt.
+              queues the update as the next message. Pi’s experimental extension runs
+              inside Pi. Each route supplies the same delivery format and says who
+              confirms receipt.
             </p>
             <ol id="wait-ack">
               <li>
@@ -1251,27 +1237,26 @@ flowchart TD
                 <tr>
                   <td>Codex queue</td>
                   <td>
-                    Leaf’s adapter queues a delivery pointer for the next turn. During
-                    work, hooks pass complete inline input or a pointer. The delivery’s
-                    acknowledgement instruction distinguishes transport confirmation
-                    from complete receipt.
+                    Leaf’s adapter queues a delivery pointer for the next turn, or, in a
+                    chat the desktop app has open, has the app start a turn with the
+                    delivery as a tool output. During work, hooks pass complete inline
+                    input or a pointer. The delivery’s acknowledgement instruction
+                    distinguishes transport confirmation from complete receipt.
                   </td>
                   <td>
-                    The turn the queued message opens began, or the agent confirmed a
-                    complete mid-turn reading with <code>leaf delivery ack</code>.
+                    The turn the queued message or the app opens began, or the agent
+                    confirmed a complete mid-turn reading with
+                    <code>leaf delivery ack</code>.
                   </td>
                 </tr>
                 <tr>
-                  <td>Codex App Server</td>
+                  <td>The website’s hosted Codex</td>
                   <td>
-                    Leaf starts an agent turn with the updates and confirms receipt.
-                    When a reply’s
-                    <code>answer.writer</code> is <code>turn</code>, its opening posts
-                    as progress and its final message becomes the thread reply. A reply
-                    whose writer is <code>agent</code> uses the reply command.
+                    The host starts an agent turn over App Server with the updates and
+                    confirms receipt.
                   </td>
                   <td>
-                    App Server opened the turn that Leaf started with the delivery.
+                    App Server opened the turn that the host started with the delivery.
                   </td>
                 </tr>
                 <tr>
@@ -1471,15 +1456,10 @@ sequenceDiagram
               <p id="host-codex-start">
                 <code>leaf server start</code> connects the page to the current Codex
                 task. <code>leaf page claim ./review</code> connects delivery when
-                claiming a page without serving it. The desktop app runs an App Server
-                Leaf can't reach, so a chat a window has opened takes each update as a
-                turn the app starts, with no message in the user’s name. Any other chat
-                uses the queue route.
-              </p>
-              <p id="host-codex-launch">
-                <code>leaf codex launch</code> starts a terminal client with a private
-                App Server and sets <code>LEAF_CODEX_APP_SERVER</code> for the task.
-                Leaf can connect to that endpoint; this terminal route is experimental.
+                claiming a page without serving it. An update the agent's hooks can't
+                hand into a running turn goes to a chat the desktop app has open as a
+                turn the app starts, with no message in the user’s name. In any other
+                chat, an IDE or a terminal, it is queued as the task's next message.
               </p>
               <p id="host-website">
                 On leaf.page, the website host starts a Codex task over App Server for
@@ -1521,7 +1501,7 @@ sequenceDiagram
                   href="https://github.com/max-sixty/leaf/blob/main/src/leaf/session-lifetime.md"
                   >Session lifetime</a
                 >
-                owns the hooks, adapters, and App Server protocol behind them.
+                owns the hooks and adapters behind them.
                 <a
                   href="https://github.com/max-sixty/leaf/blob/main/src/leaf/page-storage.md"
                   >Page storage</a
@@ -1749,9 +1729,8 @@ sequenceDiagram
                   <td>Workflow</td>
                   <td>
                     Where an unsettled update's delivery stands: Queued for Claude,
-                    Delivered, On it or Replying, or the reason it is blocked, such as
-                    Stopped or Gone quiet. The workflow names its thread and owed
-                    answer, if any.
+                    Delivered or On it, or the reason it is blocked, such as Stopped or
+                    Gone quiet. The workflow names its thread and owed answer, if any.
                   </td>
                   <td>the update's event id</td>
                 </tr>
@@ -1986,13 +1965,6 @@ flowchart TD
                   <td><code>user-views.json</code></td>
                   <td>
                     Each open tab's view of the page, and the last time a tab showed it
-                  </td>
-                </tr>
-                <tr id="data-row-stream">
-                  <td><code>stream.json</code></td>
-                  <td>
-                    What the agent's harness observes of a turn as it runs: its activity
-                    and the reply it is drafting
                   </td>
                 </tr>
                 <tr id="data-row-interactions">
@@ -2813,9 +2785,9 @@ flowchart TD
               A label beside each comment or widget update records its delivery and
               handling. Leaf changes it only on recorded evidence and clears it when the
               required answer arrives. Harnesses skip steps they do not report. Only On
-              it, Replying and Answered relay an act of the agent's own, so only they
-              read in its voice; every other label is what Leaf observed of the update,
-              set in italic.
+              it and Answered relay an act of the agent's own, so only they read in its
+              voice; every other label is what Leaf observed of the update, set in
+              italic.
             </p>
             <table id="stages-table">
               <thead>
@@ -2857,12 +2829,6 @@ flowchart TD
                     (<a href="#path">Forks</a>).
                   </td>
                 </tr>
-                <tr id="stages-replying">
-                  <td>Replying</td>
-                  <td>
-                    On Codex App Server, the turn's answer is streaming into the thread.
-                  </td>
-                </tr>
                 <tr id="stages-answered">
                   <td>Answered (label clears)</td>
                   <td>
@@ -2893,14 +2859,9 @@ flowchart TD
                     The agent's start on the update is 15 minutes old, and the agent has
                     not started the update again since. A
                     <em>Delivered</em> update reads the same once nothing shows its turn
-                    still running (no status, start, or step for 15 minutes), or once
-                    the agent is in a later turn. On Codex App Server, so does a
-                    Replying update whose stream disconnects.
+                    still running (no status or start for 15 minutes), or once the agent
+                    is in a later turn.
                   </td>
-                </tr>
-                <tr id="stages-interrupted">
-                  <td><em>Interrupted</em></td>
-                  <td>Codex App Server stopped the turn before it answered.</td>
                 </tr>
                 <tr id="stages-terminal">
                   <td><em>Waiting in the terminal</em></td>
@@ -2941,10 +2902,10 @@ flowchart TD
             <ul id="updates-facts">
               <li id="updates-fact-turn">
                 <strong>The turn.</strong> The harness integration records when a turn
-                starts and ends. Leaf treats it as active while its opening, a start, a
-                status declaration, or a reported step is less than 15 minutes old.
-                Claude Code also reports the session's activity directly: whether it is
-                busy, a permission dialog, and an interrupted turn. An interruption can
+                starts and ends. Leaf treats it as active while its opening, a start, or
+                a status declaration is less than 15 minutes old. Claude Code also
+                reports the session's activity directly: whether it is busy, a
+                permission dialog, and an interrupted turn. An interruption can
                 therefore mark the turn ended as soon as the user presses Escape.
               </li>
               <li id="updates-fact-watcher">
@@ -3016,13 +2977,11 @@ flowchart TD
                   </td>
                 </tr>
                 <tr id="updates-reading-steps">
-                  <td>Approval needed in the terminal</td>
+                  <td>Question waiting in the terminal</td>
                   <td>
                     A wait for the user, for input, or for approval is a dialog in the
                     harness's own window, so the status says to answer it in the
-                    terminal, ahead of the agent's line. A step the harness reports,
-                    such as <em>Thinking</em> or <em>Using a tool</em>, shows in the
-                    menu's full status.
+                    terminal, ahead of the agent's line.
                   </td>
                 </tr>
                 <tr id="updates-reading-awaits">
@@ -6160,9 +6119,10 @@ lf-verdict .choices {
                     component, such as <code class="nowrap">state</code>; Commands the
                     component issues, such as <code class="nowrap">RecordAction</code>;
                     and what Leaf reads off the element and the nodes its view draws,
-                    such as <code class="nowrap">lfCommands</code>, the widget’s keys,
-                    and <code class="nowrap">data-lf-part</code>, which marks a part of
-                    the widget that a user can comment on.
+                    such as the widget’s keys, which the view states with
+                    <code class="nowrap">Keys</code>, and
+                    <code class="nowrap">data-lf-part</code>, which marks a part of the
+                    widget that a user can comment on.
                   </td>
                 </tr>
                 <tr id="form-element">

@@ -25,45 +25,41 @@ const WorktreeDiffs = Html.component({
   update: {},
   view: (h) => {
     const { members, known, files, binary, additions, deletions } = h.props;
-    // A view has one root, and this one takes no box, so the overview and the slot
-    // stand in the shadow root's flow as two siblings would.
-    return h.div.style({ display: "contents" }).children(
-      h.div
-        .class("lf-worktree-overview")
-        .attr("data-lf-gen", "1")
-        .attr("data-lf-said", "")
-        .children(
-          h.strong
-            .class("lf-worktree-total")
-            .children(
-              members
-                ? `${members} ${members === 1 ? "worktree" : "worktrees"}`
-                : "No worktrees supplied",
-            ),
-          h.span
-            .class("lf-worktree-stats")
-            .attr("hidden", known ? undefined : "")
-            .children(
-              h.span.children(`${files} ${files === 1 ? "file" : "files"}`),
-              h.span.class("lf-worktree-additions").children(`+${additions}`),
-              h.span.class("lf-worktree-deletions").children(`−${deletions}`),
-              h.span
-                .class("lf-worktree-binary")
-                .attr("hidden", binary ? undefined : "")
-                .children(`${binary} binary`),
-            ),
-          h.span
-            .class("lf-worktree-unavailable")
-            .attr("hidden", known === members ? "" : undefined)
-            .children(`${members - known} unavailable`),
-        ),
-      h.slot,
-    );
+    // The overview stands in defineWidget's box before the members, so it and they
+    // are items of the collection's one grid.
+    return h.div
+      .class("lf-worktree-overview")
+      .attr("data-lf-gen", "1")
+      .attr("data-lf-said", "")
+      .children(
+        h.strong
+          .class("lf-worktree-total")
+          .children(
+            members
+              ? `${members} ${members === 1 ? "worktree" : "worktrees"}`
+              : "No worktrees supplied",
+          ),
+        h.span
+          .class("lf-worktree-stats")
+          .attr("hidden", known ? undefined : "")
+          .children(
+            h.span.children(`${files} ${files === 1 ? "file" : "files"}`),
+            h.span.class("lf-worktree-additions").children(`+${additions}`),
+            h.span.class("lf-worktree-deletions").children(`−${deletions}`),
+            h.span
+              .class("lf-worktree-binary")
+              .attr("hidden", binary ? undefined : "")
+              .children(`${binary} binary`),
+          ),
+        h.span
+          .class("lf-worktree-unavailable")
+          .attr("hidden", known === members ? "" : undefined)
+          .children(`${members - known} unavailable`),
+      );
   },
 });
 
 defineWidget("lf-worktree-diffs", WorktreeDiffs, {
-  shadow: true,
   statics: { lfPatch: "members" },
   inputs: (host) => {
     const members = [...host.querySelectorAll(":scope > lf-worktree")];

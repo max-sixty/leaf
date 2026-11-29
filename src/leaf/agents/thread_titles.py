@@ -68,11 +68,8 @@ untitled (`thread.name_untitled`), so a name the agent gave first stands, and an
 agent's reply that comes later leaves this one in place. A request that fails or
 finds no words leaves the thread untitled, and tells the caller's `record`. A delivery
 the agent answers with its own reply asks it to name an untitled thread, and the reply
-refuses to go in without one; a Codex turn's final message names none, so its thread
-stays untitled until the user's next message in it asks again. The retry above makes
-that rare: only a refusal past its cap, or a failure of another kind, leaves one. A
-page no session claims has no harness to ask, so the agent's reply names each of its
-threads.
+refuses to go in without one. A page no session claims has no harness to ask, so the
+agent's reply names each of its threads.
 """
 
 import threading

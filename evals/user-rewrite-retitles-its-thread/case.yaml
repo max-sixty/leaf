@@ -16,7 +16,7 @@ vars:
 
     ```json
     {
-     "format": "leaf-delivery/59",
+     "format": "leaf-delivery/64",
      "id": "e7f1a2c3",
      "created_at": 1791448199.576215,
      "acknowledge": null,
@@ -94,8 +94,7 @@ vars:
           "kind": "reply",
           "parent": "comment-a",
           "responds": "edit-a",
-          "ref": "e7f1a2c3:0:edit-a",
-          "writer": "agent"
+          "ref": "e7f1a2c3:0:edit-a"
          }
         }
        ]
@@ -131,7 +130,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/59",
+         "format": "leaf-delivery/64",
          "id": "e7f1a2c3",
          "created_at": 1791448199.576215,
          "acknowledge": null,
@@ -209,8 +208,7 @@ variants:
               "kind": "reply",
               "parent": "comment-a",
               "responds": "edit-a",
-              "ref": "e7f1a2c3:0:edit-a",
-              "writer": "agent"
+              "ref": "e7f1a2c3:0:edit-a"
              }
             }
            ]

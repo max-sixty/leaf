@@ -6,7 +6,7 @@ import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { RecordAction, KeepInTab, TakeBack } from "/runtime/widget-services.js";
-import { Options } from "../../packages/default/widgets/lf-options.js";
+import { Options, ReachAnother } from "../../packages/default/widgets/lf-options.js";
 
 /** @param {string} id @param {string} label */
 const option = (id, label, value = id) => ({
@@ -158,14 +158,35 @@ test("the settled disclosure opens from where this tab left it, and remembers", 
     s.send({ _tag: "ToggledSettled" })
       .expectExact(KeepInTab.make({ key: "lf-settled:choice", value: "0" }))
       .resolve(KeepInTab, Component.noop);
-    assert.deepEqual(s.model, { open: false, chose: null });
+    assert.equal(s.model.open, false);
   });
   tell({ settled: true }, (s) => {
     s.send({ _tag: "Revealed" })
       .expectExact(KeepInTab.make({ key: "lf-settled:choice", value: "1" }))
       .resolve(KeepInTab, Component.noop);
-    assert.deepEqual(s.model, { open: true, chose: null });
+    assert.equal(s.model.open, true);
     // A reveal inside an open group leaves it as it stands.
     s.send({ _tag: "Revealed" }).expectNone();
   });
 });
+
+test("a digit names an option for good: one added later takes the next, and keeps it", () =>
+  tell({ multiple: true }, (s) => {
+    // The author's options, another option and Done are numbered as the group mounts.
+    assert.deepEqual(s.model.numbered, ["choose:ship", "choose:hold", "write", "done"]);
+    s.send({ _tag: "Numbered", ids: ["choose:added-1", "choose:ship"] }).expectNone();
+    assert.deepEqual(s.model.numbered, [
+      "choose:ship",
+      "choose:hold",
+      "write",
+      "done",
+      "choose:added-1",
+    ]);
+  }));
+
+test("the key for another option puts the user in the add field", () =>
+  tell({}, (s) => {
+    s.send({ _tag: "ReachedAnother" })
+      .expectExact(ReachAnother.make({ host: undefined }))
+      .resolve(ReachAnother, Component.noop);
+  }));

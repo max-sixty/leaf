@@ -15,7 +15,7 @@ answer schema, so the system prompt carries it (`answering`), and the answer is
 parsed and validated here (`answered`); an answer that is not JSON matching the
 schema fails the request as any other failure does.
 
-Each Codex call site imports the App Server transport (`codex.py`) itself, since
+Each Codex call site imports the App Server transport (`app_server.py`) itself, since
 importing it registers an exit handler, which a process that asks Codex nothing has
 no use for.
 """
@@ -188,7 +188,7 @@ def open_thread(socket, page_dir: Path, instructions: str) -> str:
     """Open the ephemeral thread one request is asked on, on Luna, over
     a new connection to an App Server, run in the page directory, and return its
     id."""
-    from leaf.agents.codex import app_server_handshake, app_server_request
+    from leaf.agents.app_server import app_server_handshake, app_server_request
 
     app_server_handshake(socket, 0, "leaf-inference", "Leaf inference")
     # A thread starts every MCP server the user configured, its project's included,
@@ -222,12 +222,13 @@ def open_thread(socket, page_dir: Path, instructions: str) -> str:
 def ask(socket, thread_id: str, request: str, schema: dict, deadline: float) -> dict:
     """Ask for structured JSON in one turn on the thread `open_thread` opened, and read
     the answer by `deadline` (`time.monotonic`)."""
-    from leaf.agents.codex import app_server_request
+    from leaf.agents.app_server import app_server_request, follow_turn
 
     # A thread that took longer to open than the request waits asks nothing.
     if time.monotonic() >= deadline:
         raise TimeoutError(f"no structured answer within {TIMEOUT} s")
-    app_server_request(
+    buffered: list[dict] = []
+    started = app_server_request(
         socket,
         "turn/start",
         3,
@@ -237,49 +238,52 @@ def ask(socket, thread_id: str, request: str, schema: dict, deadline: float) -> 
             "effort": APP_SERVER_EFFORT,
             "outputSchema": schema,
         },
+        buffered.append,
     )
-    answer = None
-    usage = None
-    while True:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise TimeoutError(f"no structured answer within {TIMEOUT} s")
-        message = json.loads(socket.recv(timeout=remaining))
-        params = message.get("params") or {}
-        if params.get("threadId") != thread_id:
-            continue
-        method = message.get("method")
-        if method == "item/completed" and params["item"]["type"] == "agentMessage":
-            answer = params["item"]["text"]
-        elif method == "thread/tokenUsage/updated":
+    answer = usage = None
+
+    def hear(message: dict) -> None:
+        nonlocal answer, usage
+        params = message["params"]
+        if message["method"] == "item/completed":
+            if params["item"]["type"] == "agentMessage":
+                answer = params["item"]["text"]
+        elif message["method"] == "thread/tokenUsage/updated":
             usage = params["tokenUsage"]["last"]
-        elif method == "turn/completed":
-            turn = params["turn"]
-            if turn["status"] != "completed" or answer is None:
-                # Each variant of a failure's `codexErrorInfo` that has an HTTP
-                # status carries it as `httpStatusCode`.
-                info = (turn.get("error") or {}).get("codexErrorInfo")
-                limited = isinstance(info, dict) and any(
-                    variant.get("httpStatusCode") == 429 for variant in info.values()
-                )
-                raise (RateLimited if limited else RuntimeError)(
-                    f"the inference turn ended {turn['status']}: {turn.get('error')}"
-                )
-            value = json.loads(answer)
-            json_validator(schema).validate(value)
-            return {
-                "value": value,
-                "usage": {
-                    "inputTokens": usage and usage["inputTokens"],
-                    "outputTokens": usage and usage["outputTokens"],
-                },
-            }
+
+    turn = follow_turn(
+        socket,
+        thread_id,
+        turn_id=started["turn"]["id"],
+        buffered=buffered,
+        deadline=deadline,
+        on_notification=hear,
+    )
+    if turn["status"] != "completed" or answer is None:
+        # Each variant of a failure's `codexErrorInfo` that has an HTTP status
+        # carries it as `httpStatusCode`.
+        info = (turn.get("error") or {}).get("codexErrorInfo")
+        limited = isinstance(info, dict) and any(
+            variant.get("httpStatusCode") == 429 for variant in info.values()
+        )
+        raise (RateLimited if limited else RuntimeError)(
+            f"the inference turn ended {turn['status']}: {turn.get('error')}"
+        )
+    value = json.loads(answer)
+    json_validator(schema).validate(value)
+    return {
+        "value": value,
+        "usage": {
+            "inputTokens": usage and usage["inputTokens"],
+            "outputTokens": usage and usage["outputTokens"],
+        },
+    }
 
 
 def app_server_generate(endpoint: str) -> Callable[..., dict]:
     """A structured request as an ephemeral thread on the App Server at
     `endpoint`, run in the page directory."""
-    from leaf.agents.codex import app_server_connect
+    from leaf.agents.app_server import app_server_connect
 
     def generate(
         request: str,
@@ -312,7 +316,7 @@ def codex_generate(
     instructions: str,
 ) -> dict:
     """Ask Codex on demand; no server remains idle between requests."""
-    from leaf.agents.codex import private_app_server
+    from leaf.agents.app_server import private_app_server
 
     started = time.monotonic()
     executable = shutil.which("codex")

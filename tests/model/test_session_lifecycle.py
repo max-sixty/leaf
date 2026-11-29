@@ -18,7 +18,6 @@ from interact_support import (
     serving,
 )
 
-from leaf.agents import codex as codex_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
@@ -289,16 +288,12 @@ def test_claim_rollback_tracks_acquisition_independently_of_turn(claimed):
         assert other.read_bytes() == held
 
 
-def test_provider_observation_cannot_replace_a_newer_prompt(claimed):
+def test_a_provider_start_cannot_replace_a_newer_prompt(claimed):
     cleanup_model.prompt_turn("s1", "old")
     cleanup_model.close_session_turn("s1", "old")
     old = cleanup_model.session_record("s1")
     cleanup_model.prompt_turn("s1", "new")
     new = cleanup_model.session_record("s1")
-    assert not codex_model.TurnFold(
-        "s1", "old", lifecycle=cleanup_model.session_record("s1")
-    ).open()
-    assert cleanup_model.session_record("s1") == new
     assert cleanup_model.start_session_turn("s1", "late-start", old) is None
     assert cleanup_model.session_record("s1") == new
     adopted = cleanup_model.start_session_turn("s1", "legitimate-start", new)

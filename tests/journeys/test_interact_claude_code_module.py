@@ -12,6 +12,7 @@ from interact_support import (
 from process.test_interact_claude_code_module import band_lines
 
 from leaf.agents import thread as thread_model
+from leaf.agents import thread_titles as thread_titles_model
 from leaf.base import rows as rows_model
 from leaf.base import server as server_model
 from leaf.records import transaction as transaction_model
@@ -22,10 +23,10 @@ def test_the_band_follows_the_pages_the_session_holds(
     page_dir, claude_code, monkeypatch
 ):
     """Above the prompt, in the terminal and the desktop app alike, each page the
-    session holds is a link with the counts its Leaf panel marks that aren't zero:
-    On Me, open threads, and those holding words the user hasn't read; then what
-    the agent last said it waits for. The band redraws as the page's row changes,
-    and empties once the session holds no page."""
+    session holds is a link with the marks its Leaf panel makes that aren't zero:
+    what is On the user, with the name of the first of it, then the threads
+    holding words the user hasn't read; an open thread alone makes no mark. The band
+    redraws as the page's row changes, and empties once the session holds no page."""
 
     def band(expected):
         server_rows_model.RowPublisher(page_dir, server_id).refresh()
@@ -59,11 +60,13 @@ def test_the_band_follows_the_pages_the_session_holds(
     comment = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "why?"}
     )
-    band([(f"Leaf {title} · Threads 1", url)])
     thread_model.post_reply(
         page_dir, {"parent": comment["id"], "responds": comment["id"]}, "Because."
     )
-    band([(f"Leaf {title} · Threads 1, 1 new", url)])
+    band([(f"Leaf {title} · 1 unread", url)])
+    thread_titles_model.write_title(
+        page_dir, comment["id"], "Why it polls", claude_code.session
+    )
     append_carried_log_record(
         page_dir,
         {
@@ -74,7 +77,7 @@ def test_the_band_follows_the_pages_the_session_holds(
             "obligation": True,
         },
     )
-    band([(f"Leaf {title} · On Me 1 · Threads 1, 1 new", url)])
+    band([(f"Leaf {title} · On Me 1: Why it polls · 1 unread", url)])
     # Another session takes the page, so this one holds none.
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "cc-s2")
     hooks_run_this_tree("cc-s2")

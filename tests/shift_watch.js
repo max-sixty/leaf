@@ -46,8 +46,8 @@
 // the existing ones retaining their boxes, or, where none joins, its last child
 // growing at its foot where that
 // child declares itself the growing tail (`data-lf-append-tail`), as a thread's
-// working message and a reply still streaming do, or that tail giving way to the
-// children joining in its place, as the working message does to the answer. A
+// working message does, or that tail giving way to the children joining in its
+// place, as the working message does to the answer. A
 // scrollport that grows at its foot by no more than that growth, as a floating card
 // sized to its thread does, is stationary for this: it keeps its other edges. One that declares it stands on its
 // foot (`data-lf-rises`), as the floating panel's thread view stands on its row and
@@ -3115,7 +3115,7 @@
       // The end grows: children join after the old ones, which keep their boxes, or,
       // where none joins, the last old one grows at its foot where it declares itself
       // the region's growing tail (`data-lf-append-tail`), as a thread's working
-      // message does, taking a longer step, and a streaming reply, taking more words.
+      // message does, taking a longer step.
       // A tail may also give way to what it stood for, as the working message does to
       // the answer: it leaves, the others keep their boxes, and what joins stands
       // from where it stood.
@@ -3146,8 +3146,8 @@
                 (stable(child) ||
                   (after.length === before.length &&
                     i === before.length - 1 &&
-                    // Read before the growth: a streaming reply that completes drops
-                    // the mark in the render that adds its last words.
+                    // Read before the growth: a tail may drop the mark in the
+                    // render that grows it.
                     paintAt(child, first)?.appendTail &&
                     footGrowth(child, grown) &&
                     // The tail's own growth is the region's whole growth.

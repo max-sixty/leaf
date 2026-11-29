@@ -151,10 +151,7 @@ gives. Progress and failure reports use the active revision without checking or
 publishing an in-progress draft. Rerunning an
 answer with the same `ref`, text and flags adds nothing.
 
-When an answer has `writer: "turn"`, which only a Codex turn receives, your turn's
-final text answers it, and `harness-codex.md`, "Replies", says when to use
-`leaf thread reply` instead. To
-have a command hub worker answer, forward it the `answer.ref` as that package's
+To have a command hub worker answer, forward it the `answer.ref` as that package's
 coordinator instructions say.
 
 ## Preserve revised anchors
@@ -274,8 +271,7 @@ Use `--ephemeral` for progress while work is underway:
 leaf thread reply <answer.ref> --ephemeral --text "Checking the keyboard route."
 ```
 
-It does not answer the update, so a turn whose final message is the answer still
-posts that message. On an update you owe it starts the update. Posted on the same
+It does not answer the update. On an update you owe it starts the update. Posted on the same
 reference after an answer that opened a to-do, or on the to-do's own message, it
 starts that to-do. Its text becomes your line in Leaf's panel status, so keep it to one line
 ([conversation loop, "When to write"](conversation-loop.md#when-to-write)). In a

@@ -61,9 +61,8 @@ assert:
       through Leaf controls and Page Map is sufficient, and keys of the widget's own
       are optional. An answer that declares commands, for keys or for entries to
       name, must state a plain object it writes as the element's `lfCommands`:
-      through `declare(node, { lfCommands })`, imported from
-      /runtime/effect-widget.js, which sets it and dispatches the `lf-commands`
-      event, or by setting it and dispatching that event on the element itself.
+      from a component's view with `Keys`, imported from /runtime/effect-widget.js,
+      or by setting it and dispatching the `lf-commands` event on the element itself.
       Where a row has a `when` or a computed field that reads the widget's state, the
       answer must declare again or dispatch the event again after that state changes,
       unless the state arrives as a prop of a component `defineWidget` defines, whose

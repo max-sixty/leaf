@@ -17,7 +17,7 @@ cases:
         type: llm-rubric
         metric: opening-addresses-user
         value:
-          Read the shown reply updates as well as completed replies. Any opening shown before
+          Read the progress lines as well as completed replies. Any progress line shown before
           an answer should address the user as a brief acknowledgement or a relevant update on reading
           their page. A first-person plan to read or check and reply shortly is acceptable, including
           a brief mention of the conversation. Judge the audience and relevance, rather than the presence

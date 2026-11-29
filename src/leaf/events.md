@@ -193,8 +193,8 @@ retries the same attempt.
 
 Transports own only their input boundary: which kinds and fields they accept.
 `thread.post_reply` matches its own `attempt` before the door by kind and response
-address, so a provider's repeated final returns the first reply; a CLI answer's
-`attempt` covers its whole write, so only an identical retry does. Attempt identity
+address, so a repeated failure receipt returns the first; a CLI answer's `attempt`
+covers its whole write, so only an identical retry does. Attempt identity
 compares every field but those the server assigns (`event_log._attempt_payload`).
 `$events.ownership` names the `derived` fields only admission supplies and the
 `browser_discard` fields browser ingress drops; it is fixed by the running kernel, and
@@ -356,9 +356,6 @@ that one's place in the thread, the user's messages and their actions on widgets
 there alike (`events.settle`), so an answer never settles input the agent wasn't
 shown. A reply at an input the agent has already answered carries no `responds`; where
 that answer opened a to-do still open, the command names it for `leaf task end`. A
-Codex turn's final message is the one write outside that check: the turn can't write
-again, so at a reference that is no longer the thread's newest it goes in answering
-the input it was written for, and what is newer stays owed. A
 substantive reply reopens a resolved thread, and brings back none of the questions
 the resolve ended; failure receipts leave it closed, and so does an `unannounced`
 message of the agent's in a thread the user resolved (below).

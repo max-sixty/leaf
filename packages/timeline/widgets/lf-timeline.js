@@ -7,8 +7,9 @@
  * Model's `current`, never a page event: two readers stepping the same page don't
  * disagree about anything Leaf records. It is kept for the tab (`KeepInTab`) by the
  * time it stands at, so a revision that adds a step before it keeps the reader at
- * the same moment. A step moves only the playhead, which glides to its new time
- * unless the reader asked for less motion; every other box keeps its place. A step
+ * the same moment. A step moves only the playhead, which stands at its new time at
+ * once, since a reader steps in runs and a held arrow repeats (browser/AGENTS.md,
+ * "Motion is brief and keeps the user oriented"); every other box keeps its place. A step
  * by Previous, Next, Home or End is said aloud (`Announce`).
  *
  * Each event is a visual part `event:<id>`, so a comment names the event however the
@@ -17,17 +18,16 @@
  * It imports only what loads in any document, so a plain HTML page that maps
  * `/runtime/` and `/vendor/` draws it too, and steps it by its buttons, rows and marks,
  * which are the widget's own presses, by pointer or by Enter and Space. What Leaf adds
- * it reads from outside: the keys as `lfCommands`, the step a key reached as words for
- * a listener, where a key from a row of the step list leaves the user (`lands`), and
- * the events as visual parts (`lfParts`). The view's root declares these once it is
- * in the document, and again after each draw that moves the step or the layout
- * (`DeclareTimeline`).
+ * it reads from outside: the keys as `lfCommands`, which the view draws with the step
+ * they read (`timelineKeys`), the step a key reached as words for a listener, where a
+ * key from a row of the step list leaves the user (`lands`), and the events as visual
+ * parts (`lfParts`), which the chart declares once it is in the document, and again
+ * after each draw that moves the layout (`DeclareTimeline`).
  *
  * Labels are laid out against the ruler's width and the labels' font, which the
  * ruler reports as it connects and whenever its width or the page's fonts change
  * (`MeasureRuler`); stepping changes states and the playhead, never geometry. */
 import {
-  Component,
   Effect,
   Html,
   Mount,
@@ -36,11 +36,11 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { Keys, declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { Announce, KeepInTab } from "/runtime/widget-services.js";
 import { tabStore } from "/runtime/portable-api.js";
 import {
-  offerActionElement,
+  actionPress,
   offerAttributes,
   selectableAttributes,
 } from "/runtime/lib/controls.js";
@@ -320,18 +320,6 @@ export const TimelineMessage = UiSchema.TaggedEnum({
   MeasuredRuler: { width: Schema.Number, font: Schema.String },
 });
 
-/** Previous and Next draw their action's symbol, which a view's attributes can't
- * write (controls.js, `pressAttributes`). */
-const OfferSymbol = Mount.make(
-  "OfferSymbol",
-  { args: { className: Schema.String, action: Schema.String } },
-  (/** @type {HTMLButtonElement} */ node, { className, action }) =>
-    Effect.sync(() => {
-      offerActionElement(node, "symbol", className, undefined, { action });
-      return Component.noop;
-    }),
-);
-
 /** Reports the ruler's width and the labels' font as the ruler connects and whenever
  * they change. Labels follow it in the same frame, so a timeline first shown in a
  * closed tab places them before it paints. Chromium lays the page out for paper
@@ -372,80 +360,79 @@ const MeasureRuler = Mount.makeStream(
     ),
 );
 
-/** The timeline's declarations to Leaf, on the element that holds the view: its keys
- * (`lfCommands`) and its events as visual parts (`lfParts`), and the reading's
- * problems as the element's `error`s. It declares them on each draw that moves the
- * step or the ruler, so Leaf reads them again (effect-widget.js, `declare`).
- *
- * A key's row reads the step as last drawn. Leaf asks where a key from a row of the
- * step list leaves the user (`lands`) synchronously after the press, before the
- * press's step is drawn, so a row names the step its press goes to from the drawn
- * one. Previous and Next are the widget's own buttons: each row names the press its
- * button makes and has no run (dom/keyboard/bindings.js), and the view marks a button
- * `aria-disabled` at its end, which is the availability Leaf reads. */
+/** The timeline's keys at the step `current` (`lfCommands`), which the view draws.
+ * Previous and Next are the widget's own buttons: each row names the press its button
+ * makes by a selector and has no run (dom/keyboard/bindings.js), and the view marks a
+ * button `aria-disabled` at its end, which is the availability Leaf reads. Home and End
+ * send the step their press goes to. Leaf asks where a key from a row of the step list
+ * leaves the user (`lands`) synchronously after the press, before the press's step is
+ * drawn, so a row names the step its press goes to from the drawn one.
+ * @param {TimelineReading} reading @param {number} current */
+const timelineKeys = (reading, current) => {
+  const last = reading.steps.length - 1;
+  /** A key pressed on a row of the step list carries the user to the step's row.
+   * @param {number} step */
+  const landsOn = (step) => (/** @type {Element | null} */ from) =>
+    from?.classList.contains("lf-timeline-step")
+      ? /** @type {HTMLElement | null} */ (
+          from.closest(".lf-timeline-steps")?.querySelectorAll(".lf-timeline-step")[
+            step
+          ] ?? null
+        )
+      : null;
+  return {
+    title: "On a timeline",
+    rows: [
+      {
+        id: "timeline.previous",
+        title: "Previous step",
+        keys: ["ArrowLeft"],
+        repeat: true,
+        control: ".lf-timeline-previous",
+        lands: landsOn(Math.max(0, current - 1)),
+      },
+      {
+        id: "timeline.next",
+        title: "Next step",
+        keys: ["ArrowRight"],
+        repeat: true,
+        control: ".lf-timeline-next",
+        lands: landsOn(Math.min(last, current + 1)),
+      },
+      {
+        id: "timeline.first",
+        title: "First step",
+        keys: ["Home"],
+        when: current > 0,
+        message: TimelineMessage.PressedStepControl({ step: 0 }),
+        lands: landsOn(0),
+      },
+      {
+        id: "timeline.last",
+        title: "Last step",
+        keys: ["End"],
+        when: current < last,
+        message: TimelineMessage.PressedStepControl({ step: last }),
+        lands: landsOn(last),
+      },
+    ],
+  };
+};
+
+/** The timeline's events as visual parts (`lfParts`), on the element that holds the
+ * view, and the reading's problems as the element's `error`s. It declares them on each
+ * draw that moves the ruler, so Leaf reads them again (effect-widget.js, `declare`). */
 const DeclareTimeline = Mount.makeStream(
   "DeclareTimeline",
   {
     args: {
       reading: TimelineReading,
-      current: Schema.Number,
       ruler: TimelineModel.fields.ruler,
     },
   },
   (/** @type {HTMLElement} */ node, { reading }, changes) =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
-        const last = reading.steps.length - 1;
-        let drawn = 0;
-        const rows = () => [
-          .../** @type {NodeListOf<HTMLElement>} */ (
-            node.querySelectorAll(".lf-timeline-step")
-          ),
-        ];
-        /** A key pressed on a row of the step list carries the user to the step's row.
-         * @param {() => number} step */
-        const landsOn = (step) => (/** @type {Element | null} */ from) =>
-          rows().some((row) => row === from) ? (rows()[step()] ?? null) : null;
-        /** @param {number} step */
-        const press = (step) => () =>
-          Queue.offerUnsafe(queue, TimelineMessage.PressedStepControl({ step }));
-        const lfCommands = {
-          title: "On a timeline",
-          rows: [
-            {
-              id: "timeline.previous",
-              title: "Previous step",
-              keys: ["ArrowLeft"],
-              repeat: true,
-              control: node.querySelector(".lf-timeline-previous"),
-              lands: landsOn(() => Math.max(0, drawn - 1)),
-            },
-            {
-              id: "timeline.next",
-              title: "Next step",
-              keys: ["ArrowRight"],
-              repeat: true,
-              control: node.querySelector(".lf-timeline-next"),
-              lands: landsOn(() => Math.min(last, drawn + 1)),
-            },
-            {
-              id: "timeline.first",
-              title: "First step",
-              keys: ["Home"],
-              when: () => drawn > 0,
-              run: press(0),
-              lands: landsOn(() => 0),
-            },
-            {
-              id: "timeline.last",
-              title: "Last step",
-              keys: ["End"],
-              when: () => drawn < last,
-              run: press(last),
-              lands: landsOn(() => last),
-            },
-          ],
-        };
         const byId = new Map(reading.events.map((event) => [event.id, event]));
         const eventOf = (/** @type {string} */ id) =>
           byId.get(id.slice("event:".length));
@@ -491,10 +478,9 @@ const DeclareTimeline = Mount.makeStream(
             }),
           );
         // `changes` starts with the args the view first drew.
-        yield* Stream.runForEach(changes, ({ current }) =>
+        yield* Stream.runForEach(changes, () =>
           Effect.sync(() => {
-            drawn = current;
-            declare(node, { lfCommands, lfParts });
+            declare(node, { lfParts });
           }),
         ).pipe(Effect.forkScoped);
       }),
@@ -552,10 +538,8 @@ export const Timeline = Html.component({
       : "No events";
     /** @param {"previous" | "next"} action @param {number} step @param {boolean} available */
     const stepButton = (action, step, available) =>
-      h.button
-        .class(`lf-timeline-${action}`)
+      actionPress(h, "symbol", `lf-timeline-${action}`, undefined, { action })
         .attr("aria-disabled", available ? undefined : "true")
-        .onMount(OfferSymbol({ className: `lf-timeline-${action}`, action }))
         .on("click", TimelineMessage.PressedStepControl({ step }));
     // Compared runs each take a column of the step list, named once in the list's
     // head, so a row shows every run at its moment without repeating a run's name. A
@@ -596,7 +580,7 @@ export const Timeline = Html.component({
     return h.div
       .class("lf-timeline-view")
       .attr("data-lf-gen", "1")
-      .onMount(DeclareTimeline({ reading, current, ruler: model.ruler }))
+      .onMount(Keys({ scope: timelineKeys(reading, current) }))
       .children(
         h.div
           .attrs(offerAttributes("div", "lf-timeline-controls"))
@@ -611,6 +595,7 @@ export const Timeline = Html.component({
           ),
         h.div
           .class("lf-timeline-chart")
+          .onMount(DeclareTimeline({ reading, ruler: model.ruler }))
           .attr("aria-hidden", "true")
           .attr("data-lf-gen", "1")
           .attr("data-lf-echo", "")

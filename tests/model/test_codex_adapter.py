@@ -1,7 +1,7 @@
-"""The Codex adapter and the delivery records it shares with Codex's hooks:
-capturing a page's input, offering it through `codex queue`, the desktop app, an App
-Server turn, or a tool or Stop hook, receipting it on each page, recovering after a
-restart, and the adapter process's lifetime."""
+"""The Codex adapter and the delivery records it shares with Codex's hooks and the
+website's App Server turns: capturing a page's input, offering it through `codex
+queue`, the desktop app, or a tool or Stop hook, receipting it on each page,
+recovering after a restart, and the adapter process's lifetime."""
 
 import itertools
 import json
@@ -25,7 +25,6 @@ from interact_support import (
     PAGE,
     PAGE_GROUP,
     STATED_TIMEOUT,
-    _observer,
     _watched,
     acknowledge_through,
     acknowledged_through,
@@ -123,13 +122,12 @@ print("queued")
     return program, log
 
 
-def claim_command(page, program, *, endpoint=None, launcher=LEAF_COMMAND):
-    """Select the external Codex executable and transport as a real shell does."""
+def claim_command(page, program):
+    """Select the external Codex executable as a real shell does."""
     return [
         "env",
         f"PATH={program.parent}{os.pathsep}{os.environ['PATH']}",
-        *([f"LEAF_CODEX_APP_SERVER={endpoint}"] if endpoint is not None else []),
-        *launcher,
+        *LEAF_COMMAND,
         "page",
         "claim",
         str(page),
@@ -155,7 +153,7 @@ def test_codex_readdresses_a_collecting_record_if_its_delivery_id_collides(
 
     record_2 = codex_model.read_record(path)
     assert isinstance(record_2, (codex_model.Collecting, codex_model.Offering))
-    prepared = codex_model.offer_delivery(path, record_2, transport="queue")
+    prepared = codex_model.offer_delivery(path, record_2)
 
     assert prepared.payload["id"] == "bbbbbbbbbbbbbbbb"
     assert codex_model.RECORD.file(
@@ -553,7 +551,7 @@ def test_codex_drops_a_record_whose_delivery_it_cannot_read(page_dir):
         path, _, _ = append_batch_result_2
     record_3 = codex_model.read_record(path)
     assert isinstance(record_3, (codex_model.Collecting, codex_model.Offering))
-    payload = codex_model.offer_delivery(path, record_3, transport="queue").payload
+    payload = codex_model.offer_delivery(path, record_3).payload
     # The envelope is one a Leaf of another shape froze.
     envelope = delivery_model.delivery_path(payload["id"])
     delivery_model.DELIVERY.remove(envelope)
@@ -579,7 +577,7 @@ def test_codex_receipt_leaves_input_for_the_new_page_owner(page_dir):
     epoch_path, epoch = current_codex_record("original")
     record_4 = codex_model.read_record(epoch_path)
     assert isinstance(record_4, (codex_model.Collecting, codex_model.Offering))
-    codex_model.offer_delivery(epoch_path, record_4, transport="queue")
+    codex_model.offer_delivery(epoch_path, record_4)
     epoch = files_model.read_json(codex_model.RECORD.file(epoch_path))
     epoch.update(state="queued", pending=list(range(len(epoch["batches"]))))
     cleanup_model.write_json(codex_model.RECORD.file(epoch_path), epoch)
@@ -683,7 +681,7 @@ def test_a_reinitialized_page_does_not_starve_later_codex_receipts(tmp_path):
     epoch_path, epoch = current_codex_record("codex-thread")
     record_5 = codex_model.read_record(epoch_path)
     assert isinstance(record_5, (codex_model.Collecting, codex_model.Offering))
-    codex_model.offer_delivery(epoch_path, record_5, transport="queue")
+    codex_model.offer_delivery(epoch_path, record_5)
     epoch = files_model.read_json(codex_model.RECORD.file(epoch_path))
     epoch.update(state="queued", pending=list(range(len(epoch["batches"]))))
     cleanup_model.write_json(codex_model.RECORD.file(epoch_path), epoch)
@@ -788,17 +786,17 @@ def test_a_codex_adapter_retiring_with_no_page_leaves_only_records_a_page_needs(
     ]
 
 
-def test_an_adapter_observer_that_cannot_start_releases_its_leases(monkeypatch):
-    """Acquisition failure keeps the original error and releases both listening proofs."""
+def test_an_adapter_that_cannot_reach_its_queue_releases_its_leases(monkeypatch):
+    """A failed start keeps the original error and releases both listening proofs."""
     harness = harness_model.CodexHarness(session="codex-thread", agent="Codex")
     monkeypatch.setattr(codex_run_model, "session_harness", lambda: harness)
 
-    def refuse_start(_thread):
-        raise OSError("no thread resources")
+    def unsupported(_path):
+        raise Refused("queue unsupported")
 
-    monkeypatch.setattr(threading.Thread, "start", refuse_start)
-    with pytest.raises(OSError, match="no thread resources"):
-        codex_run_model.run_adapter("codex", app_server="ws://127.0.0.1:1")
+    monkeypatch.setattr(codex_run_model, "check_queue_command", unsupported)
+    with pytest.raises(Refused, match="queue unsupported"):
+        codex_run_model.run_adapter("codex")
     assert not leases_model.adapter_is_live(harness.session)
     assert not leases_model.wait_is_live(None, harness.session)
 
@@ -902,7 +900,7 @@ def test_codex_tool_hook_delivers_into_the_running_turn_once(
     monkeypatch.setattr(
         codex_adapter_model, "queue_delivery", lambda *args: queued.append(args)
     )
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     hooks_model.cmd_hook(
         "codex",
         {
@@ -954,27 +952,23 @@ def test_codex_tool_hook_delivers_into_the_running_turn_once(
         "user-turn",
     )
     cleanup_model.close_session_turn("codex-thread", "user-turn")
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     assert not queued
 
 
-@pytest.mark.parametrize("app_server", ["unix:///app-server.sock", None])
-def test_a_codex_stop_leaves_late_input_to_an_app_server_adapters_own_turn(
-    page_dir, codex_loop, capsys, monkeypatch, app_server
+def test_a_codex_stop_hands_late_input_into_the_turn_its_adapter_would_follow(
+    page_dir, codex_loop, capsys, monkeypatch
 ):
-    """While an adapter that starts turns over App Server runs, a comment that
-    arrives as the turn ends is not handed into it: continuing the turn would have
-    the agent write one more message after the answer the turn had written. The turn
-    ends, and the adapter starts the comment's own turn, which adds no message to
-    the user's conversation. A queue adapter's turn would open on a pointer Codex
-    shows as the user's own message, so there Stop hands the comment into the
-    ending turn and the adapter queues nothing. A task that waits with `leaf wait`
-    has nothing to open a later turn, so its Stop hands the comment over too
+    """While the adapter runs, a comment that arrives as the turn ends goes into that
+    turn through Stop: the turn the adapter's queue would open instead begins on a
+    pointer Codex shows as the user's own message, so the adapter queues nothing. A
+    task that waits with `leaf wait` has nothing to open a later turn, so its Stop
+    hands the comment over too
     (`test_codex_tool_hook_delivers_into_the_running_turn_once`)."""
     codex_loop(page_dir)
     cleanup_model.prompt_turn("codex-thread", "user-turn")
     waiter = _watched(page_dir)
-    adapter = adapter_lease("codex-thread", app_server)
+    adapter = adapter_lease("codex-thread")
     leases_model.mark_hooks("codex-thread")
     queued = []
     monkeypatch.setattr(
@@ -988,9 +982,7 @@ def test_a_codex_stop_leaves_late_input_to_an_app_server_adapters_own_turn(
         # the running turn's hooks may still offer it.
         with transaction_model.PageTransaction(page_dir) as transaction:
             codex_model.append_batch("codex-thread", page_dir, transaction, [comment])
-        assert not codex_adapter_model.offer_queued_delivery(
-            "codex", "codex-thread", None
-        )
+        assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
         hooks_model.cmd_hook(
             "codex",
             {
@@ -999,16 +991,6 @@ def test_a_codex_stop_leaves_late_input_to_an_app_server_adapters_own_turn(
                 "turn_id": "user-turn",
             },
         )
-        if app_server is not None:
-            assert capsys.readouterr().out == ""
-            turn_record = cleanup_model.session_record("codex-thread")
-            assert turn_record is not None
-            assert turn_record["turn_closed"]
-            assert acknowledged_through(page_dir) < comment["seq"]
-            # Collected and unoffered, for the adapter's own start.
-            [(_, record)] = codex_records("codex-thread")
-            assert record["state"] == "collecting"
-            return
         answer = json.loads(capsys.readouterr().out)
         assert answer["decision"] == "block"
         envelope, _ = read_json_block(answer["reason"])
@@ -1018,9 +1000,7 @@ def test_a_codex_stop_leaves_late_input_to_an_app_server_adapters_own_turn(
         turn_record_2 = cleanup_model.session_record("codex-thread")
         assert turn_record_2 is not None
         assert not turn_record_2["turn_closed"]
-        assert not codex_adapter_model.offer_queued_delivery(
-            "codex", "codex-thread", None
-        )
+        assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
         delivery_ack_model.cmd_delivery_ack(envelope["id"])
         [pickup] = [
             event
@@ -1205,9 +1185,7 @@ def test_codex_resume_without_input_delivers_in_its_first_hook(
         lambda *_: pytest.fail("resumed turn was queued"),
     )
     if prior_step:
-        assert not codex_adapter_model.offer_queued_delivery(
-            "codex", "codex-thread", None
-        )
+        assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
         turn_record_4 = cleanup_model.session_record("codex-thread")
         assert turn_record_4 is not None
         assert turn_record_4["turn"] == "resumed"
@@ -1238,7 +1216,7 @@ def test_codex_resume_without_input_delivers_in_its_first_hook(
     turn_record_5 = cleanup_model.session_record("codex-thread")
     assert turn_record_5 is not None
     assert turn_record_5["turn_closed"] is None
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     delivery_model.cmd_delivery_read(path.stem)
     delivery_ack_model.cmd_delivery_ack(path.stem)
     [pickup] = [e for e in events_model.read_events(page_dir) if e["kind"] == "pickup"]
@@ -1416,7 +1394,7 @@ def test_a_page_claimed_mid_turn_keeps_its_first_comment_for_the_tool_hook(
     monkeypatch.setattr(
         codex_adapter_model, "queue_delivery", lambda *args: queued.append(args)
     )
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     assert not queued
     hooks_model.cmd_hook(
         "codex",
@@ -1500,7 +1478,7 @@ def _comment_before_the_first_tool_step(
     monkeypatch.setattr(
         codex_adapter_model, "queue_delivery", lambda *args: queued.append(args)
     )
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     turn_record_6 = cleanup_model.session_record("codex-thread")
     assert turn_record_6 is not None
     assert turn_record_6["turn"] == "user-turn"
@@ -1520,7 +1498,7 @@ def test_a_comment_before_a_turns_first_tool_step_enters_that_turn(
     enters at that step, or at Stop in a turn that runs none, rather than opening
     a turn of its own on a message in the user's name. That holds where the
     transcript shows the turn before its prompt hook has run."""
-    lease = adapter_lease("codex-thread", None)
+    lease = adapter_lease("codex-thread")
     try:
         comment, queued, _ = _comment_before_the_first_tool_step(
             page_dir, codex_loop, monkeypatch, tmp_path, observed
@@ -1538,9 +1516,7 @@ def test_a_comment_before_a_turns_first_tool_step_enters_that_turn(
         assert (record["state"], record["turn"]) == ("hook", "user-turn")
         assert capsys.readouterr().out
         delivery_ack_model.cmd_delivery_ack(path.stem)
-        assert not codex_adapter_model.offer_queued_delivery(
-            "codex", "codex-thread", None
-        )
+        assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
         assert not queued
         [pickup] = [
             event
@@ -1566,7 +1542,7 @@ def test_a_comment_left_to_a_turn_whose_hooks_never_run_is_queued_as_it_ends(
         page_dir, codex_loop, monkeypatch, tmp_path, "transcript"
     )
     append("task_complete", "user-turn")
-    assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+    assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     [(_, _, pointer)] = queued
     assert "<leaf-delivery " in pointer
     [pickup] = [
@@ -1635,185 +1611,6 @@ def test_a_codex_ending_closes_a_page_claimed_before_its_first_tool_hook(
     assert claim_record_6["turn"] == "user-turn"
 
 
-@pytest.mark.parametrize("late", ["snapshot", "start"])
-def test_completed_codex_predecessor_cannot_become_current_again(
-    page_dir, codex_loop, late
-):
-    """Terminal provider identity survives disposal of the observer's live fold."""
-    codex_loop(page_dir)
-    cleanup_model.prompt_turn("codex-thread", "setup")
-    observer = _observer()
-    for turn in ("setup", "idle"):
-        observer._read(
-            {
-                "method": "turn/started",
-                "params": {
-                    "threadId": "codex-thread",
-                    "turn": {"id": turn, "items": [], "status": "inProgress"},
-                },
-            }
-        )
-        observer._read(
-            {
-                "method": "turn/completed",
-                "params": {
-                    "threadId": "codex-thread",
-                    "turn": {"id": turn, "status": "completed", "items": []},
-                },
-            }
-        )
-    ended = cleanup_model.session_record("codex-thread")
-    assert ended is not None
-    assert ended["turn"] == "idle" and ended["turn_closed"] is not None
-    if late == "start":
-        observer._read(
-            {
-                "method": "turn/started",
-                "params": {
-                    "threadId": "codex-thread",
-                    "turn": {"id": "setup", "items": [], "status": "inProgress"},
-                },
-            }
-        )
-    else:
-        observer._resume(
-            {
-                "status": {"type": "active", "activeFlags": []},
-                "turns": [{"id": "setup", "status": "inProgress", "items": []}],
-            },
-            observer.lifecycle,
-        )
-    assert cleanup_model.session_record("codex-thread") == ended
-    assert observer.running is None
-    observer._read(
-        {
-            "method": "turn/started",
-            "params": {
-                "threadId": "codex-thread",
-                "turn": {
-                    "id": "resumed-new-identity",
-                    "items": [],
-                    "status": "inProgress",
-                },
-            },
-        }
-    )
-    assert observer.running == "resumed-new-identity"
-    assert (
-        cleanup_model.session_record("codex-thread")["turn"] == "resumed-new-identity"
-    )
-
-
-@pytest.mark.parametrize(
-    "source",
-    ["closed-lifecycle", "unloaded-snapshot", "unknown-output"],
-)
-def test_codex_observer_does_not_invent_a_turn_from_historical_evidence(
-    page_dir, codex_loop, source
-):
-    """Only a live start or exact delivery can introduce an observed turn."""
-    codex_loop(page_dir)
-    cleanup_model.prompt_turn("codex-thread", "current")
-    cleanup_model.close_session_turn("codex-thread", "current")
-    observer = _observer()
-    ended = cleanup_model.session_record("codex-thread")
-    if source == "closed-lifecycle":
-        observer._read(
-            {
-                "method": "turn/started",
-                "params": {
-                    "threadId": "codex-thread",
-                    "turn": {"id": "current", "items": [], "status": "inProgress"},
-                },
-            }
-        )
-    elif source == "unknown-output":
-        observer._read(
-            {
-                "method": "item/commandExecution/outputDelta",
-                "params": {
-                    "threadId": "codex-thread",
-                    "turnId": "unknown-old",
-                    "itemId": "late",
-                    "delta": "background output",
-                },
-            }
-        )
-    else:
-        terminal = {
-            "id": "historical",
-            "status": "interrupted",
-            "items": [],
-            "itemsView": "notLoaded",
-        }
-        running = {"id": "historical", "status": "inProgress", "items": []}
-        observer._reconcile(terminal)
-        observer._reconcile(running)
-    assert cleanup_model.session_record("codex-thread") == ended
-    assert observer.running is None
-    observer._read(
-        {
-            "method": "turn/started",
-            "params": {
-                "threadId": "codex-thread",
-                "turn": {
-                    "id": "resumed-new-identity",
-                    "items": [],
-                    "status": "inProgress",
-                },
-            },
-        }
-    )
-    assert observer.running == "resumed-new-identity"
-    assert (
-        cleanup_model.session_record("codex-thread")["turn"] == "resumed-new-identity"
-    )
-
-
-def test_superseded_unfinished_codex_fold_cannot_reopen_on_late_output(
-    page_dir, codex_loop
-):
-    """A fold kept for historical recovery cannot restore its earlier live epoch."""
-    codex_loop(page_dir)
-    cleanup_model.prompt_turn("codex-thread", "old")
-    observer = _observer()
-    for turn in ("old", "new"):
-        observer._read(
-            {
-                "method": "turn/started",
-                "params": {
-                    "threadId": "codex-thread",
-                    "turn": {"id": turn, "items": [], "status": "inProgress"},
-                },
-            }
-        )
-    # The old completion was missed; its fold remains until history is hydrated.
-    observer._read(
-        {
-            "method": "turn/completed",
-            "params": {
-                "threadId": "codex-thread",
-                "turn": {"id": "new", "status": "completed", "items": []},
-            },
-        }
-    )
-    ended = cleanup_model.session_record("codex-thread")
-    assert "old" in observer.turns
-    observer._read(
-        {
-            "method": "item/commandExecution/outputDelta",
-            "params": {
-                "threadId": "codex-thread",
-                "turnId": "old",
-                "itemId": "late",
-                "delta": "background output",
-            },
-        }
-    )
-    assert cleanup_model.session_record("codex-thread") == ended
-    assert observer.running is None
-
-
 def test_a_late_codex_tool_hook_cannot_replace_a_newer_turn(page_dir, codex_loop):
     """An old async callback neither captures input nor reopens its ended turn."""
     codex_loop(page_dir)
@@ -1863,7 +1660,7 @@ def test_a_codex_tool_step_wins_a_queue_offer_based_on_stale_activity(
     monkeypatch.setattr(
         codex_adapter_model, "queue_delivery", lambda *args: queued.append(args)
     )
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     assert prompts[0] is not None
     assert not queued
     [(path, record)] = codex_records("codex-thread")
@@ -1951,7 +1748,7 @@ def test_an_unread_codex_hook_pointer_falls_back_to_the_idle_queue(
         "codex-thread", cleanup_model.session_record("codex-thread")
     )
     [(path, _)] = codex_records("codex-thread")
-    lease = adapter_lease("codex-thread", None)
+    lease = adapter_lease("codex-thread")
     lease_path = leases_model.waiter_lease_path(page_dir, "codex-thread")
     assert lease_path is not None
     waiter = leases_model.take_wait_lease(lease_path)
@@ -1981,7 +1778,7 @@ def test_an_unread_codex_hook_pointer_falls_back_to_the_idle_queue(
         monkeypatch.setattr(
             codex_adapter_model, "queue_delivery", lambda *args: queued.append(args)
         )
-        assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+        assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
         assert prompt is not None
         assert read_json_block(prompt)[0] == delivery_model.cmd_delivery_read(path.stem)
         assert [args[2] for args in queued] == [
@@ -1996,9 +1793,7 @@ def test_an_unread_codex_hook_pointer_falls_back_to_the_idle_queue(
         assert [(event["phase"], event["turn"]) for event in pickups] == [
             ("queued", None)
         ]
-        assert not codex_adapter_model.offer_queued_delivery(
-            "codex", "codex-thread", None
-        )
+        assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
         assert not codex_model.RECORD.file(path).exists()
     finally:
         leases_model.release_lease(lease)
@@ -2042,8 +1837,8 @@ def test_desktop_wake_follows_queue_acceptance_without_resending(
         return subprocess.CompletedProcess(arguments, 0)
 
     monkeypatch.setattr(subprocess, "run", open_app)
-    assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+    assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
+    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     assert len(queued) == 1
     assert opened == (
         []
@@ -2211,7 +2006,7 @@ def test_an_open_desktop_chat_takes_input_with_no_message_in_the_users_name(
         socket_dir,
         {"thread-owner-discovery": OWNED, "thread-follower-start-turn": STARTED},
     ) as requests:
-        assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+        assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
 
     assert chat.queued == [] and chat.opened == []
     assert [
@@ -2248,17 +2043,11 @@ def test_an_open_desktop_chat_takes_input_with_no_message_in_the_users_name(
             },
         ),
     ]
-    # Leaf sees nothing of this turn but its id, so it can't take the final message.
-    assert {
-        event["answer"]["writer"]
-        for batch in payload["batches"]
-        for event in batch["events"]
-    } == {"agent"}
     assert desktop_pickups(page_dir) == [("opened", "desktop-turn", None)]
     assert cleanup_model.turn_open(
         cleanup_model.session_record("codex-thread"), "desktop-turn"
     )
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
 
 
 @pytest.mark.parametrize(
@@ -2304,7 +2093,7 @@ def test_a_desktop_chat_the_app_cannot_start_falls_back_to_the_queue(
             monkeypatch.setenv("CODEX_HOME", str(socket_dir))
         else:
             stack.enter_context(desktop_router(monkeypatch, socket_dir, answers))
-        assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+        assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
 
     assert len(chat.queued) == 1
     assert chat.opened == [["open", "-g", "codex://threads/wake/codex-thread"]]
@@ -2344,7 +2133,7 @@ def test_a_desktop_start_the_app_may_have_run_is_settled_from_the_transcript(
         monkeypatch.setattr(codex_desktop_model, "START_TIMEOUT", 0.2)
     answers = {"thread-owner-discovery": OWNED, "thread-follower-start-turn": start}
     with desktop_router(monkeypatch, socket_dir, answers) as requests:
-        assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+        assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     output = sent_delivery(requests)
     assert "unconfirmed" in capsys.readouterr().err
     [(_, record)] = codex_records("codex-thread")
@@ -2354,17 +2143,17 @@ def test_a_desktop_start_the_app_may_have_run_is_settled_from_the_transcript(
     monkeypatch.delenv("CODEX_INTERNAL_ORIGINATOR_OVERRIDE")
     # Until the transcript settles it, nothing else is offered or sent, and another
     # delivery's tool output doesn't settle it.
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     chat.transcript("event_msg", type="task_started", turn_id="other-turn")
     chat.tool_output("other-turn", json.dumps({**json.loads(output), "id": "0badc0de"}))
     chat.transcript("event_msg", type="task_complete", turn_id="other-turn")
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     assert [record["state"] for _, record in codex_records("codex-thread")] == [
         "starting"
     ]
     chat.transcript("event_msg", type="task_started", turn_id="desktop-turn")
     chat.tool_output("desktop-turn", output)
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     assert chat.queued == [] and chat.opened == []
     assert desktop_pickups(page_dir) == [("opened", "desktop-turn", None)]
 
@@ -2386,10 +2175,10 @@ def test_a_desktop_start_the_transcript_never_shows_is_abandoned_once_idle(
     with desktop_router(
         monkeypatch, socket_dir, {"thread-owner-discovery": OWNED}
     ) as requests:
-        assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+        assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     sent_delivery(requests)
     [(path, _)] = codex_records("codex-thread")
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     assert desktop_pickups(page_dir) == []
 
     file = codex_model.RECORD.file(path)
@@ -2403,7 +2192,7 @@ def test_a_desktop_start_the_transcript_never_shows_is_abandoned_once_idle(
             type="task_started",
             turn_id="later-turn",
         )
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     assert chat.queued == [] and chat.opened == []
     assert desktop_pickups(page_dir) == (
         [("failed", None, codex_model.UNCONFIRMED_DELIVERY)] if abandoned else []
@@ -2439,8 +2228,8 @@ def test_a_refused_desktop_start_stays_for_the_queue_when_the_queue_fails(
     ):
         failing.setattr(codex_adapter_model, "queue_delivery", time_out)
         with pytest.raises(Refused):
-            codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
-    assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+            codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
+    assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     assert len(chat.queued) == 1
     assert desktop_pickups(page_dir) == [("queued", None, None)]
 
@@ -2460,14 +2249,14 @@ def test_an_adapter_stopped_after_the_apps_answer_sends_no_second_start(
     ):
         stopped.setattr(codex_desktop_model, "accept_codex_delivery", stop)
         with pytest.raises(OSError):
-            codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+            codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     output = sent_delivery(sent)
 
     # The router is gone, so a second start would show as a queued message.
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     chat.transcript("event_msg", type="task_started", turn_id="desktop-turn")
     chat.tool_output("desktop-turn", output)
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     assert chat.queued == []
     assert desktop_pickups(page_dir) == [("opened", "desktop-turn", None)]
 
@@ -2499,7 +2288,7 @@ def _queued_with_lost_acceptance(page_dir, monkeypatch) -> tuple[Path, dict, lis
             codex_adapter_model, "accept_codex_delivery", lost_acceptance
         )
         with pytest.raises(OSError, match="state home unavailable"):
-            codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+            codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     return path, comment, queued
 
 
@@ -2524,7 +2313,7 @@ def test_a_codex_delivery_queued_twice_tells_its_second_turn_it_repeats(
     owe, so that turn repeats no work."""
     codex_loop(page_dir)
     path, comment, queued = _queued_with_lost_acceptance(page_dir, monkeypatch)
-    assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+    assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     pointer = delivery_model.delivery_pointer_prompt(path.stem)
     assert [args[2] for args in queued] == [pointer, pointer]
 
@@ -2550,7 +2339,7 @@ def test_a_queued_turn_that_acks_before_the_retry_takes_the_delivery_once(
     path, comment, queued = _queued_with_lost_acceptance(page_dir, monkeypatch)
 
     assert _ack_in("queued-turn", path.stem, capsys) == []
-    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+    assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     assert len(queued) == 1
     pickups = [
         (event["phase"], event["turn"], event["events"])
@@ -2563,7 +2352,7 @@ def test_a_queued_turn_that_acks_before_the_retry_takes_the_delivery_once(
     ]
 
 
-@pytest.mark.parametrize("transport", ["hook", "app-server", "queue"])
+@pytest.mark.parametrize("transport", ["hook", "queue"])
 def test_codex_acceptance_survives_interruption_before_page_receipt(
     page_dir, codex_loop, monkeypatch, transport
 ):
@@ -2595,12 +2384,8 @@ def test_codex_acceptance_survives_interruption_before_page_receipt(
             if transport == "hook":
                 delivery_model.cmd_delivery_read(path.stem)
                 delivery_ack_model.cmd_delivery_ack(path.stem)
-            elif transport == "app-server":
-                observer = _observer()
-                assert observer._observe_lifecycle("user-turn")
-                observer._fold("user-turn", path.stem, follow=True)
             else:
-                codex_adapter_model.offer_queued_delivery("codex", "codex-thread", None)
+                codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     accepted = files_model.read_json(codex_model.RECORD.file(path))
     assert accepted["state"] == ("queued" if transport == "queue" else "opened")
     assert accepted["pending"] == [0]
@@ -2756,7 +2541,7 @@ def test_a_codex_stop_cannot_adopt_a_prompt_renewed_during_its_policy(
     codex_loop(page_dir)
     cleanup_model.prompt_turn("codex-thread", "provider")
     waiter = _watched(page_dir)
-    adapter = adapter_lease("codex-thread", None)
+    adapter = adapter_lease("codex-thread")
     if pending:
         append_carried_log_record(
             page_dir,
@@ -2793,7 +2578,6 @@ def test_a_codex_stop_keeps_the_revision_returned_by_its_offer(
 ):
     """A prompt can renew the same provider id after an offer returns no pointer.
     That Stop still belongs to the offer's exact revision, never the newest one.
-    Stop offers where no App Server adapter runs, as for a task that waits itself.
     """
     codex_loop(page_dir)
     cleanup_model.prompt_turn("codex-thread", "provider")

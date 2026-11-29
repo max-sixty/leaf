@@ -53,7 +53,6 @@ from websockets.sync.server import serve as serve_websocket
 from websockets.sync.server import unix_serve as serve_unix_websocket
 
 from leaf.agents import codex as codex_model
-from leaf.agents import codex_adapter as codex_adapter_model
 from leaf.agents import codex_state as codex_state_model
 from leaf.agents import completions as completions_model
 from leaf.agents import delivery as delivery_model
@@ -391,24 +390,6 @@ def lock_contention(
 
     monkeypatch.setattr(fcntl, "flock", observed_flock)
     return contended
-
-
-def take_stream_activity(monkeypatch, updates: list, clears: list) -> None:
-    """Collect every activity reading a turn writes, instead of a page taking it.
-
-    Every App Server client and harness calls the writers through `leaf.agents.codex`, so that one binding
-    takes them all. Pass empty lists for a test that wants them to touch nothing.
-    """
-    monkeypatch.setattr(
-        codex_model,
-        "set_stream_activity",
-        lambda session, turn, detail, **_scope: updates.append((session, turn, detail)),
-    )
-    monkeypatch.setattr(
-        codex_model,
-        "clear_stream_activity",
-        lambda session, turn=None, **_scope: clears.append((session, turn)),
-    )
 
 
 @contextmanager
@@ -1001,7 +982,6 @@ def _page_records() -> dict:
     from leaf.serving.user_views import USER_VIEWS
 
     return {
-        schema_model.STREAM_FILE: service_model.STREAM,
         schema_model.SERVICE_FILE: server_model.SERVICE,
         schema_model.PREVIEW_FILE: service_model.PREVIEW,
         schema_model.USER_VIEWS_FILE: USER_VIEWS,
@@ -1039,11 +1019,9 @@ def read_record(path):
 
 def write_record(path, value):
     """Write a page's record as its writer in Leaf would, through the `state.Record`
-    its file name declares. A stream observes nothing `value` doesn't name, and a
-    service no runtime and an incarnation no server holds unless it names them."""
+    its file name declares. A service names no runtime and an incarnation no server
+    holds unless `value` names them."""
     record = _page_record(path)
-    if record is service_model.STREAM:
-        value = {**service_model.no_stream(), **value}
     if record is server_model.SERVICE:
         value = {"runtime": {}, "server_id": "gone", **value}
     record.write(path, value)
@@ -1065,6 +1043,7 @@ def write_row(path, page):
                 "session_cwd": None,
                 "activity": activity,
                 "on_user": 0,
+                "on_user_names": [],
                 "threads": {"open": 0, "unread": 0},
             },
         },
@@ -1946,12 +1925,6 @@ def declared(page_dir):
     from leaf.records.activity import declaration
 
     return declaration(events_model.read_events(page_dir))
-
-
-def status_and_stream(page_dir):
-    """The agent's declaration beside what the harness streams, for a test that
-    asserts a write moved neither."""
-    return declared(page_dir), service_model.read_stream(page_dir)
 
 
 def declare(page_dir, state="waiting", *, ts=None, **voice):
@@ -2964,12 +2937,13 @@ class _CheckedAppServerSocket:
 
 
 @pytest.fixture(name="app_server")
-def app_server_fixture(app_server_messages):
+def app_server_fixture():
     """Serve an App Server stand-in for one handler, until the test ends. The
-    handler's socket holds every message either side sends to Codex's schema
-    (`app_server_messages`).
+    handler's socket holds every message either side sends to Codex's schema, so a
+    stand-in can't drift from what Codex sends or Leaf from what Codex reads, and
+    the test fails at its end on what was found.
 
-    The observer under test connects over a real websocket, so a test that made its
+    The client under test connects over a real websocket, so a test that made its
     own server owned three things: the server, the thread serving it, and the stop
     that ends both. One of them ran that stop on the last line of the test body,
     which is the line a failing assertion never reaches — the thread then served on
@@ -2980,10 +2954,11 @@ def app_server_fixture(app_server_messages):
     caller names.
     """
     serving = []
+    found = []
 
     def serve(handle, socket_path=None) -> str:
         def checked(socket):
-            return handle(_CheckedAppServerSocket(socket, app_server_messages))
+            return handle(_CheckedAppServerSocket(socket, found))
 
         server = (
             serve_unix_websocket(checked, str(socket_path))
@@ -3003,6 +2978,9 @@ def app_server_fixture(app_server_messages):
     for server, worker in reversed(serving):
         server.shutdown()
         worker.join(timeout=STATED_TIMEOUT)
+    assert not found, "App Server messages outside Codex's schema:\n" + "\n".join(
+        dict.fromkeys(found)
+    )
 
 
 def codex_records(session_id: str) -> list[tuple[Path, dict]]:
@@ -3013,23 +2991,6 @@ def codex_records(session_id: str) -> list[tuple[Path, dict]]:
         (path, files_model.read_json(codex_model.RECORD.file(path)))
         for path in sorted(codex_model.RECORD.glob(directory))
     ]
-
-
-def _observer() -> codex_adapter_model.TaskConnection:
-    """An observer that has not connected, so a test feeds it notifications itself."""
-    connection = codex_adapter_model.TaskConnection("ws://127.0.0.1:1", "codex-thread")
-    connection.connected.set()
-    return connection
-
-
-def _delivery_item(payload: dict) -> dict:
-    """The transcript item a turn carrying one App Server delivery holds."""
-    return {
-        "id": "delivery",
-        "type": "functionCallOutput",
-        "name": "leaf_delivery",
-        "output": json.dumps(payload),
-    }
 
 
 def _codex_delivery(page_dir, text="Answer this"):
@@ -3142,14 +3103,11 @@ def _watched(page_dir):
     return lease
 
 
-def adapter_lease(session_id, app_server):
-    """Hold `session_id`'s adapter lease as a running adapter does, naming the App
-    Server it starts turns over, or None for one that queues them
+def adapter_lease(session_id):
+    """Hold `session_id`'s adapter lease as a running adapter does
     (`codex_run.run_adapter`)."""
-    path = leases_model.adapter_lease_path(session_id)
-    lease = leases_model.take_lease(path)
+    lease = leases_model.take_lease(leases_model.adapter_lease_path(session_id))
     assert lease
-    codex_adapter_model.ADAPTER.write(path, {"app_server": app_server})
     return lease
 
 

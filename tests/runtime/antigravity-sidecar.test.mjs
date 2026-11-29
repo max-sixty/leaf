@@ -23,7 +23,7 @@ function makeTempDir() {
 }
 
 describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
-  it("writes canonical antigravity-app@65.json with 0600 permissions and inferred app_data", () => {
+  it("writes canonical antigravity-app@65.json with 0600 permissions, inferred app_data, and exact frame_ancestors", () => {
     const root = makeTempDir();
     try {
       const env = {
@@ -32,8 +32,21 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
         ANTIGRAVITY_CSRF_TOKEN: "secret-token",
         ANTIGRAVITY_AGENTAPI_EXE: "/opt/agy/agentapi",
         ANTIGRAVITY_EXECUTABLE_DATA_DIR: "/tmp/app_data/sidecar_data/leaf/leaf",
+        ANTIGRAVITY_SIDECAR_WEB_PORT: "58912",
       };
-      assert.equal(writeAppEndpoint(env, { pid: 4242 }), true);
+      assert.equal(
+        writeAppEndpoint(env, {
+          pid: 4242,
+          frameAncestors: [
+            "vscode-file://vscode-app",
+            "file://",
+            "*",
+            "null",
+            "https://*.evil.test",
+          ],
+        }),
+        true,
+      );
       const target = join(resolveStateHome(env), "antigravity-app@65.json");
       const mode = statSync(target).mode & 0o777;
       assert.equal(mode, 0o600);
@@ -44,6 +57,12 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
         pid: 4242,
         exe: "/opt/agy/agentapi",
         app_data: "/tmp/app_data",
+        frame_ancestors: [
+          "file:",
+          "http://127.0.0.1:58912",
+          "http://localhost:58912",
+          "vscode-file://vscode-app",
+        ],
       });
     } finally {
       rmSync(root, { recursive: true, force: true });

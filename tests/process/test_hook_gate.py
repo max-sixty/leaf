@@ -161,22 +161,10 @@ def test_antigravity_if_claimed_gate_returns_valid_json_without_starting_uv(
     # Once a conversation claims a page (recording its claim under the state home),
     # the gate passes PreInvocation and Stop through to uv.
     claimed_session = "claimed-agy"
-    from leaf.base import leases as leases_model
+    from interact_support import record_claim
 
-    leases_model.mark_root(claimed_session, ROOT)
-    claim_env = {
-        **os.environ,
-        "ANTIGRAVITY_CONVERSATION_ID": claimed_session,
-    }
-    claim_env.pop("CLAUDE_CODE_SESSION_ID", None)
-    claimed = subprocess.run(
-        [LAUNCHER, "page", "claim", str(page_dir)],
-        env=claim_env,
-        capture_output=True,
-        text=True,
-        timeout=STATED_TIMEOUT,
-        check=False,
+    record_claim(
+        page_dir, id=claimed_session, harness="antigravity", agent="Antigravity"
     )
-    assert claimed.returncode == 0, claimed.stderr
     assert run("PreInvocation", claimed_session).returncode == 72
     assert run("Stop", claimed_session).returncode == 72

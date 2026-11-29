@@ -588,29 +588,28 @@ def carry_turn(
     *,
     started: float,
     unserved: list[Finding],
-) -> str | None:
+) -> bool:
     """Compose this lifecycle's page input, obligations, and the pages a prompt
     could not serve again (`unserved`, `reconnect.serve_again`) into the one hook
     output its harness reads, recording a delivery it hands over inline by
     `CONFIRM_WITHIN` after `started`, the hook's `time.monotonic()` as it began.
 
-    Returns `"ended"` when Stop lets the turn end, `"printed"` when hook output was
-    written to stdout, or None when nothing was printed."""
+    Returns whether Stop lets the turn end."""
     # What Leaf queued since the agent last heard (`clerk.queued`), which the next
     # prompt or tool boundary carries.
     told = queued(sid) if event in {"UserPromptSubmit", "PostToolBatch"} else []
     due = event == "PostToolBatch" and status_check_due(sid)
     if event == "PostToolBatch" and not told and not due and not new_input(sid):
-        return
+        return False
     plans = read_plans(sid)
     if session_record(sid) != expected or any(
         plan.lifecycle != expected for plan in plans
     ):
-        return
+        return False
     if payload.get("turn_id") and any(
         plan.claim["turn"] != payload["turn_id"] for plan in plans
     ):
-        return
+        return False
     # Only a harness whose hooks carry input has batches here, and its later turn
     # opens only where a watch wakes one; Codex's Stop rule is `hooks.offer_at_step`.
     carries = event in {"UserPromptSubmit", "PostToolBatch"} or (
@@ -636,7 +635,7 @@ def carry_turn(
     )
     renewals = status_reminders(sid, plans) if due else []
     if event == "PostToolBatch" and not batches and not renewals and not told:
-        return
+        return False
     if event == "UserPromptSubmit":
         pick_up_acknowledged(sid, plans)
     elif event == "Stop" and not stop_continues(
@@ -645,7 +644,7 @@ def carry_turn(
         repeated=bool(payload.get("stop_hook_active")),
         reminds=harness.watches_between_turns(),
     ):
-        return "ended"
+        return True
     # A tool boundary carries only new input and a status line gone unrenewed;
     # response-debt and housekeeping reminders belong to prompt and Stop. It
     # neither reopens nor ends a turn.
@@ -736,5 +735,4 @@ def carry_turn(
         assert event is not None
         print(json.dumps(harness.hook_context(event, message)), flush=True)
         heard(sid, told)
-        return "printed"
-    return None
+    return False

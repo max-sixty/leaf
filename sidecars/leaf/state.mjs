@@ -34,13 +34,42 @@ function inferAppDataDir(env) {
   return "";
 }
 
+const FRAME_ANCESTOR_RE =
+  /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s;,*[\]]+$|^[A-Za-z][A-Za-z0-9+.-]*:$/;
+
+export function normalizeFrameAncestor(raw) {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === "null") return null;
+  if (trimmed === "file://") return "file:";
+  return FRAME_ANCESTOR_RE.test(trimmed) ? trimmed : null;
+}
+
+function collectFrameAncestors(env, extras = []) {
+  const origins = new Set();
+  const port = Number.parseInt(env.ANTIGRAVITY_SIDECAR_WEB_PORT || "", 10);
+  if (Number.isInteger(port) && port > 0 && port <= 65535) {
+    origins.add(`http://127.0.0.1:${port}`);
+    origins.add(`http://localhost:${port}`);
+  }
+  for (const raw of Array.isArray(extras) ? extras : []) {
+    const normalized = normalizeFrameAncestor(raw);
+    if (normalized) origins.add(normalized);
+  }
+  return [...origins].sort();
+}
+
 /**
  * Atomically publish this Antigravity Desktop App Language Server's address,
- * CSRF token, agentapi executable, and PID as a canonical `state.Record`
- * (`antigravity-app@65.json`, mode 0600) so sandboxed MCP tool calls inherit the
- * matching Language Server endpoint.
+ * CSRF token, agentapi executable, PID, and exact sidecar framing origins as a
+ * canonical `state.Record` (`antigravity-app@65.json`, mode 0600) so sandboxed
+ * MCP tool calls inherit the matching Language Server endpoint and running page
+ * servers admit only this sidecar's exact framing origins.
  */
-export function writeAppEndpoint(env = process.env, { pid = process.ppid } = {}) {
+export function writeAppEndpoint(
+  env = process.env,
+  { pid = process.ppid, frameAncestors = [] } = {},
+) {
   const address = env.ANTIGRAVITY_LS_ADDRESS;
   if (!address || !pid || pid <= 1) return false;
   const token = env.ANTIGRAVITY_CSRF_TOKEN ?? "";
@@ -52,6 +81,7 @@ export function writeAppEndpoint(env = process.env, { pid = process.ppid } = {})
     // Keep going if permissions already match.
   }
   const appData = inferAppDataDir(env);
+  const ancestors = collectFrameAncestors(env, frameAncestors);
   const payload = {
     format: APP_ENDPOINT_FORMAT,
     address,
@@ -59,6 +89,7 @@ export function writeAppEndpoint(env = process.env, { pid = process.ppid } = {})
     pid,
     ...(env.ANTIGRAVITY_AGENTAPI_EXE ? { exe: env.ANTIGRAVITY_AGENTAPI_EXE } : {}),
     ...(appData ? { app_data: appData } : {}),
+    ...(ancestors.length > 0 ? { frame_ancestors: ancestors } : {}),
   };
   const target = join(home, APP_ENDPOINT_FILE);
   const staged = join(home, `.${APP_ENDPOINT_FILE}.${process.pid}.tmp`);

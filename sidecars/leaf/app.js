@@ -18,11 +18,22 @@
     timer: null,
   };
 
+  function frameOrigins() {
+    const out = [];
+    const candidates = [location.origin, ...Array.from(location.ancestorOrigins || [])];
+    for (const raw of candidates) {
+      if (raw && raw !== "null" && !out.includes(raw)) out.push(raw);
+    }
+    return out;
+  }
+
   async function fetchSnap(force = false) {
     const conv = currentConv();
     const q = new URLSearchParams();
     if (conv) q.set("conversationId", conv);
     if (!force && state.etag) q.set("etag", state.etag);
+    const origins = frameOrigins();
+    if (origins.length > 0) q.set("origins", origins.join(","));
     const f = window.sidecar?.fetch ? window.sidecar.fetch.bind(window.sidecar) : fetch;
     const res = await f(`/api/pages?${q.toString()}`, { method: "GET" });
     if (!res.ok) throw new Error(`/api/pages: ${res.status}`);

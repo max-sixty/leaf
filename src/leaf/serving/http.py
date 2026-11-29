@@ -117,6 +117,23 @@ from leaf.source.structure import FRAME_ANCESTORS_CSP
 # tab. Leaf's own events nest a handful of levels.
 MAX_POSTED_DEPTH = 64
 TOO_DEEP = f"event nests deeper than {MAX_POSTED_DEPTH} levels"
+# Valid exact CSP `frame-ancestors` source published by a local sidecar: an exact
+# origin (`scheme://host[:port]`) or scheme-only source (`scheme:`), never a
+# wildcard (`*`) or bare IPv6 literal.
+_CSP_ANCESTOR_ORIGIN = re.compile(
+    r"^[A-Za-z][A-Za-z0-9+.-]*://[^\s;,*[\]]+$|^[A-Za-z][A-Za-z0-9+.-]*:$"
+)
+
+
+def _csp_frame_ancestor(origin: str) -> str | None:
+    if not isinstance(origin, str):
+        return None
+    normalized = origin.strip()
+    if normalized == "file://":
+        return "file:"
+    if _CSP_ANCESTOR_ORIGIN.fullmatch(normalized):
+        return normalized
+    return None
 
 
 def reject_json_constant(value: str) -> None:
@@ -714,16 +731,21 @@ class PageEndpoint:
         own = running_server(self.page_dir) if self._page_dir is not None else None
         if own is None or own["server_id"] != self.server.server_id:
             return FRAME_ANCESTORS_CSP
-        # Antigravity Desktop App embeds live Leaf pages in its auxiliary sidecar
-        # pane, whose webview origin varies by host shell.
-        if antigravity_app_endpoint() is not None:
-            return "frame-ancestors *"
         page = self.page_dir.resolve()
         origins = {
             page_origin(service["host"], service["port"])
             for candidate, _row, service in live_servers()
             if candidate != page and ":" not in service["host"]
         }
+        # Antigravity Desktop App embeds live Leaf pages inside its auxiliary
+        # sidecar pane; admit only the exact webview and host origins the live
+        # sidecar published in `antigravity-app@65.json`, never a wildcard.
+        if app := antigravity_app_endpoint():
+            origins.update(
+                valid
+                for raw in app.get("frame_ancestors") or ()
+                if (valid := _csp_frame_ancestor(raw)) is not None
+            )
         return " ".join([FRAME_ANCESTORS_CSP, *sorted(origins)])
 
     def _delivery_headers(self) -> dict[str, str]:
@@ -743,14 +765,16 @@ class PageEndpoint:
                 headers["Leaf-Runtime"] = serving_runtime().identity
         if self.set_cookie:
             host_header = (self.headers.get("Host") or "").split(":", 1)[0].lower()
-            framed_loopback = (
-                antigravity_app_endpoint() is not None
+            app = antigravity_app_endpoint()
+            framed_sidecar = (
+                app is not None
+                and bool(app.get("frame_ancestors"))
                 and self.headers.get("Sec-Fetch-Dest") in {"iframe", "frame"}
                 and host_header in {"127.0.0.1", "localhost"}
             )
             cookie_policy = (
-                "HttpOnly; SameSite=None; Secure"
-                if framed_loopback
+                "HttpOnly; SameSite=None; Secure; Partitioned"
+                if framed_sidecar
                 else "HttpOnly; SameSite=Strict"
             )
             headers["Set-Cookie"] = (

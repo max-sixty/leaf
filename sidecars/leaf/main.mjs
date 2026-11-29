@@ -10,19 +10,28 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Response, SidecarApp } from "sidecar_sdk";
-import { readSessionPages, writeAppEndpoint } from "./state.mjs";
+import {
+  normalizeFrameAncestor,
+  readSessionPages,
+  writeAppEndpoint,
+} from "./state.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const STATIC = {
   "/styles.css": ["styles.css", "text/css; charset=utf-8"],
   "/app.js": ["app.js", "application/javascript; charset=utf-8"],
 };
+const reportedOrigins = new Set();
 
-try {
-  writeAppEndpoint(process.env);
-} catch (error) {
-  console.error(`[leaf_sidecar] failed to publish app endpoint: ${error}`);
+function publishEndpoint() {
+  try {
+    writeAppEndpoint(process.env, { frameAncestors: [...reportedOrigins] });
+  } catch (error) {
+    console.error(`[leaf_sidecar] failed to publish app endpoint: ${error}`);
+  }
 }
+
+publishEndpoint();
 
 const app = new SidecarApp();
 
@@ -39,6 +48,17 @@ for (const [route, [file, contentType]] of Object.entries(STATIC)) {
 app.api(
   "/api/pages",
   async (data) => {
+    if (typeof data.origins === "string" && data.origins) {
+      let changed = false;
+      for (const raw of data.origins.split(",")) {
+        const normalized = normalizeFrameAncestor(raw);
+        if (normalized && !reportedOrigins.has(normalized)) {
+          reportedOrigins.add(normalized);
+          changed = true;
+        }
+      }
+      if (changed) publishEndpoint();
+    }
     const conv = data.conversationId || app.config.conversationId || "";
     try {
       const snap = await readSessionPages(conv);

@@ -265,7 +265,6 @@ const saved = JSON.stringify({
     },
   },
   pace: "review",
-  treeOpen: false,
 });
 
 test("a view the tab kept for this recording is where it opens", () =>

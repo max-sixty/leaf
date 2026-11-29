@@ -72,13 +72,16 @@
  * shows: the runtime keeps the reader's place in each checkpoint's tree, and returns
  * them to it as the tree opens or the checkpoint returns
  * (readings/reading-regions.js, `showReadingSubject`). Explicit destination navigation opens
- * the disclosure and lands on its destination instead.
+ * the disclosure and lands on its destination instead. The disclosure's fold is the
+ * browser's, and Leaf keeps it for the tab by the widget's id (`data-lf-open-key`,
+ * module-state.md, "State only this tab keeps"); the Model follows its `toggle` only
+ * to mark the saved elements as data while they show.
  *
  * How it runs. The component draws everything from its props, the recording Leaf
  * sets as `value` and the bookmarks the author wrote, and from its Model, which holds
  * how the user looks at the recording: the scope, the selected point and the
- * playhead, each scope's image view and time window, the pace and the saved tree's
- * disclosure. The Model keeps that in the tab (`KeepInTab`), so a thread view's close
+ * playhead, each scope's image view and time window, and the pace. The Model keeps
+ * that in the tab (`KeepInTab`), so a thread view's close
  * and reopen, or a reload, draws the recording as the user left it; playback and a
  * scrub in flight start over. Everything else is derived where it is read, from an
  * index each delivery builds once (`indexOf`). Playback is a Subscription to animation
@@ -654,13 +657,15 @@ const Kept = Schema.Struct({
   chosenBookmark: Schema.NullOr(Schema.Number),
   views: Schema.Record(Schema.String, ScopeView),
   pace: Pace,
-  treeOpen: Schema.Boolean,
 });
 
 const readKept = Schema.decodeUnknownOption(Schema.fromJsonString(Kept));
 
 const Model = Schema.Struct({
   ...Kept.fields,
+  // Whether the saved elements show, as the browser's last `toggle` said, or as an
+  // explicit destination opens them (`OpenTree`).
+  treeOpen: Schema.Boolean,
   // The timeline's measured width and label type.
   width: Schema.Number,
   font: Schema.String,
@@ -696,10 +701,6 @@ const Model = Schema.Struct({
   // The image viewport's width, zero while the recording is hidden, and -1 until
   // measured.
   viewportWidth: Schema.Number,
-  // Whether the saved elements' disclosure arrives open, as the tab kept it. The
-  // browser owns it from then (`treeOpen` follows its folds), and an explicit
-  // destination opens it (`OpenTree`).
-  openAtFirst: Schema.Boolean,
 });
 
 const Itself = Schema.Unknown.annotate({
@@ -1243,7 +1244,6 @@ const keptOf = (model) => ({
   chosenBookmark: model.chosenBookmark,
   views: model.views,
   pace: model.pace,
-  treeOpen: model.treeOpen,
 });
 
 // Commands --------------------------------------------------------------------------
@@ -3009,7 +3009,7 @@ function draw(h, props, stored) {
                 .class("lf-trace-tree")
                 .attrs({
                   "data-lf-scroll": "saved-elements",
-                  open: model.openAtFirst ? "" : undefined,
+                  "data-lf-open-key": id ? `trace-tree:${id}` : undefined,
                 })
                 .on("toggle", ({ newState }) =>
                   Message.ToggledTree({ open: newState === "open" }),
@@ -3073,7 +3073,6 @@ const initialModel = (props) => {
     chosenBookmark: null,
     views: {},
     pace: "recorded",
-    treeOpen: false,
   }));
   return {
     ...kept,
@@ -3094,7 +3093,7 @@ const initialModel = (props) => {
     pendingInspection: null,
     travel: null,
     viewportWidth: -1,
-    openAtFirst: kept.treeOpen,
+    treeOpen: false,
   };
 };
 

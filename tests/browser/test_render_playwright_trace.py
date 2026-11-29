@@ -487,6 +487,26 @@ def test_trace_tree_opened_by_the_browser_keeps_its_match(browser, serve):
     assert landed["row"] == pytest.approx(revealed, abs=1), (landed, revealed)
 
 
+def test_saved_elements_open_again_for_the_tab_and_mark_their_rows(browser, serve):
+    """The saved elements the reader opened open again after a reload, and their rows
+    are data once they show."""
+    user = browser.new_context().new_page()
+    user.goto(serve(named_source("playwright-trace-gallery")))
+    wait_until_ready(user)
+    widget = user.locator("lf-trace")
+    tree = widget.locator(".lf-trace-tree")
+    rows = widget.locator(".lf-trace-node[data-lf-datum]")
+    expect(rows).to_have_count(0)
+    tree.locator("summary").click()
+    expect(tree).to_have_attribute("open", "")
+    expect(rows.first).to_be_visible()
+    user.reload()
+    wait_until_ready(user)
+    expect(tree).to_have_attribute("open", "")
+    expect(rows.first).to_be_visible()
+    user.context.close()
+
+
 def test_trace_tree_opens_at_each_checkpoints_reading(browser, serve):
     """Opening the tree returns the reader to where they left this checkpoint's tree.
 

@@ -1267,14 +1267,6 @@ export const ReturnFocus = Command.make(
 // Mounts: what the view's nodes hear and what Leaf reads off the element
 // ---------------------------------------------------------------------------
 
-// Effect UI hands a Mount a later draw's args while it is still patching the nodes, so
-// what reads the drawn nodes waits for that draw to commit, as `Keys` does: `Connect`
-// answers Leaf with the outlets a draw holds and says `lf-layout` for the folds it
-// changed, and `Present` tells the page what a draw shows.
-const afterCommit = Effect.callback<void>((resume) => {
-  queueMicrotask(() => resume(Effect.void));
-});
-
 // A drawing Leaf's presentation waits on (`pending-task`): the first arrival's, while
 // the authored source shows through, and then each file's own, so a file one cause
 // opens lands as that cause's work and not as another's that is still rendering. The
@@ -1521,34 +1513,31 @@ const Connect = Mount.makeStream(
         );
 
         yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
-          Effect.andThen(
-            afterCommit,
-            Effect.sync(() => {
-              const was = current;
-              current = next;
-              for (const ask of waiting.filter(({ seats }) => seats <= next.seats)) {
-                waiting.splice(waiting.indexOf(ask), 1);
-                ask.resolve(outletsFor(ask.keys));
-              }
-              const settled = (path: string) => {
-                const file = next.files.find((file) => file.path === path);
-                return !file || !file.textual || (file.loaded && !file.filtered);
-              };
-              for (const reveal of revealing.filter(({ path }) => settled(path))) {
-                revealing.splice(revealing.indexOf(reveal), 1);
-                reveal.done();
-              }
-              // The files shown and their folds, which seat threads: a closed file
-              // seats none on its lines, so Leaf asks for the seats again. Expand all
-              // folds every file in one draw, which asks once.
-              const seating = (files: readonly ConnectFile[]) =>
-                files
-                  .filter((file) => !file.filtered)
-                  .map((file) => `${file.path}\t${file.open}`)
-                  .join("\n");
-              if (seating(was.files) !== seating(next.files)) layoutChanged(host);
-            }),
-          ),
+          Effect.sync(() => {
+            const was = current;
+            current = next;
+            for (const ask of waiting.filter(({ seats }) => seats <= next.seats)) {
+              waiting.splice(waiting.indexOf(ask), 1);
+              ask.resolve(outletsFor(ask.keys));
+            }
+            const settled = (path: string) => {
+              const file = next.files.find((file) => file.path === path);
+              return !file || !file.textual || (file.loaded && !file.filtered);
+            };
+            for (const reveal of revealing.filter(({ path }) => settled(path))) {
+              revealing.splice(revealing.indexOf(reveal), 1);
+              reveal.done();
+            }
+            // The files shown and their folds, which seat threads: a closed file
+            // seats none on its lines, so Leaf asks for the seats again. Expand all
+            // folds every file in one draw, which asks once.
+            const seating = (files: readonly ConnectFile[]) =>
+              files
+                .filter((file) => !file.filtered)
+                .map((file) => `${file.path}\t${file.open}`)
+                .join("\n");
+            if (seating(was.files) !== seating(next.files)) layoutChanged(host);
+          }),
         );
       }),
     ),
@@ -1735,10 +1724,7 @@ const Present = Mount.makeStream(
         show(args);
         Queue.offerUnsafe(queue, DiffMessage.DrewFiles());
         yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
-          Effect.andThen(
-            afterCommit,
-            Effect.sync(() => show(next)),
-          ),
+          Effect.sync(() => show(next)),
         );
       }),
     ),

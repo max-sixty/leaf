@@ -414,11 +414,11 @@ element.dispatchEvent(hold);
   `beforeCommit`. One a connection's first draw issues can start before
   `defineWidget` holds that root, and a member then reads the Model the last root
   ended with, or nothing.
-  Later args that differ reach `changes` as their draw patches the Mount's node, once
-  the node's children stand and before the rest of the view does, and a busy reader
-  may skip args a newer draw replaced. So work in `changes` that reads what the draw
-  writes outside the Mount's node, or tells another reader to, as an output's `change`
-  does, waits a microtask first, as `Keys` in `effect-widget.js` does. Work that
-  waits on what a draw starts listens from the `changes` that hears that draw, as for
-  a frame's `load` after the draw writes its `srcdoc`, and a measurement of geometry
-  another draw sets waits for that draw.
+  Later args that differ reach `changes` at the same point of their own draw: once it
+  has committed, or with `beforeCommit` once its nodes are written and before the
+  commit. So work in `changes` reads every node that draw wrote, outside the Mount's
+  node too, and may tell another reader to read them, as an output's `change` does.
+  A busy reader may skip args a newer draw replaced. Work that waits on what a draw
+  starts listens from the `changes` that hears that draw, as for a frame's `load`
+  after the draw writes its `srcdoc`, and a measurement of geometry another draw sets
+  waits for that draw.

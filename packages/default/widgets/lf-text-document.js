@@ -1383,11 +1383,11 @@ class Readings {
     return rendering === this.rendering ? { nodes, markups } : null;
   }
 
-  // Each draw of the root hands the Mount its args. A new value to draw starts `show`.
-  // A new value the view names, which `show` sent (`Drew`), is being drawn in the draw
-  // that hands it over, so the rows `show` prepared for it are written here, beside its
-  // marks, the frame's wait for the text it now holds starts here (`followFrame`), and
-  // `settle` runs once the draw has committed.
+  // The Mount hears args that changed once their draw has committed. A new `value`
+  // starts `show`. A new `drawn`, the value `show` sent (`Drew`), means the view has
+  // committed the marks naming it, so the rows `show` prepared for it are written here,
+  // the frame's wait for the text it now holds starts here (`followFrame`), and
+  // `settle` says the drawing.
   follow(args) {
     const first = this.seen === null;
     const { value, drawn } = args;
@@ -1400,7 +1400,7 @@ class Readings {
           failSoft(this.host, error, textOf(drawn ?? null));
         }
       this.followFrame(drawn);
-      if (!first) queueMicrotask(() => this.settle(drawn));
+      if (!first) this.settle(drawn);
     }
     if (first || value !== this.seen?.value)
       this.host.dispatchEvent(new PendingTaskEvent(this.show(args)));

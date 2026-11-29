@@ -457,6 +457,53 @@ test("what a Mount moves as the first draw commits reaches the view, and the mes
   }
 });
 
+test("a Mount hears each later draw once it has committed, with the nodes after its own drawn", async () => {
+  const Stepped = UiSchema.TaggedEnum({ Stepped: {} });
+  /** @type {(string | null | undefined)[]} */
+  const read = [];
+  // Reads the output the view draws after the Mount's own node.
+  const ReadsOn = Mount.make(
+    "ReadsOn",
+    { args: { step: Schema.Number } },
+    (/** @type {HTMLElement} */ node, _args, changes) =>
+      Stream.runForEach(changes, () =>
+        Effect.sync(() => read.push(node.nextElementSibling?.textContent)),
+      ).pipe(Effect.as(Component.noop)),
+  );
+  const Steps = Html.component({
+    name: "Steps",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({ step: Schema.Number }),
+    message: Stepped,
+  }).make({
+    init: () => ({ step: 0 }),
+    update: { Stepped: ($) => ({ step: $.model.step + 1 }) },
+    view: (h, /** @type {{step: number}} */ { step }) =>
+      h.div.children(
+        h.button
+          .onMount(ReadsOn({ step }))
+          .on("click", Stepped.Stepped())
+          .children("Step"),
+        h.output.children(`step ${step}`),
+      ),
+  });
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Steps);
+  const el = document.createElement(tag);
+  const drawn = () => new Promise((resolve) => setTimeout(resolve));
+  document.body.append(el);
+  try {
+    await drawn();
+    for (let press = 0; press < 2; press++) {
+      el.querySelector("button")?.click();
+      await drawn();
+    }
+    assert.deepEqual(read, ["step 0", "step 1", "step 2"]);
+  } finally {
+    el.remove();
+  }
+});
+
 test("a shadow widget shows its authored children until its root draws, on each connection", async () => {
   const el = widget({ shadow: true });
   el.innerHTML = "<p>authored</p>";

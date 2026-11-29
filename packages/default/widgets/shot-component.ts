@@ -452,13 +452,7 @@ const WatchLayout = Mount.make(
     // crop or inspection controls can change these args.
     changes.pipe(
       Stream.drop(1),
-      Stream.runForEach(() =>
-        Effect.callback<void>((resume) => {
-          // Effect UI publishes new args inline during the patch
-          // (@effect/ui/src/internal/mountRun.ts:118). Wait for the draw to commit.
-          queueMicrotask(() => resume(Effect.sync(() => layoutChanged(host))));
-        }),
-      ),
+      Stream.runForEach(() => Effect.sync(() => layoutChanged(host))),
       Effect.as(Component.noop),
     ),
 );

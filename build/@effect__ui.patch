@@ -47,3 +47,52 @@ diff --git a/dist/html/internal/dom.js b/dist/html/internal/dom.js
        for (const name of listening) {
          container.removeEventListener(name, listener, true);
        }
+diff --git a/dist/internal/mountRun.js b/dist/internal/mountRun.js
+--- a/dist/internal/mountRun.js
++++ b/dist/internal/mountRun.js
+@@ -17,6 +17,8 @@
+   fiber = undefined;
+   cut = undefined;
+   ctx = undefined;
++  /** Whether a publish of new args waits for the commit hook. */
++  due = false;
+   scope = /*#__PURE__*/Scope.makeUnsafe("sequential");
+   constructor(rec, mount) {
+     this.rec = rec;
+@@ -99,9 +101,16 @@
+     if (previous === mount) return;
+     this.mount = mount;
+     const args = this.args;
+-    if (args !== undefined && !previous["~sameArgs"](mount)) {
+-      inlined(() => mount["~args"].publish(args, mount.args));
+-    }
++    if (args === undefined || this.due || previous["~sameArgs"](mount)) return;
++    // As the start does, `changes` gets new args at the mount's commit hook: the
++    // latest args drawn by then, once.
++    this.due = true;
++    atCommit(this.rec.inst.tree, mount, () => {
++      this.due = false;
++      const latest = this.mount;
++      if (this.cut !== undefined || previous["~sameArgs"](latest)) return;
++      inlined(() => latest["~args"].publish(args, latest.args));
++    });
+   }
+   stop() {
+     if (this.cut !== undefined) return;
+@@ -129,11 +138,13 @@
+   const next = new Running(rec, mount);
+   running.set(rec, next);
+   const from = follow(tree);
+-  const start = () => next.start(from);
++  atCommit(tree, mount, () => next.start(from));
++};
++const atCommit = (tree, mount, f) => {
+   if (mount.beforeCommit === true && tree.scheduled) {
+     ;
+-    (tree.committing ??= []).push(start);
+-  } else afterCommit(tree, start);
++    (tree.committing ??= []).push(f);
++  } else afterCommit(tree, f);
+ };
+ const still = (mount, rec) => {
+   const inst = rec.inst;

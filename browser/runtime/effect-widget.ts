@@ -445,19 +445,12 @@ const bound = (
 // node by itself, since comparing a node by its properties would walk the document.
 const sameDrawn = (a: unknown, b: unknown) => share(a, b) === a;
 
-// Effect UI starts a Mount once its first draw has committed, but hands it a later
-// draw's args while it is still patching the nodes, so `Keys` states those once that
-// draw has committed, when every node it drew stands.
-const afterCommit = Effect.callback<void>((resume) => {
-  queueMicrotask(() => resume(Effect.void));
-});
-
 const KeysMount = Mount.makeStream(
   "Keys",
   { args: { scope: Schema.Any.annotate({ toEquivalence: () => sameDrawn }) } },
   (
     node: Element,
-    args: { scope: DrawnKeys<unknown> },
+    _args: { scope: DrawnKeys<unknown> },
     changes: Stream.Stream<{ scope: DrawnKeys<unknown> }>,
   ): Stream.Stream<any, never, Scope.Scope> =>
     Stream.callback((queue: any) =>
@@ -478,27 +471,20 @@ const KeysMount = Mount.makeStream(
             say();
           }),
         );
-        const state = (scope: DrawnKeys<unknown>) => {
-          try {
-            installed = bound(scope, node, (message) =>
-              Queue.offerUnsafe(queue, message),
-            ) as unknown as Element["lfCommands"];
-          } catch (error) {
-            // Refused, the scope standing stays, and the next draw is read again.
-            reportFailure(at, error);
-            return;
-          }
-          at.lfCommands = installed;
-          say();
-        };
-        // The Mount starts once its first draw has committed, so that draw's scope
-        // stands at once; a later draw's waits for its commit.
-        state(args.scope);
-        yield* Stream.runForEach(Stream.drop(changes, 1), ({ scope }) =>
-          Effect.andThen(
-            afterCommit,
-            Effect.sync(() => state(scope)),
-          ),
+        yield* Stream.runForEach(changes, ({ scope }) =>
+          Effect.sync(() => {
+            try {
+              installed = bound(scope, node, (message) =>
+                Queue.offerUnsafe(queue, message),
+              ) as unknown as Element["lfCommands"];
+            } catch (error) {
+              // Refused, the scope standing stays, and the next draw is read again.
+              reportFailure(at, error);
+              return;
+            }
+            at.lfCommands = installed;
+            say();
+          }),
         );
       }),
     ),
@@ -609,14 +595,8 @@ const MarginMount = Mount.makeStream(
             reportFailure(element, error);
           }
         };
-        // As `Keys` does, the first draw's contribution stands at once, and a later
-        // draw's once it has committed.
-        state(args.contribution);
-        yield* Stream.runForEach(Stream.drop(changes, 1), ({ contribution }) =>
-          Effect.andThen(
-            afterCommit,
-            Effect.sync(() => state(contribution)),
-          ),
+        yield* Stream.runForEach(changes, ({ contribution }) =>
+          Effect.sync(() => state(contribution)),
         );
       }),
     ),

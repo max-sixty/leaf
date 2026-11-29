@@ -200,10 +200,6 @@ const SeekStrip = Mount.makeStream("SeekStrip", {}, (strip) =>
   ),
 );
 
-const afterCommit = Effect.callback((resume) => {
-  queueMicrotask(() => resume(Effect.void));
-});
-
 const PublishFrame = Mount.makeStream(
   "PublishSortFrame",
   {
@@ -227,29 +223,26 @@ const PublishFrame = Mount.makeStream(
             return target;
           };
           yield* Stream.runForEach(changes, ({ lines, moment: shown }) =>
-            Effect.andThen(
-              afterCommit,
-              Effect.sync(() => {
-                // Declaring the committed part also announces its layout to Leaf.
-                declare(drawing, {
-                  lfParts: {
-                    label: (id) => {
-                      const target = moment(id);
-                      return target ? momentLabel(target) : null;
-                    },
-                    reveal: (id) => {
-                      if (id === shown) reveal(id);
-                    },
+            Effect.sync(() => {
+              // Declaring the committed part also announces its layout to Leaf.
+              declare(drawing, {
+                lfParts: {
+                  label: (id) => {
+                    const target = moment(id);
+                    return target ? momentLabel(target) : null;
                   },
-                  lfRevealDatum: (id) =>
-                    reveal(id) ? new Promise((resolve) => nextRender(resolve)) : null,
-                });
-                if (published !== lines) {
-                  published = lines;
-                  film?.dispatchEvent(new Event("change"));
-                }
-              }),
-            ),
+                  reveal: (id) => {
+                    if (id === shown) reveal(id);
+                  },
+                },
+                lfRevealDatum: (id) =>
+                  reveal(id) ? new Promise((resolve) => nextRender(resolve)) : null,
+              });
+              if (published !== lines) {
+                published = lines;
+                film?.dispatchEvent(new Event("change"));
+              }
+            }),
           );
         }),
     ),

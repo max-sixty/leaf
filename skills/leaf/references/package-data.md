@@ -425,8 +425,9 @@ Leaf relies on two things: the property gives the complete value, or `null` whil
 there is none, and the element says `change` after each new value, once it is drawn,
 as a form control does for `value`. A component gives the property as one of its
 `members` (`module-widgets.md`), whose `set` throws where only the widget sets the
-value, and the Mount that sees a new value drawn says `change` a microtask later,
-where the member still gives that value (`module-widgets.md`, "Effect lifetimes"):
+value, and a Mount whose args carry the value says `change` for each value after
+the first, which its `changes` hear once their draw has committed (`module-widgets.md`,
+"Effect lifetimes"):
 
 ```js
 defineWidget("lf-file-list", FileList, {
@@ -440,10 +441,12 @@ defineWidget("lf-file-list", FileList, {
   },
 });
 
-// In a Mount whose args carry the files the view drew, compared as themselves:
-queueMicrotask(() => {
-  if (element.files === files) element.dispatchEvent(new Event("change"));
-});
+// The body of a Mount whose args carry the widget's element and the files the view
+// drew, compared by identity:
+(node, { element }, changes) =>
+  Stream.runForEach(Stream.drop(changes, 1), () =>
+    Effect.sync(() => element.dispatchEvent(new Event("change"))),
+  ).pipe(Effect.as(Component.noop));
 ```
 
 A consumer reads an external source or another widget's output through the same kind

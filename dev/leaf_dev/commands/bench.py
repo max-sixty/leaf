@@ -1637,6 +1637,31 @@ def search_word(tab: Tab) -> None:
     tab.page.keyboard.insert_text(WORD)
 
 
+# A row of the margin, which a page whose Page Map lists anything holds.
+MARGIN_ROW = "[data-lf-margin-for]"
+
+
+def aim_at_map(tab: Tab) -> Goals:
+    """Put away the Page Map an earlier sample opened, and leave nothing focused, so
+    `g` starts the go-to sequence."""
+    put_away_map(tab)
+    tab.page.evaluate("() => document.activeElement?.blur()")
+    tab.quiet(400)
+    return {}
+
+
+def open_map(tab: Tab) -> None:
+    """`g` `P`, which opens the Page Map, every group and row of it drawn, on its
+    search."""
+    tab.page.keyboard.press("g")
+    tab.page.keyboard.press("Shift+P")
+
+
+def put_away_map(tab: Tab) -> None:
+    if tab.page.evaluate("() => !!document.querySelector('.lf-page-map-dialog[open]')"):
+        tab.page.keyboard.press("Escape")
+
+
 # Every input, in the order a pass takes them. Those that open the panel's views or
 # add threads and to-dos to the page come after those on the page's own content, and
 # a selection after any revision, which the runtime holds back while the user's
@@ -1725,6 +1750,15 @@ INPUTS: dict[str, Input] = {
         whole=True,
     ),
     "select": Input(triple_click, 4, aim_at_title, each=False, after=400, needs="h1"),
+    "map": Input(
+        open_map,
+        4,
+        aim_at_map,
+        leave=put_away_map,
+        after=400,
+        needs=MARGIN_ROW,
+        whole=True,
+    ),
     "draft": Input(
         type_letter, 20, open_draft, leave=drop_draft, each=False, after=60, needs="h1"
     ),

@@ -207,6 +207,23 @@ export const threadHeading = (thread) =>
         ><span class="lf-quiet"> ${threadName(thread)}</span>`
     : threadName(thread);
 
+/** What the heading says, which reads the page's claim, for a view that draws it later:
+ *  its owner reads it as it reads the rest of what the view draws, and the view draws
+ *  it with its builder `h` (`threadHeadingNodes`). */
+export const threadHeadingWords = (thread) => ({
+  pending: titlePending(thread),
+  name: threadName(thread),
+});
+
+/** The heading `words` says, drawn by an Effect UI view with its builder `h`. */
+export const threadHeadingNodes = (h, { pending, name }) =>
+  pending
+    ? [
+        h.span.class("lf-thread-name-pending").children("Generating thread name…"),
+        h.span.class("lf-quiet").children(` ${name}`),
+      ]
+    : name;
+
 // What the head line over a thread's view reads where no title is on its way, in
 // Leaf's voice, as Deleted is.
 const UNTITLED = leafSays("Untitled");

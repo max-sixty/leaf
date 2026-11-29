@@ -593,11 +593,13 @@ const placementsRule = {
       arg.type === "ObjectExpression" ||
       arg.type === "SpreadElement" ||
       (arg.type === "Identifier" && /^opt/u.test(arg.name));
-    // CodeMirror's imported state effect asks its view's scroll handler to reveal;
-    // it is not the browser method. Resolve the binding to an `EditorView` a vendored
-    // bundle exports, the runtime's CodeMirror or a package's own, so aliases work and
-    // a local element merely named EditorView does not gain an exception.
-    const editorReveal = (callee) => {
+    // CodeMirror's imported state effect asks its view's scroll handler to reveal, and
+    // Effect UI's `HtmlCommand.scrollIntoView` asks the Html.Host, Leaf's
+    // (host/effect-root.ts); neither is the browser method. Resolve the binding to an
+    // `EditorView` or `HtmlCommand` a vendored bundle exports, the runtime's or a
+    // package's own, so aliases work and a local element merely named EditorView does
+    // not gain an exception.
+    const vendorReveal = (callee) => {
       if (callee.object.type !== "Identifier") return false;
       for (
         let scope = context.sourceCode.getScope(callee);
@@ -609,7 +611,7 @@ const placementsRule = {
         return binding.defs.some(
           (definition) =>
             definition.type === "ImportBinding" &&
-            definition.node.imported?.name === "EditorView" &&
+            ["EditorView", "HtmlCommand"].includes(definition.node.imported?.name) &&
             /(?:^|\/)vendor\/[^/]+\.js$/u.test(definition.parent.source.value),
         );
       }
@@ -623,7 +625,7 @@ const placementsRule = {
             ["scrollIntoView", "scrollIntoViewIfNeeded"].includes(
               callee.property.name,
             ) &&
-            !(callee.property.name === "scrollIntoView" && editorReveal(callee))
+            !(callee.property.name === "scrollIntoView" && vendorReveal(callee))
           )
             context.report({
               node,

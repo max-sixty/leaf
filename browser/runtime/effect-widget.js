@@ -54,11 +54,12 @@
    Effects on its own nodes. The component focuses, scrolls, measures or selects a
    node its view drew with Effect UI's `HtmlCommand`, on an `Html.ref` the view
    attached, which runs once the draw its update caused has committed. The element
-   gives the component Leaf's `Html.Host` (`leafHost`), so `HtmlCommand.focus` puts the
-   user there as `focusDestination(node, "move")` does, which never scrolls the page,
-   lends a stop to a node that takes none and tells every reader of where the user is,
-   and `HtmlCommand.scrollIntoView` brings the node into view as Leaf's
-   `scrollIntoView` does, within this document. Effect UI's own host does the rest.
+   mounts the component as every Effect UI view in Leaf is mounted (host/effect-root.ts),
+   with Leaf's `Html.Host`, so `HtmlCommand.focus` puts the user there as
+   `focusDestination(node, "move")` does, which never scrolls the page, lends a stop to
+   a node that takes none and tells every reader of where the user is, and
+   `HtmlCommand.scrollIntoView` brings the node into view as Leaf's `scrollIntoView`
+   does, within this document. Effect UI's own host does the rest.
 
    Declarations. A widget's keys are a scope its view states with `Keys` (below), from
    its Model. It sets each other member Leaf reads off its element, such as its thread
@@ -152,9 +153,7 @@
      is a `move`, a return included. Its reveal takes only `block`, `inline` and
      `behavior`, so a reveal kept within one box (`within`) or taking in more than the
      node (`including`), as a tab strip's is, goes through `scrollIntoView` from a
-     Mount. Effect UI's `BrowserHost` mounts with its own `Html.Host`, merged over the
-     services the caller provides, so the element gives Leaf's to the component with
-     `Component.provide`, which wins over it.
+     Mount.
    - The controlled `.open()` writes the Model's value on every draw and in the frame
      after each `toggle`. The browser reports a fold a task after making it, so a
      write in between undoes a fold whose `toggle` hasn't arrived, as a summary press,
@@ -180,24 +179,19 @@
      loses focusability for an instant and Chromium blurs it. A widget keeps such a
      node focusable across both states (lf-activity.js, a row's target). */
 import {
-  BrowserHost,
   Cause,
-  Component,
   Effect,
   Equal,
   Exit,
-  Html,
-  Layer,
   Mount,
   Queue,
   Schema,
-  Scheduler,
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
 import { signal, effect as watch, untracked } from "/vendor/signals-core.js";
-import { focusDestination, holdFocus } from "./dom/focus.js";
-import { scrollIntoView } from "./readings/landing-scroll.js";
+import { holdFocus } from "./dom/focus.js";
+import { afterDraw, mountRoot } from "./host/effect-root.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
@@ -231,25 +225,6 @@ const DECLARED = [
 /** What a widget states on its element for Leaf to read. */
 
 let mounts = 0;
-
-// The scheduler a root's Commands and Subscriptions run on: microtasks of the task that
-// asked, so a Command a gesture issues runs before the browser's next frame
-// (AGENTS.md, "Responsiveness"). Without one, Effect UI posts them through its
-// time-sliced HtmlScheduler, as later tasks.
-const microtasks = new Scheduler.MixedScheduler("sync");
-
-// The element operations behind `HtmlCommand` (Effects on its own nodes, above):
-// Leaf's placement and reveal, and Effect UI's host for the rest. A focus never
-// scrolls, so `preventScroll` changes nothing, and a reveal moves the destination
-// sideways only as far as it must, so `inline` changes nothing either.
-const leafHost = Layer.succeed(Html.Host, {
-  ...BrowserHost.htmlHost,
-  focus: (element) => {
-    focusDestination(element, "move");
-  },
-  scrollIntoView: (element, { behavior = "auto", block = "start" }) =>
-    scrollIntoView(element, { behavior, block }),
-});
 
 // Each standing root's container, a shadow root or a light box, to its element, which
 // `declare` finds from a node the root drew.
@@ -393,7 +368,6 @@ export function defineWidget(
   component,
   { shadow = false, statics, inputs, properties = [], members = {} } = {},
 ) {
-  const withLeafHost = Component.provide(component, leafHost);
   const Widget = class extends HTMLElement {
     static {
       for (const name of properties)
@@ -599,22 +573,21 @@ export function defineWidget(
       // A shadow root is a container as an element is, as `defineElement` mounts one.
       const container = (this.#container = this.shadowRoot ?? this.#box());
       elementOf.set(container, this);
-      const mounting = BrowserHost.mountEffect(withLeafHost, this.#props(), container, {
-        head: false,
-        key: `${tag}:${mounts++}`,
-        onEmit: (event) => this.#emit(event),
-        fallback: (failure, h) => {
-          this.#failed = true;
-          queueMicrotask(() => failSoft(this, Cause.squash(failure.cause)));
-          return this.shadowRoot ? h.slot : h.span;
+      const root = (this.#root = mountRoot(
+        component,
+        this.#props(),
+        container,
+        {
+          key: `${tag}:${mounts++}`,
+          onEmit: (event) => this.#emit(event),
+          fallback: (failure, h) => {
+            this.#failed = true;
+            queueMicrotask(() => failSoft(this, Cause.squash(failure.cause)));
+            return this.shadowRoot ? h.slot : h.span;
+          },
+          services: leafServices(this),
         },
-      });
-      const root = (this.#root = Effect.runSync(
-        mounting.pipe(
-          Effect.provide(leafServices(this)),
-          Effect.provideService(Scheduler.Scheduler, microtasks),
-          Scope.provide(scope),
-        ),
+        scope,
       ));
       const held = this.#held.splice(0);
       for (const message of held) root.send(message);
@@ -656,7 +629,7 @@ export function defineWidget(
       });
       // The widget's own element, with a stop lent, is the last place a hold tries, as
       // where a removal empties the list.
-      const drawn = Promise.resolve().then(() => {
+      const drawn = afterDraw(() => {
         restore?.(this);
         this.#drawn();
       });

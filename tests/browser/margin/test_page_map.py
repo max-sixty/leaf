@@ -436,7 +436,8 @@ def test_opaque_contribution_identity_holds_in_the_margin_and_the_page_map(
 
 
 def test_page_map_keyed_reconciliation_preserves_user_current_location(browser, serve):
-    """A synchronous inventory reorder retains its control, query, scroll, and scope."""
+    """An immediate inventory reorder shows by the next frame, and retains its control,
+    query, scroll, and scope."""
     fixture = leaf_page(
         "Keyed Page Map",
         "".join(f'<p id="keyed-{index}">Target {index}</p>' for index in range(15)),
@@ -507,8 +508,9 @@ def test_page_map_keyed_reconciliation_preserves_user_current_location(browser, 
     )
 
     result = page.evaluate(
-        """() => {
+        """async () => {
           window.lfKeyedMap.change();
+          await new Promise((resolve) => requestAnimationFrame(resolve));
           const current = window.lfKeyedMap.reordered.control('keep', 'map', true);
           const actions = [...current.parentElement.children]
             .map(node => node.dataset.lfMarginEntryKey);

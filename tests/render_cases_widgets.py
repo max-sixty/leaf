@@ -408,11 +408,9 @@ DIAGRAM_ROOM = """() => {
              column: main.querySelector('h1').getBoundingClientRect().width,
              scrolls: holder.scrollWidth > holder.clientWidth };
 }"""
-# A diagram whose renderer rejects the type, which is the shape of every soft failure: the
-# module replaces the element's body with the message and the source it choked on. Its
-# first line is the length a real source has, because that line is what the box under
-# test is floored at: written short, this page passed the assertion below with the rule
-# it stands on deleted.
+# A diagram whose renderer rejects the type, leaving the message and the source it
+# choked on visible. Its first line is as long as a real source's. A short line lets
+# the width check pass even without the rule that keeps the source in the column.
 BROKEN_DIAGRAM_PAGE = leaf_page(
     "broken diagram",
     """

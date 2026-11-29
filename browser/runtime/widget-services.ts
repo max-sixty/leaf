@@ -10,8 +10,8 @@
    imports nothing, and it imports nothing dynamically. A service either speaks the
    widget protocol, which a page without Leaf hears nothing of, or calls what portable-
    api.js exports, or reads the application `mounted()` gives, as `mountApplication`
-   sets it, and does nothing where that is null. Each runs in the task of the input
-   that asked.
+   sets it, and where that is null does nothing, or fails where it asks for an
+   answer. Each runs in the task of the input that asked.
 
    Each service makes one of the widget protocol's calls (module-widgets.md) or
    does what a function of Leaf's does, as its entry says:
@@ -39,8 +39,8 @@
    - `NextOnMe` steps to the next obligation waiting on the user within `within`, as
      `m` steps through On Me.
    - `NavigateToDatum` reveals the datum `key` names through the element's reference
-     attribute `reference`, as `navigateToDatum` does, announcing `success` or
-     `missing`. Focus stays where the user is, unless `focus` takes it to the datum,
+     attribute `reference` (features/anchor-travel.js, `navigateToDatum`), announcing
+     `success` or `missing`. Focus stays where the user is, unless `focus` takes it to the datum,
      as a followed link takes it to its destination.
    - `Announce` is `lf-announce`: words a listener should hear now.
    - `KeepInTab` writes a string through `tabStore.set` and drops its result: how the
@@ -49,26 +49,70 @@
    - `OpenThread` opens the thread `thread` names, by its id or its `key`, where Leaf
      opens it, as a margin mark does: inline, in the page's primary reader or in
      Threads. `part` puts the user on the thread (`"thread"`) or in its reply box
-     (`"reply"`), which a reader drawing no box for it, as a resolved card draws
-     none, leaves them on the thread. A thread Threads no longer lists opens
-     nothing.
+     (`"reply"`); a reader that draws no box for it leaves them on the thread. A
+     thread Threads no longer lists opens nothing.
    - `StartThread` starts a thread with `text`, about `anchor` (`events.md`,
      "Anchors"), or about the whole page without one, and leaves the user on it as a
      send from Leaf's own comment box does, with the page where it stands. It
      succeeds with the delivery as `RecordAction` does, `unrecorded` where Leaf
      started nothing, as for empty `text` or off Leaf.
+   - `ReplyInThread` replies `text` in the thread `thread` names, by its id or its
+     `key`, as a send from its reply box does, which reopens a resolved thread.
+     `attempt` is a draft's, as for `RecordAction`. It succeeds with the delivery as
+     `RecordAction` does, `unrecorded` where Leaf sent nothing, as for empty `text`, a
+     thread the page doesn't hold, or off Leaf.
+   - `ResolveThread` resolves the thread `thread` names, or reopens it where
+     `resolved` is false, as its Resolve and Reopen do. It succeeds with the delivery
+     as `RecordAction` does, `unrecorded` where Leaf sent nothing, as for a thread
+     that already stands as asked.
+   - `ReactToMessage` puts the reaction `emoji` on the message whose `key` is
+     `message` in the thread `thread` names, or takes it off where `on` is false: the
+     state asked for, not a toggle, so a control drawn from a stale reading can't
+     undo another change. It succeeds with the delivery as `RecordAction` does,
+     `unrecorded` where Leaf sent nothing, as for a reaction that already stands as
+     asked or one the message doesn't take.
    - `ShowHeld` shows what the element's `HeldReading`s hold back, since the reader
-     asked to see it (held-news.js, `showHeldReadings`). */
+     asked to see it (held-news.js, `showHeldReadings`).
+
+   Four services ask the page's server for an answer and send once, never retrying,
+   since a request may have had its effect, as a generation its charge. Each
+   succeeds with the answer, and fails in the error channel with an `Error` whose
+   message says why in words a widget can show, as where the page isn't live or Leaf
+   doesn't serve it:
+
+   - `Generate` asks the host's model for a response to `input`, under
+     `instructions`, matching the JSON Schema `schema` (llm-api.js).
+   - `FetchFromConnection` reads `path` from the origin the host granted the page as
+     `connection`, and succeeds with the upstream's `{status, headers, body}`, an
+     HTTP error included (http-api.js).
+   - `ReadFile` reads the file the page binds as `binding` (file-api.js, `readFile`).
+   - `SaveFile` writes `text` to that file only while it is still at `revision`. A
+     refusal in the server's words, which wrote nothing, is a success,
+     `{refused, current}`, and a failure means the save may have reached the file
+     (file-api.js, `saveFile`). */
 import { Command, Effect, Schema } from "/vendor/effect-ui.js";
 import { mounted, type MountedApplication } from "./host/mounted.js";
 import { tabStore } from "./state/tab-store.js";
 import { ANNOUNCE, sendGesture } from "./lib/widget-events.js";
+import { exceptionError } from "./lib/exception.js";
 
 /** Where a thread a widget starts stands (`events.md`, "Anchors"). */
 type Anchor = NonNullable<Parameters<MountedApplication["startThread"]>[0]["anchor"]>;
+/** The JSON Schema a generation's response matches. */
+type GenerationSchema = Parameters<MountedApplication["generate"]>[0]["schema"];
 
 /** What became of a recorded gesture. */
 const Delivery = Schema.Literals(["admitted", "refused", "unrecorded"]);
+
+/** Why a request got no answer, in words a widget can show. */
+const Failure = Schema.instanceOf(Error);
+
+/** A file the page binds, as its server answers it. */
+const BoundFile = Schema.Struct({
+  label: Schema.String,
+  text: Schema.String,
+  revision: Schema.String,
+});
 
 export class RecordAction extends Command.Service<RecordAction>()("leaf/RecordAction", {
   args: {
@@ -137,18 +181,104 @@ export class StartThread extends Command.Service<StartThread>()("leaf/StartThrea
   success: Delivery,
 }) {}
 
+export class ReplyInThread extends Command.Service<ReplyInThread>()(
+  "leaf/ReplyInThread",
+  {
+    args: {
+      thread: Schema.String,
+      text: Schema.String,
+      attempt: Schema.optional(Schema.String),
+    },
+    success: Delivery,
+  },
+) {}
+
+export class ResolveThread extends Command.Service<ResolveThread>()(
+  "leaf/ResolveThread",
+  { args: { thread: Schema.String, resolved: Schema.Boolean }, success: Delivery },
+) {}
+
+export class ReactToMessage extends Command.Service<ReactToMessage>()(
+  "leaf/ReactToMessage",
+  {
+    args: {
+      thread: Schema.String,
+      message: Schema.String,
+      emoji: Schema.String,
+      on: Schema.Boolean,
+    },
+    success: Delivery,
+  },
+) {}
+
 export class ShowHeld extends Command.Service<ShowHeld>()("leaf/ShowHeld", {}) {}
 
-/** Send a gesture on `element` and wait for what became of it. */
-const send = (
-  element: Element,
-  type: "lf-action" | "lf-undo",
-  detail: Record<string, unknown>,
-) =>
+export class Generate extends Command.Service<Generate>()("leaf/Generate", {
+  args: {
+    input: Schema.String,
+    instructions: Schema.optional(Schema.String),
+    schema: Schema.Record(Schema.String, Schema.Unknown),
+  },
+  success: Schema.Struct({
+    value: Schema.Unknown,
+    model: Schema.String,
+    usage: Schema.Struct({
+      inputTokens: Schema.NullOr(Schema.Number),
+      outputTokens: Schema.NullOr(Schema.Number),
+    }),
+    durationMs: Schema.Number,
+  }),
+  error: Failure,
+}) {}
+
+export class FetchFromConnection extends Command.Service<FetchFromConnection>()(
+  "leaf/FetchFromConnection",
+  {
+    args: { connection: Schema.String, path: Schema.String },
+    success: Schema.Struct({
+      status: Schema.Number,
+      headers: Schema.Record(Schema.String, Schema.String),
+      body: Schema.String,
+    }),
+    error: Failure,
+  },
+) {}
+
+export class ReadFile extends Command.Service<ReadFile>()("leaf/ReadFile", {
+  args: { binding: Schema.String },
+  success: BoundFile,
+  error: Failure,
+}) {}
+
+export class SaveFile extends Command.Service<SaveFile>()("leaf/SaveFile", {
+  args: { binding: Schema.String, revision: Schema.String, text: Schema.String },
+  success: Schema.Union([
+    BoundFile,
+    Schema.Struct({ refused: Schema.String, current: Schema.NullOr(BoundFile) }),
+  ]),
+  error: Failure,
+}) {}
+
+/** Send what `sent` sends, and wait for what became of it: Leaf's answer is a promise
+ *  of the admitted event, or of null where the server refused it, and none where Leaf
+ *  sent nothing. */
+const delivered = (sent: () => Promise<unknown> | null | undefined) =>
   Effect.promise(async () => {
-    const delivery = sendGesture(element, type, detail);
-    if (!delivery) return "unrecorded" as const;
-    return (await delivery) ? ("admitted" as const) : ("refused" as const);
+    const answer = sent();
+    if (!answer) return "unrecorded" as const;
+    return (await answer) ? ("admitted" as const) : ("refused" as const);
+  });
+
+/** What `asked` answers of the mounted application, or why it gave no answer. Off Leaf,
+ *  nothing can answer. */
+const requested = <A>(asked: (application: MountedApplication) => Promise<A>) =>
+  Effect.tryPromise({
+    try: () => {
+      const application = mounted();
+      if (!application) throw new Error("Leaf isn't serving this page.");
+      return asked(application);
+    },
+    catch: exceptionError,
   });
 
 /** Every service a widget may ask of Leaf, which `leafServices` provides. */
@@ -163,7 +293,14 @@ export type LeafServices =
   | KeepInTab
   | OpenThread
   | StartThread
-  | ShowHeld;
+  | ReplyInThread
+  | ResolveThread
+  | ReactToMessage
+  | ShowHeld
+  | Generate
+  | FetchFromConnection
+  | ReadFile
+  | SaveFile;
 
 /** Provide Leaf's services for the widget `element` to an effect, as
  *  `effect.pipe(leafServices(element))`. Each is the implementation `X.toLayer(fn)`
@@ -174,7 +311,7 @@ export const leafServices =
   <A, E>(effect: Effect.Effect<A, E, LeafServices>): Effect.Effect<A, E> =>
     effect.pipe(
       Effect.provideService(RecordAction, (args) =>
-        send(element, "lf-action", stripUndefined(args)),
+        delivered(() => sendGesture(element, "lf-action", stripUndefined(args))),
       ),
       Effect.provideService(SendDraft, ({ draft, ...action }) =>
         Effect.promise(async () => {
@@ -190,7 +327,7 @@ export const leafServices =
         }),
       ),
       Effect.provideService(TakeBack, (args) =>
-        send(element, "lf-undo", stripUndefined(args)),
+        delivered(() => sendGesture(element, "lf-undo", stripUndefined(args))),
       ),
       Effect.provideService(OpenObligation, ({ id }) =>
         Effect.sync(() => {
@@ -229,21 +366,49 @@ export const leafServices =
         }),
       ),
       Effect.provideService(StartThread, ({ text, anchor }) =>
-        Effect.promise(async () => {
-          const started = mounted()?.startThread({
-            text,
-            ...(anchor && { anchor: anchor as Anchor }),
-          });
-          if (!started) return "unrecorded" as const;
-          return (await started.delivery)
-            ? ("admitted" as const)
-            : ("refused" as const);
-        }),
+        delivered(
+          () =>
+            mounted()?.startThread({
+              text,
+              ...(anchor && { anchor: anchor as Anchor }),
+            })?.delivery,
+        ),
+      ),
+      Effect.provideService(ReplyInThread, ({ thread, text, attempt }) =>
+        delivered(() =>
+          mounted()?.threadActions.reply(thread, text, attempt ? { attempt } : {}),
+        ),
+      ),
+      Effect.provideService(ResolveThread, ({ thread, resolved }) =>
+        delivered(() => mounted()?.threadActions.setResolved(thread, resolved)),
+      ),
+      Effect.provideService(ReactToMessage, ({ thread, message, emoji, on }) =>
+        delivered(() =>
+          mounted()?.threadActions.setReaction(thread, message, emoji, on),
+        ),
       ),
       Effect.provideService(ShowHeld, () =>
         Effect.sync(() => {
           mounted()?.showHeldReadings(element);
         }),
+      ),
+      Effect.provideService(Generate, ({ input, instructions, schema }) =>
+        requested((application) =>
+          application.generate({
+            input,
+            ...(instructions !== undefined && { instructions }),
+            schema: schema as GenerationSchema,
+          }),
+        ),
+      ),
+      Effect.provideService(FetchFromConnection, ({ connection, path }) =>
+        requested((application) => application.fetchConnection(connection, path)),
+      ),
+      Effect.provideService(ReadFile, ({ binding }) =>
+        requested((application) => application.readFile(binding)),
+      ),
+      Effect.provideService(SaveFile, ({ binding, revision, text }) =>
+        requested((application) => application.saveFile(binding, { revision, text })),
       ),
     );
 

@@ -4,7 +4,7 @@
 import { registry } from "../state/registry.js";
 import { authoredScope, elementById, pageDocument } from "./passages.js";
 
-// Package code hands `navigateToDatum` the `refers` attribute to follow, so an
+// Package code names in `NavigateToDatum` the `refers` attribute to follow, so an
 // undeclared one is that code's error, thrown at the call rather than read as a
 // reference to nothing. An input's `reference` attribute is declared by composition
 // (Python's `registry.contract.complete_declarations`), so its reader asks nothing here.

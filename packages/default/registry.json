@@ -76,7 +76,7 @@
       "text-document": {
         "description": "UTF-8 text from a file, a selected line range or an editor: the text, or the text with the file's `name` where one document shows several files in turn, such as the one an editor has open, a `key` that names the file however its name changes, and an opaque `revision` naming the version of the file the text is, such as the one a save to a file the page binds names.",
         "instructions": {
-          "producer": "Where the value names its file by `key`, reveal the address `<key>:<line>`, which `navigateToDatum` or a link to `#<id>:<key>:<line>` asks for: show that file with the caret at the start of its 1-based line, and `<key>` alone shows the file.\n\nA widget the user edits the text in holds the text as they have it, saved or not. Set the output and say `change` once their typing has paused for about half a second, never at each key, since a reader draws from the whole text; say it at once for any other change."
+          "producer": "Where the value names its file by `key`, reveal the address `<key>:<line>`, which `NavigateToDatum` or a link to `#<id>:<key>:<line>` asks for: show that file with the caret at the start of its 1-based line, and `<key>` alone shows the file.\n\nA widget the user edits the text in holds the text as they have it, saved or not. Set the output and say `change` once their typing has paused for about half a second, never at each key, since a reader draws from the whole text; say it at once for any other change."
         },
         "schema": {
           "type": ["string", "object"],

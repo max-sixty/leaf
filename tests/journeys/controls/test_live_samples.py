@@ -17,7 +17,7 @@ def test_the_gutter_shows_while_keys_go_to_the_sample(browser, serve):
     Only the Tab rings the frame, as it would any control."""
     page = open_page(browser, serve(LIVE_SAMPLES_PAGE))
     sample = page.locator("#first-practice")
-    sample.evaluate("async sample => { await sample.ready; }")
+    expect(sample).to_have_js_property("loadState", "ready")
     gutter = sample.locator(".lf-sample-exhibit")
     resting = gutter.evaluate("el => getComputedStyle(el).borderLeftColor")
     ring_ink = page.evaluate(RING_INK)
@@ -133,7 +133,7 @@ def test_reading_keys_page_on_from_a_sample_to_its_page(browser, serve):
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1200, 800)
     block = page.locator("#block")
-    block.evaluate("async sample => { await sample.ready; }")
+    expect(block).to_have_js_property("loadState", "ready")
     child = block.locator("iframe").element_handle().content_frame()
     assert child.evaluate("() => document.scrollingElement.scrollHeight <= innerHeight")
     child.locator("#child-text").click()
@@ -144,14 +144,13 @@ def test_reading_keys_page_on_from_a_sample_to_its_page(browser, serve):
     page.wait_for_function("below => scrollY < below", arg=below)
 
     window = page.locator("#window")
-    window.evaluate("async sample => { await sample.ready; }")
+    expect(window).to_have_js_property("loadState", "ready")
     window.get_by_role("button", name="Full view", exact=True).click()
     inside = window.locator("iframe").element_handle().content_frame()
     inside.locator("#line-59").click()
     inside.evaluate("() => scrollTo(0, document.scrollingElement.scrollHeight)")
     at = page.evaluate("scrollY")
     page.keyboard.press("d")
-    # The frame answers a call made after the press on the port its spent step would
-    # take, so a step the frame passed on has reached this page by the answer.
-    window.evaluate("sample => sample.restoreCurrentLocation()")
+    rendered(inside)
+    rendered(page)
     assert page.evaluate("scrollY") == at

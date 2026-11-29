@@ -350,7 +350,7 @@ def test_a_region_capture_draws_live_samples_and_survives_removed_links(browser,
     page.on("pageerror", lambda error: errors.append(str(error)))
     warnings = []
     page.on("console", lambda message: warnings.append(message.text))
-    page.evaluate("document.querySelector('#capture-sample').ready")
+    expect(page.locator("#capture-sample")).to_have_js_property("loadState", "ready")
     # Another origin without CORS: visible to the reader, unreadable to SnapDOM.
     page.evaluate("""() => new Promise(resolve => {
         const image = document.createElement('img');
@@ -406,7 +406,7 @@ def test_a_region_capture_draws_a_turned_sample_as_its_reader_sees_it(browser, s
     the left and the top corner on the right. The image draws that half, as the sample
     draws it (host/page-image.js)."""
     page = open_page(browser, serve(TURNED_SAMPLE_PAGE))
-    page.evaluate("document.querySelector('#turned-sample').ready")
+    expect(page.locator("#turned-sample")).to_have_js_property("loadState", "ready")
     frame = page.locator("#turned-sample iframe").bounding_box()
     surface = open_capture_area(page)
     left, top = int(frame["x"]) + 1, int(frame["y"]) + 1

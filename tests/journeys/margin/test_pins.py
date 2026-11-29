@@ -130,9 +130,8 @@ def test_a_pass_for_a_change_to_the_rows_seats_them_as_a_whole_pass_would(
 ):
     """A change to the margin's rows alone runs a pass that reads only the rows it
     changes and seats the rest from what an earlier pass read (margin-layout.js,
-    `seatings`), and a box changing size reads again only the rows whose band of the
-    page it reaches or whose neighbours it moved. Through any run of such changes every
-    row stands where a pass over the whole margin would stand it: after a hold that
+    `seatings`), and a box changing size reads nearby rows again. Through these changes
+    every row stands where a pass over the whole margin would stand it: after a hold that
     moved a row ends, after a face grows in the task that draws it, after a row leaves,
     after a pane beside a pin scrolls, after a transition beside a pin ends, after a
     scroll and a sent comment, after a resolve, after words above the rows grow, after

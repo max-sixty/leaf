@@ -55,7 +55,7 @@ def test_sample_upgrade_does_not_wait_for_child_saved_state(
     holding(page, held, 1, "the child's unanswered saved-state read")
     expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
     sample = page.locator("#practice")
-    sample.evaluate("async sample => await sample.ready")
+    expect(sample).to_have_js_property("loadState", "ready")
     child = sample.locator("iframe").element_handle().content_frame()
     expect(child.locator("body")).to_have_attribute("data-lf-upgraded", "1")
     expect(child.locator("html")).not_to_have_attribute("inert")
@@ -75,24 +75,25 @@ def test_sample_upgrade_does_not_wait_for_child_saved_state(
     write(inner_box, "Child draft")
     page.keyboard.press("Escape")
     child.evaluate("""() => {
-      window.sampleRequestReceived = false;
-      document.documentElement.lfSample.receive(({method}) => {
-        if (method === 'thread') window.sampleRequestReceived = true;
+      const bridge = document.documentElement.lfSample;
+      let request;
+      bridge.receive(({id, method}) => {
+        if (method === 'thread') request = id;
       });
+      const send = bridge.send;
+      bridge.send = message => {
+        send(message);
+        if (request && message.id === request) window.sampleRequestSettled = true;
+      };
+      window.sampleRequestReceived = () => Boolean(request);
     }""")
     sample.evaluate(
-        """(sample, surface) => {
-      window.sampleSelected = false;
-      sample.showThread('saved-thread', {surface}).then(result => {
-        window.sampleSelectionResult = result;
-        window.sampleSelected = true;
-      });
-    }""",
+        "(sample, surface) => { sample.threadTarget = {id: 'saved-thread', surface}; }",
         surface,
     )
     # The child has received this command before newer input supersedes it.
-    child.wait_for_function("window.sampleRequestReceived")
-    assert page.evaluate("window.sampleSelected") is False
+    child.wait_for_function("window.sampleRequestReceived()")
+    assert child.evaluate("window.sampleRequestSettled") is None
     child_words = "Child draft"
     if newer_input:
         inner_box = page_comment(child)
@@ -103,11 +104,10 @@ def test_sample_upgrade_does_not_wait_for_child_saved_state(
     page.unroute(route_pattern)
     for route in held:
         route.continue_()
-    page.wait_for_function("window.sampleSelected")
+    child.wait_for_function("window.sampleRequestSettled")
     # The panel's view of a thread would stand its reply in the field the child's words
     # stand in, so it yields to them as it does to newer input; the page's card doesn't.
     shown = not newer_input and surface == "page"
-    assert page.evaluate("window.sampleSelectionResult") is shown
     expect(child.locator("body")).to_have_attribute("data-lf-presented", "1")
     expect(outer_box).to_have_js_property("value", "Parent draft")
     expect(inner_box).to_have_js_property("value", child_words)
@@ -235,7 +235,7 @@ document.querySelector('#popup').addEventListener('click', () => {
     child.wait_for_function(
         "document.body?.hasAttribute('data-lf-presented')", timeout=HANDOVER_DEADLINE_MS
     )
-    sample.evaluate("async sample => await sample.ready")
+    expect(sample).to_have_js_property("loadState", "ready")
     initial = sample_records(page, serve, wait_phase="loaded")
     assert {row["phase"] for row in initial} == {
         "queued",
@@ -279,7 +279,7 @@ document.querySelector('#popup').addEventListener('click', () => {
         child.locator("#popup").click()
     popup.value.close()
     nested = child.locator("#nested")
-    nested.evaluate("async sample => await sample.ready")
+    expect(nested).to_have_js_property("loadState", "ready")
     grandchild = nested.locator("iframe").element_handle().content_frame()
     expect(grandchild.locator("h1")).to_have_text("Nested page")
     child_records = interaction_records(page, serve.page_dir, document=child)
@@ -312,7 +312,7 @@ document.querySelector('#popup').addEventListener('click', () => {
     child.wait_for_function("document.body?.hasAttribute('data-lf-presented')")
     expect(child.locator("h1").first).to_have_text("Practice page")
     child.wait_for_function("!!window.nativeXhr")
-    sample.evaluate("async sample => await sample.ready")
+    expect(sample).to_have_js_property("loadState", "ready")
     assert child.evaluate("nativeXhr()")["status"] == 200
     assert child.evaluate("""async () => {
       const state = await (await fetch('api/state')).json();
@@ -333,12 +333,16 @@ document.querySelector('#popup').addEventListener('click', () => {
         throw new RangeError('Sample command failed');
       });
     }""")
-    command_error = sample.evaluate(
-        "sample => sample.showThread('fault').catch(error => ({name: error.name, message: error.message, stack: error.stack}))"
-    )
+    command_error = sample.evaluate("""sample => new Promise(resolve => {
+      sample.addEventListener('error', ({error}) => resolve({
+        name: error.name, message: error.message, stack: error.stack,
+      }), {once: true});
+      sample.threadTarget = {id: 'fault'};
+    })""")
     assert command_error["name"] == "RangeError"
     assert command_error["message"] == "Sample command failed"
     assert "rejectSampleCommand" in command_error["stack"]
+    consume_browser_errors(page, "Sample command failed")
     sample.evaluate("sample => sample.remove()")
     destroyed = sample_records(page, serve)
     assert destroyed[-2]["phase"] == "destroyed"
@@ -362,7 +366,7 @@ def test_reload_swap_retires_pending_sample_faults(browser, serve):
         ),
     )
     sample = page.locator("#practice")
-    sample.evaluate("async sample => await sample.ready")
+    expect(sample).to_have_js_property("loadState", "ready")
     child = sample.locator("iframe").element_handle().content_frame()
     document_url = child.url
     stylesheets = []
@@ -388,7 +392,7 @@ def test_reload_swap_retires_pending_sample_faults(browser, serve):
     with child.expect_navigation(wait_until="domcontentloaded"):
         destination[0].continue_()
     page.unroute(document_url)
-    sample.evaluate("async sample => await sample.ready")
+    expect(sample).to_have_js_property("loadState", "ready")
     expect(child.locator("body")).to_have_attribute("data-lf-presented", "1")
     expect(child.get_by_role("heading", name="Practice", exact=True)).to_be_visible()
     records = sample_records(page, serve)
@@ -429,12 +433,7 @@ def test_sample_document_without_bootstrap_retires_and_can_reset(
     expect(sample.locator(".lf-sample-status")).to_have_text(
         "The sample document did not start Leaf"
     )
-    assert (
-        sample.evaluate(
-            "sample => sample.ready.then(() => null, error => error.message)"
-        )
-        == "The sample document did not start Leaf"
-    )
+    expect(sample).to_have_js_property("loadState", "failed")
     reset = sample.get_by_role("button", name="Reset", exact=True)
     expect(reset).to_be_enabled()
     assert page.request.get(failed_url + "api/state").status == 404
@@ -453,14 +452,14 @@ def test_sample_document_without_bootstrap_retires_and_can_reset(
     assert records[5]["reason"] == "failure"
     page.unroute(navigation)
     reset.click()
-    sample.evaluate("async sample => await sample.ready")
+    expect(sample).to_have_js_property("loadState", "ready")
     expect(sample.frame_locator("iframe").get_by_role("heading")).to_have_text(
         "Practice"
     )
     replacement = sample_records(page, serve)
-    assert {row["host"] for row in replacement} == {records[0]["host"]}
     completed = [row for row in replacement if row["phase"] == "upgraded"][-1]
-    assert completed["allocation"] == 2
+    assert completed["host"] != records[0]["host"]
+    assert completed["allocation"] == 1
     assert completed["document"]
     if status == 404:
         consume_browser_errors(
@@ -501,7 +500,7 @@ def test_sample_native_departure_keeps_destination_and_reset(
         ),
     )
     sample = page.locator("#practice")
-    sample.evaluate("async sample => await sample.ready")
+    expect(sample).to_have_js_property("loadState", "ready")
     child = sample.locator("iframe").element_handle().content_frame()
     previous = child.url
     child.evaluate("""async () => {
@@ -511,10 +510,7 @@ def test_sample_native_departure_keeps_destination_and_reset(
         return new Promise(() => {});
       });
     }""")
-    sample.evaluate("""sample => {
-      sample.showThread('pending').then(
-        shown => (window.departedCall = shown), error => (window.departedCall = error.name));
-    }""")
+    sample.evaluate("sample => { sample.threadTarget = {id: 'pending'}; }")
     child.wait_for_function("window.waitingCommand")
     assert take_browser_errors(page) == []
     # Exercise departure while the real feed has a native read outstanding.
@@ -543,35 +539,28 @@ def test_sample_native_departure_keeps_destination_and_reset(
     assert departed_record["document"] == next(
         row["document"] for row in departed_records if row["phase"] == "upgraded"
     )
-    # The departure ends the selection; `ready` waits for a next document, which only
-    # Reset brings here.
-    page.wait_for_function("window.departedCall === false")
-    assert (
-        sample.evaluate(
-            """sample => Promise.race([
-              sample.ready.then(() => 'ready', error => error.name),
-              new Promise(resolve => setTimeout(resolve, 50, 'waiting'))])"""
-        )
-        == "waiting"
-    )
+    # The external document has no Leaf load state or thread target.
+    expect(sample).to_have_js_property("loadState", "idle")
+    sample.evaluate("sample => { sample.threadTarget = null; }")
     reset = sample.get_by_role("button", name="Reset", exact=True)
     expect(reset).to_be_enabled()
     sample.get_by_role("button", name="Full view", exact=True).click()
     expect(child.get_by_role("heading")).to_have_text("External reference")
     sample.get_by_role("button", name="Return to page", exact=True).click()
     reset.click()
-    sample.evaluate("async sample => await sample.ready")
+    expect(sample).to_have_js_property("loadState", "ready")
     expect(sample.frame_locator("iframe").get_by_role("heading")).to_have_text(
         "Practice page"
     )
     replacement = sample.locator("iframe").element_handle().content_frame()
-    reset_records = sample_records(page, serve)
+    reset_records = sample_records(page, serve, wait_phase="retired")
     assert (
         next(row for row in reset_records if row["phase"] == "retired")["reason"]
-        == "reset"
+        == "destroyed"
     )
     completed = [row for row in reset_records if row["phase"] == "upgraded"][-1]
-    assert completed["allocation"] == 2
+    assert completed["host"] != departed_record["host"]
+    assert completed["allocation"] == 1
     assert completed["document"] != departed_record["document"]
     # Only account for teardown refusals from the proven departing capability.
     # The replacement and the fresh revoked-capability probe below stay strict.

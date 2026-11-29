@@ -90,9 +90,9 @@ if (child) {
     const { pageImage } = await import("./page-image.js");
     return pageImage({ x: scrollX + x, y: scrollY + y, width, height });
   });
-  // The body's height, which a block's frame takes: sent as the document upgrades, as
-  // the body resizes, and read again as it arrives, since a frame off screen may get no
-  // rendering to deliver a resize (sample.js).
+  // A block's initial height travels with `ready` so the parent fits the frame in the
+  // task that completes its showing. Measure later heights as the body resizes and
+  // when the page arrives, since a frame off screen may get no resize delivery (sample.js).
   let height = 0;
   const measure = () => {
     const next = Math.ceil(document.body.getBoundingClientRect().height);
@@ -122,7 +122,6 @@ if (child) {
     upgraded = true;
     child.present();
     height = Math.ceil(document.body.getBoundingClientRect().height);
-    sampleNotice({ type: "height", detail: { height } });
     registerSampleCommand("window", ({ window: asWindow }) => {
       child.settings.window = asWindow;
       window.lfRootState.setRuntimeRootAttribute(

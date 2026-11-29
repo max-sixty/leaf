@@ -567,7 +567,7 @@ When a hosted turn cannot answer, the user's update gets a failure receipt: a re
 carrying `failure` in its thread for a message, or a failed pickup for an answer to an
 ask, which leaves the answer in force and lets the user answer again
 (`fail_answer` in `src/leaf/agents/thread.py`). The receipt's `failure` field holds one of three codes, and
-`worker/leaf_website/__init__.py` declares the words the user reads for each in
+`worker/leaf_website/server.py` declares the words the user reads for each in
 `FAILURE_RECEIPTS`:
 
 | Code             | Written by                                                           | When                                             |
@@ -629,7 +629,7 @@ container with no requests stops after ten minutes (`CONTAINER_IDLE_MS`).
 ### Sandbox and rate limits
 
 The container pins the Codex version in `package.json` and runs `HOSTED_MODEL`
-(`worker/leaf_website/__init__.py`) at low reasoning effort. The per-user container is
+(`worker/leaf_website/server.py`) at low reasoning effort. The per-user container is
 the agent's sandbox, and Codex runs with `danger-full-access` because the container's
 kernel does not permit Codex's nested bubblewrap namespaces. Internet access is off,
 and the model can reach no durable filesystem and no other user's. The container holds

@@ -16,11 +16,11 @@ import pytest
 from interact_support import (
     PAGE,
     append_command,
+    fresh_imports,
     publish,
     running_http_server,
 )
 
-import leaf_website as website_server
 from leaf.base.files import revision_path
 from leaf.log.event_log import read_events
 from leaf.pages.hosting import LeafHTTPServer
@@ -28,6 +28,7 @@ from leaf.records.transaction import PageTransaction
 from leaf.serving import drafts as drafts_model
 from leaf.source.file_bindings import bind_file, unbind_file
 from leaf.source.structure import SourceDocument
+from leaf_website import server as website_server
 from process.website_server import (
     FakeCodexHarness,
     get,
@@ -306,7 +307,8 @@ def test_publishing_saved_responses_keeps_the_reading_a_tab_holds(
     remembered readings alone, and the tab's next answer is still only what changed
     (`served_state.tail`), even where the server remembers a single reading."""
     from leaf.serving.served_state import tail
-    from leaf_website.storage import PUBLISHER, restore
+    from leaf_website.commit import PUBLISHER
+    from leaf_website.storage import restore
 
     monkeypatch.setattr(tail, "REMEMBERED", 1)
     site = tmp_path / "site"
@@ -340,7 +342,8 @@ def test_a_saved_published_revision_loads_its_layer_from_the_release(
     resources: the release publishes those beside the runtime it runs, so the saved
     document names them there, and a reload while the container sleeps loads them
     from the edge rather than waking it for them."""
-    from leaf_website.storage import PUBLISHER, restore
+    from leaf_website.commit import PUBLISHER
+    from leaf_website.storage import restore
 
     publish(page_dir)
     site = tmp_path / "site"
@@ -384,7 +387,8 @@ def test_a_draft_write_is_answered_only_once_the_page_store_holds_it(
     of the page, so one that dies without stopping loses no words a tab was told were
     saved: the next container restores them, under the store and at the version the
     answer named."""
-    from leaf_website.storage import PUBLISHER, restore
+    from leaf_website.commit import PUBLISHER
+    from leaf_website.storage import restore
 
     publish(page_dir)
     site = tmp_path / "site"
@@ -426,7 +430,8 @@ def a_hosted_file_editor(page_dir, tmp_path, monkeypatch):
     the revision the file was first read at, answering its status and body, and a
     restart, which starts the page from the release as a stopped container's
     successor does and answers the file's text."""
-    from leaf_website.storage import PUBLISHER, restore
+    from leaf_website.commit import PUBLISHER
+    from leaf_website.storage import restore
 
     notes = page_dir / "files" / "notes.md"
     notes.parent.mkdir()
@@ -526,7 +531,8 @@ def test_a_drafts_save_answered_too_late_is_the_store_the_next_write_runs_on(
     the container never heard leaves it a version ahead of the container's file. The
     next write finds that store there, takes it as the file and runs once more against
     it, so it is answered as any write is, and the page store keeps both writes."""
-    from leaf_website.storage import PUBLISHER, PageStoreRefused, restore
+    from leaf_website.commit import PUBLISHER
+    from leaf_website.storage import PageStoreRefused, restore
 
     publish(page_dir)
     site = tmp_path / "site"
@@ -569,3 +575,99 @@ def test_a_drafts_save_answered_too_late_is_the_store_the_next_write_runs_on(
         "general": "a2",
         "reply:other": "b1",
     }
+
+
+def test_a_commit_that_leaves_the_page_as_published_loads_no_publishing_code(
+    page_dir, tmp_path, monkeypatch
+):
+    """Codex's tool hook commits the page after every tool call, and nearly always
+    leaves it as the container last published it. Such a commit publishes nothing,
+    and loads neither the website's server nor the source check, which every tool
+    call would wait on (`commit`). The next commit after the page changes publishes
+    it. Run in a fresh interpreter, whose `sys.modules` is the hook's."""
+    from leaf_website.commit import PUBLISHER
+    from leaf_website.storage import restore
+
+    site = tmp_path / "site"
+    private = site / "page"
+    shutil.copytree(page_dir, private)
+    write_manifest(site, {"/example": ("page", "example")})
+    monkeypatch.setenv("LEAF_SITE_ROOT", str(site))
+    with durable_page_store() as (store_url, stored):
+        monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
+        assert restore(site)
+        monkeypatch.setenv("LEAF_PAGE_COMMIT", PUBLISHER)
+
+        def commit():
+            with PageTransaction(private):
+                pass
+
+        # Playwright's session fixture may already own this thread's event loop.
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            executor.submit(commit).result()
+        assert len(stored["publications"]) == 1
+        printed, imported = fresh_imports(f"""
+import json, sys
+from pathlib import Path
+from leaf.records.transaction import PageTransaction
+page = Path({str(private)!r})
+with PageTransaction(page):
+    pass
+print(json.dumps(sorted(sys.modules)))
+(page / "notes.md").write_text("The agent's notes")
+with PageTransaction(page):
+    pass
+""")
+        assert len(stored["publications"]) == 2
+    publishing = {
+        "leaf_website.storage",
+        "leaf_website.server",
+        "leaf.records.revisioning",
+    }
+    assert publishing & set(json.loads(printed)) == set()
+    assert publishing <= set(imported)
+
+
+def test_a_commit_after_one_whose_source_moved_as_it_was_checked_publishes(
+    page_dir, tmp_path, monkeypatch
+):
+    """The agent undoes an edit while a commit checks the edit. That commit publishes
+    what it checked, so the next commit publishes the page again, though the page is
+    back as the publication before left it (`commit`)."""
+    from leaf.records import revisioning
+    from leaf_website.commit import PUBLISHER
+    from leaf_website.storage import restore
+
+    site = tmp_path / "site"
+    private = site / "page"
+    shutil.copytree(page_dir, private)
+    write_manifest(site, {"/example": ("page", "example")})
+    monkeypatch.setenv("LEAF_SITE_ROOT", str(site))
+    source, aside = private / "index.html", tmp_path / "index.html"
+    checked = revisioning.check_source
+
+    def undone_while_checked(*arguments):
+        result = checked(*arguments)
+        monkeypatch.setattr(revisioning, "check_source", checked)
+        os.replace(aside, source)
+        return result
+
+    with durable_page_store() as (store_url, stored):
+        monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
+        assert restore(site)
+        monkeypatch.setenv("LEAF_PAGE_COMMIT", PUBLISHER)
+
+        def commit():
+            with PageTransaction(private):
+                pass
+
+        # Playwright's session fixture may already own this thread's event loop.
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            executor.submit(commit).result()
+            os.replace(source, aside)
+            source.write_text(PAGE.replace("</h2>", "</h2><lf-no-such-widget>", 1))
+            monkeypatch.setattr(revisioning, "check_source", undone_while_checked)
+            executor.submit(commit).result()
+            assert len(stored["publications"]) == 2
+            executor.submit(commit).result()
+        assert len(stored["publications"]) == 3

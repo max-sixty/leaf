@@ -2066,7 +2066,7 @@ def retained_quote(page: Page) -> None:
     sample.scroll_into_view_if_needed()
     # Its page's body is inert until the page starts, and each attempt Playwright's
     # click retries on it scrolls with another alignment, so the press waits for it.
-    sample.evaluate("sample => sample.ready")
+    expect(sample).to_have_js_property("loadState", "ready")
     child = sample.frame_locator("iframe")
     go_to_threads(page, child)
     child.locator('.lf-fp-thread[data-lf-key="bg-retained-quote-thread"]').click()
@@ -2610,7 +2610,7 @@ def plan_caveat(page: Page) -> None:
 
 def code_note(page: Page) -> None:
     """The first code block with a note, the note in view."""
-    page.locator("lf-code pre lf-note").first.evaluate(
+    page.locator("lf-code .lf-code-source lf-note").first.evaluate(
         "note => note.scrollIntoView({block: 'center'})"
     )
 
@@ -2779,7 +2779,7 @@ def multiline_passage(page: Page) -> None:
 def code_copy_by_pointer(page: Page) -> None:
     """Code's corner control revealed by hovering its source."""
     code_note(page)
-    page.locator("lf-code pre").first.hover()
+    page.locator("lf-code .lf-code-source").first.hover()
 
 
 def code_copy_by_keyboard(page: Page) -> None:
@@ -2956,7 +2956,7 @@ def diff_line_composer(page: Page) -> None:
 def code_source_by_touch(page: Page) -> None:
     """Code stood on by touch, its corner Copy shown by the tap."""
     code_note(page)
-    page.locator("lf-code pre").first.tap(position={"x": 60, "y": 20})
+    page.locator("lf-code .lf-code-source").first.tap(position={"x": 60, "y": 20})
 
 
 def pane_focused(page: Page) -> None:
@@ -3466,7 +3466,7 @@ def widget_inline_hints(page: Page) -> None:
 
 def hub_workers(page: Page) -> None:
     """The plan with the parser goal's workers shown, its worktree in view."""
-    page.locator("#w-1 > details > summary").click()
+    page.locator("#w-1 summary:has(.atlas-worker-state)").click()
     page.locator("#tree-w-1").scroll_into_view_if_needed()
 
 
@@ -3625,7 +3625,7 @@ def live_sample_embedded(page: Page) -> None:
     sample.evaluate(
         "sample => scrollBy(0, sample.getBoundingClientRect().top - 1.5 * innerHeight)"
     )
-    sample.evaluate("sample => sample.ready")
+    expect(sample).to_have_js_property("loadState", "ready")
     sample.scroll_into_view_if_needed()
     expect(
         sample.frame_locator("iframe").locator("#bg-live-sample-copy")

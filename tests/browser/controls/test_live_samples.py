@@ -65,7 +65,7 @@ def test_an_agent_reply_runs_its_live_sample_in_the_thread(browser, serve):
     assert replied.exit_code == 0, replied.output
     page = open_page(browser, url)
     sample = open_panel_thread(page, question).locator("#reply-practice")
-    sample.evaluate("async sample => await sample.ready")
+    expect(sample).to_have_js_property("loadState", "ready")
     child = sample.locator("iframe").element_handle().content_frame()
     child.lf_traffic = Traffic(child)
     expect(child.locator("#reply-child-heading")).to_have_text("Practice from a reply")

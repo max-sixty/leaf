@@ -69,6 +69,7 @@ from leaf_dev.arms import (
 )
 from leaf_dev.startup import observe_startup as record_startup
 from leaf_website import SITE_MANIFEST
+from leaf_website.commit import PUBLISHER
 
 # Where `leaf-dev site build` writes the site by default, and verification reads it.
 SITE = ROOT / ".tmp" / "site"
@@ -627,7 +628,7 @@ class LocalWorker:
             "exec",
             "--interactive",
             "--env",
-            "LEAF_PAGE_COMMIT=leaf_website.storage",
+            f"LEAF_PAGE_COMMIT={PUBLISHER}",
             container,
             # The image's PATH leads with Leaf's environment.
             "python",

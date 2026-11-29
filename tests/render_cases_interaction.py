@@ -1476,9 +1476,28 @@ WORKSHOP_THREAD_EVENTS = tuple(
 )
 
 
-def package_workspace(serve, *, before_reader="", primary=True):
-    """Run the shipped package example against real event admission."""
+def package_workspace(serve, *, before_reader="", primary=True, control_reader=False):
+    """Run the shipped package reader, optionally exposing its registration to the test."""
     companion = ROOT / "examples/developer/feature-gallery.page"
+    module = (companion / "widgets/lf-conversation-workspace.js").read_text()
+    if control_reader:
+        module = (
+            module.replace(
+                "  registerThreadPresentation,",
+                "  registerThreadPresentation as register,",
+            )
+            + """
+function registerThreadPresentation(owner, spec) {
+  const reader = { render: spec.render, presentation: null };
+  window.packageReader = reader;
+  reader.presentation = register(owner, {
+    ...spec,
+    render: (...args) => reader.render(...args),
+  });
+  return reader.presentation;
+}
+"""
+        )
     url = serve(
         leaf_page(
             "Package reader",
@@ -1495,11 +1514,7 @@ def package_workspace(serve, *, before_reader="", primary=True):
                 (companion / "registry.json").read_text()
             )["lf-conversation-workspace"]
         },
-        layer_widgets={
-            "lf-conversation-workspace.js": (
-                companion / "widgets/lf-conversation-workspace.js"
-            ).read_text()
-        },
+        layer_widgets={"lf-conversation-workspace.js": module},
     )
     for event in [
         {

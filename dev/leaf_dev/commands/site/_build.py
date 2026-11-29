@@ -32,8 +32,9 @@ holding one that server would not answer.
 The build also writes what a crawler reads: `robots.txt`, a `sitemap.xml` of the clean
 routes, and each page's link card. A page's title and description are authored in its
 own source, and the build refuses a page missing either. The rest of the card comes from
-`site_metadata` in `leaf_website` (`worker/`). Each page's card image is named in the manifest:
-the demo's `session-card.png` for a product page and the catalog preview for an example.
+`site_metadata` in `leaf_website.server` (`worker/`). Each page's card image is named in
+the manifest: the demo's `session-card.png` for a product page and the catalog preview
+for an example.
 """
 
 import hashlib
@@ -75,8 +76,8 @@ from leaf_dev.page_fixtures import (
     source_packages,
 )
 from leaf_dev.website import asset_site, install_tree, site_lock
-from leaf_website import (
-    SITE_MANIFEST,
+from leaf_website import SITE_MANIFEST
+from leaf_website.server import (
     SITE_ORIGIN,
     initial_state,
     published_page,

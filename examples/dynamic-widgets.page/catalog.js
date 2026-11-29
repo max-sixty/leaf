@@ -18,7 +18,7 @@ export const schema = {
       anyOf: [
         kind("text", { style: { enum: ["heading", "subheading", "paragraph"] }, text }),
         kind("table", { headers: array(text), rows: array(array(text)) }),
-        kind("options", { items: array(text) }),
+        kind("options", { label: text, items: array(text) }),
         kind("tabs", {
           tabs: array(object({ label: text, components: array(component) })),
         }),
@@ -51,7 +51,7 @@ Return \`components\` and \`limitation\` (\`null\` when the catalog meets the re
 - **Table:** a static comparison.
   \`table {type:"table", headers:[string], rows:[[string]]}\`
 - **Options:** record one mutually exclusive choice, with Undo.
-  \`options {type:"options", items:[string]}\`
+  \`options {type:"options", label:"The question these options answer", items:[string]}\`
 - **Tabs:** switch between sections.
   \`tabs {type:"tabs", tabs:[{label, components:[...]}]}\`
 - **Board:** move cards between columns.
@@ -107,8 +107,13 @@ export function compile(spec) {
         );
       case "options":
         return element(
-          "lf-options",
-          node.items.map((value) => element("lf-option", escape(value))).join(""),
+          "lf-group",
+          element("h2", escape(node.label)) +
+            element(
+              "lf-options",
+              node.items.map((value) => element("lf-option", escape(value))).join(""),
+            ),
+          { label: node.label },
         );
       case "tabs":
         return element(

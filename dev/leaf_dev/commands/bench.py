@@ -24,6 +24,8 @@ option to click, reads none of that input, and the report names it as missing.
   until the page settles and its main thread goes quiet, then each input's mean over
   several, less the page's idle CPU over the same time. Beside an input that posts
   events stand the server's time to start answering them and their answers' size.
+  `wheel-after-layout` measures a two-screen wheel step after the margin has
+  handled an `lf-layout` announcement. The announcement is part of setup.
 - `paint` times each input in another tab (`paint_pass`), as many times as the CPU
   pass reads it, and reads the median: from its input event, or from an agent's first
   write to the file it changes, to the first frame that paints its result (`painted`);
@@ -152,7 +154,7 @@ from leaf_dev.browser import (
     load,
     tab,
 )
-from leaf_dev.example_data import data_file, named_source
+from leaf_dev.example_data import data_file, named_source, page_files
 from leaf_dev.main_thread import SCRIPT as MAIN_THREAD
 from leaf_dev.main_thread import main_thread
 from leaf_dev.painted import SCRIPT as PAINTED
@@ -519,6 +521,26 @@ def gloss_paragraphs(n: int) -> str:
     )
 
 
+def sample_sections(n: int) -> str:
+    """Mix live windows with quoted and interactive inline samples."""
+
+    def sample(g: int) -> str:
+        if g % 2:
+            return (
+                f'<lf-sample id="sample-{g}" label="Practice {g}" window>'
+                f'<template id="practice-{g}" data-sample>'
+                f"<h1>Practice {g}</h1><p>Try this in its own Leaf window.</p>"
+                "</template></lf-sample>"
+            )
+        interactive = " interactive" if g % 4 else ""
+        return (
+            f'<lf-sample id="sample-{g}" label="Practice {g}"{interactive}>'
+            f"<p>Read practice {g} in this page.</p></lf-sample>"
+        )
+
+    return page("Samples", "".join(sample(g) for g in range(1, n + 1)))
+
+
 def dial_sections(n: int) -> str:
     """One dial governs all n sections, each with a gist and a foldable gap."""
     return page(
@@ -717,6 +739,27 @@ def document_sources(n: int) -> dict[str, str]:
     return {f"s{d}": document_text(d) for d in range(documents(n))}
 
 
+def code_blocks(n: int) -> str:
+    """One ask and `n` sections, each an `lf-code` block of eight lines of Python with
+    a highlighted line and two notes, as a walkthrough's are: the blocks grow, and the
+    other widgets don't."""
+    question = (
+        '<lf-group id="q0" label="Question"><h3 id="q0-h">Question</h3><lf-options id="o0" multiple>'
+        '<lf-option id="o0-1">One</lf-option><lf-option id="o0-2">Two</lf-option>'
+        "</lf-options></lf-group>"
+    )
+    blocks = "".join(
+        f'<section id="s{g}"><h2>Section {g}</h2><p>Some words about block {g}.</p>'
+        f'<lf-code id="c{g}" hi="3">'
+        f'<pre><code class="language-python">{steps(4, f"block {g} ")}</code></pre>'
+        f'<lf-note id="c{g}-n1" at="2">What step one returns, in block {g}.</lf-note>'
+        f'<lf-note id="c{g}-n2" at="6">The third step, for block {g}.</lf-note>'
+        "</lf-code></section>"
+        for g in range(1, n + 1)
+    )
+    return page("Code", question + blocks)
+
+
 def table_rows(n: int) -> str:
     """One ask and a table of `n` rows of four cells, one of them code, as the largest
     real pages' tables are: the table's cells grow, and the widgets and headings don't."""
@@ -864,15 +907,43 @@ def exchange(m: int) -> list[dict]:
     return [message, summary]
 
 
+def atlas_sections(n: int) -> str:
+    # Independent scopes keep the amount of work one plan reads fixed.
+    scopes = (
+        f'<section id="plan-{i}"><h2>Importer plan {i}</h2>'
+        f'<div id="overview-{i}"><output data-atlas-count="progress"></output>'
+        '<button type="button" class="atlas-refresh" disabled>Show latest</button>'
+        '<details class="atlas-stopped" open><summary>Stopped work</summary><ul></ul></details></div>'
+        f'<lf-atlas-plan id="scope-{i}" overview="overview-{i}">'
+        f'<lf-atlas-task id="task-{i}" status="blocked"><strong>Parser review</strong>'
+        f'<lf-atlas-worker id="worker-{i}" state="working" on="task-{i}">'
+        '<strong slot="name">Parser worker</strong><div>Checking declarations.'
+        f'<lf-atlas-tree id="tree-{i}" source="atlas-worktrees"></lf-atlas-tree>'
+        "</div></lf-atlas-worker></lf-atlas-task></lf-atlas-plan></section>"
+        for i in range(n)
+    )
+    return page("Atlas plans", "".join(scopes))
+
+
+def atlas_data(n: int) -> dict:
+    if not n:
+        return {}
+    data = json.loads(data_file(named_source("command-hub")).read_text())
+    record = data["atlas-worktrees"]["tree-w-1"]
+    return {"atlas-worktrees": {f"tree-{i}": record for i in range(n)}}
+
+
 class Collection(NamedTuple):
     """A page that holds `n` of one collection and a fixed amount of the rest: its
     authored markup, the events its log holds after it, how many versions of the
-    page are saved before the log, and the value of each source it binds."""
+    page are saved before the log, and the value of each source it binds. Its
+    optional example companion supplies page-owned modules from the arm being measured."""
 
     authored: Callable[[int], str]
     log: Callable[[int], list[dict]] = lambda _: []
     versions: Callable[[int], int] = lambda _: 1
     data: Callable[[int], Mapping[str, object]] = lambda _: {}
+    companion: str | None = None
 
     def sources(self, n: int) -> list[str]:
         """Each saved version's markup, oldest first: the authored page, its heading
@@ -891,6 +962,7 @@ COLLECTIONS: dict[str, Collection] = {
     "asks": Collection(ask_sections),
     # The same with one passage mark, whose style every input may restyle page-wide.
     "asks-marked": Collection(ask_sections, lambda _: [PASSAGE_COMMENT]),
+    "code": Collection(code_blocks),
     "document": Collection(document_lines),
     "prose": Collection(prose_sections),
     # The same with a passage mark in every section.
@@ -918,6 +990,7 @@ COLLECTIONS: dict[str, Collection] = {
     "drafts": Collection(draft_sections),
     "decks": Collection(decks),
     "glosses": Collection(gloss_paragraphs),
+    "atlas": Collection(atlas_sections, data=atlas_data, companion="command-hub"),
     "charts": Collection(
         lambda n: page(
             "Charts",
@@ -930,6 +1003,7 @@ COLLECTIONS: dict[str, Collection] = {
             ),
         )
     ),
+    "samples": Collection(sample_sections),
     "shots": Collection(
         lambda n: page(
             "Screenshot comparisons",
@@ -1372,6 +1446,26 @@ def halfway(tab: Tab) -> Goals:
 
 def wheel_step(tab: Tab) -> None:
     tab.page.mouse.wheel(0, NOTCH * WAYS[tab.sample % len(WAYS)])
+
+
+def announce_layout(tab: Tab) -> Goals:
+    """Start in the middle of the page and wait for the margin to handle the change."""
+    halfway(tab)
+    tab.page.evaluate("""() => new Promise(placed => {
+      document.addEventListener("lf-margin-layout", () => placed(), {once: true});
+      document.body.dispatchEvent(new CustomEvent("lf-layout", {
+        bubbles: true, composed: true,
+      }));
+    })""")
+    return {}
+
+
+def wheel_into_stale_band(tab: Tab) -> None:
+    viewport = tab.page.viewport_size
+    assert viewport is not None
+    # The first screen is already fresh. A second reaches seats kept from before
+    # the announcement on a page with enough rows.
+    tab.page.mouse.wheel(0, 2 * viewport["height"])
 
 
 def hover_step(tab: Tab) -> None:
@@ -1878,6 +1972,9 @@ INPUTS: dict[str, Input] = {
     "tab": Input(tab_step, 16, focus_option, each=False, after=100, needs="lf-option"),
     "walk": Input(walk_step, 8, halfway, each=False, after=300, needs="lf-option"),
     "scroll": Input(wheel_step, 32, halfway, each=False, after=50),
+    "wheel-after-layout": Input(
+        wheel_into_stale_band, 8, announce_layout, after=120, needs=".lf-margin-cluster"
+    ),
     "chart-step": Input(
         chart_step, 16, focus_chart, each=False, after=80, needs="lf-chart"
     ),
@@ -1956,6 +2053,14 @@ INPUTS: dict[str, Input] = {
         each=False,
         after=100,
         needs="lf-call-diff",
+    ),
+    "atlas-worker": Input(
+        press,
+        4,
+        partial(aim_at_press, selector="lf-atlas-worker .atlas-worker-state"),
+        each=False,
+        after=100,
+        needs="lf-atlas-worker",
     ),
     "gloss": Input(
         press,
@@ -2789,15 +2894,20 @@ def serving(name: str, n: int | None, arm_dir: Path, scratch: Path):
     if n is None:
         source = named_source(name)
     else:
-        *earlier, authored = COLLECTIONS[name].sources(n)
+        collection = COLLECTIONS[name]
+        *earlier, authored = collection.sources(n)
         source = scratch / "source" / "page.html"
         (source.parent / "versions").mkdir(parents=True)
         source.write_text(authored)
         for version, markup in enumerate(earlier, 1):
             (source.parent / "versions" / f"page.v{version}.html").write_text(markup)
-        if values := COLLECTIONS[name].data(n):
+        if companion := collection.companion:
+            shutil.copytree(
+                arm_dir / "examples" / f"{companion}.page", page_files(source)
+            )
+        if values := collection.data(n):
             data_file(source).write_text(json.dumps(values))
-        if events := COLLECTIONS[name].log(n):
+        if events := collection.log(n):
             # Not the source's stem, which would make it the page's own history.
             seed = scratch / "seed.jsonl"
             seed.write_text("".join(json.dumps(event) + "\n" for event in events))
@@ -3057,6 +3167,10 @@ def server_pages(
             (versions / "index.html").write_text(source)
             if not built:
                 cmd_init(versions, packages)
+                if companion := collection.companion:
+                    shutil.copytree(
+                        ROOT / "examples" / f"{companion}.page", versions / "page"
+                    )
             activation = activate_source(versions)
             assert activation.error is None, activation.error
             built.append(source)

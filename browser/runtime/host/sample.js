@@ -538,9 +538,8 @@ export function mountSample(
         const completion = pendingInterface;
         pendingInterface = null;
         completion?.resolve(data.detail);
-        // The frame takes the height its document upgraded at in the turn the host
-        // learns of it. One that upgraded as a window gives its block height as it
-        // answers `setWindow`.
+        // Fit the first height in the same task that completes the showing waiting on
+        // readiness. A window gives its block height when it answers `setWindow`.
         if (data.detail.block) resize(data.detail.height, { immediate: true });
         visibility();
         nearWork();

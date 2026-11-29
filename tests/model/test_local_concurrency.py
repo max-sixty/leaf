@@ -7,7 +7,7 @@ from threading import Event, Thread
 
 from interact_support import STATED_TIMEOUT
 
-import leaf_website
+from leaf_website import server as website_server
 
 
 def test_default_website_harnesses_keep_independent_app_servers(tmp_path, monkeypatch):
@@ -24,8 +24,8 @@ while True:
 """
     )
     executable.chmod(0o755)
-    first = leaf_website.WebsiteCodexHarness(str(executable))
-    second = leaf_website.WebsiteCodexHarness(str(executable))
+    first = website_server.WebsiteCodexHarness(str(executable))
+    second = website_server.WebsiteCodexHarness(str(executable))
     try:
         first_process = first._ensure_server()
         second_process = second._ensure_server()
@@ -47,7 +47,7 @@ while True:
 
 
 def test_a_delayed_prewarm_cannot_revive_a_closed_website_harness(monkeypatch):
-    harness = leaf_website.WebsiteCodexHarness("unused")
+    harness = website_server.WebsiteCodexHarness("unused")
     scheduled = Event()
     starts = []
 
@@ -55,7 +55,7 @@ def test_a_delayed_prewarm_cannot_revive_a_closed_website_harness(monkeypatch):
         starts.append(args)
         raise AssertionError("a closed harness tried to start an App Server")
 
-    monkeypatch.setattr(leaf_website, "private_app_server", unexpected_start)
+    monkeypatch.setattr(website_server, "private_app_server", unexpected_start)
 
     def delayed():
         assert scheduled.wait(STATED_TIMEOUT)

@@ -113,13 +113,16 @@ Leaf keeps the user's place in a member a widget hides and shows again later, wh
 the members are views of the page (`module-state.md`, "State only this tab keeps").
 
 A list fed by the log or the clock, such as a feed of reports, shouldn't push the text
-the user is reading. Build `new HeldReading(this, region, changed)`, where `region()`
-returns the nodes the list draws into and `changed()` redraws the widget. Before each
-draw, pass `hold()` the reading as a value that is `===` the last one only when nothing
-changed, such as `JSON.stringify` of the rows, and draw what it returns: the new
-reading, or the last one while the region's growth would move what the user sees.
-`changed()` is called once that growth would be out of sight. `show()` lets the new
-reading in and redraws, for a "Show new" control, and `release()` lets the next one in.
+the user is reading. Create `new HeldReading(widget, region, changed)` with the widget
+element. Return the list's nodes from `region()` and request a redraw from `changed()`.
+Draw the value `hold(current)` returns. Pass a value that compares equal with `===` when
+the reading stays the same, such as `JSON.stringify` of the rows. When a Model already
+owns the drawn value, pass it to `hold(current, shown)`. Check whether links and
+controls are still available even when the reading holds their previous labels.
+
+A “Show new” control can issue `ShowHeld` for every reading its widget owns. On one
+reading, use `show()` to release and request a redraw, or `release()` if the caller
+already redraws. A Mount that creates a reading calls `dispose()` when its scope closes.
 
 ### Scrolling to a destination
 

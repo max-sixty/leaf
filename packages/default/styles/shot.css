@@ -499,18 +499,17 @@ lf-shot {
   box-shadow: var(--lf-raise-1);
   opacity: 0.52;
 }
+.lf-shotcomparison:where(
+    :is([position="0"], [position="100"]):not(:hover)
+  )::part(handle) {
+  opacity: 0.18;
+}
 /* Reading an image with the pointer over it keeps the handle faint. Only aiming
  * at the handle, keyboard focus or a drag brings it forward. */
 .lf-shotcomparison::part(handle):hover,
-.lf-shotcomparison:is([data-lf-focus-visible-within], :state(dragging))::part(handle) {
+.lf-shotcomparison::part(handle lf-focus-visible-within),
+.lf-shotcomparison:state(dragging)::part(handle) {
   opacity: 1;
-}
-.lf-shotcomparison:is([position="0"], [position="100"]):not(
-    :hover,
-    [data-lf-focus-visible-within],
-    :state(dragging)
-  )::part(handle) {
-  opacity: 0.18;
 }
 .lf-shot-handle {
   display: block;

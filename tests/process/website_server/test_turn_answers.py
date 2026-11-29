@@ -22,7 +22,6 @@ from interact_support import (
 )
 from interact_support import append_carried_log_record as append_event
 
-import leaf_website as website_server
 from leaf.agents import codex as codex_model
 from leaf.agents.codex import confirm_codex_pointer, delivery_owed_updates
 from leaf.agents.delivery import current_responses, read_delivery
@@ -33,6 +32,7 @@ from leaf.commands.session import set_status
 from leaf.log.event_log import read_events
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.records.transaction import PageTransaction
+from leaf_website import server as website_server
 from process.website_server import (
     accept_in_turn,
     answer_as_the_agent,

@@ -9,23 +9,22 @@ hosted agent writes there, since the agent works in that directory. The record
 replaces the image's copy of the page on startup. So a later release at the same
 page protocol serves the visitor's page as they left it, as a local Leaf serves a
 page an earlier Leaf wrote, rather than reading their log against the revisions it
-publishes itself.
-A commit publishes only once the page's reading has moved (`record_reading`), so a
-change to a file no reading stamps, such as the agent's notes, reaches the record
-with the next commit that does. Captured responses are disposable delivery output
-and never an input to a fold. Responses retain their exact bytes: the separately
-bundled public assets are a different module graph.
+publishes itself. The container's page commit provider (`commit`) decides which
+commits publish, and this module publishes them (`publish_record`). Captured
+responses are disposable delivery output and never an input to a fold. Responses
+retain their exact bytes: the separately bundled public assets are a different module
+graph.
 
 The user's drafts change with every keystroke and move no page reading
-(`page_inputs.UNWATCHED`), so they take a path of their own. Each write of a page's drafts
-store replaces the Durable Object's copy of the store before the container replaces
-its file or answers the write (`publish_drafts`), so a replacement container restores
-every write a tab was answered for. The object's copy is the store of record: it
-takes a save only over the store the container's file held, so a save that reaches it
-late finds a newer store and changes nothing. While the container sleeps, the object serves that copy as `api/drafts`
-and as `api/news`'s `drafts`, in place of what the page's last commit captured. A
-page's record leaves `drafts.json` out, so no commit, however late it lands, puts an
-older store back.
+(`page_inputs.UNWATCHED`), so they take a path of their own. Each write of a page's
+drafts store replaces the Durable Object's copy of the store before the container
+replaces its file or answers the write (`save_drafts`), so a replacement container
+restores every write a tab was answered for. The object's copy is the store of
+record: it takes a save only over the store the container's file held, so a save that
+reaches it late finds a newer store and changes nothing. While the container sleeps,
+the object serves that copy as `api/drafts` and as `api/news`'s `drafts`, in place of
+what the page's last commit captured. A page's record leaves `drafts.json` out, so no
+commit, however late it lands, puts an older store back.
 """
 
 from __future__ import annotations
@@ -65,15 +64,7 @@ from leaf.base.schema import (
     MEDIA_DIR,
     PAGE_PROCESS_FILES,
 )
-from leaf.base.state import (
-    STRING,
-    Record,
-    described,
-    object_schema,
-    page_key,
-    record_name,
-    state_home,
-)
+from leaf.base.state import record_name
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.records.revisioning import activate_source
 from leaf.records.transaction import PageTransaction
@@ -84,6 +75,13 @@ from leaf.source.file_bindings import BINDINGS
 from leaf.source.page_inputs import record_reading
 from leaf.source.revision_artifact import read_revision
 from leaf.source.runtime_selection import executing, execution_identity
+from leaf_website import SITE_MANIFEST
+from leaf_website.server import (
+    WebsitePageEndpoint,
+    elapsed_ms,
+    log_agent,
+    page_routes,
+)
 
 CHUNK_BYTES = 1024 * 1024
 # Chunk uploads in flight at once.
@@ -169,13 +167,11 @@ class _BlobSet:
 def restore(site_root: Path) -> bool:
     """Restore before serving, from the snapshot contract in worker/src/storage.ts, and
     say whether a page store backs the site, as the container then declares its
-    commits are published there (`PUBLISHER`). A store serving another release
+    commits are published there (`commit.PUBLISHER`). A store serving another release
     refuses this container, as it does one still running a previous image after a
     deploy, and the refusal ends its start."""
     if not os.environ.get("LEAF_PAGE_STORE_URL"):
         return False
-    from leaf_website import SITE_MANIFEST, elapsed_ms, log_agent
-
     started = time.monotonic()
     files = 0
     manifest = json.loads((site_root / SITE_MANIFEST).read_text())
@@ -266,7 +262,7 @@ def _upload(blobs: _BlobSet, release: str, digest: str) -> None:
 def _record_files(page_dir: Path) -> list[Path]:
     """Every regular file in the page directory, whoever wrote it, but those that
     belong to the serving process and the drafts store, which is published on its
-    own (`publish_drafts`). So the record holds Leaf's files, the author's and the
+    own (`save_drafts`). So the record holds Leaf's files, the author's and the
     agent's, and each file the page binds from inside its directory, where a reader's
     saves land."""
     # A record of another shape is no part of this release's page (`state.Record`),
@@ -327,8 +323,6 @@ def _responses(
             return executor.submit(
                 _responses, page, site_root, manifest, root, source_error, blobs
             ).result()
-    from leaf_website import WebsitePageEndpoint, page_routes
-
     revision = latest_revision(page.page_dir)
     assert revision is not None
     source = read_revision(page.page_dir, revision)
@@ -341,7 +335,7 @@ def _responses(
         process=False,
     )
     # Reading the drafts settles the generations this commit's sends carried, and
-    # starts a store for a page that has none, publishing either (`publish_drafts`).
+    # starts a store for a page that has none, publishing either (`save_drafts`).
     # The Durable Object serves its own copy of the store in place of the one
     # captured here.
     snapshot = replace(
@@ -425,67 +419,14 @@ def _responses(
     return result
 
 
-PUBLISHED = Record(
-    "website-publication",
-    described(
-        "What leaf.page's container last published of a page, in its state home's "
-        "`website-publications/<page key>.json`, so an unchanged page is not "
-        "published again.",
-        object_schema(
-            {
-                "fingerprint": described(
-                    "The page reading the publication was made from "
-                    "(`record_reading`).",
-                    STRING,
-                ),
-            }
-        ),
-    ),
-    since=51,
-)
-
-
-# The page commit provider (`transaction.commit_provider`) a container declares once it
-# has restored its pages, so every transaction its leaf processes finish publishes its
-# record (`publish`), and every write of a page's drafts its drafts (`publish_drafts`).
-PUBLISHER = "leaf_website.storage"
-
-
-def _published(page_dir: Path) -> Path:
-    return state_home() / "website-publications" / f"{page_key(page_dir)}.json"
-
-
-def _site() -> tuple[Path, dict]:
-    from leaf_website import SITE_MANIFEST
-
-    site_root = Path(os.environ["LEAF_SITE_ROOT"]).resolve()
-    return site_root, json.loads((site_root / SITE_MANIFEST).read_text())
-
-
-def _page_root(page_dir: Path) -> tuple[Path, dict, str] | None:
-    """The site, its manifest and the root the site serves `page_dir` at, or None
-    where it serves the directory at none."""
-    site_root, manifest = _site()
-    for root, value in manifest["pages"].items():
-        if (site_root / value["directory"]).resolve() == page_dir.resolve():
-            return site_root, manifest, root
-    return None
-
-
-def publish(page: PageTransaction) -> None:
-    """Publish a page whose reading moved since this container last published it,
-    under the caller's append lease; failure remains a failed commit."""
-    if not os.environ.get("LEAF_PAGE_STORE_URL"):
-        return
-    if (site := _page_root(page.page_dir)) is None:
-        return
-    site_root, manifest, root = site
+def publish_record(
+    page: PageTransaction, site_root: Path, manifest: dict, root: str
+) -> str:
+    """Activate the page's source and publish its record and responses as the site's
+    `root`, under the caller's append lease, and return the reading they were taken at
+    (`record_reading`)."""
     activation = activate_source(page.page_dir, transaction=page)
     fingerprint = record_reading(page.page_dir)
-    token = _published(page.page_dir)
-    published = PUBLISHED.read(token)
-    if published is not None and published["fingerprint"] == fingerprint:
-        return
     files = _record_files(page.page_dir)
     with TemporaryFile() as buffer:
         blobs = _BlobSet(buffer)
@@ -503,20 +444,16 @@ def publish(page: PageTransaction) -> None:
         commit = {"root": root, "identity": prepared["identity"]}
         with _request("/publication", release, commit):
             pass
-    token.parent.mkdir(parents=True, exist_ok=True)
-    PUBLISHED.write(token, {"fingerprint": fingerprint})
+    return fingerprint
 
 
-def publish_drafts(page_dir: Path, drafts: dict, replaces: dict | None) -> dict | None:
-    """Replace the Durable Object's copy of a page's drafts store where it still holds
-    `replaces`, the store and version the container's file held (None for none), and
-    return the store the object holds once it answers, None for none. `drafts.py`
-    calls this under the store's lock before it replaces the file; failure fails the
-    write. The store travels whole in one request, since it holds only what the user
-    is writing."""
-    if (site := _page_root(page_dir)) is None:
-        return drafts
-    _site_root, manifest, root = site
+def save_drafts(
+    release: str, root: str, drafts: dict, replaces: dict | None
+) -> dict | None:
+    """Replace the Durable Object's copy of the drafts store of the site's `root` where
+    it still holds `replaces`, and return the store it holds once it answers
+    (`commit.publish_drafts`). The store travels whole in one request, since it holds
+    only what the user is writing."""
     body = {"root": root, "replaces": replaces, "drafts": drafts}
-    with _request("/drafts", manifest["release"], body) as response:
+    with _request("/drafts", release, body) as response:
         return json.load(response)["drafts"]

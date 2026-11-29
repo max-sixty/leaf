@@ -390,8 +390,9 @@ def test_a_sample_the_reader_would_see_arrive_holds_presentation(browser, serve)
         browser, serve, "<h1>Containing page</h1>" + live_sample("practice")
     )
     page.evaluate("""() => {
-        window.presentedAtSampleReady = document.querySelector('#practice').ready.then(
-            () => document.body.hasAttribute('data-lf-presented'));
+        document.querySelector('#practice').addEventListener('lf-sample-ready', () => {
+            window.presentedAtSampleReady = document.body.hasAttribute('data-lf-presented');
+        }, {once: true});
     }""")
     release()
     wait_until_ready(page)

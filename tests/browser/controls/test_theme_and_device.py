@@ -865,12 +865,13 @@ CODE_CONTRAST = """() => {
         probe.remove();
         return colour;
     };
+    const code = document.querySelector('#code');
     const diff = document.querySelector('#patch').shadowRoot;
     const row = document.querySelector('#doc .lf-text-document-run > *');
     const readings = [
-        ...[...document.querySelectorAll('#code .lf-code-line')].map((line) =>
+        ...[...code.querySelectorAll('.lf-code-line')].map((line) =>
             [`code line ${line.dataset.lfLine}'s number`, contrast(line, {pseudo: '::before'})]),
-        ['the highlighted line', contrast(document.querySelector('#code [data-lf-hi]'))],
+        ['the highlighted line', contrast(code.querySelector('[data-lf-hi]'))],
         ['the code note', contrast(document.querySelector('#code lf-note'))],
         ['the document caption', contrast(document.querySelector('#doc figcaption'))],
         ["a document line's number", contrast(row, {pseudo: '::before'})],
@@ -888,7 +889,7 @@ CODE_CONTRAST = """() => {
     // previewed document's Source tab, which the preview's height sets, and a diff's rows.
     const canvases = Object.fromEntries([
         ['plain', document.querySelector('#plain')],
-        ['lf-code', document.querySelector('#code pre')],
+        ['lf-code', code.querySelector('.lf-code-source')],
         ['listing', document.querySelector('#doc .lf-text-document-listing > pre')],
         ['source tab', document.querySelector('#notes lf-tab:has(> .lf-text-document-listing)')],
         ['diff rows', diff.querySelector('.lf-diff-file > details')],
@@ -898,7 +899,7 @@ CODE_CONTRAST = """() => {
     // block, and the one on lf-code's toolbar, beside its source.
     const copies = Object.fromEntries([
         ['plain', document.querySelector('.lf-block-controls .lf-code-copy')],
-        ['lf-code', document.querySelector('#code > .lf-code-bar .lf-code-copy')],
+        ['lf-code', code.querySelector('.lf-code-bar .lf-code-copy')],
     ].map(([name, element]) => [name, luminance(paint(grounds(element)))]));
     return {
         canvases,

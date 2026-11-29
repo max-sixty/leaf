@@ -34,12 +34,14 @@
      gives the component new props when it moves. It reads the element's attributes
      too, and only there does the component see its element. `reread()` asks for it
      to be read again, for an input no signal carries, such as a media query, an event
-     on the author's nodes or a reading Leaf holds back (`HeldReading`) until it lets
-     it go. `module-widgets.md`, "Effect lifetimes", describes when to use the signal.
+     on the author's nodes. `module-widgets.md`, "Effect lifetimes", describes when to
+     use the signal. To hold a reading, give it to a Mount that follows its args and
+     disposes its `HeldReading` when the scope closes.
      DOM nodes from this window compare by identity, including as Mount args, when
      `inputs` returns them in arrays or enumerable string-keyed fields of plain records.
    - `options.properties`, names of properties the page's own code sets on the
-     element, which keeps what is set. Each is a prop of that name.
+     element, which keeps what is set. Each is a prop of that name. An assigned
+     object is the same prop value only as itself.
 
    `options.members` are properties that read and write the Model instead: reading one
    gives what its `get` reads off the Model, and setting one sends the root the message
@@ -564,6 +566,9 @@ export function defineWidget(
             return this.#properties[name];
           },
           set(value) {
+            // An assigned object can itself be a request, even when its fields match.
+            if (value !== null && typeof value === "object")
+              Equal.byReferenceUnsafe(value);
             this.#properties = { ...this.#properties, [name]: value };
             if (this.#root) this.#update();
             else this.#ask();

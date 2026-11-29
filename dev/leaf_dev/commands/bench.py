@@ -556,6 +556,21 @@ def call_diff_sections(n: int) -> str:
     )
 
 
+def trace_comparisons(n: int) -> str:
+    """Real comparison controls with a shared empty manifest, so image and archive
+    size contribute no startup growth."""
+    return page(
+        "Recording comparisons",
+        "".join(
+            f'<lf-trace-compare id="recordings-{i}">'
+            f'<lf-trace id="before-{i}" label="Before" source="recording"></lf-trace>'
+            f'<lf-trace id="after-{i}" label="After" source="recording"></lf-trace>'
+            "</lf-trace-compare>"
+            for i in range(n)
+        ),
+    )
+
+
 def prose_sections(n: int, track: str = "") -> str:
     """`n` sections of headings and paragraphs after one ask: the document grows, and
     the widgets don't. `track` is what a sidebar beside it holds, if anything."""
@@ -640,6 +655,23 @@ def side_asks(n: int) -> str:
         f'<lf-tab id="t{g}" label="Tab {g}">{ask(g)}</lf-tab>' for g in range(1, n + 1)
     )
     return page("Asks", f'<lf-tabs id="tabs" list="side">{tabs}</lf-tabs>')
+
+
+def tab_sets(n: int) -> str:
+    """`n` sections, each a boxed tab set of three tabs, so what each set costs as it
+    draws, opens a tab and lays out grows with `n`, where `side_asks` grows the tabs of
+    one set."""
+    sets = "".join(
+        f'<section id="s{g}"><h2>Section {g}</h2><lf-tabs id="tabs{g}">'
+        + "".join(
+            f'<lf-tab id="t{g}-{t}" label="Tab {t}"><p>Tab {t} of set {g}, with a '
+            f'<a href="#s1">link</a>.</p></lf-tab>'
+            for t in range(1, 4)
+        )
+        + "</lf-tabs></section>"
+        for g in range(1, n + 1)
+    )
+    return page("Tab sets", sets)
 
 
 def document_text(d: int, first: str | None = None) -> str:
@@ -841,6 +873,7 @@ COLLECTIONS: dict[str, Collection] = {
     "contents": Collection(contents_sections),
     "documents": Collection(side_documents, data=document_sources),
     "asktabs": Collection(side_asks),
+    "tabsets": Collection(tab_sets),
     "widgets": Collection(
         ask_sections, lambda n: [pick(g, g % 4 + 1) for g in range(1, n + 1)]
     ),
@@ -883,6 +916,19 @@ COLLECTIONS: dict[str, Collection] = {
     "calldiffs": Collection(
         call_diff_sections,
         data=lambda n: {f"c{g}": call_diff(g) for g in range(1, n + 1)},
+    ),
+    "trace-comparisons": Collection(
+        trace_comparisons,
+        data=lambda _: {
+            "recording": {
+                "archive": {"sha256": "0" * 64, "format": 10},
+                "viewerUrl": "https://example.com/trace",
+                "streams": [],
+                "pages": [],
+                "actions": [],
+                "images": [],
+            }
+        },
     ),
     "options": Collection(
         lambda n: page("Options", ask(1, options=n)),

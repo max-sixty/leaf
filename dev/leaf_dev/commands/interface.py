@@ -26,9 +26,12 @@ Each part is read from the list that defines it, as the check that guards it rea
   a member of the element or its class (`lf` then a capital, `static name`, or
   `name()` where no function has that name), or of an event Leaf's runtime listens for
   or makes. A lead named by a registry field, as `record.property` is, belongs to the
-  declaration key `verbs`. For members and events the census reads no other
-  reference, and `dev/tests/model/test_interface.py` holds the index to the ones the
-  other references give.
+  declaration key `verbs`. `dev/tests/model/test_interface.py` checks that the census
+  accounts for the protocol names the references give.
+- Bundled widget APIs: the events and element members a bundled widget's reference
+  gives page scripts. In inline code, an event starts with the widget's tag and a
+  member follows the reference's receiver name. The census qualifies each member with
+  its widget tag.
 - Modules: the paths `$public-modules` in the kernel registry admits outside the
   library (`/runtime/lib/`): Leaf's own modules under `/runtime/`, such as
   `widget-api.js` and `effect-widget.js`, and the dependencies Leaf serves under
@@ -85,7 +88,7 @@ out Leaf's own registry, whose elements a key's form names instead. A use is:
   path `$public-modules` spells;
 - for a function or a vendored export, a script's import of it by name from a module
   that exports it;
-- for a protocol member, a script's property of its name; for an event, a call in a
+- for an element member, a script's property of its name; for an event, a call in a
   script that listens for or makes it (`Tree.events`); for a mark, its name, or its
   `dataset` property, in a file's code less its comments;
 - for a styling name, its name in a file's code less its comments;
@@ -149,6 +152,7 @@ PARTS = {
     "keys": "Declaration keys",
     "elements": "Leaf's elements",
     "protocol": "The widget protocol",
+    "widgets": "Bundled widget APIs",
     "contracts": "Data contracts",
     "modules": "Modules",
     "functions": "Functions",
@@ -162,6 +166,8 @@ CODE = {".css", ".py", *SCRIPTS}
 LIBRARY = "browser/runtime/lib/"
 KERNEL = "browser/runtime/kernel-registry.json"
 THEME = "browser/styles/tokens.css"
+# Each widget's reference and the receiver it uses for element members.
+WIDGET_REFERENCES = {"lf-sample": ("live-samples.md", "sample")}
 # The calls whose first argument names an event: listening for one, or making one, as
 # an `Event` subclass's constructor does through `super`.
 EVENT_CLASSES = {"Event", "CustomEvent", "ErrorEvent"}
@@ -582,7 +588,26 @@ def elements(tree: Tree) -> dict[str, Name]:
     return rows
 
 
-def protocol(tree: Tree, functions: dict[str, Name]) -> dict[str, Name]:
+def widget_apis(tree: Tree) -> dict[str, Name]:
+    """The page-script names each bundled widget documents, qualified by owner."""
+    rows = {}
+    for tag, (reference, receiver) in WIDGET_REFERENCES.items():
+        path = f"{REFERENCES}/{reference}"
+        if path not in tree.files:
+            continue
+        for span in spans(tree.text(path)):
+            if re.fullmatch(rf"{re.escape(tag)}(?:-[a-z0-9]+)+", span):
+                rows[span] = Name("event")
+            elif member := re.match(
+                rf"(?:await )?{re.escape(receiver)}\.([\w$]+)", span
+            ):
+                rows[f"{tag}.{member[1]}"] = Name("member")
+    return rows
+
+
+def protocol(
+    tree: Tree, functions: dict[str, Name]
+) -> tuple[dict[str, Name], dict[str, Name]]:
     index = tree.text(f"{REFERENCES}/module-widgets.md").split("\n## ", 1)[0]
     leads = set(re.findall(r"^- \*\*`([^`]+)`", index, re.M))
     # The events Leaf hears or makes that the library exports by name are the
@@ -615,16 +640,18 @@ def protocol(tree: Tree, functions: dict[str, Name]) -> dict[str, Name]:
             marks[name] = re.compile(
                 rf"(?<![\w$-])(?:{re.escape(name)}|{dataset})(?![\w$-])"
             )
+    widgets = widget_apis(tree)
+    names = [(name.rsplit(".", 1)[-1], row) for name, row in (rows | widgets).items()]
     for path, user in tree.code_users():
         events, held = tree.events(path), tree.properties(path)
-        for name, row in rows.items():
+        for name, row in names:
             if (
                 marks[name].search(tree.code(path))
                 if row.form == "mark"
                 else name in (events if row.form == "event" else held)
             ):
                 row.used(user, path)
-    return rows
+    return rows, widgets
 
 
 def exports(tree: Tree, path: str) -> set[str]:
@@ -816,7 +843,7 @@ def census(tree: Tree) -> dict[str, dict[str, Name]]:
     read["functions"] = functions(tree)
     read["vendored"] = vendored(tree)
     read["parts"] = parts(tree)
-    read["protocol"] = protocol(tree, read["functions"])
+    read["protocol"], read["widgets"] = protocol(tree, read["functions"])
     read["styling"] = styling(tree)
     imported = {
         path: (user, tree.imported_modules(path))
@@ -926,9 +953,10 @@ def printed(parts: dict[str, dict[str, Name]]) -> str:
 @base_option()
 def interface(as_json: bool, base: str | None) -> None:
     """Print every name a package's author can lean on Leaf for: an element
-    declaration's keys, Leaf's elements, the widget protocol, data contracts, modules,
-    functions, vendored exports, parts and styling names, each with its form and what
-    uses it. With --base, print the names this tree adds and removes."""
+    declaration's keys, Leaf's elements, the widget protocol, bundled widget APIs,
+    data contracts, modules, functions, vendored exports, parts and styling names,
+    each with its form and what uses it. With --base, print the names this tree adds
+    and removes."""
     head = census(Tree.working())
     if base is None:
         click.echo(

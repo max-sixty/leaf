@@ -118,9 +118,8 @@ def _sample_containment_page():
   <button id="show-page" type="button">Show page conversation</button>
   <button id="show-panel" type="button">Show panel conversation</button>
   <button id="reset-child" type="button">Restart conversation</button>
-  <output id="completed">0</output>
 </div>
-<div style="height: 1400px"></div>
+<div style="height: 1100px"></div>
 <lf-sample id="practice" label="Contained conversation" window>
   <template id="practice-source" data-sample data-sample-events="history">
     <h1>Child conversation</h1>
@@ -148,16 +147,18 @@ def _sample_containment_page():
     "text":"The destination is inside the nested reading region.\\n\\n<details><summary>Read the checks</summary><p>The reading region contains the destination.</p></details>"}]
 </script>
 <script type="module">
-  const sample = document.querySelector('#practice');
-  let surface = 'page';
-  let completed = 0;
+  let sample = document.querySelector('#practice');
   for (const button of document.querySelectorAll('#host-controls button')) {
-    button.addEventListener('click', async () => {
-      if (button.id === 'reset-child') await sample.reset();
-      else surface = button.id === 'show-page' ? 'page' : 'panel';
-      const shown = await sample.showThread('question', {surface});
-      document.querySelector('#completed').textContent =
-        shown ? String(++completed) : 'cancelled';
+    button.addEventListener('click', () => {
+      if (button.id === 'reset-child') {
+        const fresh = sample.cloneNode(false);
+        fresh.append(sample.querySelector(':scope > template[data-sample]').cloneNode(true));
+        fresh.threadTarget = sample.threadTarget;
+        sample.replaceWith(fresh);
+        sample = fresh;
+      } else {
+        sample.threadTarget = {id: 'question', surface: button.id === 'show-page' ? 'page' : 'panel'};
+      }
     });
   }
 </script>
@@ -833,23 +834,13 @@ def test_live_sample_full_view_keeps_the_child_and_returns_after_inner_escape(
 
     full.click()
     sample.get_by_role("button", name="Reset", exact=True).click()
-    sample.evaluate("sample => sample.ready")
+    expect(sample).to_have_js_property("loadState", "ready")
     expect(back).to_be_visible()
     expect(
         sample.frame_locator("iframe").locator("#child-a .lf-pick")
     ).to_have_attribute("aria-checked", "false")
     back.press("Escape")
     expect(full).to_be_focused()
-
-    full.click()
-    sample.evaluate("""sample => {
-      const parent = sample.parentNode;
-      const next = sample.nextSibling;
-      sample.remove();
-      parent.insertBefore(sample, next);
-    }""")
-    expect(full).to_be_visible()
-    assert sample.locator("dialog").evaluate("view => !view.matches(':modal')")
 
 
 def test_thread_panel_gallery_shows_independent_live_views(browser, serve):
@@ -906,11 +897,8 @@ def test_thread_panel_gallery_shows_independent_live_views(browser, serve):
     expect(views["overview"].locator(f"{threads} .lf-fp-thread")).to_have_count(3)
     reset.focus()
     expect(reset).to_be_focused()
-    assert (
-        page.locator("#on-you-sample").evaluate(
-            "sample => sample.showThread('98850286')"
-        )
-        is True
+    page.locator("#on-you-sample").evaluate(
+        "sample => { sample.threadTarget = {id: '98850286'}; }"
     )
     expect(reset).to_be_focused()
     expect(anchored).to_be_visible()
@@ -925,12 +913,10 @@ def test_thread_panel_gallery_shows_independent_live_views(browser, serve):
     child_field = views["you"].locator(".lf-fp-field leaf-text")
     child_field.click()
     expect(child_field).to_be_focused()
-    assert (
-        page.locator("#on-you-sample").evaluate(
-            "sample => sample.showThread('98850286', {surface: 'panel'})"
-        )
-        is False
+    page.locator("#on-you-sample").evaluate(
+        "sample => { sample.threadTarget = {id: '98850286', surface: 'panel'}; }"
     )
+    rendered(page)
     expect(views["you"].locator(PANEL_THREAD)).to_have_count(0)
     expect(child_field).to_be_focused()
 
@@ -940,9 +926,8 @@ def test_sample_child_passage_and_reply_gestures_scroll_only_the_child(browser, 
     page = open_page(browser, serve(_sample_containment_page()))
     resized(page, 1000, 720)
     sample = page.locator("#practice")
-    sample.evaluate("async sample => { await sample.ready; }")
+    expect(sample).to_have_js_property("loadState", "ready")
     page.locator("#show-panel").click()
-    expect(page.locator("#completed")).to_have_text("1")
     frame = sample.locator("iframe")
     page.evaluate(
         """() => scrollTo({top: scrollY +
@@ -978,7 +963,7 @@ def test_sample_child_passage_and_reply_gestures_scroll_only_the_child(browser, 
 
     # A real child disclosure keeps its focused toggle in its own conversation.
     page.locator("#show-panel").click()
-    expect(page.locator("#completed")).to_have_text("2")
+    expect(child.locator(f'{PANEL_THREAD}[data-lf-thread="question"]')).to_be_visible()
     expand = child.locator(".lf-fp-view summary").filter(has_text="Read the checks")
     expand.scroll_into_view_if_needed()
     before = page.evaluate("scrollY")
@@ -1031,7 +1016,7 @@ def test_sample_editor_focus_preserves_outer_scroll_and_the_caret(
         ),
     )
     sample = page.locator("#practice")
-    sample.evaluate("async sample => await sample.ready")
+    expect(sample).to_have_js_property("loadState", "ready")
     child = sample.locator("iframe").element_handle().content_frame()
     child.evaluate("""async () => {
       const editor = document.createElement('leaf-text');
@@ -1941,9 +1926,7 @@ def test_a_live_revision_mounts_and_resets_its_new_sample(browser, serve):
     wait_until_ready(page)
 
 
-def test_sample_fixture_history_presents_before_ready_and_returns_on_reset(
-    browser, serve
-):
+def test_sample_fixture_history_follows_the_target_on_mount_and_reset(browser, serve):
     """Shared authored history starts independent windows before host controls run."""
     source = leaf_page(
         "History study",
@@ -1969,11 +1952,12 @@ def test_sample_fixture_history_presents_before_ready_and_returns_on_reset(
         </script>
         <script type="module">
           let arrivals = 0;
-          document.addEventListener('lf-sample-ready', async event => {
-            const sample = event.detail.sample;
-            await sample.showThread('question', {surface: 'panel'});
+          document.addEventListener('lf-sample-ready', () => {
             document.querySelector('#arrivals').textContent = String(++arrivals);
           });
+          for (const sample of document.querySelectorAll('lf-sample')) {
+            sample.threadTarget = {id: 'question', surface: 'panel'};
+          }
         </script>
         """,
     )
@@ -2029,9 +2013,8 @@ def test_sample_host_view_changes_leave_its_scroll_and_keyboard_position(
     # The child's window holds a rail, so its page surface is a margin card; a
     # narrower one opens every thread in its panel.
     sample.evaluate("sample => { sample.style.width = '1100px'; }")
-    sample.evaluate("async sample => { await sample.ready; }")
+    expect(sample).to_have_js_property("loadState", "ready")
     frame = sample.locator("iframe")
-    completed = 0
     for position in ("offscreen", "partial"):
         page.evaluate(
             """position => {
@@ -2056,11 +2039,8 @@ def test_sample_host_view_changes_leave_its_scroll_and_keyboard_position(
             button.scroll_into_view_if_needed()
             before = page.evaluate("scrollY")
             button.click()
-            completed += 1
-            expect(page.locator("#completed")).to_have_text(str(completed))
+            expect(sample).to_have_js_property("loadState", "ready")
             child = frame.element_handle().content_frame()
-            expect(button).to_be_focused()
-            assert page.evaluate("scrollY") == before
             if panel_open:
                 expect(
                     child.locator(f'{PANEL_THREAD}[data-lf-thread="question"]')
@@ -2073,6 +2053,8 @@ def test_sample_host_view_changes_leave_its_scroll_and_keyboard_position(
                 ).to_be_visible()
                 # The page draws it, so the panel's view of it goes: it shows once.
                 expect(child.locator(PANEL_THREAD)).to_have_count(0)
+            expect(button).to_be_focused()
+            assert page.evaluate("scrollY") == before
 
 
 def test_live_samples_keep_real_gestures_and_drafts_inside_the_child(browser, serve):
@@ -2279,7 +2261,7 @@ def test_a_window_sample_is_a_whole_leaf_window_that_scrolls_inside(browser, ser
     )
     page = open_page(browser, serve(source))
     sample = page.locator("#window-sample")
-    reading = sample.evaluate("async sample => await sample.ready")
+    expect(sample).to_have_js_property("loadState", "ready")
     child_frame = sample.locator("iframe").element_handle().content_frame()
     child = child_frame.evaluate(
         """() => ({
@@ -2288,7 +2270,6 @@ def test_a_window_sample_is_a_whole_leaf_window_that_scrolls_inside(browser, ser
           page: document.documentElement.scrollHeight,
         })"""
     )
-    assert reading["block"] == child["block"]
     assert not child["block"]
     assert child["panel"] != "none"
     frame = sample.locator("iframe")
@@ -2443,11 +2424,10 @@ def test_live_samples_release_pending_allocations_and_can_reconnect(browser, ser
     )
     page.evaluate("""() => {
         window.detachedPractice = document.querySelector('#first-practice');
+        window.detachedFrame = detachedPractice.querySelector('iframe');
         detachedPractice.remove();
     }""")
-    page.wait_for_function(
-        "!detachedPractice.querySelector('iframe').hasAttribute('src')"
-    )
+    page.wait_for_function("!detachedFrame.hasAttribute('src')")
     page.evaluate("document.querySelector('main').append(detachedPractice)")
     expect(reset).to_be_enabled()
     expect(sample.get_by_role("button", name="Full view", exact=True)).to_be_visible()

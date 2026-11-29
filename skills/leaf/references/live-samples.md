@@ -95,26 +95,39 @@ the template to their space-separated ids. A thread the parent's log doesn't hol
 skipped, and the content the threads anchor to must exist in the sample. A template uses either `data-sample-events` or `data-sample-threads`, not
 both.
 
-The sample is a separate, sandboxed document: its styles and scripts apply only to it,
-and neither page can read the other's DOM, storage or functions. A page module drives a
-sample through the element's API:
+## Page-script controls
 
-- `await sample.ready` resolves once the sample is usable, and rejects if it can't load.
-  It waits while the sample hasn't started, and the parent doesn't wait for samples
-  off screen, so await `ready` rather than the page's presentation.
-- `await sample.reset()` replaces the sample with a fresh copy, or starts one that
-  hasn't started.
-- The bubbling `lf-sample-ready` event, with `detail.sample`, fires after every load,
-  including Reset and reloads; reapply any view your controls chose there.
-- `await sample.showThread(id)` shows a thread by its root event id, as its marker
-  would; `{surface: "panel"}` shows it in the sample's Leaf panel, or with no id the
-  panel's Threads. It returns false when a newer selection, Reset or a reload of the
-  sample replaces it.
+The sample is a sandboxed document. The sandbox keeps each page's DOM, styles,
+functions and storage private.
+A page module gives a live sample requests through properties and listens for events
+on the element.
 
-Use these rather than clicking the sample's controls or reading its DOM. Write the
-sample's content in the template rather than copying rendered controls from the parent.
-The child-page API applies only to samples with a template. A direct template selects
-this isolated mode even when `interactive` is present.
+- Listen for the bubbling `lf-sample-ready` after each successful load, including
+  Reset and reload. It carries `detail.sample`. A failed load fires the bubbling
+  `lf-sample-failed` with `detail.sample` and `detail.failure`, the message explaining
+  what failed. Read the read-only `sample.loadState` if your listener starts later.
+  It is `idle` before loading, `loading` while starting, then `ready` or `failed`.
+- Set `sample.threadTarget = {id}` to show a thread by its root event id as its marker
+  would. Add `surface: "panel"` to use the sample's Leaf panel, or omit `id` with
+  that surface to open the Threads list. Setting the same object again does nothing.
+  Assign a new object to repeat or replace the request, and `null` to clear it.
+  Each new child, including one started by Reset or a reload, shows the current target.
+- Set `sample.restoreLocation` to the `AbortSignal` for a gesture temporarily
+  borrowing focus from the sample. A fresh active signal asks the child to return to
+  its last focused control. The child checks that its document has focus when it acts.
+
+To start a fresh sample from a script, replace it with a new element carrying the
+authored template. Clone the element's attributes and the template, leaving the rendered
+controls and iframe with the old sample.
+
+```js
+const fresh = sample.cloneNode(false);
+fresh.append(sample.querySelector(":scope > template[data-sample]").cloneNode(true));
+sample.replaceWith(fresh);
+```
+
+These properties and events apply to live samples with a direct template. The
+template selects isolated mode even when `interactive` is present.
 
 An ordinary served Leaf page can also appear in a plain `<iframe src="…">`, with its own
 lasting history, inside a page of the same origin or inside another Leaf page this

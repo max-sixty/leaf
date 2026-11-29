@@ -15,15 +15,27 @@
           <lf-atlas-task id="parser-entities" label="Entity boundaries" status="active">
             <strong>Entity boundaries</strong> Three corpus cases remain.
             <lf-atlas-worker id="wren" state="working" on="parser-entities">
-              <strong>wren</strong> Owns entity boundaries.
-              <lf-atlas-tree id="tree-wren" source="project-worktrees"></lf-atlas-tree>
+              <strong slot="name">wren</strong>
+              <div>
+                Owns entity boundaries.
+                <lf-atlas-tree
+                  id="tree-wren"
+                  source="project-worktrees"
+                ></lf-atlas-tree>
+              </div>
             </lf-atlas-worker>
           </lf-atlas-task>
           <lf-atlas-task id="parser-cdata" label="CDATA edge cases" status="active">
             <strong>CDATA edge cases</strong> Eleven legacy exports replay cleanly.
             <lf-atlas-worker id="finch" state="working" on="parser-cdata">
-              <strong>finch</strong> Owns the escaped-markup cases.
-              <lf-atlas-tree id="tree-finch" source="project-worktrees"></lf-atlas-tree>
+              <strong slot="name">finch</strong>
+              <div>
+                Owns the escaped-markup cases.
+                <lf-atlas-tree
+                  id="tree-finch"
+                  source="project-worktrees"
+                ></lf-atlas-tree>
+              </div>
             </lf-atlas-worker>
           </lf-atlas-task>
         </lf-atlas-task>

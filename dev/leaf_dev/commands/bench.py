@@ -154,7 +154,7 @@ from leaf_dev.browser import (
     load,
     tab,
 )
-from leaf_dev.example_data import data_file, named_source
+from leaf_dev.example_data import data_file, named_source, page_files
 from leaf_dev.main_thread import SCRIPT as MAIN_THREAD
 from leaf_dev.main_thread import main_thread
 from leaf_dev.painted import SCRIPT as PAINTED
@@ -870,15 +870,43 @@ def exchange(m: int) -> list[dict]:
     return [message, summary]
 
 
+def atlas_sections(n: int) -> str:
+    # Independent scopes keep the amount of work one plan reads fixed.
+    scopes = (
+        f'<section id="plan-{i}"><h2>Importer plan {i}</h2>'
+        f'<div id="overview-{i}"><output data-atlas-count="progress"></output>'
+        '<button type="button" class="atlas-refresh" disabled>Show latest</button>'
+        '<details class="atlas-stopped" open><summary>Stopped work</summary><ul></ul></details></div>'
+        f'<lf-atlas-plan id="scope-{i}" overview="overview-{i}">'
+        f'<lf-atlas-task id="task-{i}" status="blocked"><strong>Parser review</strong>'
+        f'<lf-atlas-worker id="worker-{i}" state="working" on="task-{i}">'
+        '<strong slot="name">Parser worker</strong><div>Checking declarations.'
+        f'<lf-atlas-tree id="tree-{i}" source="atlas-worktrees"></lf-atlas-tree>'
+        "</div></lf-atlas-worker></lf-atlas-task></lf-atlas-plan></section>"
+        for i in range(n)
+    )
+    return page("Atlas plans", "".join(scopes))
+
+
+def atlas_data(n: int) -> dict:
+    if not n:
+        return {}
+    data = json.loads(data_file(named_source("command-hub")).read_text())
+    record = data["atlas-worktrees"]["tree-w-1"]
+    return {"atlas-worktrees": {f"tree-{i}": record for i in range(n)}}
+
+
 class Collection(NamedTuple):
     """A page that holds `n` of one collection and a fixed amount of the rest: its
     authored markup, the events its log holds after it, how many versions of the
-    page are saved before the log, and the value of each source it binds."""
+    page are saved before the log, and the value of each source it binds. Its
+    optional example companion supplies page-owned modules from the arm being measured."""
 
     authored: Callable[[int], str]
     log: Callable[[int], list[dict]] = lambda _: []
     versions: Callable[[int], int] = lambda _: 1
     data: Callable[[int], Mapping[str, object]] = lambda _: {}
+    companion: str | None = None
 
     def sources(self, n: int) -> list[str]:
         """Each saved version's markup, oldest first: the authored page, its heading
@@ -924,6 +952,7 @@ COLLECTIONS: dict[str, Collection] = {
     "drafts": Collection(draft_sections),
     "decks": Collection(decks),
     "glosses": Collection(gloss_paragraphs),
+    "atlas": Collection(atlas_sections, data=atlas_data, companion="command-hub"),
     "charts": Collection(
         lambda n: page(
             "Charts",
@@ -1986,6 +2015,14 @@ INPUTS: dict[str, Input] = {
         after=100,
         needs="lf-call-diff",
     ),
+    "atlas-worker": Input(
+        press,
+        4,
+        partial(aim_at_press, selector="lf-atlas-worker .atlas-worker-state"),
+        each=False,
+        after=100,
+        needs="lf-atlas-worker",
+    ),
     "gloss": Input(
         press,
         4,
@@ -2818,15 +2855,20 @@ def serving(name: str, n: int | None, arm_dir: Path, scratch: Path):
     if n is None:
         source = named_source(name)
     else:
-        *earlier, authored = COLLECTIONS[name].sources(n)
+        collection = COLLECTIONS[name]
+        *earlier, authored = collection.sources(n)
         source = scratch / "source" / "page.html"
         (source.parent / "versions").mkdir(parents=True)
         source.write_text(authored)
         for version, markup in enumerate(earlier, 1):
             (source.parent / "versions" / f"page.v{version}.html").write_text(markup)
-        if values := COLLECTIONS[name].data(n):
+        if companion := collection.companion:
+            shutil.copytree(
+                arm_dir / "examples" / f"{companion}.page", page_files(source)
+            )
+        if values := collection.data(n):
             data_file(source).write_text(json.dumps(values))
-        if events := COLLECTIONS[name].log(n):
+        if events := collection.log(n):
             # Not the source's stem, which would make it the page's own history.
             seed = scratch / "seed.jsonl"
             seed.write_text("".join(json.dumps(event) + "\n" for event in events))
@@ -3086,6 +3128,10 @@ def server_pages(
             (versions / "index.html").write_text(source)
             if not built:
                 cmd_init(versions, packages)
+                if companion := collection.companion:
+                    shutil.copytree(
+                        ROOT / "examples" / f"{companion}.page", versions / "page"
+                    )
             activation = activate_source(versions)
             assert activation.error is None, activation.error
             built.append(source)

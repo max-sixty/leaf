@@ -1054,9 +1054,15 @@ press must fall inside the glide's 140ms on a starved machine. A correction woul
 mean Leaf stepping the page itself, and a script can't read the native step's
 distance (dom/scrolling.js header). The glide matrix in
 `tests/journeys/navigation/test_reading_place.py` holds the `t`-then-PageDown cases
-in Chromium as a non-strict expected failure. Recheck with that bare page on the
-macOS runner: a few hundred copies that all pass, beside Leaf's two cases passing
-every copy, mean the gap has closed and the mark can go.
+in Chromium as a non-strict expected failure. The bare page is
+`test_bare_pagedown_steps_after_a_handler_scrolls` in
+`tests/journeys/navigation/test_probe_bare_pagedown.py`, kept out of main at commit
+`85941db3b5a2b848d83266fad570a05d1f35bd7a` on the branch
+`flake/issue-6744-bare-pagedown`. To recheck, put that file on a branch of main and
+dispatch `ci` there with `flake` naming its `focus-flow-probe` and
+`focus-anchored-probe` cases beside Leaf's two `[browser-t-PageDown-*]` cases. A few
+hundred copies of the bare page that all pass, beside Leaf's two cases passing (as
+`xpassed`) in every copy, mean the gap has closed and the mark can go.
 
 ### A reveal of an anchored fixed box before the next frame in Chromium
 

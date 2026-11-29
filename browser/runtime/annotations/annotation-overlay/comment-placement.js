@@ -87,13 +87,15 @@
    inside the boundary, over its passage or element if it must, and once it fills the
    boundary scrolls its own content. Only `makeRoom` scrolls, for a card opening under
    or over its target (`size-page-still`). A surface is opening until it first
-   stands. The first move Leaf then starts in its scroller before any later input
-   (dom/scrolling.js, `scrollStarts`) opens it once more, until it stands again. A walk
-   opens its card before its landing brings the card's words in from beyond the
-   window, so the card makes its room again where that landing leaves them, on the
-   side it chose. A scroll a later input makes, or one Leaf doesn't start, such as a
-   keeper holding the reader's place, makes no room, so a card growing as an answer
-   arrives never moves the page.
+   stands. The first move Leaf then starts, before any later input, in its scroller or
+   a box inside it that carries its subject (dom/scrolling.js, `scrollStarts`) opens it
+   once more, until it stands again. A walk opens its card before its landing brings
+   the card's words in from beyond the window, so the card makes its room again where
+   that landing leaves them, on the side it chose, and drops the spot it stood at
+   before the landing, which was measured from where the words stood then. A scroll
+   a later input makes, or one Leaf doesn't start, such as a keeper holding the
+   reader's place, makes no room, so a card growing as an answer arrives never moves
+   the page.
 
    A surface keeps one line of itself still as its content changes (`keeps`), in
    client pixels from the rule's line: `row` beside, and under or over the edge of
@@ -183,6 +185,7 @@ import {
 import { inputs } from "../../base/inputs.js";
 
 import { scrollerFor } from "../../readings/reading-regions.js";
+import { scrollersOf } from "../../readings/scroll-containers.js";
 import { pointBand } from "../../readings/pointed-place.js";
 import { flowOf, marginSpot } from "./margin-layout.js";
 import { floatingGeometry, positioningScale } from "./floating.js";
@@ -420,6 +423,19 @@ export function commentBoundary({ scroller = pageScroller, at = null } = {}) {
     scroller: flow,
     key,
   });
+}
+
+// How many moves Leaf has started in the boxes whose scroll carries `element`, out
+// to the boundary's `scroller`: a walk can land its subject by scrolling a box inside
+// the boundary, as a long document's lines are.
+/** @param {Element} element @param {Element} scroller */
+function startsUnder(element, scroller) {
+  let count = 0;
+  for (const box of scrollersOf(element)) {
+    count += scrollStarts(box);
+    if (box === scroller) return count;
+  }
+  return count + scrollStarts(scroller);
 }
 
 /** @param {BoundaryKey} a @param {BoundaryKey} b */
@@ -1174,7 +1190,7 @@ export function commentPlacement() {
         forget();
       } else if (!input && opened) {
         // The scroll the surface asked for (`scrolled`) is no landing of the input's.
-        opened.starts = scrollStarts(scroller);
+        opened.starts = startsUnder(element, scroller);
       }
       input = key;
       // A choice is fresh where it picks the side. The surface is opening until it
@@ -1188,10 +1204,11 @@ export function commentPlacement() {
       if (
         opened &&
         opened.input === inputs.count &&
-        scrollStarts(scroller) > opened.starts
+        startsUnder(element, scroller) > opened.starts
       ) {
         opened = null;
         reopened = true;
+        held = null;
       }
       const opening = (held === null && initialHold === null) || reopened;
       side ??= unanchored
@@ -1207,7 +1224,7 @@ export function commentPlacement() {
             coarse,
           });
       if (fresh && !unanchored)
-        opened = { input: inputs.count, starts: scrollStarts(scroller) };
+        opened = { input: inputs.count, starts: startsUnder(element, scroller) };
       return {
         side,
         fresh,

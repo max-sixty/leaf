@@ -614,7 +614,8 @@ protocol or the store's format moves (`worker/src/storage.ts`), and so does
 container replacement. `docs/website.html`, **Private sessions**, owns the
 storage and identity contract.
 
-The append lease admits one staged successor per page. Preparation stores its descriptor
+The server publishes each page one publication at a time (`Publications`), so the store
+holds at most one staged successor per page. Preparation stores its descriptor
 and returns its content identity plus missing chunk digests. Commit names that identity;
 the stored descriptor supplies every file and response reference. Identical preparations
 share an identity; different content replaces it. Preparation refuses a page the current

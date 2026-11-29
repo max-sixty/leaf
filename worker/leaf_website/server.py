@@ -1422,16 +1422,16 @@ class WebsitePageEndpoint(PageEndpoint):
 
     def _answer(self, route, prepare=None) -> Response:
         """Answer as any page server does, once the page store holds the page as the
-        route left it, and follow the page from then on (`storage.Publications`). A
-        publication that fails fails the request, as any fault does."""
+        route left it (`storage.Publications`). A publication that fails fails the
+        request, as any fault does."""
         publications = self.publications
         if publications is None:
             return super()._answer(route, prepare)
 
         def published() -> Response:
+            publications.open(self.page_dir)
             answer = route()
             publications.settle(self.page_dir)
-            publications.follow(self.page_dir)
             return answer
 
         return super()._answer(published, prepare)
@@ -1698,9 +1698,9 @@ def main(port: int) -> None:
     site_root = Path(os.environ.get("LEAF_SITE_ROOT", "/app/site"))
     os.environ["LEAF_SITE_ROOT"] = str(site_root)
     from leaf_website.stalls import watch_stalls
-    from leaf_website.storage import Publications, restore
+    from leaf_website.storage import restore
 
-    publications = Publications(site_root) if restore(site_root) else None
+    publications = restore(site_root)
     if publications is not None:
         drafts.host = publications.hold_drafts
     agent_harness = WebsiteCodexHarness()

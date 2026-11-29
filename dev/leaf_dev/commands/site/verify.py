@@ -375,6 +375,17 @@ def verify_saved_state(browser, worker: LocalWorker) -> dict[str, dict]:
         "the next write lost the private document",
     )
     check(worker.containers() != asleep, "the mutation did not wake the container")
+    # The last good revision outlives a source that fails its check, so the active
+    # revision alone can't show the source was restored.
+    [woken] = worker.containers() - asleep
+    check(
+        worker.python(
+            woken,
+            SAVED_STATE_PAGE
+            + "print(json.dumps('saved-state-recall' in (page / 'index.html').read_text()))\n",
+        ),
+        "the next write lost the private source",
+    )
     # Opening the thread focuses its reply box, and a text box's focus starts the
     # session's container (`prewarmContainer`), so it comes after the reads and
     # the write above, which must each find the container stopped.

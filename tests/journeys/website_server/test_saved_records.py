@@ -21,8 +21,9 @@ from process.website_server import (
     write_manifest,
 )
 from process.website_server.test_saved_records import (
+    RESTORED,
     durable_page_store,
-    server_publications,
+    serving,
     settle,
 )
 
@@ -61,9 +62,9 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
     with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
         # A container restored from its store publishes its pages there
-        # (`server.main`).
-        assert restore(site)
-        publications = server_publications(site, monkeypatch)
+        # (`server.main`), from the page as a request first opens it.
+        publications = serving(restore(site), monkeypatch)
+        publications.open(private)
         chosen = append_command(
             private,
             {
@@ -135,13 +136,13 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
                 media_answer = json.load(response)
                 assert "path" in media_answer, media_answer
                 media_path = media_answer["path"]
-        # A fresh server, which holds no reading of its last publication,
-        # negotiates against the store's inventory. Only newly captured responses
-        # may need new chunks.
+        # A fresh container, which restored the page and holds no reading of its
+        # last publication, publishes it once, negotiating against the store's
+        # inventory. Only newly captured responses may need new chunks.
         uploads = len(stored["uploads"])
         previous = set(stored["blobs"])
         inventories = stored["inventories"]
-        settle(Publications(site), private)
+        settle(Publications(site, RESTORED), private)
         assert not previous.intersection(stored["uploads"][uploads:])
         assert stored["inventories"] == inventories + 1
         publication = stored["publications"][-1]
@@ -289,8 +290,8 @@ def test_a_later_release_restores_a_visitors_page_as_they_left_it(
     assert revision_path(later / "page", 1).stem != visited
     with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
-        assert restore(earlier)
-        publications = server_publications(earlier, monkeypatch)
+        publications = serving(restore(earlier), monkeypatch)
+        publications.open(earlier / "page")
         append_command(
             earlier / "page",
             {
@@ -304,8 +305,9 @@ def test_a_later_release_restores_a_visitors_page_as_they_left_it(
         settle(publications, earlier / "page")
 
         stored["release"] = "1" * 64
-        assert restore(later)
-        publications = server_publications(later, monkeypatch)
+        # The later release's container restored the page, so it publishes it once,
+        # saving its responses for this release.
+        publications = serving(restore(later), monkeypatch)
         restored = later / "page"
         assert revision_path(restored, 1).stem == visited
         assert b"Plan, republished" not in revision_path(restored, 1).read_bytes()
@@ -327,7 +329,7 @@ def test_a_later_release_restores_a_visitors_page_as_they_left_it(
 def test_saved_website_record_keeps_an_unstamped_revisions_publication_date(
     page_dir, tmp_path, monkeypatch
 ):
-    from leaf_website.storage import restore
+    from leaf_website.storage import Publications, restore
 
     site = tmp_path / "site"
     private = site / "page"
@@ -345,7 +347,7 @@ def test_saved_website_record_keeps_an_unstamped_revisions_publication_date(
     with durable_page_store() as (store_url, _stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
         assert restore(site)
-        settle(server_publications(site, monkeypatch), private)
+        settle(serving(Publications(site, RESTORED), monkeypatch), private)
         replacement = tmp_path / "replacement"
         shutil.copytree(site, replacement)
         restore(replacement)
@@ -376,8 +378,8 @@ def test_a_session_that_swaps_an_image_goes_on_saving(page_dir, tmp_path, monkey
     manifest_path.write_text(json.dumps(manifest))
     with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
-        assert restore(site)
-        publications = server_publications(site, monkeypatch)
+        publications = serving(restore(site), monkeypatch)
+        publications.open(private)
         shots = media_model.cmd_media(
             private,
             [

@@ -31,6 +31,7 @@ import {
   offerAttributes,
   pressAttributes,
 } from "/runtime/lib/controls.js";
+import { shadowHost } from "/runtime/lib/shadow-tree.js";
 import { PRESS } from "/runtime/lib/keys.js";
 
 /** What a card shows of its board: its name and the column it stands in, which name
@@ -62,10 +63,8 @@ export const ownerOf = (card) =>
 
 /** The card whose root holds `control`, one of the controls a card draws, or null. */
 export const cardHolding = (control) => {
-  const root = control.getRootNode();
-  return root instanceof ShadowRoot && root.host.localName === "lf-card"
-    ? root.host
-    : null;
+  const host = shadowHost(control.getRootNode());
+  return host?.localName === "lf-card" ? host : null;
 };
 
 /** The grip `card` draws, once its board has given it a face. */
@@ -136,6 +135,8 @@ export const Card = Html.component({
               },
             )
               .key("grip")
+              // A page styles it as `lf-card::part(grip)`.
+              .attr("part", "grip")
               // A revision that rewrites any card replaces the board, and a user on
               // this grip is on the same card's grip in the replacement
               // (records/carry.js).

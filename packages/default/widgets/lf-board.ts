@@ -450,11 +450,7 @@ const revealing = (model: Model, card: string, column: string, scroll: boolean) 
 
 const released = { drag: null, press: null };
 
-type Step = {
-  props: Props;
-  model: Model;
-  evolve: (fields: Partial<Model>) => any;
-};
+type Step = Component.Update<Model, Message, never, Props>;
 
 // One completed move, by any route: the card's rank among the destination's other
 // cards as the user saw them (`seen`), sent once, so the move stays put whichever other

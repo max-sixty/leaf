@@ -705,7 +705,7 @@ flowchart TD
                   <tr id="recipe-controls">
                     <td>Controls a widget builds</td>
                     <td>
-                      <code>lf-board .lf-grip { color: teal; }</code>
+                      <code>lf-card::part(grip) { color: teal; }</code>
                     </td>
                   </tr>
                 </tbody>
@@ -718,8 +718,11 @@ flowchart TD
               </p>
               <p id="styles-controls-leaf">
                 A bare <code>button</code> or <code>input</code> rule styles every one
-                in the document, the controls a widget builds included, so name the
-                widget to aim a rule at its controls. Leaf’s panel and thread cards keep
+                in the document, the controls a widget builds there included, so name
+                the widget to aim a rule at its controls. A widget that draws in a
+                shadow root of its own, as a board's card does, names as parts the
+                controls a page may style, which a rule reaches through
+                <code>::part()</code>. Leaf’s panel and thread cards keep
                 their own look against a rule as light as one class, and inherit theme
                 inputs such as <code>--lf-accent</code> and <code>--lf-sans</code> from
                 <code>:root</code>.

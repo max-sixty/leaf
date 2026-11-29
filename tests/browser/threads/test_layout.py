@@ -789,7 +789,8 @@ def test_a_theme_package_styles_every_page_as_the_pages_own_sheet_does_one(
     every widget package's defaults (layer.py, `lf-overrides`), so its `main` padding beats
     the column Layout's and its plain `lf-card` rule beats the board's own `lf-card`
     rule. Like the page's own rules, its `button` rule dresses the page's buttons and the
-    controls a widget builds in the document, as a draft's."""
+    controls a widget builds in the document, as a draft's, and its `::part()` rule a
+    control a widget draws in its shadow root, as a card's grip."""
     theme = tmp_path / "theme"
     theme.mkdir()
     (theme / "registry.json").write_text(
@@ -810,6 +811,7 @@ def test_a_theme_package_styles_every_page_as_the_pages_own_sheet_does_one(
         "main { padding-top: 11px; }\n"
         "lf-card { padding-left: 13px; }\n"
         "main button { font-family: cursive; }\n"
+        "lf-card::part(grip) { color: rgb(0, 128, 128); }\n"
     )
     page = open_page(
         browser,
@@ -832,6 +834,8 @@ def test_a_theme_package_styles_every_page_as_the_pages_own_sheet_does_one(
             own: cs(document.getElementById('own')).fontFamily,
             controls: [...document.querySelectorAll('lf-draft button.lf-ui')].map(
                 el => cs(el).fontFamily),
+            grip: cs(document.getElementById('k1').shadowRoot.querySelector('.lf-grip'))
+                .color,
         };
     }""")
     assert faces["main"] == "11px", faces
@@ -839,6 +843,7 @@ def test_a_theme_package_styles_every_page_as_the_pages_own_sheet_does_one(
     assert faces["own"] == "cursive", faces
     assert faces["controls"], "the draft built no control to read"
     assert set(faces["controls"]) == {"cursive"}, faces
+    assert faces["grip"] == "rgb(0, 128, 128)", faces
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])

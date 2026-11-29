@@ -105,6 +105,7 @@ import {
   eachRenderedElement,
   isText,
   labelledBy,
+  openRoot,
   skipped,
   skipper,
   untilFound,
@@ -2098,6 +2099,10 @@ function layoutMountedRows(layer) {
       }
       if (at.parentNode) around.push(at.parentNode);
     }
+    // The walk that keeps a pin off what it covers crosses the target's own shadow tree
+    // (`coverIn`), so a change there is heard as one around the target is.
+    const own = openRoot(target);
+    if (own) hearTargetChanges(own);
     for (const box of boxes) geometry.add(box);
     for (const parent of around) {
       if (parents.has(parent)) continue;

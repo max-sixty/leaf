@@ -55,13 +55,12 @@
  * (`previewBlock`). One Mount on the figure (`Readings`) does the rest, since what it
  * writes the renderer can't draw:
  *
- * - The listing's rows, in `code`, which the view gives no children. A document holds
- *   up to tens of thousands of them, a node each, and a new text patches only those it
- *   changes and moves rows between runs as it regroups them (`regroup`), keeping a
- *   selection in the rows it moves. Effect UI keys a child only among its parent's
- *   children, so a row it moved into another run would be a new node there, without
- *   the user's selection, and drawing every row as a view child would describe and
- *   compare the whole text on each draw.
+ * - The listing's rows, in `code`, which the view gives no children. A new text keeps
+ *   the row of each line it leaves, with the selection and colour on it, and rewrites
+ *   only the rows it changes (`rewrite`). A view has no identity for a row across two
+ *   texts: a key for one would need a diff against the previous text, which `update`
+ *   has nothing to compute from. So the Mount, which holds the text it drew, diffs the
+ *   new one against it (`changes`) and patches the rows.
  * - The Markdown preview's blocks, in the preview's box, which the view gives no
  *   children: the file's HTML as the dialect renders it, whose unchanged blocks stay as
  *   drawn and dressed, a selection in them included (`setRenderedChildren`).
@@ -1171,7 +1170,6 @@ class Readings {
   // hides the press where the document fills a pane or follows its end, since there
   // the box that scrolls is the reading (text-document.css).
   measureMore() {
-    if (this.figure.hasAttribute("data-lf-all")) return;
     const { panels } = this;
     const box = !panels ? this.pre : this.previewShown ? panels.preview : panels.source;
     if (!box.hidden)

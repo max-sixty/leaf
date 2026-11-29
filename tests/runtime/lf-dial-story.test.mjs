@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
-import { Component, Effect } from "/vendor/effect-ui.js";
+import { Effect } from "/vendor/effect-ui.js";
 import { Dial } from "../../packages/detail/widgets/dial.js";
 
 const finishMeasurement = (story, host, scope) => {
@@ -30,26 +30,31 @@ test("a new depth turns the page and is kept in the tab, while refolding only tu
     finishMeasurement(story, host, scope);
 
     for (const depth of ["read", "skim"]) {
+      const previous = story.model.depth;
       story.send({ _tag: "Chosen", depth });
-      const [turn, keep] = story.pending.map(({ command }) => command);
-      assert.equal(story.model.depth, depth);
+      const [turn] = story.pending.map(({ command }) => command);
+      assert.equal(story.model.depth, previous);
       assert.equal(turn.name, "TurnDialPage");
-      assert.deepEqual(turn.args, { host, scope, depth, preview: false });
+      assert.deepEqual(turn.args, { host, scope, depth });
+      story.resolve(turn, { _tag: "Turned", depth });
+      assert.equal(story.model.depth, depth);
+      const [{ command: keep }] = story.pending;
       assert.equal(keep.name, "leaf/KeepInTab");
       assert.deepEqual(keep.args, { key: storageKey, value: depth });
-      story.resolve(turn, Component.noop);
       story.resolve(keep, undefined);
     }
 
     story.send({ _tag: "GapPressed", gap: "report:0" });
-    story.resolve(story.pending[0].command, Component.noop);
+    assert.equal(story.model.lastGap, null);
+    story.resolve(story.pending[0].command, { _tag: "GapOpened", gap: "report:0" });
     assert.equal(story.model.lastGap, "report:0");
     story.send({ _tag: "Chosen", depth: "skim" });
-    assert.equal(story.model.lastGap, null);
+    assert.equal(story.model.lastGap, "report:0");
     const [refold] = story.pending;
     assert.equal(refold.command.name, "TurnDialPage");
     assert.equal(refold.command.args.depth, "skim");
-    story.resolve(refold.command, Component.noop);
+    story.resolve(refold.command, { _tag: "Turned", depth: "skim" });
+    assert.equal(story.model.lastGap, null);
     story.expectNone();
   }).pipe(Effect.scoped, Effect.runSync));
 

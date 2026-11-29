@@ -24,6 +24,13 @@ option to click, reads none of that input, and the report names it as missing.
   until the page settles and its main thread goes quiet, then each input's mean over
   several, less the page's idle CPU over the same time. Beside an input that posts
   events stand the server's time to start answering them and their answers' size.
+  The opt-in `scroll-after-layout` and `scroll-after-layout-idle` read 24 wheel
+  steps from the top of the page at 700×850, after one `lf-layout` announcement
+  has placed the margin, with zero or 1,000 ms of extra wait. They include all CPU
+  in each step's window, and report total and worst CPU and how many margin passes
+  ran, including how many ran before the first wheel. Wheel delivery time runs from
+  submission to the page's wheel listener, including transport to the browser and
+  any wait behind work already underway. Each step's readings are in `results.json`.
 - `paint` times each input in another tab (`paint_pass`), as many times as the CPU
   pass reads it, and reads the median: from its input event, or from an agent's first
   write to the file it changes, to the first frame that paints its result (`painted`);
@@ -150,6 +157,7 @@ from leaf_dev.browser import (
     headless_shell,
     launch,
     load,
+    parse_window,
     tab,
 )
 from leaf_dev.example_data import data_file, named_source
@@ -196,7 +204,7 @@ FITTED = 3
 # elapsed time. Sizes and counts no machine's speed changes have
 # floors of their own.
 FLOOR_SHARES = {"cpu": 0.05, "elapsed": 0.25}
-COUNT_FLOORS = {"KB": 10, "requests": 1}
+COUNT_FLOORS = {"KB": 10, "requests": 1, "passes": 1}
 # A held reading's floor is this share of its own reading on the BASE page, as a server
 # path's is its own (`server_floors`), and a held count's is at least one. A
 # keystroke's CPU is a few ms, less than the load's share, so a floor from the load
@@ -218,6 +226,8 @@ LINE = 24
 # among the same few rows or stops at every size, the smallest page's included.
 RUN = 4
 WAYS = (1,) * RUN + (-1,) * RUN
+# Delay after the announcement pass, before the first wheel delivery.
+LAYOUT_SCROLL_DELAYS = {"scroll-after-layout": 0, "scroll-after-layout-idle": 1000}
 # A half second in which the page's main thread spends under this is quiet; two in a
 # row end the load (`cpu_pass`), or QUIET_TRIES half seconds on a host too busy for
 # two.
@@ -1823,6 +1833,16 @@ INPUTS: dict[str, Input] = {
     "tab": Input(tab_step, 16, focus_option, each=False, after=100, needs="lf-option"),
     "walk": Input(walk_step, 8, halfway, each=False, after=300, needs="lf-option"),
     "scroll": Input(wheel_step, 32, halfway, each=False, after=50),
+    **{
+        name: Input(
+            lambda tab: tab.page.mouse.wheel(0, NOTCH),
+            24,
+            each=False,
+            after=120,
+            needs=".lf-margin-cluster",
+        )
+        for name in LAYOUT_SCROLL_DELAYS
+    },
     "hover": Input(hover_step, 32, halfway, each=False, after=50),
     "aim": Input(hold_alt, 8, halfway, each=False, after=100),
     "design": Input(design_key, 2, halfway, each=False, after=400),
@@ -2109,14 +2129,34 @@ def profiling(page: Page, directory: Path | None):
     return profiled
 
 
+@dataclass
+class ScrollSteps:
+    """Each wheel step's CPU, pass count and delivery time, and the run's setup."""
+
+    cpu_ms: list[float]
+    margin_passes: list[int]
+    delivery_ms: list[float | None]
+    setup_passes: int
+    scroll_px: float
+
+
 def cpu_pass(
-    browser, bench: BenchPage, inputs: Sequence[str], profiles: Path | None
+    browser,
+    bench: BenchPage,
+    inputs: Sequence[str],
+    profiles: Path | None,
+    steps: dict[str, ScrollSteps],
 ) -> tuple[int, dict[str, float], list[str]]:
     """The page's main-thread CPU for its load and each of `inputs`, each read over the
     span a profile into `profiles` covers, with the elements the loaded page holds and
     the inputs it lacks."""
     engine = browser.browser_type.name
-    with tab(browser) as page, main_thread_clock(engine, page) as clock:
+    window = (
+        tab(browser, parse_window("700x850"))
+        if any(name in LAYOUT_SCROLL_DELAYS for name in inputs)
+        else tab(browser)
+    )
+    with window as page, main_thread_clock(engine, page) as clock:
         page.set_default_timeout(DEADLINE_MS)
         profiled = profiling(page, profiles)
         current = Tab(page, bench)
@@ -2160,10 +2200,77 @@ def cpu_pass(
         missing = []
         for name in inputs:
             if holds(current, name):
-                readings |= per_input(current, name, timed, idle)
+                if name in LAYOUT_SCROLL_DELAYS:
+                    sampled = steps[name] = scroll_after_layout(current, name, timed)
+                    readings |= {
+                        f"{name} cpu": statistics.mean(sampled.cpu_ms),
+                        f"{name} total cpu": sum(sampled.cpu_ms),
+                        f"{name} worst cpu": max(sampled.cpu_ms),
+                        f"{name} setup passes": sampled.setup_passes,
+                        f"{name} margin passes": sum(sampled.margin_passes),
+                        f"{name} steps with passes": sum(
+                            n > 0 for n in sampled.margin_passes
+                        ),
+                    }
+                    delivery = [ms for ms in sampled.delivery_ms if ms is not None]
+                    if delivery:
+                        readings[f"{name} worst delivery"] = max(delivery)
+                else:
+                    readings |= per_input(current, name, timed, idle)
             else:
                 missing.append(name)
     return elements, readings, missing
+
+
+def scroll_after_layout(tab: Tab, name: str, timed) -> ScrollSteps:
+    """Scroll from the top after the announcement's own margin pass. Margin events
+    before the first wheel, including any idle refresh, belong to setup."""
+    each, page = INPUTS[name], tab.page
+    page.evaluate("() => window.scrollTo({top: 0, left: 0, behavior: 'instant'})")
+    page.mouse.move(600, 400)
+    tab.quiet(each.after)
+    page.evaluate("""() => new Promise(placed => {
+      const watching = new AbortController();
+      const { signal } = watching;
+      let passes = 0, wheelAt = null;
+      window.__leafBenchWheel = {
+        take() {
+          const counted = { passes, wheelAt };
+          passes = 0;
+          wheelAt = null;
+          return counted;
+        },
+        stop() { watching.abort(); },
+      };
+      window.addEventListener("wheel", () => {
+        wheelAt = performance.timeOrigin + performance.now();
+      }, { capture: true, passive: true, signal });
+      document.addEventListener("lf-margin-layout", () => passes++, { signal });
+      document.addEventListener("lf-margin-layout", () => placed(),
+        { once: true, signal });
+      document.body.dispatchEvent(new CustomEvent("lf-layout", {
+        bubbles: true, composed: true,
+      }));
+    })""")
+    if delay := LAYOUT_SCROLL_DELAYS[name]:
+        tab.quiet(delay)
+    count = "() => window.__leafBenchWheel.take()"
+    setup = page.evaluate(count)["passes"]
+    passes = []
+    delivery = []
+
+    def step() -> None:
+        sent = time.time() * 1000
+        each.act(tab)
+        tab.quiet(each.after)
+        reading = page.evaluate(count)
+        passes.append(reading["passes"])
+        arrival = reading["wheelAt"]
+        delivery.append(max(0, arrival - sent) if arrival is not None else None)
+
+    cpu = [timed(name, step)[0] for _ in range(each.count)]
+    scroll = page.evaluate("() => { window.__leafBenchWheel.stop(); return scrollY; }")
+    return ScrollSteps(cpu, passes, delivery, setup, scroll)
 
 
 def per_input(tab: Tab, name: str, timed, idle: float) -> dict[str, float]:
@@ -2629,7 +2736,7 @@ def lowest[K: Hashable](readings: Iterable[tuple[K, dict[str, float]]]):
 def label(reading: str) -> str:
     return (
         reading
-        if reading.endswith(("KB", "requests", "elements", "events"))
+        if reading.endswith(("KB", "requests", "elements", "events", "passes"))
         else f"{reading} ms"
     )
 
@@ -2706,8 +2813,8 @@ def inclusive_ms(directory: Path, name: str) -> dict[str, float]:
 @dataclass
 class Record:
     """One round's readings of one page at one size from one arm, with the elements
-    the loaded page held, the inputs it lacked, and the paint pass's windows and what
-    the page started while left alone."""
+    the loaded page held, the inputs it lacked, individual wheel steps, the paint
+    pass's windows and what the page started while left alone."""
 
     page: str
     size: int | None
@@ -2716,6 +2823,7 @@ class Record:
     engine: str
     elements: int = 0
     readings: dict[str, float] = field(default_factory=dict)
+    cpu_steps: dict[str, ScrollSteps] = field(default_factory=dict)
     missing: list[str] = field(default_factory=list)
     windows: list[dict] = field(default_factory=list)
     alone: dict = field(default_factory=dict)
@@ -2780,7 +2888,7 @@ def measure_page(
             ends = n in (sized[0], sized[-1])
             with build(page_dir / f"cpu-{number}") as bench:
                 record.elements, record.readings, record.missing = cpu_pass(
-                    browser, bench, inputs, profiles if ends else None
+                    browser, bench, inputs, profiles if ends else None, record.cpu_steps
                 )
         if "paint" in reads:
             last = n == sized[-1]
@@ -2897,7 +3005,7 @@ def report(records: list[Record], arms: dict[str, Arm], run: Path, profile: bool
     if not profile:
         return
     if len(sizes) > 1:
-        timed = ["load", *(r.split()[0] for r in readings if r.endswith(" cpu"))]
+        timed = dict.fromkeys(r.split()[0] for r in readings if r.endswith(" cpu"))
         for arm in arms:
             ends = [run / f"{name}-{arm}-{n}" for n in (sizes[0], sizes[-1])]
             report_growth(
@@ -3316,7 +3424,7 @@ def bench_server(
     "chosen_inputs",
     multiple=True,
     type=click.Choice(list(INPUTS)),
-    help="Make only this input; repeat for more [default: every input].",
+    help="Make only this input. Repeat for more. Scroll after layout is opt-in.",
 )
 @click.option(
     "--read",
@@ -3373,7 +3481,12 @@ def bench(
         raise click.UsageError(
             "--read server measures this checkout's generated pages only"
         )
-    inputs = [name for name in INPUTS if not chosen_inputs or name in chosen_inputs]
+    inputs = [
+        name
+        for name in INPUTS
+        if name in chosen_inputs
+        or (not chosen_inputs and name not in LAYOUT_SCROLL_DELAYS)
+    ]
     if "paint" in chosen and not any(INPUTS[name].paints for name in inputs):
         if reads:
             raise click.UsageError(

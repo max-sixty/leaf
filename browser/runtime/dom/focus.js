@@ -367,7 +367,9 @@ export function blurFocused() {
 // after its release, or at a release off the label, which no click on it follows, or at
 // a native menu, which swallows the release. A cancel, the window losing focus, a key
 // (which puts the user back on the held element) and a runtime placement each end it
-// too. A second contact meanwhile is no part of it.
+// too. A second contact meanwhile is no part of it. A press on the label's control
+// itself, as on a range a label holds, is the control's own and no label press: the
+// platform focuses the control as the press begins, and that is where the user stands.
 let labelPress = null;
 const heldByLabel = () => (labelPress?.held.isConnected ? labelPress.held : null);
 function finishLabelPress() {
@@ -1258,6 +1260,7 @@ addEventListener(
     const label = path.find((node) => isHTML(node, "label") && node.control !== null);
     const held = label && deepFocus();
     if (!label || !held || held === document.body) return;
+    if (label.control && path.includes(label.control)) return;
     labelPress = { held, pointerId: event.pointerId, label };
   },
   { capture: true, passive: true },

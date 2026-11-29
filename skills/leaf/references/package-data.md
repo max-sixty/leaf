@@ -431,7 +431,7 @@ on, and the element gives each as a read-only property:
 import { Outputs } from "/runtime/effect-widget.js";
 
 // In the view:
-h.div.onMount(Outputs({ files: h.props.exhibit ? null : model.files }));
+h.div.onMount(Outputs({ files: model.files }));
 ```
 
 A property a verb also records stays one of the component's `members` instead
@@ -467,10 +467,10 @@ output changes. Hold what changes often, such as a selection, as a small output 
 own beside the large one. A module that says `change` itself, as a plain custom
 element does, dispatches it on the element itself: a control inside the element says
 a bubbling `change` of its own, which Leaf doesn't count, and which a module listening
-on its own element tells apart by `event.target`. Where a verb also records the property (`module-widgets.md`,
-"`record.property`"), its `record` names the event that reports a change, so Leaf
-also reads the property again at that event, even from a control inside the element,
-and after Leaf sets the recorded value.
+on its own element tells apart by `event.target`. Where a verb also records the
+property (`module-widgets.md`, "`record.property`"), its `record` names the event that
+reports a change, so Leaf also reads the property again at that event, even from a
+control inside the element, and after Leaf sets the recorded value.
 
 Leaf sets the consumer's property before the producer's `dispatchEvent` returns, and
 the consumer draws it in the same frame.

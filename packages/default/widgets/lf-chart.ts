@@ -312,6 +312,7 @@ const ChartSurface = Mount.makeStream(
         const send = (message: Msg) => Queue.offerUnsafe(queue, message);
         let shown = initial;
         let firstFrame = 0;
+        let measureFrame = 0;
         if (initial.failed) keeps(host, "data-lf-failed", "");
 
         const room = sizeObserver(([entry]) => {
@@ -354,6 +355,7 @@ const ChartSurface = Mount.makeStream(
             room.disconnect();
             legend.disconnect();
             cancelRender(firstFrame);
+            cancelRender(measureFrame);
             surface.first.resolve();
             if (surfaces.get(host) !== surface) return;
             surfaces.delete(host);
@@ -524,10 +526,14 @@ const ChartSurface = Mount.makeStream(
           }),
         ).pipe(Effect.forkScoped);
 
+        // Let light-DOM roots commit before the first geometry read. Measuring
+        // in each mount would lay out the page after each root inserts its box.
         if (!initial.failed)
-          measure(host, () => {
-            if (!signal.aborted) send(Message.Shown());
-          });
+          measureFrame = nextRender(() =>
+            measure(host, () => {
+              if (!signal.aborted) send(Message.Shown());
+            }),
+          );
       }),
     ),
 );
@@ -549,7 +555,7 @@ const Model = Schema.Struct({
 type Model = typeof Model.Type;
 
 function choose(model: Model, at: Key, by: Model["by"], aim = false): Model {
-  if (samePoint(model.at, at)) return { ...model, by };
+  if (samePoint(model.at, at)) return model.by === by ? model : { ...model, by };
   return { ...model, at, by, aim: aim && at !== null, walked: null };
 }
 
@@ -669,7 +675,7 @@ export const Chart = Html.component({
       const model = $.model.over ? $.model : { ...$.model, over: true };
       return !point || samePoint(point, model.away)
         ? model
-        : choose({ ...model, away: null }, point, "pointer", true);
+        : choose(model.away ? { ...model, away: null } : model, point, "pointer", true);
     },
     PointerLeft: ($, { showing }) => {
       const model = { ...$.model, over: false, away: null };
@@ -728,36 +734,39 @@ export const Chart = Html.component({
     Presented: ($, { refresh, aim, left, walk }) =>
       $.run(SpeakPoint.make({ host: $.props.host, refresh, aim, left, walk })),
   },
-  view: (h, model) =>
-    h.div
-      .children(
-        h.div
-          .class("lf-chart-drawing")
-          .style(model.room ? { blockSize: layoutPx(model.room.height) } : {})
-          .attr("hidden", model.failure ? "" : undefined)
-          .onMount(
-            ChartSurface({
-              host: h.props.host,
-              hosted: h.props.hosted,
-              revision: model.info?.revision ?? 0,
-              at: model.at,
-              away: model.away,
-              walked: model.walked,
-              steps: model.steps,
-              aim: model.aim,
-              failed: model.failure !== null,
-            }),
-          ),
-        model.failure
-          ? h.div
-              .class("lf-error")
-              .children(
-                `<lf-chart> failed: ${model.failure.message}`,
-                model.failure.source ? h.pre(model.failure.source) : null,
-              )
-          : null,
-      )
-      .onMount(Keys({ scope: { title: "On a chart", rows: rows(model.info) } })),
+  view: (h, model) => {
+    const surface = h.div.children(
+      h.div
+        .class("lf-chart-drawing")
+        .style(model.room ? { blockSize: layoutPx(model.room.height) } : {})
+        .attr("hidden", model.failure ? "" : undefined)
+        .onMount(
+          ChartSurface({
+            host: h.props.host,
+            hosted: h.props.hosted,
+            revision: model.info?.revision ?? 0,
+            at: model.at,
+            away: model.away,
+            walked: model.walked,
+            steps: model.steps,
+            aim: model.aim,
+            failed: model.failure !== null,
+          }),
+        ),
+      model.failure
+        ? h.div
+            .class("lf-error")
+            .children(
+              `<lf-chart> failed: ${model.failure.message}`,
+              model.failure.source ? h.pre(model.failure.source) : null,
+            )
+        : null,
+    );
+    const commands = rows(model.info);
+    return commands.length
+      ? surface.onMount(Keys({ scope: { title: "On a chart", rows: commands } }))
+      : surface;
+  },
 });
 
 defineWidget("lf-chart", Chart, {

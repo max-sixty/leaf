@@ -1476,11 +1476,16 @@ def test_a_reading_holds_a_pointer_that_slides_onto_it_over_one_paragraph(
     y = tip["y"] + 12
     assert y < drawing["y"], (tip, drawing)
     # Left along the drawing, where no point is in reach, then up out of it beside the
-    # reading, then sideways into it.
-    page.mouse.move(tip["x"] - 40, high[1])
+    # reading, then sideways into it. The crossing fits within the preview's linger
+    # regardless of how long Playwright takes to deliver the three moves.
     beside, inside = (tip["x"] - 40, y), (tip["x"] + 12, y)
-    page.mouse.move(*beside)
-    page.mouse.move(*inside)
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
+    try:
+        page.mouse.move(tip["x"] - 40, high[1])
+        page.mouse.move(*beside)
+        page.mouse.move(*inside)
+    finally:
+        page.clock.resume()
     for at in (beside, inside):
         assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).id", at) == (
             "words"

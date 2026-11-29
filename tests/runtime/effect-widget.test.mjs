@@ -179,20 +179,18 @@ test("a listener its inputs add with their signal lasts as long as their reading
   assert.deepEqual({ readings, heard }, { readings: 3, heard: 2 });
 });
 
-test("nodes in arrays and cyclic records from inputs compare by identity", async () => {
-  const rows = Symbol("rows");
-  const part = Symbol("part");
+test("nodes in arrays and shared cyclic records from inputs compare by identity", async () => {
   const Rows = Html.component({
     name: "Rows",
     props: Schema.Struct({
-      [rows]: Schema.Array(Schema.Struct({ [part]: Schema.instanceOf(Element) })),
+      rows: Schema.Array(Schema.Struct({ node: Schema.instanceOf(Element) })),
     }),
     model: Schema.Struct({}),
     message: Schema.Never,
   }).make({
     init: () => ({}),
     update: {},
-    view: (h) => h.output.children(h.props[rows].map((row) => row[part].id).join()),
+    view: (h) => h.output.children(h.props.rows.map(({ node }) => node.id).join()),
   });
   // Nodes whose properties throw as they are read, as an SVG length's can: comparing
   // them by their properties would fail the widget.
@@ -210,12 +208,9 @@ test("nodes in arrays and cyclic records from inputs compare by identity", async
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Rows, {
     inputs: () => {
-      const row = { [part]: /** @type {Element} */ (nodes[which.value]) };
-      Object.defineProperties(row, {
-        parent: { value: row, enumerable: true },
-        [part]: { enumerable: false },
-      });
-      return { [rows]: [row] };
+      const row = { node: /** @type {Element} */ (nodes[which.value]) };
+      Object.assign(row, { parent: row });
+      return { rows: [row, row] };
     },
   });
   const el = document.createElement(tag);
@@ -233,7 +228,7 @@ test("nodes in arrays and cyclic records from inputs compare by identity", async
   which.value = 1;
   await Promise.all(pending);
   assert.deepEqual(errors, []);
-  assert.equal(el.querySelector("output")?.textContent, "second");
+  assert.equal(el.querySelector("output")?.textContent, "second,second");
   el.remove();
 });
 

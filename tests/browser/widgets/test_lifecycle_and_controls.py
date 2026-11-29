@@ -17,43 +17,6 @@ from leaf_dev.rings import rings_drawn
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-def test_widget_inputs_compare_nodes_from_another_window_by_identity(browser, serve):
-    page = open_page(browser, serve(leaf_page("Node readings", "<h1>Readings</h1>")))
-    page.evaluate("""async () => {
-      const { Html, Schema } = await import('/vendor/effect-ui.js');
-      const { defineWidget } = await import('/runtime/effect-widget.js');
-      const { signal } = await import('/vendor/signals-core.js');
-      const frame = document.body.appendChild(document.createElement('iframe'));
-      const parts = ['First reading', 'Second reading'].map(text => {
-        const node = frame.contentDocument.createElement('span');
-        node.textContent = text;
-        return Object.assign(new frame.contentWindow.Object(), {node});
-      });
-      const current = signal(0);
-      const Reading = Html.component({
-        name: 'Reading',
-        props: Schema.Struct({ part: Schema.Unknown }),
-        model: Schema.Struct({}),
-        message: Schema.Never,
-      }).make({
-        init: () => ({}),
-        update: {},
-        view: h => h.output.children(h.props.part.node.textContent),
-      });
-      defineWidget('lf-test-reading', Reading, {
-        inputs: () => ({ part: parts[current.value] }),
-      });
-      const next = document.createElement('button');
-      next.textContent = 'Next reading';
-      next.addEventListener('click', () => { current.value = 1; });
-      document.querySelector('main').append(document.createElement('lf-test-reading'), next);
-    }""")
-    reading = page.locator("lf-test-reading output")
-    expect(reading).to_have_text("First reading")
-    page.get_by_role("button", name="Next reading").click()
-    expect(reading).to_have_text("Second reading")
-
-
 def test_a_source_widget_releases_its_fallback_face_when_it_renders(browser, serve):
     """A data package needs no rendered reset, in the document or a shadow stage."""
     source = {

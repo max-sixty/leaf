@@ -36,8 +36,8 @@
      to be read again, for an input no signal carries, such as a media query, an event
      on the author's nodes or a reading Leaf holds back (`HeldReading`) until it lets
      it go. `module-widgets.md`, "Effect lifetimes", describes when to use the signal.
-     DOM nodes returned in arrays and plain records compare by identity, including
-     when passed as Mount args.
+     DOM nodes from this window compare by identity, including as Mount args, when
+     `inputs` returns them in arrays or enumerable string-keyed fields of plain records.
    - `options.properties`, names of properties the page's own code sets on the
      element, which keeps what is set. Each is a prop of that name.
 
@@ -283,18 +283,6 @@ const elementOf = new WeakMap();
 // The members each element's widget declared, which its root's close clears.
 const declaredOn = new WeakMap();
 
-function isInputNode(value) {
-  if (value instanceof Node) return true;
-  if (!("nodeType" in value)) return false;
-  try {
-    // A native Node method accepts nodes from any window and checks the receiver.
-    Node.prototype.hasChildNodes.call(value);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 // Effect UI compares props, and a Mount's args, that differ by reference with
 // `Equal.equals`, which walks arrays and records into what they hold and would compare
 // two DOM nodes by every property they reach, a walk that covers the document and
@@ -305,16 +293,15 @@ function markInputNodes(value) {
   function visit(value) {
     if (value === null || typeof value !== "object" || seen.has(value)) return;
     seen.add(value);
-    if (isInputNode(value)) {
+    if (value instanceof Node) {
       Equal.byReferenceUnsafe(value);
     } else if (Array.isArray(value)) {
       for (let index = 0; index < value.length; index++) visit(value[index]);
     } else {
       const prototype = Object.getPrototypeOf(value);
-      // A plain record's prototype can be another window's Object.prototype.
-      if (prototype === null || Object.getPrototypeOf(prototype) === null) {
+      if (prototype === Object.prototype || prototype === null) {
         const record = value;
-        for (const key of Reflect.ownKeys(record)) visit(record[key]);
+        for (const key of Object.keys(record)) visit(record[key]);
       }
     }
   }

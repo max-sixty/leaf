@@ -7,6 +7,7 @@ import {
   Effect,
   Html,
   Mount,
+  Queue,
   Schema,
   Stream,
   UiSchema,
@@ -43,25 +44,6 @@ const Message = UiSchema.TaggedEnum({
   ShowLatest: {},
 });
 
-// A hold belongs to the host for its lifetime, even if its Effect UI root closes.
-// Leaf's ShowHeld service addresses the host and calls back when the hold releases.
-/** @type {WeakMap<HTMLElement, HeldReading<string>>} */
-const readings = new WeakMap();
-
-/** @param {HTMLElement} host */
-function readingFor(host) {
-  let reading = readings.get(host);
-  if (!reading) {
-    reading = new HeldReading(
-      host,
-      () => [...host.querySelectorAll(".atlas-tree")],
-      () => host.dispatchEvent(new Event("atlas-hold-released")),
-    );
-    readings.set(host, reading);
-  }
-  return reading;
-}
-
 const ReadSnapshot = Mount.makeStream(
   "ReadAtlasWorktree",
   {
@@ -72,32 +54,33 @@ const ReadSnapshot = Mount.makeStream(
       ready: Schema.Boolean,
     },
   },
-  (_summary, initial, changes) =>
-    Stream.suspend(() => {
-      const { host } = initial;
-      const held = readingFor(host);
-      // A fresh root has already drawn its first snapshot.
-      held.release();
-      let current = initial;
-      const snapshots = Stream.merge(
-        changes,
-        Stream.fromEventListener(host, "atlas-hold-released").pipe(Stream.as(null)),
-      ).pipe(
-        Stream.map((next) => {
-          current = next ?? current;
-          const { id, value, ready } = current;
-          // A shared source can change other worktrees without moving this one.
-          const wanted = JSON.stringify(worktree(value, id));
-          // The phase change seeds the hold even when the snapshot stays equal.
-          const shown = held.hold(wanted);
-          return Message.SnapshotRead({ value, pending: ready && shown !== wanted });
-        }),
-      );
-      const requests = Stream.fromEventListener(host, "atlas-show-latest").pipe(
-        Stream.as(Message.ShowLatest()),
-      );
-      return Stream.merge(snapshots, requests);
-    }),
+  (/** @type {HTMLElement} */ details, { host }, changes) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const releases = yield* Queue.unbounded();
+        const held = new HeldReading(
+          host,
+          () => [details],
+          () => Queue.offerUnsafe(releases, undefined),
+        );
+        yield* Effect.addFinalizer(() => Effect.sync(held.dispose));
+        // Read the latest delivery on each change and when the hold releases.
+        const snapshots = Stream.zipLatestWith(
+          changes,
+          Stream.fromQueue(releases).pipe(Stream.prepend([undefined])),
+          ({ id, value, ready }) => {
+            // A shared source can change other worktrees without moving this one.
+            const wanted = JSON.stringify(worktree(value, id));
+            const pending = held.hold(wanted) !== wanted && ready;
+            return Message.SnapshotRead({ value, pending });
+          },
+        );
+        const requests = Stream.fromEventListener(host, "atlas-show-latest").pipe(
+          Stream.as(Message.ShowLatest()),
+        );
+        return Stream.merge(snapshots, requests);
+      }),
+    ),
 );
 
 const ReportDrawn = Mount.make(
@@ -110,7 +93,7 @@ const ReportDrawn = Mount.make(
       pending: Schema.Boolean,
     },
   },
-  (_details, _args, changes) =>
+  (_summary, _args, changes) =>
     Stream.runForEach(changes, ({ host, value }) =>
       Effect.sync(() => {
         host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
@@ -146,10 +129,10 @@ export const AtlasTree = Html.component({
       .attr("data-lf-identity", record ? id : undefined)
       .attr("data-lf-origin-path", record ? JSON.stringify([id]) : undefined)
       .attr("data-atlas-pending", pending ? "" : undefined)
-      .onMount(ReportDrawn({ host, id, value, pending }))
+      .onMount(ReadSnapshot({ host, id, ready, value: h.props.value ?? null }))
       .children(
         h.summary
-          .onMount(ReadSnapshot({ host, id, ready, value: h.props.value ?? null }))
+          .onMount(ReportDrawn({ host, id, value, pending }))
           .children("Worktree evidence"),
         record
           ? [

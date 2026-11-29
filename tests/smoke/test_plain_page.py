@@ -187,10 +187,12 @@ FACES_BELOW = """([ids, names]) => Object.fromEntries(ids.map(id => {
   const visit = (node, path) => {
     const seen = {};
     for (const child of node.children) {
+      const style = getComputedStyle(child);
+      // A chart retains the author's data body alongside its drawing or diagnostic.
+      if (child.matches("lf-chart > pre") && style.display === "none") continue;
       const sign = child.localName + [...child.classList].filter(c => c.startsWith("lf-"))
         .sort().map(c => "." + c).join("");
       const key = `${path}/${sign}:${seen[sign] = (seen[sign] ?? 0) + 1}`;
-      const style = getComputedStyle(child);
       faces[key] = Object.fromEntries(names.map(name => [name, style.getPropertyValue(name)]));
       visit(child, key);
     }

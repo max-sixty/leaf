@@ -513,9 +513,10 @@ def test_a_chart_that_fails_on_a_redraw_stays_failed_when_it_returns(browser, se
         await new Promise((resolve) => setTimeout(resolve));
         parent.insertBefore(chart, next);
         for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
-        return chart.querySelector('.lf-error') === failure;
+        return chart.querySelector('.lf-error')?.textContent === failure.textContent
+            && !chart.querySelector('svg[role=img]');
     }""")
-    assert returned, "the returning chart drew its failure again"
+    assert returned, "the returning chart lost its refusal"
     errors = consume_browser_errors(page, '<lf-chart id="c-narrow"> failed: ')
     assert len(errors) == 1, errors
 
@@ -797,11 +798,10 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
     expect(ring).to_be_hidden()
     expect(chart).to_be_focused()
     # A redraw for a new width brings back neither.
-    drawn = chart.evaluate("el => el.drawn")
+    svg = chart.locator("svg[role=img]")
+    width = svg.get_attribute("width")
     chart.evaluate("el => { el.style.width = `${el.clientWidth - 80}px`; }")
-    page.wait_for_function(
-        "([drawn]) => document.getElementById('hours').drawn !== drawn", arg=[drawn]
-    )
+    expect(svg).not_to_have_attribute("width", width)
     render_checks_model.rendered(page)
     expect(preview).to_be_hidden()
     expect(ring).to_be_hidden()
@@ -2300,11 +2300,10 @@ def test_a_comment_on_a_chart_s_point_stays_on_its_datum(browser, serve):
         return ringed
 
     before = stands_on_its_datum()
-    drawn = page.locator("#p-bins").evaluate("el => el.drawn")
+    svg = page.locator("#p-bins").locator("svg[role=img]")
+    width = svg.get_attribute("width")
     resized(page, 700, 900)
-    page.wait_for_function(
-        "(drawn) => document.getElementById('p-bins').drawn !== drawn", arg=drawn
-    )
+    expect(svg).not_to_have_attribute("width", width)
     assert stands_on_its_datum()["at"] != before["at"], "the chart drew afresh"
 
     # Each point's comment has a margin entry of its own, named by its point.

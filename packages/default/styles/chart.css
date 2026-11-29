@@ -6,16 +6,27 @@
  * on the tick beside it. Plot writes its face as attributes, which any rule here
  * outranks; the same adapter below supplies the legend face. */
 lf-chart .lf-chart-drawing {
-  display: block;
   font: var(--lf-font-fine);
   color: var(--lf-muted);
 }
 /* Where the runtime runs, the chart's box is laid out before it draws (`height`), and the source
  * waiting in it is code for the drawing rather than words for the reader. */
 @scope (html[data-lf-interactive] lf-chart) {
-  :scope:is(lf-chart):not(.lf-rendered) > pre {
+  :scope:is(lf-chart):not(.lf-rendered, [data-lf-failed]) > pre {
     visibility: hidden;
   }
+}
+/* Keep the authored data body available to revisions and plain HTML. The
+ * component draws the chart or its source diagnostic beside that body. */
+lf-chart:is(.lf-rendered, [data-lf-failed]) > pre {
+  display: none;
+}
+/* The diagnostic has its own face. Its host can release the pre-draw code
+ * formatting along with the height held for Plot. */
+lf-chart[data-lf-failed] {
+  font: inherit;
+  color: inherit;
+  overflow: visible;
 }
 /* Plot's own style sheets are defaults in lf-base. These adapter rules supply
  * the page face and paper; an author's Plot style options remain inline. The drawing

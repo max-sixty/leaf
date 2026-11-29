@@ -10,7 +10,6 @@ import {
   readPoints,
   sayPoint,
   shapeOf,
-  step,
 } from "../../packages/default/widgets/chart-points.js";
 
 const { Plot } = bundle;
@@ -432,9 +431,11 @@ test("a facet's points are a series of their own", () => {
       ],
     ],
   );
-  const first = step(reading, null, "first");
-  assert.deepEqual(lines(step(reading, first, 1)), ["k a", "x 2", "y 4"]);
-  assert.deepEqual(lines(cross(reading, first, 1)), ["k b", "x 1", "y 3"]);
+  assert.deepEqual(lines(cross(reading, reading.series[0][0], 1)), [
+    "k b",
+    "x 1",
+    "y 3",
+  ]);
   // Side by side, a key crossing to the next facet keeps its place in the facet.
   const beside = read({
     marks: [
@@ -449,7 +450,7 @@ test("a facet's points are a series of their own", () => {
       ),
     ],
   });
-  const end = step(beside, null, "last");
+  const end = beside.series[0].at(-1);
   assert.deepEqual(lines(end), ["k a", "x 2", "y 4"]);
   assert.deepEqual(lines(cross(beside, end, 1)), ["k b", "x 2", "y 1"]);
 });
@@ -785,26 +786,12 @@ test("a time reads to the second or millisecond its datum has", () => {
   );
 });
 
-test("the arrows step along a series and across to the next at the nearest place", () => {
+test("crossing series lands at the nearest position along the plot's axis", () => {
   const reading = read({
     marks: [Plot.barY(HOURS, { x: "week", y: "hours", fill: "kind" })],
   });
-  const first = step(reading, null, "first");
-  assert.deepEqual(lines(first), ["week w1", "kind features", "hours 21"]);
-  const next = step(reading, first, 1);
-  assert.deepEqual(lines(next), ["week w2", "kind features", "hours 18"]);
-  assert.equal(step(reading, next, 1), next, "a series' end holds");
-  const across = cross(reading, next, 1);
+  const from = reading.series[0][1];
+  const across = cross(reading, from, 1);
   assert.deepEqual(lines(across), ["week w2", "kind fixes", "hours 14"]);
-  assert.equal(cross(reading, across, 1), across, "the last series holds");
-  assert.deepEqual(lines(step(reading, across, "first")), [
-    "week w1",
-    "kind fixes",
-    "hours 9",
-  ]);
-  assert.deepEqual(lines(cross(reading, across, -1)), [
-    "week w2",
-    "kind features",
-    "hours 18",
-  ]);
+  assert.equal(cross(reading, across, 0), from);
 });

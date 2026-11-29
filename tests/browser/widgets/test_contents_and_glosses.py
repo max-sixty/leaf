@@ -1670,8 +1670,10 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
         """el => {
           const phrase = getComputedStyle(el);
           const mark = el.querySelector('.lf-gloss-mark');
+          // The phrase's words are the gloss's text, after the box its drawing stands in.
+          const said = [...el.childNodes].find((node) => node.nodeType === 3 && node.data.trim());
           const words = document.createRange();
-          words.selectNodeContents(el.childNodes[0]);
+          words.selectNodeContents(said);
           const tokens = document.createElement('span');
           tokens.style.cssText = 'color: var(--lf-accent)';
           document.body.append(tokens);
@@ -1745,8 +1747,10 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
     # keyboard ends no selection, so the selected words don't refuse it.
     gloss.evaluate(
         """el => {
+          // The phrase's words are the gloss's text, after the box its drawing stands in.
+          const said = [...el.childNodes].find((node) => node.nodeType === 3 && node.data.trim());
           const words = document.createRange();
-          words.selectNodeContents(el.childNodes[0]);
+          words.selectNodeContents(said);
           getSelection().removeAllRanges();
           getSelection().addRange(words);
         }"""
@@ -1757,8 +1761,11 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
     page.keyboard.press("Escape")
     expect(bubble).to_be_hidden()
 
-    assert gloss.evaluate("el => el.childNodes[0].textContent.trim()") == (
-        "walking skeleton"
+    assert (
+        gloss.evaluate(
+            "el => [...el.childNodes].find((node) => node.nodeType === 3 && node.data.trim()).data.trim()"
+        )
+        == "walking skeleton"
     )
     page.close()
 

@@ -105,11 +105,18 @@ describe("deployment configuration", () => {
 
   it("ships the pinned Codex harness, ready Leaf CLI, and complete Leaf plugin", () => {
     expect(packageManifest.dependencies["@openai/codex"]).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(dockerfile).toContain("/app/.venv/bin/leaf --version");
+    expect(dockerfile).toContain(
+      "codex plugin marketplace add /leaf-marketplace --json",
+    );
     expect(dockerfile).toContain("codex plugin add leaf@leaf --json");
     expect(dockerfile).toContain("codex-resources /codex-bin/codex-resources");
     expect(dockerfile).toContain("test -x /codex-bin/codex-resources/bwrap");
-    expect(dockerfile).toContain("codex plugin marketplace add /app --json");
+    // Leaf runs from the copy Codex installed, so the agent's `leaf` acts for its session.
+    expect(dockerfile).toContain(
+      "ENV LEAF_INSTALL=/codex-home/plugins/cache/leaf/leaf/local",
+    );
+    expect(dockerfile).toContain("WORKDIR $LEAF_INSTALL");
+    expect(dockerfile).toContain(".venv/bin/leaf --version");
     expect(codexConfig).toMatchObject({
       model_provider: "leaf-http",
       model_providers: {

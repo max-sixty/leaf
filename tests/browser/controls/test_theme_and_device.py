@@ -775,6 +775,65 @@ def test_a_theme_gives_a_page_s_own_controls_leaf_s_faces(browser, serve, readin
     assert mark.evaluate(style, "outlineStyle") == "none"
 
 
+def test_a_shadow_tree_s_own_elements_keep_their_faces_where_its_slots_take_the_page_s(
+    browser, serve
+):
+    """On a page whose theme turns on markup's reading face, a declared shadow tree
+    reads the face, and the faces it gives a page's own controls, only within the text
+    Leaf draws there (layer.py, `DRAWN_TEXT`): the tree's own elements, at its top level
+    or deeper, are the widget's and keep its sheet's faces, while the markup the tree
+    slots is the page's and wears the page's face. Were the face to reach the tree's
+    top level, a disclosure there would claim a frame and trim the first slotted
+    paragraph's margin once the widget drew."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Slotted",
+                '<h1>Slotted</h1><p><button id="own" type="button">Run</button></p>'
+                '<lf-worktree-diffs id="diffs"><lf-worktree id="tree" label="Changes"'
+                ' path="/work/leaf"'
+                ' status="clean" files="0" additions="0" deletions="0" open>'
+                '<p id="slotted">Readable <code id="code">a/b</code>.</p>'
+                "</lf-worktree></lf-worktree-diffs>",
+            ),
+            reading=True,
+        ),
+    )
+    tree = page.locator("#tree")
+    frame = tree.evaluate("""tree => {
+      const root = tree.shadowRoot;
+      const button = id => Object.assign(document.createElement('button'),
+        {id, type: 'button', textContent: 'Run'});
+      const span = document.createElement('span');
+      span.append(button('nested'));
+      const body = Object.assign(document.createElement('div'),
+        {className: 'lf-markdown-body'});
+      body.append(button('drawn'));
+      root.append(button('top'), span, body);
+      return getComputedStyle(root.querySelector('details'))
+        .getPropertyValue('--lf-block-frame').trim();
+    }""")
+    # The tree lays out its top level, which can stretch a box there.
+    faces = {
+        name: {k: v for k, v in face.items() if k != "height"}
+        for name, face in (
+            ("own", page.locator("#own").evaluate(FACE)),
+            *(
+                (name, tree.locator(f"#{name}").evaluate(FACE))
+                for name in ("top", "nested", "drawn")
+            ),
+        )
+    }
+    assert faces["top"] == faces["nested"]
+    assert faces["top"]["paddingLeft"] != faces["own"]["paddingLeft"]
+    assert faces["drawn"] == faces["own"]
+    assert frame in ("", "0")
+    style = "(el, p) => getComputedStyle(el)[p]"
+    assert page.locator("#code").evaluate(style, "overflowWrap") == "anywhere"
+    assert page.locator("#slotted").evaluate(style, "marginTop") != "0px"
+
+
 @pytest.mark.parametrize("reading", [True, False])
 def test_a_page_s_paper_and_ink_recolour_what_leaf_draws(browser, serve, reading):
     """A page states its ground and its text once, as `--lf-paper` and `--lf-ink`, and

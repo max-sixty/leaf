@@ -427,3 +427,14 @@
 :where([data-lf-obligation]) {
   scroll-margin-block: var(--lf-focus-ring-landing);
 }
+/* A frame's claim holds for its own children: the reset stands in the reading face's
+ * layer (reading.css), the lowest of the tier, so every frame's declaration outranks
+ * it, the face's own on a quotation, a disclosure and a cell among them. The trims
+ * that read the claim are rendered.css's. */
+@layer lf-reading-face {
+  @container style(--lf-block-frame: 1) or style(--lf-block-frame: trim) {
+    * {
+      --lf-block-frame: 0;
+    }
+  }
+}

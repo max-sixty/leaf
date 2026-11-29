@@ -79,6 +79,7 @@
    `display: contents` while its rendered descendants remain usable, and a collapsed
    target has no rendered part to offer. */
 import { LENT_REACH_STOP, TAB_STOP } from "../../dom/control-selectors.js";
+import { onCurrentLocation } from "../../dom/focus.js";
 import { blockControlBoxes } from "../../records/block-controls.js";
 import { contentsRects } from "../../lib/shown-box.js";
 import { afterScript } from "../../base/rendering.js";
@@ -697,8 +698,8 @@ export function mountMarginLayer(root, projection) {
     attributes: true,
     characterData: true,
   });
-  projection.addEventListener("focusin", ({ target }) => {
-    const row = target instanceof Element && target.closest(ROW);
+  onCurrentLocation((node) => {
+    const row = node && closestAcross(node, ROW);
     if (row instanceof HTMLElement && standsBy.get(row)?.carried)
       afterScript(layoutMarginRows);
   });

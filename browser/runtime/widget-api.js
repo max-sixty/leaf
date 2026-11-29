@@ -64,7 +64,6 @@ export { HeldReading } from "./records/thread/held-news.js";
 export { wireInput } from "./host/application.js";
 export { rowWalk } from "./records/walk-position.js";
 export { presentContributionEntry } from "./features/contribution-controls.js";
-export { registerContribution } from "./features/contributions.js";
 export { pageLinks } from "./records/page-markdown.js";
 export { scopedMediaUrl } from "./records/media.js";
 export {

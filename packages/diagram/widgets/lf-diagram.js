@@ -138,13 +138,28 @@ const Drawing = Schema.Struct({
   height: Schema.Number,
 });
 const Layout = Schema.Struct({ drawing: Drawing, available: Schema.Number });
+const RenderInput = Schema.Struct({
+  source: Schema.String,
+  idPrefix: Schema.String,
+  fontFamily: Schema.String,
+  fontFamilyMono: Schema.String,
+});
 
-const Draw = Schema.declare((value) => typeof value === "function");
+// Pele's parsed objects include renderer methods. They can be rebuilt from the
+// input, and the normal and compact parses live only as long as that input does.
+const parses = new WeakMap();
+function parsed(input, { parse }) {
+  const cached = parses.get(input);
+  if (cached) return cached;
+  const result = { normal: parse(input.source) };
+  parses.set(input, result);
+  return result;
+}
 
 const Message = UiSchema.TaggedEnum({
   Attached: {},
   Measured: { width: Schema.Number },
-  Prepared: { draw: Draw, visible: Schema.Boolean },
+  Prepared: { input: RenderInput, visible: Schema.Boolean },
   Drawn: { layout: Layout },
 });
 
@@ -154,37 +169,20 @@ const Prepare = Command.make(
   { args: { host: Host, source: Schema.String } },
   ({ host, source }) =>
     Effect.promise(async () => {
-      const [{ parse, render }] = await Promise.all([
+      const [pele] = await Promise.all([
         loadRenderer(),
         host.ownerDocument.fonts.ready,
       ]);
       const style = getComputedStyle(host);
-      const model = parse(source);
-      const options = {
+      const input = {
+        source,
         idPrefix: `lf-diagram-${++seq}`,
         fontFamily: style.getPropertyValue("--lf-sans").trim(),
         fontFamilyMono: style.getPropertyValue("--lf-mono").trim(),
-        fontSize: 14,
-        padding: drawingPadding,
-        responsive: false,
-        links: false,
-        images: false,
-        directionBreakpoint: Infinity,
       };
-      let compact;
-      const draw = (width) => {
-        const sized = width ? { ...options, maxWidth: width } : options;
-        let drawing = render(model, sized);
-        if (width && drawing.width > width) {
-          compact ??= parse(source, { config: COMPACT });
-          const narrower = render(compact, sized);
-          if (narrower.width < drawing.width) drawing = narrower;
-        }
-        const { svg, height, width: drawnWidth } = drawing;
-        return { svg, height, width: drawnWidth, type: model.type };
-      };
+      parsed(input, pele);
       return Message.Prepared({
-        draw,
+        input,
         visible: host.checkVisibility({ contentVisibilityAuto: true }),
       });
     }),
@@ -192,11 +190,36 @@ const Prepare = Command.make(
 
 const LayOut = Command.make(
   "LayoutDiagram",
-  { args: { draw: Draw, width: Schema.Number } },
-  ({ draw, width }) =>
-    Effect.sync(() =>
-      Message.Drawn({ layout: { drawing: draw(width), available: width } }),
-    ),
+  { args: { input: RenderInput, width: Schema.Number } },
+  ({ input, width }) =>
+    Effect.promise(async () => {
+      const pele = await loadRenderer();
+      const models = parsed(input, pele);
+      const { source, ...settings } = input;
+      const options = {
+        ...settings,
+        fontSize: 14,
+        padding: drawingPadding,
+        responsive: false,
+        links: false,
+        images: false,
+        directionBreakpoint: Infinity,
+        ...(width ? { maxWidth: width } : {}),
+      };
+      let drawing = pele.render(models.normal, options);
+      if (width && drawing.width > width) {
+        models.compact ??= pele.parse(source, { config: COMPACT });
+        const narrower = pele.render(models.compact, options);
+        if (narrower.width < drawing.width) drawing = narrower;
+      }
+      const { svg, height, width: drawnWidth } = drawing;
+      return Message.Drawn({
+        layout: {
+          drawing: { svg, height, width: drawnWidth, type: models.normal.type },
+          available: width,
+        },
+      });
+    }),
 );
 
 function installDrawing(node, host, drawing) {
@@ -274,7 +297,7 @@ export const Diagram = Html.component({
   props: Schema.Struct({ host: Host, source: Schema.String }),
   model: Schema.Struct({
     width: Schema.optional(Schema.Number),
-    draw: Schema.optional(Draw),
+    input: Schema.optional(RenderInput),
     layout: Schema.optional(Layout),
   }),
   message: Message,
@@ -285,19 +308,19 @@ export const Diagram = Html.component({
     Measured: ($, { width }) => {
       if ($.model.width === width) return $;
       const next = $.evolve({ width });
-      const { draw, layout } = $.model;
-      return draw &&
+      const { input, layout } = $.model;
+      return input &&
         width !== layout?.available &&
         width !== Math.floor(layout?.drawing.width ?? -1)
-        ? next.run(LayOut.make({ draw, width }))
+        ? next.run(LayOut.make({ input, width }))
         : next;
     },
-    Prepared: ($, { draw, visible }) => {
-      const next = $.set({ ...$.model, draw });
+    Prepared: ($, { input, visible }) => {
+      const next = $.evolve({ input });
       // Even a folded diagram has comment targets. Give it its natural size until
       // it has a box to measure. A visible box waits for its first observation.
       const width = $.model.width ?? (visible ? undefined : 0);
-      return width === undefined ? next : next.run(LayOut.make({ draw, width }));
+      return width === undefined ? next : next.run(LayOut.make({ input, width }));
     },
     Drawn: ($, { layout }) => $.evolve({ layout }),
   },

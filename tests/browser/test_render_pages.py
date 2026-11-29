@@ -1039,7 +1039,7 @@ def test_a_screenshot_margin_trace_paints_both_quiet_brackets(browser, serve):
     # the screenshot's own endpoint actions live in its native control rail.
     page.evaluate("""async () => {
       const {registerContribution} =
-        await window.__lfWidgetApi();
+        await window.__lfCheckApi();
       registerContribution({key: 'review-capture',
         target: document.querySelector('#rn-console-shot'),
         read: () => ({entries: [{key: 'review', glyph: 'R',

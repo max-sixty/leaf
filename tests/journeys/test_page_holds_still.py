@@ -1600,7 +1600,7 @@ def contribution(page, built, target, place):
     the widget draws it."""
     page.evaluate(
         """async (target) => {
-          const {registerContribution} = await window.__lfWidgetApi();
+          const {registerContribution} = await window.__lfCheckApi();
           registerContribution({
             key: 'joining', target: () => document.getElementById(target),
             read: () => ({entries: [{key: 'action', icon: 'dot', label: 'Joining action'}]}),

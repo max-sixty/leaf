@@ -127,6 +127,7 @@
   },
   "lf-atlas-task": {
     "description": "One goal or piece of work, with ownership, status, and optional nested subgoals.",
+    "shadow": true,
     "attributes": {
       "properties": {
         "label": {

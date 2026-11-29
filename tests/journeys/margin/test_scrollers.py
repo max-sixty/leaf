@@ -23,7 +23,7 @@ def test_rows_follow_a_pane_and_a_shadow_scroller_in_every_engine(
     pane_scroll_behavior(page, page.locator("#pin-pane"), "bounded")
     page.evaluate(
         """async () => {
-          const {registerContribution} = await window.__lfWidgetApi();
+          const {registerContribution} = await window.__lfCheckApi();
           const host = document.createElement('div');
           const root = host.attachShadow({mode: 'open'});
           root.innerHTML = '<div id="inner" style="height: 100px; overflow: auto">'

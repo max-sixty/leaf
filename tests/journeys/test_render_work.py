@@ -39,7 +39,7 @@ def test_atlas_report_waits_behind_a_stationary_refresh_control(browser, serve):
     # A native form output here consumes activation instead of opening details.
     page.locator("#w-1 .atlas-worker-state").click()
     expect(page.locator("#w-1 > details")).to_have_attribute("open", "")
-    expect(page.locator("#ground-corpus > .atlas-task-state")).to_have_text("done")
+    expect(page.locator("#ground-corpus .atlas-task-state")).to_have_text("done")
     report = page.locator("#w-1 .atlas-worker-report")
     # The report's own words: the age after them is drawn by its own element.
     before = report.inner_text()
@@ -143,7 +143,7 @@ def test_work_status_is_a_generated_browser_passage(browser, serve, owner):
         lo, hi = file_reading.spans["goal"]
         file_words = file_reading.text[lo:hi]
         assert status not in file_words, file_words
-        line = page.locator("#goal > :is(.work-state, .atlas-task-state)")
+        line = page.locator("#goal :is(.work-state, .atlas-task-state)")
         expect(line).to_have_count(1)
         expect(line).to_have_text(status)
         assert page.locator("#goal").aria_snapshot().count(status) == 1
@@ -167,7 +167,7 @@ def test_work_status_is_a_generated_browser_passage(browser, serve, owner):
         }
 
     def comment_on_status(status):
-        page.locator("#goal > :is(.work-state, .atlas-task-state)").evaluate("""el => {
+        page.locator("#goal :is(.work-state, .atlas-task-state)").evaluate("""el => {
           const range = document.createRange(); range.selectNodeContents(el);
           const selection = getSelection(); selection.removeAllRanges();
           selection.addRange(range);

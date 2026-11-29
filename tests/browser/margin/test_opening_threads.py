@@ -73,7 +73,7 @@ def test_a_spilled_thread_opens_the_full_thread_without_a_hidden_anchor(browser,
     page.evaluate(
         """async () => {
           const {registerContribution} =
-            await window.__lfWidgetApi();
+            await window.__lfCheckApi();
           const entries = [];
           const registration = registerContribution({
             key: 'details', target: document.getElementById('sug-refill'),
@@ -211,7 +211,7 @@ def test_a_secondary_thread_keeps_card_ownership_through_membership_and_posture(
     page.evaluate(
         """async () => {
           const {registerContribution} =
-            await window.__lfWidgetApi();
+            await window.__lfCheckApi();
           let primaryVisible = true;
           let peers = [];
           const registration = registerContribution({

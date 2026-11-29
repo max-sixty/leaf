@@ -4,93 +4,86 @@ Read with [module-authoring.md](module-authoring.md).
 
 ## Margin contributions
 
-A widget puts its actions and statuses in the page's margin with
-`registerContribution({key, target, source, read, activate})`. Leaf draws them beside
-`target`, in its margin cluster and in Page Map, where the margin's keyboard routes and
-`t` reach them, and inserts nothing into the page's content. `target` is an element, or
-a function returning the one the actions currently sit beside. Set `source` to the
-widget that owns them when the controls have to sit beside an ancestor that outlives
-it. A component registers from a Mount, which holds the registration while its node
-stands. For example, in `lf-notes`, whose `save(element)` does the work and whose view
-gives the Mount whether Save is disabled:
+A widget puts its actions and statuses in the page's margin with `Margin`, from
+`/runtime/effect-widget.js`, a Mount on a node its view draws:
+`h.div.onMount(Margin({ contribution }))`. Leaf draws the contribution's entries beside
+the widget's element, in its margin cluster and in Page Map, where the margin's keyboard
+routes and `t` reach them, and inserts nothing into the page's content. The view builds
+`contribution` from its Model on each draw, and Leaf draws the entries again whenever it
+differs. Pressing an entry sends its `message` to the component, whose `update` does the
+work, as a click's message does. A widget states one contribution, and a node takes one
+Mount, so where `Keys` stands on a node, `Margin` stands on another. For example, in
+`lf-notes`, whose Model holds `editing`, whose `disabled` prop says whether Save can
+act, and whose `update` handles each message:
 
 ```js
-import { registerContribution } from "/runtime/widget-api.js";
-import { closestAcross } from "/runtime/lib/shadow-tree.js";
+import { Margin } from "/runtime/effect-widget.js";
 
-const OfferSave = Mount.make(
-  "OfferSave",
-  { args: { disabled: Schema.Boolean } },
-  (node, args, changes) =>
-    Effect.gen(function* () {
-      const element = closestAcross(node, "lf-notes");
-      let { disabled } = args;
-      const actions = yield* Effect.acquireRelease(
-        Effect.sync(() =>
-          registerContribution({
-            key: element.id,
-            target: element,
-            read: () => ({
-              kind: "action",
-              subject: element.getAttribute("aria-label"),
-              entries: [{ key: "save", glyph: "✓", label: "Save", disabled }],
-            }),
-            activate: () => save(element),
-          }),
-        ),
-        (actions) => Effect.sync(() => actions.unregister()),
-      );
-      yield* Stream.runForEach(changes, (next) =>
-        Effect.sync(() => {
-          disabled = next.disabled;
-          actions.update();
-        }),
-      );
-      return Component.noop;
-    }),
-);
+const notesEntries = (model, disabled) =>
+  model.editing
+    ? [
+        {
+          key: "save",
+          action: "save",
+          label: "Save",
+          disabled,
+          message: Message.Saved(),
+        },
+        {
+          key: "cancel",
+          action: "cancel",
+          label: "Cancel",
+          message: Message.Cancelled(),
+        },
+      ]
+    : [{ key: "edit", action: "edit", label: "Edit", message: Message.BeganEditing() }];
+
+// The component's view, which Effect UI calls with the Model:
+view: (h, model) =>
+  h.div
+    .onMount(
+      Margin({
+        contribution: {
+          subject: "Notes",
+          entries: notesEntries(model, h.props.disabled),
+        },
+      }),
+    )
+    .children(/* the notes */),
 ```
 
-`read()` returns data, never controls: the actions available in the widget's current
-state, each a plain object. Call the registration's `update()` whenever that state
-changes, and every surface redraws from the new entries. Each entry needs a `key`, a `label`, and one
-of a `glyph` (text), an `action` (one of Leaf's actions, whose symbol it shows;
-`module-reading.md`, "Icons") or an `icon` (a Leaf icon, for an entry that shows what it
-holds rather than what it does). `behavior`, `tone`, `rank` and
-`state` default to an ordinary primary action.
-
-Pressing an entry calls `activate(activation, context)`, where an entry's `activation`
-defaults to its key. An entry for one of the widget's declared commands instead sets
-`scope` to the object that declares the command, the one the widget holds as
-`lfCommands` (`module-input.md`, "Commands and keyboard routes"), and `activation` to
-the command's id, and Leaf disables it with the command and runs the command's own
-`run`, so the command's `run` is that entry's one route to the effect. A key the widget
-adds for an entry with no `scope`, such as Save above, is a command whose `run` calls
-`actions.activate(key)` on the registration, so the key and a press take that entry's
-one route.
+`contribution` is data, never controls: the entries available in the widget's current
+state, each a plain object. Each entry needs a `key`, a `label`, and one of a `glyph`
+(text), an `action` (one of Leaf's actions, whose symbol it shows; `module-reading.md`,
+"Icons") or an `icon` (a Leaf icon, for an entry that shows what it holds rather than
+what it does). `behavior`, `tone`, `rank` and `state` default to an ordinary primary
+action, and each but a status names the `message` its press sends. A key the widget
+binds to an entry's effect, such as Save's, is a row of `Keys` that sends the entry's
+message (`module-input.md`, "Commands and keyboard routes"), so the key and a press
+reach the effect through one message. The entry shows neither the key nor the row's
+`when`, so the view gives it the `disabled` that the row's `when` reads.
 
 `kind` says what the whole contribution is: `action` by default, or `change`, `comment`,
-`on-me`, `activity` and the margin's other kinds. `read()` may also return `readings`,
-items each with an `id` unique within the contribution, the `text` the margin shows
-for it, an optional `kind` from the same list, and an optional `activate`, which the
-registration's `activateReading(id)` calls. A reading sets `represents: true` when the
-widget's own entries answer its question, as a pending suggestion's Accept and Reject
-do. Leaf then leaves out the "Waiting on me" it would draw at the same target.
+`on-me`, `activity` and the margin's other kinds. The contribution may also hold
+`readings`, items each with an `id` unique within the contribution, the `text` the
+margin shows for it, an optional `kind` from the same list, and an optional `message`,
+which pressing the reading sends. A reading sets `represents: true` when the widget's
+own entries answer its question, as a pending suggestion's Accept and Reject do. Leaf
+then leaves out the "Waiting on me" it would draw at the same target.
 
 A widget that shows margin entries inside its own content, as the feature gallery does,
 draws its own control as an entry with
-`presentContributionEntry(control, entry, {selected, unread, receipt, awaitsUser})`,
+`presentContributionEntry(control, entry, {selected, unread, receipt, awaitsUser, preview})`,
 where `unread` draws the dot for agent words the user hasn't read beside the entry's
 count, `receipt` shows whether the agent is working on it, and `awaitsUser` whether it
 waits on the user. `receipt` is `null` or a workflow's
 `{id, subject, state, reason, seen, detail}`. The control shows the agent at work while
 `state` is `"running"`, and an update a turn has taken in while `state` is `"waiting"`
-and `seen` is true.
-
-The returned registration's `hasCurrentLocation()` says whether the user's focus is
-inside any control presenting that contribution, across shadow roots and presentation
-surfaces. Its `contains(node)` answers the same ownership question for an arbitrary
-node. Use the focus query when retaining a focused entry while updating its reading.
+and `seen` is true. `preview` replaces the label the control previews when pointed at,
+as its `lfPreview` would (`module-previews.md`). The function writes the control's
+attributes and contents, so a component's view draws the control bare and calls the
+function from a Mount on it, as the gallery's
+`examples/developer/feature-gallery.page/widgets/lf-margin-entry-gallery.js` does.
 
 ## Visual parts
 
@@ -309,19 +302,20 @@ comment box. A target on a datum names it in `anchor.datum`, with its element at
 `placement.datumElement`; a passage running across several data names the last there and
 the first in `anchor.from`. A target with no `anchor.datum` is the widget itself: a
 thread anchored to its element and nothing inside it. A thread on a passage or a visual
-part of the widget is never a target, and stays in the margin. Here `outletFor` is
-the widget's own function that finds or makes the outlet beside a datum (`lf-diff`'s
-`threadOutletFor`):
+part of the widget is never a target, and stays in the margin.
+
+The view draws each outlet as an element it gives no children, and the Mount that
+declares the method answers with the outlets, as a task's one outlet answers every
+target:
 
 ```js
-declare(node, {
-  threadOutlets: (targets, { onCommit }) => {
-    beginThreadSurface();
-    const outlets = targets.map((target) => outletFor(target));
-    onCommit(() => retireUnusedOutlets());
-    return outlets;
-  },
-});
+const Seat = Mount.make("Seat", {}, (/** @type {HTMLElement} */ outlet) =>
+  Effect.sync(() => {
+    declare(outlet, { threadOutlets: (targets) => targets.map(() => outlet) });
+    return Component.noop;
+  }),
+);
+// In the view: h.div.class("threads").onMount(Seat())
 ```
 
 Return `null` for data that is filtered out, collapsed or not loaded, and its thread
@@ -359,10 +353,11 @@ pass.
 `threadSurface(element).open` is the reactive opener for the comment box on the widget
 or one of its data items, or `null` while no surface is registered, as in an export,
 which holds no thread and can send none. A component reads it in `options.inputs`, which
-follows its registration, and offers comment controls only while it exists; call it with
-the datum, or with the widget itself, to open the box in the outlet `threadOutlets`
-returns for it. Leaf keeps the draft and the sending. Registration can follow the
-widget's first drawing, and departure retires the opener until the widget returns.
+follows its registration, and offers comment controls only while it exists. A Command
+of the component's own calls it with the datum, or with the widget itself, to open the
+box in the outlet `threadOutlets` returns for it. Leaf keeps the draft and the sending.
+Registration can follow the widget's first drawing, and departure retires the opener
+until the widget returns.
 
 The comment box standing in an outlet the widget returns for itself can offer a second
 send. Set the outlet's `lfHold` to its words, such as `"Send & pause"` (`declare` sets

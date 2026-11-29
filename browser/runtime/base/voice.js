@@ -77,3 +77,11 @@ export const voiced = (words) =>
       ? part
       : html`<span data-lf-voice=${part.voice}>${part.text}</span>`,
   );
+
+/** The same, drawn by an Effect UI view with its builder `h`. */
+export const voicedNodes = (h, words) =>
+  runOf(words).map((part) =>
+    typeof part === "string"
+      ? part
+      : h.span.attr("data-lf-voice", part.voice).children(part.text),
+  );

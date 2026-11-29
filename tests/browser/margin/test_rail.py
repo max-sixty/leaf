@@ -187,7 +187,7 @@ def test_the_first_rail_allocation_matches_its_native_row(browser, serve):
     # wider row cannot supply the allocation of a new single-entry comment row.
     page.evaluate("""async () => {
       const {registerContribution} =
-        await window.__lfWidgetApi();
+        await window.__lfCheckApi();
       registerContribution({key: 'rail-details', target: document.querySelector('#subject'),
         read: () => ({entries: [{
           key: 'details', icon: 'comment', label: 'Rail details',
@@ -729,7 +729,7 @@ def test_new_rail_keeps_a_pin_reachable(browser, serve, subtests):
                 page.mouse.move(20, 20)
             before = pin.bounding_box()
             page.evaluate("""async()=>{
-              const {registerContribution}=await window.__lfWidgetApi();
+              const {registerContribution}=await window.__lfCheckApi();
               window.railActivated=false;
               window.newRail=registerContribution({key:'new-rail',target:document.querySelector('#rail-target'),read:()=>({entries:[{key:'activate',glyph:'R',label:'Activate rail'}]}),activate:()=>{window.railActivated=true;}});
             }""")
@@ -775,7 +775,7 @@ def test_new_pin_keeps_a_rail_reachable(browser, serve, subtests):
         browser, serve(leaf_page("Held rail and new pin", body)), context=context
     )
     page.evaluate("""async()=>{
-      const {registerContribution}=await window.__lfWidgetApi();
+      const {registerContribution}=await window.__lfCheckApi();
       window.registerPlacementControl=id=>registerContribution({key:id,target:document.getElementById(id+'-target'),read:()=>({entries:[{key:'activate',glyph:'R',label:'Activate '+id}]}),activate:()=>{window.placementActivated=id;}});
       window.registerPlacementControl('rail');
     }""")

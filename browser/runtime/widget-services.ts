@@ -59,7 +59,7 @@
      started nothing, as for empty `text` or off Leaf.
    - `ShowHeld` shows what the element's `HeldReading`s hold back, since the reader
      asked to see it (held-news.js, `showHeldReadings`). */
-import { Command, Effect, Layer, Schema } from "/vendor/effect-ui.js";
+import { Command, Effect, Schema } from "/vendor/effect-ui.js";
 import { mounted, type MountedApplication } from "./host/mounted.js";
 import { tabStore } from "./state/tab-store.js";
 import { ANNOUNCE, sendGesture } from "./lib/widget-events.js";
@@ -151,74 +151,101 @@ const send = (
     return (await delivery) ? ("admitted" as const) : ("refused" as const);
   });
 
-/** Leaf's services for the widget `element`. */
-export const leafServices = (element: Element) =>
-  Layer.mergeAll(
-    RecordAction.toLayer((args) => send(element, "lf-action", stripUndefined(args))),
-    SendDraft.toLayer(({ draft, ...action }) =>
-      Effect.promise(async () => {
-        const words = mounted()?.draft(draft);
-        if (!words) return "unrecorded" as const;
-        const sent = await words.send(
-          () => true,
-          (attempt) =>
-            sendGesture(element, "lf-action", stripUndefined({ ...action, attempt })),
-        );
-        if (sent) return "admitted" as const;
-        return words.read() ? ("refused" as const) : ("unrecorded" as const);
-      }),
-    ),
-    TakeBack.toLayer((args) => send(element, "lf-undo", stripUndefined(args))),
-    OpenObligation.toLayer(({ id }) =>
-      Effect.sync(() => {
-        void mounted()?.openObligation(id);
-      }),
-    ),
-    NextOnMe.toLayer(({ within }) =>
-      Effect.sync(() => {
-        void mounted()?.nextObligation({ within });
-      }),
-    ),
-    NavigateToDatum.toLayer(({ reference, key, success, missing, focus = false }) =>
-      Effect.sync(() => {
-        mounted()?.navigateToDatum(element, reference, key, {
-          focus,
-          success,
-          missing,
-        });
-      }),
-    ),
-    Announce.toLayer(({ words }) =>
-      Effect.sync(() => {
-        window.dispatchEvent(new CustomEvent(ANNOUNCE, { detail: words }));
-      }),
-    ),
-    KeepInTab.toLayer(({ key, value }) =>
-      Effect.sync(() => {
-        tabStore.set(key, value);
-      }),
-    ),
-    OpenThread.toLayer(({ thread, part }) =>
-      Effect.sync(() => {
-        void mounted()?.openThread(thread, { part });
-      }),
-    ),
-    StartThread.toLayer(({ text, anchor }) =>
-      Effect.promise(async () => {
-        const started = mounted()?.startThread({
-          text,
-          ...(anchor && { anchor: anchor as Anchor }),
-        });
-        if (!started) return "unrecorded" as const;
-        return (await started.delivery) ? ("admitted" as const) : ("refused" as const);
-      }),
-    ),
-    ShowHeld.toLayer(() =>
-      Effect.sync(() => {
-        mounted()?.showHeldReadings(element);
-      }),
-    ),
-  );
+/** Every service a widget may ask of Leaf, which `leafServices` provides. */
+export type LeafServices =
+  | RecordAction
+  | SendDraft
+  | TakeBack
+  | OpenObligation
+  | NextOnMe
+  | NavigateToDatum
+  | Announce
+  | KeepInTab
+  | OpenThread
+  | StartThread
+  | ShowHeld;
+
+/** Provide Leaf's services for the widget `element` to an effect, as
+ *  `effect.pipe(leafServices(element))`. Each is the implementation `X.toLayer(fn)`
+ *  would hold, provided as it stands: building a Layer on every mount cost each widget
+ *  more than its own first draw. */
+export const leafServices =
+  (element: Element) =>
+  <A, E>(effect: Effect.Effect<A, E, LeafServices>): Effect.Effect<A, E> =>
+    effect.pipe(
+      Effect.provideService(RecordAction, (args) =>
+        send(element, "lf-action", stripUndefined(args)),
+      ),
+      Effect.provideService(SendDraft, ({ draft, ...action }) =>
+        Effect.promise(async () => {
+          const words = mounted()?.draft(draft);
+          if (!words) return "unrecorded" as const;
+          const sent = await words.send(
+            () => true,
+            (attempt) =>
+              sendGesture(element, "lf-action", stripUndefined({ ...action, attempt })),
+          );
+          if (sent) return "admitted" as const;
+          return words.read() ? ("refused" as const) : ("unrecorded" as const);
+        }),
+      ),
+      Effect.provideService(TakeBack, (args) =>
+        send(element, "lf-undo", stripUndefined(args)),
+      ),
+      Effect.provideService(OpenObligation, ({ id }) =>
+        Effect.sync(() => {
+          void mounted()?.openObligation(id);
+        }),
+      ),
+      Effect.provideService(NextOnMe, ({ within }) =>
+        Effect.sync(() => {
+          void mounted()?.nextObligation({ within });
+        }),
+      ),
+      Effect.provideService(
+        NavigateToDatum,
+        ({ reference, key, success, missing, focus = false }) =>
+          Effect.sync(() => {
+            mounted()?.navigateToDatum(element, reference, key, {
+              focus,
+              success,
+              missing,
+            });
+          }),
+      ),
+      Effect.provideService(Announce, ({ words }) =>
+        Effect.sync(() => {
+          window.dispatchEvent(new CustomEvent(ANNOUNCE, { detail: words }));
+        }),
+      ),
+      Effect.provideService(KeepInTab, ({ key, value }) =>
+        Effect.sync(() => {
+          tabStore.set(key, value);
+        }),
+      ),
+      Effect.provideService(OpenThread, ({ thread, part }) =>
+        Effect.sync(() => {
+          void mounted()?.openThread(thread, { part });
+        }),
+      ),
+      Effect.provideService(StartThread, ({ text, anchor }) =>
+        Effect.promise(async () => {
+          const started = mounted()?.startThread({
+            text,
+            ...(anchor && { anchor: anchor as Anchor }),
+          });
+          if (!started) return "unrecorded" as const;
+          return (await started.delivery)
+            ? ("admitted" as const)
+            : ("refused" as const);
+        }),
+      ),
+      Effect.provideService(ShowHeld, () =>
+        Effect.sync(() => {
+          mounted()?.showHeldReadings(element);
+        }),
+      ),
+    );
 
 const stripUndefined = (args: object) =>
   Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined));

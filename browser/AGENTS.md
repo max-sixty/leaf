@@ -1018,8 +1018,7 @@ Each module's header gives its contract.
 
 Each port, the change that moves one view to Effect UI, is worth making because it
 brings Leaf closer to drawing everything one way, whatever else it makes easier. It
-leaves the view no harder to work on and no slower on a large page, and follows this
-rule:
+leaves the view no harder to work on, and follows this rule:
 
 - **A port deletes the view it replaces**, and a service it adds to
   `runtime/widget-services.js` calls the same owner as the `widget-api.js` function or
@@ -1028,28 +1027,37 @@ rule:
 - **A port names in its commit what it made easier** to build, verify or maintain,
   such as logic now under a Story test (`@effect/ui/testing`), and doesn't otherwise
   grow the widget.
-- **A port benches a page full of its widget** with `leaf-dev bench`, base beside
-  head, and keeps the budgets and growth root `AGENTS.md` sets under
-  "Responsiveness". Where no page the bench generates holds the widget, the port adds
-  one to `COLLECTIONS` (`dev/leaf_dev/commands/bench.py`).
+- **A port writes its view the idiomatic Effect UI way**, and its speed follows from
+  that rather than from tuning. It may leave a page a little slower, but not
+  significantly slower, and the page's costs grow with its size no significantly
+  faster than before. One `leaf-dev bench` run of a page full of its widget, base
+  beside head, checks that, and a port measures further only where that run shows a
+  significant slowdown. Loading Effect UI itself, which a page pays once whichever
+  widget brings it, counts against the move rather than the port. Where no page the
+  bench generates holds the widget, the port adds one to `COLLECTIONS`
+  (`dev/leaf_dev/commands/bench.py`).
 - **A widget that decorates the author's children draws in a light-DOM part before
   them**, as `defineWidget` does by default, and takes a shadow root only where it
-  draws on both sides of them or around them.
+  draws on both sides of them or around them. What it draws sits in that part's box
+  (`data-lf-gen`), so a stylesheet's or test's child selector from the widget's
+  element no longer reaches it.
 
-A view that can't meet this rule is the point to stop porting and raise it with the
-maintainer.
+A port that can't meet this rule stops before it lands, and its author raises it with
+the maintainer.
 
 A component's effects follow from its messages, so a Story test that sends a message
 sees every effect it has, as Elm's `Cmd`s follow from `update`:
 
 - Every effect is a Command its `update` returns: one of Leaf's services
-  (`runtime/widget-services.js`), or Effect UI's.
+  (`runtime/widget-services.js`), one of Effect UI's, or, for what neither does, one
+  of its own (`Command.make`), which takes the nodes it acts on as arguments, as the
+  author's children reach it through `inputs`.
 - A key row it declares, and a listener a Mount adds, only send messages.
 - A Mount is only for nodes the view doesn't draw, or for reading them: an editor or
   library that builds its own nodes, the author's light DOM, a fold the browser owns,
-  a measurement, and `declare`. Its effects on those nodes go through Leaf's
-  functions, such as `focusDestination`. It keeps no copy of the Model's state, which
-  it reads from its args as each draw changes them.
+  a measurement, and `declare`. An effect on a node only the Mount holds, such as an
+  editor it built, goes through Leaf's functions, such as `focusDestination`. It keeps
+  no copy of the Model's state, which it reads from its args as each draw changes them.
 - It focuses or scrolls a node its view drew with Effect UI's `HtmlCommand` on an
   `Html.ref`, which Leaf's placement and reveal carry out
   (`runtime/effect-widget.js`, "Effects on its own nodes"). A reveal that needs more

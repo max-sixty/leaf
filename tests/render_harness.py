@@ -2291,8 +2291,8 @@ def issue(page, service, args=None):
         """async ([service, args]) => {
           const services = await window.__lfWidgetServices();
           const {Effect} = await window.__lfVendorImport('effect-ui.js');
-          const result = await Effect.runPromise(Effect.provide(
-            services[service].make(args).effect, services.leafServices(document.body)));
+          const result = await Effect.runPromise(services[service].make(args).effect.pipe(
+            services.leafServices(document.body)));
           return typeof result === 'string' ? result : null;
         }""",
         [service, args or {}],

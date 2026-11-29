@@ -514,6 +514,34 @@ test("inputs that throw show the box beside the authored children until they rea
   }
 });
 
+test("inputs that throw as the element connects draw no root until a reading succeeds", async () => {
+  const note = signal("bad");
+  const el = widget({
+    inputs: () => {
+      if (note.value === "bad") throw new Error("cannot read");
+      return { note: note.value };
+    },
+  });
+  /** @type {unknown[]} */
+  const failures = [];
+  el.addEventListener("error", (event) => failures.push(event.error));
+  document.body.append(el);
+  try {
+    assert.ok(el.querySelector(".lf-error"));
+    assert.equal(shown(el), undefined);
+    assert.deepEqual(
+      failures.map((failure) => String(failure)),
+      ["Error: cannot read"],
+    );
+    note.value = "good";
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.equal(el.querySelector(".lf-error"), null);
+    assert.equal(shown(el), "none");
+  } finally {
+    el.remove();
+  }
+});
+
 test("a revision that adds or reorders the authored members leaves the drawing before them", () => {
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Verdict);

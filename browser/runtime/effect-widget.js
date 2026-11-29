@@ -166,8 +166,9 @@
    Failure. A root that fails, or inputs that throw, report the failure as the
    element's `error` and show Leaf's failure box beside the authored children, which
    stay visible: a shadow root that failed shows them through a bare slot. A later
-   successful reading of the inputs removes the box; a failed root stands failed until
-   the element connects again.
+   successful reading of the inputs removes the box, and mounts the root where no
+   reading had succeeded yet; a failed root stands failed until the element connects
+   again.
 
    Lifecycle. The element dispatches `lf-connect` each time it connects, so Leaf
    dresses its shadow root and makes its sets first; where Leaf cancels the event, the
@@ -593,6 +594,8 @@ export function defineWidget(
     #scope = undefined;
     #container = undefined;
     #unwatch = undefined;
+    // Whether a reading of the inputs has succeeded since the watch began.
+    #readInputs = false;
     // The failure box standing beside the authored children, and whether the root
     // failed, which only connecting again mends.
     #failure = undefined;
@@ -681,7 +684,14 @@ export function defineWidget(
     disconnectedCallback() {
       this.#connected = this.#fresh = false;
       queueMicrotask(() => {
-        if (this.isConnected || !this.#scope) return;
+        if (this.isConnected) return;
+        if (!this.#scope) {
+          // Inputs that never read left no root, only their watch.
+          this.#unwatch?.();
+          this.#unwatch = undefined;
+          this.#readInputs = false;
+          return;
+        }
         const scope = this.#scope;
         this.#ended = this.#root?.model();
         this.#unwatch?.();
@@ -691,6 +701,7 @@ export function defineWidget(
         for (const key of declaredOn.get(this) ?? []) own[key] = undefined;
         declaredOn.delete(this);
         this.#root = this.#scope = this.#unwatch = this.#container = undefined;
+        this.#readInputs = false;
         Effect.runFork(Scope.close(scope, Exit.void));
       });
     }
@@ -733,27 +744,29 @@ export function defineWidget(
 
     #mount() {
       if (this.#root || !this.isConnected || !this.#ready()) return;
-      this.#failed = false;
-      this.#mended();
-      if (inputs) {
+      if (inputs && !this.#unwatch) {
         // The first run reads the inputs the mount draws from; later runs are the
         // signals they read moving. What a run adds lasts until its cleanup, before the
-        // next run or as the watch ends with the root.
+        // next run or as the watch ends with the root. A root waits for a reading that
+        // succeeds, since one drawn from none would fail on props it never had.
         let first = true;
         this.#unwatch = watch(() => {
           const seeding = first;
           first = false;
           const reading = new AbortController();
           const next = this.#read(reading.signal);
-          if (next && seeding) this.#inputs = next;
-          else if (next)
-            untracked(() => {
-              this.#inputs = next;
-              this.#update();
-            });
+          if (next) {
+            this.#inputs = next;
+            this.#readInputs = true;
+            if (!seeding)
+              untracked(() => (this.#root ? this.#update() : this.#mount()));
+          }
           return () => reading.abort();
         });
       }
+      if (inputs && !this.#readInputs) return;
+      this.#failed = false;
+      this.#mended();
       const scope = (this.#scope = Scope.makeUnsafe());
       // A shadow root is a container as an element is, as `defineElement` mounts one.
       const container = (this.#container = this.shadowRoot ?? this.#box());

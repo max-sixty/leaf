@@ -543,7 +543,9 @@ const Bumped = Html.component({
       .onMount(Paint({}))
       .children(
         h.span.onMount(Bump({})),
-        (model.n % 2 ? h.b : h.span).attr("hidden", "").onMount(Outputs({ n: model.n })),
+        (model.n % 2 ? h.b : h.span)
+          .attr("hidden", "")
+          .onMount(Outputs({ n: model.n })),
         h.output.children(String(model.n)),
       ),
 });

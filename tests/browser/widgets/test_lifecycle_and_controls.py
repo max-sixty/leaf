@@ -24,10 +24,10 @@ def test_widget_inputs_compare_nodes_from_another_window_by_identity(browser, se
       const { defineWidget } = await import('/runtime/effect-widget.js');
       const { signal } = await import('/vendor/signals-core.js');
       const frame = document.body.appendChild(document.createElement('iframe'));
-      const nodes = ['First reading', 'Second reading'].map(text => {
+      const parts = ['First reading', 'Second reading'].map(text => {
         const node = frame.contentDocument.createElement('span');
         node.textContent = text;
-        return node;
+        return Object.assign(new frame.contentWindow.Object(), {node});
       });
       const current = signal(0);
       const Reading = Html.component({
@@ -41,7 +41,7 @@ def test_widget_inputs_compare_nodes_from_another_window_by_identity(browser, se
         view: h => h.output.children(h.props.part.node.textContent),
       });
       defineWidget('lf-test-reading', Reading, {
-        inputs: () => ({ part: { node: nodes[current.value] } }),
+        inputs: () => ({ part: parts[current.value] }),
       });
       const next = document.createElement('button');
       next.textContent = 'Next reading';

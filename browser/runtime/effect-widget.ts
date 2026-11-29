@@ -335,7 +335,8 @@ function markInputNodes(value: unknown) {
       for (let index = 0; index < value.length; index++) visit(value[index]);
     } else {
       const prototype = Object.getPrototypeOf(value);
-      if (prototype === Object.prototype || prototype === null) {
+      // A plain record's prototype can be another window's Object.prototype.
+      if (prototype === null || Object.getPrototypeOf(prototype) === null) {
         const record = value as Record<PropertyKey, unknown>;
         for (const key of Reflect.ownKeys(record)) visit(record[key]);
       }

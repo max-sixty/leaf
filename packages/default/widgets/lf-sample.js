@@ -8,14 +8,14 @@
  * iframe. Full view keeps the iframe in a native modal and reserves its embedded
  * height. The child's last Escape returns to the sample or leaves Full view.
  *
- * `threadTarget` shows a thread once the child is ready. Assigning the same object
+ * `threadTarget` shows a thread once the child is ready. Assigning the current object
  * again does nothing. A fresh object repeats the request, and a replacement or null
  * cancels the pending one. Each new child document applies the current target.
  *
  * `restoreLocation` asks the child to return to its last focused control. A Mount
- * sends an active signal's request once. Assign a fresh signal to repeat it. A new
- * value replaces an unsent request and leaves a sent one with the child, which checks
- * focus when it acts. A fresh Mount can send the current signal if it is still active.
+ * ignores the last signal it sent. Assign a different active signal to repeat the
+ * request. A new value replaces an unsent request and leaves a sent one with the child,
+ * which checks focus when it acts. A fresh Mount can send the current active signal.
  */
 import {
   Command,

@@ -419,13 +419,9 @@ const MoveCards = Command.make(
             yield* Effect.sleep(SETTLE_MS);
             if (next && !stopped) keeps(next, "data-lf-deck-settling", null);
           }
-          if (
-            !stopped &&
-            host.isConnected &&
-            keyed &&
-            canMove() &&
-            (!answered || focused() === document.body)
-          )
+          // Leaf's retained intent recognizes focus temporarily carried to the
+          // deck when the old card disappears, and yields to newer user input.
+          if (!stopped && host.isConnected && keyed && canMove())
             Queue.offerUnsafe(queue, Msg.FocusReady({ serial }));
         });
         yield* Effect.all([animations, exit, settle], {

@@ -1260,8 +1260,9 @@ PANEL_DIFF_MARKUP = WIDE_DIFF_PAGE[
 ].replace('<lf-diff id="wide-diff"><pre>', '<lf-diff id="rp-diff">\n<pre>')
 
 
-def serious_axe_violations(page):
-    """Serious/critical WCAG A/AA findings in accessible documents, with a report."""
+def serious_axe_violations(page, skipped_rules=()):
+    """Serious/critical WCAG A/AA findings in accessible documents, with a report.
+    `skipped_rules` names axe rules left unrun, for a gap a dependency owns."""
     axe = Axe()
     options = {
         "runOnly": {
@@ -1277,6 +1278,7 @@ def serious_axe_violations(page):
         },
         "resultTypes": ["violations"],
         "iframes": False,
+        "rules": {rule: {"enabled": False} for rule in skipped_rules},
     }
     violations = [
         {**violation, "document": frame.url}

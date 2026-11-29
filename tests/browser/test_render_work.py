@@ -36,7 +36,7 @@ def test_public_work_roles_preserve_scope_remit_and_reports(browser, serve):
     source = leaf_page(
         "independent work",
         """<lf-test-plan id="outer" label="Outer work">
-          <lf-test-task id="area" status="active"><strong>Area</strong>
+          <lf-test-task id="area" status="active"><strong id="area-title">Area</strong>
             <lf-test-task id="leaf" label="Leaf work" status="active"><strong>Leaf work</strong></lf-test-task>
             <lf-test-worker id="worker" state="working" on="leaf"><strong>Worker</strong></lf-test-worker>
             <lf-test-plan id="inner" label="Inner work">
@@ -83,6 +83,11 @@ def test_public_work_roles_preserve_scope_remit_and_reports(browser, serve):
     moved = reading(page, "outer")
     assert moved["leaves"] == ["area", "leaf", "other"]
     assert moved["progress"]["area"] == ["leaf"]
+    # A worker reads only itself, even with work inside it.
+    held = reading(page, "worker")
+    assert held["goals"] == []
+    assert held["leaves"] == []
+    assert held["workers"] == initial["workers"]
     page.evaluate("() => window.__lfLeafHome.append(document.getElementById('leaf'))")
     assert reading(page, "outer") == initial
     result = CliRunner().invoke(
@@ -93,9 +98,20 @@ def test_public_work_roles_preserve_scope_remit_and_reports(browser, serve):
     told(page)
     assert reading(page, "outer")["done"] == 1
     assert ["leaf", "done", "Leaf work"] in reading(page, "outer")["goals"]
-    # Any element of a scope reads the scope's work, and a goal outside every scope
-    # reads the page's, which no scope's goals join.
-    assert reading(page, "worker") == reading(page, "outer")
+    # A goal or worker reads only its own work, itself and what it holds outside a
+    # nested scope, with the rows the scope's reading gives it. Any other element of a
+    # scope reads the scope's work.
+    whole = reading(page, "outer")
+    area = reading(page, "area")
+    assert [goal[0] for goal in area["goals"]] == ["area", "leaf"]
+    assert area["leaves"] == ["leaf"]
+    assert area["progress"] == {"area": ["leaf"], "leaf": ["leaf"]}
+    assert area["workers"] == whole["workers"]
+    worker = reading(page, "worker")
+    assert worker["goals"] == []
+    assert worker["workers"] == whole["workers"]
+    assert reading(page, "area-title") == whole
+    # A goal outside every scope reads its own work too, which no scope's goals join.
     page.evaluate(
         "() => document.getElementById('outer').after(document.getElementById('other'))"
     )

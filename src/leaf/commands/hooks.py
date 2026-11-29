@@ -339,7 +339,7 @@ SHOWN_FIELDS = (
     "url",
     "title",
     "on_user",
-    "on_user_first",
+    "on_user_names",
     "threads",
     "activity",
 )
@@ -591,18 +591,14 @@ def _watch_from_new_copy(harness: str, payload: dict) -> NoReturn:
     one's path, through its launcher, given `payload` on its stdin. The harness's
     process handle then reaches the new watch, so cancellation and the watch's
     lifetime hold. The stdin is a file rather than a pipe, which a large payload
-    would fill. The environment drops the host's choice of launcher
-    (`LEAF_HOST_LAUNCHER`, which `bin/leaf` reads), since that would send the call
-    back to the host's."""
+    would fill."""
     with tempfile.TemporaryFile() as incoming:
         incoming.write(json.dumps(payload).encode())
         incoming.seek(0)
         os.dup2(incoming.fileno(), 0)
     launcher = PLUGIN_ROOT / "bin" / "leaf"
-    environment = dict(os.environ)
-    environment.pop("LEAF_HOST_LAUNCHER", None)
     os.execve(
         launcher,
         [str(launcher), "hook", "--harness", harness, "--watch"],
-        environment,
+        os.environ,
     )

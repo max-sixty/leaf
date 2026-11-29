@@ -33,8 +33,9 @@
   font: var(--lf-font-widget);
 }
 
-/* Slots distribute the authored members through the same shared grid. No wrapper
- * or movement of the evidence is needed to align its generated summary. */
+/* The collection's overview and its authored members are items of one grid, which
+ * each member's summary takes as its subgrid. No wrapper or movement of the evidence
+ * is needed to align the summaries. */
 :where(lf-worktree-diffs):is(lf-worktree-diffs, :host(lf-worktree-diffs)),
 :host(lf-worktree-diffs) {
   display: grid;
@@ -278,10 +279,6 @@ lf-worktree dd {
   .lf-worktree-disclosure::details-content {
     content-visibility: visible;
   }
-}
-
-:host(lf-worktree-diffs) > slot {
-  display: contents;
 }
 
 lf-worktree:not(:defined) {

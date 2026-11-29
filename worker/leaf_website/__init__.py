@@ -57,6 +57,7 @@ from leaf.agents.app_server import (
     app_server_connect,
     app_server_handshake,
     app_server_request,
+    follow_turn,
     private_app_server,
 )
 from leaf.agents.codex import (
@@ -434,54 +435,15 @@ TokenUsage = TypedDict(  # noqa: UP013
 )
 
 
-class TurnStream:
-    """The notifications one subscribed connection carries, in order.
-
-    `thread/start` and `thread/resume` subscribe the connection that asked, for as
-    long as that connection lives, so the socket a turn was started on already
-    carries everything the turn will say. Nothing here reconnects: a connection
-    that drops takes its turn's remaining notifications with it, and the follower
-    treats that as the turn's ending rather than a gap to read across.
-
-    Notifications buffered behind a request arrive first. They were sent before the
-    response that carried them was read, so a turn's own `turn/started` is routinely
-    among them. `socket.recv` raises `TimeoutError` each second the stream says
-    nothing, and a quiet stream past `STREAM_SILENCE` lets that through, which ends
-    the turn on the same path a dropped socket takes.
-    """
-
-    def __init__(self, socket, buffered=()):
-        self.socket = socket
-        self.pending = list(buffered)
-        self.quiet_since = time.monotonic()
-        self.buffered = False
-
-    def next(self) -> dict | None:
-        """Take the next notification, or None while the stream is only quiet."""
-        if self.pending:
-            self.buffered = True
-            message = self.pending.pop(0)
-        else:
-            self.buffered = False
-            try:
-                message = json.loads(self.socket.recv(timeout=1))
-            except TimeoutError:
-                if time.monotonic() - self.quiet_since < STREAM_SILENCE:
-                    return None
-                raise
-        self.quiet_since = time.monotonic()
-        return message
-
-    def close(self) -> None:
-        self.socket.close()
-
-
 class HostedTurn:
     """One delivery's hosted turn, from the start that made it to its receipt.
 
     The turn exists because `turn/start` answered with it, so the follower knows
-    which turn is its own before reading a notification. The connection belongs to
-    the turn for the turn's whole life, and losing it is the turn ending.
+    which turn is its own before reading a notification. `thread/start` and
+    `thread/resume` subscribed the connection the turn was started on, so it
+    carries everything the turn will say. The connection belongs to the turn for
+    the turn's whole life, and nothing here reconnects: losing it is the turn
+    ending.
 
     A completion notification is the ordinary ending. A connection that drops, a
     silence past `STREAM_SILENCE`, and any fault in this code are endings as well,
@@ -515,7 +477,8 @@ class HostedTurn:
         self.event_ids = event_ids
         self.turn_id = turn_id
         self.generation = lifecycle["generation"]
-        self.stream = TurnStream(socket, buffered)
+        self.socket = socket
+        self.buffered = buffered
         self.fields = agent_event_fields(event_ids)
         self.fault: dict | None = None
         self.started = time.monotonic()
@@ -563,17 +526,18 @@ class HostedTurn:
         """Read this turn's connection to its end, and account for how it ended."""
         try:
             self.begin()
-            while True:
-                message = self.stream.next()
-                if message is None:
-                    continue
-                self.observe(message)
-                if (terminal := self.finished(message)) is not None:
-                    break
+            terminal = follow_turn(
+                self.socket,
+                self.session_id,
+                turn_id=self.turn_id,
+                buffered=self.buffered,
+                silence=STREAM_SILENCE,
+                on_notification=self.observe,
+            )
         except Exception as error:
             terminal = self.ended(error)
         finally:
-            self.stream.close()
+            self.socket.close()
         self.commit(terminal)
 
     def begin(self) -> None:
@@ -603,11 +567,7 @@ class HostedTurn:
         params = message.get("params") or {}
         if not self.first_notification:
             self.first_notification = True
-            self.record(
-                "turn_first_notification",
-                durationMs=self.elapsed(),
-                buffered=self.stream.buffered,
-            )
+            self.record("turn_first_notification", durationMs=self.elapsed())
         if method == "thread/tokenUsage/updated":
             request = params["tokenUsage"]["last"]
             self.tokens["modelRequests"] += 1
@@ -642,13 +602,6 @@ class HostedTurn:
                     else {}
                 ),
             )
-
-    def finished(self, message: dict) -> dict | None:
-        """The terminal turn, when this notification is its completion."""
-        if message.get("method") != "turn/completed":
-            return None
-        turn = message["params"]["turn"]
-        return turn if turn["id"] == self.turn_id else None
 
     def ended(self, error: BaseException) -> dict:
         """End the provider turn this container has stopped reading, and compose its
@@ -850,7 +803,6 @@ class WebsiteCodexHarness:
                     self.codex_path,
                     env=os.environ
                     | {
-                        "LEAF_HOST_LAUNCHER": LEAF_COMMAND,
                         "PATH": os.pathsep.join(
                             (str(Path(LEAF_COMMAND).parent), os.environ.get("PATH", ""))
                         ),
@@ -1139,25 +1091,24 @@ class WebsiteCodexHarness:
             {"threadId": thread_id, "turnId": ""},
             pending,
         )
-        deadline = time.monotonic() + TURN_ABORT_WAIT
-        while time.monotonic() < deadline:
-            if pending:
-                message = pending.pop(0)
-            else:
-                try:
-                    message = json.loads(socket.recv(timeout=1))
-                except TimeoutError:
-                    continue
-            if message.get("method") == "turn/completed":
-                pending.clear()
-                log_agent(
-                    "turn_abandoned_interrupt_completed",
-                    eventId=event_id,
-                    turnId=(message.get("params") or {}).get("turn", {}).get("id"),
-                    durationMs=elapsed_ms(started),
-                )
-                return
-        raise RuntimeError("the running Codex App Server turn did not stop")
+        try:
+            turn = follow_turn(
+                socket,
+                thread_id,
+                buffered=pending,
+                deadline=time.monotonic() + TURN_ABORT_WAIT,
+            )
+        except TimeoutError:
+            raise RuntimeError(
+                "the running Codex App Server turn did not stop"
+            ) from None
+        pending.clear()
+        log_agent(
+            "turn_abandoned_interrupt_completed",
+            eventId=event_id,
+            turnId=turn["id"],
+            durationMs=elapsed_ms(started),
+        )
 
     def _withdraw_delivery(self, thread_id: str, event_ids: tuple[str, ...]) -> None:
         """Retire offered input that no follower took, so the Worker can receipt it.

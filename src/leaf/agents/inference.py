@@ -222,12 +222,13 @@ def open_thread(socket, page_dir: Path, instructions: str) -> str:
 def ask(socket, thread_id: str, request: str, schema: dict, deadline: float) -> dict:
     """Ask for structured JSON in one turn on the thread `open_thread` opened, and read
     the answer by `deadline` (`time.monotonic`)."""
-    from leaf.agents.app_server import app_server_request
+    from leaf.agents.app_server import app_server_request, follow_turn
 
     # A thread that took longer to open than the request waits asks nothing.
     if time.monotonic() >= deadline:
         raise TimeoutError(f"no structured answer within {TIMEOUT} s")
-    app_server_request(
+    buffered: list[dict] = []
+    started = app_server_request(
         socket,
         "turn/start",
         3,
@@ -237,43 +238,46 @@ def ask(socket, thread_id: str, request: str, schema: dict, deadline: float) -> 
             "effort": APP_SERVER_EFFORT,
             "outputSchema": schema,
         },
+        buffered.append,
     )
-    answer = None
-    usage = None
-    while True:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise TimeoutError(f"no structured answer within {TIMEOUT} s")
-        message = json.loads(socket.recv(timeout=remaining))
-        params = message.get("params") or {}
-        if params.get("threadId") != thread_id:
-            continue
-        method = message.get("method")
-        if method == "item/completed" and params["item"]["type"] == "agentMessage":
-            answer = params["item"]["text"]
-        elif method == "thread/tokenUsage/updated":
+    answer = usage = None
+
+    def hear(message: dict) -> None:
+        nonlocal answer, usage
+        params = message["params"]
+        if message["method"] == "item/completed":
+            if params["item"]["type"] == "agentMessage":
+                answer = params["item"]["text"]
+        elif message["method"] == "thread/tokenUsage/updated":
             usage = params["tokenUsage"]["last"]
-        elif method == "turn/completed":
-            turn = params["turn"]
-            if turn["status"] != "completed" or answer is None:
-                # Each variant of a failure's `codexErrorInfo` that has an HTTP
-                # status carries it as `httpStatusCode`.
-                info = (turn.get("error") or {}).get("codexErrorInfo")
-                limited = isinstance(info, dict) and any(
-                    variant.get("httpStatusCode") == 429 for variant in info.values()
-                )
-                raise (RateLimited if limited else RuntimeError)(
-                    f"the inference turn ended {turn['status']}: {turn.get('error')}"
-                )
-            value = json.loads(answer)
-            json_validator(schema).validate(value)
-            return {
-                "value": value,
-                "usage": {
-                    "inputTokens": usage and usage["inputTokens"],
-                    "outputTokens": usage and usage["outputTokens"],
-                },
-            }
+
+    turn = follow_turn(
+        socket,
+        thread_id,
+        turn_id=started["turn"]["id"],
+        buffered=buffered,
+        deadline=deadline,
+        on_notification=hear,
+    )
+    if turn["status"] != "completed" or answer is None:
+        # Each variant of a failure's `codexErrorInfo` that has an HTTP status
+        # carries it as `httpStatusCode`.
+        info = (turn.get("error") or {}).get("codexErrorInfo")
+        limited = isinstance(info, dict) and any(
+            variant.get("httpStatusCode") == 429 for variant in info.values()
+        )
+        raise (RateLimited if limited else RuntimeError)(
+            f"the inference turn ended {turn['status']}: {turn.get('error')}"
+        )
+    value = json.loads(answer)
+    json_validator(schema).validate(value)
+    return {
+        "value": value,
+        "usage": {
+            "inputTokens": usage and usage["inputTokens"],
+            "outputTokens": usage and usage["outputTokens"],
+        },
+    }
 
 
 def app_server_generate(endpoint: str) -> Callable[..., dict]:

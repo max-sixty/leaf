@@ -79,7 +79,7 @@ const Verdict = Html.component({
 defineWidget("lf-verdict", Verdict);
 ```
 
-The view draws in a box of its own after the element's authored children, which stay
+The view draws in a box of its own before the element's authored children, which stay
 where the author put them, and `pressAttributes` marks each button as a control of
 Leaf's answer role (`module-controls.md`). Its declaration puts the question on On Me
 and admits the ids its buttons mark:
@@ -125,13 +125,13 @@ question on On Me and marks no comment target. Among the bundled widgets, `lf-ta
 in the default package is a short one that reads a page reading through
 `options.inputs`, and `lf-options` decorates its authored children from a shadow root.
 
-Each method or property Leaf reads off the widget's element, such as its keys
-(`lfCommands`) or its thread outlets (`threadOutlets`), the component sets with
+Each method or property Leaf reads off the widget's element but its keys, such as its
+thread outlets (`threadOutlets`), the component sets with
 `declare(node, {…})` from a Mount, Effect UI's hook on a node its view drew, where
 `node` is that node. The `DECLARED` list in `effect-widget.js` names those members, and
 `declare` refuses any other key. Each stands on the element until the root closes, and
-each call says `lf-commands` for keys and `lf-layout` for the rest, so Leaf reads it
-again; a preview already on screen reads again only on `lf-preview`
+each call says `lf-layout`, so Leaf reads it again; a preview already on screen reads
+again only on `lf-preview`
 (`module-previews.md`). A member Leaf reads off a node the view draws, such as
 `lfPreview` on a row or a child outlet's `lfHold`, the view sets on that node with
 `.prop()`.
@@ -271,18 +271,13 @@ element.dispatchEvent(hold);
   a gesture's progress from its Model, as a slider previewing its value does, and says
   no `lf-defer`. Where a Mount builds an editor in place of drawn words, the view draws
   nothing in the editor's box, so no set redraws over it.
-- **`lf-commands`.** An element's keys are its `lfCommands` property
-  (`module-input.md`, "Commands and keyboard routes"). A component states them with
-  `declare(node, {lfCommands})` from a Mount, where `node` is a node its view drew:
-  the scope stands on the element while the root does, and each call says
-  `lf-commands`, so Leaf reads them again. The Mount takes as its args what the rows
-  read, such as the step a row's `when` reads, and declares on each change of them
-  (the Mount's `changes`), the one hook Effect UI gives on a draw the component's own
-  messages start. After each draw a set of `state`, an input or a member starts, the
-  element says `lf-commands` with a `detail` of `{ within: true }`, so Leaf reads again
-  the rows of every scope declared on the element or inside it. One of those can be a
-  drawn node's own scope, such as a control's, which a Mount sets as that node's
-  `lfCommands` and says `lf-commands` on. `page check --render`
+- **`lf-commands`.** The widget's keys are the `lfCommands` scope its view states
+  with `Keys` on the node they apply in, built from its Model (`module-input.md`,
+  "Commands and keyboard routes"). A row presses a `control` the view drew, named by a
+  selector, or sends a `message`, which reaches the `update` of the instance that drew
+  the row, as a click's message does. After each draw a set of `state`, an input or a
+  member starts, the element says `lf-commands` with a `detail` of `{ within: true }`,
+  so Leaf reads again the rows of every scope declared on the element or inside it. `page check --render`
   reports an element whose `lfCommands` Leaf never read (`unread-commands`). Leaf
   reports a declaration it refuses as the element's failure.
 - **`lf-walk`.** A widget whose keys step the user through something of its own, as a

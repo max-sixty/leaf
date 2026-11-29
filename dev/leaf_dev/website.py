@@ -629,7 +629,8 @@ class LocalWorker:
             "--env",
             "LEAF_PAGE_COMMIT=leaf_website.storage",
             container,
-            "/app/.venv/bin/python",
+            # The image's PATH leads with Leaf's environment.
+            "python",
             "-",
             input=source,
             timeout=120,

@@ -86,9 +86,9 @@ problems is done, cut it down to its outcome and move it to the finished work,
 collapsed after the open work, such as a `<details>` at the bottom or a separate tab.
 A widget that tracks completion itself, such as a board or task list, keeps its
 members. Keep deferred work in the list with enough context to resume it. When the
-page tracks a multi-part effort, keep a brief summary of the whole scope near the top,
-showing what is done, what is under way, and what has not started. Trimming finished
-items out of the body should not hide how much of the effort remains.
+page tracks a multi-part effort, state the whole scope in the opening status (what is
+done, under way, and not started) without repeating the panel's step-by-step plan, so
+trimming finished items out of the body does not hide how much remains.
 
 A decision the user answered and you have acted on becomes a record. Present it as
 the widget's instructions describe, and say beside it what you did about the choice.

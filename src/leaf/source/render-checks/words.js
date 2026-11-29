@@ -1,6 +1,6 @@
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { colourableAs, colouredAs, inPage } from "/runtime/check-api.js";
-import { upFrom } from "/runtime/lib/shadow-tree.js";
+import { closedOver, upFrom } from "/runtime/lib/shadow-tree.js";
 import { at, place, unique } from "./locate.js";
 import { drawnPage, openRoots } from "./open-roots.js";
 
@@ -273,6 +273,9 @@ function paintedRuns(root, { holdFloating = true, holdHidden = true } = {}) {
   };
   if (!root) throw new Error("The text reading has no document element");
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  // A light-DOM range can have geometry inside a slot in a closed shadow
+  // disclosure. On screen, use the same rendered ancestry as fragment reveal.
+  const hideClosed = holdHidden && !matchMedia("print").matches;
   // A text walk visits text nodes.
   for (
     let node = /** @type {Text} */ (walk.nextNode());
@@ -284,7 +287,8 @@ function paintedRuns(root, { holdFloating = true, holdHidden = true } = {}) {
       !node.data.trim() ||
       !el ||
       el.closest(".lf-chrome, .lf-quiet") ||
-      (holdHidden && el.closest("[hidden]"))
+      (holdHidden && el.closest("[hidden]")) ||
+      (hideClosed && closedOver(node))
     )
       continue;
     if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))

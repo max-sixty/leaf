@@ -23,8 +23,11 @@
    its seats (`Footprints`, margin-placement.js). A change to the rows alone reads only
    the rows it changes. A change that may move the page reads nearby rows again and
    carries distant document rows with their subjects. Focus in a carried row refreshes
-   its seat synchronously. A scroll into a stale band refreshes it when Leaf hears
-   the scroll, which can be after the first paint of a native focus scroll.
+   its seat synchronously. Native Tab scrolls toward the old seat, then the focus
+   reader corrects it in the same task before it paints. A scroll into a stale band
+   refreshes it when Leaf hears the scroll. A browser scroll off the main thread,
+   such as End, Home or a scrollbar drag, can cross the band and paint before that
+   pass. So can a native focus scroll during an animation-frame callback.
    Scrolling moves a row with its target in the frame that scrolls it, whether the
    document scrolls or a pane does.
    Mutation checkpoints and resize deliveries run the pass before native paint;
@@ -1745,8 +1748,8 @@ const stirred = new Set();
 let stirReading = 0;
 
 // Read a stale band when `watchScrolls` hears a scroll into it. Leaf hears instant
-// scroll writes in their task. A browser scroll to native focus during rendering can
-// paint before its scroll event.
+// scroll writes in their task. The browser can paint before delivering a scroll event
+// for a scroll off the main thread or to native focus during rendering.
 function refreshWindow() {
   const top = scrollY;
   if (

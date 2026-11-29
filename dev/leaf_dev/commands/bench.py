@@ -491,17 +491,23 @@ def gloss_paragraphs(n: int) -> str:
 
 
 def sample_sections(n: int) -> str:
-    """A page of live sample windows, with a fixed set of child pages near its top."""
-    return page(
-        "Live samples",
-        "".join(
-            f'<lf-sample id="sample-{g}" label="Practice {g}" window>'
-            f'<template id="practice-{g}" data-sample>'
-            f"<h1>Practice {g}</h1><p>Try this in its own Leaf window.</p>"
-            "</template></lf-sample>"
-            for g in range(1, n + 1)
-        ),
-    )
+    """Mix live windows with quoted and interactive inline samples."""
+
+    def sample(g: int) -> str:
+        if g % 2:
+            return (
+                f'<lf-sample id="sample-{g}" label="Practice {g}" window>'
+                f'<template id="practice-{g}" data-sample>'
+                f"<h1>Practice {g}</h1><p>Try this in its own Leaf window.</p>"
+                "</template></lf-sample>"
+            )
+        interactive = " interactive" if g % 4 else ""
+        return (
+            f'<lf-sample id="sample-{g}" label="Practice {g}"{interactive}>'
+            f"<p>Read practice {g} in this page.</p></lf-sample>"
+        )
+
+    return page("Samples", "".join(sample(g) for g in range(1, n + 1)))
 
 
 def dial_sections(n: int) -> str:

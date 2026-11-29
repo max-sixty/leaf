@@ -15,9 +15,8 @@ from render_harness import (
 )
 
 
-def test_a_reload_ends_a_sample_view_selection(browser, serve):
-    """A selection the child's reload interrupts answers false, and the next document
-    says it is ready, where the page reapplies its view."""
+def test_a_reload_reapplies_a_sample_thread_target(browser, serve):
+    """The sample reapplies a requested view to the next document after a reload."""
     page = open_page(
         browser,
         serve(
@@ -33,7 +32,7 @@ def test_a_reload_ends_a_sample_view_selection(browser, serve):
         ),
     )
     sample = page.locator("#practice")
-    sample.evaluate("async sample => await sample.ready")
+    expect(sample).to_have_js_property("loadState", "ready")
     child = sample.locator("iframe").element_handle().content_frame()
     child.evaluate("""async () => {
       const {registerSampleCommand} = await window.__lfCheckApi();
@@ -42,21 +41,20 @@ def test_a_reload_ends_a_sample_view_selection(browser, serve):
         return new Promise(() => {});
       });
     }""")
-    # The examples' own call shape: a page that does not await its selection.
-    sample.evaluate("""sample => {
-      void sample.showThread('unawaited');
-      window.selection = sample.showThread(undefined, {surface: 'panel'}).then(
-        shown => ({shown}), error => ({error: error.name}));
-    }""")
+    sample.evaluate("sample => { sample.threadTarget = {surface: 'panel'}; }")
     child.wait_for_function("window.waitingCommand")
     sample.evaluate("""sample => {
       window.readyAgain = new Promise(resolve =>
-        sample.addEventListener('lf-sample-ready', () => resolve(true), {once: true}));
+        document.addEventListener('lf-sample-ready', event =>
+          resolve(event.detail.sample === sample), {once: true}));
     }""")
     with child.expect_navigation(wait_until="domcontentloaded"):
         child.evaluate("location.reload()")
-    assert page.evaluate("window.selection") == {"shown": False}
     assert page.evaluate("window.readyAgain") is True
+    expect(sample).to_have_js_property("loadState", "ready")
+    expect(child.locator(".lf-floating-panel")).to_have_attribute(
+        "data-lf-open", "threads"
+    )
     assert take_browser_errors(page) == []
 
 
@@ -78,20 +76,23 @@ def test_sample_startup_exception_keeps_its_name_stack_and_document(browser, ser
                 "startup-fault.js": "function startPractice() { throw new TypeError('Sample startup failed'); } startPractice();"
             },
         ),
+        init_script="""document.addEventListener('lf-sample-failed', event => {
+          const {sample, failure} = event.detail;
+          window.sampleFailure = {target: sample === event.target, failure};
+        });""",
     )
     sample = page.locator("#practice")
-    exception = sample.evaluate(
-        "sample => sample.ready.catch(error => ({name: error.name, message: error.message, stack: error.stack}))"
-    )
-    assert exception["name"] == "TypeError"
-    assert exception["message"] == "Sample startup failed"
-    assert "startPractice" in exception["stack"]
-    records = sample_records(page, serve)
+    expect(sample).to_have_js_property("loadState", "failed")
+    assert page.evaluate("window.sampleFailure") == {
+        "target": True,
+        "failure": "Sample startup failed",
+    }
+    records = sample_records(page, serve, wait_phase="failed")
     failure = next(row for row in records if row["phase"] == "failed")
-    assert failure["error"]["name"] == exception["name"]
-    assert failure["error"]["message"] == exception["message"]
-    assert failure["error"]["stack"] == exception["stack"]
-    assert failure["sample"] in exception["stack"]
+    assert failure["error"]["name"] == "TypeError"
+    assert failure["error"]["message"] == "Sample startup failed"
+    assert "startPractice" in failure["error"]["stack"]
+    assert failure["sample"] in failure["error"]["stack"]
     assert records[-1]["sample"] == failure["sample"]
     consume_browser_errors(page, "Sample startup failed")
 
@@ -118,7 +119,7 @@ def test_a_page_cache_round_trip_keeps_the_sample_connected(browser, serve):
         ),
     )
     sample = page.locator("#practice")
-    sample.evaluate("async sample => await sample.ready")
+    expect(sample).to_have_js_property("loadState", "ready")
     child = sample.locator("iframe").element_handle().content_frame()
     child.evaluate("""async () => {
       const module = await window.__lfCheckApi();
@@ -126,14 +127,7 @@ def test_a_page_cache_round_trip_keeps_the_sample_connected(browser, serve):
       for (const type of ['pagehide', 'pageshow'])
         window.dispatchEvent(new PageTransitionEvent(type, {persisted: true}));
     }""")
-    # A departure would have left the host waiting for the child's next document.
-    assert (
-        sample.evaluate("""sample => Promise.race([
-          sample.ready.then(() => 'presented'),
-          new Promise(done => setTimeout(() => done('awaiting another document'), 2000)),
-        ])""")
-        == "presented"
-    )
+    expect(sample).to_have_js_property("loadState", "ready")
     sample.scroll_into_view_if_needed()
     child.wait_for_function("sampleIsVisible()")
 
@@ -184,31 +178,33 @@ def test_sample_release_failure_records_the_retired_allocation(
         ),
     )
     sample = page.locator("#practice")
-    sample.evaluate("async sample => await sample.ready")
+    expect(sample).to_have_js_property("loadState", "ready")
     response = (
         {"json": {"error": "Release unavailable"}}
         if response_type == "json"
         else {"content_type": "text/html", "body": "<h1>Proxy unavailable</h1>"}
     )
     page.route("**/api/release", lambda route: route.fulfill(status=503, **response))
-    assert sample.evaluate(
-        "sample => sample.reset().catch(error => error.message)"
-    ) == ("Release unavailable" if response_type == "json" else "sample: HTTP 503")
-    records = sample_records(page, serve)
-    assert records[-1]["phase"] == "failed"
-    assert records[-1]["operation"] == "release"
-    assert records[-1]["error"]["name"] == "Error"
-    assert records[-1]["error"]["status"] == 503
-    assert records[-1]["sample"] == next(
+    sample.get_by_role("button", name="Reset", exact=True).click()
+    records = sample_records(page, serve, wait_phase="failed")
+    failure = next(row for row in records if row["phase"] == "failed")
+    assert failure["operation"] == "release"
+    assert failure["error"]["name"] == "Error"
+    assert failure["error"]["status"] == 503
+    assert failure["error"]["message"] == (
+        "Release unavailable" if response_type == "json" else "sample: HTTP 503"
+    )
+    assert failure["sample"] == next(
         row["sample"] for row in records if row["phase"] == "allocated"
     )
-    body = records[-1]["error"]["body"]
+    body = failure["error"]["body"]
     if response_type == "json":
         assert json.loads(body) == response["json"]
     else:
         assert body == response["body"]
-    assert records[-1]["allocation"] == 1
-    assert records[-1]["document"] == next(
+    assert failure["allocation"] == 1
+    assert failure["document"] == next(
         row["document"] for row in records if row["phase"] == "connected"
     )
+    page.unroute("**/api/release")
     consume_browser_errors(page, http_error_console(503))

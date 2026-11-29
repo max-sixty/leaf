@@ -649,7 +649,7 @@ def test_a_shot_compares_pixels_inside_an_opaque_live_sample(browser, serve):
         serve(source, media={SHOT_SRC["before"]: SHOTS["before"], after_url: after}),
     )
     sample = page.locator("#practice")
-    sample.evaluate("async sample => await sample.ready")
+    expect(sample).to_have_js_property("loadState", "ready")
     child = sample.locator("iframe").element_handle().content_frame()
     assert child.evaluate("self.origin") == "null"
     shot = child.locator("#sample-shot")

@@ -2,10 +2,14 @@
  * Leaf page in a template. The registry owns quotation. The label names the sample
  * and the iframe. Any visible caption is the author's HTML.
  *
- * A visible block starts in the task that shows it. Other frames wait until near
- * or until Reset. The host owns document lifetime, the log, and frame sizing.
- * Full view keeps the same frame in a native modal and reserves its embedded height.
- * The child's last Escape returns to the sample or leaves Full view.
+ * A visible block starts in the task that shows it. Other frames wait until near.
+ * The host owns document lifetime, the log, and frame sizing. Reset draws a new
+ * iframe. Full view keeps the iframe in a native modal and reserves its embedded
+ * height. The child's last Escape returns to the sample or leaves Full view.
+ *
+ * `threadTarget` shows a thread once the child is ready. Assigning the same object
+ * again does nothing. A fresh object repeats the request, and a replacement or null
+ * cancels the pending one. Each new child document applies the current target.
  */
 import {
   Command,
@@ -28,373 +32,237 @@ import {
 } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { describeFailure } from "/runtime/lib/exception.js";
+import { reportFailure } from "/runtime/lib/failure.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 
-type Host = Awaited<ReturnType<typeof mountSample>>;
-type Ready = Awaited<Host["ready"]>;
-type ThreadView = { surface?: "page" | "panel" };
+const ElementNode = Schema.instanceOf(HTMLElement);
+const LoadState = Schema.Literals(["idle", "loading", "ready", "failed"]);
+const Target = Schema.Struct({
+  id: Schema.optional(Schema.String),
+  surface: Schema.optional(Schema.Literals(["page", "panel"])),
+}).annotate({ toEquivalence: () => (a: unknown, b: unknown) => a === b });
+const requests = {
+  threadTarget: Schema.NullOr(Target),
+  restoreLocation: Schema.NullOr(Schema.instanceOf(AbortSignal)),
+};
 
 export interface Sample extends HTMLElement {
-  readonly ready: Promise<Ready> | undefined;
+  readonly loadState: typeof LoadState.Type | undefined;
   readonly focusedContent: boolean;
-  reset(): Promise<Ready | undefined>;
-  showThread(id: string, view?: ThreadView): Promise<boolean>;
-  restoreCurrentLocation(): Promise<boolean> | undefined;
+  get threadTarget(): typeof Target.Type | null | undefined;
+  set threadTarget(target: typeof Target.Type | null);
+  get restoreLocation(): AbortSignal | null | undefined;
+  set restoreLocation(request: AbortSignal | null);
 }
 
-const ElementNode = Schema.instanceOf(HTMLElement);
 const Message = UiSchema.TaggedEnum({
-  Loading: {},
-  DocumentChanged: { loading: Schema.Boolean },
-  Focused: { focused: Schema.Boolean },
-  Presented: { id: Schema.Number, failure: Schema.NullOr(Schema.String) },
-  Reset: {},
-  FullView: {},
-  Return: {},
-  FrameReturn: {},
-  Posture: { expanded: Schema.Boolean },
+  StartedLoad: {},
+  SucceededLoad: {},
+  FailedLoad: { failure: Schema.String },
+  DepartedDocument: {},
+  ChangedCurrentLocation: { focused: Schema.Boolean },
+  ClickedReset: {},
+  ClickedFullView: {},
+  CancelledView: {},
+  ReturnedFromFrame: {},
 });
 type SampleMessage = typeof Message.Type;
+type Child = Awaited<ReturnType<typeof mountSample>>;
 
 const cancelled = (error: unknown) =>
   error instanceof Error &&
   (error.name === "AbortError" || error.name === "SampleDepartedError");
 
-// The iframe Mount owns this connection. The element's API returns document promises
-// directly, including Reset's new promise in the caller's task. The Model only draws
-// status. A matching Presented Command releases a promise after that status draws.
-class Connection {
-  readonly lifetime = new AbortController();
-  #first = Promise.withResolvers<Ready>();
-  ready = this.#first.promise;
-  host: Host | undefined;
-  #mounting: Promise<Ready> | undefined;
-  #stopNear: (() => void) | undefined;
-  #source: Promise<Ready> | undefined;
-  #id = 0;
-  #presentation:
-    | {
-        id: number;
-        done: PromiseWithResolvers<void>;
-        reading: Ready | null;
-      }
-    | undefined;
-  #selection: AbortController | undefined;
-  readonly frame: HTMLIFrameElement;
-  readonly element: HTMLElement;
-  readonly template: string;
-  readonly window: boolean;
-  readonly send: (message: SampleMessage) => void;
-
-  constructor(
-    frame: HTMLIFrameElement,
-    element: HTMLElement,
-    template: string,
-    window: boolean,
-    send: (message: SampleMessage) => void,
-  ) {
-    this.frame = frame;
-    this.element = element;
-    this.template = template;
-    this.window = window;
-    this.send = send;
-    this.ready.catch(() => {});
-  }
-
-  get dialog() {
-    return this.frame.closest("dialog");
-  }
-
-  get asWindow() {
-    return this.window || Boolean(this.dialog?.matches(":modal"));
-  }
-
-  listen() {
-    if (!this.asWindow && growthIsSeen(this.frame)) void this.start();
-    else this.#stopNear = whenNear(this.frame, () => void this.start());
-  }
-
-  start() {
-    if (this.#mounting) return this.#mounting;
-    this.#stopNear?.();
-    this.#stopNear = undefined;
-    this.send(Message.Loading());
-    const { signal } = this.lifetime;
-    const attempt = mountSample(this.frame, {
-      template: this.template,
-      window: this.asWindow,
-    }).then(
-      (host) => {
-        if (signal.aborted) {
-          destroy(host);
-          throw signal.reason;
-        }
-        this.host = host;
-        for (const stop of [
-          host.on("loading", () =>
-            this.send(Message.DocumentChanged({ loading: true })),
-          ),
-          host.on("departed", () =>
-            this.send(Message.DocumentChanged({ loading: false })),
-          ),
-          host.on("current-location", ({ focused }) =>
-            this.send(Message.Focused({ focused })),
-          ),
-        ])
-          signal.addEventListener("abort", stop, { once: true });
-        return this.follow(host.ready);
-      },
-      (error: unknown) => this.follow(Promise.reject(error)),
-    );
-    this.#mounting = this.ready = attempt;
-    this.#first.resolve(attempt);
-    const clear = () => {
-      this.#mounting = undefined;
-    };
-    attempt.then(clear, clear);
-    return attempt;
-  }
-
-  reset() {
-    if (this.lifetime.signal.aborted)
-      return Promise.reject(this.lifetime.signal.reason);
-    this.#selection?.abort();
-    if (!this.host) return this.start();
-    this.send(Message.Loading());
-    return this.follow(this.host.reset());
-  }
-
-  documentChanged(loading: boolean) {
-    if (!loading) this.#selection?.abort();
-    if (this.host) this.follow(this.host.ready);
-  }
-
-  follow(source: Promise<Ready>) {
-    if (source === this.#source) return this.ready;
-    this.#source = source;
-    this.#presentation?.done.resolve();
-    this.#presentation = undefined;
-    const id = ++this.#id;
-    this.ready = source.then(
-      async (reading) => {
-        await this.present(id, reading, null);
-        return reading;
-      },
-      async (error: unknown) => {
-        if (!cancelled(error)) await this.present(id, null, describeFailure(error));
-        throw error;
-      },
-    );
-    this.ready.catch(() => {});
-    return this.ready;
-  }
-
-  present(id: number, reading: Ready | null, failure: string | null) {
-    this.lifetime.signal.throwIfAborted();
-    if (id !== this.#id) return;
-    const done = Promise.withResolvers<void>();
-    this.#presentation = { id, done, reading };
-    this.send(Message.Presented({ id, failure }));
-    return done.promise;
-  }
-
-  finish(id: number) {
-    const outcome = this.#presentation;
-    if (outcome?.id !== id) return;
-    this.#presentation = undefined;
-    if (outcome.reading) {
-      if (outcome.reading.block === this.asWindow) this.setWindow();
-      this.element.dispatchEvent(
-        new CustomEvent("lf-sample-ready", {
-          bubbles: true,
-          detail: { sample: this.element },
-        }),
-      );
-    }
-    outcome.done.resolve();
-  }
-
-  setWindow() {
-    this.host?.setWindow(this.asWindow).catch((error: unknown) => {
-      if (!cancelled(error))
-        this.send(
-          Message.Presented({
-            id: this.#id,
-            failure: describeFailure(error),
-          }),
-        );
-    });
-  }
-
-  async showThread(id: string, { surface = "page" }: ThreadView = {}) {
-    this.#selection?.abort();
-    const operation = (this.#selection = new AbortController());
-    const { signal } = operation;
-    const superseded = new Promise<false>((resolve) =>
-      signal.addEventListener("abort", () => resolve(false), { once: true }),
-    );
-    const shown = this.ready
-      .then(() =>
-        signal.aborted
-          ? false
-          : (this.host?.showThread(id, { surface, signal }) ?? false),
-      )
-      .catch((error: unknown) => {
-        if (error instanceof Error && error.name === "SampleDepartedError")
-          return false;
-        throw error;
-      });
-    return Promise.race([shown, superseded]);
-  }
-
-  close() {
-    this.lifetime.abort();
-    this.#stopNear?.();
-    this.#selection?.abort();
-    this.#first.reject(this.lifetime.signal.reason);
-    this.#presentation?.done.reject(this.lifetime.signal.reason);
-    this.#presentation = undefined;
-    if (this.host) destroy(this.host);
-  }
+function dispose(child: Child) {
+  void child.ready.catch(() => {});
+  void child.destroy().catch(() => {});
 }
 
-function destroy(host: Host) {
-  void host.ready.catch(() => {});
-  void host.destroy().catch(() => {});
-}
-
-const connections = new WeakMap<HTMLElement, Connection>();
 const LivePage = Mount.makeStream(
   "MountSamplePage",
-  { args: { host: ElementNode, template: Schema.String, window: Schema.Boolean } },
-  (frame: HTMLIFrameElement, { host, template, window }) =>
-    Stream.callback<SampleMessage>((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const send = (message: SampleMessage) => Queue.offerUnsafe(queue, message);
-          const connection = new Connection(frame, host, template, window, send);
-          connections.set(host, connection);
-          Object.defineProperties(host, {
-            ready: { configurable: true, get: () => connection.ready },
-            reset: { configurable: true, value: () => connection.reset() },
-            showThread: {
-              configurable: true,
-              value: (id: string, view?: ThreadView) => connection.showThread(id, view),
-            },
-            restoreCurrentLocation: {
-              configurable: true,
-              value: () => connection.host?.restoreCurrentLocation(),
-            },
-          });
-          const { signal } = connection.lifetime;
-          frame.addEventListener(
-            "lf-sample-return",
-            () => send(Message.FrameReturn()),
-            { signal },
-          );
-          connection.listen();
-          return connection;
-        }),
-        (connection) =>
-          Effect.sync(() => {
-            connection.close();
-            connections.delete(host);
-          }),
-      ),
-    ),
-);
-
-const Reset = Command.make(
-  "ResetSampleChild",
-  { args: { host: ElementNode } },
-  ({ host }) =>
-    Effect.sync(() => {
-      void connections
-        .get(host)
-        ?.reset()
-        .catch(() => {});
-      return Component.noop;
-    }),
-);
-const ReadDocument = Command.make(
-  "ReadSampleDocument",
-  { args: { host: ElementNode, loading: Schema.Boolean } },
-  ({ host, loading }) =>
-    Effect.sync(() => {
-      connections.get(host)?.documentChanged(loading);
-      return Component.noop;
-    }),
-);
-const Present = Command.make(
-  "PresentSampleStatus",
-  { args: { host: ElementNode, id: Schema.Number } },
-  ({ host, id }) =>
-    Effect.sync(() => {
-      const connection = connections.get(host);
-      queueMicrotask(() => connection?.finish(id));
-      return Component.noop;
-    }),
-);
-
-const FullButton = Html.ref("Sample.full", "button");
-const PlaceFocus = Command.make(
-  "ReturnSampleFocus",
-  { args: { host: ElementNode, opener: Schema.Boolean } },
-  ({ host, opener }) =>
-    Effect.gen(function* () {
-      if (opener) {
-        // Focus resolves the ref through the renderer. Use Leaf's return placement
-        // for this command, retaining the widget's host for its other operations.
-        yield* Effect.callback<void>((resume) =>
-          queueMicrotask(() => resume(Effect.void)),
-        );
-        const html = yield* Html.Host;
-        yield* HtmlCommand.focus(FullButton, () => Component.noop).effect.pipe(
-          Effect.provideService(Html.Host, {
-            ...html,
-            focus: (node) => {
-              focusDestination(node, "return");
-            },
-          }),
-        );
-      } else focusDestination(host, "return");
-      return Component.noop;
-    }),
-);
-const Posture = Command.make(
-  "SetSamplePosture",
   {
     args: {
       host: ElementNode,
-      expanded: Schema.Boolean,
+      template: Schema.String,
+      asWindow: Schema.Boolean,
+      ...requests,
     },
   },
-  ({ host, expanded }) =>
-    Effect.sync(() => {
-      const connection = connections.get(host);
-      const dialog = connection?.dialog;
-      if (!connection || !dialog) return Component.noop;
-      if (expanded) {
-        const controls = dialog.querySelector(".lf-sample-controls");
-        if (!controls) return Component.noop;
-        const height =
-          connection.frame.getBoundingClientRect().bottom -
-          controls.getBoundingClientRect().top;
-        host.style.setProperty("--lf-sample-height", layoutPx(height));
-        dialog.close();
-        dialog.showModal();
-      } else {
-        dialog.close();
-        // show() would run the browser's focusing steps and can scroll the page.
-        dialog.setAttribute("open", "");
-        host.style.removeProperty("--lf-sample-height");
-      }
-      connection.setWindow();
-      return Message.Posture({ expanded });
-    }),
+  (frame: HTMLIFrameElement, initial, changes) =>
+    Stream.callback<SampleMessage>((out) =>
+      Effect.gen(function* () {
+        const notices = yield* Queue.unbounded<"loading" | "departed">();
+        const lifetime = new AbortController();
+        const { signal } = lifetime;
+        let args = initial;
+        let child: Child | undefined;
+        let source: Child["ready"] | undefined;
+        let loaded = false;
+        let asWindow = initial.asWindow;
+        let restore: AbortSignal | null = null;
+        let selection: AbortController | undefined;
+        const send = (message: SampleMessage) => Queue.offerUnsafe(out, message);
+        // The host sends a private event that Html's native iframe cannot bind.
+        frame.addEventListener(
+          "lf-sample-return",
+          () => send(Message.ReturnedFromFrame()),
+          { signal },
+        );
+        const emit = (name: string, detail: object) =>
+          initial.host.dispatchEvent(
+            new CustomEvent(name, { bubbles: true, composed: true, detail }),
+          );
+        const failed = (error: unknown) => {
+          if (signal.aborted || cancelled(error)) return;
+          const failure = describeFailure(error);
+          send(Message.FailedLoad({ failure }));
+          emit("lf-sample-failed", { sample: initial.host, failure });
+        };
+        const report = (error: unknown) => {
+          if (!signal.aborted && !cancelled(error)) reportFailure(initial.host, error);
+        };
+        const setWindow = () => {
+          if (!child || !loaded || args.asWindow === asWindow) return;
+          asWindow = args.asWindow;
+          void child.setWindow(asWindow).catch(report);
+        };
+        const showTarget = () => {
+          selection?.abort();
+          const target = args.threadTarget;
+          if (!child || !loaded || !target) return;
+          const attempt = (selection = new AbortController()).signal;
+          void child
+            .showThread(target.id ?? "", {
+              surface: target.surface ?? "page",
+              signal: attempt,
+            })
+            .catch((error: unknown) => {
+              if (!attempt.aborted) report(error);
+            });
+        };
+        const restoreLocation = () => {
+          const request = args.restoreLocation;
+          if (!child || !loaded || !request || request === restore || request.aborted)
+            return;
+          restore = request;
+          void child.restoreCurrentLocation().catch(report);
+        };
+        const follow = () => {
+          if (!child || child.ready === source) return;
+          loaded = false;
+          selection?.abort();
+          const reading = (source = child.ready);
+          void reading.then(
+            (ready) => {
+              if (signal.aborted || reading !== child?.ready) return;
+              loaded = true;
+              asWindow = !ready.block;
+              setWindow();
+              showTarget();
+              restoreLocation();
+              send(Message.SucceededLoad());
+              emit("lf-sample-ready", { sample: initial.host });
+            },
+            (error: unknown) => {
+              if (reading === child?.ready) failed(error);
+            },
+          );
+        };
+        const start = () => {
+          send(Message.StartedLoad());
+          void mountSample(frame, {
+            template: initial.template,
+            window: args.asWindow,
+          }).then((mounted) => {
+            if (signal.aborted) return dispose(mounted);
+            child = mounted;
+            for (const stop of [
+              child.on("loading", () => Queue.offerUnsafe(notices, "loading")),
+              child.on("departed", () => Queue.offerUnsafe(notices, "departed")),
+              child.on("current-location", ({ focused }) =>
+                send(Message.ChangedCurrentLocation({ focused })),
+              ),
+            ])
+              signal.addEventListener("abort", stop, { once: true });
+            follow();
+          }, failed);
+        };
+        let stopNear: (() => void) | undefined;
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            lifetime.abort();
+            selection?.abort();
+            stopNear?.();
+            if (child) dispose(child);
+          }),
+        );
+        yield* Stream.runForEach(changes, (next) =>
+          Effect.sync(() => {
+            const changedTarget = next.threadTarget !== args.threadTarget;
+            args = next;
+            setWindow();
+            if (changedTarget) showTarget();
+            restoreLocation();
+          }),
+        ).pipe(Effect.forkScoped);
+        yield* Stream.runForEach(Stream.fromQueue(notices), (notice) =>
+          Effect.sync(() => {
+            send(
+              notice === "loading" ? Message.StartedLoad() : Message.DepartedDocument(),
+            );
+            follow();
+          }),
+        ).pipe(Effect.forkScoped);
+        // Keep the mount in the visibility callback so Leaf attributes a block's
+        // fit to the presentation or input that showed the frame.
+        if (!args.asWindow && growthIsSeen(frame)) start();
+        else stopNear = whenNear(frame, start);
+      }),
+    ),
 );
 
+// Match the dialog to the view's posture before its focus command runs. Returning
+// uses the open attribute because show() would focus and could scroll the page.
+const Modal = Mount.make(
+  "SampleModality",
+  { beforeCommit: true, args: { host: ElementNode, expanded: Schema.Boolean } },
+  (dialog: HTMLDialogElement, { host }, changes) =>
+    Stream.runForEach(changes, ({ expanded }) =>
+      Effect.sync(() => {
+        if (expanded) {
+          const controls = dialog.querySelector(".lf-sample-controls");
+          const frame = dialog.querySelector("iframe");
+          if (!controls || !frame) return;
+          host.style.setProperty(
+            "--lf-sample-height",
+            layoutPx(
+              frame.getBoundingClientRect().bottom -
+                controls.getBoundingClientRect().top,
+            ),
+          );
+          dialog.close();
+          dialog.showModal();
+        } else {
+          if (dialog.matches(":modal")) dialog.close();
+          if (!dialog.open) dialog.setAttribute("open", "");
+          host.style.removeProperty("--lf-sample-height");
+        }
+      }),
+    ).pipe(Effect.as(Component.noop)),
+);
+
+const ReturnToSample = Command.make(
+  "ReturnToSample",
+  { args: { host: ElementNode } },
+  ({ host }) =>
+    Effect.sync(() => {
+      focusDestination(host, "return");
+      return Component.noop;
+    }),
+);
+const FullButton = Html.ref("Sample.full", "button");
 const Action = "lf-sample-action";
+
 export const SampleComponent = Html.component({
   name: "Sample",
   props: Schema.Struct({
@@ -402,62 +270,73 @@ export const SampleComponent = Html.component({
     template: Schema.NullOr(Schema.String),
     label: Schema.String,
     window: Schema.Boolean,
+    ...requests,
   }),
   model: Schema.Struct({
-    loading: Schema.Boolean,
+    loadState: LoadState,
     failure: Schema.NullOr(Schema.String),
     expanded: Schema.Boolean,
     focusedContent: Schema.Boolean,
+    frame: Schema.Number,
   }),
   message: Message,
 }).make({
   init: () => ({
-    loading: false,
+    loadState: "idle",
     failure: null,
     expanded: false,
     focusedContent: false,
+    frame: 0,
   }),
   update: {
-    Loading: ($) => $.evolve({ loading: true, failure: null, focusedContent: false }),
-    DocumentChanged: ($, { loading }) =>
-      $.evolve({ loading, failure: null, focusedContent: false }).run(
-        ReadDocument.make({ host: $.props.host, loading }),
+    StartedLoad: ($) =>
+      $.evolve({ loadState: "loading", failure: null, focusedContent: false }),
+    SucceededLoad: ($) => $.evolve({ loadState: "ready", failure: null }),
+    FailedLoad: ($, { failure }) => $.evolve({ loadState: "failed", failure }),
+    DepartedDocument: ($) =>
+      $.evolve({ loadState: "idle", failure: null, focusedContent: false }),
+    ChangedCurrentLocation: ($, { focused }) => $.evolve({ focusedContent: focused }),
+    ClickedReset: ($) =>
+      $.model.loadState === "loading"
+        ? $
+        : $.evolve({
+            frame: $.model.frame + 1,
+            loadState: "loading",
+            failure: null,
+            focusedContent: false,
+          }),
+    ClickedFullView: ($) =>
+      $.evolve({ expanded: !$.model.expanded }).run(
+        HtmlCommand.focus(FullButton, () => Component.noop),
       ),
-    Focused: ($, { focused }) => $.evolve({ focusedContent: focused }),
-    Presented: ($, { id, failure }) =>
-      $.evolve({ loading: false, failure }).run(
-        Present.make({ host: $.props.host, id }),
+    CancelledView: ($) =>
+      $.evolve({ expanded: false }).run(
+        HtmlCommand.focus(FullButton, () => Component.noop),
       ),
-    Reset: ($) => ($.model.loading ? $ : $.run(Reset.make({ host: $.props.host }))),
-    FullView: ($) =>
-      $.run(Posture.make({ host: $.props.host, expanded: !$.model.expanded })),
-    Return: ($) => $.run(Posture.make({ host: $.props.host, expanded: false })),
-    FrameReturn: ($) =>
+    ReturnedFromFrame: ($) =>
       $.model.expanded
-        ? $.run(Posture.make({ host: $.props.host, expanded: false }))
-        : $.run(PlaceFocus.make({ host: $.props.host, opener: false })),
-    Posture: ($, { expanded }) => {
-      const next = $.evolve({ expanded });
-      return expanded
-        ? next.run(HtmlCommand.focus(FullButton, () => Component.noop))
-        : next.run(PlaceFocus.make({ host: $.props.host, opener: true }));
-    },
+        ? $.evolve({ expanded: false }).run(
+            HtmlCommand.focus(FullButton, () => Component.noop),
+          )
+        : $.run(ReturnToSample.make({ host: $.props.host })),
   },
-  view: (h, { loading, failure, expanded }) => {
-    const { host, template, label, window } = h.props;
+  view: (h, { loadState, failure, expanded, frame }) => {
+    const { host, template, label, window, threadTarget, restoreLocation } = h.props;
     if (template === null) return h.span.attr("hidden", "");
+    const loading = loadState === "loading";
     return h.dialog
       .class("lf-sample-view")
       .attr("open", "")
       .attr("role", expanded ? "dialog" : "presentation")
       .attr("aria-label", expanded ? label : undefined)
-      .on("cancel", Message.Return(), { preventDefault: true })
+      .on("cancel", Message.CancelledView(), { preventDefault: true })
+      .onMount(Modal({ host, expanded }))
       .children(
         h.div.class("lf-sample-controls lf-ui").children(
           h.div.children(
             actionPress(h, "symbol", Action, "Reset", { action: "reset" })
               .attr("aria-disabled", loading ? "true" : undefined)
-              .on("click", Message.Reset()),
+              .on("click", Message.ClickedReset()),
             actionPress(
               h,
               "symbol",
@@ -468,7 +347,7 @@ export const SampleComponent = Html.component({
               },
             )
               .ref(FullButton)
-              .on("click", Message.FullView()),
+              .on("click", Message.ClickedFullView()),
             h.span
               .class("lf-sample-status")
               .attr("role", "status")
@@ -485,31 +364,40 @@ export const SampleComponent = Html.component({
               ),
           ),
         ),
-        h.div
-          .class("lf-sample-exhibit")
-          .children(
-            h.iframe
-              .class("lf-sample-frame")
-              .attr("title", label)
-              .onMount(LivePage({ host, template, window })),
-          ),
+        h.div.class("lf-sample-exhibit").children(
+          h.iframe
+            .key(`${template}:${frame}`)
+            .class("lf-sample-frame")
+            .attr("title", label)
+            .onMount(
+              LivePage({
+                host,
+                template,
+                asWindow: window || expanded,
+                threadTarget,
+                restoreLocation,
+              }),
+            ),
+        ),
       );
   },
 });
 
+const readOnly = () => {
+  throw new TypeError("Sample readings are read-only");
+};
 defineWidget("lf-sample", SampleComponent, {
+  properties: ["threadTarget", "restoreLocation"],
   inputs: (host) => ({
     host,
     template: host.querySelector(":scope > template[data-sample]")?.id ?? null,
     label: host.getAttribute("label") || "Leaf sample",
     window: host.hasAttribute("window"),
+    threadTarget: null,
+    restoreLocation: null,
   }),
   members: {
-    focusedContent: {
-      get: ({ focusedContent }) => focusedContent,
-      set: () => {
-        throw new TypeError("Sample focus is read-only");
-      },
-    },
+    loadState: { get: ({ loadState }) => loadState, set: readOnly },
+    focusedContent: { get: ({ focusedContent }) => focusedContent, set: readOnly },
   },
 });

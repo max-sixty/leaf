@@ -25,8 +25,9 @@ Each part is read from the list that defines it, as the check that guards it rea
   before its first section: each entry's lead name, and each name it gives in code of
   a member of the element or its class (`lf` then a capital, `static name`, or
   `name()` where no function has that name), or of an event Leaf's runtime listens for
-  or makes. A lead named by a registry field, as `record.property` is, belongs to the
-  declaration key `verbs`. For members and events the census reads no other
+  or makes. An `lf-` lead names an event, including one from a bundled widget. A lead
+  named by a registry field, as `record.property` is, belongs to the declaration key
+  `verbs`. For members and events the census reads no other
   reference, and `dev/tests/model/test_interface.py` holds the index to the ones the
   other references give.
 - Modules: the paths `$public-modules` in the kernel registry admits outside the
@@ -598,7 +599,7 @@ def protocol(tree: Tree, functions: dict[str, Name]) -> dict[str, Name]:
         name = re.sub(r"^static |\(\)$|=.*$", "", span)
         if "." in name or name.startswith("data-lf-"):
             continue
-        if name in tree.heard:
+        if name in tree.heard or (span in leads and name.startswith("lf-")):
             rows[name] = Name("event")
         elif (
             span in leads

@@ -1823,7 +1823,9 @@ def test_a_playground_dresses_each_sample_child_and_never_its_own_page(browser, 
         });
       });
     })()""")
-    page.locator("#tone-sample").evaluate("sample => sample.reset()")
+    tone_sample = page.locator("#tone-sample")
+    tone_sample.get_by_role("button", name="Reset", exact=True).click()
+    expect(tone_sample).to_have_js_property("loadState", "ready")
     page.locator("#tone-sample").evaluate("""sample => {
       window.lfTonePaints = null;
       const frame = sample.querySelector('iframe');
@@ -1923,34 +1925,36 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     page.mouse.up()
     assert values()["width"] == 4
     child.wait_for_function(back_in_sample)
-    sample = page.locator("#ring-sample")
-    sample.evaluate(
-        """sample => {
-          const restore = sample.restoreCurrentLocation;
-          const own = Object.getOwnPropertyDescriptor(sample, "restoreCurrentLocation");
-          window.removeRestoreStub = () => {
-            if (own) Object.defineProperty(sample, "restoreCurrentLocation", own);
-            else delete sample.restoreCurrentLocation;
-          };
-          Object.defineProperty(sample, "restoreCurrentLocation", {
-            configurable: true,
-            value: () => {
-              window.releaseRestore = () => {
-                window.restoreDone = restore.call(sample);
+    # Hold the child command until focus has moved to the parent's text field.
+    page.locator("script[data-lf-entry]").evaluate(
+        """entry => {
+          const port = entry.lfDocumentPort;
+          const post = port.postMessage;
+          port.postMessage = function (message, ...rest) {
+            if (message.method !== "restore-current-location")
+              return post.call(this, message, ...rest);
+            port.postMessage = post;
+            window.releaseRestore = () => {
+              const answered = ({data}) => {
+                if (data.type !== undefined || data.id !== message.id) return;
+                port.removeEventListener("message", answered);
+                window.restoreReply = data;
               };
-              return Promise.resolve(false);
-            },
-          });
+              port.addEventListener("message", answered);
+              post.call(port, message, ...rest);
+            };
+          };
         }"""
     )
     page.mouse.click(slider["x"] + 2, slider["y"] + slider["height"] / 2)
+    page.wait_for_function("() => typeof window.releaseRestore === 'function'")
     note = page.get_by_role("textbox", name="Note")
     note.focus()
     expect(note).to_be_focused()
     page.evaluate("window.releaseRestore()")
-    assert page.evaluate("() => window.restoreDone") is False
+    page.wait_for_function("() => window.restoreReply !== undefined")
+    assert page.evaluate("window.restoreReply.result") is False
     expect(note).to_be_focused()
-    page.evaluate("window.removeRestoreStub()")
     child_button.focus()
     playground.locator(".lf-playground-reset").click()
     assert values()["ring"] == "thin"

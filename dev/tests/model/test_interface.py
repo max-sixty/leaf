@@ -38,6 +38,8 @@ def test_each_part_reads_its_list_and_its_users():
     for (part, name), group in used.items():
         assert parts[part][name]["users"][group], f"{part} {name} has no {group} use"
     assert parts["protocol"]["lf-action"]["form"] == "event"
+    assert parts["protocol"]["lf-sample-failed"]["form"] == "event"
+    assert parts["protocol"]["threadTarget"]["form"] == "member"
     assert parts["functions"]["defineWidget"]["form"] == "effect-widget.js"
     assert parts["parts"]["card"]["form"] == "Leaf's chrome"
     assert parts["styling"]["--lf-ink"]["form"] == "the theme sets it"

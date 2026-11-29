@@ -341,7 +341,7 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
     )
     page = open_page(browser, serve(source))
     sample = page.locator("#isolated-practice")
-    sample.evaluate("async sample => await sample.ready")
+    expect(sample).to_have_js_property("loadState", "ready")
     child = sample.locator("iframe").element_handle().content_frame()
     # The practice script takes the runtime's layer calls after an await.
     child.wait_for_function("() => window.leafNavigation")

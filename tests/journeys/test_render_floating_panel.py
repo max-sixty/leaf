@@ -712,16 +712,18 @@ def test_a_sample_shows_its_threads_in_its_panel(browser, serve):
 </lf-sample>
 <script type="module">
   const sample = document.querySelector('#sample');
-  document.querySelector('#show-thread').onclick = () =>
-    sample.showThread('question', {surface: 'panel'});
-  document.querySelector('#show-threads').onclick = () =>
-    sample.showThread(undefined, {surface: 'panel'});
+  document.querySelector('#show-thread').onclick = () => {
+    sample.threadTarget = {id: 'question', surface: 'panel'};
+  };
+  document.querySelector('#show-threads').onclick = () => {
+    sample.threadTarget = {surface: 'panel'};
+  };
 </script>
     """,
         )
     )
     page = open_page(browser, url)
-    page.locator("#sample").evaluate("async sample => await sample.ready")
+    expect(page.locator("#sample")).to_have_js_property("loadState", "ready")
     child = page.frame_locator("#sample iframe")
     page.locator("#show-thread").click()
     reader = child.locator(panel_view("thread"))
@@ -732,6 +734,9 @@ def test_a_sample_shows_its_threads_in_its_panel(browser, serve):
     )
     child.locator(".lf-fp-close").click()
     expect(reader).to_have_count(0)
+    page.locator("#show-thread").click()
+    expect(reader.locator(".lf-msg")).to_contain_text("Can we schedule lunch?")
+    child.locator(".lf-fp-close").click()
     page.locator("#show-threads").click()
     expect(child.locator(panel_view("threads"))).to_be_visible()
     resized(page, 390, 844)

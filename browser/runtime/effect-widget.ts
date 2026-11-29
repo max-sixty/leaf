@@ -36,7 +36,8 @@
      holds back (`HeldReading`) until it lets it go. A DOM node it returns is the same
      input only as itself.
    - `options.properties`, names of properties the page's own code sets on the
-     element, which keeps what is set. Each is a prop of that name.
+     element, which keeps what is set. Each is a prop of that name. An assigned
+     object is the same prop value only as itself.
 
    `options.members` are properties that read and write the Model instead: reading one
    gives what its `get` reads off the Model, and setting one sends the root the message
@@ -602,6 +603,9 @@ export function defineWidget<Props extends object, Model, Msg>(
             return this.#properties[name];
           },
           set(this: InstanceType<typeof Widget>, value: unknown) {
+            // An assigned object can itself be a request, even when its fields match.
+            if (value !== null && typeof value === "object")
+              Equal.byReferenceUnsafe(value);
             this.#properties = { ...this.#properties, [name]: value };
             if (this.#root) this.#update();
             else this.#ask();

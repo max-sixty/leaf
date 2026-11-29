@@ -434,8 +434,9 @@ customElements.define(
         }
         focusDestination(currentLocation, "return");
         const sample = currentLocation.closest("lf-sample");
+        // Native dragging can take focus again before release.
         if (sample && currentLocation.localName === "iframe")
-          void sample.restoreCurrentLocation()?.catch(() => {});
+          sample.restoreLocation = AbortSignal.any([signal]);
       };
       const stop = onCurrentLocation((at, cause) => {
         if (cause === "step") close();

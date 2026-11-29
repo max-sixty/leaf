@@ -61,7 +61,7 @@ def test_a_press_survives_a_frame_return_but_ends_when_its_document_loses_input(
     event.preventDefault();
     const sample = document.querySelector('#preview');
     focusDestination(sample.querySelector('iframe'), 'return');
-    void sample.restoreCurrentLocation();
+    sample.restoreLocation = new AbortController().signal;
   });
 </script>
 """,

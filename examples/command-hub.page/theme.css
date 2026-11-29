@@ -27,22 +27,39 @@ lf-atlas-task:not(:defined)::before {
 lf-atlas-worker {
   margin-block: 0.75rem;
 }
-lf-atlas-worker > details > summary {
+/* The shadow tree draws the same native disclosure face as the page. */
+lf-atlas-worker::part(frame) {
+  display: contents;
+  --lf-reading-face: 1;
+}
+/* Reserve the closed row while the interactive page upgrades. An offline
+   document shows the remit in full. */
+html[data-lf-interactive] lf-atlas-worker:not(:defined) {
+  padding-block: 8px;
+}
+html[data-lf-interactive] lf-atlas-worker:not(:defined) > :not([slot="name"]) {
+  display: none;
+}
+html[data-lf-interactive] lf-atlas-worker:not(:defined) > [slot="name"],
+lf-atlas-worker::part(summary) {
   min-block-size: 44px;
   display: list-item;
   align-content: center;
 }
-.atlas-worker-state {
+html[data-lf-interactive] lf-atlas-worker:not(:defined) > [slot="name"] {
+  list-style: disclosure-closed inside;
+}
+lf-atlas-worker::part(state) {
   display: inline-block;
   margin-inline-start: 0.75rem;
   min-inline-size: 8rem;
   font: 500 0.8rem/1.4 var(--lf-sans);
   color: var(--lf-muted);
 }
-.atlas-worker-body {
+lf-atlas-worker::part(body) {
   padding: 0.6rem 1rem 1rem;
 }
-.atlas-worker-report {
+lf-atlas-worker::part(report) {
   margin-block-start: 0;
   font-size: 0.85rem;
   color: var(--lf-muted);

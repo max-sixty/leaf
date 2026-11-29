@@ -131,6 +131,30 @@ test("a RecordAction Command is an lf-action on the element, in the protocol's s
   el.remove();
 });
 
+test("a press inside a nested widget records one action from the widget that drew the button", async () => {
+  const outer = widget();
+  const inner = widget();
+  document.body.append(outer);
+  try {
+    const outerButton = /** @type {HTMLButtonElement} */ (
+      outer.querySelector("button")
+    );
+    // Leaf seats a thread's widgets inside a node the outer widget drew.
+    outerButton.after(inner);
+    /** @type {string[]} */
+    const senders = [];
+    inner.addEventListener("lf-action", () => senders.push("inner"));
+    outer.addEventListener("lf-action", () => senders.push("outer"));
+    inner.querySelector("button")?.click();
+    await Promise.resolve();
+    outerButton.click();
+    await Promise.resolve();
+    assert.deepEqual(senders, ["inner", "outer"]);
+  } finally {
+    outer.remove();
+  }
+});
+
 test("what its inputs read gives it new props when a signal they read moves", async () => {
   const note = signal("first");
   const el = widget({ inputs: () => ({ note: note.value }) });

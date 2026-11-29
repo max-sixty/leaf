@@ -672,11 +672,7 @@ def test_page_fixture_opens_without_firefox_console_warnings(
     render_checks_model.start_near_work(page)
     for sample in page.locator("lf-sample:has(> template[data-sample])").all():
         sample.scroll_into_view_if_needed()
-        sample.evaluate(
-            """sample => Promise.race([sample.ready, new Promise((_, reject) =>
-              setTimeout(() => reject(new Error(`${sample.id} never got ready: ${
-                sample.textContent.trim().slice(0, 80)}`)), 60_000))])"""
-        )
+        expect(sample).to_have_js_property("loadState", "ready")
 
 
 def test_the_render_gate_reports_a_table_squeezed_by_what_cannot_break(browser, serve):

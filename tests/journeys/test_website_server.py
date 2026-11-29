@@ -22,7 +22,6 @@ from render_harness import (
     write,
 )
 
-import leaf_website as website_server
 from leaf.agents.delivery import current_responses, response_addresses
 from leaf.agents.thread import cmd_resolve, post_response
 from leaf.log.event_log import read_events
@@ -30,6 +29,7 @@ from leaf.records.activity import WORKING_GRACE
 from leaf.source.render_checks import rendered
 from leaf_dev import website
 from leaf_dev.browser import PANEL_THREAD
+from leaf_website import server as website_server
 
 
 @pytest.mark.parametrize("read_elsewhere", [False, True], ids=["here", "elsewhere"])

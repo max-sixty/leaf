@@ -4548,6 +4548,21 @@ def test_markdown_body_file_words_match_the_shared_browser_dialect(case):
     ] == case["links"]
 
 
+def test_markdown_bodied_element_without_a_pre_reads_as_written():
+    """Once a layer change gives a tag a Markdown body, markup admitted before it,
+    such as a logged message, can hold that tag without a `<pre>`. Its words read as
+    written, as the browser's Markdown paint leaves it (page-markdown.ts), so the
+    page's state stays readable."""
+    document = structure_model.SourceDocument(
+        '<main><p>Before.</p><lf-memo id="memo">Loose <em>words</em>.</lf-memo>'
+        "<p>After.</p></main>"
+    )
+    registry = {"lf-memo": {"content": "markdown", "verbatim": True}}
+    assert passages_model.page_passages(document, registry).text == (
+        "Before. Loose words. After."
+    )
+
+
 @pytest.mark.parametrize(
     "case",
     json.loads((Path(__file__).parents[1] / "message_html_cases.json").read_text()),

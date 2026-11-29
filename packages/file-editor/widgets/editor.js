@@ -367,12 +367,12 @@ const changesBetween = (from, to) =>
  * @typedef {{state: import("@codemirror/state").EditorState,
  *   scroll: {top: number, left: number}}} KeptFile */
 
-/** The changes that fold `theirs`, a version of `base` written elsewhere, into
+/** The text after folding `theirs`, a version of `base` written elsewhere, into
  * `ours`, the reader's edit of `base`, where the two changed lines apart from each
  * other; null where they changed the same or adjacent lines, which a line merge leaves
  * for the reader to compare.
  * @param {string} base @param {string} ours @param {string} theirs */
-function lineMerge(base, ours, theirs) {
+export function mergeFileText(base, ours, theirs) {
   const lines = EditorState.create({ doc: base }).doc;
   /** @param {string} text */
   const changes = (text) =>
@@ -394,20 +394,10 @@ function lineMerge(base, ours, theirs) {
       list.map(({ from, to, insert }) => ({ from, to, insert })),
       base.length,
     );
-  return spec(other).map(spec(mine));
-}
-
-/** `lineMerge` into what the editor keeps of a file while another is open, or null.
- * @param {KeptFile} kept @param {string} base @param {string} theirs
- * @returns {KeptFile | null} */
-export function mergeKept(kept, base, theirs) {
-  const changes = lineMerge(base, kept.state.doc.toString(), theirs);
-  return (
-    changes && {
-      ...kept,
-      state: applied(kept.state, writeFromElsewhere(kept.state, changes)),
-    }
-  );
+  return spec(other)
+    .map(spec(mine))
+    .apply(EditorState.create({ doc: ours }).doc)
+    .toString();
 }
 
 /** What the editor keeps of a file while another is open, taken to `text`, written
@@ -543,7 +533,7 @@ export function createEditor(
   /** @param {string | null | undefined} name */
   const showLanguage = (name) => {
     if (name === shownLanguage) return;
-    dispatch({ effects: languageEffect(name) });
+    view.dispatch({ effects: languageEffect(name) });
   };
   // The effect that gives the state shown `name`'s language where it has loaded, or
   // none until then, loading it to follow.
@@ -553,8 +543,8 @@ export function createEditor(
     const ready = name && loaded.get(name);
     if (name && !ready)
       void loadLanguage(name).then((extension) => {
-        if (shownLanguage === name)
-          dispatch({ effects: language.reconfigure(extension) });
+        if (!destroyed && shownLanguage === name)
+          view.dispatch({ effects: language.reconfigure(extension) });
       });
     return language.reconfigure(ready || []);
   };
@@ -563,7 +553,8 @@ export function createEditor(
   const write = (changes, mark) => {
     replacing = true;
     try {
-      for (const spec of writeFromElsewhere(reading(), changes, mark)) dispatch(spec);
+      for (const spec of writeFromElsewhere(view.state, changes, mark))
+        view.dispatch(spec);
     } finally {
       replacing = false;
     }
@@ -572,24 +563,15 @@ export function createEditor(
   // elsewhere, and otherwise every mark goes.
   /** @param {string} value @param {boolean} mark */
   const adopt = (value, mark) => {
-    if (value === reading().doc.toString()) return;
-    write(changesBetween(reading().doc.toString(), value), mark);
+    if (value === view.state.doc.toString()) return;
+    write(changesBetween(view.state.doc.toString(), value), mark);
   };
-  let retained = state(text);
-  /** @type {InstanceType<typeof LeafEditorView> | null} */
-  let view = new LeafEditorView({ state: retained, parent });
-  let scroll = { top: 0, left: 0 };
-  const reading = () => view?.state ?? retained;
-  const dispatch = (
-    /** @type {import("@codemirror/state").TransactionSpec} */ spec,
-  ) => {
-    if (view) view.dispatch(spec);
-    else retained = retained.update(spec).state;
-  };
+  let destroyed = false;
+  const view = new LeafEditorView({ state: state(text), parent });
   showLanguage(langForPath(filename));
   const revealCaret = () => {
-    const head = reading().selection.main.head;
-    dispatch({
+    const head = view.state.selection.main.head;
+    view.dispatch({
       effects: EditorView.scrollIntoView(head, {
         y: head === centred ? "center" : "nearest",
       }),
@@ -598,22 +580,12 @@ export function createEditor(
   const resize =
     original === null
       ? sizeObserver(() => {
-          if (view?.hasFocus) revealCaret();
+          if (view.hasFocus) revealCaret();
         })
       : null;
   resize?.observe(view.scrollDOM);
-  const disconnect = () => {
-    if (!view) return;
-    retained = view.state;
-    scroll = { top: view.scrollDOM.scrollTop, left: view.scrollDOM.scrollLeft };
-    resize?.disconnect();
-    view.destroy();
-    view = null;
-  };
   return {
-    get value() {
-      return reading().doc.toString();
-    },
+    /** @param {string} value */
     set value(value) {
       adopt(value, false);
     },
@@ -623,37 +595,25 @@ export function createEditor(
     follow(value) {
       adopt(value, true);
     },
-    // Fold `theirs` into the text being edited (`lineMerge`), keeping the reader's
-    // selection; say whether it did.
-    /** @param {string} base @param {string} theirs */
-    merge(base, theirs) {
-      const changes = lineMerge(base, reading().doc.toString(), theirs);
-      if (!changes) return false;
-      write(changes);
-      return true;
-    },
     // What the editor would keep of `text` read afresh, for a file not yet shown.
     /** @param {string} text @returns {KeptFile} */
     keep(text) {
       return { state: state(text), scroll: { top: 0, left: 0 } };
-    },
-    get readOnly() {
-      return readonly;
     },
     // Words an empty editor shows in place of the file, such as why no file is there.
     /** @param {string} text */
     set placeholder(text) {
       if (shownHint === text) return;
       shownHint = text;
-      dispatch({ effects: hint.reconfigure(text ? placeholder(text) : []) });
+      view.dispatch({ effects: hint.reconfigure(text ? placeholder(text) : []) });
     },
+    /** @param {boolean} value */
     set readOnly(value) {
       if (readonly === value) return;
       readonly = value;
-      dispatch({ effects: editable.reconfigure(readonlyExtension()) });
+      view.dispatch({ effects: editable.reconfigure(readonlyExtension()) });
     },
     get contentDOM() {
-      if (!view) throw new Error("A detached editor has no rendered content");
       return view.contentDOM;
     },
     /** @param {string} label */
@@ -664,22 +624,19 @@ export function createEditor(
     setConflict(value) {
       if (conflict === value) return;
       conflict = value;
-      const originalLength = getOriginalDoc(reading()).length;
+      const originalLength = getOriginalDoc(view.state).length;
       const changes = ChangeSet.of(
         { from: 0, to: originalLength, insert: value },
         originalLength,
       );
-      dispatch({ effects: originalDocChangeEffect(reading(), changes) });
+      view.dispatch({ effects: originalDocChangeEffect(view.state, changes) });
     },
     // Everything the editor holds of one file, its text, selection, undo history and
     // scroll, for `resume` to put back when the reader returns to that file.
     /** @returns {KeptFile} */
     suspend() {
-      const port = view?.scrollDOM;
-      return {
-        state: reading(),
-        scroll: port ? { top: port.scrollTop, left: port.scrollLeft } : scroll,
-      };
+      const { scrollTop, scrollLeft } = view.scrollDOM;
+      return { state: view.state, scroll: { top: scrollTop, left: scrollLeft } };
     },
     // Show another file: what `suspend` kept of it, or else `text` with a history of
     // its own, read from the top. Neither is an edit, so neither reports a change.
@@ -687,7 +644,7 @@ export function createEditor(
      * @param {string} text @param {string} name */
     resume(kept, text, name) {
       const next = kept?.state ?? state(text);
-      scroll = kept?.scroll ?? { top: 0, left: 0 };
+      const scroll = kept?.scroll ?? { top: 0, left: 0 };
       centred = -1;
       // The state shown takes this file's language with its other settings, in the one
       // update, since it may hold another file's or none yet.
@@ -698,20 +655,17 @@ export function createEditor(
           languageEffect(langForPath(name)),
         ],
       }).state;
-      if (!view) retained = settings;
-      else {
-        view.setState(settings);
-        placeScroll(view.scrollDOM, scroll);
-      }
+      view.setState(settings);
+      placeScroll(view.scrollDOM, scroll);
     },
     // Put the caret at the start of line `number`, or the last line where the file is
     // shorter, and bring that line to the middle of the editor's view.
     /** @param {number} number */
     goToLine(number) {
-      const doc = reading().doc;
+      const doc = view.state.doc;
       const { from } = doc.line(Math.min(Math.max(1, number), doc.lines));
       centred = from;
-      dispatch({
+      view.dispatch({
         selection: { anchor: from },
         effects: EditorView.scrollIntoView(from, { y: "center" }),
       });
@@ -720,7 +674,7 @@ export function createEditor(
     // shorter, as `goToLine` would put it.
     /** @param {number} number */
     caretOn(number) {
-      const { doc, selection } = reading();
+      const { doc, selection } = view.state;
       return (
         doc.lineAt(selection.main.head).number ===
         Math.min(Math.max(1, number), doc.lines)
@@ -729,16 +683,10 @@ export function createEditor(
     // Bring the caret into the editor's view, as a landing on the editor does: its room
     // may have shrunk under the caret while the reader stood elsewhere.
     revealCaret,
-    // A move by `moveBefore` collapses the native selection in the view it keeps.
-    placeSelection() {
-      view?.placeSelection();
+    destroy() {
+      destroyed = true;
+      resize?.disconnect();
+      view.destroy();
     },
-    connect() {
-      if (view) return;
-      view = new LeafEditorView({ state: retained, parent });
-      placeScroll(view.scrollDOM, scroll);
-      resize?.observe(view.scrollDOM);
-    },
-    disconnect,
   };
 }

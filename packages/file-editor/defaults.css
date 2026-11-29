@@ -5,9 +5,7 @@
  * theme's code size (--lf-code-size), and colors and focus the shared inherited theme
  * inputs, which a page may set on lf-file-editor too. */
 lf-file-editor {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  display: block;
   block-size: calc(var(--lf-file-editor-height) + 2.5rem);
   margin-block: 1rem;
   border: 1px solid var(--lf-border);
@@ -16,10 +14,6 @@ lf-file-editor {
   background: var(--lf-ground);
   overflow: clip;
   --lf-file-editor-height: clamp(24rem, 60vh, 42rem);
-}
-/* The comparison the reader opened shares the editing region with the editor. */
-lf-file-editor:state(comparing) {
-  grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
 }
 @media (max-width: 36rem) {
   lf-file-editor {

@@ -156,6 +156,9 @@
      below), so where it removes or moves the user's row, the update that does it
      says where the user goes, with `HtmlCommand.focus` on a ref to the control they
      go to (`.ref(Row.at(key))`). Without it they land on the body.
+   - On a retained move, the adapter restores the selection of a focused Leaf
+     editor inside the widget. The browser keeps focus and collapses the native
+     selection, so the editor writes back the caret it holds.
    - A native disclosure's `open` is the browser's until a gesture makes the fold part
      of the page's state (root AGENTS.md). The view writes `open` as an attribute that
      doesn't change, which Effect UI writes only as the element arrives, hears folds
@@ -235,6 +238,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { signal, effect as watch, untracked } from "/vendor/signals-core.js";
+import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
 import { holdFocus } from "./dom/focus.js";
 import { afterDraw, mountRoot } from "./host/effect-root.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
@@ -753,7 +757,9 @@ export function defineWidget<Props extends object, Model, Msg>(
     }
 
     // With `moveBefore()`, a move calls only this, so the root stays.
-    connectedMoveCallback() {}
+    connectedMoveCallback() {
+      placeFocusedEditorSelection(this);
+    }
 
     disconnectedCallback() {
       this.#connected = this.#fresh = false;

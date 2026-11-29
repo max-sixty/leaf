@@ -53,6 +53,21 @@ if TYPE_CHECKING:
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 
 
+def versioned_copy(root: Path) -> bool:
+    """Whether `root` is a harness's per-version plugin cache copy without `.git`,
+    whose final path component is the source commit SHA (Claude Code's
+    `<config>/plugins/cache/<marketplace>/leaf/<sha>`). Every other installed
+    copy updates in place at one fixed path."""
+    parents = root.parents
+    return (
+        not (root / ".git").exists()
+        and len(parents) >= 4
+        and root.parent.name == "leaf"
+        and parents[2].name == "cache"
+        and parents[3].name == "plugins"
+    )
+
+
 def installed_copy(root: Path) -> bool:
     """Whether `root` is a copy of Leaf a harness installed, which only that harness
     writes, rather than a checkout someone develops in.
@@ -63,10 +78,11 @@ def installed_copy(root: Path) -> bool:
     the source commit's SHA, since Leaf leaves its manifest version unset. Codex
     keeps one clone, at the version `local`, and replaces it in place. Antigravity
     installs plugins without `.git` into `<config>/plugins/leaf` or a workspace's
-    `.agents/plugins/leaf`. Pi clones a git package into
-    `~/.pi/agent/git/<host>/<path>`, or a project's `.pi/git/<host>/<path>`, and
-    resets the clone in place to update it. Where a copy is updated in place, only
-    the commit it holds tells two versions apart (`layer.payload_provenance`)."""
+    `.agents/plugins/leaf` and replaces the directory in place on update. Pi clones
+    a git package into `~/.pi/agent/git/<host>/<path>`, or a project's
+    `.pi/git/<host>/<path>`, and resets the clone in place to update it. Where a
+    copy is updated in place, only the commit or install timestamp it holds tells
+    two versions apart (`layer.payload_provenance`)."""
     parents = root.parents
     if (
         len(parents) >= 4
@@ -319,31 +335,31 @@ class LoadedCopy:
 
     A session runs the Leaf its hooks run (`session-lifetime.md`, "Which Leaf runs
     a session"), and a harness changes that Leaf in one of two ways. Claude Code
-    installs each update at a new path, as a copy without `.git`, and a process of
-    the session that loads the update runs hooks that record the new path
-    (`hooks_root`). Codex and Pi each keep one clone and update it in place
-    (`installed_copy`), between hooks, so the path the hooks record stays the same.
-    Codex moves the copy aside, renames a new one into its path and deletes the old
-    one. Pi resets the clone to the new commit and then removes every file Git
-    doesn't track (`git clean -fdx`). Either way the copy's environment, the `.venv`
-    its launcher's `uv run` makes, goes once the code beside it has changed. So the
-    holder keeps a descriptor on that environment, which keeps its inode from
+    installs each update at a new path, as a copy without `.git` (`versioned_copy`),
+    and a process of the session that loads the update runs hooks that record the
+    new path (`hooks_root`). Codex, Pi and Antigravity each keep one copy and update
+    it in place (`installed_copy`), between hooks, so the path the hooks record
+    stays the same. Codex and Antigravity replace the directory at that path with a
+    fresh copy. Pi resets the clone to the new commit and then removes every file
+    Git doesn't track (`git clean -fdx`). Either way the copy's environment, the
+    `.venv` its launcher's `uv run` makes, goes once the code beside it has changed.
+    So the holder keeps a descriptor on that environment, which keeps its inode from
     passing to another directory, and asks each pass whether the environment at the
     copy's path is still the one it holds, which takes two stat calls (`replaced`).
-    Asking Git which commit the copy holds would take a process each pass, and would
-    answer between Pi's reset and its clean, when a successor's environment would
-    still be deleted.
+    Asking Git which commit the copy holds would take a process each pass, would not
+    work for Antigravity's copy without `.git`, and would answer between Pi's reset
+    and its clean, when a successor's environment would still be deleted.
 
     Claude Code may delete an old copy while a process still runs it, its
-    environment possibly before its directory, so a process from its copy holds no
-    environment. A process from a checkout follows nothing, since whoever runs it
-    changes it when they choose, and neither does one that finds no environment at
-    its copy's path as it starts."""
+    environment possibly before its directory, so a process from a `versioned_copy`
+    holds no environment. A process from a checkout follows nothing, since whoever
+    runs it changes it when they choose, and neither does one that finds no
+    environment at its copy's path as it starts."""
 
     def __init__(self) -> None:
         self._installed = installed_copy(PLUGIN_ROOT)
         self._held: int | None = None
-        if self._installed and (PLUGIN_ROOT / ".git").exists():
+        if self._installed and not versioned_copy(PLUGIN_ROOT):
             with contextlib.suppress(FileNotFoundError):
                 self._held = os.open(PLUGIN_ROOT / ".venv", os.O_RDONLY)
 

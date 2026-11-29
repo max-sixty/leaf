@@ -176,6 +176,7 @@ def source_advice(page_dir: Path, checked: SourceCheck) -> list[Finding]:
                         "page": str(page_dir),
                         "path": served.get("path"),
                         "commit": served.get("commit"),
+                        "installed": served.get("installed"),
                     },
                 )
             ]

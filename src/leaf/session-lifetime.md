@@ -277,7 +277,8 @@ installs each update as a new copy and keeps a running process on the copy it lo
 until `/reload-plugins`, or until a new process of the session, such as a resume or
 a background job's wake, loads the update. Codex, Pi and Antigravity each keep one copy
 and update it in place, so the session's next hook runs the update. A path names no
-version there, so Leaf identifies a copy by its path and commit
+version there, so Leaf identifies a copy by its path and commit, or for Antigravity's
+copy without `.git`, by its path and install timestamp
 (`state.installed_copy`, `layer.payload_provenance`).
 
 Each hook records the root of the Leaf it runs (`leases.mark_root`). At the
@@ -326,7 +327,7 @@ A page server or Codex's adapter from an installed copy outlives the hooks that 
 it, and asks on each pass which copy should run it now (`state.LoadedCopy.successor`):
 the installed copy that the hooks of the session it serves last ran, where that is
 another, as after Claude Code moves the session onto an update, or else the copy
-Codex or Pi puts in place of its own. It then has that copy take over from it. A
+Codex, Pi or Antigravity puts in place of its own. It then has that copy take over from it. A
 watch between turns asks only whether another copy was put in place of its own,
 since under Claude Code each turn's hooks start a new watch from the session's copy,
 and the newest watch supersedes an older one (`session.watch_between_turns`). A

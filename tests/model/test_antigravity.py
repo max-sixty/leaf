@@ -516,3 +516,103 @@ def test_antigravity_sidecar_framing_headers(page_dir):
         == "frame-ancestors 'self' http://127.0.0.1:58912 vscode-file://vscode-app"
     )
     assert "SameSite=Strict" in ep_remote._delivery_headers()["Set-Cookie"]
+
+
+def test_antigravity_in_place_install_provenance_and_loaded_copy(
+    page_dir, tmp_path, monkeypatch
+):
+    """Antigravity installs without `.git` into a fixed `plugins/leaf` directory
+    and updates it in place. `payload_provenance` dates it by `installed` without
+    inventing `commit: "leaf"`, `other_serving_leaf` distinguishes copies at the
+    same path by `installed`, and `LoadedCopy` watches `.venv` so running page
+    servers follow in-place replacements (while Claude Code's versioned cache
+    copies still hold no `.venv` descriptor)."""
+    import shutil
+
+    from leaf.base import server as server_model
+    from leaf.records.authored_checks.source import source_advice
+    from leaf.records.revisioning import activate_source
+    from leaf.source import layer as layer_model
+
+    plugin = tmp_path / ".gemini" / "config" / "plugins" / "leaf"
+    (plugin / ".antigravity-plugin").mkdir(parents=True)
+    (plugin / ".antigravity-plugin" / "plugin.json").write_text('{"name":"leaf"}\n')
+    (plugin / "src" / "leaf" / "source").mkdir(parents=True)
+    (plugin / "src" / "leaf" / "source" / "layer.py").write_text("# v1\n")
+    (plugin / ".venv").mkdir()
+
+    assert state_model.installed_copy(plugin) is True
+    assert state_model.versioned_copy(plugin) is False
+
+    # 1. Provenance omits `commit` and formats `installed <ts>`.
+    monkeypatch.setattr(layer_model, "PLUGIN_ROOT", plugin)
+    prov = layer_model.payload_provenance(include_path=True, root=plugin)
+    assert "commit" not in prov
+    assert prov["path"] == str(plugin)
+    assert prov["dirty"] is False
+    assert "installed" in prov
+    assert layer_model.provenance_label(prov) == f"installed {prov['installed']}"
+
+    # 2. `other_serving_leaf` matches same install timestamp and flags a different one.
+    (page_dir / "index.html").write_text(
+        "<!doctype html><html><head><title>T</title></head><body><p>Hi</p></body></html>"
+    )
+    activate_source(page_dir)
+    serving(page_dir, 41235)
+    svc = server_model.read_service(page_dir)
+    assert svc is not None
+    monkeypatch.setattr(layer_model, "running_leaf", lambda: dict(prov))
+
+    server_model.write_service(page_dir, {**svc, "runtime": dict(prov)})
+    assert layer_model.other_serving_leaf(page_dir) is None
+
+    older = {**prov, "installed": "2026-11-28T10:00:00-08:00"}
+    server_model.write_service(page_dir, {**svc, "runtime": older})
+    assert layer_model.other_serving_leaf(page_dir) == older
+    from leaf.records.authored_checks.source import check_source
+
+    notes = [
+        f
+        for f in source_advice(page_dir, check_source(page_dir, []))
+        if f.code == "another-leaf-serving"
+    ]
+    assert len(notes) == 1
+    assert "(installed 2026-11-28T10:00:00-08:00)" in str(notes[0])
+
+    # 3. `LoadedCopy` holds `.venv` on Antigravity's in-place install and detects replacement.
+    monkeypatch.setattr(state_model, "PLUGIN_ROOT", plugin)
+    copy = state_model.LoadedCopy()
+    try:
+        assert copy.replaced() is False
+        assert copy.successor(None) is None
+
+        # Simulate atomic directory replacement (`agy plugin install` / `sync-agy`).
+        replacement = tmp_path / ".gemini" / "config" / "plugins" / ".leaf.new"
+        (replacement / ".antigravity-plugin").mkdir(parents=True)
+        (replacement / ".antigravity-plugin" / "plugin.json").write_text(
+            '{"name":"leaf"}\n'
+        )
+        backup = tmp_path / ".gemini" / "config" / "plugins" / ".leaf.old"
+        plugin.rename(backup)
+        replacement.rename(plugin)
+        shutil.rmtree(backup)
+
+        assert copy.replaced() is True
+        assert copy.successor(None) == plugin
+    finally:
+        copy.close()
+
+    # 4. Claude Code's versioned cache copy still does not hold `.venv`.
+    claude_copy = (
+        tmp_path / ".claude" / "plugins" / "cache" / "leaf" / "leaf" / "97f3316d7084"
+    )
+    (claude_copy / ".venv").mkdir(parents=True)
+    assert state_model.installed_copy(claude_copy) is True
+    assert state_model.versioned_copy(claude_copy) is True
+    monkeypatch.setattr(state_model, "PLUGIN_ROOT", claude_copy)
+    cc_copy = state_model.LoadedCopy()
+    try:
+        shutil.rmtree(claude_copy / ".venv")
+        assert cc_copy.replaced() is False
+    finally:
+        cc_copy.close()

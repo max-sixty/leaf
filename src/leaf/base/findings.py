@@ -2309,10 +2309,16 @@ _TEXT = {
         " stays stopped."
     ),
     # `page check`'s advice on a page whose live server runs another Leaf
-    # (`layer.other_serving_leaf`), named by the path and commit it records.
+    # (`layer.other_serving_leaf`), named by the path and commit or install timestamp.
     "another-leaf-serving": lambda at, v: (
         f"{v['page']}'s server runs the Leaf at {v['path']}"
-        + (f" ({v['commit']})" if v["commit"] else "")
+        + (
+            f" ({v['commit']})"
+            if v["commit"]
+            else f" (installed {v['installed']})"
+            if v.get("installed")
+            else ""
+        )
         + ", not this one, so the user's tab may not draw what this Leaf checked;"
         f" restart it with `leaf server stop {v['page']}` then"
         f" `leaf server start {v['page']}`"

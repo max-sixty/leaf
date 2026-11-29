@@ -113,7 +113,7 @@ lf-playground:has(> * > .lf-playground-split) {
     gap: var(--lf-sp-4);
   }
   @container lf-playground-rail style(--lf-holds-height: 1) {
-    .lf-playground-controls-region > aside {
+    .lf-playground-controls-region > .lf-playground-asides {
       overflow: auto;
       --lf-holds-height: 1;
     }
@@ -153,7 +153,7 @@ lf-playground:has(> * > .lf-playground-split) {
     }
 
     .lf-playground-preview-body,
-    .lf-playground-controls-region > aside {
+    .lf-playground-controls-region > .lf-playground-asides {
       contain: size;
     }
 
@@ -245,7 +245,7 @@ lf-playground .lf-playground-preview-region > .lf-playground-preview-body {
  * face fills its line, so the option is one block for a press and for a comment
  * rather than the width of its words. A fieldset draws no frame in a pane that is
  * already one. */
-:where(.lf-playground-controls-region > aside) {
+:where(.lf-playground-controls-region > .lf-playground-asides > aside) {
   display: grid;
   align-content: start;
   gap: var(--lf-sp-3);
@@ -263,36 +263,38 @@ lf-playground .lf-playground-preview-region > .lf-playground-preview-body {
   gap: var(--lf-sp-1);
   font-weight: 600;
 }
-:where(.lf-playground-controls-region > aside)
+:where(.lf-playground-controls-region > .lf-playground-asides > aside)
   :where(input:not([type="checkbox"], [type="radio"]), select, textarea) {
   box-sizing: border-box;
   inline-size: 100%;
   margin: 0;
   min-block-size: var(--lf-aim-floor);
 }
-:where(.lf-playground-controls-region > aside input[type="color"]) {
+:where(
+  .lf-playground-controls-region > .lf-playground-asides > aside input[type="color"]
+) {
   padding: var(--lf-sp-1) var(--lf-sp-2);
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-card);
 }
-:where(.lf-playground-controls-region > aside fieldset) {
+:where(.lf-playground-controls-region > .lf-playground-asides > aside fieldset) {
   display: grid;
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
-:where(.lf-playground-controls-region > aside legend) {
+:where(.lf-playground-controls-region > .lf-playground-asides > aside legend) {
   padding: 0;
   font-weight: 600;
 }
-:where(.lf-playground-controls-region > aside fieldset)
+:where(.lf-playground-controls-region > .lf-playground-asides > aside fieldset)
   > label:has(> input:is([type="radio"], [type="checkbox"])) {
   justify-self: stretch;
   margin-inline-start: calc(-1 * var(--lf-choice-pad));
 }
-:where(.lf-playground-controls-region > aside output) {
+:where(.lf-playground-controls-region > .lf-playground-asides > aside output) {
   color: var(--lf-muted);
   font: var(--lf-font-code);
 }

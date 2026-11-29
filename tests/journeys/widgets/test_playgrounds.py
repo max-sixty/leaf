@@ -340,7 +340,9 @@ def test_a_short_workspace_shows_more_below_its_playground_regions(browser, serv
     # at 600px tall; 530 still runs it past the rail's foot.
     resized(page, 1100, 530)
     playground = page.locator("#notification-playground")
-    controls = playground.locator(".lf-playground-controls-region > aside")
+    controls = playground.locator(
+        ".lf-playground-controls-region > .lf-playground-asides"
+    )
     assert controls.evaluate("el => el.scrollHeight > el.clientHeight + 1")
     expect(controls).to_have_attribute("data-lf-more-below", "")
     # The cue fades whatever reaches the box's foot, and where a gap between two
@@ -348,10 +350,11 @@ def test_a_short_workspace_shows_more_below_its_playground_regions(browser, serv
     # cuts off is scrolled up until its label sits under the cue.
     controls.evaluate(
         """el => {
-            const cut = [...el.children].find(
-                (c) => c.offsetTop + c.offsetHeight > el.scrollTop + el.clientHeight
+            const foot = el.getBoundingClientRect().top + el.clientTop + el.clientHeight;
+            const cut = [...el.querySelectorAll(":scope > aside > *")].find(
+                (c) => c.getBoundingClientRect().bottom > foot
             );
-            el.scrollTop = Math.max(el.scrollTop, cut.offsetTop - el.clientHeight + 20);
+            el.scrollTop += Math.max(0, cut.getBoundingClientRect().top - foot + 20);
         }"""
     )
     expect(controls).to_have_attribute("data-lf-more-below", "")

@@ -22,13 +22,12 @@
  * (`Outlet`, `Presets`) places the author's nodes there, the fields among them, which
  * keep their values, focus and typed words as they move: Effect UI has no outlet for a
  * retained authored node, and the form must stand around the fields for its radio
- * groups to be its own. Leaf marks each node it places as the author's
- * (`data-lf-authored`), so its words stay the author's though the box is generated. A
- * preset's press is a control inside the author's own preset, which `Presets` builds
- * there and hears, since the preset is the addressable member a comment outlines. A
- * quoted
- * playground draws only its authored markup: its fields show the values it quotes and
- * take no input, and its own submission and Reset are gone.
+ * groups to be its own. Each outlet marks itself the author's, so the words it holds
+ * stay the author's though the box is generated. A preset's press is a control inside
+ * the author's own preset, which `Presets` builds there and hears, since the preset is
+ * the addressable member a comment outlines. A quoted playground draws only its
+ * authored markup: its fields show the values it quotes and take no input, and its own
+ * submission and Reset are gone.
  *
  * The working configuration is page state: the `tune` verb records it, and declares
  * `unsent`, since it is what the user hasn't sent. So a reload, every tab, another
@@ -138,6 +137,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  authoredChildren,
   defineWidget,
   Keys,
   Outlet,
@@ -149,7 +149,6 @@ import {
   aimedAt,
   copyControl,
   focusDestination,
-  generatedOver,
   onCurrentLocation,
   onPress,
   says,
@@ -703,49 +702,25 @@ function previewLocation(
   return at && at !== at.ownerDocument.body ? at : null;
 }
 
-/** The controls pane, the one the view drew or the one in the rail it stands on: it
- *  says its height, which the narrow layout insets the stage by, and makes the first
- *  aside the pane's reading region, the body in it that may scroll. */
-const Controls = Mount.makeStream(
-  "PlaygroundControls",
-  { args: { asides: Schema.Array(Control) } },
-  (node: HTMLElement, args, changes) =>
-    Stream.callback<Msg>((queue) =>
-      Effect.gen(function* () {
-        const pane = node.matches(".lf-playground-controls-region")
-          ? node
-          : node.querySelector(":scope > .lf-playground-controls-region");
-        let first = args.asides[0];
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            const observer = sizeObserver((entries) => {
-              const box = entries[0]?.borderBoxSize[0];
-              if (box)
-                Queue.offerUnsafe(
-                  queue,
-                  Message.MeasuredControls({
-                    height: Math.round(box.blockSize * 64) / 64,
-                  }),
-                );
-            });
-            if (pane) observer.observe(pane);
-            return observer;
-          }),
-          (observer) =>
-            Effect.sync(() => {
-              observer.disconnect();
-              first?.removeAttribute("data-lf-scroll");
-            }),
-        );
-        yield* Stream.runForEach(changes, ({ asides }) =>
-          Effect.sync(() => {
-            if (first !== asides[0]) first?.removeAttribute("data-lf-scroll");
-            first = asides[0];
-            keeps(first, "data-lf-scroll", "controls");
-          }),
-        );
+/** The controls pane's height, which the narrow layout insets the stage by. */
+const Controls = Mount.makeStream("PlaygroundControls", {}, (pane: HTMLElement) =>
+  Stream.callback<Msg>((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const observer = sizeObserver((entries) => {
+          const box = entries[0]?.borderBoxSize[0];
+          if (box)
+            Queue.offerUnsafe(
+              queue,
+              Message.MeasuredControls({ height: Math.round(box.blockSize * 64) / 64 }),
+            );
+        });
+        observer.observe(pane);
+        return observer;
       }),
+      (observer) => Effect.sync(() => observer.disconnect()),
     ),
+  ),
 );
 
 /** The presets, which the bar's outlet places, each a group of its words and a press
@@ -1466,8 +1441,16 @@ export const Playground = Html.component({
         role: "region",
         "aria-label": "Controls",
       })
-      .onMount(asides.length ? Outlet({ nodes: asides }) : Controls({ asides }))
-      .children(presetsBar);
+      .onMount(Controls())
+      .children(
+        presetsBar,
+        asides.length
+          ? h.div
+              .class("lf-playground-asides")
+              .attr("data-lf-scroll", "controls")
+              .onMount(Outlet({ nodes: asides }))
+          : null,
+      );
     const instructionId = `${host.id}-instruction`;
     const unavailable = choose?.unavailable ?? null;
     const instructionPane = h.div
@@ -1590,7 +1573,6 @@ export const Playground = Html.component({
           ? h.div
               .class("lf-playground-rail")
               .attrs({ "data-lf-track": "", "data-lf-scroll": "rail" })
-              .onMount(Controls({ asides }))
               .children(
                 asides.length ? controlsPane : null,
                 pageActions ? null : instructionPane,
@@ -1634,36 +1616,8 @@ function requiredAttribute(element: Element, name: string) {
   return value;
 }
 
-/** The nodes the author wrote in the playground, in their order within each place they
- *  stand: its own children, but for the box its view draws in and Leaf's failure box,
- *  and, while the connection holds them, the children of the outlets the view drew. */
-function authoredNodes(host: HTMLElement) {
-  const split = host.querySelector(":scope > * > form.lf-playground-split");
-  const box = split?.parentElement ?? null;
-  const outlet = (selector: string) => [
-    ...(split?.querySelector(selector)?.childNodes ?? []),
-  ];
-  const controls = ":scope > .lf-playground-rail > .lf-playground-controls-region";
-  return [
-    ...[...host.childNodes].filter(
-      (node) =>
-        node !== box && !(node instanceof Element && node.hasAttribute("data-lf-gen")),
-    ),
-    ...outlet(
-      `${controls} > .lf-playground-presets > .lf-playground-presets-outlet, :scope > .lf-playground-controls-region > .lf-playground-presets > .lf-playground-presets-outlet`,
-    ),
-    ...outlet(controls).filter(isTag("aside")),
-    ...outlet(
-      ":scope > .lf-playground-preview-region > .lf-playground-preview-body > .lf-playground-stage",
-    ),
-    ...outlet(
-      ":scope > .lf-playground-rail > .lf-playground-instruction-region .lf-playground-instruction-body",
-    ),
-  ];
-}
-
 function readForm(host: HTMLElement) {
-  const nodes = authoredNodes(host);
+  const nodes = authoredChildren(host);
   const presetNodes = nodes.filter(isTag("lf-playground-preset"));
   const outputs = nodes.filter(isTag("lf-playground-output"));
   const [output, extraOutput] = outputs;
@@ -1673,6 +1627,7 @@ function readForm(host: HTMLElement) {
   const kept = new Set<Node>([...presetNodes, ...outputs, ...asides]);
   const stage = nodes.filter((node) => !kept.has(node));
   const ownForm = host.querySelector(":scope > * > form.lf-playground-split");
+  const box = ownForm?.parentElement ?? null;
   // A control that belongs to a form of its own, one inside the playground or one its
   // `form` attribute names, is that form's; one in no form, or in a form around the
   // whole playground, joins the playground's form.
@@ -1692,10 +1647,12 @@ function readForm(host: HTMLElement) {
     // scrubber, is that widget's inspection and no field, though it stands in the
     // playground's form. A page's own submit or reset button, or an output, stays the
     // page's wherever a script moves it, so the mark excludes only fields. The box this
-    // view draws in is generated too, and the author's nodes it places there are marked
-    // the author's (`data-lf-authored`, effect-widget.js), which the climb stops at.
-    const generated = generatedOver(control, host);
-    if (!member(control) || (generated && host.contains(generated))) continue;
+    // view draws in is generated too, so the climb passes it. This misses only a field
+    // the author wrote in a nested widget's outlet, which it reads as that widget's; no
+    // page writes one there yet.
+    const generated = control.closest("[data-lf-gen]");
+    if (generated && generated !== box && host.contains(generated)) continue;
+    if (!member(control)) continue;
     if (control instanceof HTMLInputElement && UNHELD.has(control.type)) continue;
     if (!NAME.test(control.name))
       throw new Error(

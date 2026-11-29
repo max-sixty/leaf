@@ -39,7 +39,13 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { declare, defineWidget, Keys, Outlet } from "/runtime/effect-widget.js";
+import {
+  authoredChildren,
+  declare,
+  defineWidget,
+  Keys,
+  Outlet,
+} from "/runtime/effect-widget.js";
 import { KeepInTab } from "/runtime/widget-services.js";
 import { onUserInput, scrollersOf, tabStore } from "/runtime/portable-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
@@ -216,9 +222,6 @@ function rowsAt(pre, key) {
   );
 }
 
-const noteOutlets =
-  ":scope > .lf-code-note, :scope > .lf-code-elided > .lf-code-caption";
-
 const ConnectCode = Mount.make(
   "ConnectCode",
   { args: { host: ElementNode, ...ReadingProps } },
@@ -351,7 +354,6 @@ function drawNote(h, index, kind, node, inset) {
   return h.span
     .key(`note-${index}`)
     .class(`lf-code-${kind}`)
-    .attr("data-lf-code-note", String(index))
     .attr("style", inset)
     .onMount(Outlet({ nodes: node ? [node] : [] }));
 }
@@ -500,24 +502,11 @@ export const Code = Html.component({
 
 const sourceSelector = ":scope > [data-lf-gen] > .lf-code-frame > .lf-code-source";
 
-function notesOf(host) {
-  const undocked = [...host.querySelectorAll(":scope > lf-note")];
-  const pre = host.querySelector(sourceSelector);
-  if (!pre) return undocked;
-
-  // A descendant can reconnect during docking and ask the adapter to reread. Keep
-  // authored order whether a note is still at the host or already in its outlet.
-  const placed = new Map();
-  for (const outlet of pre.querySelectorAll(noteOutlets)) {
-    const note = outlet.querySelector(":scope > lf-note");
-    if (note) placed.set(Number(outlet.dataset.lfCodeNote), note);
-  }
-  let index = 0;
-  return Array.from(
-    { length: placed.size + undocked.length },
-    (_, at) => placed.get(at) ?? undocked[index++],
-  ).filter((node) => node !== undefined);
-}
+// The authored notes, in authored order, wherever the outlets hold them.
+const notesOf = (host) =>
+  authoredChildren(host).filter(
+    (node) => node instanceof HTMLElement && node.localName === "lf-note",
+  );
 
 defineWidget("lf-code", Code, {
   properties: ["playhead"],

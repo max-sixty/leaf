@@ -16,7 +16,14 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
-import { Keys, Margin, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  Keys,
+  Margin,
+  Outlet,
+  authoredChildren,
+  defineWidget,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { RecordAction } from "/runtime/widget-services.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
@@ -614,6 +621,71 @@ test("a node the view drew that inputs returns stays generated", () => {
   } finally {
     el.remove();
   }
+});
+
+const PlacedMessage = UiSchema.TaggedEnum({ Hid: {} });
+// A view that draws words beside its outlets, which a message takes away, and places
+// the author's later nodes in an outlet it draws before the one for the first.
+const Placed = Html.component({
+  name: "Placed",
+  props: Schema.Struct({
+    ...widgetProps,
+    first: Schema.Array(Schema.Any),
+    rest: Schema.Array(Schema.Any),
+  }),
+  model: Schema.Struct({ shown: Schema.Boolean }),
+  message: PlacedMessage,
+}).make({
+  init: () => ({ shown: true }),
+  update: { Hid: ($) => $.evolve({ shown: false }) },
+  view: (h, { shown }) =>
+    h.div.children(
+      shown ? h.p.children("drawn") : null,
+      h.div.class("rest").onMount(Outlet({ nodes: h.props.rest })),
+      h.div.class("first").onMount(Outlet({ nodes: h.props.first })),
+      h.button.on("click", PlacedMessage.Hid()).children("hide"),
+    ),
+});
+
+test("an outlet keeps the author's nodes and their words as the view's own drawing changes", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Placed, {
+    inputs: (element) => {
+      const [first, ...rest] = authoredChildren(element).filter(
+        (node) => node instanceof Element,
+      );
+      return { first: first ? [first] : [], rest };
+    },
+  });
+  const el = document.createElement(tag);
+  el.innerHTML = '<aside id="a"><input id="typed"></aside><p id="b">B</p>';
+  document.body.append(el);
+  const settled = () => new Promise((resolve) => setTimeout(resolve));
+  try {
+    await settled();
+    const outlet = el.querySelector(".first");
+    assert.equal(el.querySelector("#b")?.parentElement, el.querySelector(".rest"));
+    const typed = /** @type {HTMLInputElement} */ (el.querySelector("#typed"));
+    assert.equal(typed.parentElement?.parentElement, outlet);
+    typed.value = "kept words";
+    el.querySelector("button")?.click();
+    await settled();
+    assert.equal(el.querySelector("p:not([id])"), null);
+    assert.equal(typed.isConnected, true);
+    assert.equal(typed.value, "kept words");
+    assert.equal(el.querySelector("#a")?.parentElement, outlet);
+    assert.deepEqual(
+      authoredChildren(el).map((node) => /** @type {Element} */ (node).id),
+      ["a", "b"],
+    );
+  } finally {
+    el.remove();
+  }
+  await settled();
+  assert.deepEqual(
+    [...el.children].map((child) => child.id),
+    ["a", "b"],
+  );
 });
 
 test("a revision that adds or reorders the authored members leaves the drawing before them", () => {

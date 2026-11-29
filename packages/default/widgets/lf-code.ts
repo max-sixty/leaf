@@ -39,6 +39,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  authoredChildren,
   declare,
   defineWidget,
   Keys,
@@ -241,9 +242,6 @@ function rowsAt(pre: HTMLElement, key: string | null) {
   );
 }
 
-const noteOutlets =
-  ":scope > .lf-code-note, :scope > .lf-code-elided > .lf-code-caption";
-
 const ConnectCode = Mount.make(
   "ConnectCode",
   { args: { host: ElementNode, ...ReadingProps } },
@@ -391,7 +389,6 @@ function drawNote(
   return h.span
     .key(`note-${index}`)
     .class(`lf-code-${kind}`)
-    .attr("data-lf-code-note", String(index))
     .attr("style", inset)
     .onMount(Outlet({ nodes: node ? [node] : [] }));
 }
@@ -540,24 +537,12 @@ export const Code = Html.component({
 
 const sourceSelector = ":scope > [data-lf-gen] > .lf-code-frame > .lf-code-source";
 
-function notesOf(host: HTMLElement) {
-  const undocked = [...host.querySelectorAll<HTMLElement>(":scope > lf-note")];
-  const pre = host.querySelector(sourceSelector);
-  if (!pre) return undocked;
-
-  // A descendant can reconnect during docking and ask the adapter to reread. Keep
-  // authored order whether a note is still at the host or already in its outlet.
-  const placed = new Map<number, HTMLElement>();
-  for (const outlet of pre.querySelectorAll<HTMLElement>(noteOutlets)) {
-    const note = outlet.querySelector<HTMLElement>(":scope > lf-note");
-    if (note) placed.set(Number(outlet.dataset.lfCodeNote), note);
-  }
-  let index = 0;
-  return Array.from(
-    { length: placed.size + undocked.length },
-    (_, at) => placed.get(at) ?? undocked[index++],
-  ).filter((node) => node !== undefined);
-}
+// The authored notes, in authored order, wherever the outlets hold them.
+const notesOf = (host: HTMLElement) =>
+  authoredChildren(host).filter(
+    (node): node is HTMLElement =>
+      node instanceof HTMLElement && node.localName === "lf-note",
+  );
 
 defineWidget("lf-code", Code, {
   properties: ["playhead"],

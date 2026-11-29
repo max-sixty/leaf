@@ -1016,7 +1016,9 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
     source = named_source("notification-playground")
     page = open_page(browser, serve(source))
     playground = page.locator("#notification-playground")
-    controls = playground.locator(".lf-playground-controls-region > aside")
+    controls = playground.locator(
+        ".lf-playground-controls-region > .lf-playground-asides"
+    )
     preview = playground.locator(".lf-playground-preview-body")
     presets = playground.get_by_role("group", name="Starting points")
     actions = playground.locator(".lf-playground-actions")
@@ -1024,7 +1026,7 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
       const leaf = await Promise.all([window.__lfWidgetApi(), window.__lfCheckApi()]).then(parts => Object.assign({}, ...parts));
       const {readingRegionFor} = leaf;
       const playground = document.querySelector('#notification-playground');
-      const controls = playground.querySelector('.lf-playground-controls-region > aside');
+      const controls = playground.querySelector('.lf-playground-controls-region > .lf-playground-asides');
       const preview = playground.querySelector('.lf-playground-preview-body');
       const instruction = playground.querySelector('.lf-playground-actions');
       const region = (body) => readingRegionFor(body);
@@ -1089,7 +1091,7 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
           return [style.borderBottomStyle, style.paddingBottom];
         }"""
     ) == ["solid", "14px"]
-    first_control = controls.locator(":scope > *").first
+    first_control = controls.locator(":scope > aside > *").first
     control_box = first_control.bounding_box()
     controls_box = controls.bounding_box()
     assert control_box["y"] >= controls_box["y"] and (
@@ -1422,7 +1424,7 @@ def test_a_playground_field_written_in_the_preview_stands_beside_its_item(
     source = named_source("alert-thresholds")
     page = open_page(browser, serve(source))
     playground = page.locator("#alert-playground")
-    rail = playground.locator(".lf-playground-controls-region > aside")
+    rail = playground.locator(".lf-playground-controls-region > .lf-playground-asides")
     expect(rail.locator("input")).to_have_count(2)
     expect(rail.get_by_role("slider", name="On-call page budget")).to_be_visible()
 
@@ -1681,7 +1683,7 @@ def test_a_rail_taller_than_the_window_keeps_its_bar_whole_under_its_controls(
     resized(page, 1280, 700)
     rail = page.locator("#tall-rail .lf-playground-rail")
     reading = rail.evaluate("""rail => {
-      const controls = rail.querySelector('.lf-playground-controls-region > aside');
+      const controls = rail.querySelector('.lf-playground-controls-region > .lf-playground-asides');
       const bar = rail.querySelector('.lf-playground-instruction-region');
       return {
         bounded: getComputedStyle(rail).maxBlockSize !== 'none',

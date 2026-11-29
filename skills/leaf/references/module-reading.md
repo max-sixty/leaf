@@ -18,10 +18,7 @@ to stop at.
 `phrasing(element)` says whether an element stands within a line of words, as HTML's
 phrasing content and a widget declaring `inline` do, rather than starting a block.
 To name one of the widget's own parts, use `named(element)`, which returns only the words
-the author wrote, less a popover's, such as a gloss's explanation.
-`generatedOver(element, within)` returns the generated element an element stands in,
-within `within`, or null where it is the author's, as in an `Outlet` its widget drew
-(`module-widgets.md`, "Words it writes"). Read a widget's
+the author wrote, less a popover's, such as a gloss's explanation. Read a widget's
 `<pre>` body with the library's
 [`data-body.js`](../../../browser/runtime/lib/data-body.js), never the element's
 `textContent`. A widget that also declares an input (`inputs`) reads that input's

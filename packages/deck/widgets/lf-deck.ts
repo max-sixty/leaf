@@ -179,6 +179,13 @@ export class DeckSurface {
     card.style.removeProperty("rotate");
   }
 
+  prepareMove(drag: Gesture | null) {
+    this.finish();
+    if (drag) this.releaseDrag(drag.card);
+    this.clearSettling();
+    if (this.returning?.playState === "running") this.returning.finish();
+  }
+
   clearSettling() {
     clearTimeout(this.settleTimer);
     if (this.settling) keeps(this.settling, "data-lf-deck-settling", null);
@@ -195,7 +202,7 @@ export class DeckSurface {
 }
 
 const Surface = Schema.instanceOf(DeckSurface);
-const Side = Schema.Literals(["show", "left", "right", "back", "rise"]);
+const Side = Schema.Literals(["left", "right", "back", "rise"]);
 const Move = Schema.Struct({
   open: Schema.NullOr(Schema.Number),
   side: Side,
@@ -286,70 +293,58 @@ const MeasureMove = Command.make(
   },
   ({ surface, previous, move, drag }) =>
     Effect.sync(() => {
-      surface.finish();
-      if (drag) surface.releaseDrag(drag.card);
-      surface.clearSettling();
-      if (surface.returning?.playState === "running") surface.returning.finish();
+      surface.prepareMove(drag);
 
       const { host, end, forward } = surface;
       const { answered, side, from } = move;
-      const animated = side !== "show";
-      // A fragment has already revealed the authored card by the time we hear it.
-      // The existing height floor still stands. Only motion needs the earlier box.
-      const before = animated ? parseFloat(getComputedStyle(host).height) : 0;
-      const above = animated && host.getBoundingClientRect().top < 0;
-      let keyed = false;
+      const before = parseFloat(getComputedStyle(host).height);
+      const above = host.getBoundingClientRect().top < 0;
       let leaving = null;
       let departure = null;
-      if (animated) {
-        // Read focus while the old card or toolbar control is still in flow. Focus in
-        // a margin entry or reply box can stand for the same card.
-        const hidden =
-          move.open === null ? [previous ?? end, forward] : [previous ?? end];
-        const here = focusedElement();
-        const place = here && placeOf(here);
-        const inside = hidden.some(
-          (node) => (here !== document.body && under(here, node)) || under(place, node),
-        );
-        keyed = inside && !!here?.matches(":focus-visible");
-        const selection = getSelection();
-        if (
-          selection?.rangeCount &&
-          hidden.some((node) => under(selection.anchorNode, node))
-        )
-          selection.removeAllRanges();
-        if (
-          inside &&
-          (!keyed || answered) &&
-          (here instanceof HTMLElement || here instanceof SVGElement)
-        )
-          here.blur();
+      // Read focus while the old card or toolbar control is still in flow. Focus in
+      // a margin entry or reply box can stand for the same card.
+      const hidden =
+        move.open === null ? [previous ?? end, forward] : [previous ?? end];
+      const here = focusedElement();
+      const place = here && placeOf(here);
+      const inside = hidden.some(
+        (node) => (here !== document.body && under(here, node)) || under(place, node),
+      );
+      const keyed = inside && !!here?.matches(":focus-visible");
+      const selection = getSelection();
+      if (
+        selection?.rangeCount &&
+        hidden.some((node) => under(selection.anchorNode, node))
+      )
+        selection.removeAllRanges();
+      if (
+        inside &&
+        (!keyed || answered) &&
+        (here instanceof HTMLElement || here instanceof SVGElement)
+      )
+        here.blur();
 
-        if (previous) {
-          const top = previous.offsetTop;
-          const toward = side === "left" ? -1 : 1;
-          departure =
-            side === "back"
-              ? play(surface, previous, fade(1, 0, ARRIVE_MS), ARRIVE_MS)
-              : play(
-                  surface,
-                  previous,
-                  [
-                    { transform: from },
-                    {
-                      transform: `translateX(${toward * 40}%) rotate(${toward * 3}deg)`,
-                    },
-                  ],
-                  LEAVE_MS,
-                );
-          if (departure) {
-            leaving = previous;
-            previous.style.setProperty("--lf-deck-leave-top", `${top}px`);
-            keeps(previous, "data-lf-deck-leaving", side);
-            keeps(previous, "inert", "");
-            if (side !== "back")
-              play(surface, previous, fade(1, 0, LEAVE_MS), LEAVE_MS);
-          }
+      if (previous) {
+        const top = previous.offsetTop;
+        const toward = side === "left" ? -1 : 1;
+        departure =
+          side === "back"
+            ? play(surface, previous, fade(1, 0, ARRIVE_MS), ARRIVE_MS)
+            : play(
+                surface,
+                previous,
+                [
+                  { transform: from },
+                  { transform: `translateX(${toward * 40}%) rotate(${toward * 3}deg)` },
+                ],
+                LEAVE_MS,
+              );
+        if (departure) {
+          leaving = previous;
+          previous.style.setProperty("--lf-deck-leave-top", `${top}px`);
+          keeps(previous, "data-lf-deck-leaving", side);
+          keeps(previous, "inert", "");
+          if (side !== "back") play(surface, previous, fade(1, 0, LEAVE_MS), LEAVE_MS);
         }
       }
       surface.putAway();
@@ -387,6 +382,22 @@ const MarkOpening = Command.make(
     }),
 );
 
+const MarkReveal = Command.make(
+  "MarkDeckReveal",
+  {
+    args: { surface: Surface, cards: Cards, next: Card, drag: Schema.NullOr(Gesture) },
+  },
+  ({ surface, cards, next, drag }) =>
+    Effect.sync(() => {
+      surface.prepareMove(drag);
+      surface.putAway();
+      markOpen(surface, cards, next);
+      // The authored card's box stands before the toolbar and recap draw again.
+      holdHeight(surface.host, 0);
+      return Component.noop;
+    }),
+);
+
 const MoveCards = Command.make(
   "MoveDeckCards",
   {
@@ -415,27 +426,29 @@ const MoveCards = Command.make(
 
         // The recap and forward control must be committed before measuring the height
         // and animating the destination. This still runs before the next frame.
+        const animations = surface.animations;
         yield* Effect.promise(() => Promise.resolve());
-        if (!host.isConnected) return;
-        if (move.side !== "show") {
-          const arriving = next ?? end;
-          const back = move.side === "back";
-          const edge = 1 - 12 / Math.max(host.offsetWidth, 12);
-          play(
-            surface,
-            arriving,
-            [
-              {
-                transform: back
-                  ? "translateX(-40%) rotate(-3deg)"
-                  : `translateY(12px) scale(${edge})`,
-              },
-              { transform: "none" },
-            ],
-            ARRIVE_MS,
-          );
-          if (back) play(surface, arriving, fade(0, 1, ARRIVE_MS), ARRIVE_MS);
+        if (!host.isConnected || surface.animations !== animations) {
+          Queue.endUnsafe(queue);
+          return;
         }
+        const arriving = next ?? end;
+        const back = move.side === "back";
+        const edge = 1 - 12 / Math.max(host.offsetWidth, 12);
+        play(
+          surface,
+          arriving,
+          [
+            {
+              transform: back
+                ? "translateX(-40%) rotate(-3deg)"
+                : `translateY(12px) scale(${edge})`,
+            },
+            { transform: "none" },
+          ],
+          ARRIVE_MS,
+        );
+        if (back) play(surface, arriving, fade(0, 1, ARRIVE_MS), ARRIVE_MS);
         const after = holdHeight(host, before);
         if (surface.animations.length && after - before > 1)
           play(
@@ -457,7 +470,7 @@ const MoveCards = Command.make(
             )
           : Effect.void;
         const landed = Effect.promise(() =>
-          Promise.allSettled(surface.animations.map((animation) => animation.finished)),
+          Promise.allSettled(animations.map((animation) => animation.finished)),
         ).pipe(
           Effect.tap(() =>
             Effect.sync(() => send(Msg.Landed({ serial, move, above }))),
@@ -660,6 +673,32 @@ type DeckUpdate = Component.Update<
 const noIntent = () => false;
 const Again = Html.ref("Deck.again", "button");
 
+function openCard($: DeckUpdate, open: number | null) {
+  const current = open === null ? undefined : $.props.reading?.cards[open];
+  return $.set({
+    ...$.model,
+    open,
+    defaulted: false,
+    waited: !!current?.waiting,
+    answers: current ? answersOf(current.held) : "",
+    intent: null,
+    drag: null,
+    moving: false,
+    serial: $.model.serial + 1,
+  });
+}
+
+function showCard($: DeckUpdate, open: number) {
+  const { surface, drag, moving } = $.model;
+  const { cards } = $.props;
+  const next = cards[open];
+  if (!surface || !next || moving || open === $.model.open) return $;
+  return openCard($, open)
+    .run(KeepView.make({ member: next }))
+    .run(MarkReveal.make({ surface, cards, next, drag }))
+    .run(LayoutChanged.make({}));
+}
+
 function requestMove(
   $: DeckUpdate,
   open: number | null,
@@ -697,8 +736,7 @@ function followReading($: DeckUpdate, reading: Reading) {
   const current = reading.cards[open];
   if (!current) return $;
   const first = firstWaiting(reading);
-  if (defaulted && first !== null && !current.waiting)
-    return requestMove($, first, "show");
+  if (defaulted && first !== null && !current.waiting) return showCard($, first);
   const { held } = current;
   if (
     waited &&
@@ -770,10 +808,7 @@ export const Deck = Html.component({
       );
     },
     ReadingChanged: ($, { reading }) => followReading($, reading),
-    Revealed: ($, { card }) => {
-      const open = $.props.cards.indexOf(card);
-      return open < 0 ? $ : requestMove($, open, "show");
-    },
+    Revealed: ($, { card }) => showCard($, $.props.cards.indexOf(card)),
     Aimed: ($, { intent }) => $.set({ ...$.model, intent }),
     WidthChanged: ($) => $.run(ClearHeight.make({ host: $.props.host })),
     DragHeld: ($, { complete }) => $.run(HoldWidget.make({ complete })),
@@ -795,23 +830,19 @@ export const Deck = Html.component({
     MeasuredMove: ($, { move, snapshot }) => {
       const { surface } = $.model;
       if (!surface) return $;
-      const { cards, reading } = $.props;
-      const current = move.open === null ? undefined : reading?.cards[move.open];
+      const { cards } = $.props;
       const next = move.open === null ? null : (cards[move.open] ?? null);
-      const serial = $.model.serial + 1;
-      return $.set({
-        ...$.model,
-        open: move.open,
-        defaulted: false,
-        waited: !!current?.waiting,
-        answers: current ? answersOf(current.held) : "",
-        intent: null,
-        drag: null,
-        moving: false,
-        serial,
-      })
-        .run(KeepView.make({ member: next, leaving: snapshot.leaving }))
-        .run(MoveCards.make({ surface, cards, next, serial, move, snapshot }));
+      const opened = openCard($, move.open);
+      return opened.run(KeepView.make({ member: next, leaving: snapshot.leaving })).run(
+        MoveCards.make({
+          surface,
+          cards,
+          next,
+          serial: opened.model.serial,
+          move,
+          snapshot,
+        }),
+      );
     },
     Arranged: ($, { serial, move, above }) => {
       if ($.model.serial !== serial) return $;
@@ -831,7 +862,7 @@ export const Deck = Html.component({
       if (!surface || $.model.serial !== serial) return $;
       const landed = $.run(FinishMotion.make({ surface }));
       const target = open === null ? null : $.props.cards[open];
-      return move.side !== "show" && !above && target && move.intent()
+      return !above && target && move.intent()
         ? landed.run(RevealElement.make({ target, block: "nearest" }))
         : landed;
     },

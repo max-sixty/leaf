@@ -41,7 +41,7 @@ const attached = (story) => {
     cursor.resolve(keep, Component.noop);
     cursor.resolve(opening, Component.noop);
     cursor.resolve(layout, Component.noop);
-    story(cursor);
+    story(cursor, cards);
   }).pipe(Effect.scoped, Effect.runSync);
 };
 
@@ -96,5 +96,18 @@ test("A card moves only when an answer settles its wait", () =>
       Msg.ReadingChanged({ reading: reading(answered, answered, waiting("three")) }),
     );
     move(cursor, 2, "right", true);
+    cursor.expectNone();
+  }));
+
+test("Revealing a card changes the pass without starting motion", () =>
+  attached((cursor, cards) => {
+    cursor.send(Msg.Revealed({ card: cards[2] }));
+    assert.equal(cursor.model.open, 2);
+    const commands = cursor.pending.map(({ command }) => command);
+    assert.deepEqual(
+      commands.map(({ name }) => name),
+      ["leaf/KeepView", "MarkDeckReveal", "leaf/LayoutChanged"],
+    );
+    commands.forEach((command) => cursor.resolve(command, Component.noop));
     cursor.expectNone();
   }));

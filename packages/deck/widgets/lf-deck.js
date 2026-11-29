@@ -30,13 +30,13 @@ import {
   Equal,
   Html,
   HtmlCommand,
-  HtmlSubscription,
   Mount,
   Option,
   Queue,
   Renderer,
   Schema,
   Stream,
+  Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { defineWidget, Keys, widgetProps } from "/runtime/effect-widget.js";
@@ -62,7 +62,7 @@ import {
   pressAttributes,
 } from "/runtime/lib/controls.js";
 import { rowArrows } from "/runtime/lib/keys.js";
-import { COMMANDS, HOLD, layoutChanged } from "/runtime/lib/widget-events.js";
+import { HOLD, layoutChanged } from "/runtime/lib/widget-events.js";
 import { under } from "/runtime/lib/shadow-tree.js";
 import { atLayoutPrecision, keeps } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -217,7 +217,8 @@ const ShowCards = Command.make(
         if (!host.classList.contains("lf-rendered")) host.classList.add("lf-rendered");
       } else if (route === "revealed") {
         // The native reveal already switched the card and Leaf places its pins.
-        // Measure once the view has hidden the recap and released any resize.
+        // Refs.lookup waits for the scheduled draw to commit (@effect/ui/src/internal/refs.ts:56).
+        // Measure after that draw hides the recap and releases any resize.
         const refs = yield* Renderer.Refs;
         yield* refs.lookup(End);
         holdHeight(host, 0);
@@ -755,21 +756,30 @@ export const Deck = Html.component({
     );
   },
   subscriptions: ({
-    props: { reading },
+    props: { reading, cards },
     model: { open, defaulted, waited, answers, drag, move },
   }) => {
-    const card = open === null ? undefined : reading?.cards[open];
-    // The adapter announces after each props draw. Only an open card whose reading
-    // has something for update to decide needs to hear that notification.
+    if (open === null || !reading || drag?.moving || (move && move.next !== open))
+      return [];
+    const card = reading.cards[open];
+    if (!card) return [];
+    const waiting = !!card.waiting;
+    const latest = answersOf(card.held);
+    const settled = waited && answered(card.held);
+    if (!(defaulted || (!waited && waiting) || latest !== answers || settled))
+      return [];
+    const next =
+      defaulted && !waiting
+        ? firstWaiting(reading)
+        : settled
+          ? after(open, cards.length, reading, false)
+          : null;
     return [
-      card &&
-        !drag?.moving &&
-        (!move || move.next === open) &&
-        (defaulted ||
-          (!waited && !!card.waiting) ||
-          answersOf(card.held) !== answers ||
-          (waited && answered(card.held))) &&
-        HtmlSubscription.onCustomEvent(COMMANDS, Msg.ReadingChanged()),
+      Subscription.make(
+        "DeckReading",
+        [open, defaulted, waited, answers, waiting, latest, settled, next],
+        () => Stream.make(Msg.ReadingChanged()),
+      ),
     ];
   },
   update: {

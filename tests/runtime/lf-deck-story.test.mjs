@@ -61,12 +61,17 @@ test("Later skips answered cards, and Back returns in the authored order", () =>
 test("A card moves only when an answer settles its wait", () =>
   tell((s) => {
     s.props((props) => ({ ...props, reading: reading(withAgent) }));
+    assert.deepEqual(s.subscriptions, []);
     s.send(Msg.ReadingChanged());
     assert.equal(s.model.move, null);
     s.send(Msg.Aimed());
     s.props((props) => ({ ...props, reading: reading(answered) }));
     assert.equal(s.subscriptions.length, 1);
+    const [key] = s.subscriptions;
+    s.props((props) => ({ ...props, reading: { ...reading(answered), count: "2" } }));
+    assert.deepEqual(s.subscriptions, [key]);
     s.send(Msg.ReadingChanged());
+    assert.deepEqual(s.subscriptions, []);
     assert.equal(s.model.move.aimed, null);
     s.send(Msg.CheckedAim({ id: s.model.move.id, aimed: true }));
     const id = switchCard(s, 2, "right", true);

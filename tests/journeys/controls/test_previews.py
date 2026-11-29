@@ -359,7 +359,7 @@ def test_a_thread_s_words_in_a_widget_preview_it_unless_the_widget_draws_them(
     word = page.locator(PREVIEW).locator(".lf-preview-word")
     rendered(page)
     readings = {
-        "code": _reads(page, "#code", "marked_code"),
+        "code": _reads(page, "#code .lf-code-source", "marked_code"),
         "chip": _reads(page, "#o1", "cohort"),
         "link": _reads(page, "#o2-link", "trim"),
         "old": _reads(page, "#old", "feeder"),

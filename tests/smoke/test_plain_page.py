@@ -188,9 +188,10 @@ FACES_BELOW = """([ids, names]) => Object.fromEntries(ids.map(id => {
   const visit = (node, path) => {
     const seen = {};
     for (const child of node.children) {
-      // An authored chart body takes its host's styles. A failed root leaves an
-      // empty fallback beside the diagnostic, which is the surface we compare.
-      if (child.matches("lf-chart > pre") || (refusal && node === root && child !== refusal))
+      // The authored chart and code inputs stay beside their drawings. A failed
+      // root leaves a fallback beside the diagnostic, which is the surface we compare.
+      if (child.matches(":is(lf-chart, lf-code) > pre")
+          || (refusal && node === root && child !== refusal))
         continue;
       const sign = child.localName + [...child.classList].filter(c => c.startsWith("lf-"))
         .sort().map(c => "." + c).join("");

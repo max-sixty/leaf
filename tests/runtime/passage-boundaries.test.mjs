@@ -248,6 +248,38 @@ test("words that become the runtime's own leave the next reading", () => {
   assert.doesNotMatch(pageText().raw, /Beta/);
 });
 
+test("drawing a data widget silences its source in quotes and keeps what the author wrote", () => {
+  document.body.innerHTML =
+    '<main><lf-walk data-lf-content="data"><pre>return 42</pre>' +
+    '<div data-lf-gen="1"><pre>return 42</pre></div></lf-walk></main>';
+  const widget = document.querySelector("lf-walk");
+  const source = widget.querySelector(":scope > pre").firstChild;
+  const drawn = widget.querySelector("div pre").firstChild;
+
+  assert.ok(pageText().positions.has(source));
+  widget.classList.add("lf-rendered");
+  const rendered = pageText();
+  assert.equal(rendered.positions.has(source), false);
+  assert.deepEqual(
+    findQuote(rendered, "return 42", {}, widget).map(({ node }) => node),
+    [drawn],
+  );
+  assert.equal(elementReading(widget, "wrote"), "return 42");
+
+  widget.removeAttribute("data-lf-content");
+  assert.ok(pageText().positions.has(source));
+  widget.setAttribute("data-lf-content", "data");
+  assert.equal(pageText().positions.has(source), false);
+  widget.classList.remove("lf-rendered");
+  assert.ok(pageText().positions.has(source));
+
+  widget.classList.add("lf-rendered");
+  assert.equal(pageText().positions.has(source), false);
+  widget.removeAttribute("data-lf-content");
+  widget.classList.remove("lf-rendered");
+  assert.ok(pageText().positions.has(source));
+});
+
 test("a mark the runtime paints is not a change to what the page says", () => {
   document.body.innerHTML = "<main><p>Alpha beta</p></main>";
   const first = pageText();

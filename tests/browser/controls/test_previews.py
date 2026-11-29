@@ -2138,7 +2138,7 @@ def test_a_finger_holding_a_thread_s_words_reads_what_takes_the_pointer_there(
     cdp = context.new_cdp_session(page) if engine == "browser" else None
     rendered(page)
     assert [
-        _held(page, cdp, "#code", "marked_code"),
+        _held(page, cdp, "#code .lf-code-source", "marked_code"),
         _held(page, cdp, "#old", "feeder"),
         _held(page, cdp, "#prose", "marked"),
     ] == [None, "On old", "On prose"]

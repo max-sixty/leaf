@@ -13,6 +13,10 @@ lf-deck[data-lf-deck-flying] {
   overflow-clip-margin: var(--lf-deck-edge);
 }
 
+.lf-deck-drawing {
+  display: contents;
+}
+
 .lf-deck-bar {
   display: flex;
   align-items: center;
@@ -117,8 +121,7 @@ lf-deck[data-lf-deck-flying] {
       padding-block-start: var(--lf-deck-bar-h);
     }
 
-    :scope:is(lf-deck):not(.lf-rendered) > [data-lf-view]:not([hidden]),
-    :scope:is(lf-deck).lf-rendered > [data-lf-deck-open],
+    :scope:is(lf-deck) > [data-lf-view]:not([hidden]),
     :scope:is(lf-deck).lf-rendered > [data-lf-deck-leaving] {
       display: block;
       box-sizing: border-box;
@@ -145,7 +148,7 @@ lf-deck[data-lf-deck-flying] {
       scroll-margin-block: var(--lf-deck-bar-h) calc(2 * var(--lf-deck-edge));
     }
 
-    /* The deck holds the tallest height it has stood at (lf-deck.js, `#hold`), and the
+    /* The deck holds the tallest height it has stood at (lf-deck.js, `holdHeight`), and the
        open card fills it, so a shorter card's frame takes in the room rather than
        leaving it empty below. The end frame keeps its own height, since a frame drawn
        round empty room reads as a place to drop something. */
@@ -153,7 +156,11 @@ lf-deck[data-lf-deck-flying] {
       display: flex;
       flex-direction: column;
     }
-    :scope:is(lf-deck).lf-rendered > [data-lf-deck-open] {
+    :scope:is(lf-deck).lf-rendered[data-lf-deck-floor] {
+      min-block-size: attr(data-lf-deck-floor px);
+    }
+    :scope:is(lf-deck).lf-rendered
+      > [data-lf-view]:not([hidden], [data-lf-deck-leaving]) {
       flex-grow: 1;
     }
 
@@ -163,10 +170,12 @@ lf-deck[data-lf-deck-flying] {
     :scope:is(lf-deck) > [data-lf-view] > :last-child {
       margin-block-end: 0;
     }
-    :scope:is(lf-deck)[data-lf-deck-behind="1"] > [data-lf-deck-open] {
+    :scope:is(lf-deck)[data-lf-deck-behind="1"]
+      > [data-lf-view]:not([hidden], [data-lf-deck-leaving]) {
       box-shadow: var(--lf-deck-first-edge);
     }
-    :scope:is(lf-deck)[data-lf-deck-behind="2"] > [data-lf-deck-open] {
+    :scope:is(lf-deck)[data-lf-deck-behind="2"]
+      > [data-lf-view]:not([hidden], [data-lf-deck-leaving]) {
       box-shadow: var(--lf-deck-first-edge), var(--lf-deck-second-edge);
     }
     /* A card that just came up takes no press until it settles, so a quick second
@@ -183,7 +192,8 @@ lf-deck[data-lf-deck-flying] {
       pointer-events: none;
     }
     /* Back brings the card in over the one it covers, which waits beneath. */
-    :scope:is(lf-deck)[data-lf-deck-flying] > [data-lf-deck-open] {
+    :scope:is(lf-deck)[data-lf-deck-flying]
+      > [data-lf-view]:not([hidden], [data-lf-deck-leaving]) {
       position: relative;
       z-index: 1;
     }
@@ -221,14 +231,23 @@ lf-deck[data-lf-deck-flying] {
     }
   }
   @container style(--lf-deck-fills: 1) {
-    html[data-lf-interactive] lf-deck > .lf-deck-bar {
+    html[data-lf-interactive]
+      lf-deck
+      > [data-lf-gen]
+      > .lf-deck-drawing
+      > .lf-deck-bar {
       position: sticky;
       top: var(--lf-top);
       --lf-head-inset: 0px;
       z-index: 3;
       background: var(--lf-paper);
     }
-    html[data-lf-interactive] lf-deck > :not(.lf-deck-bar) {
+    html[data-lf-interactive] lf-deck > [data-lf-view],
+    html[data-lf-interactive]
+      lf-deck
+      > [data-lf-gen]
+      > .lf-deck-drawing
+      > .lf-deck-end {
       --lf-top: calc(var(--lf-deck-top) + var(--lf-deck-bar-h));
     }
   }

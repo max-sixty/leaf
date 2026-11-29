@@ -441,6 +441,19 @@ def ask_sections(n: int) -> str:
     return page("Questions", PATCH + "".join(ask(g) for g in range(1, n + 1)))
 
 
+def decks(n: int) -> str:
+    """Each deck has two questions, so the On Me walk reveals its second card."""
+    return page(
+        "Decks",
+        "".join(
+            f'<lf-deck id="deck-{deck}">'
+            + "".join(ask(2 * deck + card, options=2) for card in (1, 2))
+            + "</lf-deck>"
+            for deck in range(n)
+        ),
+    )
+
+
 def board_sections(boards: int, cards: int, done: int = 0) -> str:
     """`boards` sections, each an `lf-board` of `cards` cards to do and `done` done."""
 
@@ -498,6 +511,26 @@ def gloss_paragraphs(n: int) -> str:
             for g in range(1, n + 1)
         ),
     )
+
+
+def sample_sections(n: int) -> str:
+    """Mix live windows with quoted and interactive inline samples."""
+
+    def sample(g: int) -> str:
+        if g % 2:
+            return (
+                f'<lf-sample id="sample-{g}" label="Practice {g}" window>'
+                f'<template id="practice-{g}" data-sample>'
+                f"<h1>Practice {g}</h1><p>Try this in its own Leaf window.</p>"
+                "</template></lf-sample>"
+            )
+        interactive = " interactive" if g % 4 else ""
+        return (
+            f'<lf-sample id="sample-{g}" label="Practice {g}"{interactive}>'
+            f"<p>Read practice {g} in this page.</p></lf-sample>"
+        )
+
+    return page("Samples", "".join(sample(g) for g in range(1, n + 1)))
 
 
 def dial_sections(n: int) -> str:
@@ -897,7 +930,21 @@ COLLECTIONS: dict[str, Collection] = {
         lambda n: [move(1, j, j) for j in range(1, n + 1)],
     ),
     "drafts": Collection(draft_sections),
+    "decks": Collection(decks),
     "glosses": Collection(gloss_paragraphs),
+    "charts": Collection(
+        lambda n: page(
+            "Charts",
+            "".join(
+                f'<lf-chart id="chart-{i}" data-height="220"><pre>'
+                '{ariaLabel: "Weekly reviews", marks: [Plot.lineY('
+                '[12, 18, 16, 24, 20, 29], {stroke: "var(--lf-series-1)"})]}'
+                "</pre></lf-chart>"
+                for i in range(n)
+            ),
+        )
+    ),
+    "samples": Collection(sample_sections),
     "shots": Collection(
         lambda n: page(
             "Screenshot comparisons",
@@ -1346,6 +1393,18 @@ def hover_step(tab: Tab) -> None:
     it, as a reader's hand drifts over what they read."""
     lines = sum(WAYS[: tab.sample % len(WAYS) + 1])
     tab.page.mouse.move(tab.target["x"], tab.target["y"] + LINE * lines)
+
+
+def focus_chart(tab: Tab) -> Goals:
+    charts = tab.page.locator("lf-chart.lf-rendered[tabindex]")
+    charts.nth(charts.count() // 2).focus()
+    tab.quiet(600)
+    return {}
+
+
+def chart_step(tab: Tab) -> None:
+    way = WAYS[tab.sample % len(WAYS)]
+    tab.page.keyboard.press("ArrowRight" if way > 0 else "ArrowLeft")
 
 
 def hold_alt(tab: Tab) -> None:
@@ -1843,6 +1902,9 @@ INPUTS: dict[str, Input] = {
         )
         for name in LAYOUT_SCROLL_DELAYS
     },
+    "chart-step": Input(
+        chart_step, 16, focus_chart, each=False, after=80, needs="lf-chart"
+    ),
     "hover": Input(hover_step, 32, halfway, each=False, after=50),
     "aim": Input(hold_alt, 8, halfway, each=False, after=100),
     "design": Input(design_key, 2, halfway, each=False, after=400),

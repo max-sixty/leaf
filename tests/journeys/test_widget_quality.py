@@ -10,12 +10,14 @@ from browser.test_widget_quality import (
     gallery_page_files_fixture,  # noqa: F401 (fixtures)
     keyed,
 )
+from click.testing import CliRunner
 from conftest import LEAF_COMMAND
 from interact_support import add_test_widget, wait_for
 from known_widget_findings import KNOWN, PACKAGES
 from model_folds import leaf_page
 from playwright.sync_api import expect
 
+from leaf.commands import cli as cli_model
 from leaf.log import event_log
 from leaf.pages.render_gate.widget_quality import widget_findings
 from leaf.source.render_checks import wait_until_ready
@@ -224,3 +226,17 @@ customElements.define("lf-first-box", class extends LeafElement {
     assert {finding.values["layout"] for finding in findings} == {"column", "workspace"}
     assert all(finding.values["first"]["height"] == 0 for finding in findings)
     assert all(finding.values["now"]["height"] == 40 for finding in findings)
+
+
+def test_the_starter_widgets_leave_the_render_check_nothing_to_advise(
+    tmp_path, browser
+):
+    """What `package init --widget` writes is right as written, for each tag named:
+    the render check draws every starter's example and finds nothing to advise."""
+    package = tmp_path / "package"
+    made = CliRunner().invoke(
+        cli_model.cli,
+        ["package", "init", str(package), "--widget", "lf-one", "--widget", "lf-two"],
+    )
+    assert made.exit_code == 0, made.output
+    assert widget_findings(browser.unwatched, package) == []

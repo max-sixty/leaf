@@ -123,6 +123,11 @@ def test_board_moves_preserve_live_sample_and_control_state(browser, serve, rout
         expect(page.locator("#col-todo > lf-card")).to_have_count(2)
         expect(preview.locator("*")).to_have_count(0)
         expect(preview).to_have_attribute("inert", "")
+        # It repeats the card's title in the title's face, not in the page's prose.
+        title_font = page.locator("#card-heater > strong").evaluate(
+            "title => getComputedStyle(title).font"
+        )
+        assert preview.evaluate("label => getComputedStyle(label).font") == title_font
         page.wait_for_function("window.previewFirstPaint")
         bounds = preview.bounding_box()
         assert bounds and bounds["height"] <= 56
@@ -216,9 +221,9 @@ def test_suggestion_emphasis_skips_generated_interface_between_changed_words(
     )
 
 
-def test_a_body_the_module_cannot_draw_says_why_over_its_source(browser, serve):
+def test_a_body_the_module_cannot_draw_says_why_beside_its_source(browser, serve):
     """The body is the author's, and the author is the only party who can fix it, so a
-    refusal says what is wrong and keeps the source under it: code that does not parse,
+    refusal says what is wrong and keeps the source readable: code that does not parse,
     in the parser's own words, a chart with no name for a user who cannot see it, a call
     to something Plot does not export, a drawing Plot already made, which is how Plot's
     own examples end, a height the page could not have laid out before the chart
@@ -246,9 +251,9 @@ def test_a_body_the_module_cannot_draw_says_why_over_its_source(browser, serve):
     reports = {chart_id: f'<lf-chart id="{chart_id}"> failed: ' for chart_id in said}
     for chart_id, words in said.items():
         expect(page.locator(f"#{chart_id} .lf-error")).to_contain_text(words)
-        # The source stays under the message: a refusal the user cannot check is half a
-        # refusal.
-        expect(page.locator(f"#{chart_id} .lf-error pre")).to_contain_text("marks")
+        source = page.locator(f"#{chart_id} > pre")
+        expect(source).to_have_text(BAD_CHARTS[chart_id])
+        expect(source).to_be_visible()
     reported = wait_for(
         lambda: [
             event["text"]

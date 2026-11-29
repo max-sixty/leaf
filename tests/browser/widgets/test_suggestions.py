@@ -486,14 +486,19 @@ def test_a_pointer_decision_announces_without_needing_button_focus(browser, serv
 
 
 def test_a_settled_deletion_keeps_undo_on_the_containing_passage(browser, serve):
-    """A pure deletion leaves no suggestion box, but Undo remains reachable."""
+    """A pure deletion leaves no suggestion box, but Undo remains reachable, and still
+    names the words the deletion took, though they have left the page."""
     page = open_page(browser, serve(PROPOSED_PAGE))
     page.locator(
         "[data-lf-margin-for='sug-delete'] [data-lf-margin-entry-key=accept]"
     ).click()
 
     expect(page.locator("#sug-delete")).to_be_hidden()
-    undo = page.get_by_role("button", name=re.compile(r"^Undo accepting"))
+    undo = page.get_by_role(
+        "button",
+        name="Undo accepting the suggested change: Check the thermostat every Sunday.",
+        exact=True,
+    )
     expect(undo).to_be_visible()
     expect(
         undo.locator("xpath=ancestor::*[contains(@class, 'lf-margin-cluster')]")
@@ -529,7 +534,12 @@ def test_a_refused_undo_keeps_the_outcome_and_its_undo(browser, serve):
     with sending(page, "the decision to be withdrawn"):
         unfolded_button(reject).click()
     expect(reject).to_have_count(0)
-    undo_button = row.get_by_role("button", name=re.compile(r"^Undo rejecting"))
+    # Rejecting takes the proposal off the page; its Undo still names it.
+    undo_button = row.get_by_role(
+        "button",
+        name="Undo rejecting the suggested change: Retry three times.",
+        exact=True,
+    )
     expect(undo_button).to_have_attribute("data-lf-margin-entry-primary", "")
     expect(row.locator("[data-lf-margin-entry-key=accept]")).to_be_hidden()
     expect(row.locator(".lf-margin-receipt")).to_have_count(0)
@@ -584,11 +594,8 @@ def test_a_widget_naming_its_own_words_does_not_read_the_runtimes(browser, serve
     widget is still a block — so `textContent` on a widget's own slot returns the
     author's words with the runtime's appended. A suggestion labelling itself from that
     slot's `textContent` would offer to accept “Retry three times. 1 comment”. It reads
-    the slot the way the page is read instead, which is what `says` is for — read before
-    deciding, because a reject retires the very slot the label comes from, and a retired
-    slot says nothing: the announcement would then name the widget's id instead of the
-    words the user judged. Short on purpose: the label cuts at 48 characters, which
-    hides this on a longer suggestion."""
+    the slot the way the page is read instead. Short on purpose: the label cuts at 48
+    characters, which hides this on a longer suggestion."""
     url = serve(SHORT_SUGGESTION, anchored=[("now", "Retry three times")])
     page = open_page(browser, url)
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")

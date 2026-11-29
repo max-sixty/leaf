@@ -259,7 +259,9 @@ lf-card.lf-lift {
   border-color: var(--lf-accent);
 }
 /* The label under the pointer carries a compact card label without duplicating its live
- * controls. The board sets its place and its card's size; this face stays bounded. */
+ * controls, in the face of the title it repeats (`lf-card > strong`) rather than the
+ * page's prose around the board. The board sets its place and its card's size; this
+ * face stays bounded. */
 lf-board .lf-motion-preview {
   position: fixed;
   z-index: 1;
@@ -271,7 +273,7 @@ lf-board .lf-motion-preview {
   border-radius: var(--lf-r);
   background: var(--lf-card);
   color: var(--lf-ink);
-  font: inherit;
+  font: var(--lf-font-title);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;

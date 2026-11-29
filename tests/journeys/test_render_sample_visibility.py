@@ -1,6 +1,7 @@
 """Opaque sample exposure uses current native clipping and parent admission."""
 
 import pytest
+from playwright.sync_api import expect
 from render_harness import (
     leaf_page,
     open_page,
@@ -140,7 +141,7 @@ def test_a_turned_sample_reads_the_part_of_its_window_the_user_sees(browser, ser
             )
         ),
     )
-    page.evaluate("document.querySelector('#turned').ready")
+    expect(page.locator("#turned")).to_have_js_property("loadState", "ready")
     frame = page.locator("#turned iframe")
     child = frame.element_handle().content_frame()
     child.wait_for_function("() => document.body?.hasAttribute('data-lf-presented')")

@@ -1,5 +1,9 @@
 # syntax=docker/dockerfile:1
-FROM node:22-bookworm-slim AS codex
+# Each base follows its line's newest release: Node's LTS, Debian's stable release and
+# uv's latest. No tag names a Debian release, since such a tag stops updating once
+# Debian moves past it. Python stays on one minor version, because several
+# dependencies ship compiled wheels for each minor version.
+FROM node:lts-slim AS codex
 
 WORKDIR /codex
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -14,14 +18,13 @@ RUN npm install --global "$(node -p 'require("./package.json").packageManager')"
     && cp -R "$codex_vendor"/*/codex-resources /codex-bin/codex-resources \
     && test -x /codex-bin/codex-resources/bwrap
 
-FROM ghcr.io/astral-sh/uv:python3.14-bookworm-slim
+FROM python:3.14-slim
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 
 # Where Codex installs the Leaf plugin (`state.installed_copy`).
 ENV LEAF_INSTALL=/codex-home/plugins/cache/leaf/leaf/local
 WORKDIR /app
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    UV_LINK_MODE=copy \
-    LEAF_SITE_ROOT=/app/site \
+ENV LEAF_SITE_ROOT=/app/site \
     CODEX_HOME=/codex-home \
     PATH=/codex-bin:$LEAF_INSTALL/.venv/bin:$PATH
 
@@ -42,12 +45,13 @@ RUN codex plugin marketplace add /leaf-marketplace --json \
     && codex plugin add leaf@leaf --json \
     && test -f "$LEAF_INSTALL/pyproject.toml"
 WORKDIR $LEAF_INSTALL
-# Each hook, each `leaf` command and the website's server is a Python process. It reads
-# the bytecode of each module it imports, and where a module has none, it compiles the
-# module and, under `PYTHONDONTWRITEBYTECODE`, discards the result. So the image
-# compiles them all: the dependencies, Leaf, the website's server and the standard
-# library, which the base image ships without bytecode.
-RUN uv sync --frozen --no-dev --package leaf-website --compile-bytecode \
+# Each hook, each `leaf` command and the website's server is a Python process, which
+# compiles each module it imports that has no bytecode. Every container starts from
+# the image, so bytecode a process writes lasts only one container. The image
+# therefore compiles every module: the dependencies, Leaf, the website's server and
+# the standard library, which the base image ships without bytecode. `--no-cache`
+# keeps uv's download cache out of the image.
+RUN uv sync --frozen --no-dev --no-cache --package leaf-website --compile-bytecode \
     && .venv/bin/python -m compileall -q -j0 src/leaf worker/leaf_website \
         "$(.venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')" \
     && .venv/bin/leaf --version \

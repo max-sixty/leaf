@@ -90,7 +90,7 @@ class RepoFeed extends LeafElement {
     this.limit = 12;
     this.workState = { busy: false, exhausted: false, error: "" };
     this.loading = false;
-    this.github = new GitHubFeed();
+    this.github = new GitHubFeed(this);
     // The feed live exploration composed, which replaces the captured one in this tab.
     this.liveFeed = null;
     this.readAheadPaused = false;

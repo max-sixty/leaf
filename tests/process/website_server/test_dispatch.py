@@ -22,7 +22,8 @@ from websockets.exceptions import ConnectionClosedError
 
 import leaf_website as website_server
 from leaf.agents.app_server import AppServerRequestRejected
-from leaf.agents.codex import delivery_records
+from leaf.agents.codex import delivery_owed_updates, delivery_records
+from leaf.agents.delivery import read_delivery
 from leaf.base.state import session_record
 from leaf.commands.session import set_status
 from leaf.log.event_log import read_events
@@ -102,6 +103,7 @@ def test_the_website_harness_delivers_into_the_existing_codex_thread(
                 "threadId": "hosted-thread",
                 "cwd": str(page_dir),
                 "excludeTurns": True,
+                "config": {"bypass_hook_trust": True},
             },
         )
     ]
@@ -116,8 +118,9 @@ def test_the_website_harness_delivers_into_the_existing_codex_thread(
     assert len(follows) == 1
 
 
-def test_an_active_thread_has_its_unwatched_turn_stopped_before_the_next_starts(
-    page_dir, monkeypatch
+@pytest.mark.parametrize("status", ["active", "idle"])
+def test_a_resumed_thread_accounts_for_its_unwatched_turn_before_the_next_starts(
+    page_dir, monkeypatch, status
 ):
     """A running turn nothing follows is ended, not queued behind.
 
@@ -125,10 +128,13 @@ def test_an_active_thread_has_its_unwatched_turn_stopped_before_the_next_starts(
     active is one whose container died mid-turn: that turn answers into nothing and
     holds the thread against the user waiting behind it. App Server takes the
     interrupt without a turn id and says the turn ended on the same subscription,
-    which is what makes the thread the new delivery's.
+    which is what makes the thread the new delivery's. A thread that resumes idle
+    is one whose turn ended after its container died. Either way the comment that
+    turn took and left unanswered is receipted as a followed turn's is, and the new
+    turn is asked only for the comment that started it.
     """
     declared = website_server.website_harness("hosted-thread", os.getpid())
-    append_event(
+    first = append_event(
         page_dir,
         {"kind": "comment", "author": "user", "text": "first"},
     )
@@ -170,7 +176,11 @@ def test_an_active_thread_has_its_unwatched_turn_stopped_before_the_next_starts(
             {
                 "thread": {
                     "id": "hosted-thread",
-                    "status": {"type": "active", "activeFlags": []},
+                    "status": (
+                        {"type": "active", "activeFlags": []}
+                        if status == "active"
+                        else {"type": "idle"}
+                    ),
                 }
             },
             [],
@@ -186,15 +196,25 @@ def test_an_active_thread_has_its_unwatched_turn_stopped_before_the_next_starts(
         process,
         second["id"],
     )
-    assert [method for method, _ in sent] == ["turn/interrupt", "turn/start"]
-    assert sent[0][1] == {"threadId": "hosted-thread", "turnId": ""}
+    interrupts = [params for method, params in sent if method == "turn/interrupt"]
+    assert [method for method, _ in sent][-1] == "turn/start"
+    assert interrupts == (
+        [{"threadId": "hosted-thread", "turnId": ""}] if status == "active" else []
+    )
     for method, params in sent:
         message = {"method": method, "id": 0, "params": params}
         assert app_server_message_error(message, "Client") is None
     assert app_server_message_error(json.loads(Socket().recv(1)), "Server") is None
-    assert sent[1][1]["clientUserMessageId"]
-    [(_, queue)] = delivery_records("hosted-thread")
+    assert sent[-1][1]["clientUserMessageId"]
+    [(path, queue)] = delivery_records("hosted-thread")
     assert queue.state == "offering"
+    owed = delivery_owed_updates(read_delivery(path.stem))
+    assert [update["responds"] for update in owed] == [second["id"]]
+    assert [
+        event["responds"]
+        for event in read_events(page_dir)
+        if event["kind"] == "reply" and event.get("failure") == "turn_failed"
+    ] == [first["id"]]
 
 
 @pytest.mark.parametrize("existing_claim", [False, True], ids=["unclaimed", "claimed"])
@@ -464,10 +484,8 @@ def test_a_start_that_names_no_turn_gives_the_user_their_message_back(
 
     There is nothing to follow and possibly something running: a lost
     acknowledgement is a request App Server may well have acted on. So the
-    provider is told to stop whatever it started, and the delivery gives the
-    moves back, because an offer left held blocks the `startup_failed` receipt
-    this raise asks the Worker for, and that receipt is what invites the user to
-    send again.
+    provider is told to stop whatever it started, and the `startup_failed`
+    receipt this raise asks the Worker for invites the user to send again.
     """
     comment = append_event(
         page_dir,
@@ -496,14 +514,12 @@ def test_a_start_that_names_no_turn_gives_the_user_their_message_back(
         )
 
     assert interrupts == [("hosted-thread", "")]
-    assert delivery_records("hosted-thread") == []
     assert website_server.page_claim(page_dir) is None
     activity = activity_reading(page_dir)
     assert activity["observed_kind"] is None
     assert [(item["state"], item["seen"]) for item in activity["obligations"]] == [
         ("waiting", False)
     ]
-    # The offer is withdrawn, so the Worker's own receipt reaches the user.
     assert (
         website_server.write_failure_receipt(page_dir, comment["id"], "startup_failed")
         is not None

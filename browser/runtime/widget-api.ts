@@ -20,6 +20,9 @@
    Each export is a name every package author learns, so one joins this file only
    after the questions in packages/AGENTS.md, "A widget's need of Leaf". */
 import "./host/element-integration.js";
+import { deferredArrival } from "./readings/presentation.js";
+import { growthIsSeen } from "./dom/geometry.js";
+import { PendingTaskEvent } from "./lib/pending-task.js";
 export * from "./portable-api.js";
 
 // `elementById(address, from)`: the element an id, a widget's `id:key` or a fragment
@@ -35,7 +38,6 @@ export { titledElement } from "./readings/addressable-names.js";
 export { placePreview } from "./annotations/place-preview.js";
 // The name Threads, the margin, and reactions give a comment's anchor.
 export { anchorLabel } from "./records/thread/messages.js";
-export { navigateToDatum } from "./host/application.js";
 // `growthIsSeen(element)`: whether the element changing size now would move what the
 // user sees, as scroll anchoring and the chrome leave it.
 export { growthIsSeen, landingInsets, shownWindow } from "./dom/geometry.js";
@@ -53,11 +55,7 @@ export { readObligations } from "./records/obligations/place.js";
 export { comparisonChanges } from "./features/version.js";
 export { answerWords } from "./records/obligations/answer.js";
 export { readWork } from "./host/work.js";
-export {
-  placePageThreads,
-  registerThreadPresentation,
-  threadActions,
-} from "./host/application.js";
+export { placePageThreads, registerThreadPresentation } from "./host/application.js";
 export { readThreads } from "./records/thread/state.js";
 // Holding a region's rows the log or the clock decides while their growth would be seen
 // (browser/AGENTS.md, "The page holds still under the user's aim").
@@ -76,8 +74,6 @@ export {
 export { named, phrasing, says } from "./readings/passages.js";
 export { clockValue } from "./state/presence.js";
 export { boundFile } from "./host/file-api.js";
-export { generate } from "./host/llm-api.js";
-export { connection } from "./host/http-api.js";
 export { draft } from "./records/drafts.js";
 export { backgroundFlash, motion } from "./dom/motion.js";
 // A package's routes past presentation all declare the arrival, so a widget cannot
@@ -104,7 +100,28 @@ export { aimedAt } from "./dom/widget-elements.js";
 // the page has presented.
 export { leafEditorView } from "./annotations/editor-view.js";
 
-export { mountSample } from "./host/sample-mount.js";
+// Render a declared template or a generated document as an isolated live Leaf page.
+// The returned host owns readiness, the frame's height, Reset and disposal
+// (live-samples.md). A block's frame the reader sees as it mounts is drawing under way
+// (lib/pending-task.js), read here in the caller's stack: the page's presentation
+// waits for it, or the gesture whose rendering showed the frame owns its fit. The host
+// says when that drawing is in (host/sample.js, `landed`).
+export async function mountSample(
+  frame: Parameters<typeof import("./host/sample.js").mountSample>[0],
+  options: Parameters<typeof import("./host/sample.js").mountSample>[1],
+): Promise<ReturnType<typeof import("./host/sample.js").mountSample>> {
+  const landing: PromiseWithResolvers<void> | null =
+    !options.window && growthIsSeen(frame) ? Promise.withResolvers() : null;
+  if (landing) frame.dispatchEvent(new PendingTaskEvent(landing.promise));
+  try {
+    // The page counts the sample's arrival from here; the host counts it once it starts.
+    const owner = await deferredArrival(import("./host/sample.js"));
+    return owner.mountSample(frame, options, landing && landing.resolve);
+  } catch (error) {
+    landing?.resolve();
+    throw error;
+  }
+}
 export { wear } from "./dom/dress.js";
 // What the page calls its agent, as On <agent> names it, for `lf-tally`'s words.
 export { agentName } from "./state/semantic-state.js";

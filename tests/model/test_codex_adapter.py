@@ -162,7 +162,147 @@ def test_codex_readdresses_a_collecting_record_if_its_delivery_id_collides(
     assert not codex_model.RECORD.file(path).exists()
 
 
-def test_embedded_codex_delivery_is_durable_and_idempotent(page_dir):
+@pytest.mark.parametrize("delivery_hook", ["PostToolUse", "Stop"])
+def test_a_hosted_turn_takes_input_that_arrives_while_it_runs(
+    page_dir, capsys, delivery_hook
+):
+    """leaf.page's container runs the plugin's hooks, so a comment sent while the
+    host's turn runs reaches that turn at its next tool call or as it would stop,
+    rather than waiting for the host to start another."""
+    append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "make this editable"}
+    )
+    harness = harness_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid())
+    prompt = codex_model.prepare_codex_delivery(page_dir, harness)
+    cleanup_model.prompt_turn("hosted-thread", "app-turn")
+    codex_model.accept_codex_delivery("hosted-thread", prompt.payload["id"], "app-turn")
+    later = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "and keep the colours"}
+    )
+
+    hooks_model.cmd_hook(
+        "codex",
+        {
+            "hook_event_name": delivery_hook,
+            "session_id": "hosted-thread",
+            "turn_id": "app-turn",
+        },
+    )
+
+    output = json.loads(capsys.readouterr().out)
+    context = (
+        output["reason"]
+        if delivery_hook == "Stop"
+        else output["hookSpecificOutput"]["additionalContext"]
+    )
+    envelope, _ = read_json_block(context)
+    assert [event["id"] for event in envelope["batches"][0]["events"]] == [later["id"]]
+
+
+def test_a_hosted_turn_is_not_offered_a_comment_its_agent_already_answered(
+    page_dir, capsys
+):
+    """An agent can answer a comment its tool hook handed it without running the
+    delivery's acknowledgement, which leaves the hook's offer unaccepted. The
+    host's next turn asks for answers only to the comments still owed one, the
+    unanswered rest of that offer and the visitor's newer comments, and still
+    carries the offer's page error, which owes no answer."""
+    append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "make this editable"}
+    )
+    harness = harness_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid())
+    prompt = codex_model.prepare_codex_delivery(page_dir, harness)
+    cleanup_model.prompt_turn("hosted-thread", "app-turn")
+    codex_model.accept_codex_delivery("hosted-thread", prompt.payload["id"], "app-turn")
+    error = append_carried_log_record(
+        page_dir, {"kind": "error", "author": "page", "text": "a widget threw"}
+    )
+    answered = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "and keep the colours"}
+    )
+    unanswered = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "and the font"}
+    )
+    tool_hook = {
+        "hook_event_name": "PostToolUse",
+        "session_id": "hosted-thread",
+        "turn_id": "app-turn",
+    }
+    hooks_model.cmd_hook("codex", tool_hook)
+    context = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    offered, _ = read_json_block(context["additionalContext"])
+    [address] = [
+        address
+        for address in delivery_model.response_addresses(offered)
+        if address["input"]["id"] == answered["id"]
+    ]
+    thread_model.post_response(address["ref"], "Done.")
+    # The next tool hook collects a newer comment behind the unaccepted offer.
+    later = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "now the footer"}
+    )
+    hooks_model.cmd_hook("codex", tool_hook)
+    capsys.readouterr()
+    cleanup_model.close_session_turn("hosted-thread")
+    newest = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "and the header"}
+    )
+
+    following = codex_model.prepare_codex_delivery(page_dir, harness)
+
+    owed = codex_model.delivery_owed_updates(following.payload)
+    assert [update["responds"] for update in owed] == [
+        unanswered["id"],
+        later["id"],
+        newest["id"],
+    ]
+    [batch] = following.payload["batches"]
+    assert error["id"] in [event["id"] for event in batch["events"]]
+
+
+def test_a_restarted_app_server_takes_its_thread_over_with_the_unread_offer(
+    page_dir, capsys, dead_pid
+):
+    """The website starts App Server again when it dies, and resumes the thread in
+    the new process. A comment a tool hook offered the old process's turn, which
+    nothing read, reaches the new process's first turn with the comment that
+    started it."""
+    append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "make this editable"}
+    )
+    harness = harness_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid())
+    prompt = codex_model.prepare_codex_delivery(page_dir, harness)
+    cleanup_model.prompt_turn("hosted-thread", "app-turn")
+    codex_model.accept_codex_delivery("hosted-thread", prompt.payload["id"], "app-turn")
+    unread = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "and keep the colours"}
+    )
+    hooks_model.cmd_hook(
+        "codex",
+        {
+            "hook_event_name": "PostToolUse",
+            "session_id": "hosted-thread",
+            "turn_id": "app-turn",
+        },
+    )
+    capsys.readouterr()
+    cleanup_model.close_session_turn("hosted-thread")
+    with cleanup_model.flocked(cleanup_model.session_lock_path("hosted-thread")):
+        record = cleanup_model.session_record("hosted-thread")
+        assert record is not None
+        cleanup_model.write_session({**record, "lifetime": {"app_server": dead_pid}})
+    newest = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "now the footer"}
+    )
+
+    following = codex_model.prepare_codex_delivery(page_dir, harness)
+
+    owed = codex_model.delivery_owed_updates(following.payload)
+    assert [update["responds"] for update in owed] == [unread["id"], newest["id"]]
+    assert service_model.claim_is_active(service_model.page_claim(page_dir))
+
+
+def test_embedded_codex_delivery_is_durable(page_dir):
     comment = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "text": "make this editable"},
@@ -170,7 +310,6 @@ def test_embedded_codex_delivery_is_durable_and_idempotent(page_dir):
     harness = harness_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid())
 
     prompt = codex_model.prepare_codex_delivery(page_dir, harness)
-    assert codex_model.prepare_codex_delivery(page_dir, harness) == prompt
     cleanup_model.prompt_turn("hosted-thread", "app-turn")
     [accepted] = codex_model.accept_codex_delivery(
         "hosted-thread", prompt.payload["id"], "app-turn"
@@ -191,10 +330,10 @@ def test_embedded_codex_delivery_is_durable_and_idempotent(page_dir):
     assert batch["events"][0]["id"] == comment["id"]
     claim = service_model.page_claim(page_dir)
     assert claim is not None
-    assert {key: claim[key] for key in ("id", "harness", "pid", "agent")} == {
+    assert {key: claim[key] for key in ("id", "harness", "app_server", "agent")} == {
         "id": "hosted-thread",
         "harness": "embedded",
-        "pid": os.getpid(),
+        "app_server": os.getpid(),
         "agent": "Leaf guide",
     }
     assert claim is not None
@@ -260,9 +399,13 @@ def test_embedded_codex_delivery_keeps_steered_input_in_one_claim_turn(page_dir)
 
 
 @pytest.mark.parametrize("ownership_transferred", [False, True])
-def test_embedded_codex_delivery_retries_the_same_immutable_pointer(
+def test_a_repeated_embedded_start_offers_the_same_input_afresh(
     page_dir, ownership_transferred
 ):
+    """A start the host makes again, as after it died before App Server took the
+    first, retires the first offer and captures the same input in a delivery of its
+    own. Where the page has passed to another session, it refuses, and the first
+    envelope still reads as it was."""
     append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "text": "make this editable"},
@@ -284,8 +427,9 @@ def test_embedded_codex_delivery_retries_the_same_immutable_pointer(
 
     second = codex_model.prepare_codex_delivery(page_dir, harness)
 
-    assert second == first
+    assert second.payload["id"] != first.payload["id"]
     [(path, queue)] = codex_model.delivery_records("hosted-thread")
+    assert path.stem == second.payload["id"]
     payload = files_model.read_json(
         delivery_model.DELIVERY.file(delivery_model.delivery_path(path.stem))
     )
@@ -295,33 +439,34 @@ def test_embedded_codex_delivery_retries_the_same_immutable_pointer(
     ]
 
 
-def test_embedded_codex_delivery_abandons_only_its_mutable_delivery_record(page_dir):
+def test_a_start_after_a_failed_one_asks_only_for_the_visitors_retry(page_dir):
+    """A start App Server never took leaves its delivery unaccepted, and the website
+    tells the visitor to send again. The next start asks for an answer to the
+    comment they sent then, not to the one that failure answered, and the failed
+    start's envelope still reads."""
     first = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "text": "first"},
     )
     harness = harness_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid())
     first_prompt = codex_model.prepare_codex_delivery(page_dir, harness)
-    [(first_path, _)] = codex_model.delivery_records("hosted-thread")
     first_payload = delivery_model.DELIVERY.file(
-        delivery_model.delivery_path(first_path.stem)
+        delivery_model.delivery_path(first_prompt.payload["id"])
     )
-
-    codex_model.abandon_codex_delivery("hosted-thread", first["id"])
     thread_model.post_reply(
         page_dir,
         {"parent": first["id"], "responds": first["id"]},
         "try again later",
         identity={"agent": "Leaf guide", "session": "website-agent"},
     )
-    append_carried_log_record(
+    second = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "text": "second"},
     )
     second_prompt = codex_model.prepare_codex_delivery(page_dir, harness)
 
-    assert codex_model.delivery_records("hosted-thread")[0][1].state == "offering"
-    assert second_prompt != first_prompt
+    owed = codex_model.delivery_owed_updates(second_prompt.payload)
+    assert [update["responds"] for update in owed] == [second["id"]]
     assert first_payload.is_file()
 
 

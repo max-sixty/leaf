@@ -144,8 +144,9 @@ def session_lives(lifetime: dict, record: dict | None) -> bool:
     recorded its end, and the owner its `lifetime` (`Harness.lifetime`) names still
     lives: the job record a background job's lifetime points at, the Claude desktop
     app's record an `app` lifetime points at while it is unarchived and still names
-    the session, the native source a persisted `chat` stands on (`record`'s), or the
-    process every other lifetime's pid names. The only reading of whether a session
+    the session, the native source a persisted `chat` stands on (`record`'s), the
+    App Server process an `app_server` lifetime names, which outlives each unload of
+    the session's thread, or the process every other lifetime's pid names. The only reading of whether a session
     lives: a claim and the sandbox bridge's registrations both carry a lifetime
     beside the session's `id`.
 
@@ -168,6 +169,8 @@ def session_lives(lifetime: dict, record: dict | None) -> bool:
         )
     if lifetime.get("chat") is True:
         return chat_exists(record)
+    if "app_server" in lifetime:
+        return pid_alive(lifetime["app_server"])
     if "pid" in lifetime:
         return pid_alive(lifetime["pid"])
     return bool(lifetime.keys() - {"id"})

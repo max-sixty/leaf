@@ -57,7 +57,7 @@ import anyio
 from starlette.datastructures import Headers
 from starlette.requests import Request
 
-from leaf.base.files import STAGED, latest_revision, revision_path
+from leaf.base.files import STAGED, file_stamp, latest_revision, revision_path
 from leaf.base.page_memory import PageMemory, memory_of
 from leaf.base.schema import (
     DATA_DIR,
@@ -336,44 +336,56 @@ def _record_files(page_dir: Path) -> dict[Path, os.stat_result]:
     return dict(sorted(files.items()))
 
 
-def _reading(page_dir: Path, stamps: dict[str, tuple[int, float]]) -> str:
-    """The reading of a page whose recorded files have `stamps`, each a size and a
-    modification time by its name in the record, with each file the page binds,
-    which its state answers with, stamped as its readers stamp it
-    (`file_bindings.observed`)."""
-    bound = sorted(
+def _bound(page_dir: Path) -> list[tuple[str, tuple]]:
+    """Each file the page binds, which its state answers with, stamped as its readers
+    stamp it (`file_bindings.observed`)."""
+    return sorted(
         (name, observed(path)) for name, path in bound_paths(page_dir).items()
     )
+
+
+def _reading(page_dir: Path, stamps: dict[str, object], bound: list) -> str:
+    """The reading of a page whose recorded files have `stamps`, each a stamp
+    (`files.file_stamp`) by its name in the record, and whose bindings have `bound`
+    (`_bound`)."""
     return hashlib.sha256(repr((sorted(stamps.items()), bound)).encode()).hexdigest()
 
 
 def _current(page_dir: Path) -> str:
     """The page's reading as its directory stands (`_reading`)."""
-    return _reading(
-        page_dir,
-        {
-            path.relative_to(page_dir).as_posix(): (status.st_size, status.st_mtime)
-            for path, status in _record_files(page_dir).items()
-        },
-    )
+    stamps = {
+        path.relative_to(page_dir).as_posix(): file_stamp(path)
+        for path in _record_files(page_dir)
+    }
+    return _reading(page_dir, stamps, _bound(page_dir))
 
 
 def _record(
     page_dir: Path, files: list[Path], blobs: _BlobSet
-) -> tuple[dict, dict[str, tuple[int, float]]]:
-    """The record of `files`, and the stamp of each as it was read."""
+) -> tuple[dict, dict[str, object]]:
+    """The record of `files`, and the stamp of each (`files.file_stamp`) where the
+    bytes read are the file it names, else None, which no reading matches."""
     record, stamps = {}, {}
     for path in files:
+        stamp = file_stamp(path)
         # The agent works in the page directory, and may remove or replace a file of
         # its own while the record is taken.
         try:
             with path.open("rb") as file:
-                data, modified = file.read(), os.fstat(file.fileno()).st_mtime
+                opened = os.fstat(file.fileno())
+                data = file.read()
+                read = os.fstat(file.fileno())
         except (FileNotFoundError, IsADirectoryError):
             continue
         name = path.relative_to(page_dir).as_posix()
-        record[name] = {**blobs.chunks(data), "modified": modified}
-        stamps[name] = (len(data), modified)
+        record[name] = {**blobs.chunks(data), "modified": read.st_mtime}
+        # The file opened is the one stamped, and nothing wrote it while it was read.
+        exact = stamp is not None and stamp[:3] == (
+            opened.st_ino,
+            opened.st_mtime_ns,
+            opened.st_size,
+        ) == (read.st_ino, read.st_mtime_ns, read.st_size)
+        stamps[name] = stamp if exact else None
     return record, stamps
 
 
@@ -486,13 +498,14 @@ def _capture(
 ) -> tuple[dict, str]:
     """Activate the page's source and capture its record and responses as the site's
     `root` into `blobs`, under the caller's append lease, with the reading of the
-    files as the record read them (`_reading`), so a write while they are read leaves
-    the page past it."""
+    files as the record read them and of the bindings as the responses were about to
+    read them (`_reading`), so a write while either is read leaves the page past it."""
     activation = activate_source(page.page_dir, transaction=page)
     record, stamps = _record(page.page_dir, list(_record_files(page.page_dir)), blobs)
+    bound = _bound(page.page_dir)
     responses = _responses(page, site_root, manifest, root, activation.error, blobs)
     publication = {"root": root, "record": record, "responses": responses}
-    return publication, _reading(page.page_dir, stamps)
+    return publication, _reading(page.page_dir, stamps, bound)
 
 
 def _store(release: str, publication: dict, blobs: _BlobSet) -> None:

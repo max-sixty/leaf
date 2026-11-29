@@ -491,6 +491,32 @@ def draft_sections(n: int) -> str:
     )
 
 
+def playground_sections(n: int) -> str:
+    """`n` sections, each a question holding a playground: a range and a text field in
+    its aside, a preset, a preview whose card reads both, and an instruction."""
+    return page(
+        "Playgrounds",
+        "".join(
+            f'<section id="s{g}"><h2>Card {g}</h2>'
+            f'<lf-group id="q{g}" label="Which card {g}?">'
+            f'<lf-playground id="p{g}"><aside>'
+            f'<label id="radius-{g}">Radius <input type="range" name="radius" min="0"'
+            ' max="24" value="10" /></label>'
+            f'<label id="title-{g}">Title <input name="title" value="Field note" /></label>'
+            "</aside>"
+            f'<lf-playground-preset id="preset-{g}" label="Round">'
+            '<lf-playground-setting for="radius" value="20"></lf-playground-setting>'
+            "</lf-playground-preset>"
+            f'<article id="card-{g}"><p>A card with <output for="radius"></output>px'
+            " corners.</p></article>"
+            "<lf-playground-output>Build the card with"
+            ' <output for="radius"></output>px corners.</lf-playground-output>'
+            "</lf-playground></lf-group></section>"
+            for g in range(1, n + 1)
+        ),
+    )
+
+
 def gloss_paragraphs(n: int) -> str:
     """`n` paragraphs with one inline gloss each."""
     return page(
@@ -974,6 +1000,7 @@ COLLECTIONS: dict[str, Collection] = {
     "drafts": Collection(draft_sections),
     "decks": Collection(decks),
     "glosses": Collection(gloss_paragraphs),
+    "playgrounds": Collection(playground_sections),
     "atlas": Collection(atlas_sections, data=atlas_data, companion="command-hub"),
     "charts": Collection(
         lambda n: page(
@@ -1461,6 +1488,20 @@ def hover_step(tab: Tab) -> None:
 def focus_chart(tab: Tab) -> Goals:
     charts = tab.page.locator("lf-chart.lf-rendered[tabindex]")
     charts.nth(charts.count() // 2).focus()
+    tab.quiet(600)
+    return {}
+
+
+def enter_playground_title(tab: Tab) -> Goals:
+    """Put the caret in the first playground's text field, whose keys each edit the
+    playground's configuration."""
+    tab.page.locator('lf-playground input[name="title"]').first.click()
+    tab.quiet(600)
+    return {}
+
+
+def focus_playground_range(tab: Tab) -> Goals:
+    tab.page.locator('lf-playground input[type="range"]').first.focus()
     tab.quiet(600)
     return {}
 
@@ -1960,6 +2001,22 @@ INPUTS: dict[str, Input] = {
     ),
     "chart-step": Input(
         chart_step, 16, focus_chart, each=False, after=80, needs="lf-chart"
+    ),
+    "playground-key": Input(
+        type_letter,
+        20,
+        enter_playground_title,
+        each=False,
+        after=60,
+        needs="lf-playground",
+    ),
+    "playground-step": Input(
+        chart_step,
+        16,
+        focus_playground_range,
+        each=False,
+        after=60,
+        needs="lf-playground",
     ),
     "hover": Input(hover_step, 32, halfway, each=False, after=50),
     "aim": Input(hold_alt, 8, halfway, each=False, after=100),

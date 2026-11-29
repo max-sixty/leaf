@@ -126,7 +126,7 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
     field.fill("ap-south-1")
     # A later component registers while another component owns an unfinished edit.
     playground.evaluate("""root => {
-      root.registerContributor('grouped', false, root.querySelector('#query-editor'));
+      root.slices = {grouped: {default: false, editor: 'query-editor'}};
     }""")
     expect(field).to_have_value("ap-south-1")
     assert playground.evaluate("root => root.values.filters.region") == "ap-south-1"
@@ -274,17 +274,20 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
     assert playground.evaluate("root => root.values") == {"stream": "checkout"}
     assert (
         playground.evaluate("""root => {
-      return root.registerContributor('grouped', true, root.querySelector('#query-editor')).get();
+      root.slices = {grouped: {default: true, editor: 'query-editor'}};
+      return root.values.grouped;
     }""")
         is False
     )
     undo(page)
     playground.evaluate("""root => {
       const input = document.querySelector('#region-filter');
-      root.registerContributor('filters', {region:'eu-west-1'}, root.querySelector('#query-editor'));
-      root.subscribe(values => {
-        if (input.value !== values.filters.region) input.value = values.filters.region;
-      });
+      root.slices = {filters: {default: {region: 'eu-west-1'}, editor: 'query-editor'}};
+      const draw = () => {
+        if (input.value !== root.values.filters.region) input.value = root.values.filters.region;
+      };
+      root.addEventListener('change', draw);
+      draw();
     }""")
     expect(field).to_have_value("chosen-region")
     assert playground.evaluate("root => root.values") == {

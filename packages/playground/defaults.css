@@ -27,7 +27,7 @@ lf-playground {
 
 /* Built, the playground holds its grid of regions alone, which takes the height it is
  * given in a bounded workspace and its content's anywhere else. */
-lf-playground:has(> .lf-playground-split) {
+lf-playground:has(> * > .lf-playground-split) {
   grid-template-rows: minmax(0, 1fr);
 }
 
@@ -140,11 +140,15 @@ lf-playground:has(> .lf-playground-split) {
       margin-block: 0;
       --lf-full-height: inherit;
     }
+    /* The box the playground draws in passes it on to the split too. */
+    lf-playground > :has(> .lf-playground-split) {
+      --lf-full-height: inherit;
+    }
 
     /* The outer scroller must include the stage's minimum and the whole action bar.
      * Only scrolling bodies contribute no intrinsic size: presets and actions still
      * set their tracks' minimum. */
-    lf-playground:has(> .lf-playground-split) {
+    lf-playground:has(> * > .lf-playground-split) {
       grid-template-rows: minmax(min-content, 1fr);
     }
 
@@ -337,7 +341,7 @@ lf-playground-output {
   font: var(--lf-font-widget);
 }
 
-/* A provider supplies plain text; authored output keeps ordinary HTML whitespace. */
+/* A script's instruction is plain text; authored output keeps ordinary HTML whitespace. */
 lf-playground-output[data-lf-gen] {
   white-space: pre-wrap;
 }
@@ -393,6 +397,10 @@ lf-playground-output output {
 }
 .lf-playground-instruction-title {
   margin: 0;
+}
+/* The seat of Leaf's copy control, which the head lays out as its own child. */
+.lf-playground-copy-seat {
+  display: contents;
 }
 .lf-playground-instruction-body {
   min-block-size: 0;

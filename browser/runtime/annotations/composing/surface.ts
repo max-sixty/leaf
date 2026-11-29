@@ -1323,16 +1323,20 @@ export function createResponseSurface({
         press.dragged && (escaped || !hasQuote(selected)) ? press.range : null;
       const selectedByGesture =
         press.dragged || ev.detail > 1 || selection?.toString() !== press.words;
-      // Keep the user's completed selection before its deferred snap. Escape or a
-      // next gesture can legitimately arrive before that frame; it must still have
-      // selected a passage. The completed snap below refines that same gesture.
-      if (selectedByGesture && hasQuote(selected) && !escaped) rememberSelection();
+      // Put the drag's words back and keep the user's completed selection now, before
+      // its deferred snap. Escape or a next gesture, such as the key that opens a
+      // comment, can legitimately arrive before that frame; it must still find the
+      // passage the drag selected, even where the browser's far end landed on a widget's
+      // drawing that stands before its words. The snap below refines that same gesture.
+      if (completed) {
+        const head: SelectionEnd = [completed.startContainer, completed.startOffset];
+        const tail: SelectionEnd = [completed.endContainer, completed.endOffset];
+        selectEnds(press.backward ? tail : head, press.backward ? head : tail);
+      }
+      if (selectedByGesture && (completed || (hasQuote(selected) && !escaped)))
+        rememberSelection();
       deferSelectionUpdate(() => {
-        if (completed) {
-          const head: SelectionEnd = [completed.startContainer, completed.startOffset];
-          const tail: SelectionEnd = [completed.endContainer, completed.endOffset];
-          selectEnds(press.backward ? tail : head, press.backward ? head : tail);
-        } else if (escaped) {
+        if (escaped && !completed) {
           // A drag that crossed out before it covered anything has no passage to offer and
           // no words to put back. The browser's own selection stays where it is — the user
           // can still copy it — and the response surface says nothing about it.

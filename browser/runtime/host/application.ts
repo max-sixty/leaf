@@ -39,6 +39,7 @@ import {
 import { createInlineContributions } from "../features/inline-contributions.js";
 import {
   presentingContributions,
+  registerContribution,
   watchContributions,
 } from "../features/contributions.js";
 import { createThreadDestinations } from "../records/thread/destination.js";
@@ -216,6 +217,7 @@ export function mountApplication<Overlay extends MarginOverlay>(
     readFile,
     saveFile,
     draft,
+    registerContribution,
   });
   return mounted;
 }

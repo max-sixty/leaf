@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  contributionControl,
-  contributionEntry,
-  contributionHost,
-  contributionReceipts,
   presentContributionEntry,
-  presentContributionHost,
   presentContributionReceipts,
 } from "../../browser/runtime/features/contribution-controls.js";
 import { servedState, servedWorkflow } from "../served.mjs";
@@ -76,57 +71,6 @@ test("an entry draws the receipts it is given and keeps those a seat painted", (
   assert.equal(control.getAttribute("data-lf-turn"), "user");
   presentContributionEntry(control, entry, { awaitsUser: false });
   assert.equal(control.hasAttribute("data-lf-turn"), false);
-});
-
-test("template contribution hosts paint the retained-host contract and are found on their surface", async () => {
-  const { html, render } = await import("/vendor/lit.js");
-  const root = document.createElement("section");
-  document.body.append(root);
-  const imperative = document.createElement("button");
-  const source = {};
-  const paint = (record, options, receipt, awaitsUser) =>
-    render(
-      html`<button
-        ${contributionHost(source, "map", record, options)}
-        ${contributionReceipts(receipt, awaitsUser)}
-      ></button>`,
-      root,
-    );
-  for (const [record, receipt, awaitsUser] of [
-    [
-      contributionEntry({
-        key: "apply",
-        icon: "check",
-        label: "Apply",
-        behavior: "disclosure",
-        relation: { kind: "entries", keys: ["detail"], expanded: true },
-      }),
-      workflow(DELIVERED),
-      true,
-    ],
-    [
-      contributionEntry({
-        key: "apply",
-        icon: "check",
-        label: "Applied",
-        disabled: true,
-      }),
-      null,
-      false,
-    ],
-  ]) {
-    const options = {
-      accessibleLabel: record.label,
-      relatedControlIds: ["detail-host"],
-    };
-    paint(record, options, receipt, awaitsUser);
-    presentContributionHost(imperative, record, options);
-    presentContributionReceipts(imperative, receipt, awaitsUser);
-    const control = root.querySelector("button");
-    assert.equal(control.outerHTML, imperative.outerHTML);
-    assert.equal(contributionControl(source, "apply", "map"), control);
-  }
-  root.remove();
 });
 
 test("a refused widget move without a projection coordinate does not break the annotation inventory", async () => {

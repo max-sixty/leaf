@@ -1510,7 +1510,7 @@ def test_a_page_map_update_keeps_the_row_the_user_was_on(browser, serve):
     page.evaluate(
         """async () => {
           const {registerContribution} =
-            await window.__lfWidgetApi();
+            await window.__lfCheckApi();
           const contribute = (key, target, label) => registerContribution({
             key, target,
             read: () => ({entries: [{key: 'action', icon: 'dot', label}]}),

@@ -1675,7 +1675,7 @@ def test_an_obligation_in_a_reply_is_where_the_user_stands_once_answered(
     page.evaluate(
         """async (thread) => {
       const {registerContribution} =
-        await window.__lfWidgetApi();
+        await window.__lfCheckApi();
       registerContribution({key: 'reply-capture',
         target: document.querySelector(`${thread} lf-shot`),
         read: () => ({entries: [{key: 'review', glyph: 'R',

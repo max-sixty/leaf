@@ -16,10 +16,13 @@
      here: `inputs` hands it the author's nodes, a Mount listens to them, and
      Commands of its own act on them.
    - With `shadow: true` it draws in an open shadow root of its own, where a `<slot>`
-     the view draws shows the authored children in place. A widget that draws on both
-     sides of those children, or around them, draws its controls around the slot and
-     exposes them to the theme as shadow parts (`part=` / `::part`), as lf-options.js's
-     header says ("How it is drawn: a decorating widget").
+     the view draws shows the authored children in place, and a bare slot shows them
+     while a connection waits for its root. A widget that draws on both sides of those
+     children, or around them, draws its controls around the slot and exposes them to
+     the theme as shadow parts (`part=` / `::part`), as lf-options.js's header says
+     ("How it is drawn: a decorating widget"). A page's own stylesheets stay in the
+     document, so a widget in a page's `page/` styles what its root draws through
+     those parts or a sheet it adopts into the root.
 
    Props. The component's Model holds only what the user is doing in the widget, such
    as an open disclosure; what Leaf knows arrives as props:
@@ -74,14 +77,17 @@
    Effects on its own nodes. The component focuses, scrolls, measures or selects a
    node its view drew with Effect UI's `HtmlCommand`, on an `Html.ref` the view
    attached, which runs once the draw its update caused has committed. The element
-   gives the component Leaf's `Html.Host` (`leafHost`), so `HtmlCommand.focus` puts the
-   user there as `focusDestination(node, "move")` does, which never scrolls the page,
-   lends a stop to a node that takes none and tells every reader of where the user is,
-   and `HtmlCommand.scrollIntoView` brings the node into view as Leaf's
-   `scrollIntoView` does, within this document. Effect UI's own host does the rest.
+   mounts the component as every Effect UI view in Leaf is mounted (host/effect-root.ts),
+   with Leaf's `Html.Host`, so `HtmlCommand.focus` puts the user there as
+   `focusDestination(node, "move")` does, which never scrolls the page, lends a stop to
+   a node that takes none and tells every reader of where the user is, and
+   `HtmlCommand.scrollIntoView` brings the node into view as Leaf's `scrollIntoView`
+   does, within this document. Effect UI's own host does the rest.
 
    Declarations. A widget's keys are a scope its view states with `Keys` (below), from
-   its Model. It sets each other member Leaf reads off its element, such as its thread
+   its Model, and its margin entries are a contribution its view states with `Margin`
+   (below), whose entries Leaf draws beside its element (module-annotations.md, "Margin
+   contributions"). It sets each other member Leaf reads off its element, such as its thread
    outlets (`threadOutlets`), with `declare(node, declarations)` from a Mount, where
    `node` is one its view drew. `DECLARED` lists those members, and `declare` refuses
    any other key. Each stands on the element until the root closes. A Mount on a node
@@ -99,6 +105,13 @@
    such as a child outlet's `lfHold` or a row's `lfPreview`, the view sets on that node
    with `.prop`.
 
+   Thread outlets. The view draws each outlet a widget seats threads in as an element
+   it gives no children: Effect UI empties a node whose drawn children all go, which
+   would take Leaf's cards and the user's comment box with them. The Mount that
+   declares `threadOutlets` answers Leaf's call with outlets the view drew, as a task
+   row's Mount answers every target with its one outlet
+   (examples/command-hub.page/widgets/lf-atlas-task.js).
+
    Drawing follows the protocol's "Drawing" rule. The root mounts once the element has
    connected and the host has made its sets for this connection, so its first props
    hold them all: as `connectedCallback` returns where no host cancels `lf-connect` or
@@ -107,7 +120,10 @@
    the element dispatches for the mount. A property set earlier, as a sibling
    connecting first may set one, waits for that mount. A later set draws in Effect
    UI's flush, a microtask later and before the next frame, so each set that gives new
-   props dispatches a `pending-task` whose promise settles after that flush.
+   props dispatches a `pending-task` whose promise settles after that flush. A set or
+   an input a Mount of the first draw moves, as a declaration that registers the
+   widget's thread surface moves the opener its inputs read, reaches the root once it
+   stands.
 
    Focus, typed words and moves. A draw patches the nodes it keeps, so focus, a field's
    words and its caret stay where they are, and a keyed node moved among its parent's
@@ -176,9 +192,7 @@
      is a `move`, a return included. Its reveal takes only `block`, `inline` and
      `behavior`, so a reveal kept within one box (`within`) or taking in more than the
      node (`including`), as a tab strip's is, goes through `scrollIntoView` from a
-     Mount. Effect UI's `BrowserHost` mounts with its own `Html.Host`, merged over the
-     services the caller provides, so the element gives Leaf's to the component with
-     `Component.provide`, which wins over it.
+     Mount.
    - The controlled `.open()` writes the Model's value on every draw and in the frame
      after each `toggle`. The browser reports a fold a task after making it, so a
      write in between undoes a fold whose `toggle` hasn't arrived, as a summary press,
@@ -204,28 +218,24 @@
      loses focusability for an instant and Chromium blurs it. A widget keeps such a
      node focusable across both states (lf-activity.js, a row's target). */
 import {
-  BrowserHost,
   Cause,
-  Component,
   Effect,
   Equal,
   Exit,
-  Html,
-  Layer,
   Mount,
   Queue,
   Schema,
-  Scheduler,
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
 import { signal, effect as watch, untracked } from "/vendor/signals-core.js";
-import { focusDestination, holdFocus } from "./dom/focus.js";
-import { scrollIntoView } from "./readings/landing-scroll.js";
+import { holdFocus } from "./dom/focus.js";
+import { afterDraw, mountRoot } from "./host/effect-root.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import { leafServices } from "./widget-services.js";
+import { mounted } from "./host/mounted.js";
 import { share } from "./base/snapshot.js";
 
 /** The props every widget component gets: Leaf's reading of it, undefined until Leaf
@@ -233,7 +243,7 @@ import { share } from "./base/snapshot.js";
 export const widgetProps = { state: Schema.optional(Schema.Unknown) };
 
 // What a component's Commands and Mounts may ask for: Leaf's services and the
-// `Html.Host` the element gives it (`leafHost`).
+// `Html.Host` its mount gives it (host/effect-root.ts).
 
 // The options of a widget whose component takes `Props`, holds `Model` and hears `Msg`.
 // `inputs` returns the props and may leave out optional ones, such as `state`, which
@@ -263,25 +273,6 @@ const DECLARED = [
 /** What a widget states on its element for Leaf to read. */
 
 let mounts = 0;
-
-// The scheduler a root's Commands and Subscriptions run on: microtasks of the task that
-// asked, so a Command a gesture issues runs before the browser's next frame
-// (AGENTS.md, "Responsiveness"). Without one, Effect UI posts them through its
-// time-sliced HtmlScheduler, as later tasks.
-const microtasks = new Scheduler.MixedScheduler("sync");
-
-// The element operations behind `HtmlCommand` (Effects on its own nodes, above):
-// Leaf's placement and reveal, and Effect UI's host for the rest. A focus never
-// scrolls, so `preventScroll` changes nothing, and a reveal moves the destination
-// sideways only as far as it must, so `inline` changes nothing either.
-const leafHost = Layer.succeed(Html.Host, {
-  ...BrowserHost.htmlHost,
-  focus: (element) => {
-    focusDestination(element, "move");
-  },
-  scrollIntoView: (element, { behavior = "auto", block = "start" }) =>
-    scrollIntoView(element, { behavior, block }),
-});
 
 // Each standing root's container, a shadow root or a light box, to its element, which
 // `declare` finds from a node the root drew.
@@ -401,6 +392,110 @@ const KeysMount = Mount.makeStream(
  *  on any other node, for that node. It leaves with the Mount. */
 export const Keys = KeysMount;
 
+/** A margin contribution a view draws with `Margin`: what module-annotations.md,
+ *  "Margin contributions", says a contribution reads, whose presses the view names as
+ *  data. An entry's or a reading's `message` is a message of the component's own, which
+ *  a press of it sends to the instance whose view drew it. */
+
+// Names a contribution whose widget has no id, which no other names.
+let unnamed = 0;
+// The widgets a `Margin` stands for. Leaf names a widget's contribution, so it states
+// one; a second would share the first's name.
+const margined = new WeakSet();
+
+const MarginMount = Mount.makeStream(
+  "Margin",
+  {
+    args: { contribution: Schema.Any.annotate({ toEquivalence: () => sameDrawn }) },
+  },
+  (node, args, changes) =>
+    Stream.callback((queue) =>
+      Effect.gen(function* () {
+        const element = drawerOf(node.parentNode);
+        // Off Leaf no application stands, and nothing draws a margin; a widget
+        // quoted in an exhibit offers nothing to act on.
+        const register = mounted()?.registerContribution;
+        if (!element || !register || element.matches("[data-lf-exhibit] *")) return;
+        if (margined.has(element)) {
+          reportFailure(element, new TypeError("leaf: a widget states one Margin"));
+          return;
+        }
+        margined.add(element);
+        const send = (message) => Queue.offerUnsafe(queue, message);
+        let drawn = args.contribution;
+        // What Leaf reads of the contribution: the drawn one, with each press its
+        // message.
+        const read = () => {
+          const { entries = [], readings = [], ...fields } = drawn;
+          return {
+            ...fields,
+            entries: entries.map(({ message, ...entry }) => {
+              // A press of an entry with no message would do nothing.
+              if (message === undefined && entry.behavior !== "status")
+                throw new TypeError(`leaf: margin entry ${entry.key} sends no message`);
+              return entry;
+            }),
+            readings: readings.map(({ message, ...reading }) =>
+              message === undefined
+                ? reading
+                : { ...reading, activate: () => send(message) },
+            ),
+          };
+        };
+        let registration = null;
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            margined.delete(element);
+            registration?.unregister();
+          }),
+        );
+        const state = (contribution) => {
+          const standing = drawn;
+          drawn = contribution;
+          try {
+            if (registration) registration.update();
+            else
+              registration = register({
+                key: `${element.localName}#${element.id || `unnamed-${++unnamed}`}`,
+                target: element,
+                read,
+                activate: (_, { entry }) => {
+                  const message = drawn.entries?.find(
+                    ({ key }) => key === entry.key,
+                  )?.message;
+                  if (message !== undefined) send(message);
+                },
+              });
+          } catch (error) {
+            // Refused, the contribution standing stays, and the next draw is read again.
+            drawn = standing;
+            reportFailure(element, error);
+          }
+        };
+        // As `Keys` does, the first draw's contribution stands at once, and a later
+        // draw's once it has committed.
+        state(args.contribution);
+        yield* Stream.runForEach(Stream.drop(changes, 1), ({ contribution }) =>
+          Effect.andThen(
+            afterCommit,
+            Effect.sync(() => state(contribution)),
+          ),
+        ).pipe(Effect.forkScoped);
+      }),
+    ),
+);
+
+/** The widget's margin entries: `h.div.onMount(Margin({ contribution }))`, where
+ *  `contribution` is a `DrawnContribution` the view builds from its Model on each draw,
+ *  whose entries Leaf draws beside the widget's element, in its margin cluster and in
+ *  Page Map, wherever the Mount stands. `Margin` states it once the draw has committed,
+ *  and again on each draw whose contribution differs (`sameDrawn`). It leaves with the
+ *  Mount. A widget states one, named by its element's tag and id, so an element with
+ *  that id that replaces it, as a revision's may, names the same entries. A widget
+ *  quoted in an exhibit states none. A node takes one Mount, so where `Keys` stands on
+ *  a node, `Margin` stands on another. */
+export const Margin = MarginMount;
+
 /** State `declarations` on the widget whose root drew `node`, until that root closes,
  *  and say them, so Leaf reads them again. */
 export function declare(node, declarations) {
@@ -425,7 +520,6 @@ export function defineWidget(
   component,
   ...[{ shadow = false, statics, inputs, properties = [], members = {} } = {}]
 ) {
-  const withLeafHost = Component.provide(component, leafHost);
   const Widget = class extends HTMLElement {
     static {
       for (const name of properties)
@@ -543,6 +637,7 @@ export function defineWidget(
           this.#connecting = false;
         }
         this.#mount();
+        if (!this.#root) this.#waiting();
       });
     }
 
@@ -630,28 +725,33 @@ export function defineWidget(
       const scope = (this.#scope = Scope.makeUnsafe());
       // A shadow root is a container as an element is, as `defineElement` mounts one.
       const container = (this.#container = this.shadowRoot ?? this.#box());
+      this.shadowRoot?.replaceChildren();
       elementOf.set(container, this);
-      const mounting = BrowserHost.mountEffect(withLeafHost, this.#props(), container, {
-        head: false,
-        key: `${tag}:${mounts++}`,
-        onEmit: (event) => this.#emit(event),
-        fallback: (failure, h) => {
-          this.#failed = true;
-          queueMicrotask(() => failSoft(this, Cause.squash(failure.cause)));
-          return this.shadowRoot ? h.slot : h.span;
-        },
-      });
       const root = (this.#root = Effect.runSync(
-        mounting.pipe(
-          Effect.provideService(Scheduler.Scheduler, microtasks),
-          Scope.provide(scope),
-          leafServices(this),
-        ),
+        mountRoot(component, this.#props(), container, {
+          key: `${tag}:${mounts++}`,
+          onEmit: (event) => this.#emit(event),
+          fallback: (failure, h) => {
+            this.#failed = true;
+            queueMicrotask(() => failSoft(this, Cause.squash(failure.cause)));
+            return this.shadowRoot ? h.slot : h.span;
+          },
+        }).pipe(Scope.provide(scope), leafServices(this)),
       ));
+      // A Mount the first draw started may have moved what the props read before the
+      // root stood to take it, and the messages held for the root read the props.
+      // Effect UI draws again only where they moved.
+      root.setProps(this.#props());
       const held = this.#held.splice(0);
       for (const message of held) root.send(message);
       this.#drawn();
       if (held.length) this.#redraws();
+    }
+
+    // While a connection waits for its root, its shadow root shows the authored
+    // children through a bare slot, as a light widget's stay in view.
+    #waiting() {
+      this.shadowRoot?.replaceChildren(document.createElement("slot"));
     }
 
     #mended() {
@@ -689,7 +789,7 @@ export function defineWidget(
       });
       // The widget's own element, with a stop lent, is the last place a hold tries, as
       // where a removal empties the list.
-      const drawn = Promise.resolve().then(() => {
+      const drawn = afterDraw(() => {
         restore?.(this);
         this.#drawn();
       });

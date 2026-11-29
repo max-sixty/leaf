@@ -108,7 +108,7 @@ In [module-scroll-and-motion.md](module-scroll-and-motion.md):
 
 In [module-annotations.md](module-annotations.md):
 
-- "Margin contributions": `registerContribution` and `presentContributionEntry`.
+- "Margin contributions": `presentContributionEntry`.
 - "Reading and acting on Threads from a widget": `readThreads` and `agentName`.
 - "Owning the primary conversation presentation": `registerThreadPresentation`.
 - "Widget-local Thread placement": `threadSurface`.

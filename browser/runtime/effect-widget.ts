@@ -9,7 +9,8 @@
    - By default it draws in a box of its own before the authored children: a
      `display: contents` `div` marked as words the source lacks (`data-lf-gen`), so
      what it draws comes first in reading and focus order, as a tab strip comes before
-     its panels. A widget that draws its authored children in their place hides them
+     its panels. The box passes on the height the widget is told to fill
+     (`--lf-full-height`), so what the view draws fills it as the widget would. A widget that draws its authored children in their place hides them
      from its stylesheet while it draws. lf-gloss.js decorates its authored children from
      here: `inputs` hands it the author's nodes, and a Mount listens to them and tells
      `update` what the user and the browser did to them.
@@ -876,11 +877,14 @@ export function defineWidget<Props extends object, Model, Msg>(
 
     // The box a light widget draws in, since Effect UI empties the container it mounts
     // into. It stands first, where a revision's patch keeps the runtime's nodes as it
-    // places the authored ones after them (dom/dom-children.js, `order`).
+    // places the authored ones after them (dom/dom-children.js, `order`). It lays
+    // nothing out, so it passes on the height its widget is told to fill, which doesn't
+    // inherit (`--lf-full-height`, layouts.css): the view's queries ask the widget.
     #box() {
       const box = document.createElement("div");
       box.setAttribute("data-lf-gen", "1");
       box.style.display = "contents";
+      box.style.setProperty("--lf-full-height", "inherit");
       this.prepend(box);
       return box;
     }

@@ -175,7 +175,8 @@
       body
       > main:not(.layout-column, .layout-sidebar, .layout-workspace)
       > [data-lf-views="parts"]
-      > [role="tablist"] {
+      > [data-lf-gen]
+      [role="tablist"] {
       grid-column: 1;
       grid-row: 2;
       position: fixed;
@@ -194,7 +195,7 @@
       body
       > main:not(.layout-column, .layout-sidebar, .layout-workspace)
       > [data-lf-views="parts"]
-      > :not([role="tablist"]) {
+      > :not([data-lf-gen]) {
       grid-column: 2;
       grid-row: 1 / -1;
     }
@@ -202,7 +203,7 @@
       body
       > main:not(.layout-column, .layout-sidebar, .layout-workspace)
       > [data-lf-views="parts"]
-      > :not([role="tablist"], [hidden]) {
+      > :not([data-lf-gen], [hidden]) {
       align-self: stretch;
     }
     /* A full-height workspace's height is its part's, not its content's, so the part
@@ -212,14 +213,14 @@
         body
         > main:not(.layout-column, .layout-sidebar, .layout-workspace)
         > [data-lf-views="parts"]
-        > :not([role="tablist"], [hidden]):has(> .layout-workspace) {
+        > :not([data-lf-gen], [hidden]):has(> .layout-workspace) {
         contain: size;
       }
       html[data-lf-interactive]
         body
         > main:not(.layout-column, .layout-sidebar, .layout-workspace)
         > [data-lf-views="parts"]
-        > :not([role="tablist"], [hidden])
+        > :not([data-lf-gen], [hidden])
         > .layout-workspace {
         block-size: 100%;
       }
@@ -244,12 +245,13 @@
         body
         > main:not(.layout-column, .layout-sidebar, .layout-workspace)
         > [data-lf-views="parts"]
-        > [role="tablist"],
+        > [data-lf-gen]
+        [role="tablist"],
       html[data-lf-interactive]
         body
         > main:not(.layout-column, .layout-sidebar, .layout-workspace)
         > [data-lf-views="parts"]
-        > :not([role="tablist"]) {
+        > :not([data-lf-gen]) {
         grid-column: 1;
         grid-row: auto;
       }
@@ -257,7 +259,8 @@
         body
         > main:not(.layout-column, .layout-sidebar, .layout-workspace)
         > [data-lf-views="parts"]
-        > [role="tablist"] {
+        > [data-lf-gen]
+        [role="tablist"] {
         position-anchor: normal;
         position: sticky;
         --lf-head-inset: 0px;
@@ -281,7 +284,7 @@
         body
         > main:not(.layout-column, .layout-sidebar, .layout-workspace)
         > [data-lf-views="parts"]
-        > :not([role="tablist"], [hidden]) {
+        > :not([data-lf-gen], [hidden]) {
         align-self: start;
       }
       /* Stacked, the title and list stand over the part, so a full-height workspace takes
@@ -291,14 +294,14 @@
           body
           > main:not(.layout-column, .layout-sidebar, .layout-workspace)
           > [data-lf-views="parts"]
-          > :not([role="tablist"], [hidden]):has(> .layout-workspace) {
+          > :not([data-lf-gen], [hidden]):has(> .layout-workspace) {
           contain: none;
         }
         html[data-lf-interactive]
           body
           > main:not(.layout-column, .layout-sidebar, .layout-workspace)
           > [data-lf-views="parts"]
-          > :not([role="tablist"], [hidden])
+          > :not([data-lf-gen], [hidden])
           > .layout-workspace {
           block-size: var(--lf-view-height);
         }

@@ -727,9 +727,11 @@ def test_task_hierarchy_is_accessible_through_reports_and_revisions(browser, ser
     groups = hierarchy(changed_path)
     assert path[-1] not in groups
     assert path[0] not in groups
-    summary = page.locator("#w-1 > details > summary")
+    summary = page.locator("#w-1 summary:has(.atlas-worker-state)")
     summary.click()
-    expect(page.locator("#w-1 > details")).to_have_attribute("open", "")
+    expect(
+        page.locator("#w-1 details:has(> summary .atlas-worker-state)")
+    ).to_have_attribute("open", "")
     hierarchy(changed_path)
 
 

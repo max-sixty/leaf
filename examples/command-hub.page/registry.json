@@ -172,7 +172,8 @@
     }
   },
   "lf-atlas-worker": {
-    "description": "One worker\u2019s identity, durable remit, current state, and reported activity.",
+    "description": "One worker’s identity, durable remit, current state, and reported activity. Give the worker’s name in <strong slot=\"name\">, followed by a <div> holding the remit and evidence.",
+    "shadow": true,
     "attributes": {
       "properties": {
         "state": {

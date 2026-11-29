@@ -38,7 +38,9 @@ def test_atlas_report_waits_behind_a_stationary_refresh_control(browser, serve):
     # The status is part of the summary's hit area, including at phone widths.
     # A native form output here consumes activation instead of opening details.
     page.locator("#w-1 .atlas-worker-state").click()
-    expect(page.locator("#w-1 > details")).to_have_attribute("open", "")
+    expect(
+        page.locator("#w-1 details:has(> summary .atlas-worker-state)")
+    ).to_have_attribute("open", "")
     expect(page.locator("#ground-corpus .atlas-task-state")).to_have_text("done")
     report = page.locator("#w-1 .atlas-worker-report")
     # The report's own words: the age after them is drawn by its own element.

@@ -963,7 +963,7 @@ def test_sample_child_passage_and_reply_gestures_scroll_only_the_child(browser, 
 
     # A real child disclosure keeps its focused toggle in its own conversation.
     page.locator("#show-panel").click()
-    expect(page.locator("#completed")).to_have_text("2")
+    expect(child.locator(f'{PANEL_THREAD}[data-lf-thread="question"]')).to_be_visible()
     expand = child.locator(".lf-fp-view summary").filter(has_text="Read the checks")
     expand.scroll_into_view_if_needed()
     before = page.evaluate("scrollY")

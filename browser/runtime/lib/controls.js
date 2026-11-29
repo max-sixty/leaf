@@ -165,7 +165,8 @@ export function pressAttributes(role, cls, label) {
 // wearing the role's face and showing `action`'s symbol, whose name it says unless
 // `label` says more, as `offerAction` builds one. The action is named once, so what the
 // press shows and what it says can't drift apart.
-/** @param {any} h @param {LeafActionRole} role @param {string} [className]
+/** @template Msg @param {import("/vendor/effect-ui.js").Html.H<Msg>} h
+ *  @param {LeafActionRole} role @param {string} [className]
  *  @param {string} [label] @param {{action?: string}} [options] */
 export function actionPress(h, role, className, label, { action } = {}) {
   if (role !== "symbol" && role !== "mark")

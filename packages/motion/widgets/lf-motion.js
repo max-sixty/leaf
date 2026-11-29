@@ -43,7 +43,6 @@
  * throws shows the failure box under the transport, with the study still standing, and
  * stops the clock: the box stays until a frame draws. */
 import {
-  Component,
   Effect,
   Html,
   HtmlSubscription,
@@ -275,10 +274,13 @@ const DriveStudy = Mount.makeStream(
     ),
 );
 
-/** The Model `step` leaves, kept in the tab whenever the clock comes to rest.
- * @param {any} $ @param {any} step */
-const keep = ($, step) => {
-  const next = Component.isStep(step) ? step : $.set(step);
+/** @typedef {import("/vendor/effect-ui.js").Component.Update<
+ *   typeof MotionModel.Type, typeof MotionMessage.Type, never, typeof MotionProps.Type
+ * >} Update */
+
+/** `next`, with the Model it leaves kept in the tab whenever the clock comes to rest.
+ * @param {Update} $ @param {ReturnType<typeof handle>} next */
+const keep = ($, next) => {
   const { time, rate, playing } = next.model;
   const was = $.model;
   if (playing || (time === was.time && rate === was.rate && !was.playing)) return next;
@@ -287,13 +289,14 @@ const keep = ($, step) => {
   );
 };
 
-/** @param {any} $ @param {any} message */
+/** The step `message` takes, `$` where it changes nothing.
+ * @param {Update} $ @param {typeof MotionMessage.Type} message */
 const handle = ($, message) => {
   const { model, props } = $;
   const { duration } = props;
   return MotionMessage.match(message, {
     ClickedPlay: () => {
-      if (!playable(model, props)) return model;
+      if (!playable(model, props)) return $;
       if (model.playing) return $.evolve({ playing: false });
       if (model.reduced) return $.evolve({ time: duration, failure: null });
       return $.evolve({
@@ -308,7 +311,7 @@ const handle = ($, message) => {
     Interrupted: () => $.evolve({ playing: false }),
     // The illustrations' clock, while no recording keeps the time.
     TickedFrame: ({ delta }) => {
-      if (!model.playing || model.videos) return model;
+      if (!model.playing || model.videos) return $;
       const time = Math.min(duration, model.time + delta * model.rate);
       return $.evolve({ time, playing: time < duration });
     },

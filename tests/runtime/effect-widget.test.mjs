@@ -12,11 +12,13 @@ import {
   HtmlCommand,
   Mount,
   Schema,
+  Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
 import { Keys, Margin, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { RecordAction } from "/runtime/widget-services.js";
+import { failSoft } from "/runtime/lib/failure.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
 import { SourcePairs, patchTree } from "/runtime/dom/dom-children.js";
 import { authored } from "/runtime/readings/passages.js";
@@ -509,6 +511,61 @@ test("inputs that throw show the box beside the authored children until they rea
     assert.ok(el.querySelector(".lf-error"));
     note.value = "good";
     assert.equal(el.querySelector(".lf-error"), null);
+  } finally {
+    el.remove();
+  }
+});
+
+// A widget whose drawing fails on the value "bad", as a Mount reports a failure of
+// what it draws (`failSoft`), and draws any other.
+const Drawing = Mount.make(
+  "Drawing",
+  { args: { value: Schema.String } },
+  (/** @type {HTMLElement} */ node, _args, changes) =>
+    Stream.runForEach(changes, ({ value }) =>
+      Effect.sync(() => {
+        const host = /** @type {HTMLElement} */ (node.closest("[id]"));
+        if (value === "bad") failSoft(host, new Error("cannot draw bad"));
+      }),
+    ).pipe(Effect.as(Component.noop)),
+);
+const Failing = Html.component({
+  name: "Failing",
+  props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.String) }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) => h.div.onMount(Drawing({ value: h.props.value ?? "" })),
+});
+
+test("a failure its drawing reported goes with the next draw a set starts", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Failing, { properties: ["value"] });
+  const el = /** @type {HTMLElement & {value: string}} */ (document.createElement(tag));
+  el.id = "failing";
+  el.addEventListener("error", () => {});
+  /** @type {PromiseLike<unknown>[]} */
+  const pending = [];
+  el.addEventListener("pending-task", (event) =>
+    pending.push(/** @type {any} */ (event).complete),
+  );
+  const settled = async () => {
+    await Promise.all(pending.splice(0));
+    await new Promise((resolve) => setTimeout(resolve));
+  };
+  el.value = "bad";
+  document.body.append(el);
+  try {
+    await settled();
+    assert.match(el.querySelector(".lf-error")?.textContent ?? "", /cannot draw bad/);
+    el.value = "good";
+    await settled();
+    assert.equal(el.querySelector(".lf-error"), null);
+    el.value = "bad";
+    await settled();
+    assert.equal(el.querySelectorAll(".lf-error").length, 1);
   } finally {
     el.remove();
   }

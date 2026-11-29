@@ -309,7 +309,9 @@ export function createCommandHints({ presentedControl, coveredEntry }) {
     for (const { binding, control, bindingBadge } of visualRoutes) {
       if (bindingBadge && worn.has(bindingBadge)) continue;
       const presented = presentedControl(control);
-      if (!presented.checkVisibility()) continue;
+      // A control its own surface hides, as a comment box not yet placed, takes no
+      // chip: the chip stands in another layer and would show where the control can't.
+      if (!presented.checkVisibility({ visibilityProperty: true })) continue;
       const face = bindingBadge && faceBoxes.get(bindingBadge);
       const corner = face
         ? {

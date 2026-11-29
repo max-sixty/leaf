@@ -1730,6 +1730,11 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
     assert rect["top"] >= 0 and rect["bottom"] <= viewport["height"]
     gloss.hover()
     expect(preview).to_be_hidden()
+    gloss.click(position={"x": 20, "y": 8})
+    expect(bubble).to_be_hidden()
+    expect(mark).to_have_attribute("aria-expanded", "false")
+    gloss.click(position={"x": 20, "y": 8})
+    expect(bubble).to_be_visible()
     page.locator("h1").click()
     expect(bubble).to_be_hidden()
 
@@ -1781,6 +1786,40 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
     expect(touch_bubble).to_be_visible()
     touch.locator("h1").tap()
     expect(touch_bubble).to_be_hidden()
+
+
+def test_another_auto_popover_can_dismiss_a_gloss_before_its_open_is_reported(
+    browser, serve
+):
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Gloss beside another popover",
+                '<h1>Rollout</h1><p><lf-gloss id="term">cohort'
+                '<span popover>A group of users.</span></lf-gloss></p>'
+                '<div id="other" popover>Rollout options</div>',
+            )
+        ),
+    )
+    card = page.locator("#term > [popover]")
+    mark = page.get_by_role("button", name="Explain “cohort”")
+    expect(mark).to_have_attribute("aria-expanded", "false")
+    card.evaluate(
+        """card => {
+          window.glossToggle = null;
+          card.addEventListener('toggle', event => {
+            window.glossToggle = event.newState;
+          }, {once: true});
+          card.showPopover();
+          document.querySelector('#other').showPopover();
+        }"""
+    )
+    page.wait_for_function("window.glossToggle !== null")
+    assert page.locator(":popover-open").evaluate_all(
+        "popovers => popovers.map(popover => popover.id)"
+    ) == ["other"]
+    expect(mark).to_have_attribute("aria-expanded", "false")
 
 
 def test_a_nested_platform_control_does_not_pin_its_gloss(browser, serve):

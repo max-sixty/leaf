@@ -19,11 +19,11 @@
  * card with its own phrase. Leaf replaces the widget when an authored revision
  * changes its markup, so the listeners belong to one mount's authored card.
  *
- * The Model holds whether the card is open, which the proxy says (`aria-expanded`). A
- * press asks for the other state, and the card's Mount keeps the card in step with the
- * Model; the browser opening the card, as a comment's link does, or dismissing it says
- * what it now is. */
+ * The browser owns whether the card is open. The Model reflects that state in
+ * `aria-expanded`. A press requests a toggle, and the card's Mount reports native
+ * changes, including opening from a comment link and light dismissal. */
 import {
+  Command,
   Effect,
   Html,
   Mount,
@@ -45,67 +45,60 @@ const Message = UiSchema.TaggedEnum({
 
 const openCard = (card: HTMLElement) => card.matches(":popover-open");
 
-// The authored card, dressed as the gloss's and kept open while the Model says so. The
-// phrase's click can follow native light dismissal of its own card, so the Mount hears
-// the opening before it shows, but the dismissal at toggle, after that click: the click
-// then asks to close a card already closed, rather than to open it again.
+export const ToggleCard = Command.make(
+  "ToggleGlossCard",
+  { args: { card: ElementNode, wasOpen: Schema.Boolean } },
+  ({ card, wasOpen }) =>
+    Effect.sync(() => {
+      // The click can follow light dismissal before the browser reports it. The live
+      // state also covers a card opened before its toggle event arrives.
+      if (card.isConnected) card.togglePopover(!wasOpen && !openCard(card));
+      return Message.CardChanged({ open: openCard(card) });
+    }),
+);
+
 const Card = Mount.makeStream(
   "GlossCard",
-  { args: { host: ElementNode, card: ElementNode, open: Schema.Boolean } },
-  (mark: HTMLButtonElement, { host, card }, changes) =>
+  { args: { host: ElementNode, card: ElementNode } },
+  (mark: HTMLButtonElement, { host, card }) =>
     Stream.callback<typeof Message.Type>((queue) =>
-      Effect.gen(function* () {
-        card.classList.add("lf-gloss-popover", "lf-popover");
-        keeps(card, "role", "note");
-        const controller = new AbortController();
-        yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
-        const { signal } = controller;
-        declare(mark, {
-          lfPreview: () =>
-            openCard(card) ? false : { name: named(host), detail: [says(card)] },
-        });
-        host.addEventListener(
-          "click",
-          (event) => {
-            if (event.defaultPrevented) return;
-            const at = aimedAt(event, host);
-            if ((at !== host && at !== mark) || event.composedPath().includes(card))
-              return;
-            event.preventDefault();
-            Queue.offerUnsafe(queue, Message.Pressed());
-          },
-          { signal },
-        );
-        card.addEventListener(
-          "beforetoggle",
-          (event) => {
-            if (event.newState === "open")
-              Queue.offerUnsafe(queue, Message.CardChanged({ open: true }));
-          },
-          { signal },
-        );
-        card.addEventListener(
-          "toggle",
-          (event) => {
-            if (event.newState === "closed" && !openCard(card))
-              Queue.offerUnsafe(queue, Message.CardChanged({ open: false }));
-          },
-          { signal },
-        );
-        // A card already open as the widget mounts is the Model's to hold.
-        if (openCard(card))
-          Queue.offerUnsafe(queue, Message.CardChanged({ open: true }));
-        yield* Stream.runForEach(Stream.drop(changes, 1), ({ open }) =>
-          Effect.sync(() => {
-            if (card.isConnected) card.togglePopover(open);
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          card.classList.add("lf-gloss-popover", "lf-popover");
+          keeps(card, "role", "note");
+          const controller = new AbortController();
+          const { signal } = controller;
+          declare(mark, {
+            lfPreview: () =>
+              openCard(card) ? false : { name: named(host), detail: [says(card)] },
+          });
+          host.addEventListener(
+            "click",
+            (event) => {
+              if (event.defaultPrevented) return;
+              const at = aimedAt(event, host);
+              if ((at !== host && at !== mark) || event.composedPath().includes(card))
+                return;
+              event.preventDefault();
+              Queue.offerUnsafe(queue, Message.Pressed());
+            },
+            { signal },
+          );
+          const reportCard = () => {
+            const open = openCard(card);
+            Queue.offerUnsafe(queue, Message.CardChanged({ open }));
             // Opening ends a standing preview. Closing waits for the user's next aim.
             if (open)
               host.dispatchEvent(
                 new CustomEvent("lf-preview", { bubbles: true, composed: true }),
               );
-          }),
-        );
-      }),
+          };
+          card.addEventListener("toggle", reportCard, { signal });
+          reportCard();
+          return controller;
+        }),
+        (controller) => Effect.sync(() => controller.abort()),
+      ),
     ),
 );
 
@@ -121,7 +114,10 @@ export const Gloss = Html.component({
 }).make({
   init: () => ({ open: false }),
   update: {
-    Pressed: ($) => $.set({ open: !$.model.open }),
+    Pressed: ($) =>
+      $.props.card
+        ? $.run(ToggleCard.make({ card: $.props.card, wasOpen: $.model.open }))
+        : $.model,
     CardChanged: ($, { open }) => $.set({ open }),
   },
   view: (h, { open }) => {
@@ -133,7 +129,7 @@ export const Gloss = Html.component({
       .prop("ariaControlsElements", [card])
       .prop("ariaDescribedByElements", [card])
       .attr("aria-expanded", String(open))
-      .onMount(Card({ host, card, open }));
+      .onMount(Card({ host, card }));
   },
 });
 

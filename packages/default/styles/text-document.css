@@ -17,7 +17,7 @@ lf-text-document:not([preview]) {
    scroller as every horizontal tab strip does. `hidden` made the frame the strip's
    scroller, which held the strip at the page's stacked header height inside the frame,
    below the caption and over the preview's first lines. */
-lf-text-document > .lf-text-document-view {
+lf-text-document .lf-text-document-view {
   margin: 0;
   border: 1px solid var(--lf-code-border);
   border-radius: var(--lf-r);
@@ -29,7 +29,8 @@ lf-text-document > .lf-text-document-view {
    under the reading measure its rule stopped 53px short of a 795px frame. Before the
    document draws, the host stands in for its frame and caption (below). */
 lf-text-document figcaption,
-html[data-lf-interactive] lf-text-document:not(:has(> :not(pre)))::before {
+html[data-lf-interactive]
+  lf-text-document:not(.lf-rendered, :has(> .lf-error))::before {
   max-inline-size: none;
   padding: 7px 11px;
   border-bottom: 1px solid var(--lf-rule);
@@ -56,7 +57,7 @@ lf-text-document pre {
   white-space: pre-wrap;
   text-indent: 0;
 }
-/* The listing (lf-text-document.js, `listing`) takes the type and paper of Leaf's code
+/* The listing (lf-text-document.js, `fill`) takes the type and paper of Leaf's code
    blocks. Each row is one line, wrapped under its own start, with its number in the
    gutter before it: generated content counted from its run's first line, which
    selecting or copying never takes. Every number takes the width of the text's widest
@@ -167,13 +168,18 @@ lf-text-document .lf-text-document-run:only-child {
    `pre` without one. A preview's Source tab takes the preview's height
    (`holdSource`), so switching tabs keeps the page still.
 
-   The module draws the figure once it loads, after first paint, so until then the
-   host wears the figure's frame in place of its written `<pre>`, draws its label as the
-   caption, wrapping as the caption will, and shows the written source in the room the
-   tab strip and the text will take (below). Bound text arrives with the state answer
-   after that paint, so a bound document keeps the bound's room until it draws, and
-   then takes its text's height. Without the runtime, as in a page read with scripts
-   off, the `<pre>` shows its text. */
+   The module draws the figure once it loads, after first paint, and shows it in place
+   of the written `<pre>` once its text stands in it (`lf-rendered`, lf-text-document.js),
+   so until then the host wears the figure's frame, draws its label as the caption,
+   wrapping as the caption will, and shows the written source in the room the tab strip
+   and the text will take (below). Bound text arrives with the state answer after that
+   paint, so a bound document keeps the bound's room until it draws, and then takes its
+   text's height. Without the runtime, as in a page read with scripts off, the `<pre>`
+   shows its text, and a drawing that failed shows it beside the failure. */
+lf-text-document:not(.lf-rendered) .lf-text-document-view,
+lf-text-document.lf-rendered > pre {
+  display: none;
+}
 @media screen {
   lf-text-document[data-lf-bound] {
     max-block-size: none;
@@ -196,7 +202,7 @@ lf-text-document .lf-text-document-run:only-child {
   lf-text-document:not([preview])[data-lf-bound] {
     --lf-bound-box: .lf-text-document-listing > pre;
   }
-  html[data-lf-interactive] lf-text-document:not(:has(> :not(pre))) {
+  html[data-lf-interactive] lf-text-document:not(.lf-rendered, :has(> .lf-error)) {
     border: 1px solid var(--lf-code-border);
     border-radius: var(--lf-r);
     background: var(--lf-pre-bg);
@@ -259,7 +265,7 @@ lf-text-document .lf-text-document-listing::after {
 /* Source and preview share one inspection viewport, whose height the preview sets
    (lf-text-document.js, `holdSource`), so switching keeps the strip and following page
    still. */
-lf-text-document[preview] > .lf-text-document-view {
+lf-text-document[preview] .lf-text-document-view {
   background: var(--lf-paper);
 }
 lf-text-document[preview] .lf-text-document-view > lf-tabs {
@@ -316,7 +322,7 @@ lf-text-document iframe.lf-text-document-preview {
      (below), a document fills that height instead and scrolls inside it, with no
      press. */
   @container not style(--lf-full-height: 1) {
-    lf-text-document:not([data-lf-bound="end"]) > .lf-text-document-view {
+    lf-text-document:not([data-lf-bound="end"]) .lf-text-document-view {
       &:not([data-lf-all]) > .lf-text-document-listing > pre {
         max-block-size: var(--lf-bound, 28rem);
       }
@@ -360,7 +366,7 @@ lf-text-document iframe.lf-text-document-preview {
   margin: 0;
   padding: 0;
   --lf-pane-top: 0px;
-  & > .lf-text-document-view {
+  & .lf-text-document-view {
     border: 0;
     border-radius: 0;
   }
@@ -370,13 +376,16 @@ lf-text-document iframe.lf-text-document-preview {
    takes what the caption and strip leave, in place of the bound, and scrolls inside
    it. A written Markdown preview fills it too, rather than stopping at the bound with
    the pane empty below. Each box passes the height on to the next, since the property
-   doesn't inherit. */
+   doesn't inherit, the box the module draws in among them, which lays out nothing. */
 @media screen {
   @container style(--lf-full-height: 1) {
+    lf-text-document > [data-lf-gen] {
+      --lf-full-height: inherit;
+    }
     lf-text-document[data-lf-bound],
-    lf-text-document > .lf-text-document-view,
-    lf-text-document > .lf-text-document-view > .lf-text-document-listing,
-    lf-text-document[preview] > .lf-text-document-view > lf-tabs {
+    lf-text-document .lf-text-document-view,
+    lf-text-document .lf-text-document-view > .lf-text-document-listing,
+    lf-text-document[preview] .lf-text-document-view > lf-tabs {
       --lf-full-height: inherit;
       display: flex;
       flex-direction: column;
@@ -384,17 +393,14 @@ lf-text-document iframe.lf-text-document-preview {
       min-block-size: 0;
       margin-block: 0;
     }
-    lf-text-document > .lf-text-document-view > lf-tabs,
-    lf-text-document > .lf-text-document-view > .lf-text-document-listing,
-    lf-text-document > .lf-text-document-view > .lf-text-document-listing > pre,
-    lf-text-document[preview]
-      > .lf-text-document-view
-      > lf-tabs
-      > lf-tab:not([hidden]) {
+    lf-text-document .lf-text-document-view > lf-tabs,
+    lf-text-document .lf-text-document-view > .lf-text-document-listing,
+    lf-text-document .lf-text-document-view > .lf-text-document-listing > pre,
+    lf-text-document[preview] .lf-text-document-view > lf-tabs > lf-tab:not([hidden]) {
       flex: 1 1 0;
       min-block-size: 0;
     }
-    lf-text-document[preview] > .lf-text-document-view > lf-tabs > lf-tab:not([hidden]),
+    lf-text-document[preview] .lf-text-document-view > lf-tabs > lf-tab:not([hidden]),
     lf-text-document:not([preview])[data-lf-bound] pre,
     lf-text-document iframe.lf-text-document-preview {
       block-size: 100%;

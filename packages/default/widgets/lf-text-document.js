@@ -1,8 +1,9 @@
+// Compiled from lf-text-document.ts by build/typescript.mjs; edit that file.
 /* A document owns one text and its source/preview readings. The text is its `value`,
  * which Leaf sets from a bound source or widget output, or from the `<pre>` the page
  * wrote when the markup binds neither (host/element-data.js, "Bound values"). A value
  * may name its file beside the text, which the caption shows and the readings' identity
- * carries (`mark`). Optional
+ * carries (`marks`). Optional
  * previews compose the ordinary lf-tabs switcher, so keyboard, reveal, and tab
  * memory have the same owner as authored views. A document takes its text's height,
  * up to `--lf-bound`, and scrolls inside that box past it. A preview's Source tab
@@ -21,7 +22,7 @@
  * log does, a document scrolls without the press (text-document.css). Bound text
  * arrives after first paint, so its box changes height as the text arrives and as
  * later writes change its length.
- * The source reading is a numbered listing of plain rows, one a line (`listing`), so
+ * The source reading is a numbered listing of plain rows, one a line (`fill`), so
  * every document's whole text stands in the page for find-in-page, selection, copy
  * and comments, in a tab nobody has opened too; held back until its tab opened, a
  * document's text would be out of Find's reach. Line numbers are generated content
@@ -42,14 +43,53 @@
  * dragging. The reader reaches the same caret in the editor itself, so the
  * double-click needs no keyboard or touch route of its own. HTML lives in a separate
  * frame so its styles and scripts cannot access Leaf’s document. Source provenance is
- * stamped with its text before awaiting the frame's presentation. */
-import { nothing } from "/vendor/lit.js";
-import { Effect } from "/vendor/effect-ui.js";
+ * stamped with its text before awaiting the frame's presentation.
+ *
+ * How it is drawn. An Effect UI component (runtime/effect-widget.js) draws the frame in
+ * defineWidget's box, before the `<pre>` the page wrote, which the stylesheet hides
+ * once the document has drawn: the figure and its caption, the lf-tabs set and its two
+ * panels, the listing's `pre` and `code`, an HTML preview's frame and the text it
+ * loads, and the press under the readings with its count, from the value and the
+ * Model. The Model holds what the reader did and what the page measured of what they
+ * see: whether they asked for the whole document (`all`), whether the reading shown
+ * runs past its bound (`overflows`), and the height the Source tab keeps
+ * (`previewBlock`). One Mount on the figure (`Readings`) does the rest, since what it
+ * writes the renderer can't draw:
+ *
+ * - The listing's rows, in `code`, which the view gives no children. A document holds
+ *   up to tens of thousands of them, a node each, and a new text patches only those it
+ *   changes and moves rows between runs as it regroups them (`regroup`), keeping a
+ *   selection in the rows it moves. Effect UI keys a child only among its parent's
+ *   children, so a row it moved into another run would be a new node there, without
+ *   the user's selection, and drawing every row as a view child would describe and
+ *   compare the whole text on each draw.
+ * - The Markdown preview's blocks, in the preview's box, which the view gives no
+ *   children: the file's HTML as the dialect renders it, whose unchanged blocks stay as
+ *   drawn and dressed, a selection in them included (`setRenderedChildren`).
+ * - The colours, the observers that size and colour the runs in view, and the
+ *   measures it tells `update`, which the view draws.
+ *
+ * It also marks the element `lf-rendered` once the first drawing stands, says each
+ * drawing it finishes (`drawn`), waits for the frame to load each text
+ * (`followFrame`), and declares the parts a link reaches (`lfElementsFor`). */
 import {
-  whileConnected,
+  Command,
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Option,
+  Queue,
+  Renderer,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { NavigateToDatum } from "/runtime/widget-services.js";
+import {
   setRenderedChildren,
   setChildLists,
-  setChildren,
   focusDestination,
   afterPresentation,
   pageLinks,
@@ -57,10 +97,8 @@ import {
   aimedAt,
   boundFile,
 } from "/runtime/widget-api.js";
-import { NavigateToDatum, leafServices } from "/runtime/widget-services.js";
-import { LeafElement } from "/runtime/lib/leaf-element.js";
 import { failSoft } from "/runtime/lib/failure.js";
-import { offer, offerAction } from "/runtime/lib/controls.js";
+import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 import { sizeObserver, nextFrame } from "/runtime/lib/frame-pass.js";
 import { plainPress } from "/runtime/lib/keys.js";
 import {
@@ -69,7 +107,8 @@ import {
   markdownSourceOffset,
 } from "/runtime/lib/markdown.js";
 import { MAX_EDIT_LENGTH } from "/runtime/lib/text-alignment.js";
-import { keeps, keepsText, layoutPx } from "/runtime/lib/keeps.js";
+import { layoutPx } from "/runtime/lib/keeps.js";
+import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import {
   codeLanguage,
   ensureSyntaxLanguage,
@@ -78,10 +117,7 @@ import {
 import { textWidth } from "/runtime/lib/text-width.js";
 import { diffArrays } from "/vendor/array-diff.esm.js";
 
-/** @typedef {import("../../../browser/types/contract.js").DataTextDocument} DocumentValue */
-
 // A fragment's words, as a heading's address spells them (`headingSlugs`).
-/** @param {string} fragment */
 const slugWords = (fragment) => {
   try {
     return decodeURIComponent(fragment);
@@ -91,7 +127,6 @@ const slugWords = (fragment) => {
 };
 
 // A node of a rendering as its markup, the same for nodes that draw the same.
-/** @param {Node} node */
 const drawnMarkup = (node) =>
   node instanceof Element ? node.outerHTML : `${node.nodeType}:${node.textContent}`;
 
@@ -103,20 +138,16 @@ const PLACE = "preview:";
 // one, since one document can show several files in turn, as an editor's open file. A
 // comment on a passage then follows the passage's words across replacements, stays
 // marked while they still stand, and stays with the file it was made on.
-/** @param {HTMLElement} node @param {string} key @param {string | null} file */
-const mark = (node, key, file) => {
-  keeps(node, "data-lf-datum", key);
-  keeps(node, "data-lf-identity", file ? `${key}:${file}` : key);
-};
+const marks = (key, file) => ({
+  "data-lf-datum": key,
+  "data-lf-identity": file ? `${key}:${file}` : key,
+});
 
 // A heading's address in a file, as GitHub writes it for a link from the file to the
 // heading: its words lowercased, without punctuation, each space a hyphen, and a count
 // after an address an earlier heading took (github-slugger).
-/** @param {Iterable<Element>} headings @returns {Map<string, Element>} */
 function headingSlugs(headings) {
-  /** @type {Map<string, Element>} */
   const slugs = new Map();
-  /** @type {Map<string, number>} */
   const taken = new Map();
   for (const heading of headings) {
     const base = heading.textContent
@@ -138,17 +169,17 @@ function headingSlugs(headings) {
   return slugs;
 }
 
-// The file a value names: its stable key where it gives one, else its name.
-/** @param {DocumentValue | null} value */
+// The text a value holds, its file's name, and the file it names: its stable key where
+// it gives one, else its name.
+const textOf = (value) => (typeof value === "string" ? value : (value?.text ?? ""));
+const nameOf = (value) => (typeof value === "string" ? null : (value?.name ?? null));
 const fileOf = (value) =>
   typeof value === "string" ? null : (value?.key ?? value?.name ?? null);
 
 // The candidates of a `srcset`, each its URL and its size, as `640w` or `2x`: a URL runs
 // to HTML's whitespace, and a comma it ends with, or the first after its size, ends the
 // candidate (HTML's "parse a srcset attribute").
-/** @param {string} srcset @returns {[string, string][]} */
 function srcsetCandidates(srcset) {
-  /** @type {[string, string][]} */
   const candidates = [];
   let at = 0;
   while (at < srcset.length) {
@@ -174,7 +205,6 @@ function srcsetCandidates(srcset) {
 // answers it: each heading by its address (`headingSlugs`), and each element the file
 // names by `id` or `name`, as `<a name="top">`, by that name (`data-lf-place`), which
 // the preview carries rather than give the page the file's ids (`preparePreview`).
-/** @param {ParentNode} root */
 function filePlaces(root) {
   const places = headingSlugs(root.querySelectorAll("h1, h2, h3, h4, h5, h6"));
   for (const element of root.querySelectorAll("[data-lf-place]")) {
@@ -191,51 +221,59 @@ const RUN = 128;
 // A text as the listing draws it, a row a line: each line without its ending (`text`),
 // and the ending after it (`endings`). A row holds both, exactly as the source has
 // them, so the listing's text is the source, a final newline (or its absence) included.
-/** @typedef {{text: readonly string[], endings: readonly string[]}} Lines */
-/** @param {string} source @returns {Lines} */
-function lines(source) {
-  return {
-    text: source.split(/\r\n|\r|\n/),
-    endings: source.match(/\r\n|\r|\n/g) ?? [],
-  };
+
+const lines = (source) => ({
+  text: source.split(/\r\n|\r|\n/),
+  endings: source.match(/\r\n|\r|\n/g) ?? [],
+});
+
+// How many lines a text holds, as `lines` splits it, counted without splitting it, so
+// the view counts a long text's lines on each draw for little. Exported for its test.
+export function lineCount(source) {
+  let count = 1;
+  for (let at = 0; at < source.length; at++) {
+    const code = source.charCodeAt(at);
+    if (code === 10) count++;
+    else if (code === 13) {
+      count++;
+      if (source.charCodeAt(at + 1) === 10) at++;
+    }
+  }
+  return count;
 }
 
-/** The words of row `at` of `drawn`. @param {Lines} drawn @param {number} at */
+/** The words of row `at` of `drawn`. */
 const words = ({ text, endings }, at) => (text[at] ?? "") + (endings[at] ?? "");
 
-/** A new row holding `words`. @param {string} words */
+/** A new row holding `words`. */
 function row(words) {
   const row = document.createElement("div");
   if (words) row.append(words);
   return row;
 }
 
-// The source as the listing draws it: a `pre`, which owns scroll and provenance,
-// holding a `code`, which owns the native reach stop, holding the rows in runs of
-// `RUN` (`run`), and the line each run starts on (`starts`). A row's number is its
-// place, counted in the stylesheet.
-/** @param {Lines} drawn */
-function listing(drawn) {
-  const pre = document.createElement("pre");
-  const code = document.createElement("code");
-  pre.style.setProperty("--lf-number-digits", digits(drawn));
-  pre.append(code);
+// The source's rows as the listing draws them, in `code`, the view's, which owns the
+// native reach stop inside the `pre`, which owns scroll and provenance: in runs of
+// `RUN` (`run`). Returns the line each run starts on. A row's number is its place,
+// counted in the stylesheet.
+function fill(code, drawn) {
   const starts = [];
+  const runs = [];
   for (let first = 0; first < drawn.text.length; first += RUN) {
     const count = Math.min(RUN, drawn.text.length - first);
     const held = run(count);
     for (let at = first; at < first + count; at++) held.append(row(words(drawn, at)));
     number(held.firstElementChild, first);
-    code.append(held);
+    runs.push(held);
     starts.push(first);
   }
-  return { pre, code, starts };
+  code.append(...runs);
+  return starts;
 }
 
 // Every number takes the width of the text's widest one, so every row's text starts at
 // the same x.
-/** @param {Lines} drawn */
-const digits = ({ text }) => `${String(text.length).length}`;
+const digits = (count) => `${String(count).length}`;
 
 // A run for `count` rows: a box the browser skips while it is out of view
 // (`content-visibility: auto`). The browser styles and lays out a skipped run only when
@@ -245,7 +283,6 @@ const digits = ({ text }) => `${String(text.length).length}`;
 // memory to draw. A lone run stays drawn (text-document.css): skipping it
 // buys nothing, and its rows would stand undrawn for the frames after the document
 // scrolls into view.
-/** @param {number} count */
 function run(count) {
   const run = document.createElement("div");
   run.className = "lf-text-document-run";
@@ -259,21 +296,18 @@ function run(count) {
 // and a line added at the top of a long text would have Firefox, which styles the rows
 // of runs it skips, restyle all of them. A row no longer first keeps a number the
 // stylesheet doesn't read.
-/** @param {Element | null | undefined} row a run's first row @param {number} first */
 function number(row, first) {
-  /** @type {HTMLElement | null | undefined} */ (row)?.style.setProperty(
-    "--lf-lines-before",
-    `${first}`,
-  );
+  if (row instanceof HTMLElement)
+    row.style.setProperty("--lf-lines-before", `${first}`);
 }
 
-/** The place of the run holding line `line`, from the runs' first lines. @param {readonly number[]} firsts @param {number} line */
+/** The place of the run holding line `line`, from the runs' first lines. */
 function runAt(firsts, line) {
   let low = 0;
   let high = firsts.length - 1;
   while (low < high) {
     const middle = (low + high + 1) >> 1;
-    if (/** @type {number} */ (firsts[middle]) <= line) low = middle;
+    if (firsts[middle] <= line) low = middle;
     else high = middle - 1;
   }
   return low;
@@ -284,17 +318,15 @@ function runAt(firsts, line) {
 // row `to`, in order, from a walk over whole rows capped as the runtime's text alignment
 // is; null where a rewrite runs past the cap (`refill`). Two rows are the same where
 // their lines and endings are. Exported for its test.
-/** @typedef {{at: number, removed: number, to: number, added: number}} Change */
-/** @param {Lines} before @param {Lines} after @param {number} [maxEditLength] @returns {Change[] | null} */
+
 export function changes(before, after, maxEditLength = MAX_EDIT_LENGTH) {
   const walked = diffArrays([...before.text.keys()], [...after.text.keys()], {
-    comparator: (/** @type {number} */ old, /** @type {number} */ now) =>
+    comparator: (old, now) =>
       before.text[old] === after.text[now] &&
       before.endings[old] === after.endings[now],
     maxEditLength,
   });
   if (!walked) return null;
-  /** @type {Change[]} */
   const found = [];
   let at = 0;
   let to = 0;
@@ -330,22 +362,18 @@ export function changes(before, after, maxEditLength = MAX_EDIT_LENGTH) {
 // every row and moving rows so each run holds `RUN`, which makes a one-line rewrite of a
 // long text a pass over every row, and carries the lines added across each later run's
 // edge, the runtime hearing each row move. `firsts` is the line each run starts on.
-/** @param {Element} code @param {readonly Change[]} found @param {Lines} after @param {Set<Element>} shown @param {readonly number[]} firsts */
 function rewrite(code, found, after, shown, firsts) {
   const runs = [...code.children];
   const heads = runs.map((held) => held.firstElementChild);
-  /** @type {Set<Element>} */
   const touched = new Set();
   for (const { at, removed, to, added } of [...found].reverse()) {
     let place = runAt(firsts, at);
-    let held = /** @type {Element} */ (runs[place]);
-    /** @type {Element | null} */
-    let next = held.children[at - /** @type {number} */ (firsts[place])] ?? null;
-    /** @type {Element | null} */
+    let held = runs[place];
+    let next = held.children[at - firsts[place]] ?? null;
     let last = null;
     for (let line = 0; line < removed; line++) {
       while (!next && place + 1 < runs.length)
-        next = (held = /** @type {Element} */ (runs[++place])).firstElementChild;
+        next = (held = runs[++place]).firstElementChild;
       if (!next) break;
       const old = next;
       next = old.nextElementSibling;
@@ -374,7 +402,6 @@ function rewrite(code, found, after, shown, firsts) {
 // stand in its run, so a selection on lines a rewrite reindented and moved a line stays
 // on its words; patched row by row, each row took the words of the line before it.
 // The cap spares a walk to the end of a large text rewritten throughout.
-/** @param {Element} code @param {Lines} after @param {Set<Element>} shown @param {readonly number[]} firsts */
 function refill(code, after, shown, firsts) {
   const runs = [...code.children];
   const heads = runs.map((held) => held.firstElementChild);
@@ -391,7 +418,6 @@ function refill(code, after, shown, firsts) {
     number(rows[0], first);
     setRenderedChildren(held, rows);
   }
-  /** @type {Element[]} */
   const added = [];
   for (; line < count; line += RUN) {
     const held = run(0);
@@ -418,20 +444,18 @@ function refill(code, after, shown, firsts) {
 // the runs its rows move into, since the browser reports their drawing only after the
 // frame. `firsts` and `heads` are the first line and first row of each run before the
 // rewrite.
-/** @param {Element} code @param {readonly Element[]} runs @param {Set<Element>} touched @param {Set<Element>} shown @param {readonly number[]} firsts @param {readonly (Element | null)[]} heads */
 function regroup(code, runs, touched, shown, firsts, heads) {
   const was = new Map(runs.map((held, at) => [held, at]));
   // A run's rows: counted where the rewrite touched it, and otherwise known from where
   // it and the run after it started, so a rewrite counts only the rows it touched.
-  const size = (/** @type {Element} */ held) => {
+  const size = (held) => {
     const at = was.get(held) ?? -1;
     const next = firsts[at + 1];
     return touched.has(held) || at < 0 || next === undefined
       ? held.childElementCount
-      : next - /** @type {number} */ (firsts[at]);
+      : next - firsts[at];
   };
   // Each run that stays, with its rows where they change.
-  /** @type {[Element, Element[] | null][]} */
   const folded = [];
   for (const held of runs) {
     const before = folded.at(-1);
@@ -448,7 +472,6 @@ function regroup(code, runs, touched, shown, firsts, heads) {
       if (shown.has(held)) shown.add(before[0]);
     } else folded.push([held, null]);
   }
-  /** @type {[Element, Element[] | null][]} */
   const placed = [];
   for (const [held, moved] of folded) {
     const rows =
@@ -471,7 +494,6 @@ function regroup(code, runs, touched, shown, firsts, heads) {
     }
   }
   const kept = placed.map(([held]) => held);
-  /** @type {[Element, Element[]][]} */
   const lists = [];
   for (const [held, rows] of placed) if (rows) lists.push([held, rows]);
   if (
@@ -494,7 +516,6 @@ function regroup(code, runs, touched, shown, firsts, heads) {
 
 // The runs of `code` that its `pre` and the window show, found by their boxes, which a
 // run has whether or not the browser draws its rows.
-/** @param {Element} code */
 function runsInView(code) {
   const box = code.parentElement?.getBoundingClientRect();
   const runs = [...code.children];
@@ -505,8 +526,7 @@ function runsInView(code) {
   let high = runs.length;
   while (low < high) {
     const middle = (low + high) >> 1;
-    if (/** @type {Element} */ (runs[middle]).getBoundingClientRect().bottom <= top)
-      low = middle + 1;
+    if (runs[middle].getBoundingClientRect().bottom <= top) low = middle + 1;
     else high = middle;
   }
   const shown = [];
@@ -523,7 +543,7 @@ function runsInView(code) {
 // proportional fallback until its font list loads, seconds later. Null while the rows
 // aren't drawn, as in a closed tab, which is asked before any box: Chromium lays a
 // closed tab's rows out to answer for their width.
-/** @param {Element} code */
+
 function lineColumns(code) {
   const rows = [...(code.firstElementChild?.children ?? [])];
   const first = rows[0];
@@ -556,7 +576,6 @@ function lineColumns(code) {
 // The lines a row takes in a line of `columns` characters, broken as `pre-wrap` breaks
 // it: after a space, where the spaces past a line's end hang, and within a word longer
 // than a line. A tab counts `tab` characters.
-/** @param {string} row @param {number} columns @param {number} tab */
 function rowLines(row, columns, tab) {
   if (row.length <= columns && !row.includes("\t")) return 1;
   let lines = 1;
@@ -591,9 +610,7 @@ function rowLines(row, columns, tab) {
 // `auto`, and takes both back before anything is drawn. Only those runs, since
 // resolving every resized run costs Firefox far more on a large text.
 // A rewrite sizes only the runs whose rows it changed (`only`).
-/** @param {Element} code @param {readonly string[]} text @param {readonly number[]} starts the line each run starts on @param {{columns: number, tab: number}} length @param {WeakSet<Element>} [drawn] the runs drawn since they last forgot a height @param {ReadonlySet<Element>} [only] */
 function sizeRuns(code, text, starts, { columns, tab }, drawn, only) {
-  /** @type {[HTMLElement, number][]} */
   const resized = [];
   for (const [place, run] of [...code.children].entries()) {
     if (!(run instanceof HTMLElement) || (only && !only.has(run))) continue;
@@ -637,9 +654,7 @@ function sizeRuns(code, text, starts, { columns, tab }, drawn, only) {
 // however late a colour first appears: at equal priority the highlight registered
 // last paints on top, so a string scrolled to after the marks were painted would keep
 // its syntax colour inside a violet mark.
-/** @type {Map<string, Highlight>} */
 const tokenHighlights = new Map();
-/** @param {{color?: string}} style */
 function tokenHighlight(style) {
   const colour = style.color?.match(/^var\(--lf-([\w-]+)\)$/)?.[1];
   if (!colour) return null;
@@ -663,27 +678,25 @@ function tokenHighlight(style) {
 // uncoloured for seconds. Until then only a construct open across
 // the run's first line, such as a docstring, reads wrong. A new text keeps the states
 // and the paint of the runs before its first changed line.
-/** @typedef {{exact: boolean, ranges: [Highlight, StaticRange][]}} Paint */
+
 class RunColours {
-  /** @param {string} lang @param {(error: unknown) => void} failed */
+  /** The state each run starts in, as far down as it is known. */
+  states = [undefined];
+  painted = new Map();
+  /** The runs to paint (`follow`). */
+  near = new Set();
+  text = [];
+  /** The line each run starts on. */
+  starts = [];
+  version = 0;
+  queue = Promise.resolve();
+  walking = false;
+  lang;
+  failed;
+
   constructor(lang, failed) {
     this.lang = lang;
     this.failed = failed;
-    /** The state each run starts in, as far down as it is known.
-     * @type {Awaited<ReturnType<typeof syntax>>["state"][]} */
-    this.states = [undefined];
-    /** @type {Map<Element, Paint>} */
-    this.painted = new Map();
-    /** The runs to paint (`follow`). @type {Set<Element>} */
-    this.near = new Set();
-    /** @type {readonly string[]} */
-    this.text = [];
-    /** The line each run starts on. @type {readonly number[]} */
-    this.starts = [];
-    this.version = 0;
-    /** @type {Promise<void>} */
-    this.queue = Promise.resolve();
-    this.walking = false;
   }
 
   // The text's lines from `from` on are new, and each run now starts on its line in
@@ -693,7 +706,6 @@ class RunColours {
   // states go from the first run that holds the change, before the new text or after
   // it, or that starts elsewhere, and the paint of the runs from there on with them. A
   // split run's later parts start mid-way through the old run, where no state was kept.
-  /** @param {readonly string[]} text @param {Element} code @param {number} from @param {readonly number[]} starts */
   changed(text, code, from, starts) {
     const before = this.starts;
     this.text = text;
@@ -722,7 +734,6 @@ class RunColours {
   // no others, so a run scrolling into view is coloured before it shows: Firefox draws
   // a run only once it enters the view, and painted then, its first frame there stood
   // uncoloured.
-  /** @param {Element} code @param {ReadonlySet<Element>} shown */
   follow(code, shown) {
     const runs = [...code.children];
     this.near.clear();
@@ -736,7 +747,6 @@ class RunColours {
     this.walk(code).catch(this.failed);
   }
 
-  /** @param {Element} code @param {Element} run */
   paint(code, run) {
     const { version } = this;
     this.queue = this.queue
@@ -746,7 +756,6 @@ class RunColours {
 
   // Paints `run` from its state where that is known, else from a fresh one, replacing
   // its paint in the same task, so it never stands uncoloured between the two.
-  /** @param {Element} code @param {Element} run @param {number} version */
   async #paint(code, run, version) {
     const current = () => version === this.version && this.near.has(run);
     if (!current() || this.painted.get(run)?.exact) return;
@@ -761,7 +770,6 @@ class RunColours {
     );
     if (!current() || this.painted.get(run)?.exact) return;
     if (exact && this.states.length === at + 1) this.states.push(state);
-    /** @type {[Highlight, StaticRange][]} */
     const ranges = [];
     const rows = [...run.children];
     // Where each row's text starts in the run's, a newline between rows. An offset at
@@ -769,7 +777,6 @@ class RunColours {
     let row = 0;
     let start = 0;
     const lengths = rows.map((_, index) => this.text[first + index]?.length ?? 0);
-    /** @param {number} offset */
     const place = (offset) => {
       while (row < rows.length - 1 && offset > start + (lengths[row] ?? 0)) {
         start += (lengths[row] ?? 0) + 1;
@@ -809,7 +816,6 @@ class RunColours {
   // Tokenizes the runs before the farthest run near the view whose state isn't known,
   // in order, yielding to input between slices, and paints each near run again once its
   // state is known. One walk at a time; a new text or view steers the walk under way.
-  /** @param {Element} code */
   async walk(code) {
     if (this.walking) return;
     this.walking = true;
@@ -848,7 +854,6 @@ class RunColours {
   // the next run start: counted from each run's rows instead, colouring the way to the
   // end of a long text would count every row before each run it tokenized, which
   // Chromium does one child at a time.
-  /** @param {number} at */
   lines(at) {
     return this.text
       .slice(this.starts[at] ?? 0, this.starts[at + 1] ?? this.text.length)
@@ -861,9 +866,7 @@ class RunColours {
   // frame. The highlights hold only the ranges of the runs in
   // view and beside them, since a fold takes a closed tab's out (`fold`), so the rebuild
   // costs what the window shows.
-  /** @param {Iterable<Element>} runs */
   unpaint(runs) {
-    /** @type {Map<Highlight, Set<AbstractRange>>} */
     const gone = new Map();
     for (const run of runs) {
       for (const [highlight, range] of this.painted.get(run)?.ranges ?? []) {
@@ -887,64 +890,89 @@ class RunColours {
 }
 
 // First draws the page doesn't show, as in a closed tab, made once it has presented, one
-// a task in the order their updates asked (`show`). Until a document draws, a comment on
-// its data stands on the document (readings/anchor-resolution.js).
-/** @type {{doc: TextDocument, value: DocumentValue | null, rendering: number}[]} */
+// a task in the order their documents asked (`show`). Until a document draws, a comment
+// on its data stands on the document (readings/anchor-resolution.js).
 const drawingLater = [];
-/** @type {Promise<void> | null} */
 let drawingAfterPresentation = null;
-/** @param {TextDocument} doc @param {DocumentValue | null} value @param {number} rendering */
-function drawLater(doc, value, rendering) {
-  drawingLater.push({ doc, value, rendering });
+function drawLater(readings, args, rendering) {
+  drawingLater.push({ readings, args, rendering });
   drawingAfterPresentation ??= afterPresentation(async () => {
     for (let next; (next = drawingLater.shift());) {
       await new Promise((resolve) => setTimeout(resolve));
-      if (next.rendering !== next.doc.rendering) continue;
-      await next.doc.show(next.value, true);
+      if (next.rendering !== next.readings.rendering) continue;
+      await next.readings.show(next.args, true);
     }
     drawingAfterPresentation = null;
   });
 }
 
-class TextDocument extends LeafElement {
+// What the drawing reads: the value, compared as itself, since Leaf names the snapshot
+// that supplied a drawing by the value it set (`drawn`); the preview's kind; the
+// language the source is coloured in; the element's id, which the preview's links to
+// its places name; and whether `for` names a widget whose file the preview may edit.
+const Value = Schema.declare(
+  (value) => typeof value === "string" || (typeof value === "object" && value !== null),
+);
+const ReadingArgs = Schema.Struct({
+  value: Schema.NullOr(Value),
+  preview: Schema.NullOr(Schema.String),
+  language: Schema.NullOr(Schema.String),
+  id: Schema.String,
+  follows: Schema.Boolean,
+});
+
+export const TextDocumentMessage = UiSchema.TaggedEnum({
+  PressedMore: {},
+  HeldSource: { block: Schema.String },
+  Overflowed: { overflows: Schema.Boolean },
+  EditedAtLine: { key: Schema.String, line: Schema.Number, name: Schema.String },
+});
+
+// The drawing of one root, on the figure its view drew: the listing's rows, the
+// preview's blocks or frame, their colour and their measures (the header's "How it is
+// drawn"). It stands for the Mount's lifetime, and `close` releases what it holds.
+class Readings {
   rendering = 0;
-  // A key names a reading's datum (`mark`), or, after `preview:`, a heading of the
-  // Markdown preview by its address in the file (`headingSlugs`), so a heading's
-  // address never takes a datum's.
-  /** @param {string} key @returns {Element[]} */
-  lfElementsFor(key) {
-    const preview = this.view?.preview;
-    if (key.startsWith(PLACE)) {
-      if (!(preview instanceof HTMLDivElement)) return [];
-      const place = filePlaces(preview).get(key.slice(PLACE.length));
-      return place ? [place] : [];
-    }
-    const datum = this.querySelector(`[data-lf-datum="${CSS.escape(key)}"]`);
-    return datum ? [datum] : [];
-  }
-  // The language the text is coloured in (`codeLanguage`), read at setup while the
-  // written `<pre>` that may name it stands: the first draw replaces the `<pre>`, and a
-  // revision that names another language brings a new element. Only a document naming
-  // none takes its preview's: one naming a language Leaf can't colour stays uncoloured,
-  // as `page check` tells its author.
-  /** @type {string | null | undefined} */
-  language;
-  /** @type {(() => void) | null} */
-  finishFrame = null;
-  /** @type {Promise<void> | undefined} */
-  frameLoaded;
-  /** @type {ReturnType<TextDocument["build"]> | undefined} */
-  view;
-  /** @type {{pre: HTMLPreElement, code: HTMLElement} | null} */
-  sourceView = null;
-  /** The text the listing draws. @type {Lines} */
+  host;
+  code;
+  pre;
+  listing;
+  preview;
+  panels;
+  signal;
+  #controller = new AbortController();
+  // Whether the rows stand: a document the page doesn't show draws them later
+  // (`drawLater`).
+  built = false;
+  /** The text the listing draws. */
   lines = { text: [], endings: [] };
-  // The line each run starts on, counted as the runs are made or regrouped (`listing`,
+  // The line each run starts on, counted as the runs are made or regrouped (`fill`,
   // `regroup`) rather than from their rows when a run's lines are read (`RunColours`).
-  /** @type {readonly number[]} */
   starts = [];
-  /** @type {{columns: number, tab: number} | null} */
   lineLength = null;
+  // The runs the browser has drawn since they last forgot a height (`sizeRuns`).
+  drawn = new WeakSet();
+  // The runs the browser draws now, which syntax colour paints (`RunColours`), while
+  // the listing has a box (`listed`), so a document in a tab closed since the page
+  // loaded takes no colour.
+  shown = new Set();
+  listed = false;
+  colours = null;
+  // Whether the preview has shown, which gives the Source tab its height (`holdSource`).
+  previewShown = false;
+  // The markup each block of the Markdown preview was drawn from (`preparePreview`).
+  drawnFrom = new WeakMap();
+  // The value the Markdown preview draws, set in the task that draws it, so a gesture
+  // on the preview reads the text it shows though a newer value is still drawing.
+  previewed = null;
+  // Whether the latest first click on the Markdown preview went to a link or control in
+  // it, which a double-click there must not begin with (`editAtLine`).
+  clickedControl = false;
+  // The wait for the HTML preview's frame to load the text it was last given
+  // (`followFrame`).
+  frameText = null;
+  finishFrame = null;
+  frameLoaded;
   // A new width gives the listing's lines another length, and its runs another height.
   // So can a new face, which shows where a drawn run changes height. The runs are
   // sized again in the next frame, outside the observer's delivery: sized in it as
@@ -958,48 +986,126 @@ class TextDocument extends LeafElement {
   // Chromium's answer can take longer for each document drawn before it.
   sizes = sizeObserver((entries) => {
     for (const { target, contentRect } of entries)
-      if (target === this.view?.listing) this.list(contentRect.width > 0);
+      if (target === this.listing) this.list(contentRect.width > 0);
     nextFrame(() => {
+      if (this.signal.aborted) return;
       this.refit();
       this.holdSource();
       this.measureMore();
     });
   });
-  // The press under the readings that shows the whole document in each (`offerWhole`).
-  /** @type {{box: HTMLElement, press: HTMLButtonElement} | null} */
-  more = null;
-  // Whether the preview has shown, which gives the Source tab its height (`holdSource`).
-  previewShown = false;
-  // A press at the foot of `figure`, under its readings, that shows the whole document
-  // in each and goes, moving focus to the text it showed.
-  /** @param {HTMLElement} figure */
-  offerWhole(figure) {
-    const box = offer("div", "lf-text-document-foot");
-    box.hidden = true;
-    const press = offerAction("inline", "lf-text-document-more", "");
-    box.append(press);
-    press.addEventListener("click", () => {
-      figure.toggleAttribute("data-lf-all", true);
-      box.toggleAttribute("hidden", true);
-      const panels = this.view?.panels;
-      const text =
-        panels && !panels.preview.hidden ? panels.preview : this.sourceView?.pre;
-      if (text) focusDestination(text, "return");
-    });
-    this.more = { box, press };
-    return box;
+  // The rows meet the `pre` while it shows them, and stop as a fold closes over them
+  // (`fold`), or as the document leaves the page.
+  sight;
+  figure;
+  send;
+  args;
+
+  constructor(figure, send, args) {
+    this.figure = figure;
+    this.send = send;
+    this.args = args;
+    this.signal = this.#controller.signal;
+    this.host = figure.closest("lf-text-document");
+    this.listing = figure.querySelector(".lf-text-document-listing");
+    this.pre = this.listing.querySelector(":scope > pre");
+    this.code = this.pre.querySelector(":scope > code");
+    this.preview = figure.querySelector(".lf-text-document-preview");
+    const source = this.listing.parentElement;
+    const shown = this.preview?.parentElement;
+    this.panels =
+      shown && source && source !== figure ? { preview: shown, source } : null;
+    this.sight = new IntersectionObserver(
+      (entries) => {
+        if (entries.at(-1)?.isIntersecting === false) this.fold();
+      },
+      { root: this.pre },
+    );
+    const { signal } = this;
+    this.code.addEventListener(
+      "contentvisibilityautostatechange",
+      (event) => {
+        const { skipped, target } = event;
+        if (!(target instanceof Element)) return;
+        if (!skipped) this.drawn.add(target);
+        if (target.parentElement !== this.code) return;
+        // A run reported skipped while it stands in view stays shown, read off the
+        // boxes as `list` reads them. As a tab opens again, Chromium reports the runs
+        // in view skipped before it draws them, and its report that they draw can
+        // come after the frame that does.
+        if (skipped) {
+          if (runsInView(this.code).includes(target)) return;
+          this.shown.delete(target);
+        } else this.shown.add(target);
+        this.colourShown();
+      },
+      { capture: true, signal },
+    );
+    const drawn = this.preview;
+    if (drawn instanceof HTMLDivElement) {
+      // A first click is read as it descends, since a link's own handler may stop it.
+      // `aimedAt` answers null for a click on selected words, where a double-click may
+      // also begin.
+      drawn.addEventListener(
+        "click",
+        (event) => {
+          if (event.detail !== 1) return;
+          const aim = aimedAt(event, drawn);
+          this.clickedControl = aim !== null && aim !== drawn;
+        },
+        { capture: true, signal },
+      );
+      // A double-click's second press selects no word, which would stand selected in
+      // the preview as the editor takes the caret.
+      drawn.addEventListener(
+        "mousedown",
+        (event) => {
+          if (event.detail > 1 && !this.clickedControl && this.wordsAt(event))
+            event.preventDefault();
+        },
+        { signal },
+      );
+      drawn.addEventListener("dblclick", (event) => this.editAtLine(event), {
+        signal,
+      });
+    }
+    declare(figure, { lfElementsFor: (key) => this.elementsFor(key) });
   }
+
+  // A key names a reading's datum (`marks`), or, after `preview:`, a heading of the
+  // Markdown preview by its address in the file (`headingSlugs`), so a heading's
+  // address never takes a datum's.
+  elementsFor(key) {
+    const preview = this.preview;
+    if (key.startsWith(PLACE)) {
+      if (!(preview instanceof HTMLDivElement)) return [];
+      const place = filePlaces(preview).get(key.slice(PLACE.length));
+      return place ? [place] : [];
+    }
+    const datum = this.host.querySelector(`[data-lf-datum="${CSS.escape(key)}"]`);
+    return datum ? [datum] : [];
+  }
+
+  close() {
+    this.rendering++;
+    this.#controller.abort();
+    this.finishFrame?.();
+    this.sizes.disconnect();
+    this.sight.disconnect();
+    this.colours?.clear();
+    this.shown.clear();
+    this.host.classList.toggle("lf-rendered", false);
+  }
+
   // The Source tab takes the preview's height once the preview has shown, so switching
   // to it moves nothing below the document. A closed tab skips its contents' layout
   // (`hidden="until-found"`), so the height is read while the preview shows, after
   // each of its resizes. A document drawn on Source, as after a reload, never showed
   // its preview; it keeps the box the page first painted (`firstBox`), the written
   // source's (text-document.css), so the draw moves nothing either. Either reaches the
-  // Source tab before the frame paints.
-  /** @param {number | null} [firstBox] */
+  // Source tab before the frame paints, through the view (`previewBlock`).
   holdSource(firstBox = null) {
-    const preview = this.view?.preview;
-    const panels = this.view?.panels;
+    const { preview, panels } = this;
     if (!preview || !panels) return;
     let measured;
     if (!panels.preview.hidden) {
@@ -1009,10 +1115,11 @@ class TextDocument extends LeafElement {
       measured =
         panels.source.getBoundingClientRect().height +
         firstBox -
-        this.getBoundingClientRect().height;
+        this.host.getBoundingClientRect().height;
     else return;
-    panels.source.style.setProperty("--lf-preview-block", layoutPx(measured));
+    this.send(TextDocumentMessage.HeldSource({ block: layoutPx(measured) }));
   }
+
   // The press shows while the document's text runs past its bound: its preview's,
   // where it has one, or its listing's. Once the preview has shown, the Source tab
   // takes its height, so the press follows the preview alone: it stays as the reader
@@ -1023,47 +1130,36 @@ class TextDocument extends LeafElement {
   // hides the press where the document fills a pane or follows its end, since there
   // the box that scrolls is the reading (text-document.css).
   measureMore() {
-    const view = this.view;
-    if (!this.more || !view || view.figure.hasAttribute("data-lf-all")) return;
-    const panels = view.panels;
-    const box = !panels
-      ? this.sourceView?.pre
-      : this.previewShown
-        ? panels.preview
-        : panels.source;
-    if (box && !box.hidden)
-      this.more.box.toggleAttribute("hidden", box.scrollHeight <= box.clientHeight + 1);
+    if (this.figure.hasAttribute("data-lf-all")) return;
+    const { panels } = this;
+    const box = !panels ? this.pre : this.previewShown ? panels.preview : panels.source;
+    if (!box.hidden)
+      this.send(
+        TextDocumentMessage.Overflowed({
+          overflows: box.scrollHeight > box.clientHeight + 1,
+        }),
+      );
   }
-  // The runs the browser has drawn since they last forgot a height (`sizeRuns`).
-  drawn = new WeakSet();
-  // The runs the browser draws now, which syntax colour paints (`RunColours`), while
-  // the listing has a box (`listed`), so a document in a tab closed since the page
-  // loaded takes no colour.
-  /** @type {Set<Element>} */
-  shown = new Set();
-  listed = false;
-  /** @type {RunColours | null} */
-  colours = null;
-  /** @param {boolean} listed */
+
   // As the listing takes a box, the runs it shows are read off their boxes
   // (`runsInView`), since the browser reports which runs it draws only after the frame;
   // without a box it shows none. Kept from before a fold instead, the runs a rewrite
   // made while the fold was shut, which hold the lines now in view, stood uncoloured
   // for a frame or two as it opened.
-  /** @param {boolean} listed */
   list(listed) {
     if (listed === this.listed) return;
     this.listed = listed;
-    const code = this.sourceView?.code;
     this.shown.clear();
-    if (listed && code) for (const run of runsInView(code)) this.shown.add(run);
+    if (listed && this.built)
+      for (const run of runsInView(this.code)) this.shown.add(run);
     this.colourShown();
   }
+
   // A fold closing over the listing, a closed tab's panel or a shut details, takes the
   // colour of its runs out of the highlights every document shares. The fold makes the
   // runs `visible` (text-document.css), so they report nothing as it closes, but the
   // rows stop meeting their `pre`, which an intersection observer reports after the
-  // frame (`show`). Kept, the colour of every tab a reader had opened would stand in
+  // frame (`sight`). Kept, the colour of every tab a reader had opened would stand in
   // those highlights for the rest of the session, and the ranges they hold, growing with
   // each tab opened, would slow uncolouring (`unpaint`) and hit tests at every scroll
   // step. A size
@@ -1072,134 +1168,59 @@ class TextDocument extends LeafElement {
   // before the frame that shows it paints, and the runs in view are coloured in that
   // frame (`list`), as they would be if the fold kept their colour.
   fold() {
-    const listing = this.view?.listing;
-    if (!listing) return;
     this.list(false);
-    this.sizes.unobserve(listing);
-    this.sizes.observe(listing);
+    this.sizes.unobserve(this.listing);
+    this.sizes.observe(this.listing);
   }
+
   colourShown() {
-    const code = this.sourceView?.code;
-    if (code) this.colours?.follow(code, this.listed ? this.shown : new Set());
+    if (this.built)
+      this.colours?.follow(this.code, this.listed ? this.shown : new Set());
   }
+
   // Size the drawn runs again where the listing's line length changed.
   refit() {
-    const code = this.sourceView?.code;
-    const length = code && lineColumns(code);
+    const length = this.built ? lineColumns(this.code) : null;
     const last = this.lineLength;
     if (!length || (length.columns === last?.columns && length.tab === last.tab))
       return;
     this.lineLength = length;
-    sizeRuns(code, this.lines.text, this.starts, length, this.drawn);
-  }
-
-  setup() {
-    this.language = codeLanguage(this);
-    // A departure abandons the rendering in flight and its frame's wait, and the
-    // colour of the runs it drew, which a return draws again as they show.
-    whileConnected(this, () => {
-      this.showLone();
-      return () => {
-        this.rendering = this.rendering + 1;
-        this.finishFrame?.();
-        this.colours?.clear();
-        this.shown.clear();
-      };
-    });
-  }
-
-  // The text, set by whoever hosts the widget: Leaf from the bound source or output
-  // (the registry's `inputs.document.property`), or from the written `<pre>`; null
-  // while a bound source has none.
-  static properties = { value: { attribute: false } };
-
-  constructor() {
-    super();
-    this.addEventListener(
-      "contentvisibilityautostatechange",
-      (event) => {
-        const { skipped, target } =
-          /** @type {ContentVisibilityAutoStateChangeEvent} */ (event);
-        if (!(target instanceof Element)) return;
-        if (!skipped) this.drawn.add(target);
-        const code = this.sourceView?.code;
-        if (target.parentElement !== code) return;
-        // A run reported skipped while it stands in view stays shown, read off the
-        // boxes as `list` reads them. As a tab opens again, Chromium reports the runs
-        // in view skipped before it draws them, and its report that they draw can
-        // come after the frame that does.
-        if (skipped) {
-          if (runsInView(code).includes(target)) return;
-          this.shown.delete(target);
-        } else this.shown.add(target);
-        this.colourShown();
-      },
-      { capture: true },
-    );
-    /** @type {DocumentValue | null} */
-    this.value = null;
+    sizeRuns(this.code, this.lines.text, this.starts, length, this.drawn);
   }
 
   // A lone run is never skipped (`run`), so no change of state says it shows.
   showLone() {
-    const code = this.sourceView?.code;
-    const run = code?.childElementCount === 1 ? code.firstElementChild : null;
-    if (!code || !run) return;
+    const run = this.code.childElementCount === 1 ? this.code.firstElementChild : null;
+    if (!run) return;
     this.shown.add(run);
     this.colourShown();
   }
-
-  render() {
-    return nothing;
-  }
-
-  // Highlighting and the preview load after the draw; `updateComplete` waits for
-  // them, as a Lit element's completion does for work its update starts.
-  /** @param {import("lit").PropertyValues} changed */
-  updated(changed) {
-    super.updated(changed);
-    this.showing = this.show(this.value);
-  }
-
-  // Also waits for the drawing the latest update started: a newer update's drawing
-  // replaces one still pending.
-  async getUpdateComplete() {
-    const result = await super.getUpdateComplete();
-    await this.showing;
-    return result;
-  }
-
-  // The markup each block of the Markdown preview was drawn from (`preparePreview`).
-  /** @type {WeakMap<Node, string>} */
-  drawnFrom = new WeakMap();
-  // The value the Markdown preview draws, set in the task that draws it, so a gesture
-  // on the preview reads the text it shows though a newer value is still drawing.
-  /** @type {DocumentValue | null} */
-  previewed = null;
-  // Whether the latest first click on the Markdown preview went to a link or control in
-  // it, which a double-click there must not begin with (`editAtLine`).
-  clickedControl = false;
 
   // The words a plain primary press on the Markdown preview lands on, as a caret in
   // their text, with the file the preview draws, when `for` names the widget holding
   // the file. Null for a press on a link, a control or a picture, and for a preview
   // bound otherwise.
-  /** @param {MouseEvent} event */
   wordsAt(event) {
     const value = this.previewed;
-    const preview = this.view?.preview;
+    const preview = this.preview;
     if (
       typeof value !== "object" ||
       !value?.key ||
       !preview ||
       !plainPress(event) ||
-      !this.hasAttribute("for") ||
+      !this.args.follows ||
       aimedAt(event, preview) !== preview
     )
       return null;
     const caret = document.caretPositionFromPoint(event.clientX, event.clientY);
     return caret?.offsetNode instanceof Text
-      ? { key: value.key, name: value.name, text: value.text, preview, caret }
+      ? {
+          key: value.key,
+          name: value.name,
+          text: value.text,
+          preview,
+          caret: { node: caret.offsetNode, offset: caret.offset },
+        }
       : null;
   }
 
@@ -1208,11 +1229,10 @@ class TextDocument extends LeafElement {
   // file (`markdownSourceOffset`), reading the file's HTML as the preview draws it
   // (`markdownFileFragment`), and the widget `for` names reveals `<key>:<line>`,
   // as the file editor does for a link to that line (lf-file-editor.js,
-  // `lfRevealDatum`). The widget is assumed to answer such a key: the file editor is
-  // the one widget whose `text-document` value names a file by `key`. A double-click
-  // whose first click followed a link acts no further, though the link scrolled other
-  // words under its second press.
-  /** @param {MouseEvent} event */
+  // `lfRevealDatum`), which `update` asks of Leaf. The widget is assumed to answer such
+  // a key: the file editor is the one widget whose `text-document` value names a file
+  // by `key`. A double-click whose first click followed a link acts no further, though
+  // the link scrolled other words under its second press.
   editAtLine(event) {
     const words = this.clickedControl ? null : this.wordsAt(event);
     const offset =
@@ -1220,20 +1240,14 @@ class TextDocument extends LeafElement {
       markdownSourceOffset(
         words.preview,
         words.text,
-        words.caret.offsetNode,
+        words.caret.node,
         words.caret.offset,
         true,
       );
     if (!words || offset === null) return;
     const line = words.text.slice(0, offset).split(/\r\n|\r|\n/).length;
-    void Effect.runPromise(
-      NavigateToDatum.make({
-        reference: "for",
-        key: `${words.key}:${line}`,
-        success: "",
-        missing: `${words.name} is no longer available.`,
-        focus: true,
-      }).effect.pipe(leafServices(this)),
+    this.send(
+      TextDocumentMessage.EditedAtLine({ key: words.key, line, name: words.name }),
     );
   }
 
@@ -1250,7 +1264,6 @@ class TextDocument extends LeafElement {
   // it in a new tab, as a link that leaves the page does (`pageLinks`). Any other
   // fragment names the page's own place. A fold the text changed inside stays as the
   // reader left it.
-  /** @param {string} source @param {string | null} file @param {string | null} binding @param {number} rendering */
   async preparePreview(source, file, binding, rendering) {
     const content = await markdownFileFragment(source, pageLinks);
     for (const element of content.querySelectorAll("[id], a[name]")) {
@@ -1260,16 +1273,16 @@ class TextDocument extends LeafElement {
       element.setAttribute("data-lf-place", name);
     }
     const places = filePlaces(content);
+    const { id } = this.args;
     for (const link of content.querySelectorAll('a[href^="#"]')) {
       const name = (link.getAttribute("href") ?? "").slice(1);
-      if (this.id && name && places.has(slugWords(name)))
-        link.setAttribute("href", `#${this.id}:${PLACE}${name}`);
+      if (id && name && places.has(slugWords(name)))
+        link.setAttribute("href", `#${id}:${PLACE}${name}`);
     }
     const files = binding ? boundFile(binding) : null;
     if (files) {
       // A reference with no scheme or root of its own, as `docs/guide.md` or
       // `../logo.svg`, names a file by its path from the bound file's folder.
-      /** @param {string | null} reference */
       const beside = (reference) => {
         if (reference === null || URL.parse(reference) || /^[/?#]/.test(reference))
           return null;
@@ -1301,7 +1314,7 @@ class TextDocument extends LeafElement {
     }
     const fresh = [...content.childNodes];
     const markups = fresh.map(drawnMarkup);
-    const drawn = this.view?.preview;
+    const drawn = this.preview;
     // Another file draws afresh, its folds as it writes them.
     if (
       !(drawn instanceof HTMLDivElement) ||
@@ -1309,7 +1322,6 @@ class TextDocument extends LeafElement {
       fileOf(this.previewed) !== file
     )
       return { nodes: fresh, markups };
-    /** @type {Map<string, ChildNode[]>} */
     const standing = new Map();
     for (const node of drawn.childNodes) {
       const markup = this.drawnFrom.get(node);
@@ -1318,7 +1330,6 @@ class TextDocument extends LeafElement {
       if (nodes) nodes.push(node);
       else standing.set(markup, [node]);
     }
-    /** @type {Map<string, number>} */
     const taken = new Map();
     const nodes = fresh.map((node, at) => {
       const markup = markups[at] ?? "";
@@ -1329,7 +1340,6 @@ class TextDocument extends LeafElement {
     // A fold stays as the reader left it where the text changed inside it: it takes
     // the state of the fold drawn with the same summary, the first of them for the
     // first, since a block the text changed is drawn afresh.
-    /** @type {Map<string, HTMLDetailsElement[]>} */
     const shown = new Map();
     for (const fold of drawn.querySelectorAll("details")) {
       const summary = fold.querySelector(":scope > summary")?.textContent ?? "";
@@ -1350,106 +1360,102 @@ class TextDocument extends LeafElement {
     await Promise.all(
       nodes
         .filter((node, at) => node === fresh[at] && node instanceof Element)
-        .map((node) => dressCode(/** @type {Element} */ (node))),
+        .map((node) => dressCode(node)),
     );
     return rendering === this.rendering ? { nodes, markups } : null;
   }
 
-  /** @param {DocumentValue | null} value @param {boolean} [presented] whether this draw waited for the page to present */
-  async show(value, presented = false) {
+  // The HTML preview's frame loads each text the view writes in its `srcdoc`, in a task
+  // after the draw that wrote it, so the wait for that load starts in the draw's task,
+  // before the awaits that start `show`.
+  followFrame({ value }) {
+    const frame = this.preview;
+    const source = textOf(value);
+    if (!(frame instanceof HTMLIFrameElement) || source === this.frameText) return;
+    this.frameText = source;
+    this.finishFrame?.();
+    this.frameLoaded = new Promise((resolve) => {
+      const finish = () => {
+        frame.removeEventListener("load", finish);
+        if (this.finishFrame === finish) this.finishFrame = null;
+        resolve(undefined);
+      };
+      this.finishFrame = finish;
+      frame.addEventListener("load", finish);
+    });
+  }
+
+  // Draws `args` and returns once its drawing stands: the rows, the preview, and the
+  // frame's load. `presented` says this draw waited for the page to present.
+  async show(args, presented = false) {
+    this.args = args;
     const rendering = this.rendering + 1;
     this.rendering = rendering;
-    const source = typeof value === "string" ? value : (value?.text ?? "");
-    const name = typeof value === "string" ? null : (value?.name ?? null);
-    // The file's identity: its stable key where the value gives one, else its name.
+    const { value, preview, language } = args;
+    const { host } = this;
+    const source = textOf(value);
     const file = fileOf(value);
     // The binding of a file the page binds, which a bound file's value and its
     // editor's name by `key`.
     const binding = typeof value === "string" ? null : (value?.key ?? null);
-    const preview = this.getAttribute("preview");
     try {
       if (preview) await import("./lf-tabs.js");
-      const language = this.language === undefined ? preview : this.language;
       if (language) await ensureSyntaxLanguage(language);
       if (preview === "markdown") {
         let failure;
         if (!(await loadMarkdown((error) => (failure = error)))) throw failure;
       }
       // A document the page shows draws at once; one it doesn't, as in a closed tab,
-      // first draws once the page has presented (`drawLater`), and this update
-      // completes without it: the page counts the draws as an arrival. Drawn in page
-      // order, a reload on the last of many tabs would show its document only after all
-      // the documents before it. Drawn before presentation, they would hold it back, and
-      // Firefox, which styles a closed tab's rows too, would restyle every one of them as
-      // the page presented.
-      if (!this.sourceView) {
-        this.listed = this.checkVisibility();
-        if (!this.listed && !presented) return drawLater(this, value, rendering);
+      // first draws once the page has presented (`drawLater`), and this draw completes
+      // without it: the page counts the draws as an arrival. Drawn in page order, a
+      // reload on the last of many tabs would show its document only after all the
+      // documents before it. Drawn before presentation, they would hold it back, and
+      // Firefox, which styles a closed tab's rows too, would restyle every one of them
+      // as the page presented.
+      if (!this.built) {
+        this.listed = host.checkVisibility();
+        if (!this.listed && !presented) return drawLater(this, args, rendering);
       }
       // The Markdown preview's next children, prepared before this draw writes
-      // anything, so the source rows, the preview and the marks naming their revision
-      // change together in one task (`preparePreview`).
+      // anything, so the source rows and the preview change together in one task
+      // (`preparePreview`).
       const blocks =
         preview === "markdown"
           ? await this.preparePreview(source, file, binding, rendering)
           : null;
-      if (rendering !== this.rendering || !this.isConnected) return;
+      if (rendering !== this.rendering) return;
       const next = lines(source);
       const { text } = next;
       if (this.colours?.lang !== language) {
         this.colours?.clear();
         this.colours = language
           ? new RunColours(language, (error) => {
-              if (this.isConnected)
-                this.dispatchEvent(
-                  new ErrorEvent("error", {
-                    error,
-                    bubbles: true,
-                    composed: true,
-                  }),
+              if (host.isConnected)
+                host.dispatchEvent(
+                  new ErrorEvent("error", { error, bubbles: true, composed: true }),
                 );
             })
           : null;
       }
-      const view = (this.view ??= this.build(preview));
-      const label =
-        this.getAttribute("label") ??
-        name ??
-        this.getAttribute("source") ??
-        this.getAttribute("for");
-      keepsText(view.caption, value == null ? `${label} · no data` : label);
-      // An HTML preview's frame is named by the same label, the file's name included.
-      if (view.preview instanceof HTMLIFrameElement)
-        keeps(view.preview, "title", `${label} preview`);
       const previous = this.lines;
       this.lines = next;
       // The first line the new text changes, past the end where it changes none.
       let from = 0;
-      if (!this.sourceView) {
-        const { pre, code, starts } = listing(next);
-        this.starts = starts;
-        setChildren(view.listing, [pre]);
-        this.sourceView = { pre, code };
-        // The rows meet the `pre` while it shows them, and stop as a fold closes over
-        // them (`fold`), or as the document leaves the page.
-        new IntersectionObserver(
-          (entries) => {
-            if (entries.at(-1)?.isIntersecting === false) this.fold();
-          },
-          { root: pre },
-        ).observe(code);
-        this.sizes.observe(view.listing);
-        this.sizes.observe(code);
-        if (view.panels && view.preview) {
-          this.sizes.observe(view.panels.preview);
-          this.sizes.observe(view.panels.source);
-          this.sizes.observe(view.preview);
+      if (!this.built) {
+        this.starts = fill(this.code, next);
+        this.built = true;
+        this.sight.observe(this.code);
+        this.sizes.observe(this.listing);
+        this.sizes.observe(this.code);
+        if (this.panels && this.preview) {
+          this.sizes.observe(this.panels.preview);
+          this.sizes.observe(this.panels.source);
+          this.sizes.observe(this.preview);
         }
       } else {
         // The pre owns provenance and scroll; the code owns its native reach stop.
         // Rewrite only their source rows, leaving those independent owners in place
         // while unchanged lines keep their text nodes and selection.
-        const { pre, code } = this.sourceView;
         const found = changes(previous, next);
         if (found) from = found[0]?.to ?? Infinity;
         else
@@ -1460,150 +1466,235 @@ class TextDocument extends LeafElement {
           )
             from++;
         const { touched, starts } = found
-          ? rewrite(code, found, next, this.shown, this.starts)
-          : refill(code, next, this.shown, this.starts);
+          ? rewrite(this.code, found, next, this.shown, this.starts)
+          : refill(this.code, next, this.shown, this.starts);
         this.starts = starts;
         if (this.lineLength)
-          sizeRuns(code, text, starts, this.lineLength, this.drawn, touched);
-        if (pre.style.getPropertyValue("--lf-number-digits") !== digits(next))
-          pre.style.setProperty("--lf-number-digits", digits(next));
+          sizeRuns(this.code, text, starts, this.lineLength, this.drawn, touched);
       }
-      const { code } = this.sourceView;
       for (const run of [...this.shown])
-        if (run.parentElement !== code) this.shown.delete(run);
+        if (run.parentElement !== this.code) this.shown.delete(run);
       if (this.colours) {
-        this.colours.changed(text, code, from, this.starts);
+        this.colours.changed(text, this.code, from, this.starts);
         this.colourShown();
       }
-      // The press says how long the document it shows is.
-      if (this.more) keepsText(this.more.press, `Show all ${text.length} lines`);
-      let loaded = this.frameLoaded;
-      const previewNode = view.preview;
-      if (previewNode instanceof HTMLDivElement && blocks) {
-        setRenderedChildren(previewNode, blocks.nodes);
-        previewNode.childNodes.forEach((node, at) =>
+      const loaded = this.frameLoaded;
+      const shown = this.preview;
+      if (shown instanceof HTMLDivElement && blocks) {
+        setRenderedChildren(shown, blocks.nodes);
+        shown.childNodes.forEach((node, at) =>
           this.drawnFrom.set(node, blocks.markups[at] ?? ""),
         );
         this.previewed = value;
-      } else if (
-        previewNode instanceof HTMLIFrameElement &&
-        (!previewNode.isConnected ||
-          !previewNode.hasAttribute("srcdoc") ||
-          previewNode.srcdoc !== source)
-      ) {
-        this.finishFrame?.();
-        loaded = this.frameLoaded = new Promise((resolve) => {
-          const finish = () => {
-            previewNode.removeEventListener("load", finish);
-            if (this.finishFrame === finish) this.finishFrame = null;
-            resolve(undefined);
-          };
-          this.finishFrame = finish;
-          previewNode.addEventListener("load", finish);
-        });
-        if (!previewNode.hasAttribute("srcdoc") || previewNode.srcdoc !== source)
-          previewNode.srcdoc = source;
       }
+      // The box the page first painted, the written source's, which a document drawn
+      // on its Source tab keeps (`holdSource`), read before the drawing replaces it.
+      const first = !host.classList.contains("lf-rendered");
       const firstBox =
-        view.panels && !view.figure.isConnected
-          ? this.getBoundingClientRect().height
-          : null;
-      setChildren(this, [view.figure]);
+        this.panels && first ? host.getBoundingClientRect().height : null;
+      // The drawing stands in place of the written source (text-document.css).
+      host.classList.toggle("lf-rendered", true);
       // The preview's code is coloured and its formulas typeset, as a Markdown body's
       // are, once it stands in the page, whose face decides its colour.
-      const dressed =
-        previewNode instanceof HTMLDivElement ? dressCode(previewNode) : null;
+      const dressed = shown instanceof HTMLDivElement ? dressCode(shown) : null;
       this.showLone();
       if (this.listed) this.refit();
-      // Reports the draw: marks its text's items for whoever hosts the widget, in the
-      // turn that announces them (`drawn`), so on a Leaf page comments on them anchor to
-      // the document's data.
-      if (view.preview) {
-        mark(this.sourceView.pre, "source", file);
-        mark(view.preview, "preview", file);
-      } else mark(view.figure, "document", file);
-      this.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
-      if (loaded) await loaded;
-      if (rendering !== this.rendering || !this.isConnected) return;
-      this.classList.toggle("lf-rendered", true);
+      // Reports the draw, in the turn its marks name the value (`marks`), so on a Leaf
+      // page comments on its text anchor to the document's data.
+      host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
       // Measured once drawn, since until then the host wears the source face
       // (reading.css), and before the dressing lands, in the task that drew the
       // document, so a reload on the Source tab moves nothing.
       this.holdSource(firstBox);
       this.measureMore();
+      if (loaded) await loaded;
       await dressed;
     } catch (error) {
-      if (rendering !== this.rendering || !this.isConnected) return;
-      failSoft(this, error, source);
+      if (rendering !== this.rendering) return;
+      failSoft(host, error, source);
     }
-  }
-
-  /** @param {string | null} preview
-   * @returns {{figure: HTMLElement, caption: HTMLElement, listing: HTMLDivElement, preview: HTMLElement | null, panels: {preview: HTMLElement, source: HTMLElement} | null}} */
-  build(preview) {
-    const figure = document.createElement("figure");
-    figure.className = "lf-text-document-view";
-    const caption = document.createElement("figcaption");
-    const listing = document.createElement("div");
-    listing.className = "lf-text-document-listing lf-ring-frame";
-    listing.toggleAttribute("data-lf-scroll", true);
-    figure.append(caption);
-    if (!preview) {
-      figure.append(listing, this.offerWhole(figure));
-      return { figure, caption, listing, preview: null, panels: null };
-    }
-    const tabs = document.createElement("lf-tabs");
-    tabs.id = `${this.id}--views`;
-    // Its members are this document's data readings, not authored page content.
-    keeps(tabs, "data-lf-gen", "1");
-    const bound = this.getAttribute("data-lf-bound") ?? "start";
-    const rendered = document.createElement("lf-tab");
-    rendered.id = `${this.id}--preview`;
-    rendered.setAttribute("label", "Preview");
-    rendered.setAttribute("data-lf-bound", bound);
-    const literal = document.createElement("lf-tab");
-    literal.id = `${this.id}--source`;
-    literal.setAttribute("label", "Source");
-    literal.setAttribute("data-lf-bound", bound);
-    const drawn =
-      preview === "html"
-        ? document.createElement("iframe")
-        : document.createElement("div");
-    drawn.className = "lf-text-document-preview";
-    if (drawn instanceof HTMLIFrameElement)
-      drawn.setAttribute("sandbox", "allow-scripts");
-    else {
-      // A first click is read as it descends, since a link's own handler may stop it.
-      // `aimedAt` answers null for a click on selected words, where a double-click may
-      // also begin.
-      drawn.addEventListener(
-        "click",
-        (event) => {
-          if (event.detail !== 1) return;
-          const aim = aimedAt(event, drawn);
-          this.clickedControl = aim !== null && aim !== drawn;
-        },
-        { capture: true },
-      );
-      // A double-click's second press selects no word, which would stand selected in
-      // the preview as the editor takes the caret.
-      drawn.addEventListener("mousedown", (event) => {
-        if (event.detail > 1 && !this.clickedControl && this.wordsAt(event))
-          event.preventDefault();
-      });
-      drawn.addEventListener("dblclick", (event) => this.editAtLine(event));
-    }
-    rendered.append(drawn);
-    literal.append(listing);
-    tabs.append(rendered, literal);
-    figure.append(tabs, this.offerWhole(figure));
-    return {
-      figure,
-      caption,
-      listing,
-      preview: drawn,
-      panels: { preview: rendered, source: literal },
-    };
   }
 }
-customElements.define("lf-text-document", TextDocument);
+
+// The drawing on the figure (`Readings`), which draws each change of its args and tells
+// `update` what it measured and what the reader asked of the preview. Each draw it
+// starts is said with a `pending-task`, which settles once that drawing stands.
+const ReadingsMount = Mount.makeStream(
+  "Readings",
+  { args: ReadingArgs.fields },
+  (figure, initial, changes) =>
+    Stream.callback((queue) =>
+      Effect.gen(function* () {
+        const readings = new Readings(
+          figure,
+          (message) => Queue.offerUnsafe(queue, message),
+          initial,
+        );
+        yield* Effect.addFinalizer(() => Effect.sync(() => readings.close()));
+        yield* Stream.runForEach(changes, (args) =>
+          Effect.sync(() => {
+            readings.followFrame(args);
+            readings.host.dispatchEvent(new PendingTaskEvent(readings.show(args)));
+          }),
+        );
+      }),
+    ),
+);
+
+// The figure, which the press under it reaches the readings through.
+const View = Html.ref("TextDocument.view", "figure");
+
+// Shows the whole document, which the press asked for, and takes the reader to the
+// text they now read whole: the preview where its tab is open, else the listing. Which
+// tab is open is lf-tabs', so it is read off the panel once this draw has committed.
+export const ShowWhole = Command.make("ShowWholeDocument", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const figure = Option.getOrNull(yield* refs.lookup(View));
+    const panel = figure?.querySelector(".lf-text-document-preview")?.closest("lf-tab");
+    const text =
+      panel && !panel.hidden
+        ? panel
+        : figure?.querySelector(".lf-text-document-listing > pre");
+    if (text) focusDestination(text, "return");
+    return Component.noop;
+  }),
+);
+
+const Tabs = Html.customElement({ tag: "lf-tabs" });
+const Tab = Html.customElement({ tag: "lf-tab" });
+
+export const TextDocument = Html.component({
+  name: "TextDocument",
+  props: Schema.Struct({
+    ...widgetProps,
+    value: Schema.optional(Schema.NullOr(Value)),
+    id: Schema.String,
+    label: Schema.NullOr(Schema.String),
+    source: Schema.NullOr(Schema.String),
+    reference: Schema.NullOr(Schema.String),
+    preview: Schema.NullOr(Schema.String),
+    language: Schema.NullOr(Schema.String),
+    bound: Schema.String,
+  }),
+  model: Schema.Struct({
+    all: Schema.Boolean,
+    overflows: Schema.Boolean,
+    previewBlock: Schema.NullOr(Schema.String),
+  }),
+  message: TextDocumentMessage,
+}).make({
+  init: () => ({ all: false, overflows: false, previewBlock: null }),
+  update: {
+    PressedMore: ($) => $.evolve({ all: true }).run(ShowWhole.make()),
+    HeldSource: ($, { block }) =>
+      block === $.model.previewBlock ? $ : $.evolve({ previewBlock: block }),
+    Overflowed: ($, { overflows }) =>
+      overflows === $.model.overflows ? $ : $.evolve({ overflows }),
+    EditedAtLine: ($, { key, line, name }) =>
+      $.run(
+        NavigateToDatum.make({
+          reference: "for",
+          key: `${key}:${line}`,
+          success: "",
+          missing: `${name} is no longer available.`,
+          focus: true,
+        }).pipe(Command.asNoop),
+      ),
+  },
+  view: (h, { all, overflows, previewBlock }) => {
+    const { id, label, reference, preview, language, bound } = h.props;
+    const value = h.props.value ?? null;
+    const source = textOf(value);
+    const file = fileOf(value);
+    const named = label ?? nameOf(value) ?? h.props.source ?? reference ?? "";
+    const count = lineCount(source);
+    const listing = h.div
+      .class("lf-text-document-listing lf-ring-frame")
+      .attr("data-lf-scroll", "")
+      .children(
+        h.pre
+          .style({ "--lf-number-digits": digits(count) })
+          .attrs(preview ? marks("source", file) : {})
+          .children(h.code),
+      );
+    // The press under the readings, which shows the whole document in each and goes.
+    const more = h.div
+      .attrs(offerAttributes("div", "lf-text-document-foot"))
+      .attr("hidden", all || !overflows ? "" : undefined)
+      .children(
+        h.button
+          .attrs(pressAttributes("inline", "lf-text-document-more"))
+          .on("click", TextDocumentMessage.PressedMore())
+          .children(`Show all ${count} lines`),
+      );
+    const shown = marks("preview", file);
+    const readings = preview
+      ? [
+          Tabs(h)
+            .attr("id", `${id}--views`)
+            // Its members are this document's data readings, not authored page content.
+            .attr("data-lf-gen", "1")
+            .children(
+              Tab(h)
+                .attr("id", `${id}--preview`)
+                .attr("label", "Preview")
+                .attr("data-lf-bound", bound)
+                .children(
+                  preview === "html"
+                    ? h.iframe
+                        .class("lf-text-document-preview")
+                        .attrs(shown)
+                        .attr("sandbox", "allow-scripts")
+                        // Named by the same label, the file's name included.
+                        .attr("title", `${named} preview`)
+                        .attr("srcdoc", source)
+                    : h.div.class("lf-text-document-preview").attrs(shown),
+                ),
+              Tab(h)
+                .attr("id", `${id}--source`)
+                .attr("label", "Source")
+                .attr("data-lf-bound", bound)
+                .style(previewBlock ? { "--lf-preview-block": previewBlock } : {})
+                .children(listing),
+            ),
+        ]
+      : [listing];
+    return h.figure
+      .class("lf-text-document-view")
+      .attr("data-lf-all", all ? "" : undefined)
+      .attrs(preview ? {} : marks("document", file))
+      .ref(View)
+      .onMount(
+        ReadingsMount({ value, preview, language, id, follows: reference !== null }),
+      )
+      .children(
+        h.figcaption.children(value === null ? `${named} · no data` : named),
+        ...readings,
+        more,
+      );
+  },
+});
+
+defineWidget("lf-text-document", TextDocument, {
+  // The text, set by whoever hosts the widget: Leaf from the bound source or output
+  // (the registry's `inputs.document.property`), or from the written `<pre>`; null
+  // while a bound source has none.
+  properties: ["value"],
+  inputs: (element) => {
+    const preview = element.getAttribute("preview");
+    // The language the text is coloured in (`codeLanguage`): the written `<pre>`'s or
+    // the element's, and only for a document naming none, its preview's. One naming a
+    // language Leaf can't colour stays uncoloured, as `page check` tells its author.
+    const named = codeLanguage(element);
+    return {
+      id: element.id,
+      label: element.getAttribute("label"),
+      source: element.getAttribute("source"),
+      reference: element.getAttribute("for"),
+      preview,
+      language: named === undefined ? preview : named,
+      bound: element.getAttribute("data-lf-bound") ?? "start",
+    };
+  },
+});

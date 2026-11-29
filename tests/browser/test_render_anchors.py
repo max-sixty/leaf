@@ -4397,16 +4397,16 @@ TWO_FILE_MANIFEST = {
     ]
 }
 
-# Hold the second file's textual rendering. Its complete Git evidence is already
-# checked before either closed row is shown.
+# Hold the second file's textual rendering, which Pierre's renderer draws. Its
+# complete Git evidence is already checked before either closed row is shown.
 HOLD_SECOND_FILE = """
-          customElements.whenDefined('lf-diff').then(() => {
-            const prototype = customElements.get('lf-diff').prototype;
-            const prepare = prototype.prepareEntry;
-            prototype.prepareEntry = async function(...args) {
-              if (args[0].path === 'second.py' && !window.__leafReleaseSecond)
+          customElements.whenDefined('lf-diff').then(async () => {
+            const { DiffHunksRenderer } = await import('/vendor/pierre-diffs.esm.js');
+            const render = DiffHunksRenderer.prototype.asyncRender;
+            DiffHunksRenderer.prototype.asyncRender = async function(file, ...rest) {
+              if (file.name === 'second.py' && !window.__leafReleaseSecond)
                 await new Promise(resolve => { window.__leafReleaseSecond = resolve; });
-              return prepare.apply(this, args);
+              return render.call(this, file, ...rest);
             };
           });
 """

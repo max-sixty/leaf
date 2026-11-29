@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import page_at_rest
 from render_cases_navigation import CHIPS, DIFF_PAGE, _publish
+from render_cases_widgets import HOLD_DIFF_RENDER
 from render_harness import (
     LONG_PAGE,
     PANEL,
@@ -2609,16 +2610,9 @@ def test_restore_selection_failed_datum_hydration_leaves_history_untouched(
     expect(page.locator(".lf-fab-bar")).to_be_visible()
     page.keyboard.press("Escape")
     page.locator("lf-diff summary").click()
-    # Evidence admission precedes listing; delay the textual preparation that
-    # selection travel needs after the new closed file has been presented.
-    page.evaluate("""() => {
-      const host = document.querySelector('#patch');
-      const prepare = host.prepareEntry;
-      host.prepareEntry = async function(...args) {
-        await new Promise(resolve => { window.releaseSelectionDatum = resolve; });
-        return prepare.apply(this, args);
-      };
-    }""")
+    # Evidence admission precedes listing; delay the textual drawing that selection
+    # travel needs after the new closed file has been presented.
+    page.evaluate(HOLD_DIFF_RENDER, None)
     page_data_model.cmd_data_set(
         serve.page_dir,
         "review-patch",
@@ -2637,14 +2631,14 @@ def test_restore_selection_failed_datum_hydration_leaves_history_untouched(
     before = page.evaluate("({length:history.length,key:navigation.currentEntry.key})")
     page.keyboard.press("g")
     page.keyboard.press("v")
-    page.wait_for_function("typeof releaseSelectionDatum === 'function'")
+    page.wait_for_function("window.__leafDiffHeld.length > 0")
     assert (
         page.evaluate("({length:history.length,key:navigation.currentEntry.key})")
         == before
     )
     if cancel:
         page.keyboard.press("Escape")
-    page.evaluate("releaseSelectionDatum()")
+    page.evaluate("window.__leafReleaseDiffs()")
     expect(line).to_contain_text("violet")
     if not cancel:
         # The page's field wears `c` once the key has let go of the line scrolled away.

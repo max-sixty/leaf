@@ -15,6 +15,7 @@ from render_cases_widgets import (
     DIFF_PRESS,
     DIFF_ROW_FILL,
     DIFF_ROW_PLACEMENT,
+    HOLD_DIFF_RENDER,
     LONG_LINE_DIFF_PAGE,
     MANIFEST_DIFF_PAGE,
     MULTI_HUNK_PATCH,
@@ -88,8 +89,11 @@ def test_an_unbound_diff_draws_and_clears_a_host_value(browser, serve):
             marks: [...diff.shadowRoot.querySelectorAll('[data-lf-datum]')]
               .map(node => node.dataset.lfDatum),
           }));
+          const drawn = new Promise((resolve) =>
+            diff.addEventListener('drawn', (event) =>
+              event.detail.value === value && resolve()));
           diff.value = value;
-          await diff.updateComplete;
+          await drawn;
         }""",
         replacement,
     )
@@ -749,9 +753,12 @@ def test_a_diff_refresh_keeps_the_readers_inspection(browser, serve):
     scroll_settled(page)
     reading = """() => {
       const diff = document.querySelector('lf-diff');
+      const root = diff.shadowRoot;
       return {scroll: scrollY,
-              files: diff.shownEntries().map(entry => entry.record.path),
-              open: diff.fileEntries.map(entry => entry.details.open),
+              files: [...root.querySelectorAll('.lf-diff-file:not([hidden])')]
+                .map(file => file.dataset.lfPath),
+              open: [...root.querySelectorAll('details.lf-diff-fold')]
+                .map(details => details.open),
               focus: diff.shadowRoot.activeElement?.className,
               top: diff.lfDataDatum('[\"app/handlers.py\",\"new\",81]').getBoundingClientRect().top};
     }"""
@@ -978,12 +985,11 @@ def test_a_diff_of_a_file_and_its_committed_text_follows_the_typing(
 
 def test_a_closed_diff_file_reads_current_evidence_across_source_forms(browser, serve):
     """File disclosure keeps its owner and loads the current patch in either form: the
-    evidence goes from a raw patch to a manifest while the file is closed, then back."""
+    evidence goes from a raw patch to a manifest while the file is closed, then back.
+    The closed file keeps none of its earlier rows, so they draw afresh as it opens."""
     url = serve(LONG_LINE_DIFF_PAGE)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", MULTI_HUNK_PATCH)
     page = open_page(browser, url)
-    code = page.locator("lf-diff code[data-code]").first
-    code.evaluate("node => { node.scrollLeft = 200; }")
     summary = page.locator("lf-diff summary").first
     row = page.locator('lf-diff [data-lf-datum=\'["app/handlers.py","new",2]\']')
     for words, form in (("new beginning", patch_manifest), ("new start", None)):
@@ -996,7 +1002,58 @@ def test_a_closed_diff_file_reads_current_evidence_across_source_forms(browser, 
         rendered(page)
         summary.click()
         expect(row).to_contain_text(words)
-        assert code.evaluate("node => node.scrollLeft") == 200, words
+
+
+def test_a_step_into_a_file_a_revision_removes_ends_there(browser, serve):
+    """A hunk step into a closed file opens it and waits for its lines to draw. A
+    revision that takes the file away first ends the step, so the file coming back in a
+    later revision lands nothing: the page stays where the reader left it."""
+
+    def patch(*names):
+        return "".join(
+            f"diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n"
+            "@@ -1 +1 @@\n-old\n+new\n"
+            for name in names
+        )
+
+    url = serve(
+        leaf_page(
+            "Steps",
+            "<h1 id='t'>Steps</h1>"
+            + "<p>Before the patch.</p>" * 30
+            + '<lf-diff id="patch" source="review-patch" collapsed></lf-diff>'
+            + "<p>After the patch.</p>" * 30,
+        )
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch("a.py", "b.py"))
+    page = open_page(browser, url)
+    heads = page.locator("lf-diff summary")
+    expect(heads).to_have_count(2)
+    page.evaluate(HOLD_DIFF_RENDER, ["a.py"])
+    heads.first.focus()
+    page.keyboard.press("]")
+    page.wait_for_function("window.__leafDiffHeld.length > 0")
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch("b.py"))
+    told(page)
+    expect(heads).to_have_count(1)
+    page.evaluate("window.__leafReleaseDiffs()")
+    rendered(page)
+    page.evaluate("""() => {
+        const title = document.getElementById('t');
+        title.tabIndex = -1;
+        title.focus();
+        window.scrollTo(0, 0);
+    }""")
+    scroll_settled(page)
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch("a.py", "b.py"))
+    told(page)
+    # The file returns open, as the step left its fold, and draws its lines.
+    expect(page.locator('lf-diff [data-lf-datum=\'["a.py","new",1]\']')).to_have_count(
+        1
+    )
+    rendered(page)
+    scroll_settled(page)
+    assert page.evaluate("() => [scrollY, document.activeElement?.id]") == [0, "t"]
 
 
 def test_a_diff_recovers_from_each_failure_on_the_next_good_source(browser, serve):
@@ -1283,12 +1340,7 @@ def test_a_diff_refresh_leaves_an_inline_reply_to_its_thread_owner(
 
 
 def test_a_file_opened_while_a_newer_source_draws_shows_the_newer_lines(browser, serve):
-    """A closed file opened while a newer revision prepares shows that revision.
-
-    Opening it waits for that revision's drawing. A rendering of the file's older
-    lines started at once would carry the same rendering number as the newer
-    revision, and would put the older lines back if it landed after it.
-    """
+    """A closed file opened while a newer revision is drawing shows that revision."""
 
     def patch(path, word):
         return (
@@ -1307,39 +1359,18 @@ def test_a_file_opened_while_a_newer_source_draws_shows_the_newer_lines(browser,
     expect(page.locator('lf-diff [data-lf-datum=\'["a.py","new",1]\']')).to_have_text(
         "first"
     )
-    # Hold the newer revision's preparation of the open file, and any preparation of
-    # the closed file's older lines until that revision has committed. The second
-    # toggle listener runs after the widget's own has started the file's load.
-    page.evaluate("""() => {
-      const diff = document.getElementById('patch');
-      const prepare = diff.prepareEntry;
-      const older = new Set(diff.fileEntries.map(({source}) => source));
-      window.__leafHeld = {};
-      diff.fileEntries[1].details.addEventListener('toggle', () => {
-        window.__leafHeld.opened = true;
-      });
-      diff.prepareEntry = async function(source, renderKey) {
-        if (!older.has(source) && source.path === 'a.py')
-          await new Promise(resolve => { window.__leafHeld.newer = resolve; });
-        if (older.has(source) && source.path === 'b.py')
-          await new Promise(resolve => { window.__leafHeld.older = resolve; });
-        return prepare.call(this, source, renderKey);
-      };
-    }""")
+    # Hold the newer revision's drawing of the open file, and open the closed one
+    # while it is held.
+    page.evaluate(HOLD_DIFF_RENDER, None)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", value("latest"))
-    page.wait_for_function("Boolean(window.__leafHeld.newer)")
+    page.wait_for_function("window.__leafDiffHeld.some(({ name }) => name === 'a.py')")
     b.click()
-    page.wait_for_function("window.__leafHeld.opened === true")
-    page.evaluate("""async () => {
-      const diff = document.getElementById('patch');
-      const b = diff.fileEntries.find(({record}) => record.path === 'b.py');
-      const older = b.loading?.promise;
-      window.__leafHeld.newer();
-      await diff.updateComplete;
-      window.__leafHeld.older?.();
-      await older;
-    }""")
+    page.wait_for_function("window.__leafDiffHeld.some(({ name }) => name === 'b.py')")
+    page.evaluate("window.__leafReleaseDiffs()")
     expect(page.locator('lf-diff [data-lf-datum=\'["b.py","new",1]\']')).to_have_text(
+        "latest"
+    )
+    expect(page.locator('lf-diff [data-lf-datum=\'["a.py","new",1]\']')).to_have_text(
         "latest"
     )
 
@@ -2191,14 +2222,14 @@ def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, 
     page.locator("lf-diff summary").focus()
     page.keyboard.press("Enter")
     expect(note).to_be_visible()
-    page.wait_for_function(
-        "() => document.querySelector('lf-diff').fileEntries[0].loaded"
-    )
+    expect(page.locator("lf-diff [data-line]")).to_have_count(3)
+    # Each note stays in the author's markup, shown through a slot under its line.
     placement = page.locator("lf-diff-note").evaluate_all("""notes => notes.map(note => ({
       id: note.id,
-      datum: note.previousElementSibling?.querySelector('[data-lf-datum]')?.dataset.lfDatum,
+      datum: note.assignedSlot?.previousElementSibling
+        ?.querySelector('[data-lf-datum]')?.dataset.lfDatum,
       width: note.getBoundingClientRect().width,
-      reader: note.closest('code').getBoundingClientRect().width,
+      reader: note.assignedSlot.closest('code').getBoundingClientRect().width,
     }))""")
     assert {row["id"]: json.loads(row["datum"]) for row in placement} == {
         "old-note": ["app.py", "old", 2],

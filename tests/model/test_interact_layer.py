@@ -2302,7 +2302,6 @@ def test_every_press_is_built_by_role():
         "made",
         "copy control",
         "role in its tag",
-        "role through a name",
         "role as it is made",
         "role in its options",
         "trigger in its options",

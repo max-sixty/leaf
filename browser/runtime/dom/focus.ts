@@ -395,7 +395,9 @@ export function blurFocused() {
 // after its release, or at a release off the label, which no click on it follows, or at
 // a native menu, which swallows the release. A cancel, the window losing focus, a key
 // (which puts the user back on the held element) and a runtime placement each end it
-// too. A second contact meanwhile is no part of it.
+// too. A second contact meanwhile is no part of it. Focus that reaches the label's
+// control lands it there, as the platform does at once for a press on a range a
+// label holds and at the click for one on a checkbox (where it focuses one at all).
 let labelPress: LabelPress | null = null;
 const heldByLabel = () => (labelPress?.held.isConnected ? labelPress.held : null);
 function finishLabelPress() {
@@ -848,9 +850,10 @@ function readFocusEvent(event: Event) {
   // A closing layer’s temporary focus is not a new current location (`closeLayer`).
   if (closing) return;
   // A node briefly focused during a label press is not a new current location; a
-  // runtime placement during the press ends it.
+  // runtime placement during the press ends it, as does focus reaching the label's
+  // control, where the press lands.
   if (heldByLabel()) {
-    if (placing === null) return;
+    if (placing === null && deepFocus() !== labelPress?.label.control) return;
     finishLabelPress();
   }
   if (!restoring && !(placing === null && leftClosedLayer(event.relatedTarget)))
@@ -1729,7 +1732,11 @@ function holdOn(held: Element, { itself = false } = {}): FocusRestore {
         });
       if (place === true) return true;
       if (!isElement(place) || !placeable(place)) continue;
-      if (place === held && deepFocus() === held) return true;
+      // A label press holds the user on the node it held while it leaves DOM focus to
+      // the platform, which may be moving it to the label's control as the press
+      // begins: focusing the held node then would stop that move.
+      if (place === held && (deepFocus() === held || heldByLabel() === held))
+        return true;
       const landed = land(() => focusDestination(place, "return", { caret, itself }));
       if (landed) {
         // Two holds in a row with no input between carry the same place on, so the

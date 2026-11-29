@@ -651,9 +651,11 @@ export const Draft = Html.component({
   model: DraftModel,
   message: DraftMessage,
 }).make({
-  init: () => ({
+  // Words the draft store holds open an editor on them as the draft first draws, so
+  // the first `text` the draft holds is already theirs.
+  init: ($) => ({
     editing: false,
-    held: null,
+    held: draft($.props.draft).read()?.text ?? null,
     submitted: null,
     failed: false,
     typing: false,

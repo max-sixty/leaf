@@ -423,10 +423,10 @@ diff lists or the step a film shows. Its registry entry declares
 `$data.contracts` entry, and the output's name is the element property that holds it.
 Leaf relies on two things: the property gives the complete value, or `null` while
 there is none, and the element says `change` after each new value, once it is drawn,
-as a form control does for `value`. A component's view states its outputs with
-`Outputs`, from its Model and props, on a node no other Mount stands on. The element
-then holds each as a read-only property, which says `change` once a draw that moves
-it has committed:
+as a form control does for `value`. A component's view states every output with
+`Outputs` on each draw, from its Model and props, on a node no other Mount stands on.
+The element then gives each as a read-only property, and says `change` once a draw
+that moves one has committed:
 
 ```js
 import { Outputs } from "/runtime/effect-widget.js";
@@ -463,12 +463,12 @@ says `change`, and from the new element when a revision replaces the producer, s
 consumer draws the current value whichever module loaded first. The consumer gets its
 own copy and redraws only when the value differs. Give a new value rather than
 editing the held one: Leaf takes an object the property gave before as unchanged
-without reading into it, so a large value costs
-its readers nothing while another output changes. Hold what changes often, such as a
-selection, as a small output of its own beside the large one. Dispatch `change` on
-the element itself: a control inside the element says a bubbling `change` of its own,
-which Leaf doesn't count, and which a module listening on its own element tells apart
-by `event.target`. Where a verb also records the property (`module-widgets.md`,
+without reading into it, so a large value costs its readers nothing while another
+output changes. Hold what changes often, such as a selection, as a small output of its
+own beside the large one. A module that says `change` itself, as a plain custom
+element does, dispatches it on the element itself: a control inside the element says
+a bubbling `change` of its own, which Leaf doesn't count, and which a module listening
+on its own element tells apart by `event.target`. Where a verb also records the property (`module-widgets.md`,
 "`record.property`"), its `record` names the event that reports a change, so Leaf
 also reads the property again at that event, even from a control inside the element,
 and after Leaf sets the recorded value.

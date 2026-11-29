@@ -331,18 +331,13 @@ function joined(parts, parents, seen) {
   });
 }
 
-// Whether a role's builder dresses what `node` hands an element. At `depth` above 0
-// the functions it calls are followed too, that many steps.
-function dressing(node, parents, depth) {
+// Whether a role's builder dresses what `node` hands an element.
+function dressing(node) {
   let role = false;
-  const calls = [];
   walk(node, (n) => {
     if (ROLE_BUILDERS.has(callee(n))) role = true;
-    if (depth > 0 && n.callee?.type === "Identifier") calls.push(n.callee);
   });
-  return (
-    role || calls.some((name) => dressing(bound(name, parents), parents, depth - 1))
-  );
+  return role;
 }
 
 // Whether a made button only carries a request's argument: it is the `source` of a
@@ -372,9 +367,7 @@ function carriesRequest(made, parents) {
 //   `${…}` standing in as a marker, or whose element part makes it a selectable
 //   button (`selectableOffered("button", …)`). A role dresses it from an expression in
 //   its element part: "role in its tag" when a builder is called there, or the
-//   selectable offer names its face, "role through a name" when the part names a
-//   directive kept in a constant, or a callback handed to `ref`, whose binding calls
-//   one, directly or through a function it calls.
+//   selectable offer names its face.
 // - "made": a "button" made by `offer`, `el` or `createElement`, other than one that
 //   only carries a request (`carriesRequest`); "role as it is made" when it is made as
 //   the element of `offerActionElement` or `offerContentElement`, or the variable that
@@ -592,25 +585,16 @@ function templatePresses(node, parents, press) {
     if (tagName !== "button" && !asButton && !selectable.length) return;
     const classValue = attrs.find((attr) => attr.name === "class")?.value ?? "";
     // A pure template writes a role's face into its class (`actionClass`).
-    const facedClass = marked(classValue).some((part) => dressing(part, parents, 0));
+    const facedClass = marked(classValue).some((part) => dressing(part));
     const facedOffer = selectable.some(
       (part) => words(part.arguments[2], parents).length > 0,
     );
-    const handed = parts.flatMap((part) => {
-      const names = [];
-      walk(part, (n) => {
-        if (callee(n) === "ref") names.push(n.arguments[0]);
-      });
-      return [part, ...names].filter((n) => bound(n, parents));
-    });
     press(
       inSource(location.startOffset),
       inSource(location.endOffset - 1) + 1,
       "template",
-      parts.some((part) => dressing(part, parents, 0)) || facedClass || facedOffer
-        ? "role in its tag"
-        : handed.some((name) => dressing(bound(name, parents), parents, 1)) &&
-            "role through a name",
+      (parts.some((part) => dressing(part)) || facedClass || facedOffer) &&
+        "role in its tag",
     );
   };
   // The tokenizer calls a handler for every kind of token; only start tags matter.

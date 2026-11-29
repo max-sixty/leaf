@@ -20,6 +20,8 @@ import {
   Keys,
   Margin,
   Outputs,
+  Outlet,
+  authoredChildren,
   defineWidget,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -379,8 +381,10 @@ test("a member the page set before the tag was defined reaches the Model once it
 });
 
 // A widget whose view states, as its outputs, the decision Leaf's reading holds and
-// the number its Model holds, and draws both in its `<output>`, so each `change` can be
-// checked against what the element shows.
+// the number its Model holds, and draws both in an `<output>` after the node that
+// states them, so each `change` can be checked against what the element shows. A
+// negative number states no `count`, and a reading marked `swapped` states the outputs
+// from another node.
 const Held = Html.component({
   name: "Held",
   props: Schema.Struct({ ...widgetProps }),
@@ -390,10 +394,14 @@ const Held = Html.component({
   init: () => ({ at: 0 }),
   update: (_$, /** @type {{at: number}} */ message) => ({ at: message.at }),
   view: (h, /** @type {{at: number}} */ model) => {
-    const decision = /** @type {any} */ (h.props.state)?.decide ?? null;
+    const state = /** @type {any} */ (h.props.state);
+    const decision = state?.decide ?? null;
+    const carrier = state?.swapped ? h.b : h.span;
     return h.div.children(
+      carrier
+        .attr("hidden", "")
+        .onMount(Outputs(model.at < 0 ? { decision } : { decision, count: model.at })),
       h.output.children(`${decision?.value ?? "none"}@${model.at}`),
-      h.span.attr("hidden", "").onMount(Outputs({ decision, count: model.at })),
     );
   },
 });
@@ -433,6 +441,10 @@ test("a view's outputs are its element's properties once each draw commits, said
     await settled();
     assert.deepEqual(said.at(-1), ["ship@2", { value: "ship" }, 2]);
     assert.equal(said.length, 3);
+    // A draw that leaves `count` out holds none.
+    el.at = -1;
+    await settled();
+    assert.deepEqual(said.at(-1), ["ship@-1", { value: "ship" }, null]);
     assert.throws(() => {
       el.decision = null;
     }, TypeError);
@@ -454,6 +466,10 @@ test("a redraw whose outputs read the same says nothing and keeps each object, w
     await settled();
     assert.equal(said.length, heard);
     assert.equal(el.decision, decision);
+    // Another node stating the same values says nothing either.
+    el.state = { decide: { value: "ship" }, swapped: true };
+    await settled();
+    assert.equal(said.length, heard);
     // Out of the document long enough for its root to close.
     el.remove();
     await settled();
@@ -612,6 +628,34 @@ test("inputs that throw show the box beside the authored children until they rea
   }
 });
 
+test("inputs that throw as the element connects draw no root until a reading succeeds", async () => {
+  const note = signal("bad");
+  const el = widget({
+    inputs: () => {
+      if (note.value === "bad") throw new Error("cannot read");
+      return { note: note.value };
+    },
+  });
+  /** @type {unknown[]} */
+  const failures = [];
+  el.addEventListener("error", (event) => failures.push(event.error));
+  document.body.append(el);
+  try {
+    assert.ok(el.querySelector(".lf-error"));
+    assert.equal(shown(el), undefined);
+    assert.deepEqual(
+      failures.map((failure) => String(failure)),
+      ["Error: cannot read"],
+    );
+    note.value = "good";
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.equal(el.querySelector(".lf-error"), null);
+    assert.equal(shown(el), "none");
+  } finally {
+    el.remove();
+  }
+});
+
 // A widget whose drawing fails on the value "bad", as a Mount reports a failure of
 // what it draws (`failSoft`), and draws any other.
 const Drawing = Mount.make(
@@ -662,6 +706,167 @@ test("a failure its drawing reported goes with the next draw a set starts", asyn
     el.value = "bad";
     await settled();
     assert.equal(el.querySelectorAll(".lf-error").length, 1);
+  } finally {
+    el.remove();
+  }
+});
+
+// The author's words in a widget's box are what its outlets hold, not whatever
+// `inputs` returns: a node the view drew stays generated though `inputs` hands it back.
+test("a node the view drew that inputs returns stays generated", () => {
+  const el = widget({ inputs: (host) => ({ drawn: host.querySelector("output") }) });
+  el.innerHTML = "<p>authored</p>";
+  document.body.append(el);
+  try {
+    el.querySelector("p")?.dispatchEvent(new Event("lf-connect", { bubbles: true }));
+    const output = el.querySelector("output");
+    assert.ok(output);
+    assert.equal(authored(el)(output), false);
+    assert.equal(authored(el)(el.querySelector("p")), true);
+  } finally {
+    el.remove();
+  }
+});
+
+const PlacedMessage = UiSchema.TaggedEnum({ Hid: {} });
+// A view that draws words beside its outlets, which a message takes away, and places
+// the author's later nodes in an outlet it draws before the one for the first.
+const Placed = Html.component({
+  name: "Placed",
+  props: Schema.Struct({
+    ...widgetProps,
+    first: Schema.Array(Schema.Any),
+    rest: Schema.Array(Schema.Any),
+  }),
+  model: Schema.Struct({ shown: Schema.Boolean }),
+  message: PlacedMessage,
+}).make({
+  init: () => ({ shown: true }),
+  update: { Hid: ($) => $.evolve({ shown: false }) },
+  view: (h, { shown }) =>
+    h.div.children(
+      shown ? h.p.children("drawn") : null,
+      h.div.class("rest").onMount(Outlet({ nodes: h.props.rest })),
+      h.div.class("first").onMount(Outlet({ nodes: h.props.first })),
+      h.button.on("click", PlacedMessage.Hid()).children("hide"),
+    ),
+});
+
+test("an outlet keeps the author's nodes and their words as the view's own drawing changes", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Placed, {
+    inputs: (element) => {
+      const [first, ...rest] = authoredChildren(element).filter(
+        (node) => node instanceof Element,
+      );
+      return { first: first ? [first] : [], rest };
+    },
+  });
+  const el = document.createElement(tag);
+  el.innerHTML = '<aside id="a"><input id="typed"></aside><p id="b">B</p>';
+  document.body.append(el);
+  const settled = () => new Promise((resolve) => setTimeout(resolve));
+  try {
+    await settled();
+    const outlet = el.querySelector(".first");
+    assert.equal(el.querySelector("#b")?.parentElement, el.querySelector(".rest"));
+    const typed = /** @type {HTMLInputElement} */ (el.querySelector("#typed"));
+    assert.equal(typed.parentElement?.parentElement, outlet);
+    typed.value = "kept words";
+    el.querySelector("button")?.click();
+    await settled();
+    assert.equal(el.querySelector("p:not([id])"), null);
+    assert.equal(typed.isConnected, true);
+    assert.equal(typed.value, "kept words");
+    assert.equal(el.querySelector("#a")?.parentElement, outlet);
+    assert.deepEqual(
+      authoredChildren(el).map((node) => /** @type {Element} */ (node).id),
+      ["a", "b"],
+    );
+  } finally {
+    el.remove();
+  }
+  await settled();
+  assert.deepEqual(
+    [...el.children].map((child) => child.id),
+    ["a", "b"],
+  );
+});
+
+test("a child a script adds after the outlets took the author's comes after them, read and given back, marked or not", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Placed, {
+    inputs: (element) => {
+      const [first, ...rest] = authoredChildren(element).filter(
+        (node) => node instanceof Element,
+      );
+      return { first: first ? [first] : [], rest };
+    },
+  });
+  const el = document.createElement(tag);
+  el.innerHTML = '<aside id="a"></aside><p id="b">B</p>';
+  const settled = () => new Promise((resolve) => setTimeout(resolve));
+  /** @param {Iterable<Node>} nodes */
+  const ids = (nodes) => [...nodes].map((node) => /** @type {Element} */ (node).id);
+  document.body.append(el);
+  await settled();
+  // An author's node marked generated stays the author's, as a playground's output
+  // does once a script writes its words.
+  el.querySelector("#b")?.setAttribute("data-lf-gen", "1");
+  const script = document.createElement("p");
+  script.id = "script";
+  el.append(script);
+  assert.deepEqual(ids(authoredChildren(el)), ["a", "b", "script"]);
+  el.remove();
+  await settled();
+  assert.deepEqual(ids(el.children), ["a", "b", "script"]);
+  // Connected again, the next root reads the order the release left and takes the
+  // script's child with the rest.
+  document.body.append(el);
+  try {
+    await settled();
+    assert.deepEqual(ids(el.querySelector(".rest")?.children ?? []), ["b", "script"]);
+    assert.deepEqual(ids(authoredChildren(el)), ["a", "b", "script"]);
+  } finally {
+    el.remove();
+  }
+  await settled();
+  assert.deepEqual(ids(el.children), ["a", "b", "script"]);
+});
+
+// A view that draws a child inside its outlet, which the outlet refuses.
+const Crowded = Html.component({
+  name: "Crowded",
+  props: Schema.Struct({ ...widgetProps, nodes: Schema.Array(Schema.Any) }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) =>
+    h.div.onMount(Outlet({ nodes: h.props.nodes })).children(h.p.children("drawn")),
+});
+
+test("an outlet the view drew inside fails the widget and leaves the author's nodes where they were written", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Crowded, {
+    inputs: (element) => ({
+      nodes: authoredChildren(element).filter((node) => node instanceof Element),
+    }),
+  });
+  const el = document.createElement(tag);
+  el.innerHTML = '<aside id="a"><input id="typed"></aside>';
+  /** @type {unknown[]} */
+  const errors = [];
+  el.addEventListener("error", (event) =>
+    errors.push(/** @type {ErrorEvent} */ (event).error),
+  );
+  document.body.append(el);
+  try {
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.match(String(errors[0]), /drew inside an outlet/);
+    assert.equal(el.querySelector("#a")?.parentElement, el);
+    assert.ok(el.querySelector("#typed"));
   } finally {
     el.remove();
   }

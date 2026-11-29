@@ -14,7 +14,10 @@
      widget that draws its authored children in their place hides them from its
      stylesheet while it draws. lf-gloss.js decorates its authored children from
      here: `inputs` hands it the author's nodes, and a Mount listens to them and tells
-     `update` what the user and the browser did to them.
+     `update` what the user and the browser did to them. A view that places the
+     author's nodes among what it draws, as lf-playground.js places the author's form
+     in the regions it draws, places them in an `Outlet` (below), where they stay the
+     author's words for every reading though the box is generated.
    - With `shadow: true` it draws in an open shadow root of its own, where a `<slot>`
      the view draws shows the authored children in place, and a bare slot shows them
      while a connection waits for its root. A widget that draws on both sides of those
@@ -30,10 +33,8 @@
    quote another range than the one painted), a `<form>` the root draws owns no
    slotted field, and an id the root names, as `for` or `aria-labelledby` does, finds no
    authored node. So a widget whose words stand among the author's, where the user
-   selects across both, draws in the light box, as lf-code.ts moves its authored notes
-   between the lines it draws (module-authoring.md, "Retained nodes"). Authored words
-   moved into the box read as words the widget wrote (module-widgets.md, "Words it
-   writes").
+   selects across both, draws in the light box, as lf-code.ts places its authored
+   notes between the lines it draws, each in an `Outlet`.
 
    Props. The component's Model holds only what the user is doing in the widget, such
    as a drag under way or the panel they opened, and belongs to the root. A move keeps
@@ -204,7 +205,8 @@
    Failure. A root that fails, or inputs that throw, report the failure as the
    element's `error` and show Leaf's failure box beside the authored children, which
    stay visible: a shadow root that failed shows them through a bare slot. A later
-   successful reading of the inputs removes the box; a failed root stands failed until
+   successful reading of the inputs removes the box, and mounts the root where no
+   reading had succeeded yet; a failed root stands failed until
    the element connects again. A failure the widget's own drawing reports, as a Mount
    does with `failSoft`, stands until the adapter starts the next draw, from a set of
    `state`, a property, an input or a member, which is the widget's next attempt: the
@@ -279,6 +281,9 @@ import {
 import { signal, effect as watch, untracked } from "/vendor/signals-core.js";
 import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
 import { holdFocus } from "./dom/focus.js";
+import { AUTHORED } from "./base/ui-marks.js";
+import { setChildren } from "./dom/dom-children.js";
+import { move } from "./dom/dom-move.js";
 import { afterDraw, mountRoot } from "./host/effect-root.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
@@ -642,26 +647,24 @@ type Values = Readonly<Record<string, unknown>>;
 // Each widget's outputs, by name, as its last committed draw stated them, which its
 // element's properties of those names give, the root that drew them closed or not.
 const outputsOf = new WeakMap<Element, Map<string, unknown>>();
+// The widgets whose standing root has said its outputs, which its close forgets.
+const announced = new WeakSet<Element>();
 
 const OutputsMount = Mount.make(
   "Outputs",
   { args: { values: Schema.Any.annotate({ toEquivalence: () => sameDrawn }) } },
-  (
-    node: Element,
-    args: { values: Values },
-    changes: Stream.Stream<{ values: Values }>,
-  ) =>
+  (node: Element, _args, changes: Stream.Stream<{ values: Values }>) =>
     Effect.gen(function* () {
       const element = drawerOf(node.parentNode);
       if (!element) return Component.noop;
       const outputs = outputsOf.get(element) ?? new Map<string, unknown>();
       outputsOf.set(element, outputs);
-      // A root says its first values whatever an earlier root said, as a reload does.
-      let first = true;
       const state = (values: Values) => {
-        let moved = first;
-        first = false;
-        for (const [name, value] of Object.entries(values)) {
+        // A root says its first values whatever an earlier root said, as a reload does.
+        let moved = !announced.has(element);
+        announced.add(element);
+        // An output this draw leaves out holds no value.
+        for (const name of new Set([...outputs.keys(), ...Object.keys(values)])) {
           if (!outputs.has(name))
             Object.defineProperty(element, name, {
               configurable: true,
@@ -670,16 +673,15 @@ const OutputsMount = Mount.make(
             });
           const was = outputs.get(name);
           // An equal value keeps the object readers hold, so they read nothing into it.
-          const now = share(was, value);
+          const now = share(was, Object.hasOwn(values, name) ? values[name] : null);
           if (now !== was) moved = true;
           outputs.set(name, now);
         }
         if (moved) element.dispatchEvent(new Event("change"));
       };
-      // As `Keys` does, the first draw's values stand at once, and a later draw's once
-      // it has committed.
-      state(args.values);
-      yield* Stream.runForEach(Stream.drop(changes, 1), ({ values }) =>
+      // Each draw's values stand a microtask after it committed, the first draw's
+      // included, once every other Mount that draw started has run.
+      yield* Stream.runForEach(changes, ({ values }) =>
         Effect.andThen(
           afterCommit,
           Effect.sync(() => state(values)),
@@ -690,17 +692,122 @@ const OutputsMount = Mount.make(
 );
 
 /** The widget's outputs (package-data.md, "Widget outputs"):
- *  `h.div.onMount(Outputs({ files }))`, where each key names an output the tag's
- *  registry entry declares, and its value is the output's complete value, or null,
- *  which the view derives from its Model and props on each draw. Each named property of
- *  the element gives the value of the last committed draw, and is read-only; an
- *  element whose first draw has not committed has none. After a draw commits, the
- *  element says `change` where a value differs from the last one its property gave, by
- *  identity and then by value as `share` compares, and with the first values each root
- *  states. A draw whose values read the same says nothing. Out of the document, each
- *  property keeps the value the closed root ended with. A node takes one Mount, so
- *  where `Keys` or another Mount stands on a node, `Outputs` stands on another. */
+ *  `h.div.onMount(Outputs({ files }))`. Each key names an output the tag's registry
+ *  entry declares, and its value is the output's complete value, or null, which the
+ *  view derives from its Model and props. A widget states every output in one
+ *  `Outputs` on every draw, and an output a draw leaves out reads null. Each named
+ *  property of the element is read-only and gives the value of the last committed
+ *  draw; before the first draw has committed, the element has no such property. A
+ *  microtask after a draw commits, the element says `change` where a value differs
+ *  from the one its property gave, compared by identity and then by value as `share`
+ *  compares, and where its root has not yet said `change`. A draw whose values read
+ *  the same says nothing. Out of the document, each property keeps the value the
+ *  closed root ended with. A node takes one Mount, so where `Keys` or another Mount
+ *  stands on a node, `Outputs` stands on another. */
 export const Outputs = (values: Values) => OutputsMount({ values });
+
+const AuthoredNode = Schema.instanceOf(Node).annotate({
+  toEquivalence: () => (a: Node, b: Node) => a === b,
+});
+
+// The boxes the adapter puts among a light widget's children: the one its view draws
+// in and Leaf's failure box. They are told by identity, since an author's node may be
+// marked generated too, as a playground's output is once a script writes its words.
+const boxes = new WeakSet<Node>();
+
+// The order the author wrote each widget's children in, by the widget's element: each
+// child's place in it, and the outlets standing in the element's view.
+const authoredOrders = new WeakMap<
+  Element,
+  { places: Map<Node, number>; outlets: number }
+>();
+
+const placeIn = (places: Map<Node, number>, node: Node) => places.get(node) ?? Infinity;
+
+/** An element a view drew for the author's `nodes`: `h.div.onMount(Outlet({ nodes }))`.
+ *  It makes them the outlet's only children, follows them as each draw changes them,
+ *  and gives them back to the widget's element as it leaves, each where the author
+ *  wrote it among the children standing there. The view draws nothing inside an
+ *  outlet, and an outlet that starts with children throws: Effect UI empties an
+ *  element whose drawn children all go, which would drop the author's nodes and the
+ *  words typed in them. The outlet marks itself the author's, so what it holds, bare
+ *  words included, reads as the author's words for every reading though the box the
+ *  view draws in is generated (readings/passages.js, `generatedOver`). Effect UI has
+ *  no outlet for a retained node, so this is Leaf's. */
+export const Outlet = Mount.make(
+  "Outlet",
+  { args: { nodes: Schema.Array(AuthoredNode) } },
+  (outlet: Element, _args, changes) =>
+    Effect.gen(function* () {
+      const element = drawerOf(outlet.parentNode);
+      if (!element) throw new Error("Outlet: the outlet stands in no widget's root");
+      if (outlet.firstChild)
+        throw new Error(
+          "Outlet: the view drew inside an outlet, which holds only the author's nodes",
+        );
+      const order = authoredOrders.get(element) ?? { places: new Map(), outlets: 0 };
+      const { places } = order;
+      let held: readonly Node[] = [];
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          outlet.toggleAttribute(AUTHORED, true);
+          order.outlets += 1;
+          authoredOrders.set(element, order);
+        }),
+        () =>
+          Effect.sync(() => {
+            outlet.removeAttribute(AUTHORED);
+            for (const node of held) {
+              if (node.parentNode !== outlet) continue;
+              const place = placeIn(places, node);
+              const after = [...element.childNodes].find(
+                (child) => !boxes.has(child) && placeIn(places, child) > place,
+              );
+              move(element, node, after ?? null);
+            }
+            order.outlets -= 1;
+            if (!order.outlets) authoredOrders.delete(element);
+          }),
+      );
+      yield* Stream.runForEach(changes, ({ nodes }) =>
+        Effect.sync(() => {
+          for (const node of element.childNodes)
+            if (!boxes.has(node) && !places.has(node)) places.set(node, places.size);
+          held = nodes;
+          setChildren(outlet, nodes);
+        }),
+      );
+      return Component.noop;
+    }),
+);
+
+/** The child nodes the author wrote in `element`, in the order they wrote them: its
+ *  own children but the box its view draws in and Leaf's failure box, with each node
+ *  an `Outlet` holds back in its place. A widget's `inputs` reads its children so,
+ *  since it reads again after a draw placed them in its outlets.
+ *
+ *  Each change of an outlet records the order of the children it finds standing in the
+ *  element before it takes any, so the first change of the first outlet records every
+ *  child the author wrote. A child added since, as a script may add one, comes after
+ *  every child recorded before it, here and as an outlet gives its nodes back. The
+ *  order lasts while an outlet stands: as the element leaves the document its root
+ *  closes and its outlets give every node back in that order, and a revision replaces
+ *  a widget that declares no `lfPatch`, so the next root records the order again. */
+export function authoredChildren(element: Element): Node[] {
+  const children: Node[] = [...element.childNodes].filter((node) => !boxes.has(node));
+  const places = authoredOrders.get(element)?.places;
+  if (!places) return children;
+  const held = [...places.keys()].filter(
+    (node) =>
+      node.parentNode !== element &&
+      node.parentElement?.hasAttribute(AUTHORED) &&
+      element.contains(node),
+  );
+  return [...children, ...held].sort((a, b) => {
+    const [x, y] = [placeIn(places, a), placeIn(places, b)];
+    return x === y ? 0 : x < y ? -1 : 1;
+  });
+}
 
 /** State `declarations` on the widget whose root drew `node`, until that root closes,
  *  and say them, so Leaf reads them again. */
@@ -830,6 +937,7 @@ export function defineWidget<Props extends object, Model, Msg>(
         this.#failure?.remove();
         this.#failure = box;
         box.setAttribute("data-lf-gen", "1");
+        boxes.add(box);
         this.append(box);
         return true;
       });
@@ -876,9 +984,16 @@ export function defineWidget<Props extends object, Model, Msg>(
     disconnectedCallback() {
       this.#connected = this.#fresh = false;
       queueMicrotask(() => {
-        if (this.isConnected || !this.#scope) return;
+        if (this.isConnected) return;
+        if (!this.#scope) {
+          // Inputs that never read left no root, only their watch.
+          this.#unwatch?.();
+          this.#unwatch = undefined;
+          return;
+        }
         const scope = this.#scope;
         this.#ended = this.#root?.model();
+        announced.delete(this);
         this.#unwatch?.();
         if (this.#container) elementOf.delete(this.#container);
         if (!this.shadowRoot) (this.#container as Element | undefined)?.remove();
@@ -930,27 +1045,28 @@ export function defineWidget<Props extends object, Model, Msg>(
 
     #mount() {
       if (this.#root || !this.isConnected || !this.#ready()) return;
-      this.#failed = false;
-      this.#mended();
-      if (inputs) {
+      if (inputs && !this.#unwatch) {
         // The first run reads the inputs the mount draws from; later runs are the
         // signals they read moving. What a run adds lasts until its cleanup, before the
-        // next run or as the watch ends with the root.
+        // next run or as the watch ends with the root. A root waits for a reading that
+        // succeeds, since one drawn from none would fail on props it never had.
         let first = true;
         this.#unwatch = watch(() => {
           const seeding = first;
           first = false;
           const reading = new AbortController();
           const next = this.#read(reading.signal);
-          if (next && seeding) this.#inputs = next;
-          else if (next)
-            untracked(() => {
-              this.#inputs = next;
-              this.#update();
-            });
+          if (next) {
+            this.#inputs = next;
+            if (!seeding)
+              untracked(() => (this.#root ? this.#update() : this.#mount()));
+          }
           return () => reading.abort();
         });
       }
+      if (inputs && this.#unread) return;
+      this.#failed = false;
+      this.#mended();
       const scope = (this.#scope = Scope.makeUnsafe());
       // A shadow root is a container as an element is, as `defineElement` mounts one.
       const container = (this.#container = this.shadowRoot ?? this.#box());
@@ -996,6 +1112,7 @@ export function defineWidget<Props extends object, Model, Msg>(
     #box() {
       const box = document.createElement("div");
       box.setAttribute("data-lf-gen", "1");
+      boxes.add(box);
       box.style.display = "contents";
       box.style.setProperty("--lf-full-height", "inherit");
       this.prepend(box);

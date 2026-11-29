@@ -400,6 +400,28 @@ test("a press on a label keeps the user on the control they stood on until it la
   assert.deepEqual(heard, [[check, "press"]]);
 });
 
+test("a hold during a press on a label's control leaves the platform to focus the control", async () => {
+  const { box, first } = scene();
+  const label = document.createElement("label");
+  const radio = document.createElement("input");
+  radio.type = "radio";
+  label.append(radio, "Billing");
+  box.append(label);
+  focusDestination(first, "move");
+  heard.length = 0;
+  pointer("pointerdown", radio);
+  // The press blurs the field to the body on its way to the radio, and a redraw that
+  // the field's change starts holds the user's place meanwhile.
+  first.blur();
+  const restore = holdFocus(box);
+  assert.equal(restore?.(), true);
+  assert.equal(document.activeElement, document.body);
+  assert.equal(focused(), first);
+  radio.focus();
+  await settled();
+  assert.deepEqual(heard, [[radio, "press"]]);
+});
+
 test("a label press through a focusable container tells no reader of the container", async () => {
   scene();
   const thread = document.createElement("section");

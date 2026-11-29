@@ -5,9 +5,9 @@
  * foot. Shiki colors the whole source before tokenLines cuts the tokens at newlines,
  * so a string or comment that spans lines keeps its color.
  *
- * The view places an empty outlet between the lines a note reads between. The
- * connection moves the authored lf-note into it, keeping code and prose in one
- * native selection range. Effect UI has no outlet for a retained authored node.
+ * The view places an outlet between the lines a note reads between, where the
+ * adapter's `Outlet` places the authored lf-note, keeping code and prose in one native
+ * selection range.
  * The authored pre stays visible while the coloring Mount's marker stands. The
  * marker holds Leaf's presentation until the colored view commits or closes.
  *
@@ -38,15 +38,16 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { declare, defineWidget, Keys, type DrawnRow } from "/runtime/effect-widget.js";
-import { KeepInTab } from "/runtime/widget-services.js";
 import {
-  move,
-  onUserInput,
-  scrollersOf,
-  setChildLists,
-  tabStore,
-} from "/runtime/portable-api.js";
+  authoredChildren,
+  declare,
+  defineWidget,
+  Keys,
+  Outlet,
+  type DrawnRow,
+} from "/runtime/effect-widget.js";
+import { KeepInTab } from "/runtime/widget-services.js";
+import { onUserInput, scrollersOf, tabStore } from "/runtime/portable-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { bodyText } from "/runtime/lib/data-body.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
@@ -241,34 +242,20 @@ function rowsAt(pre: HTMLElement, key: string | null) {
   );
 }
 
-const noteOutlets =
-  ":scope > .lf-code-note, :scope > .lf-code-elided > .lf-code-caption";
-
 const ConnectCode = Mount.make(
   "ConnectCode",
   { args: { host: ElementNode, ...ReadingProps } },
-  (pre: HTMLPreElement, { host, notes, playhead }, changes) =>
+  (pre: HTMLPreElement, { host, playhead }, changes) =>
     Effect.gen(function* () {
       yield* Effect.acquireRelease(
         Effect.sync(() => {
-          const origins = notes.map(({ node }) => ({ node, before: node.nextSibling }));
-          const outlets = pre.querySelectorAll<HTMLElement>(noteOutlets);
-          const lists = [...outlets].map((outlet): [HTMLElement, HTMLElement[]] => {
-            const note = notes[Number(outlet.dataset.lfCodeNote)];
-            return [outlet, note ? [note.node] : []];
-          });
-          setChildLists(lists);
           const bar = pre.parentElement?.querySelector<HTMLElement>(
             ":scope > .lf-code-bar",
           );
           if (bar) pre.lfBar = bar;
           declare(pre, { lfElementsFor: (key) => rowsAt(pre, key) });
           host.classList.toggle("lf-rendered", true);
-          return () => {
-            for (const { node, before } of origins.toReversed())
-              move(host, node, before?.parentNode === host ? before : null);
-            host.classList.toggle("lf-rendered", false);
-          };
+          return () => host.classList.toggle("lf-rendered", false);
         }),
         (release) => Effect.sync(release),
       );
@@ -346,6 +333,7 @@ function drawRow(
   index: number,
   hi: boolean,
   mark: "first" | "marked" | null,
+  noteNodes: readonly HTMLElement[],
 ) {
   const { from, notes } = row;
   const elided = row.kind === "elided";
@@ -368,7 +356,9 @@ function drawRow(
           "data-lf-to": String(row.to),
           "data-lf-elided": `${count} line${count === 1 ? "" : "s"}`,
         })
-        .children(...notes.map((index) => drawNote(h, index, "caption"))),
+        .children(
+          ...notes.map((index) => drawNote(h, index, "caption", noteNodes[index])),
+        ),
     ];
   }
   return [
@@ -383,21 +373,24 @@ function drawRow(
         ),
         "\n",
       ),
-    ...notes.map((index) => drawNote(h, index, "note", inset)),
+    ...notes.map((index) => drawNote(h, index, "note", noteNodes[index], inset)),
   ];
 }
 
+// A note's outlet, between the lines the note reads between, where the adapter's
+// `Outlet` places the authored note.
 function drawNote(
   h: Html.H<Msg>,
   index: number,
   kind: "note" | "caption",
+  node: HTMLElement | undefined,
   inset?: string,
 ) {
   return h.span
     .key(`note-${index}`)
     .class(`lf-code-${kind}`)
-    .attr("data-lf-code-note", String(index))
-    .attr("style", inset);
+    .attr("style", inset)
+    .onMount(Outlet({ nodes: node ? [node] : [] }));
 }
 
 export const Code = Html.component({
@@ -483,9 +476,16 @@ export const Code = Html.component({
               const at = marked(row.from, to);
               const mark = at ? (markedAny ? "marked" : "first") : null;
               markedAny ||= at;
-              return drawRow(h, row, index, highlighted(row.from, to), mark);
+              return drawRow(
+                h,
+                row,
+                index,
+                highlighted(row.from, to),
+                mark,
+                notes.map(({ node }) => node),
+              );
             }),
-            ...foot.map((index) => drawNote(h, index, "note")),
+            ...foot.map((index) => drawNote(h, index, "note", notes[index]?.node)),
           ),
         interactive
           ? h.div
@@ -537,24 +537,12 @@ export const Code = Html.component({
 
 const sourceSelector = ":scope > [data-lf-gen] > .lf-code-frame > .lf-code-source";
 
-function notesOf(host: HTMLElement) {
-  const undocked = [...host.querySelectorAll<HTMLElement>(":scope > lf-note")];
-  const pre = host.querySelector(sourceSelector);
-  if (!pre) return undocked;
-
-  // A descendant can reconnect during docking and ask the adapter to reread. Keep
-  // authored order whether a note is still at the host or already in its outlet.
-  const placed = new Map<number, HTMLElement>();
-  for (const outlet of pre.querySelectorAll<HTMLElement>(noteOutlets)) {
-    const note = outlet.querySelector<HTMLElement>(":scope > lf-note");
-    if (note) placed.set(Number(outlet.dataset.lfCodeNote), note);
-  }
-  let index = 0;
-  return Array.from(
-    { length: placed.size + undocked.length },
-    (_, at) => placed.get(at) ?? undocked[index++],
-  ).filter((node) => node !== undefined);
-}
+// The authored notes, in authored order, wherever the outlets hold them.
+const notesOf = (host: HTMLElement) =>
+  authoredChildren(host).filter(
+    (node): node is HTMLElement =>
+      node instanceof HTMLElement && node.localName === "lf-note",
+  );
 
 defineWidget("lf-code", Code, {
   properties: ["playhead"],

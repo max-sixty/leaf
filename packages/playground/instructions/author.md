@@ -309,34 +309,37 @@ Reset brings the preview back to the record.
 Write a preview's script as an inline `<script type="module">`, and put the candidates
 in ordinary or custom elements (`references/page-behavior.md`, "A page script").
 
-The playground owns working values. Its immutable `values` aggregate can hold fields,
-contributor slices, or both. Declare a named structured slice with
-`playground.registerContributor(name, defaults, editor)`.
-Pass the DOM root containing the controls that edit this slice. After using that
-editor, pressing another playground control follows the browser's native focus
-behavior. Keep visual candidates outside the editor root: their focus stays in place
-while a control changes the design, so the user can compare focus treatments,
-including an input's.
-The returned handle's `get()` reads its immutable current value; `set(next)` replaces
-that slice. Update it on input, so a later control change or submission sees the edit.
-Names are unique and distinct from field names, and the editor's own controls carry no
-`name`, which would make them fields too. Retain the handle rather than a
-second configuration object. Reset restores the authored defaults, and settings made in another tab
-load here. Undo withdraws a submitted decision while keeping the current
-working values, including edits made since submission, so the user can adjust and
-resubmit them.
+The playground owns working values. Its immutable `values` record can hold fields,
+contributor slices, or both, and reads `undefined` until the playground has drawn.
+Declare named structured slices by setting `slices`, as
+`playground.slices = { filters: { default: DEFAULT_FILTERS, editor: "query-editor" } }`,
+where `editor` is the id of the element holding the controls that edit the slice; the
+record names every slice the script declares. After using that editor, pressing another playground control follows the browser's
+native focus behavior. Keep visual candidates outside the editor: their focus stays in
+place while a control changes the design, so the user can compare focus treatments,
+including an input's. Read a slice from `values`, and set it by setting `values` to a
+record of what it changes, as `playground.values = { filters: next }`; set it on
+input, so a later control change or submission sees the edit. Names are distinct from
+field names, and the editor's own controls carry no `name`, which would make them fields
+too. Keep no second configuration object. Reset restores the authored defaults, and
+settings made in another tab load here. Undo withdraws a submitted decision while
+keeping the current working values, including edits made since submission, so the user
+can adjust and resubmit them.
+
+The playground dispatches `change` on itself each time its configuration changes and
+as it first draws; a field's own `change` bubbles to it too, and reading `values` serves
+both. A script that writes the instruction sets `instruction` to the task's plain text
+as it draws, so the instruction always states the configuration it drew.
 
 A page script that draws what the values decide, such as each alert's firings at the
 chosen threshold, and writes the instruction itself, is complete as below; adapt
 `paint` and `instruction` and keep the rest. `whileInterfaceConnected` reaches the
 playground once it has upgraded, and holds the page's first presentation until the view
-has painted (`references/module-authoring.md`, "Startup and presentation"). `declare`
-runs once per playground lifetime, so slices and the instruction provider are declared
-there; `connect` runs on each connection, so a reconnected playground restores the view
-without declaring its data again. `subscribe` calls `paint` at once and on every
-change; it paints synchronously, and its return value is not awaited. A preview without
-structured data only subscribes; one without its own instruction keeps
-`lf-playground-output`'s markup and has no `declare`.
+has painted (`references/module-authoring.md`, "Startup and presentation"). `connect`
+runs on each connection; it listens for `change` and draws what the playground already
+holds, and a preview with slices declares them there, since a reconnected playground
+starts from its authored markup and the log. A preview without its own instruction
+keeps `lf-playground-output`'s markup and sets no `instruction`.
 
 ```html
 <script type="module">
@@ -358,8 +361,16 @@ structured data only subscribes; one without its own instruction keeps
     `Set payments-5xx-rate to over ${values["5xx-threshold"]}% and show me the config diff.`;
 
   whileInterfaceConnected(playground, {
-    declare: () => playground.registerInstructionProvider(instruction),
-    connect: () => playground.subscribe(paint),
+    connect: (signal) => {
+      const draw = () => {
+        const { values } = playground;
+        if (!values) return;
+        paint(values);
+        playground.instruction = instruction(values);
+      };
+      playground.addEventListener("change", draw, { signal });
+      draw();
+    },
   });
 </script>
 ```
@@ -374,10 +385,10 @@ choice. The instruction stays where `lf-playground-output` is written, so place 
 style it as the page needs.
 
 `lf-playground-preset` sets only fields. To offer presets for a
-contributor slice, draw a button for each inside its editor that passes the preset's
-whole value to the handle's `set`; the playground records the press as one gesture,
-which Undo takes back whole. Set `aria-pressed` on the button whose value matches
-`get()`. The `shadow-scale` example draws three.
+contributor slice, draw a button for each inside its editor that sets the preset's
+whole value as the slice's; the playground records the press as one gesture, which Undo
+takes back whole. Set `aria-pressed` on the button whose value matches the slice's. The
+`shadow-scale` example draws three.
 
 Keep native editors mounted and avoid writing their value when it already matches.
 The playground owns recording the working values, presets, Reset, instruction copying
@@ -388,7 +399,7 @@ fields and contributor slices, required names and any bounds. Each instance can
 select a different contract. Admission validates that schema before recording a
 submission; an unbound playground uses the package's open values schema.
 The `data-explorer` example shows a scalar limit beside structured filter rows.
-An instruction provider returns plain text describing the configuration as a task
+The instruction a script sets is plain text describing the configuration as a task
 that makes sense without the preview. Its line breaks and indentation appear in the
 instruction and remain when copied or sent. An authored `lf-playground-output` keeps
 rendered block boundaries and preformatted whitespace when copied or sent. Both forms

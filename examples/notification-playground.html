@@ -321,10 +321,12 @@
             if (!once(this)) return;
             this.#build();
             whileInterfaceConnected(this, {
-              connect: () =>
-                this.closest("lf-playground").subscribe((values) =>
-                  this.#render(values),
-                ),
+              connect: (signal) => {
+                const playground = this.closest("lf-playground");
+                const draw = () => playground.values && this.#render(playground.values);
+                playground.addEventListener("change", draw, { signal });
+                draw();
+              },
             });
           }
 

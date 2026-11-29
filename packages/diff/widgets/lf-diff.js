@@ -2240,12 +2240,10 @@ function view(h, props, model) {
         : null,
       // The `files` output, once the files it lists stand drawn, on a node of its own,
       // since every other node here holds a Mount.
-      ready || failed
-        ? h.span
-            .key("outputs")
-            .attr("hidden", "")
-            .onMount(Outputs({ files: outputOf(props, derived) }))
-        : null,
+      h.span
+        .key("outputs")
+        .attr("hidden", "")
+        .onMount(Outputs({ files: ready || failed ? outputOf(props, derived) : null })),
     );
 }
 

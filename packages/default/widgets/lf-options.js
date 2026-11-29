@@ -596,6 +596,7 @@ export const Options = Html.component({
         },
       };
     });
+    const choice = choiceOutput(options, picked, available(state, "choose"));
     const numbered = new Set(model.numbered);
     const fresh = identitiesOf(
       props,
@@ -628,6 +629,7 @@ export const Options = Html.component({
               collapsed,
               numbered: choosable,
               fresh,
+              choice,
             },
           }),
         ),
@@ -676,11 +678,7 @@ export const Options = Html.component({
                   .children("Done", KeyBadge(h)),
               )
           : null,
-        h.span.attr("hidden", "").onMount(
-          Outputs({
-            choice: choiceOutput(options, picked, available(state, "choose")),
-          }),
-        ),
+        h.span.attr("hidden", "").onMount(Outputs({ choice })),
       );
   },
 });
@@ -789,13 +787,14 @@ class GroupLight {
   };
 
   // Record the pick a `--choose` asks for: the one option whose value the sending
-  // button's `value` names in the `choice` the group holds, or the empty pick for the
-  // empty string, named by the words the button says. Refused where the group takes no
-  // such pick.
+  // button's `value` names, or the empty pick for the empty string, named by the words
+  // the button says. Refused where the group takes no such pick. It matches the
+  // options of the latest draw, which `update` picks among, rather than the `choice`
+  // output, which follows them once that draw commits.
   #command = (/** @type {Event} */ event) => {
     const { command, source } = /** @type {CommandEvent} */ (event);
     if (command !== "--choose") return;
-    const choice = /** @type {any} */ (this.host).choice;
+    const choice = this.args?.choice;
     const matches = (choice?.options ?? []).filter(
       (/** @type {{value: string}} */ option) =>
         source instanceof HTMLButtonElement && option.value === source.value,

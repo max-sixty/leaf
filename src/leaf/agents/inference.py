@@ -1,19 +1,20 @@
 """Tool-free, schema-constrained inference through the host's existing login.
 
 Codex uses an ephemeral App Server thread, Claude Code a completion on the claimant
-session's own model client, which Leaf's hooks module makes (`completions`), and Pi
-a print run with nothing the user installed; each harness declares which
-(`Harness.inference`, read by `harness_generator`). None loads tools or the agent's
-conversation. Claude Code puts its identity block before the system prompt, and the
-session's other plugins can hook the completion. The host fixes the model; callers
-supply input, instructions and a required JSON Schema. Results contain value, model,
-usage and duration metadata. This layer neither retries requests nor collects or
-persists page data; callers own those policies.
+session's own model client, which Leaf's hooks module makes (`completions`), Pi a
+print run with nothing the user installed, and Antigravity `agy -p --json-schema`
+in an empty scratch directory; each harness declares which (`Harness.inference`,
+read by `harness_generator`). None loads the agent's conversation. Claude Code puts
+its identity block before the system prompt, and the session's other plugins can hook
+the completion. The host fixes the model; callers supply input, instructions and a
+required JSON Schema. Results contain value, model, usage and duration metadata. This
+layer neither retries requests nor collects or persists page data; callers own those
+policies.
 
-Codex constrains the answer to the schema. Claude Code's completion and Pi take no
-answer schema, so the system prompt carries it (`answering`), and the answer is
-parsed and validated here (`answered`); an answer that is not JSON matching the
-schema fails the request as any other failure does.
+Codex and Antigravity constrain the answer to the schema. Claude Code's completion
+and Pi take no answer schema, so the system prompt carries it (`answering`), and the
+answer is parsed and validated here (`answered`); an answer that is not JSON matching
+the schema fails the request as any other failure does.
 
 Each Codex call site imports the App Server transport (`app_server.py`) itself, since
 importing it registers an exit handler, which a process that asks Codex nothing has
@@ -51,6 +52,8 @@ def harness_generator(harness: Harness) -> Callable[..., dict] | None:
         return codex_generate
     if harness.inference == "print":
         return pi_generate
+    if harness.inference == "antigravity":
+        return antigravity_generate
     return None
 
 
@@ -460,4 +463,92 @@ def pi_generate(
         },
         # Pi prices each answer from its model catalog.
         "costUsd": usage["cost"]["total"],
+    }
+
+
+ANTIGRAVITY_MODEL = "Gemini 3.8 Flash (Low)"
+
+
+def _agy_executable() -> str | None:
+    return shutil.which("agy")
+
+
+def antigravity_generate(
+    request: str,
+    page_dir: Path,
+    *,
+    schema: dict,
+    instructions: str,
+) -> dict:
+    """Ask Antigravity CLI (`agy -p --json-schema`) for structured JSON on the user's
+    existing Antigravity login, run in an empty temporary directory so workspace hooks
+    and project instructions do not run on it. `agy` CLI currently offers
+    `--disable-slash-commands` without a separate tool-disabling flag and takes the
+    prompt on `-p`."""
+    executable = _agy_executable()
+    if executable is None:
+        raise FileNotFoundError("no `agy` on PATH")
+    started = time.monotonic()
+    env = {
+        name: value
+        for name, value in os.environ.items()
+        if name not in IDENTITY_VARIABLES
+    }
+    prompt = "\n\n".join(filter(None, [instructions, request]))
+    with tempfile.TemporaryDirectory(prefix="leaf-agy-infer-") as scratch:
+        try:
+            completed = subprocess.run(
+                [
+                    executable,
+                    "--model",
+                    ANTIGRAVITY_MODEL,
+                    "--disable-slash-commands",
+                    "--output-format",
+                    "json",
+                    "--json-schema",
+                    json.dumps(schema),
+                    "-p",
+                    prompt,
+                ],
+                cwd=scratch,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=TIMEOUT,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            raise TimeoutError(f"no structured answer within {TIMEOUT} s") from None
+    raw = completed.stdout.strip()
+    if not raw:
+        detail = completed.stderr.strip()[-300:]
+        if "429" in detail or "RESOURCE_EXHAUSTED" in detail:
+            raise RateLimited(detail)
+        raise RuntimeError(
+            f"agy exited {completed.returncode} without an answer: {detail}"
+        )
+    try:
+        envelope = json.loads(raw)
+    except json.JSONDecodeError as error:
+        raise ValueError(f"Antigravity output is not JSON ({error.msg})") from None
+    if completed.returncode != 0 or envelope.get("status") != "SUCCESS":
+        detail = str(envelope.get("error") or completed.stderr.strip()[-300:])
+        if "429" in detail or "RESOURCE_EXHAUSTED" in detail:
+            raise RateLimited(detail)
+        raise RuntimeError(f"Antigravity inference failed: {detail}")
+    if "structured_output" in envelope and envelope["structured_output"] is not None:
+        value = envelope["structured_output"]
+        json_validator(schema).validate(value)
+    else:
+        value = answered(str(envelope.get("response") or ""), schema, "Antigravity")
+    usage = envelope.get("usage") or {}
+    return {
+        "value": value,
+        "model": ANTIGRAVITY_MODEL,
+        "durationMs": round((time.monotonic() - started) * 1000),
+        "usage": {
+            "inputTokens": int(usage.get("input_tokens") or 0),
+            "outputTokens": int(usage.get("output_tokens") or 0),
+        },
     }

@@ -25,7 +25,7 @@ import { createCommandDispatch } from "../records/pending/dispatch.js";
 import { widgetAnswered } from "./widget-state.js";
 import { setMounted } from "./mounted.js";
 import { createDelivery, deliverBookkeeping } from "./delivery.js";
-import { keepRefusedWords } from "../records/drafts.js";
+import { draft, keepRefusedWords } from "../records/drafts.js";
 import { createProjectionPresentation } from "../records/projection/presentation.js";
 import { createUndo } from "../records/undo.js";
 import { createDataProjection } from "../records/projection/data.js";
@@ -89,6 +89,7 @@ export function mountApplication(dependencies) {
     startThread: mounted.startThread,
     postComment: mounted.postComment,
     showHeldReadings,
+    draft,
   });
   return mounted;
 }

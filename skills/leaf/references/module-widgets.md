@@ -215,7 +215,15 @@ element.dispatchEvent(hold);
   once the server admits the event, with `refused` where the server refuses it and Leaf
   sets the server's state again, and with `unrecorded` where nothing recorded it,
   because the verb is unavailable or the page runs without Leaf. A component that draws
-  from `state` maps each to nothing (`Command.asNoop`).
+  from `state` maps each to nothing (`Command.asNoop`). A component sends the words a
+  draft holds as one action by issuing `SendDraft` with `{draft, verb, detail, says?}`,
+  where `draft` is the draft's `ctx`. Leaf records it as `RecordAction` does, under the
+  attempt of the words the draft holds, and the draft reads empty while the action
+  travels. `SendDraft` succeeds with `admitted` once the server admits the action,
+  which settles those words; with `refused` where the draft holds words to send again
+  afterwards, as the words a refusal gave back, which the draft's `watch` hears, or
+  newer ones; and with `unrecorded` where it holds none, as once another tab sent or
+  discarded them. `lf-draft` saves its editor's words this way.
 - **`lf-undo`.** `TakeBack`, with `{verb}`, or `{verb, unit}` for a verb with a
   per-part unit, where `unit` is the part's id, dispatches `lf-undo` and takes back the
   action in force there while `undoable` says it may. It succeeds as `RecordAction`

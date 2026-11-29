@@ -12,19 +12,19 @@ const story = (steps) =>
     steps(yield* Story.make(Gloss, { host, card, phrase: "walking skeleton" }), card);
   }).pipe(Effect.scoped, Effect.runSync);
 
-test("a second gloss press asks for the card closed even before its dismissal is reported", () =>
+test("a press carries whether the card was open when the pointer went down", () =>
   story((s, card) => {
-    s.send({ _tag: "Pressed" });
+    s.send({ _tag: "CardChanged", open: true });
+    s.send({ _tag: "Pressed", startedOpen: false });
     s.expectExact(ToggleCard);
     assert.equal(s.pending[0].command.args.card, card);
-    assert.equal(s.pending[0].command.args.wasOpen, false);
-    assert.equal(s.model.open, false);
+    assert.equal(s.pending[0].command.args.startedOpen, false);
     s.resolve(ToggleCard, { _tag: "CardChanged", open: true });
-    assert.equal(s.model.open, true);
-    s.send({ _tag: "Pressed" });
+    s.send({ _tag: "CardChanged", open: false });
+    s.send({ _tag: "Pressed", startedOpen: true });
     s.expectExact(ToggleCard);
     assert.equal(s.pending[0].command.args.card, card);
-    assert.equal(s.pending[0].command.args.wasOpen, true);
+    assert.equal(s.pending[0].command.args.startedOpen, true);
     s.resolve(ToggleCard, { _tag: "CardChanged", open: false });
     assert.equal(s.model.open, false);
     s.expectNone();

@@ -40,7 +40,7 @@ import { keeps } from "/runtime/lib/keeps.js";
 
 const ElementNode = Schema.instanceOf(HTMLElement);
 const Message = UiSchema.TaggedEnum({
-  Pressed: {},
+  Pressed: { startedOpen: Schema.Boolean },
   CardChanged: { open: Schema.Boolean },
 });
 
@@ -48,12 +48,11 @@ const openCard = (card) => card.matches(":popover-open");
 
 export const ToggleCard = Command.make(
   "ToggleGlossCard",
-  { args: { card: ElementNode, wasOpen: Schema.Boolean } },
-  ({ card, wasOpen }) =>
+  { args: { card: ElementNode, startedOpen: Schema.Boolean } },
+  ({ card, startedOpen }) =>
     Effect.sync(() => {
-      // The click can follow light dismissal before the browser reports it. The live
-      // state also covers a card opened before its toggle event arrives.
-      if (card.isConnected) card.togglePopover(!wasOpen && !openCard(card));
+      // Light dismissal can close the card between pointerdown and click.
+      if (card.isConnected) card.togglePopover(!startedOpen && !openCard(card));
       return Message.CardChanged({ open: openCard(card) });
     }),
 );
@@ -73,15 +72,25 @@ const Card = Mount.makeStream(
             lfPreview: () =>
               openCard(card) ? false : { name: named(host), detail: [says(card)] },
           });
+          let pressedOpen = null;
+          host.addEventListener(
+            "pointerdown",
+            (event) => {
+              pressedOpen = openCard(card) ? event.pointerId : null;
+            },
+            { signal },
+          );
           host.addEventListener(
             "click",
             (event) => {
+              const startedOpen = event.detail > 0 && pressedOpen === event.pointerId;
+              pressedOpen = null;
               if (event.defaultPrevented) return;
               const at = aimedAt(event, host);
               if ((at !== host && at !== mark) || event.composedPath().includes(card))
                 return;
               event.preventDefault();
-              Queue.offerUnsafe(queue, Message.Pressed());
+              Queue.offerUnsafe(queue, Message.Pressed({ startedOpen }));
             },
             { signal },
           );
@@ -115,9 +124,9 @@ export const Gloss = Html.component({
 }).make({
   init: () => ({ open: false }),
   update: {
-    Pressed: ($) =>
+    Pressed: ($, { startedOpen }) =>
       $.props.card
-        ? $.run(ToggleCard.make({ card: $.props.card, wasOpen: $.model.open }))
+        ? $.run(ToggleCard.make({ card: $.props.card, startedOpen }))
         : $.model,
     CardChanged: ($, { open }) => $.set({ open }),
   },

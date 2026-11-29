@@ -1784,6 +1784,10 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
     touch_bubble = touch_gloss.locator(":scope > [popover]")
     touch_gloss.tap(position={"x": 20, "y": 8})
     expect(touch_bubble).to_be_visible()
+    touch_gloss.tap(position={"x": 20, "y": 8})
+    expect(touch_bubble).to_be_hidden()
+    touch_gloss.tap(position={"x": 20, "y": 8})
+    expect(touch_bubble).to_be_visible()
     touch.locator("h1").tap()
     expect(touch_bubble).to_be_hidden()
 
@@ -1820,6 +1824,14 @@ def test_another_auto_popover_can_dismiss_a_gloss_before_its_open_is_reported(
         "popovers => popovers.map(popover => popover.id)"
     ) == ["other"]
     expect(mark).to_have_attribute("aria-expanded", "false")
+    card.evaluate("card => card.showPopover()")
+    expect(mark).to_have_attribute("aria-expanded", "true")
+    card.evaluate("""card => {
+      card.hidePopover();
+      card.parentElement.querySelector('button').click();
+    }""")
+    expect(card).to_be_visible()
+    expect(mark).to_have_attribute("aria-expanded", "true")
 
 
 def test_a_nested_platform_control_does_not_pin_its_gloss(browser, serve):

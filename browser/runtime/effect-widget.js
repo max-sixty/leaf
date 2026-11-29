@@ -171,7 +171,10 @@
    element's `error` and show Leaf's failure box beside the authored children, which
    stay visible: a shadow root that failed shows them through a bare slot. A later
    successful reading of the inputs removes the box; a failed root stands failed until
-   the element connects again.
+   the element connects again. A failure the widget's own drawing reports, as a Mount
+   does with `failSoft`, stands until the adapter starts the next draw, from a set of
+   `state`, a property, an input or a member, which is the widget's next attempt: the
+   box goes as that draw starts, and comes back if it fails too.
 
    Lifecycle. The element dispatches `lf-connect` each time it connects, so Leaf
    dresses its shadow root and makes its sets first; where Leaf cancels the event, the
@@ -598,10 +601,12 @@ export function defineWidget(
     #scope = undefined;
     #container = undefined;
     #unwatch = undefined;
-    // The failure box standing beside the authored children, and whether the root
-    // failed, which only connecting again mends.
+    // The failure box standing beside the authored children, whether the root failed,
+    // which only connecting again mends, and whether the inputs last failed to read,
+    // which only reading them again mends.
     #failure = undefined;
     #failed = false;
+    #unread = false;
     // Whether the element stands in the document, whether it is dispatching
     // `lf-connect`, whether Leaf answered this connection's, and whether Leaf has set
     // `state` while it stands: nothing mounts before Leaf's sets for the connection. A
@@ -709,9 +714,11 @@ export function defineWidget(
         void this.#asked.value;
         const next = inputs?.(this, this.#reread, signal);
         markInputNodes(next);
+        this.#unread = false;
         if (!this.#failed) untracked(() => this.#mended());
         return next;
       } catch (error) {
+        this.#unread = true;
         untracked(() => failSoft(this, error));
       }
     }
@@ -824,6 +831,9 @@ export function defineWidget(
     // node the user is on, they land on the datum now carrying its key, or the nearest
     // one still drawn (Focus, typed words and moves, above).
     #redraws() {
+      // A draw the adapter starts is the widget's next attempt, so a failure its drawing
+      // reported goes, and one this draw meets stands again (Failure, above).
+      if (!this.#failed && !this.#unread) this.#mended();
       const restore = holdFocus(this, {
         key: "data-lf-datum",
         alike: false,

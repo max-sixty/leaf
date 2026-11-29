@@ -430,6 +430,19 @@ def ask_sections(n: int) -> str:
     return page("Questions", PATCH + "".join(ask(g) for g in range(1, n + 1)))
 
 
+def decks(n: int) -> str:
+    """Each deck has two questions, so the On Me walk reveals its second card."""
+    return page(
+        "Decks",
+        "".join(
+            f'<lf-deck id="deck-{deck}">'
+            + "".join(ask(2 * deck + card, options=2) for card in (1, 2))
+            + "</lf-deck>"
+            for deck in range(n)
+        ),
+    )
+
+
 def board_sections(boards: int, cards: int, done: int = 0) -> str:
     """`boards` sections, each an `lf-board` of `cards` cards to do and `done` done."""
 
@@ -835,6 +848,7 @@ COLLECTIONS: dict[str, Collection] = {
         lambda n: [move(1, j, j) for j in range(1, n + 1)],
     ),
     "drafts": Collection(draft_sections),
+    "decks": Collection(decks),
     "glosses": Collection(gloss_paragraphs),
     "calldiffs": Collection(
         call_diff_sections,

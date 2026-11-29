@@ -51,11 +51,19 @@
      succeeds with the delivery as `RecordAction` does, `unrecorded` where Leaf
      started nothing, as for empty `text` or off Leaf.
    - `ShowHeld` shows what the element's `HeldReading`s hold back, since the reader
-     asked to see it (held-news.js, `showHeldReadings`). */
+     asked to see it (held-news.js, `showHeldReadings`).
+   - `KeepView` shows and remembers the authored member of this widget as `keepView`
+     does. An optional leaving member stays visible for its exit.
+   - `FocusDestination` and `RevealElement` move focus and scroll to authored
+     destinations. A node the component draws uses `HtmlCommand` instead.
+   - `HoldWidget` sends `lf-hold` until its `complete` promise settles.
+   - `LayoutChanged` sends `lf-layout` once the widget has rearranged its parts. */
 import { Command, Effect, Schema } from "/vendor/effect-ui.js";
 import { mounted } from "./host/mounted.js";
 import { tabStore } from "./state/tab-store.js";
-import { ANNOUNCE, sendGesture } from "./lib/widget-events.js";
+import { focusDestination } from "./dom/focus.js";
+import { scrollIntoView } from "./readings/landing-scroll.js";
+import { ANNOUNCE, HOLD, layoutChanged, sendGesture } from "./lib/widget-events.js";
 
 /** Where a thread a widget starts stands (`events.md`, "Anchors"). */
 
@@ -116,6 +124,35 @@ export class StartThread extends Command.Service()("leaf/StartThread", {
 }) {}
 
 export class ShowHeld extends Command.Service()("leaf/ShowHeld", {}) {}
+
+/** Show and remember an authored member, keeping an outgoing member visible in flight. */
+export class KeepView extends Command.Service()("leaf/KeepView", {
+  args: {
+    member: Schema.NullOr(Schema.instanceOf(Element)),
+    leaving: Schema.optional(Schema.NullOr(Schema.instanceOf(Element))),
+  },
+}) {}
+
+/** Put the user on an authored destination. Drawn controls use HtmlCommand.focus. */
+export class FocusDestination extends Command.Service()("leaf/FocusDestination", {
+  args: { target: Schema.instanceOf(HTMLElement) },
+}) {}
+
+/** Reveal an authored destination or the widget's own element. */
+export class RevealElement extends Command.Service()("leaf/RevealElement", {
+  args: {
+    target: Schema.instanceOf(Element),
+    block: Schema.Literals(["start", "nearest"]),
+  },
+}) {}
+
+/** Keep revisions and Undo from replacing the nodes under a user's drag. */
+export class HoldWidget extends Command.Service()("leaf/HoldWidget", {
+  args: { complete: Schema.instanceOf(Promise) },
+}) {}
+
+/** Tell Leaf that the widget rearranged its contents. */
+export class LayoutChanged extends Command.Service()("leaf/LayoutChanged", {}) {}
 
 /** Send a gesture on `element` and wait for what became of it. */
 const send = (element, type, detail) =>
@@ -189,6 +226,31 @@ export const leafServices = (element) => (effect) =>
       Effect.sync(() => {
         mounted()?.showHeldReadings(element);
       }),
+    ),
+    Effect.provideService(KeepView, ({ member, leaving }) =>
+      Effect.sync(() => mounted()?.keepView(element, member, leaving)),
+    ),
+    Effect.provideService(FocusDestination, ({ target }) =>
+      Effect.sync(() => {
+        focusDestination(target, "move");
+      }),
+    ),
+    Effect.provideService(RevealElement, ({ target, block }) =>
+      Effect.sync(() => {
+        scrollIntoView(target, { block, behavior: "smooth" });
+      }),
+    ),
+    Effect.provideService(HoldWidget, ({ complete }) =>
+      Effect.sync(() => {
+        element.dispatchEvent(
+          Object.assign(new Event(HOLD, { bubbles: true, composed: true }), {
+            complete,
+          }),
+        );
+      }),
+    ),
+    Effect.provideService(LayoutChanged, () =>
+      Effect.sync(() => layoutChanged(element)),
     ),
   );
 

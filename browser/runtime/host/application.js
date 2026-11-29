@@ -49,6 +49,7 @@ import { createSinceSeen } from "./since-seen.js";
 import { createMarginBars } from "../features/margin-bars.js";
 import { renderMarginThread } from "../records/thread/inline.js";
 import { showHeld, showHeldReadings } from "../records/thread/held-news.js";
+import { keepView } from "../records/views.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { isThreadEvent } from "../state/pending/model.js";
 import {
@@ -89,6 +90,7 @@ export function mountApplication(dependencies) {
     startThread: mounted.startThread,
     postComment: mounted.postComment,
     showHeldReadings,
+    keepView,
   });
   return mounted;
 }

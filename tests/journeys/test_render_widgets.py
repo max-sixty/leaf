@@ -1924,6 +1924,11 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     sample.evaluate(
         """sample => {
           const restore = sample.restoreCurrentLocation;
+          const own = Object.getOwnPropertyDescriptor(sample, "restoreCurrentLocation");
+          window.removeRestoreStub = () => {
+            if (own) Object.defineProperty(sample, "restoreCurrentLocation", own);
+            else delete sample.restoreCurrentLocation;
+          };
           Object.defineProperty(sample, "restoreCurrentLocation", {
             configurable: true,
             value: () => {
@@ -1942,7 +1947,7 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     page.evaluate("window.releaseRestore()")
     assert page.evaluate("() => window.restoreDone") is False
     expect(note).to_be_focused()
-    sample.evaluate("sample => delete sample.restoreCurrentLocation")
+    page.evaluate("window.removeRestoreStub()")
     child_button.focus()
     playground.locator(".lf-playground-reset").click()
     assert values()["ring"] == "thin"

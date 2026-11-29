@@ -13,24 +13,23 @@ test("sample loading keeps Reset from starting a second operation", () =>
       window: false,
     });
 
-    story.send({ _tag: "Mounted", connect: () => {} });
-    story.resolve(story.pending[0].command, Component.noop);
-    story.send({ _tag: "Status", status: "loading" });
-    story.send({ _tag: "Reset", reply: null });
+    story.send({ _tag: "Loading" });
+    story.send({ _tag: "Reset" });
     story.expectNone();
 
-    story.send({ _tag: "Failed", error: new Error("Practice could not start") });
-    assert.equal(story.model.status, "idle");
+    story.send({ _tag: "Presented", id: 1, failure: "Practice could not start" });
+    story.resolve(story.pending[0].command, Component.noop);
+    assert.equal(story.model.loading, false);
     assert.equal(story.model.failure, "Practice could not start");
-    story.send({ _tag: "Reset", reply: null });
+    story.send({ _tag: "Reset" });
     const reset = story.pending[0].command;
     assert.equal(reset.name, "ResetSampleChild");
     story.resolve(reset, Component.noop);
 
-    story.send({ _tag: "Status", status: "loading" });
+    story.send({ _tag: "Loading" });
     assert.equal(story.model.failure, null);
-    story.send({ _tag: "Ready", block: true, finish: () => {} });
-    assert.equal(story.model.status, "idle");
+    story.send({ _tag: "Presented", id: 2, failure: null });
+    assert.equal(story.model.loading, false);
     const [{ command }] = story.pending;
     assert.equal(command.name, "PresentSampleStatus");
     story.resolve(command, Component.noop);

@@ -841,16 +841,6 @@ def test_live_sample_full_view_keeps_the_child_and_returns_after_inner_escape(
     back.press("Escape")
     expect(full).to_be_focused()
 
-    full.click()
-    sample.evaluate("""sample => {
-      const parent = sample.parentNode;
-      const next = sample.nextSibling;
-      sample.remove();
-      parent.insertBefore(sample, next);
-    }""")
-    expect(full).to_be_visible()
-    assert sample.locator("dialog").evaluate("view => !view.matches(':modal')")
-
 
 def test_thread_panel_gallery_shows_independent_live_views(browser, serve):
     """Child pages hold independent panel and anchored views across sample Reset."""

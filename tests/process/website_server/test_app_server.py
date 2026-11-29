@@ -16,8 +16,8 @@ import pytest
 from interact_support import STATED_TIMEOUT, Prose, yaml_document
 from interact_support import append_carried_log_record as append_event
 
-import leaf_website as website_server
 from leaf.base.machine import pid_alive
+from leaf_website import server as website_server
 from process.website_server import (
     write_manifest,
 )
@@ -438,7 +438,7 @@ while True:
             f"""
 from pathlib import Path
 
-import leaf_website as module
+from leaf_website import server as module
 
 original_harness = module.WebsiteCodexHarness
 module.WebsiteCodexHarness = lambda: original_harness(

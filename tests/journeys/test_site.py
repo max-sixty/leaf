@@ -63,7 +63,6 @@ from render_harness import (
     write,
 )
 
-import leaf_website as website_server
 from journeys import expect_showing
 from leaf.base import files as files_model
 from leaf.base import schema as schema_model
@@ -104,6 +103,7 @@ from leaf_dev.example_data import (
 from leaf_dev.leaf_assets import pinned_assets
 from leaf_dev.page_fixtures import authored_markup, read_event_lines, source_packages
 from leaf_dev.website import asset_site
+from leaf_website import server as website_server
 
 ROOT = Path(__file__).parents[2]
 

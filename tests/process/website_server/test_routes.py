@@ -21,7 +21,6 @@ from interact_support import (
     vendored_at_another_protocol,
 )
 
-import leaf_website as website_server
 from leaf.base.files import revision_path
 from leaf.log.event_log import read_events
 from leaf.pages.hosting import LeafHTTPServer
@@ -36,6 +35,7 @@ from leaf.source.vocabulary import load_registry
 from leaf_dev.commands.journey import _journey as journey
 from leaf_dev.page_fixtures import example_media
 from leaf_dev.website import activation_url
+from leaf_website import server as website_server
 from process.website_server import (
     FakeCodexHarness,
     get,

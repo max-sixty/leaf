@@ -10,7 +10,7 @@
  * This owner never interprets the log, computes widget state or infers activity.
  * A page's drafts store is a record of its own, the store of record, which Python
  * replaces whole with each write before it answers the write (`saveDrafts`,
- * `publish_drafts` in `worker/leaf_website/storage.py`). A save names the store and
+ * `save_drafts` in `worker/leaf_website/storage.py`). A save names the store and
  * version it replaces, and is taken only over that, so a save that arrives late, as
  * one whose answer the container never heard, finds a newer store and changes
  * nothing; the answer is the store held, which the container then works from. No page

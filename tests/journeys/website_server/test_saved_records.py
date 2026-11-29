@@ -24,7 +24,6 @@ from process.website_server import (
 )
 from process.website_server.test_saved_records import durable_page_store
 
-import leaf_website as website_server
 from leaf.agents.delivery import receive_batch
 from leaf.base.files import revision_path
 from leaf.log.event_log import read_events
@@ -32,13 +31,15 @@ from leaf.pages.hosting import LeafHTTPServer
 from leaf.records.transaction import PageTransaction, acknowledged, unacknowledged
 from leaf.serving.drafts import read_drafts, write_draft
 from leaf.source.runtime_selection import serving_runtime
+from leaf_website import server as website_server
 
 
 def test_saved_website_record_restores_comments_choices_and_private_revision(
     page_dir, tmp_path, monkeypatch
 ):
     """A container's replacement recovers the record, not a second state model."""
-    from leaf_website.storage import PUBLISHER, PageStoreRefused, restore
+    from leaf_website.commit import PUBLISHER
+    from leaf_website.storage import PageStoreRefused, restore
 
     (page_dir / "page").mkdir(exist_ok=True)
     (page_dir / "page" / "obsolete.txt").write_text("Remove this input")
@@ -58,7 +59,7 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
     with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
         # A container restored from its store publishes every commit there, as its
-        # `main` declares (`storage.PUBLISHER`).
+        # `main` declares (`commit.PUBLISHER`).
         assert restore(site)
         monkeypatch.setenv("LEAF_PAGE_COMMIT", PUBLISHER)
         chosen = append_command(
@@ -267,7 +268,8 @@ def test_a_later_release_restores_a_visitors_page_as_they_left_it(
     new release publishes its own first revision: their comment stands on the revision
     they read, which the container then serves itself, since the new release's assets
     hold only the revisions it published."""
-    from leaf_website.storage import PUBLISHER, restore
+    from leaf_website.commit import PUBLISHER
+    from leaf_website.storage import restore
 
     def release_site(name, page, release):
         site = tmp_path / name

@@ -139,20 +139,49 @@ Recheck with this page in Playwright's Chromium: read `strong`'s first client re
 the test's.
 
 ```html
-<!doctype html><style>
-.c{container-type:inline-size;display:flow-root}
-x-o{display:flow-root}
-.o::before{content:"recommended";display:inline-block;margin:0 6px 0 0}
-small{display:inline-block;margin:0 6px 0 0}
-@container (width >= 25rem){ small{float:inline-end;margin:0 0 0 6px} }
-@media (min-width:1000px){ .o::before{float:inline-start;display:block;margin:0 6px 5px 0} }
+<!doctype html>
+<style>
+  .c {
+    container-type: inline-size;
+    display: flow-root;
+  }
+  x-o {
+    display: flow-root;
+  }
+  .o::before {
+    content: "recommended";
+    display: inline-block;
+    margin: 0 6px 0 0;
+  }
+  small {
+    display: inline-block;
+    margin: 0 6px 0 0;
+  }
+  @container (width >= 25rem) {
+    small {
+      float: inline-end;
+      margin: 0 0 0 6px;
+    }
+  }
+  @media (min-width: 1000px) {
+    .o::before {
+      float: inline-start;
+      display: block;
+      margin: 0 6px 5px 0;
+    }
+  }
 </style>
-<div class=c><x-o class=o>
-  <small>last week: 0 pages</small>
-  <strong>Require three failed probes in a row</strong>
-  Pages when the canary is down.
-</x-o></div>
-<script>document.querySelector("x-o").attachShadow({mode:"open"}).innerHTML='<span style="float:inline-end;width:17px;height:17px"></span><div style="display:contents"><slot></slot></div>'</script>
+<div class="c">
+  <x-o class="o">
+    <small>last week: 0 pages</small>
+    <strong>Require three failed probes in a row</strong>
+    Pages when the canary is down.
+  </x-o>
+</div>
+<script>
+  document.querySelector("x-o").attachShadow({ mode: "open" }).innerHTML =
+    '<span style="float:inline-end;width:17px;height:17px"></span><div style="display:contents"><slot></slot></div>';
+</script>
 ```
 
 ### Tab underline travel between anchors

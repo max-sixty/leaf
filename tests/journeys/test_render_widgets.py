@@ -1924,12 +1924,15 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     sample.evaluate(
         """sample => {
           const restore = sample.restoreCurrentLocation;
-          sample.restoreCurrentLocation = () => {
-            window.releaseRestore = () => {
-              window.restoreDone = restore.call(sample);
-            };
-            return Promise.resolve(false);
-          };
+          Object.defineProperty(sample, "restoreCurrentLocation", {
+            configurable: true,
+            value: () => {
+              window.releaseRestore = () => {
+                window.restoreDone = restore.call(sample);
+              };
+              return Promise.resolve(false);
+            },
+          });
         }"""
     )
     page.mouse.click(slider["x"] + 2, slider["y"] + slider["height"] / 2)

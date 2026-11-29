@@ -444,7 +444,7 @@ const KeysMount = Mount.makeStream(
             afterCommit,
             Effect.sync(() => state(scope)),
           ),
-        ).pipe(Effect.forkScoped);
+        );
       }),
     ),
 );
@@ -562,7 +562,7 @@ const MarginMount = Mount.makeStream(
             afterCommit,
             Effect.sync(() => state(contribution)),
           ),
-        ).pipe(Effect.forkScoped);
+        );
       }),
     ),
 );

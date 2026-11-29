@@ -123,6 +123,11 @@ def test_board_moves_preserve_live_sample_and_control_state(browser, serve, rout
         expect(page.locator("#col-todo > lf-card")).to_have_count(2)
         expect(preview.locator("*")).to_have_count(0)
         expect(preview).to_have_attribute("inert", "")
+        # It repeats the card's title in the title's face, not in the page's prose.
+        title_font = page.locator("#card-heater > strong").evaluate(
+            "title => getComputedStyle(title).font"
+        )
+        assert preview.evaluate("label => getComputedStyle(label).font") == title_font
         page.wait_for_function("window.previewFirstPaint")
         bounds = preview.bounding_box()
         assert bounds and bounds["height"] <= 56

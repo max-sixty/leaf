@@ -688,6 +688,82 @@ test("an outlet keeps the author's nodes and their words as the view's own drawi
   );
 });
 
+test("a child a script adds after the outlets took the author's comes after them, read and given back", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Placed, {
+    inputs: (element) => {
+      const [first, ...rest] = authoredChildren(element).filter(
+        (node) => node instanceof Element,
+      );
+      return { first: first ? [first] : [], rest };
+    },
+  });
+  const el = document.createElement(tag);
+  el.innerHTML = '<aside id="a"></aside><p id="b">B</p>';
+  const settled = () => new Promise((resolve) => setTimeout(resolve));
+  /** @param {Iterable<Node>} nodes */
+  const ids = (nodes) => [...nodes].map((node) => /** @type {Element} */ (node).id);
+  document.body.append(el);
+  await settled();
+  const script = document.createElement("p");
+  script.id = "script";
+  el.append(script);
+  assert.deepEqual(ids(authoredChildren(el)), ["a", "b", "script"]);
+  el.remove();
+  await settled();
+  assert.deepEqual(ids(el.children), ["a", "b", "script"]);
+  // Connected again, the next root reads the order the release left and takes the
+  // script's child with the rest.
+  document.body.append(el);
+  try {
+    await settled();
+    assert.deepEqual(ids(el.querySelector(".rest")?.children ?? []), ["b", "script"]);
+    assert.deepEqual(ids(authoredChildren(el)), ["a", "b", "script"]);
+  } finally {
+    el.remove();
+  }
+  await settled();
+  assert.deepEqual(ids(el.children), ["a", "b", "script"]);
+});
+
+// A view that draws a child inside its outlet, which the outlet refuses.
+const Crowded = Html.component({
+  name: "Crowded",
+  props: Schema.Struct({ ...widgetProps, nodes: Schema.Array(Schema.Any) }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) =>
+    h.div.onMount(Outlet({ nodes: h.props.nodes })).children(h.p.children("drawn")),
+});
+
+test("an outlet the view drew inside fails the widget and leaves the author's nodes where they were written", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Crowded, {
+    inputs: (element) => ({
+      nodes: authoredChildren(element).filter((node) => node instanceof Element),
+    }),
+  });
+  const el = document.createElement(tag);
+  el.innerHTML = '<aside id="a"><input id="typed"></aside>';
+  /** @type {unknown[]} */
+  const errors = [];
+  el.addEventListener("error", (event) =>
+    errors.push(/** @type {ErrorEvent} */ (event).error),
+  );
+  document.body.append(el);
+  try {
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.match(String(errors[0]), /drew inside an outlet/);
+    assert.equal(el.querySelector("#a")?.parentElement, el);
+    assert.ok(el.querySelector("#typed"));
+  } finally {
+    el.remove();
+  }
+});
+
 test("a revision that adds or reorders the authored members leaves the drawing before them", () => {
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Verdict);

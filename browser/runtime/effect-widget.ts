@@ -648,33 +648,24 @@ const generated = (node: Node | null) =>
   node instanceof Element && node.hasAttribute("data-lf-gen");
 
 // The order the author wrote each widget's children in, by the widget's element: each
-// child with the one it stood before, recorded as an outlet first finds it among the
-// element's children, so before any outlet took it. It lasts while an outlet stands.
+// child's place in it, and the outlets standing in the element's view.
 const authoredOrders = new WeakMap<
   Element,
-  { next: Map<Node, Node | null>; outlets: number }
+  { places: Map<Node, number>; outlets: number }
 >();
 
-// The first node after `node` in the author's order that `stands`.
-function standingAfter(
-  next: Map<Node, Node | null>,
-  node: Node,
-  stands: (node: Node) => boolean,
-) {
-  let at = next.get(node) ?? null;
-  while (at && !stands(at)) at = next.get(at) ?? null;
-  return at;
-}
+const placeIn = (places: Map<Node, number>, node: Node) => places.get(node) ?? Infinity;
 
 /** An element a view drew for the author's `nodes`: `h.div.onMount(Outlet({ nodes }))`.
  *  It makes them the outlet's only children, follows them as each draw changes them,
  *  and gives them back to the widget's element as it leaves, each where the author
  *  wrote it among the children standing there. The view draws nothing inside an
- *  outlet: Effect UI empties an element whose drawn children all go, and places a
- *  newly drawn one after the outlet's nodes. The outlet marks itself the author's, so
- *  what it holds, bare words included, reads as the author's words for every reading
- *  though the box the view draws in is generated (readings/passages.js,
- *  `generatedOver`). Effect UI has no outlet for a retained node, so this is Leaf's. */
+ *  outlet, and an outlet that starts with children throws: Effect UI empties an
+ *  element whose drawn children all go, which would drop the author's nodes and the
+ *  words typed in them. The outlet marks itself the author's, so what it holds, bare
+ *  words included, reads as the author's words for every reading though the box the
+ *  view draws in is generated (readings/passages.js, `generatedOver`). Effect UI has
+ *  no outlet for a retained node, so this is Leaf's. */
 export const Outlet = Mount.make(
   "Outlet",
   { args: { nodes: Schema.Array(AuthoredNode) } },
@@ -682,7 +673,12 @@ export const Outlet = Mount.make(
     Effect.gen(function* () {
       const element = drawerOf(outlet.parentNode);
       if (!element) throw new Error("Outlet: the outlet stands in no widget's root");
-      const order = authoredOrders.get(element) ?? { next: new Map(), outlets: 0 };
+      if (outlet.firstChild)
+        throw new Error(
+          "Outlet: the view drew inside an outlet, which holds only the author's nodes",
+        );
+      const order = authoredOrders.get(element) ?? { places: new Map(), outlets: 0 };
+      const { places } = order;
       let held: readonly Node[] = [];
       yield* Effect.acquireRelease(
         Effect.sync(() => {
@@ -693,22 +689,22 @@ export const Outlet = Mount.make(
         () =>
           Effect.sync(() => {
             outlet.removeAttribute(AUTHORED);
-            const standing = (node: Node) => node.parentNode === element;
-            for (const node of held)
-              if (node.parentNode === outlet)
-                move(element, node, standingAfter(order.next, node, standing));
+            for (const node of held) {
+              if (node.parentNode !== outlet) continue;
+              const place = placeIn(places, node);
+              const after = [...element.childNodes].find(
+                (child) => !generated(child) && placeIn(places, child) > place,
+              );
+              move(element, node, after ?? null);
+            }
             order.outlets -= 1;
             if (!order.outlets) authoredOrders.delete(element);
           }),
       );
       yield* Stream.runForEach(changes, ({ nodes }) =>
         Effect.sync(() => {
-          for (const node of element.childNodes) {
-            if (generated(node) || order.next.has(node)) continue;
-            let next = node.nextSibling;
-            while (generated(next)) next = next?.nextSibling ?? null;
-            order.next.set(node, next);
-          }
+          for (const node of element.childNodes)
+            if (!generated(node) && !places.has(node)) places.set(node, places.size);
           held = nodes;
           setChildren(outlet, nodes);
         }),
@@ -719,26 +715,30 @@ export const Outlet = Mount.make(
 
 /** The child nodes the author wrote in `element`, in the order they wrote them: its
  *  own children but the box its view draws in and Leaf's failure box, with each node
- *  an `Outlet` holds back where the author wrote it. A widget's `inputs` reads its
- *  children so, since a draw may have placed them in its outlets. */
+ *  an `Outlet` holds back in its place. A widget's `inputs` reads its children so,
+ *  since it reads again after a draw placed them in its outlets.
+ *
+ *  Each change of an outlet records the order of the children it finds standing in the
+ *  element before it takes any, so the first change of the first outlet records every
+ *  child the author wrote. A child added since, as a script may add one, comes after
+ *  every child recorded before it, here and as an outlet gives its nodes back. The
+ *  order lasts while an outlet stands: as the element leaves the document its root
+ *  closes and its outlets give every node back in that order, and a revision replaces
+ *  a widget that declares no `lfPatch`, so the next root records the order again. */
 export function authoredChildren(element: Element): Node[] {
-  const nodes: Node[] = [...element.childNodes].filter((node) => !generated(node));
-  const order = authoredOrders.get(element);
-  if (!order) return nodes;
-  const listed = new Set(nodes);
-  for (const node of order.next.keys()) {
-    const outlet = node.parentElement;
-    if (
-      listed.has(node) ||
-      !outlet?.hasAttribute(AUTHORED) ||
-      !element.contains(outlet)
-    )
-      continue;
-    const next = standingAfter(order.next, node, (at) => listed.has(at));
-    nodes.splice(next ? nodes.indexOf(next) : nodes.length, 0, node);
-    listed.add(node);
-  }
-  return nodes;
+  const children: Node[] = [...element.childNodes].filter((node) => !generated(node));
+  const places = authoredOrders.get(element)?.places;
+  if (!places) return children;
+  const held = [...places.keys()].filter(
+    (node) =>
+      node.parentNode !== element &&
+      node.parentElement?.hasAttribute(AUTHORED) &&
+      element.contains(node),
+  );
+  return [...children, ...held].sort((a, b) => {
+    const [x, y] = [placeIn(places, a), placeIn(places, b)];
+    return x === y ? 0 : x < y ? -1 : 1;
+  });
 }
 
 /** State `declarations` on the widget whose root drew `node`, until that root closes,

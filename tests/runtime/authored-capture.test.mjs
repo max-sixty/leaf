@@ -47,6 +47,23 @@ test("capture keeps authored values and parentage when rendering moves members",
   assert.equal(inner.parentElement.localName, "lf-right");
 });
 
+test("a body record whose element holds no <pre> stages an empty body", () => {
+  // Once a layer change gives a tag a body, markup admitted before it can hold that
+  // tag without a <pre>. The server reads that body as empty (structure.py), and so
+  // does staging, so the page still starts.
+  document.body.innerHTML = '<main><lf-memo id="memo">Loose words.</lf-memo></main>';
+  adoptRegistry({
+    $layer: { generation: "body-without-pre" },
+    "lf-memo": {
+      content: "markdown",
+      verbs: { edit: { unit: "widget", record: { kind: "body" } } },
+    },
+  });
+  const root = document.querySelector("main");
+  rememberAuthoredParents(root);
+  assert.equal(stageAuthoredStates(root).get("memo").state.edit.value, "");
+});
+
 test("an attribute record counts only Leaf elements among its members", () => {
   document.body.innerHTML =
     '<main><lf-options id="size"><lf-option id="small" selected>Small <select id="unit"><option id="unit-m" selected>m</option></select></lf-option><lf-option id="large">Large</lf-option></lf-options></main>';

@@ -323,7 +323,8 @@ element.dispatchEvent(hold);
   visible. A later successful reading of the inputs removes the box; a root that failed
   stands failed until the element connects again. For a failure nothing throws, such
   as a data body the widget won't read, `options.inputs` throws, or a Mount dispatches
-  an `error` on the element.
+  an `error` on the element. A Mount that shows a failure of what it draws with the
+  library's `failSoft` leaves the box until a set starts the next draw, which removes it.
 - **`lf-error`.** Words that tell the user something they did has not taken
   (`module-scroll-and-motion.md`, "Notices and spoken words").
 - **Building.** The element mounts the component as it connects, keeps its root when

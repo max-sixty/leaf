@@ -531,7 +531,8 @@ def test_a_text_document_is_never_drawn_before_its_text_arrives(browser, serve):
     """A document's source reads null until the page's first state answer brings its
     text, as it does for a source with nothing to read. Drawn then, it showed a one-row
     "no data" listing whose gutter widened when the text arrived, so no caption or
-    listing appears before the text does."""
+    listing shows before the text does. The module may build its frame before then,
+    hidden until its text stands in it, so a drawing counts once it shows."""
     source_page = leaf_page(
         "waiting document",
         """
@@ -547,12 +548,13 @@ def test_a_text_document_is_never_drawn_before_its_text_arrives(browser, serve):
         window.documentDraws = [];
         new MutationObserver(() => {
           const view = document.querySelector('#full figure');
-          if (view)
+          if (view?.checkVisibility())
             window.documentDraws.push({
               caption: view.querySelector('figcaption').textContent,
               text: view.querySelector('code')?.textContent ?? '',
             });
-        }).observe(document, {subtree: true, childList: true, characterData: true});
+        }).observe(document, {subtree: true, childList: true, characterData: true,
+                              attributes: true, attributeFilter: ['class']});
         """
     )
     page.goto(url, wait_until="load")

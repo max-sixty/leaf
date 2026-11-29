@@ -9,14 +9,14 @@
    - By default it draws in a box of its own before the authored children: a
      `display: contents` `div` marked as words the source lacks (`data-lf-gen`), so
      what it draws comes first in reading and focus order, as a tab strip comes before
-     its panels. A widget that draws its authored children in their place hides them
+     its panels. The box passes on the height the widget is told to fill
+     (`--lf-full-height`), so what the view draws fills it as the widget would. A widget that draws its authored children in their place hides them
      from its stylesheet while it draws. lf-gloss.js decorates its authored children from
      here: `inputs` hands it the author's nodes, and a Mount listens to them and tells
-     `update` what the user and the browser did to them. Each element under the
-     widget's own that `inputs` hands the view is marked the author's
-     (`data-lf-authored`), so one the view places inside its box, as lf-playground.js
-     places the author's form in the regions it draws, keeps its words the author's
-     for every reading (readings/passages.js, `generatedOver`).
+     `update` what the user and the browser did to them. A view that places the
+     author's nodes among what it draws, as lf-playground.js places the author's form
+     in the regions it draws, places them in an `Outlet` (below), where they stay the
+     author's words for every reading though the box is generated.
    - With `shadow: true` it draws in an open shadow root of its own, where a `<slot>`
      the view draws shows the authored children in place, and a bare slot shows them
      while a connection waits for its root. A widget that draws on both sides of those
@@ -173,8 +173,11 @@
    element's `error` and show Leaf's failure box beside the authored children, which
    stay visible: a shadow root that failed shows them through a bare slot. A later
    successful reading of the inputs removes the box, and mounts the root where no
-   reading had succeeded yet; a failed root stands failed until the element connects
-   again.
+   reading had succeeded yet; a failed root stands failed until
+   the element connects again. A failure the widget's own drawing reports, as a Mount
+   does with `failSoft`, stands until the adapter starts the next draw, from a set of
+   `state`, a property, an input or a member, which is the widget's next attempt: the
+   box goes as that draw starts, and comes back if it fails too.
 
    Lifecycle. The element dispatches `lf-connect` each time it connects, so Leaf
    dresses its shadow root and makes its sets first; where Leaf cancels the event, the
@@ -231,7 +234,7 @@
      node focusable across both states (lf-activity.js, a row's target). */
 import {
   Cause,
-  type Component,
+  Component,
   Effect,
   Equal,
   Exit,
@@ -246,6 +249,8 @@ import { signal, effect as watch, untracked } from "/vendor/signals-core.js";
 import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
 import { holdFocus } from "./dom/focus.js";
 import { AUTHORED } from "./base/ui-marks.js";
+import { setChildren } from "./dom/dom-children.js";
+import { move } from "./dom/dom-move.js";
 import { afterDraw, mountRoot } from "./host/effect-root.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
@@ -323,17 +328,14 @@ const declaredOn = new WeakMap<HTMLElement, Set<string>>();
 // `Equal.equals`, which walks arrays and records into what they hold and would compare
 // two DOM nodes by every property they reach, a walk that covers the document and
 // throws on a getter such as an SVG length's. So each node in `value`, or in the arrays
-// and plain records it holds, is compared as itself. Each element of them under
-// `element` is the author's, wherever the view places it (`AUTHORED`).
-function markInputNodes(value: unknown, element: Element) {
+// and plain records it holds, is compared as itself.
+function markInputNodes(value: unknown) {
   const seen = new WeakSet<object>();
   function visit(value: unknown) {
     if (value === null || typeof value !== "object" || seen.has(value)) return;
     seen.add(value);
     if (value instanceof Node) {
       Equal.byReferenceUnsafe(value);
-      if (value instanceof Element && value !== element && element.contains(value))
-        value.toggleAttribute(AUTHORED, true);
     } else if (Array.isArray(value)) {
       for (let index = 0; index < value.length; index++) visit(value[index]);
     } else {
@@ -601,6 +603,54 @@ export const Margin = MarginMount as unknown as <Msg>(args: {
   readonly contribution: DrawnContribution<Msg>;
 }) => Mount.Issued<Msg, never, Element>;
 
+const AuthoredNode = Schema.instanceOf(Node).annotate({
+  toEquivalence: () => (a: Node, b: Node) => a === b,
+});
+
+/** An element a view drew for the author's `nodes`: `h.div.onMount(Outlet({ nodes }))`.
+ *  It places them there, after any children the view drew in it, follows them as each
+ *  draw changes them, and gives them back to the widget's element as it leaves, each
+ *  before the node it stood before where that stands there again. The outlet is the
+ *  author's (`data-lf-authored`), so what it holds, bare words included, reads as the
+ *  author's words for every reading though the box the view draws in is generated
+ *  (readings/passages.js, `generatedOver`). Effect UI has no outlet for a retained
+ *  node, so this is Leaf's. */
+export const Outlet = Mount.make(
+  "Outlet",
+  { args: { nodes: Schema.Array(AuthoredNode) } },
+  (outlet: Element, _args, changes) =>
+    Effect.gen(function* () {
+      const element = drawerOf(outlet.parentNode);
+      const drawn = [...outlet.childNodes];
+      let placed: readonly Node[] = [];
+      // Where each node stood among the element's children before it was placed.
+      const before = new Map<Node, Node | null>();
+      yield* Effect.acquireRelease(
+        Effect.sync(() => outlet.toggleAttribute(AUTHORED, true)),
+        () =>
+          Effect.sync(() => {
+            outlet.removeAttribute(AUTHORED);
+            if (!element) return;
+            for (const node of [...placed].reverse()) {
+              if (node.parentNode !== outlet) continue;
+              const next = before.get(node);
+              move(element, node, next?.parentNode === element ? next : null);
+            }
+          }),
+      );
+      yield* Stream.runForEach(changes, ({ nodes }) =>
+        Effect.sync(() => {
+          for (const node of nodes)
+            if (!before.has(node) && node.parentNode === element)
+              before.set(node, node.nextSibling);
+          placed = nodes;
+          setChildren(outlet, [...drawn, ...nodes]);
+        }),
+      );
+      return Component.noop;
+    }),
+);
+
 /** State `declarations` on the widget whose root drew `node`, until that root closes,
  *  and say them, so Leaf reads them again. */
 export function declare(node: Node, declarations: Declarations) {
@@ -683,12 +733,12 @@ export function defineWidget<Props extends object, Model, Msg>(
     #scope: Scope.Closeable | undefined = undefined;
     #container: Node | undefined = undefined;
     #unwatch: (() => void) | undefined = undefined;
-    // Whether a reading of the inputs has succeeded since the watch began.
-    #readInputs = false;
-    // The failure box standing beside the authored children, and whether the root
-    // failed, which only connecting again mends.
+    // The failure box standing beside the authored children, whether the root failed,
+    // which only connecting again mends, and whether the inputs last failed to read,
+    // which only reading them again mends.
     #failure: HTMLElement | undefined = undefined;
     #failed = false;
+    #unread = false;
     // Whether the element stands in the document, whether it is dispatching
     // `lf-connect`, whether Leaf answered this connection's, and whether Leaf has set
     // `state` while it stands: nothing mounts before Leaf's sets for the connection. A
@@ -780,7 +830,6 @@ export function defineWidget<Props extends object, Model, Msg>(
           // Inputs that never read left no root, only their watch.
           this.#unwatch?.();
           this.#unwatch = undefined;
-          this.#readInputs = false;
           return;
         }
         const scope = this.#scope;
@@ -792,7 +841,6 @@ export function defineWidget<Props extends object, Model, Msg>(
         for (const key of declaredOn.get(this) ?? []) own[key] = undefined;
         declaredOn.delete(this);
         this.#root = this.#scope = this.#unwatch = this.#container = undefined;
-        this.#readInputs = false;
         Effect.runFork(Scope.close(scope, Exit.void));
       });
     }
@@ -803,10 +851,12 @@ export function defineWidget<Props extends object, Model, Msg>(
       try {
         void this.#asked.value;
         const next = inputs?.(this, this.#reread, signal);
-        markInputNodes(next, this);
+        markInputNodes(next);
+        this.#unread = false;
         if (!this.#failed) untracked(() => this.#mended());
         return next;
       } catch (error) {
+        this.#unread = true;
         untracked(() => failSoft(this, error));
       }
     }
@@ -848,14 +898,13 @@ export function defineWidget<Props extends object, Model, Msg>(
           const next = this.#read(reading.signal);
           if (next) {
             this.#inputs = next;
-            this.#readInputs = true;
             if (!seeding)
               untracked(() => (this.#root ? this.#update() : this.#mount()));
           }
           return () => reading.abort();
         });
       }
-      if (inputs && !this.#readInputs) return;
+      if (inputs && this.#unread) return;
       this.#failed = false;
       this.#mended();
       const scope = (this.#scope = Scope.makeUnsafe());
@@ -897,11 +946,14 @@ export function defineWidget<Props extends object, Model, Msg>(
 
     // The box a light widget draws in, since Effect UI empties the container it mounts
     // into. It stands first, where a revision's patch keeps the runtime's nodes as it
-    // places the authored ones after them (dom/dom-children.js, `order`).
+    // places the authored ones after them (dom/dom-children.js, `order`). It lays
+    // nothing out, so it passes on the height its widget is told to fill, which doesn't
+    // inherit (`--lf-full-height`, layouts.css): the view's queries ask the widget.
     #box() {
       const box = document.createElement("div");
       box.setAttribute("data-lf-gen", "1");
       box.style.display = "contents";
+      box.style.setProperty("--lf-full-height", "inherit");
       this.prepend(box);
       return box;
     }
@@ -918,6 +970,9 @@ export function defineWidget<Props extends object, Model, Msg>(
     // node the user is on, they land on the datum now carrying its key, or the nearest
     // one still drawn (Focus, typed words and moves, above).
     #redraws() {
+      // A draw the adapter starts is the widget's next attempt, so a failure its drawing
+      // reported goes, and one this draw meets stands again (Failure, above).
+      if (!this.#failed && !this.#unread) this.#mended();
       const restore = holdFocus(this, {
         key: "data-lf-datum",
         alike: false,

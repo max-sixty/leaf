@@ -210,12 +210,11 @@ lf-tabs[data-lf-views] > lf-tab {
       background: var(--lf-ground);
       --lf-block-frame: 1;
     }
-    /* The strip stands in two boxes that lay out nothing, the one its module draws in
-     * and the view's own (lf-tabs.js), which pass on the height a set is told to fill
-     * (`--lf-full-height`, layouts.css), as the set does, so the strip's queries ask
-     * the set. */
+    /* The strip stands in two boxes that lay out nothing, each passing on the height a
+     * set is told to fill (`--lf-full-height`, layouts.css), so the strip's queries ask
+     * the set: the one its module draws in passes it on itself (effect-widget.js), and
+     * the view's own (lf-tabs.js) passes it on here. */
     @container style(--lf-full-height: 1) {
-      :is(lf-tabs, lf-parts) > [data-lf-gen],
       :is(lf-tabs, lf-parts) > [data-lf-gen] > * {
         --lf-full-height: inherit;
       }

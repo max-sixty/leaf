@@ -1,6 +1,6 @@
 # Package state and data
 
-Read with [packages.md](packages.md), which holds the package contract and a widget's declaration. This file covers how widgets work together, the user state a widget records, references between widgets, work roles, and external or derived data sources.
+Read with [packages.md](packages.md), which holds the package contract and a widget's declaration.
 
 ## Widgets working together
 
@@ -28,8 +28,7 @@ invoker command the owner turns into its own verb. The log then holds one answer
 whichever widget the user changed it in, and Undo takes back that one action. A board
 card shows an `lf-options` pick this way: its `shows` binds the `choice` the
 `lf-options` holds, and a drop asks the `lf-options` to `--choose` the column's value.
-Two modules written this way also work on a page without Leaf, where the owner keeps
-the answer itself and the host sets the reader's input ("Widget outputs").
+Off Leaf, where no log holds the answer, the owner keeps it itself.
 
 Packages declare no dependency on each other. A widget that holds a value names a
 contract that its own package or Leaf's `default` package declares in
@@ -422,12 +421,12 @@ A widget may also hold a typed value for other widgets to read, such as the file
 diff lists or the step a film shows. Its registry entry declares
 `"outputs": {"files": {"contract": "file-list"}}`; the contract is an ordinary
 `$data.contracts` entry, and the output's name is the element property that holds it.
-The property is one of the component's `members` (`module-widgets.md`): its `get`
-reads the complete value off the Model, or `null` while it has none, and its `set`
-throws where only the widget sets the value. The Mount that sees the view draw a new
-value dispatches `change` on the element a microtask later, once the draw has
-finished, and only where the member still gives the value that draw showed, as a form
-control does for `value` (`module-widgets.md`, "Effect lifetimes"):
+Leaf relies on two things: the property gives the complete value, or `null` while
+there is none, and the element says `change` after each new value, once it is drawn,
+as a form control does for `value`. A component gives the property as one of its
+`members` (`module-widgets.md`), whose `set` throws where only the widget sets the
+value, and the Mount that sees a new value drawn says `change` a microtask later,
+where the member still gives that value (`module-widgets.md`, "Effect lifetimes"):
 
 ```js
 defineWidget("lf-file-list", FileList, {
@@ -465,18 +464,17 @@ A page binds either `source="project-files"` or `for="review"`, where `review` i
 widget holding a `file-list`. The input binds by contract: it reads the one output of
 its contract the named widget declares, whatever that widget calls it, so a consumer
 never names a producer's tag or its output and works beside any producer of the
-contract. `page check` refuses a `for` naming a widget with no output of the contract,
-or with more than one.
+contract.
 
 Leaf reads the property when the consumer first draws, again each time the producer
 says `change`, and from the new element when a revision replaces the producer, so a
 consumer draws the current value whichever module loaded first. The consumer gets its
-own copy and redraws only when the value differs. Put a new value in the Model rather
-than editing the held one, and say `change` after each new value: Leaf takes an
-object the property gave before as unchanged without reading into it, so a large value costs
+own copy and redraws only when the value differs. Give a new value rather than
+editing the held one: Leaf takes an object the property gave before as unchanged
+without reading into it, so a large value costs
 its readers nothing while another output changes. Hold what changes often, such as a
-selection, as a small output of its own beside the large one. Dispatch it on the
-element itself: a control inside the element says a bubbling `change` of its own,
+selection, as a small output of its own beside the large one. Dispatch `change` on
+the element itself: a control inside the element says a bubbling `change` of its own,
 which Leaf doesn't count, and which a module listening on its own element tells apart
 by `event.target`. Where a verb also records the property (`module-widgets.md`,
 "`record.property`"), its `record` names the event that reports a change, so Leaf
@@ -494,11 +492,8 @@ holds each time its element says `change` during their render, including values 
 withdrawn or replaced and values from contained samples whose frames are later
 disposed. They listen at the window, so they check a producer inside another widget's
 shadow tree only where its `change` is composed, which `new Event("change")` is not. A
-mismatch is an error naming the producer, output, contract and value path. Captured
-provenance names the implementation owner and, when different, the output declaration
-and data contract owners: a page can change each independently. These checks cover
-the paths the examples exercise, not every possible later value. The running browser
-does not load a schema validator.
+mismatch is an error naming the producer, output, contract and value path. The
+running page checks no value against its contract.
 
 An output belongs to its element and lives only in the browser: it reaches neither
 the server nor the agent, and has no source revision or run receipt. Record what the

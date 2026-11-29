@@ -556,6 +556,21 @@ def call_diff_sections(n: int) -> str:
     )
 
 
+def trace_comparisons(n: int) -> str:
+    """Real comparison controls with a shared empty manifest, so image and archive
+    size contribute no startup growth."""
+    return page(
+        "Recording comparisons",
+        "".join(
+            f'<lf-trace-compare id="recordings-{i}">'
+            f'<lf-trace id="before-{i}" label="Before" source="recording"></lf-trace>'
+            f'<lf-trace id="after-{i}" label="After" source="recording"></lf-trace>'
+            "</lf-trace-compare>"
+            for i in range(n)
+        ),
+    )
+
+
 def prose_sections(n: int, track: str = "") -> str:
     """`n` sections of headings and paragraphs after one ask: the document grows, and
     the widgets don't. `track` is what a sidebar beside it holds, if anything."""
@@ -871,6 +886,19 @@ COLLECTIONS: dict[str, Collection] = {
     "calldiffs": Collection(
         call_diff_sections,
         data=lambda n: {f"c{g}": call_diff(g) for g in range(1, n + 1)},
+    ),
+    "trace-comparisons": Collection(
+        trace_comparisons,
+        data=lambda _: {
+            "recording": {
+                "archive": {"sha256": "0" * 64, "format": 10},
+                "viewerUrl": "https://example.com/trace",
+                "streams": [],
+                "pages": [],
+                "actions": [],
+                "images": [],
+            }
+        },
     ),
     "options": Collection(
         lambda n: page("Options", ask(1, options=n)),

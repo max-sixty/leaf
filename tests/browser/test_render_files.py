@@ -462,8 +462,8 @@ def test_file_editor_uses_package_typography_and_the_inherited_focus_ring(
 
 
 def test_file_editor_keeps_the_user_typing_through_a_move(browser, serve, tmp_path):
-    """Moving a focused editor to another parent through lfMove keeps the caret
-    in its line so the next key edits the same place."""
+    """Replacing child lists as a revision does keeps the caret in its line
+    when a focused editor moves to another parent."""
     file = tmp_path / "notes.md"
     file.write_text("First line.\nSecond line.\n")
     url = serve(
@@ -486,9 +486,10 @@ def test_file_editor_keeps_the_user_typing_through_a_move(browser, serve, tmp_pa
     page.keyboard.press("ArrowLeft")
     page.keyboard.press("ArrowLeft")
     page.evaluate(
-        """() => window.lfMove(
-          document.querySelector('#destination'), document.querySelector('lf-file-editor')
-        )"""
+        """async () => {
+          const { setChildren } = await import('/runtime/widget-api.js');
+          setChildren(document.querySelector('#destination'), [document.querySelector('lf-file-editor')]);
+        }"""
     )
     rendered(page)
     expect(editor).to_be_focused()

@@ -22,9 +22,13 @@ Leaf's does what a widget needs, it calls the function or dispatches the event i
 from a Command of its own (`Command.make`) that its `update` returns, so a Story that
 sends the message sees the effect. Such a Command takes the nodes it acts on as
 arguments, such as the authored children `inputs` read. The Model holds what the user
-is doing in the widget, such as a drag under way. The browser owns a native disclosure's
-`open` state. The view writes its initial value, and a Mount can read or change it on
-the live `<details>` for a control like Expand all. See [Effect lifetimes](#effect-lifetimes)
+is doing in the widget, such as a drag under way, and closes with the root, as when a
+thread view closes or the page reloads ("Building", below). So the Model takes how the
+user set the widget to look, such as a collapsed group or a step, from the tab, and
+keeps it there ([module-state.md, "Where a widget keeps its
+state"](module-state.md#where-a-widget-keeps-its-state)). The browser owns a native
+disclosure's `open` state. The view writes its initial value, and a Mount can read or
+change it on the live `<details>` for a control like Expand all. See [Effect lifetimes](#effect-lifetimes)
 for where to register listeners and observers.
 `/vendor/effect-ui.js` exports only the modules
 [`build/entries/effect-ui/entry.mjs`](../../../build/entries/effect-ui/entry.mjs) names,
@@ -145,15 +149,17 @@ compare with `Equal.equals`, which can read the properties of a DOM node. The ad
 marks input nodes for identity comparison as described under “Props” in
 `effect-widget.js`. For an arg that holds any other node, use an identity equivalence,
 `Schema.Unknown.pipe(Schema.overrideToEquivalence(() => (a, b) => a === b))`, and a large
-value takes a schema of its fields. Messages from two Mounts' streams reach `update` in
-no fixed order, so messages whose order matters, such as a pointer's moves and its
-release, come from one Mount.
+value takes a schema of its fields, unless the Mount must tell apart deliveries
+holding the same data, as one that reports `drawn` must (`module-state.md`, "Marking
+drawn data"). Messages from two Mounts' streams reach
+`update` in no fixed order, so messages whose order matters, such as a pointer's moves
+and its release, come from one Mount.
 
 The component's own events, which its `events` schema declares and its `update` emits,
 are for the page around it: each reaches the page as a bubbling, composed `CustomEvent`
 named by its lowercased tag. Some of what Leaf hears or reads off the element has no
 prop, Command or declaration, such as `drawn`, an output's `change` or `lf-hold`. The
-component sets or dispatches it on the element from a Mount.
+component dispatches it on the element from a Mount ("Effect lifetimes").
 From that node, `closestAcross(node, tag)`, from the library's
 [`shadow-tree.js`](../../../browser/runtime/lib/shadow-tree.js), finds the element,
 whether the view draws in its shadow root or beside its authored children, unless the
@@ -195,7 +201,10 @@ element.dispatchEvent(hold);
   undefined.
 - **Bound inputs.** The component names each input's property in `properties`, and
   Leaf's set of it arrives as a prop of that name, as `module-state.md`, "Bound data and
-  projections", describes, where a Mount says what the view drew with `drawn`. Leaf
+  projections", describes, where a Mount says what the view drew with `drawn`. A set
+  doesn't read `options.inputs` again, so the component reads the bound value from its
+  props and passes it to any Mount that follows deliveries, and `inputs` derives
+  nothing from it. Leaf
   sets no property, `state` included, until the widget's state and the data a bound
   source names have both arrived. A data body the markup binds to nothing arrives with
   those first sets, and its `<pre>` stays in place among the authored children.
@@ -384,13 +393,32 @@ element.dispatchEvent(hold);
   `options.inputs(element, reread, signal)`. The signal aborts before the next reading
   and when the root closes. Pass it to `addEventListener`, or use it to stop an observer
   or ignore an expired async callback.
-- Use a Subscription for an outside source whose events `update` decides on, such as
-  `keydown` on `document`.
-- Use a Mount for work that needs a node, such as measuring the view, running an editor,
-  or listening to an authored child and sending messages to `update`. Attach the Mount
-  to a node the view drew, and pass an authored node it works on as an arg. Listen in
-  the Mount's scope for an outside event that bears only on the Mount's own work. A
+- Use a Subscription for outside work that needs no node: a source whose events
+  `update` decides on, such as `keydown` on `document`, or a guard that lasts while
+  the Model is in some state, such as a `beforeunload` warning while a draft is
+  unsaved, which `subscriptions` returns only while that state holds. A Subscription
+  built from a stream of its own starts after the first draw, so a `pending-task` that
+  must hold that draw comes from a Mount the draw issues, whatever node it stands on,
+  and one that waits for no Layer the component provides itself.
+- Use a Mount for work that needs a node, such as measuring the view, running an
+  editor, listening to an authored child and sending messages to `update`, or hearing a
+  press on a drawn strip whose meaning depends on where along the strip it falls, which
+  a view handler's payload, holding no target or box, can't say. Attach the Mount to a
+  node the view drew, and pass an authored node it works on as an arg. Listen in the
+  Mount's scope for an outside event that bears only on the Mount's own work. A
   `resize` of the window may make the Mount measure its nodes again, and the reader's
   press, wheel, touch or key in a box the Mount scrolls may make it stop scrolling that
   box. The Mount sends a message only where `update` needs the result, such as the new
   measurement.
+- A Mount starts once the draw that issues it has committed, or before it with
+  `beforeCommit`. One a connection's first draw issues can start before
+  `defineWidget` holds that root, and a member then reads the Model the last root
+  ended with, or nothing.
+  Later args that differ reach `changes` as their draw patches the Mount's node, once
+  the node's children stand and before the rest of the view does, and a busy reader
+  may skip args a newer draw replaced. So work in `changes` that reads what the draw
+  writes outside the Mount's node, or tells another reader to, as an output's `change`
+  does, waits a microtask first, as `Keys` in `effect-widget.js` does. Work that
+  waits on what a draw starts listens from the `changes` that hears that draw, as for
+  a frame's `load` after the draw writes its `srcdoc`, and a measurement of geometry
+  another draw sets waits for that draw.

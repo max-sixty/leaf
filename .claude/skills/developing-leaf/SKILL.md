@@ -106,7 +106,9 @@ a Playwright expectation in a `leaf-dev probe --journey` file. Check:
   be able to tell which labels, symbols and destinations belong together.
 - **Every state the reader sees**, transient ones included: a hovered or
   keyboard-targeted item in an open surface, a focus ring that layout might cover, a
-  drag or resize before release. Judge legibility and layout in every affected color
+  drag or resize before release, and, where the change can reach them, the page
+  before its modules draw and the printed page, as a port that moves content into a
+  shadow tree can. Judge legibility and layout in every affected color
   scheme at a representative desktop viewport.
 - **The relationships the task depends on.** Before and after each input, check that
   what the reader needs stands where the task needs it, embedded views included. Reach

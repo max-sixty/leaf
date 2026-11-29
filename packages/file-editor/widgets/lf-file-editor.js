@@ -800,21 +800,15 @@ const BindEditor = Mount.makeStream(
       Effect.gen(function* () {
         const { host } = args;
         const send = (message) => Queue.offerUnsafe(queue, message);
-        const controller = new AbortController();
-        const { signal } = controller;
         const kept = new Map();
         let openUnsettled = args.openUnsettled;
         let closed = args.closed;
-        window.addEventListener(
-          "beforeunload",
-          (event) => {
-            if (openUnsettled || Object.values(closed).some(unsettled)) {
-              event.preventDefault();
-              event.returnValue = "";
-            }
-          },
-          { signal },
-        );
+        window.addEventListener("beforeunload", (event) => {
+          if (openUnsettled || Object.values(closed).some(unsettled)) {
+            event.preventDefault();
+            event.returnValue = "";
+          }
+        });
         let shown = args.binding;
         let shownName = args.name;
         let names = args.labels;
@@ -837,34 +831,6 @@ const BindEditor = Mount.makeStream(
           focusDestination(editor.contentDOM, "return");
           editor.revealCaret();
         };
-
-        // A focused CodeMirror selection in this shadow root must be restored when an
-        // ancestor moves. Leaf's native selection hold covers light DOM and the adapter
-        // retains the root on moves, but it offers no move notification to the Mount.
-        const movement = new MutationObserver((records) => {
-          if (
-            records.some((record) =>
-              [...record.removedNodes].some((child) => path.has(child)),
-            )
-          ) {
-            watchMove();
-            editor.placeSelection();
-          }
-        });
-        const path = new Set();
-        const watchMove = () => {
-          movement.disconnect();
-          path.clear();
-          for (let at = host; at;) {
-            path.add(at);
-            if (at.parentNode) movement.observe(at.parentNode, { childList: true });
-            at = at.parentNode ?? (at instanceof ShadowRoot ? at.host : null);
-          }
-        };
-        editor.contentDOM.addEventListener("focus", watchMove, { signal });
-        editor.contentDOM.addEventListener("blur", () => movement.disconnect(), {
-          signal,
-        });
 
         declare(node, {
           lfRevealDatum(key) {
@@ -904,8 +870,6 @@ const BindEditor = Mount.makeStream(
         void afterPresentation(() => first.promise);
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            controller.abort();
-            movement.disconnect();
             stopLanding();
             presentation.resolve();
             first.resolve();

@@ -82,46 +82,40 @@ const TOUCH_CONTROLS =
 const Card = Schema.instanceOf(HTMLElement);
 const Cards = Schema.Array(Card);
 const Intent = Schema.declare((value) => typeof value === "function");
-const Recap = Schema.Struct({
-  target: Schema.String,
-  question: Schema.String,
-  words: Schema.String,
-  voice: Schema.optional(Schema.Literal("leaf")),
-});
+
+const Held = Schema.declare(Array.isArray);
 const CardReading = Schema.Struct({
+  held: Held,
   waiting: Schema.optional(Schema.String),
   mark: Schema.String,
-  answered: Schema.Boolean,
-  answers: Schema.String,
-  recap: Schema.optional(Recap),
 });
 const Reading = Schema.NullOr(
-  Schema.Struct({ cards: Schema.Array(CardReading), count: Schema.String }),
+  Schema.Struct({
+    cards: Schema.Array(CardReading),
+    count: Schema.String,
+    agent: Schema.String,
+  }),
 );
 
-function readCard(card, agent) {
+function readCard(card) {
   const { all, user } = readObligations(card);
   const { onUser, open, total } = tally(all);
   const waiting = onUser ? user[0]?.id : undefined;
-  const first = all[0];
   return {
+    held: all,
     waiting,
     mark: !total ? "" : waiting ? "waiting" : open ? "agent" : "done",
-    answered: !!first && all.every((item) => item.state === "done" && item.answered),
-    answers: JSON.stringify(all.map((item) => item.answer?.value ?? null)),
-    recap: first && {
-      target: first.prompt.target ?? card.id,
-      question: nameOf(first),
-      ...recapWords(all, waiting, agent),
-    },
   };
 }
 
-function recapWords(all, waiting, agent) {
+const answersOf = (held) =>
+  JSON.stringify(held.map((item) => item.answer?.value ?? null));
+
+function recapWords({ held, waiting }, agent) {
   if (waiting) return { words: "Still waiting", voice: "leaf" };
-  if (all.some((item) => item.state !== "done"))
+  if (held.some((item) => item.state !== "done"))
     return { words: `Waiting on ${agent}`, voice: "leaf" };
-  const words = all.map(answerWords).filter(Boolean).join("; ");
+  const words = held.map(answerWords).filter(Boolean).join("; ");
   return words ? { words } : { words: "Answered", voice: "leaf" };
 }
 
@@ -229,7 +223,7 @@ const Gesture = Schema.Struct({
 const Pointer = Schema.instanceOf(PointerEvent);
 const Complete = Schema.instanceOf(Promise);
 export const DeckMessage = UiSchema.TaggedEnum({
-  Attached: { surface: Surface, before: Schema.Number },
+  Attached: { surface: Surface },
   ReadingChanged: { reading: Reading },
   Revealed: { card: Card },
   Aimed: { intent: Intent },
@@ -291,8 +285,10 @@ const MeasureMove = Command.make(
 
       const { host, end, forward } = surface;
       const { answered, side, from } = move;
-      const before = parseFloat(getComputedStyle(host).height);
       const animated = side !== "show";
+      // A fragment has already revealed the authored card by the time we hear it.
+      // The existing height floor still stands. Only motion needs the earlier box.
+      const before = animated ? parseFloat(getComputedStyle(host).height) : 0;
       const above = animated && host.getBoundingClientRect().top < 0;
       let keyed = false;
       let leaving = null;
@@ -364,6 +360,21 @@ function holdHeight(host, before) {
   return after;
 }
 
+function markOpen(surface, cards, next) {
+  for (const card of cards) keeps(card, "data-lf-deck-open", card === next ? "" : null);
+  surface.host.classList.toggle("lf-rendered", true);
+}
+
+const MarkOpening = Command.make(
+  "MarkDeckOpening",
+  { args: { surface: Surface, cards: Cards, next: Schema.NullOr(Card) } },
+  ({ surface, cards, next }) =>
+    Effect.sync(() => {
+      markOpen(surface, cards, next);
+      return Component.noop;
+    }),
+);
+
 const MoveCards = Command.make(
   "MoveDeckCards",
   {
@@ -383,9 +394,7 @@ const MoveCards = Command.make(
       Effect.gen(function* () {
         const { host, end } = surface;
         const { before, above, keyed, departure } = snapshot;
-        for (const card of cards)
-          keeps(card, "data-lf-deck-open", card === next ? "" : null);
-        host.classList.toggle("lf-rendered", true);
+        markOpen(surface, cards, next);
         if (next && move.answered) {
           surface.settling = next;
           keeps(next, "data-lf-deck-settling", "");
@@ -538,12 +547,7 @@ const WatchDeck = Mount.makeStream(
           Effect.sync(() => {
             const controller = new AbortController();
             const { signal } = controller;
-            send(
-              Msg.Attached({
-                surface,
-                before: parseFloat(getComputedStyle(host).height),
-              }),
-            );
+            send(Msg.Attached({ surface }));
             host.addEventListener(
               "beforematch",
               (event) => {
@@ -567,7 +571,7 @@ const WatchDeck = Mount.makeStream(
                 const next = entry?.borderBoxSize[0]?.inlineSize ?? 0;
                 if (next === width) return;
                 width = next;
-                send(Msg.WidthChanged());
+                if (host.style.minBlockSize) send(Msg.WidthChanged());
               });
               widths.observe(host);
               signal.addEventListener("abort", () => widths.disconnect());
@@ -669,20 +673,28 @@ function followReading($, reading) {
   const first = firstWaiting(reading);
   if (defaulted && first !== null && !current.waiting)
     return requestMove($, first, "show");
-  if (waited && current.answered)
+  const { held } = current;
+  if (
+    waited &&
+    held.length &&
+    held.every((item) => item.state === "done" && item.answered)
+  )
     return requestMove($, after(open, $.props.cards.length, reading, false), "right", {
       answered: true,
       intent: $.model.intent ?? noIntent,
     });
+  const latest = answersOf(held);
+  const hasWaited = waited || !!current.waiting;
+  if (!defaulted && hasWaited === waited && latest === answers) return $;
   return $.set({
     ...$.model,
     defaulted: false,
-    waited: waited || !!current.waiting,
-    answers: current.answers,
+    waited: hasWaited,
+    answers: latest,
     // A margin control representing this card can answer one part of it even
     // though the user's gesture did not target the deck's DOM.
     intent:
-      current.waiting && answers && answers !== current.answers
+      current.waiting && answers && answers !== latest
         ? retainUserIntent()
         : $.model.intent,
   });
@@ -712,40 +724,24 @@ export const Deck = Html.component({
     };
   },
   update: {
-    Attached: ($, { surface, before }) => {
+    Attached: ($, { surface }) => {
       const open = $.model.open ?? 0;
       const current = $.props.reading?.cards[open];
       const next = $.props.cards[open] ?? null;
-      return $.evolve({
-        surface,
-        open,
-        defaulted: $.model.defaulted && !$.props.reading,
-        waited: !!current?.waiting,
-        answers: current?.answers ?? "",
-      })
-        .run(KeepView.make({ member: next }))
-        .run(
-          MoveCards.make({
-            surface,
-            cards: $.props.cards,
-            next,
-            serial: $.model.serial,
-            move: {
-              open,
-              side: "show",
-              from: "none",
-              answered: false,
-              intent: noIntent,
-            },
-            snapshot: {
-              before,
-              above: false,
-              keyed: false,
-              leaving: null,
-              departure: null,
-            },
-          }),
-        );
+      return (
+        $.evolve({
+          surface,
+          open,
+          defaulted: $.model.defaulted && !$.props.reading,
+          waited: !!current?.waiting,
+          answers: current ? answersOf(current.held) : "",
+        })
+          .run(KeepView.make({ member: next }))
+          // The first width observation would release a floor taken on mount. The
+          // first navigation measures the box the user actually leaves.
+          .run(MarkOpening.make({ surface, cards: $.props.cards, next }))
+          .run(LayoutChanged.make({}))
+      );
     },
     ReadingChanged: ($, { reading }) => followReading($, reading),
     Revealed: ($, { card }) => {
@@ -782,7 +778,7 @@ export const Deck = Html.component({
         open: move.open,
         defaulted: false,
         waited: !!current?.waiting,
-        answers: current?.answers ?? "",
+        answers: current ? answersOf(current.held) : "",
         intent: null,
         drag: null,
         moving: false,
@@ -958,21 +954,23 @@ export const Deck = Html.component({
         }).attr("hidden", open === null ? "" : undefined),
       );
     const rows =
-      open === null
-        ? (reading?.cards.flatMap(({ recap }, index) =>
-            recap
-              ? [
-                  h.li
-                    .key(String(index))
-                    .children(
-                      h.a
-                        .attr("href", recap.target ? `#${recap.target}` : undefined)
-                        .children(recap.question),
-                      h.span.attr("data-lf-voice", recap.voice).children(recap.words),
-                    ),
-                ]
-              : [],
-          ) ?? [])
+      open === null && reading
+        ? reading.cards.flatMap((card, index) => {
+            const first = card.held[0];
+            if (!first) return [];
+            const target = first.prompt.target ?? cards[index]?.id;
+            const { words, voice } = recapWords(card, reading.agent);
+            return [
+              h.li
+                .key(String(index))
+                .children(
+                  h.a
+                    .attr("href", target ? `#${target}` : undefined)
+                    .children(nameOf(first)),
+                  h.span.attr("data-lf-voice", voice).children(words),
+                ),
+            ];
+          })
         : [];
     const end = h.div
       .attrs(offerAttributes("div", "lf-deck-end"))
@@ -1050,7 +1048,8 @@ defineWidget("lf-deck", Deck, {
       reading:
         readObligations().phase === "ready"
           ? {
-              cards: cards.map((card) => readCard(card, agent)),
+              cards: cards.map(readCard),
+              agent,
               count: tallyWords(tally(readObligations(host).all), agent),
             }
           : null,

@@ -1,26 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
-import { Effect } from "/vendor/effect-ui.js";
+import { Component, Effect } from "/vendor/effect-ui.js";
 import {
   Deck,
   DeckMessage as Msg,
   DeckSurface,
 } from "../../packages/deck/widgets/lf-deck.js";
 
-const waiting = (id) => ({
-  waiting: id,
-  mark: "waiting",
-  answered: false,
-  answers: "[null]",
-});
+const waiting = (id) => ({ waiting: id, mark: "waiting", held: [{ state: "open" }] });
 const answered = {
   mark: "done",
-  answered: true,
-  answers: '["yes"]',
+  held: [{ state: "done", answered: true, answer: { value: "yes" } }],
 };
-const withAgent = { mark: "agent", answered: false, answers: "[null]" };
-const reading = (...cards) => ({ cards, count: "" });
+const withAgent = { mark: "agent", held: [{ state: "open" }] };
+const reading = (...cards) => ({ cards, count: "", agent: "Leaf" });
 
 const attached = (story) => {
   const host = document.createElement("div");
@@ -39,8 +33,14 @@ const attached = (story) => {
       arrows: ["ArrowLeft", "ArrowRight"],
       exhibit: false,
     });
-    cursor.send(Msg.Attached({ surface, before: 200 }));
-    finishMove(cursor);
+    cursor.send(Msg.Attached({ surface }));
+    const [keep, opening, layout] = cursor.pending.map(({ command }) => command);
+    assert.equal(keep.name, "leaf/KeepView");
+    assert.equal(opening.name, "MarkDeckOpening");
+    assert.equal(layout.name, "leaf/LayoutChanged");
+    cursor.resolve(keep, Component.noop);
+    cursor.resolve(opening, Component.noop);
+    cursor.resolve(layout, Component.noop);
     story(cursor);
   }).pipe(Effect.scoped, Effect.runSync);
 };

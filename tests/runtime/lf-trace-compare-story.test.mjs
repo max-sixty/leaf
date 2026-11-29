@@ -22,6 +22,10 @@ test("a comparison pairs the explicit bookmark key and identifies the source tha
     });
 
     assert.equal(story.model.selected, 0);
+    const opening = story.pending[0].command;
+    assert.equal(opening.name, "ShowComparedRecording");
+    assert.deepEqual(opening.args, { host, members, selected: members[0] });
+    story.resolve(opening, Component.noop);
     for (const key of ["open", "closed"]) {
       story.send({ _tag: "ChoseMoment", recording: before, key });
       const pair = story.pending[0].command;

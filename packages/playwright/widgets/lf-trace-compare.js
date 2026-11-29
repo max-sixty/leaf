@@ -41,7 +41,6 @@ const Member = Schema.Struct({
 });
 
 const Message = UiSchema.TaggedEnum({
-  Attached: {},
   ChoseSource: { index: Schema.Number },
   RevealedView: { view: View },
   ChoseMoment: { recording: Recording, key: Schema.String },
@@ -165,7 +164,6 @@ const Observe = Mount.makeStream(
             });
           });
           size.observe(header, { box: "border-box" });
-          send(Message.Attached());
           return () => {
             controller.abort();
             size.disconnect();
@@ -190,16 +188,15 @@ export const TraceComparison = Html.component({
   model: Schema.Struct({ selected: Schema.Number }),
   message: Message,
 }).make({
-  init: ($) => ({ selected: $.props.initialSelected }),
+  init: ($) =>
+    $.set({ selected: $.props.initialSelected }).run(
+      ShowRecording.make({
+        host: $.props.host,
+        members: $.props.members,
+        selected: $.props.members[$.props.initialSelected],
+      }),
+    ),
   update: {
-    Attached: ($) =>
-      $.run(
-        ShowRecording.make({
-          host: $.props.host,
-          members: $.props.members,
-          selected: $.props.members[$.model.selected],
-        }),
-      ),
     ChoseSource: ($, { index }) => {
       const { host, members } = $.props;
       const selected = members[index];

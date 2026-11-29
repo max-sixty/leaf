@@ -1230,14 +1230,6 @@ def aim_at_press(tab: Tab, selector: str) -> Goals:
     return {}
 
 
-def aim_at_hidden_recording(tab: Tab) -> Goals:
-    """Rest the mouse over the other source of the first comparison."""
-    chooser = "#recordings-0"
-    aim_at_press(tab, f'{chooser} .lf-trace-source[aria-checked="false"]')
-    hidden = tab.page.locator(f"{chooser} > lf-trace[hidden]").get_attribute("id")
-    return {"painted": ("shows", [f"#{hidden}:not([hidden])", ""])}
-
-
 def focus_option(tab: Tab) -> Goals:
     """Focus the first option's control, from which Tab crosses the same stops at every
     size: its ask's other controls and, after a short ask, the first link or listing."""
@@ -1719,13 +1711,6 @@ INPUTS: dict[str, Input] = {
         paints=True,
         after=400,
         needs="lf-option",
-    ),
-    "switch-recording": Input(
-        press,
-        4,
-        aim_at_hidden_recording,
-        paints=True,
-        needs="#recordings-0",
     ),
     "key": Input(type_letter, 20, enter_field, each=False, after=60),
     "leave": Input(leave_field, 4, enter_field, after=200),

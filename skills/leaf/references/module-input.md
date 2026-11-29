@@ -140,6 +140,18 @@ such as the threads. For any other state a row reads, such as the widget's `stat
 a view draws the row from it, and other code says `lf-commands` again after the
 change.
 
+A row that names a native button as its `control`, with a `run` or a `message`,
+runs it for the button's click as for its key, so the button takes no click listener
+or `.on("click")` of its own, and `run` doesn't call its `click()`; a native button
+that other code builds takes such a row. A button a view draws may instead carry its
+own `.on("click", message)` and `aria-disabled`, with a row that names it as the
+`control` and nothing to run, so its key presses it; one condition then sets the row's
+`when`, the button's `aria-disabled` and whether its click sends the message. A
+control that is no native button keeps its own pointer activation. For a row that
+runs its button's click, put every condition in `when`: Leaf shows the button disabled
+with `aria-disabled` and refuses the press while keeping focus there. Native inputs
+keep their own activation and editing.
+
 ### How scopes compose
 
 A key reaches listeners on the focused element and around it before Leaf's scopes: the
@@ -164,14 +176,6 @@ a menu, or another widget whose ARIA pattern types ahead (`page-behavior.md` nam
 roles), letters and digits reach no scope around it. Escape pressed in an open popover
 goes no further than the popover. In a modal dialog no key but the command reference's
 reaches the page.
-
-A button a view draws carries its own `.on("click", message)` and `aria-disabled`, and
-its row names it as the `control` with no handler, so its key presses it. A native
-button that other code builds takes a row with both
-`control` and `run`, and Leaf runs `run` for its click and its key alike. Don't add a
-click listener, and don't call the button's own `click()` from `run`. Put every
-condition in `when`: Leaf shows the button disabled with `aria-disabled` and refuses the
-press while keeping focus there. Native inputs keep their own activation and editing.
 
 A disclosure needs no row. On every `details > summary` and every button with
 `aria-expanded` on the page, a widget's included, Leaf answers Enter, Space and the
@@ -357,7 +361,10 @@ The current location is marked by `data-lf-focus`, and its composed ancestry by
 `data-lf-focus-visible-within` instead. Controls and reading destinations follow the
 browser's `:focus-visible`, and keyboard routes request visible focus, so a
 pointer-focused control can reveal its actions without a keyboard ring; text editors
-show their entry cue. The same names without `data-` are public shadow parts.
+show their entry cue. On an element in a shadow root that already declares `part`,
+Leaf adds the same names without `data-` as part names, so a rule rings that part by
+its own name, as `::part(handle lf-focus-visible)` does: a mark read on an ancestor
+before `::part` makes Chromium restyle every part under that ancestor as focus moves.
 
 A box that shows the focus of a control inside it, as a row rings its checkbox, is
 named by the control: declare `--lf-focus-box` in the control's rule, as a selector,

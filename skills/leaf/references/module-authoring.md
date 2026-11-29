@@ -263,7 +263,10 @@ again. `whileConnected` returns a function that ends the registration for good.
 Moving an element within the page doesn't count as leaving. When a revision replaces a
 widget, the old element's cleanup runs before the new one's `start`, so a registration
 only one element may hold, such as `registerThreadPresentation`, passes to the
-replacement.
+replacement. A Mount that makes such a registration makes it through `whileConnected`
+too, and ends that in its release: the old element's Mount releases only as its root
+closes, a microtask after the element leaves, which can be after the replacement's
+Mount has registered.
 
 Have `start` restore what its cleanup removed, and when the element leaves, drop
 unfinished work but keep finished nodes.
@@ -355,8 +358,15 @@ readings.
 - Size the widget in the package theme, including its initial authored drawing.
   A shadow template uses native slots for authored children, keeping their nodes and
   browser state in the light DOM.
-- Where the markup can't say how tall the drawing will be, declare `height`, and have
-  a Mount add the class `lf-rendered` to the element once drawn.
+- Where the markup can't say how tall the drawing will be, declare `height`. A widget
+  that declares `height` or draws from a data body has a Mount add the class
+  `lf-rendered` to the element once its drawing stands. Leaf then stops holding the
+  declared height, takes the source's face off a data body that isn't verbatim, and
+  leaves a data body's `<pre>` out of the words the page says. The package's sheet
+  hides a source the drawing replaces and ends any stand-in of its own on that class
+  too, since `:defined` matches before the drawing
+  arrives, and a rule that counts the element's children, such as `:only-child`, sees
+  the box `defineWidget` places first.
 - A widget that shows one member at a time declares `views: {members: "selector"}`;
   the browser matches the selector against each direct authored child, including
   while HTML is still arriving. A selector that depends on descendants, such as

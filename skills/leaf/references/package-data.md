@@ -422,12 +422,29 @@ A widget may also hold a typed value for other widgets to read, such as the file
 diff lists or the step a film shows. Its registry entry declares
 `"outputs": {"files": {"contract": "file-list"}}`; the contract is an ordinary
 `$data.contracts` entry, and the output's name is the element property that holds it.
-A Mount sets that property on the element to the complete value, or `null` while it
-has none, then dispatches `change` on it, as a form control does for `value`:
+The property is one of the component's `members` (`module-widgets.md`): its `get`
+reads the complete value off the Model, or `null` while it has none, and its `set`
+throws where only the widget sets the value. The Mount that sees the view draw a new
+value dispatches `change` on the element a microtask later, once the draw has
+finished, and only where the member still gives the value that draw showed, as a form
+control does for `value` (`module-widgets.md`, "Effect lifetimes"):
 
 ```js
-element.files = { files: entries };
-element.dispatchEvent(new Event("change"));
+defineWidget("lf-file-list", FileList, {
+  members: {
+    files: {
+      get: ({ files }) => files,
+      set: () => {
+        throw new TypeError("files is read-only");
+      },
+    },
+  },
+});
+
+// In a Mount whose args carry the files the view drew, compared as themselves:
+queueMicrotask(() => {
+  if (element.files === files) element.dispatchEvent(new Event("change"));
+});
 ```
 
 A consumer reads an external source or another widget's output through the same kind
@@ -454,9 +471,9 @@ or with more than one.
 Leaf reads the property when the consumer first draws, again each time the producer
 says `change`, and from the new element when a revision replaces the producer, so a
 consumer draws the current value whichever module loaded first. The consumer gets its
-own copy and redraws only when the value differs. Assign a new value rather than
-editing the held one, and say `change` after each assignment: Leaf takes the object
-the widget already held as unchanged without reading into it, so a large value costs
+own copy and redraws only when the value differs. Put a new value in the Model rather
+than editing the held one, and say `change` after each new value: Leaf takes an
+object the property gave before as unchanged without reading into it, so a large value costs
 its readers nothing while another output changes. Hold what changes often, such as a
 selection, as a small output of its own beside the large one. Dispatch it on the
 element itself: a control inside the element says a bubbling `change` of its own,

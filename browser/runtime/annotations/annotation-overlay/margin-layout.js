@@ -90,6 +90,7 @@ import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js"
 import {
   clippedContents,
   clippedRect,
+  headerCuts,
   inWindow,
   scrolledBox,
   scrollsContent,
@@ -171,7 +172,7 @@ import { inChrome } from "../../base/ui-marks.js";
  * @typedef {ReturnType<typeof headerLevels>[number]} HeaderLevel
  * @typedef {import("../../dom/css-anchors.js").CutLevel} CutLevel
  * @typedef {{row: HTMLElement, options: RowOptions, target: Element, point: Element | null,
- * words: DOMRect[] | null, passageNode: Text | null, block: {node: Element, box: Box} | null,
+ * face: boolean, words: DOMRect[] | null, passageNode: Text | null, block: {node: Element, box: Box} | null,
  * shownWords: Box[], preformatted: Box | null, anchor: Element,
  * scroller: Element, lane: HTMLElement | null, shown: boolean,
  * place: "pin" | "rail", box: DOMRect, subject: DOMRect, extent: Box | null, view: Box | null, top: number | undefined,
@@ -505,12 +506,21 @@ export const flowOf = (scroller) => {
 // rows pin wherever it stands.
 /** @param {Element} scroller */
 const railBeside = (scroller) => flowOf(scroller).flow === pageScroller;
+// A scroll container scrolls what it holds (`inside`: a point or passage inside it),
+// never its own box; a row or composer standing on the container's own box is carried
+// by the scroller around it, so the container's lane never clips its top badges or
+// scrolls it away.
+/** @param {Element} target @param {boolean} [inside] */
+const targetScroller = (target, inside = false) => {
+  const own = scrollerFor(target);
+  return own === target && !inside ? scrollerFor(renderedParent(target)) : own;
+};
 // Whether the rail stands beside `target`, so its rows stand in the rail rather than
 // as pins: the margin layer is mounted, the rail stands, and `target` flows in the
 // column it lies beside.
 /** @param {Element} target */
 export const railStandsBeside = (target) =>
-  Boolean(layer) && railStands(marginColumn()) && railBeside(scrollerFor(target));
+  Boolean(layer) && railStands(marginColumn()) && railBeside(targetScroller(target));
 // The column's edge the rail hangs off: the right of `main`'s prose. What stands right
 // of a box ending short of it stands over the column, not in the rail's margin.
 export const railEdge = () => proseRect(marginColumn()).right;
@@ -546,7 +556,10 @@ function restingRail(layer) {
     const children = [...parts].filter((child) => child.checkVisibility());
     const [only] = children;
     if (only && children.length === 1 && only.matches(".lf-margin-entry"))
-      return { entry: only.offsetWidth, row: row.getBoundingClientRect().width };
+      return {
+        entry: only.offsetWidth,
+        row: row.getBoundingClientRect().width,
+      };
   }
   // Append and remove within this synchronous read, so the measuring primitive
   // never paints or enters the keyboard route. Chrome mutations do not invalidate
@@ -688,7 +701,12 @@ export function syncMarginContentLayout(changed) {
 // here, rather than per lane: a table or a board scrolled sideways is no lane of its own.
 /** @param {HTMLElement} root @param {HTMLElement} projection */
 export function mountMarginLayer(root, projection) {
-  layer = { root, projection, lanes: new Map(), sizes: sizeObserver(layoutMovedPage) };
+  layer = {
+    root,
+    projection,
+    lanes: new Map(),
+    sizes: sizeObserver(layoutMovedPage),
+  };
   seatings.clear();
   // A window resize can change the posture and bounds of every row.
   window.addEventListener("resize", () => {
@@ -1361,7 +1379,10 @@ function pinSeating(rows, { bands, shell, pinInset, documentScrolls }) {
       entry.pin = null;
       // A rail row reads the page only level with itself, for a note it would cover.
       const around = entry.rect.bottom - entry.rect.top + GAP;
-      entry.band = { top: entry.rect.top - around, bottom: entry.rect.bottom + around };
+      entry.band = {
+        top: entry.rect.top - around,
+        bottom: entry.rect.bottom + around,
+      };
       continue;
     }
     shared ??= readShared();
@@ -1397,7 +1418,19 @@ function pinSeating(rows, { bands, shell, pinInset, documentScrolls }) {
     // A pin level with a pointed row keeps to that row, as a pin keeps to its target;
     // the row's boxes are read wherever it is drawn, a widget's shadow tree included,
     // since the walk below reads the room around the target, which is the document's.
-    const parts = words ?? partsOf(point ?? target);
+    // A row standing by a closed box's face stands level with its top (`closedFaceOver`),
+    // so its seats read that top band rather than the bottom of a tall container such as
+    // a deck.
+    const rawParts = words ?? partsOf(point ?? target);
+    const faceParts = read.face
+      ? rawParts.filter((part) => part.top < home.bottom)
+      : [];
+    const parts = faceParts.length
+      ? faceParts.map((part) => ({
+          ...part,
+          bottom: Math.min(part.bottom, home.bottom),
+        }))
+      : rawParts;
     // A passage's pin falls back to its block's own seats (`passageBlock`), which cover
     // nothing more often than the words' do, before it stands over words: the passage's
     // highlight already says which words it is about.
@@ -1480,6 +1513,18 @@ function pinSeating(rows, { bands, shell, pinInset, documentScrolls }) {
     // Seat only in the room it shows; otherwise the seat can leave the scroller and
     // targetShown withholds an otherwise reachable action.
     const clipped = clippedRect(EVERYWHERE, target, bands, stop);
+    // A sticky header at the top of the document, such as a workspace header, covers
+    // that band from the document's start, so a pin below it never takes an `above`
+    // seat that lands behind the header even at scroll 0.
+    const pageHead =
+      !still && stop === pageScroller && documentScrolls
+        ? Math.max(
+            0,
+            ...headerCuts(target, bands)
+              .filter(({ box }) => box === pageScroller)
+              .map(({ band }) => band?.top ?? 0),
+          )
+        : 0;
     entry.pin = {
       held: entry.holding ?? null,
       came: entry.came,
@@ -1498,7 +1543,7 @@ function pinSeating(rows, { bands, shell, pinInset, documentScrolls }) {
       bounds: {
         left: Math.max(within.left ?? 0, clipped?.left ?? 0) + pinInset,
         right: Math.min(within.right ?? shell, clipped?.right ?? shell) - pinInset,
-        top: Math.max(within.top, clipped?.top ?? -Infinity),
+        top: Math.max(within.top + pageHead, clipped?.top ?? -Infinity),
         bottom: Math.min(within.bottom ?? Infinity, clipped?.bottom ?? Infinity),
       },
     };
@@ -2059,7 +2104,7 @@ function layoutMountedRows(layer) {
       row,
       at: point ?? passageNode ?? target,
     });
-    const scroller = scrollerFor(target);
+    const scroller = targetScroller(target, Boolean(point || passageNode));
     const rootLane = scroller === pageScroller;
     const box = anchor.getBoundingClientRect();
     const whole = shownExtent(target);
@@ -2099,6 +2144,7 @@ function layoutMountedRows(layer) {
       options,
       target,
       point,
+      face: Boolean(face),
       words: words.length ? words : null,
       shownWords,
       passageNode,
@@ -2206,7 +2252,10 @@ function layoutMountedRows(layer) {
     if (seating) {
       // Seated from its record, the scroll and its subject's move since carrying what it
       // read.
-      const scroll = { x: seating.frame.x - windowX, y: seating.frame.y - windowY };
+      const scroll = {
+        x: seating.frame.x - windowX,
+        y: seating.frame.y - windowY,
+      };
       const pin =
         seating.pin &&
         (dx || dy

@@ -4850,6 +4850,149 @@ def test_the_threads_a_part_not_shown_holds_stand_one_marker_counting_them(
     expect(gathered.locator(".lf-badge-count")).to_have_text("2")
 
 
+def test_threads_on_hidden_deck_cards_gather_on_the_deck_bar_without_leaking_on_me(
+    browser, serve
+):
+    """Threads on several hidden cards of a deck share one face (the deck), so they
+    gather into one count-badged marker level with the deck's bar rather than stacking
+    over the active card. A hidden card's On Me obligation waits for the card to open
+    instead of appearing beside its thread marker."""
+    url = serve(
+        leaf_page(
+            "Deck gathered threads",
+            '<header><h1 id="title">Decisions</h1></header>'
+            '<lf-deck id="deck">'
+            '<lf-group id="card-one" label="First decision">'
+            "<p>First card prose.</p>"
+            '<lf-options id="pick-one">'
+            '<lf-option id="pick-one-a" label="Option A">Option A</lf-option>'
+            "</lf-options></lf-group>"
+            '<lf-group id="card-two" label="Second decision">'
+            "<p>Second card prose.</p>"
+            '<lf-options id="pick-two">'
+            '<lf-option id="pick-two-a" label="Option B">Option B</lf-option>'
+            "</lf-options></lf-group>"
+            '<lf-group id="card-three" label="Third decision">'
+            "<p>Third card prose with enough words to reach across the card.</p>"
+            '<lf-options id="pick-three">'
+            '<lf-option id="pick-three-a" label="Option C">Option C</lf-option>'
+            "</lf-options></lf-group>"
+            "</lf-deck>",
+            layout="workspace",
+            head="<style>main > * { max-inline-size: var(--lf-col); margin-inline: auto; }</style>",
+        )
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "id": "c1",
+            "text": "About card one.",
+            "anchor": {"section": "card-one"},
+        },
+    )
+    # Answering card one's thread returns its obligation to On Me while the thread stays open.
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Codex",
+            "parent": "c1",
+            "responds": "c1",
+            "revision": 1,
+            "text": "Reply on card one.",
+        },
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "id": "c2",
+            "text": "About card two.",
+            "anchor": {"section": "card-two"},
+        },
+    )
+    page = open_page(browser, url)
+    resized(page, 800, 800)
+
+    # Step past card-one (card-two waits on agent so forward lands on card-three).
+    page.locator(".lf-deck-forward").click()
+    expect(page.locator("#card-three")).to_be_visible()
+
+    def row(key):
+        return page.locator(f'[data-lf-margin-for="{key}"]')
+
+    gathered = row("card-one").locator(".lf-margin-marker")
+    expect(gathered).to_be_visible()
+    expect(gathered.locator(".lf-badge-count")).to_have_text("2")
+    expect(row("card-two").locator(".lf-margin-marker")).to_be_hidden()
+    # Card one's On Me obligation stays hidden while card one is hidden.
+    expect(row("card-one").locator(".lf-margin-entry:visible")).to_have_count(1)
+
+    bar = page.locator("#deck .lf-deck-bar").bounding_box()
+    active_card = page.locator("#card-three").bounding_box()
+    marker_box = gathered.bounding_box()
+    assert bar["y"] - 2 <= marker_box["y"] < active_card["y"], (
+        "the gathered deck marker stands inside the active card instead of by the deck bar"
+    )
+    # Active card's own On Me marker keeps its top-right corner, below the deck bar.
+    active_marker = row("card-three").locator(".lf-margin-marker")
+    expect(active_marker).to_be_visible()
+    assert active_marker.bounding_box()["y"] >= active_card["y"] - 2
+
+    # Pressing the gathered marker opens card one, restoring its own On Me peer while
+    # card two's thread remains on the deck bar as an unbadged marker.
+    gathered.click()
+    expect(page.locator("#card-one")).to_be_visible()
+    expect(gathered.locator(".lf-badge-count")).to_have_count(0)
+    expect(row("card-one").locator(".lf-margin-entry:visible")).to_have_count(2)
+    expect(row("card-two").locator(".lf-margin-marker")).to_be_visible()
+    expect(row("card-two").locator(".lf-margin-marker .lf-badge-count")).to_have_count(
+        0
+    )
+
+    # Stepping away gathers both hidden cards' threads back into one badged marker.
+    page.keyboard.press("Escape")
+    page.locator(".lf-deck-forward").click()
+    expect(page.locator("#card-three")).to_be_visible()
+    expect(gathered.locator(".lf-badge-count")).to_have_text("2")
+    expect(row("card-two").locator(".lf-margin-marker")).to_be_hidden()
+    expect(row("card-one").locator(".lf-margin-entry:visible")).to_have_count(1)
+
+    # Below the workspace breakpoint, scrolling into a tall card and stepping keeps the
+    # deck bar and its gathered marker below the sticky header and clickable beside Next.
+    resized(page, 640, 800)
+    page.locator("#card-three").evaluate("el => { el.style.minHeight = '900px'; }")
+    page.evaluate("() => window.scrollTo(0, 260)")
+    page.locator(".lf-deck-back").click()
+    page.locator(".lf-deck-forward").click()
+    expect(page.locator("#card-three")).to_be_visible()
+    expect(gathered).to_be_visible()
+    header_box = page.locator("header").bounding_box()
+    header_bottom = header_box["y"] + header_box["height"]
+    narrow_bar = page.locator("#deck .lf-deck-bar").bounding_box()
+    narrow_box = gathered.bounding_box()
+    assert narrow_bar["y"] >= header_bottom - 1, (
+        "the deck bar scrolled behind the sticky header at a narrow width"
+    )
+    assert narrow_box["y"] >= header_bottom - 1, (
+        "the gathered marker hid behind the sticky header at a narrow width"
+    )
+    assert page.evaluate(
+        """({ x, y, width, height }) => {
+          const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+          const marker = document.querySelector('[data-lf-margin-for="card-one"] .lf-margin-marker');
+          return Boolean(marker && hit && marker.contains(hit));
+        }""",
+        narrow_box,
+    )
+
+
 def test_back_while_a_thread_s_file_loads_leaves_the_user_where_back_took_them(
     browser, serve
 ):

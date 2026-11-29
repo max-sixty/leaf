@@ -147,7 +147,6 @@ import { readingRegionFor } from "../../readings/reading-regions.js";
 import { keys, paintKeys } from "../../dom/keyboard/scopes.js";
 import { pageRung, pageScope } from "../../dom/keyboard/register.js";
 import {
-  closedOver,
   nativeLayerHolding,
   renderedParent,
   skipped,
@@ -504,20 +503,19 @@ export function createMarginProjection({
   const threadsPlace = (entry) =>
     readingPlace(entryPassage(entry), entryPoint(entry)).node ?? targetFor(entry);
 
-  // The threads one closed box hides stand one marker by the face it shows, badged with
-  // how many it holds: a marker each crowded a face as narrow as a part's name and
-  // spilled onto the next one's line (the user's choice). That marker is the row of the
-  // first such entry in reading order, painted with every thread the box hides, so its
-  // preview lists them all and a press opens the box on the first, where each then
-  // stands by its own words. The other rows stand nowhere until the box opens
-  // (margin-layout.js, `gathered`), their other readings with them, as a row offering an
-  // action is withheld (`faceOf`). Rows gather by the box, not by its face, since boxes
-  // apart can show one face, as cards of a deck show the deck. Each row keeps its own
-  // entry, so every route to a thread finds the thread's own row, and a card open on a
-  // thread the box gathers withholds itself with that row until the box opens.
-  // The box each entry was gathered by is the one the render read (`gatheredBy`), and a
-  // pass that reads another draws the margin again (`markerOptions`), which gathers or
-  // parts the threads.
+  // Every thread standing on one closed-box face (`faceOf`) shares one marker by that
+  // face, badged with how many it holds: a marker each crowds a narrow face such as a
+  // part's tab or a deck's bar (the user's choice). That marker is the row of the first
+  // such entry in reading order, painted with only the threads hidden behind that face
+  // — never non-thread readings such as a hidden card's On Me — so its preview lists
+  // them all and a press opens the box holding the first, where its own readings stand
+  // by its words. The other rows stand nowhere until their boxes open
+  // (margin-layout.js, `gathered`). Each row keeps its own entry, so every route to a
+  // thread finds the thread's own row, and a card open on a thread gathered away
+  // withholds itself with that row until its box opens. The face each entry was
+  // gathered by is the one the render read (`gatheredBy`), and a pass that reads
+  // another draws the margin again (`markerOptions`), which gathers or parts the
+  // threads.
   /** @type {Map<string, Element | null>} */
   let gatheredBy = new Map();
   /** @type {Map<string, Entry>} */
@@ -527,32 +525,30 @@ export function createMarginProjection({
   let gatheredAway = new Map();
   /** @type {WeakMap<Entry, {members: Entry[], entry: Entry}>} */
   const gatherings = new WeakMap();
-  /** @param {Entry} entry @param {Element | null} face */
-  const hidingBox = (entry, face) => {
-    const place = face && threadsPlace(entry);
-    return place ? closedOver(place) : null;
-  };
-  // What a row draws: its own entry, or every thread a closed box hides.
+  // What a row draws: its own entry, or the threads hidden behind its closed-box face.
   /** @param {Host} host */
   const shownEntry = (host) => gatheredInto.get(host.lfEntry.key) ?? host.lfEntry;
   /** @param {readonly Entry[]} inventory */
   function gatherFaces(inventory) {
     /** @type {Map<Element, Entry[]>} */
-    const byBox = new Map();
+    const byFace = new Map();
     gatheredBy = new Map();
     gatheredInto = new Map();
     gatheredAway = new Map();
     for (const entry of inventory) {
-      const box = hidingBox(entry, faceOf(entry));
-      gatheredBy.set(entry.key, box);
-      if (!box) continue;
-      const members = byBox.get(box);
+      const face = faceOf(entry);
+      gatheredBy.set(entry.key, face);
+      if (!face) continue;
+      const members = byFace.get(face);
       if (members) members.push(entry);
-      else byBox.set(box, [entry]);
+      else byFace.set(face, [entry]);
     }
-    for (const members of byBox.values()) {
+    for (const members of byFace.values()) {
       const [first, ...rest] = members;
-      if (!first || !rest.length) continue;
+      if (!first) continue;
+      const threads = members.flatMap((member) => threadReading(member)?.items ?? []);
+      if (!rest.length && threads.length === first.items.length && !first.offers.length)
+        continue;
       const kept = gatherings.get(first);
       const entry =
         kept?.members.length === members.length &&
@@ -560,10 +556,8 @@ export function createMarginProjection({
           ? kept.entry
           : marginEntry({
               ...first,
-              items: [
-                ...first.items,
-                ...rest.flatMap((member) => threadReading(member)?.items ?? []),
-              ],
+              offers: [],
+              items: threads,
             });
       gatherings.set(first, { members, entry });
       gatheredInto.set(first.key, entry);
@@ -583,21 +577,20 @@ export function createMarginProjection({
       passage: () => entryPassage(row.lfEntry),
       face: () => {
         const face = faceOf(row.lfEntry);
-        if (hidingBox(row.lfEntry, face) !== (gatheredBy.get(row.lfEntry.key) ?? null))
-          refreshAfterPass();
+        if (face !== (gatheredBy.get(row.lfEntry.key) ?? null)) refreshAfterPass();
         return face;
       },
       gathered: () => gatheredAway.has(row.lfEntry.key),
       order,
       fold: {
         able: () =>
-          canFold(row.lfEntry, {
+          canFold(shownEntry(row), {
             expandedKey: expandedOptionsKey,
             expandedOwner: expandedOptionsOwner,
           }),
         // How many controls the pin shows opened: its options and the toggle.
         controls: () => {
-          const { options } = clusterProjection(row.lfEntry, {
+          const { options } = clusterProjection(shownEntry(row), {
             expandedKey: row.lfEntry.key,
             folded: true,
           });
@@ -607,7 +600,7 @@ export function createMarginProjection({
         // row's own `data-lf-options-open` describes the face it stands in now, and an
         // unfolded face shows its peers inline, so a row this pass folds reads it open.
         open: () =>
-          clusterProjection(row.lfEntry, {
+          clusterProjection(shownEntry(row), {
             expandedKey: expandedOptionsKey,
             expandedOwner: expandedOptionsOwner,
             folded: true,
@@ -1275,8 +1268,12 @@ export function createMarginProjection({
         ? null
         : () => {
             if (node.lfChoice.kind !== "comment") {
-              setOptionsOpen(node.lfEntry, false, { land: landOnToggle(node.lfEntry) });
-              activate(node.lfChoice.items[0], node.lfEntry, { focusMap: false });
+              setOptionsOpen(node.lfEntry, false, {
+                land: landOnToggle(node.lfEntry),
+              });
+              activate(node.lfChoice.items[0], node.lfEntry, {
+                focusMap: false,
+              });
               return;
             }
             openThreadChoice(node.lfEntry, node);
@@ -1517,7 +1514,13 @@ export function createMarginProjection({
         drawn.agent === agent
       )
         return;
-      drawnFrom.set(host, { entry: shows, expanded, forced, folded: isFolded, agent });
+      drawnFrom.set(host, {
+        entry: shows,
+        expanded,
+        forced,
+        folded: isFolded,
+        agent,
+      });
       drawnHosts.push(host);
       rowsChanged = true;
       const focus = {
@@ -1581,7 +1584,7 @@ export function createMarginProjection({
         else {
           card.refresh(fresh, freshChoice, owner, threadOwnerHeld);
           for (const host of hosts.values())
-            syncReadingRelation(host.marker, primaryReading(host.lfEntry));
+            syncReadingRelation(host.marker, primaryReading(shownEntry(host)));
           for (const reading of readingMarginEntries.values())
             syncReadingRelation(reading, reading.lfChoice);
         }
@@ -1711,7 +1714,7 @@ export function createMarginProjection({
   function previewChanged() {
     refreshHighlight();
     for (const host of hosts.values())
-      syncReadingRelation(host.marker, primaryReading(host.lfEntry));
+      syncReadingRelation(host.marker, primaryReading(shownEntry(host)));
     for (const button of readingMarginEntries.values())
       syncReadingRelation(button, button.lfChoice);
   }
@@ -2005,7 +2008,9 @@ export function createMarginProjection({
       root: host,
       title: "close options",
       out: () =>
-        setOptionsOpen(host.lfEntry, false, { land: landOnToggle(host.lfEntry) }),
+        setOptionsOpen(host.lfEntry, false, {
+          land: landOnToggle(host.lfEntry),
+        }),
     };
   }
   pageRung("margin options", optionsRung);

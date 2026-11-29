@@ -803,6 +803,7 @@ only for what Leaf alone holds (`../packages/AGENTS.md`, "A widget's need of Lea
 | Order and containment along another climb of the tree, as the page reading's own order is             | `lib/shadow-tree.js` `alongClimb`                                                      |
 | The next element in a walk; Chromium keeps each `children` or `childNodes` list for its node's life   | `firstElementChild` and `nextElementSibling`, or `firstChild` and `nextSibling`        |
 | The nodes a node draws as its children, through the shadow roots the walk names (`rootOf`)            | `lib/shadow-tree.js` `eachRenderedChild`, `eachRenderedElement`                        |
+| The elements a selector matches at or under a root, the root first: what each pass over markup reads  | `base/elements-in.js` `elementsIn`                                                     |
 | Put the user on an element, saying what moved them                                                    | `dom/focus.js` `focusDestination(node, cause)` (_lint_)                                |
 | Move a node, keeping the user's place in it                                                           | `dom/dom-move.js` `move(parent, node, before)` (_lint_)                                |
 | Make a list of nodes, some already placed, a parent's children                                        | `dom/dom-children.js` `setChildren`                                                    |
@@ -901,11 +902,13 @@ only for what Leaf alone holds (`../packages/AGENTS.md`, "A widget's need of Lea
 | The thread a name names: its key, its id, a message's, or this tab's attempt                          | `records/thread/state.js` `threadNamed`, `threadIdNamed`                               |
 | The open conversations about an element or the part a heading heads, and whose turn                   | `records/thread/placement.js` `conversationsAbout`                                     |
 | The thread id a drawn thread carries, and the page threads drawn with an id                           | `records/thread/selectors.js` `drawnThreadId`, `drawnThreadsWithId`                    |
+| The messages drawn for a logged message id, and a drawn thread's own reply row                        | `records/thread/selectors.js` `messageWithId`, `OWN_SAY_ROW`                           |
 | Where opening a thread puts the user: its reply, or the thread                                        | `records/thread/focus.js` `openingPart`                                                |
 | Whether the user is writing a reply                                                                   | `records/thread/replies.js` `replyIsEditing`                                           |
 | The draft a thread holds: its reply box or a rewrite                                                  | `records/drafts.js` `replyContext`, `rewriteContext`, `threadDraft`                    |
 | Which message drafts hold words or a drawing, for every view of drafts                                | `records/drafts.js` `draftsReading`                                                    |
 | Which obligations a region of the page holds                                                          | `records/obligations/place.js` `readObligations`                                       |
+| The element a widget's obligation answers at                                                          | `records/obligations/place.js` `obligationSource`                                      |
 | What names the part of the page or a message a node stands in, and where a heading's part ends        | `records/thread/placement.js` `partOver`, `headingAfter`                               |
 | Which element a heading titles                                                                        | `readings/addressable-names.js` `titledElement`                                        |
 | A document's outline, and what stood over each element, as the walk reading it met them               | `readings/passages.js` `documentOutline`, `headed`                                     |

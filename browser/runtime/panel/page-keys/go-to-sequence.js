@@ -126,7 +126,7 @@ import { claimsEsc } from "../../dom/keyboard/scopes.js";
 import { readReaching, saying } from "../../dom/keyboard/control-keys.js";
 import { repaint } from "../../dom/repaint.js";
 import { landGlides } from "../../dom/scrolling.js";
-import { counted } from "../../lib/words.js";
+import { counted, labelWords } from "../../lib/words.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 
 // The eye's copy of the go-to map. The layer is aria-hidden because the live region and
@@ -507,7 +507,7 @@ export function createGoToSequence({
 
   /** @param {Element} member */
   const visibleWords = (member) =>
-    member instanceof HTMLElement ? member.innerText.replace(/\s+/g, " ").trim() : "";
+    member instanceof HTMLElement ? labelWords(member.innerText) : "";
   /** @param {Element} member */
   const nativeLabelWords = (member) =>
     "labels" in member && member.labels instanceof NodeList

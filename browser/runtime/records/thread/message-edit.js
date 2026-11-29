@@ -119,6 +119,7 @@ import {
   watchDraft,
 } from "../drafts.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
+import { messageWithId } from "./selectors.js";
 import { caretAtKey, focusDestination } from "../../dom/focus.js";
 import { seenRect } from "../../dom/geometry.js";
 import { revealEditor } from "./reply-landing.js";
@@ -193,9 +194,7 @@ export const watchRewrite = (id, changed) => watchDraft(rewriteContext(id), chan
 // the box its words are in: none where the thread does not draw that message as one the
 // user may rewrite.
 export function openMessageEditIn(thread, id) {
-  const message = [...(thread?.querySelectorAll(".lf-msg") ?? [])].find(
-    (node) => node.getAttribute("data-lf-event") === id,
-  );
+  const message = thread?.querySelector(messageWithId(id));
   message?.dispatchEvent(new CustomEvent(OPEN_MESSAGE_EDIT));
   return (
     message?.querySelector(`:scope > .lf-msg-body > .lf-msg-editor ${TEXT_FIELD}`) ??

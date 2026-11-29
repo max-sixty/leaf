@@ -13,7 +13,7 @@ import { shownBox } from "../../dom/geometry.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
 import { nextRender } from "../../lib/frame-pass.js";
 import { repaint } from "../../dom/repaint.js";
-import { drawnThreadId, threadPart, THREAD } from "./selectors.js";
+import { drawnThreadId, messageWithId, threadPart, THREAD } from "./selectors.js";
 import { threadNamed } from "./state.js";
 import { threadKey } from "../../state/thread/model.js";
 import { replyControlDestination, replyIsEditing, replyThreadKey } from "./replies.js";
@@ -61,10 +61,7 @@ export const threadReplyInput = (thread) => {
 // work (transcript.js).
 export function threadFocusDestination(thread, options = {}) {
   if (options.part === "message")
-    return (
-      thread.querySelector(`.lf-msg[data-lf-event="${CSS.escape(options.message)}"]`) ??
-      thread
-    );
+    return thread.querySelector(messageWithId(options.message)) ?? thread;
   return (
     (options.part === "thread" ? thread : null) ?? threadReplyInput(thread) ?? thread
   );

@@ -3,6 +3,7 @@
 
 import { isElement, skipped, treesUnder, under, upFrom } from "../lib/shadow-tree.js";
 import { watchArrivals, watchScrolls } from "./arrivals.js";
+import { elementsIn } from "../base/elements-in.js";
 import { tabStops, wearsLentStop } from "./focus.js";
 import { LENT_REACH_STOP, TEXT_BOX } from "./control-selectors.js";
 import { scrollsBy, userScrollport } from "./geometry.js";
@@ -241,10 +242,7 @@ const wait = (el: Element) => {
 function sweep(root: Scope) {
   const scopes = treesUnder(root, declaredRoot);
   for (const scope of scopes) watchAncestorStyles(scope);
-  const surfaces = scopes.flatMap((scope) => [
-    ...(isElement(scope) && scope.matches(SCROLL_SURFACE) ? [scope] : []),
-    ...scope.querySelectorAll(SCROLL_SURFACE),
-  ]);
+  const surfaces = scopes.flatMap((scope) => elementsIn(scope, SCROLL_SURFACE));
   const read: { el: Element; style: ScrollStyle }[] = [];
   const containers = new Set<Element>();
   for (const el of surfaces) {

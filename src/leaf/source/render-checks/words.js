@@ -1,6 +1,7 @@
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { colourableAs, colouredAs, inPage } from "/runtime/check-api.js";
 import { upFrom } from "/runtime/lib/shadow-tree.js";
+import { labelWords } from "/runtime/lib/words.js";
 import { at, place, unique } from "./locate.js";
 import { drawnPage, openRoots } from "./open-roots.js";
 
@@ -258,7 +259,7 @@ function paintedRuns(root, { holdFloating = true, holdHidden = true } = {}) {
       const { transform, rotate, scale } = getComputedStyle(at);
       if (transform !== "none" || rotate !== "none" || scale !== "none") return drawn;
     }
-    const text = data.replace(/\s+/g, " ").trim();
+    const text = labelWords(data);
     metrics.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
     const m = metrics.measureText(`${text}${text.toUpperCase()}${text.toLowerCase()}`);
     const span = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent;

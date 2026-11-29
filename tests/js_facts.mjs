@@ -693,7 +693,11 @@ function objectKeys(node) {
           ? objectKeys(property.argument)
           : property.computed
             ? []
-            : [property.key.type === "Identifier" ? property.key.name : property.key.value],
+            : [
+                property.key.type === "Identifier"
+                  ? property.key.name
+                  : property.key.value,
+              ],
       );
     case "ConditionalExpression":
     case "LogicalExpression":

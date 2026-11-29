@@ -256,7 +256,7 @@ class DraftEditing {
   readonly #tools: HTMLElement;
   readonly #body: HTMLElement;
   readonly #edit: ReturnType<typeof draft>;
-  readonly #send: (message: unknown) => void;
+  readonly #send: (message: typeof DraftMessage.Type) => void;
   #args: EditArgs;
   #editor: Editor | null = null;
   #cancelSize: number | null = null;
@@ -269,7 +269,11 @@ class DraftEditing {
   // takes presses once the pointer has rested there.
   readonly #arming: ReturnType<typeof restArming>;
 
-  constructor(room: HTMLElement, args: EditArgs, send: (message: unknown) => void) {
+  constructor(
+    room: HTMLElement,
+    args: EditArgs,
+    send: (message: typeof DraftMessage.Type) => void,
+  ) {
     this.#room = room;
     this.#args = args;
     this.#send = send;
@@ -637,7 +641,7 @@ const EditDraft = Mount.makeStream(
     },
   },
   (room: HTMLElement, args, changes) =>
-    Stream.callback((queue) =>
+    Stream.callback<typeof DraftMessage.Type>((queue) =>
       Effect.gen(function* () {
         const editing = yield* Effect.acquireRelease(
           Effect.sync(
@@ -714,7 +718,7 @@ export const Draft = Html.component({
     CompletedSave: ($) => $.evolve({ submitted: null }),
     RefusedSave: ($) => $.evolve({ submitted: null, failed: true }),
   },
-  view: (h: any, model: any) => {
+  view: (h, model) => {
     const { saved, available } = readingOf(h.props.state);
     const face = h.div.class("lf-draft-face").onMount(PaintBody({ text: saved }));
     // A quoted draft is an exhibit: the same formatted text, none of the doors: no

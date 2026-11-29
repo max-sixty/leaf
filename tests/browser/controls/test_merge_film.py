@@ -136,7 +136,8 @@ def test_merge_film_steps_from_a_terminal_line_keep_focus_on_the_nearest_line(
 def test_merge_film_steps_have_a_keyboard_route(browser, serve):
     source = named_source("wt-merge")
     page = open_page(browser, serve(source))
-    page.locator("#merge-film").evaluate("film => { film.seekChapter = 'end'; }")
+    end = page.locator("#step-end button")
+    end.evaluate("button => button.click()")
 
     for _ in range(100):
         page.keyboard.press("Tab")
@@ -147,7 +148,7 @@ def test_merge_film_steps_have_a_keyboard_route(browser, serve):
     expect(page.locator("#step-setup button:focus-visible")).to_have_count(1)
 
     for key in ("Space", "Enter"):
-        page.locator("#merge-film").evaluate("film => { film.seekChapter = 'end'; }")
+        end.evaluate("button => button.click()")
         page.keyboard.press(key)
         expect(page.locator("#step-setup")).to_have_attribute("data-now", "")
         expect(page.locator(".film-play")).to_have_text("Play")
@@ -163,6 +164,20 @@ def test_merge_film_steps_have_a_keyboard_route(browser, serve):
     expect(page.locator("#step-rebase")).to_have_attribute("data-now", "")
     expect(page.locator(".film-play")).to_have_text("Play")
     expect(page.locator('.film-desktop [data-label="commit f62bab1"]')).to_be_visible()
+
+
+def test_merge_film_refuses_unknown_seek_chapters(browser, serve):
+    page = open_page(browser, serve(named_source("wt-merge")))
+    film = page.locator("#merge-film")
+    accepted = film.evaluate("""film => {
+        const source = document.createElement("button");
+        source.value = "constructor";
+        return film.dispatchEvent(new CommandEvent("command", {
+            command: "--seek", source, cancelable: true
+        }));
+    }""")
+    assert accepted is False
+    expect(page.locator("#step-setup")).to_have_attribute("data-now", "")
 
 
 def test_a_step_pressed_on_a_phone_brings_the_film_into_view(browser, serve):

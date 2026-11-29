@@ -2,8 +2,8 @@
 // draw the same frame. CSS picks the one that fits, keeping the phone's terminal nodes
 // and its native disclosure in place when the film crosses that boundary.
 //
-// The film opens on the complete setup. Steps sets seekChapter to hold a step's
-// outcome, then reads frame after change says the new drawing has committed.
+// The film opens on the complete setup. Step buttons invoke --seek to hold a step's
+// outcome. Steps reads frame after change says the new drawing has committed.
 
 import {
   Command,
@@ -164,39 +164,62 @@ export const RevealOnPhone = Command.make(
 );
 
 // Width is a diagram coordinate. The container query selects the composition.
-const WatchStage = Mount.makeStream("WatchMergeStage", {}, (stage) =>
-  Stream.callback((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        declare(stage, { lfParts: { read: () => shownParts(stage) } });
-        const controller = new AbortController();
-        const send = (message) => Queue.offerUnsafe(queue, message);
-        let width = 0;
-        const measure = () => {
-          const next = stage.clientWidth;
-          if (!next || next === width) return;
-          width = next;
-          send(MergeMessage.Sized({ width }));
-        };
-        const observer = sizeObserver(frameFor(stage, measure));
-        observer.observe(stage);
-        measure();
-        // Touch leaves the stage immediately after a tap, which keeps its details open.
-        stage.addEventListener(
-          "pointerleave",
-          ({ pointerType }) => {
-            if (pointerType !== "touch") send(MergeMessage.Aimed({ id: null }));
-          },
-          { signal: controller.signal },
+const WatchStage = Mount.makeStream(
+  "WatchMergeStage",
+  { args: { chapters: Schema.Array(Schema.String) } },
+  (stage, initial, changes) =>
+    Stream.callback((queue) =>
+      Effect.gen(function* () {
+        let chapters = initial.chapters;
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            declare(stage, { lfParts: { read: () => shownParts(stage) } });
+            const controller = new AbortController();
+            const { signal } = controller;
+            const send = (message) => Queue.offerUnsafe(queue, message);
+            let width = 0;
+            const measure = () => {
+              const next = stage.clientWidth;
+              if (!next || next === width) return;
+              width = next;
+              send(MergeMessage.Sized({ width }));
+            };
+            const observer = sizeObserver(frameFor(stage, measure));
+            observer.observe(stage);
+            measure();
+            // Touch leaves after a tap. Keep the inspection open in that case.
+            stage.addEventListener(
+              "pointerleave",
+              ({ pointerType }) => {
+                if (pointerType !== "touch") send(MergeMessage.Aimed({ id: null }));
+              },
+              { signal },
+            );
+            stage.closest("lf-merge-film")?.addEventListener(
+              "command",
+              (event) => {
+                if (event.command !== "--seek") return;
+                const chapter = event.source?.value;
+                if (chapters.includes(chapter))
+                  send(MergeMessage.HeldChapter({ chapter }));
+                else event.preventDefault();
+              },
+              { signal },
+            );
+            return () => {
+              controller.abort();
+              observer.disconnect();
+            };
+          }),
+          (clean) => Effect.sync(clean),
         );
-        return () => {
-          controller.abort();
-          observer.disconnect();
-        };
+        yield* Stream.runForEach(changes, ({ chapters: next }) =>
+          Effect.sync(() => {
+            chapters = next;
+          }),
+        );
       }),
-      (clean) => Effect.sync(clean),
     ),
-  ),
 );
 
 const afterCommit = Effect.callback((resume) =>
@@ -518,7 +541,7 @@ export const MergeFilm = Html.component({
           .class("film-stage")
           .attrs(words)
           .ref(Stage)
-          .onMount(WatchStage())
+          .onMount(WatchStage({ chapters: Object.keys(run.starts) }))
           .on("click", ({ alt }) =>
             alt ? undefined : MergeMessage.Inspected({ id: null, alt }),
           )
@@ -607,11 +630,5 @@ const readOnly = () => {
 
 defineWidget("lf-merge-film", MergeFilm, {
   inputs: (host) => ({ id: host.id }),
-  members: {
-    frame: { get: reading, set: readOnly },
-    seekChapter: {
-      get: ({ run, time }) => sceneAt(run, time).chapter,
-      set: (chapter) => MergeMessage.HeldChapter({ chapter }),
-    },
-  },
+  members: { frame: { get: reading, set: readOnly } },
 });

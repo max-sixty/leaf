@@ -149,11 +149,11 @@ export function widthToDraw(
 }
 
 // Each width the box comes to, as a whole number of px, once a frame at most.
-const rooms = (host: HTMLElement) =>
+const rooms = (node: HTMLElement, host: HTMLElement) =>
   Stream.callback<number>((queue) =>
     Effect.gen(function* () {
       let room: number | undefined;
-      const measured = frameFor(host, () => {
+      const measured = frameFor(node, () => {
         if (room !== undefined) Queue.offerUnsafe(queue, room);
       });
       const sizes = sizeObserver((entries) => {
@@ -251,7 +251,7 @@ const Paint = Mount.make(
       // Even a folded diagram has comment targets, so it draws at its natural size
       // until it has a box to measure.
       paint(undefined, host.checkVisibility({ contentVisibilityAuto: true }));
-      yield* Stream.runForEach(rooms(host), (room) =>
+      yield* Stream.runForEach(rooms(node, host), (room) =>
         Effect.sync(() => paint(room, true)),
       );
       return Component.noop;

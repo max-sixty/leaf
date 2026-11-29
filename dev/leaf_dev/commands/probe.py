@@ -34,7 +34,7 @@ import click
 from playwright.sync_api import Page
 
 from leaf_dev import ROOT
-from leaf_dev.arms import base_option, choose_arms, run_directory
+from leaf_dev.arms import authored_option, base_option, choose_arms, run_directory
 from leaf_dev.browser import (
     chosen_window,
     engine_option,
@@ -124,11 +124,7 @@ def source_path(value: str | None) -> Path | str | None:
     metavar="NAME",
     help="Open a state of dev/leaf_dev/states.py in place of SOURCE.",
 )
-@click.option(
-    "--authored",
-    is_flag=True,
-    help="Build the base's page from its own authored source.",
-)
+@authored_option
 @click.option(
     "--do",
     "steps",

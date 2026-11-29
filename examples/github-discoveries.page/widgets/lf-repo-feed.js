@@ -13,9 +13,7 @@ import {
   Effect,
   Html,
   Mount,
-  Option,
   Queue,
-  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -158,18 +156,6 @@ const filtered = (value, { distance, topic }) =>
       (topic === "all" || item.topic === topic),
   ) ?? [];
 
-const FeedRegion = Html.ref("RepoFeed.region", "div");
-
-// The held reading belongs to the drawn region and ends with its Mount.
-export const ShowFeed = Command.make("ShowRepoFeed", {}, () =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const region = Option.getOrNull(yield* refs.lookup(FeedRegion));
-    if (region) yield* ShowHeld.make().effect.pipe(leafServices(region));
-    return Component.noop;
-  }),
-);
-
 const PresentFeed = Mount.makeStream(
   "PresentFeed",
   {
@@ -215,12 +201,13 @@ const PresentFeed = Mount.makeStream(
           };
 
           const held = new HeldReading(
-            node,
+            host,
             () => Array.from(node.querySelectorAll(".feed-list")),
             read,
           );
           yield* Effect.addFinalizer(() =>
             Effect.sync(() => {
+              held.dispose();
               for (const reveal of reveals.values()) reveal.resolve();
             }),
           );
@@ -507,7 +494,7 @@ export const RepoFeed = Html.component({
       if (!pending) return $;
       const prior = new Set(shown?.items.map((item) => item.id));
       const added = pending.items.filter((item) => !prior.has(item.id)).length;
-      return $.evolve({ limit: $.model.limit + added }).run(ShowFeed.make());
+      return $.evolve({ limit: $.model.limit + added }).run(ShowHeld.make());
     },
     ClickedDiscuss: ($, { id }) => {
       const thread = Object.hasOwn($.props.threads, id) ? $.props.threads[id] : null;
@@ -553,24 +540,21 @@ export const RepoFeed = Html.component({
     const { shown, pending } = reading;
     const rows = filtered(shown, model);
     const visible = rows.slice(0, limit);
-    const root = h.div
-      .style({ display: "contents" })
-      .ref(FeedRegion)
-      .onMount(
-        PresentFeed({
-          host: h.props.host,
-          value: live ?? h.props.value ?? null,
-          live,
-          shown,
-          presented: h.props.presented,
-          distance,
-          topic,
-          limit,
-          visible: visible.map((item) => item.id),
-          opened,
-          markdown,
-        }),
-      );
+    const root = h.div.style({ display: "contents" }).onMount(
+      PresentFeed({
+        host: h.props.host,
+        value: live ?? h.props.value ?? null,
+        live,
+        shown,
+        presented: h.props.presented,
+        distance,
+        topic,
+        limit,
+        visible: visible.map((item) => item.id),
+        opened,
+        markdown,
+      }),
+    );
     if (!shown)
       return root.children(
         h.p

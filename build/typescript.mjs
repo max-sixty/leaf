@@ -2,8 +2,8 @@
 /**
  * Compile Leaf's TypeScript modules to the JavaScript a page loads.
  *
- * A module of the runtime or of a bundled package may be written as `name.ts`. The
- * layer serves `name.js` beside it, which this module writes and the tree commits, so
+ * A runtime, bundled package or shipped example module may be written as `name.ts`.
+ * Leaf serves `name.js` beside it, which this module writes and the tree commits, so
  * a page, an install from git, the tests and the kernel compiler read JavaScript as
  * before and nothing on a user's machine compiles. A `.js` whose first line names its
  * source is this module's output; every other `.js` is written by hand. Package authors
@@ -30,15 +30,16 @@ import formatter from "../oxfmt.config.ts";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const { ignorePatterns, ...settings } = formatter;
 
-/** The directories that may hold TypeScript modules: the layer and each package. */
+/** The directories that may hold TypeScript modules. */
 const sourceRoots = async (directory) => [
   "browser",
+  "examples",
   ...(await readdir(path.join(directory, "packages"), { withFileTypes: true }))
     .filter((entry) => entry.isDirectory())
     .map(({ name }) => `packages/${name}`),
 ];
 
-/** Every module file with `suffix` under the layer and the packages, by its path from
+/** Every module file with `suffix` under the source roots, by its path from
  * `directory`, sorted. The bundles in a root's `vendor/` and the type check's
  * `browser/types/` hold none. */
 async function modulesEndingWith(suffix, directory) {

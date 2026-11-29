@@ -20,6 +20,7 @@ from pathlib import Path
 from leaf.base.state import flocked, replace_bytes
 from leaf.log.event_log import read_events
 from leaf.log.thread_context import sample_events, thread_ids
+from leaf.source.layer import composed
 from leaf.source.registry.contract import is_element_name
 from leaf.source.registry.kernel import kernel_event_ownership
 from leaf.source.registry.layer import merge_layer_declarations
@@ -238,7 +239,7 @@ def build_page(inputs: list[Path]) -> dict[str, bytes]:
             declarations[tag] = entry
         for path in sorted(page.rglob("*")):
             name = path.relative_to(page).as_posix()
-            if not path.is_file() or name == "registry.json":
+            if not path.is_file() or not composed(path) or name == "registry.json":
                 continue
             if name == "theme.css":
                 files[name] = (

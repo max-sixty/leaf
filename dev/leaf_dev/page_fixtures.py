@@ -27,6 +27,7 @@ from leaf.commands.cli import cli
 from leaf.log.event_log import read_events
 from leaf.log.interaction_log import append_interactions
 from leaf.serving.media import media_name
+from leaf.source.layer import composed
 from leaf.source.registry.storage import layer_packages
 from leaf.source.revision_artifact import (
     Resource,
@@ -483,7 +484,14 @@ def prepare_page(
     if initialize:
         run_leaf("page", "init", *selection, str(page))
     if fixture.page_files is not None:
-        shutil.copytree(fixture.page_files, page / "page", dirs_exist_ok=True)
+        shutil.copytree(
+            fixture.page_files,
+            page / "page",
+            dirs_exist_ok=True,
+            ignore=lambda directory, names: [
+                name for name in names if not composed(Path(directory) / name)
+            ],
+        )
     if fixture.bound_files is not None:
         shutil.copytree(fixture.bound_files, page / PAGE_FILES_DIR, dirs_exist_ok=True)
     for binding, path in fixture.bindings.items():

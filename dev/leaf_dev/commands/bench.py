@@ -2,7 +2,7 @@
 makes, in a browser or on the server, on this working tree and on a base.
 
     uv run leaf-dev bench [PAGE ...] [--sizes 32,64,128,256] [--input NAME ...]
-        [--read cpu|paint|server ...] [--rounds N] [--base [REF]]
+        [--read cpu|paint|server ...] [--rounds N] [--base [REF]] [--authored]
         [--browser firefox] [--profile]
 
 Each PAGE names a page `COLLECTIONS` generates, which holds `n` of one collection and
@@ -14,6 +14,7 @@ With no PAGE, the browser reads `AXES` and the server `SERVER_AXES`.
 
 Each page is served from each arm: this working tree, and with `--base` the merge base
 with main or REF, chosen as every A/B command chooses its arms (`arms.choose_arms`).
+For named examples, `--authored` takes the example and its companions from each arm.
 `INPUTS` lists the inputs in the order a pass takes them, each the same at every size,
 and `--input` takes some of them. A page without what an input needs, such as an
 option to click, reads none of that input, and the report names it as missing.
@@ -140,6 +141,7 @@ from leaf_dev.arms import (
     describe,
     environment,
     load_average,
+    own_source,
     run_directory,
     served_page,
     serving_source,
@@ -1443,7 +1445,16 @@ def focus_chart(tab: Tab) -> Goals:
     return {}
 
 
-def chart_step(tab: Tab) -> None:
+FILM_PLAY = "lf-sort-film .sort-play, lf-merge-film .film-play"
+
+
+def focus_film(tab: Tab) -> Goals:
+    tab.page.locator(FILM_PLAY).first.focus()
+    tab.quiet(600)
+    return {}
+
+
+def arrow_step(tab: Tab) -> None:
     way = WAYS[tab.sample % len(WAYS)]
     tab.page.keyboard.press("ArrowRight" if way > 0 else "ArrowLeft")
 
@@ -1937,7 +1948,10 @@ INPUTS: dict[str, Input] = {
         wheel_into_stale_band, 8, announce_layout, after=120, needs=".lf-margin-cluster"
     ),
     "chart-step": Input(
-        chart_step, 16, focus_chart, each=False, after=80, needs="lf-chart"
+        arrow_step, 16, focus_chart, each=False, after=80, needs="lf-chart"
+    ),
+    "film-step": Input(
+        arrow_step, 16, focus_film, each=False, after=80, needs=FILM_PLAY
     ),
     "hover": Input(hover_step, 32, halfway, each=False, after=50),
     "aim": Input(hold_alt, 8, halfway, each=False, after=100),
@@ -2846,25 +2860,27 @@ class Record:
 
 
 @contextmanager
-def serving(name: str, n: int | None, arm_dir: Path, scratch: Path):
-    """Serve page `name` from `arm_dir`, built under `scratch`, and yield it. A
+def serving(name: str, n: int | None, arm: Arm, scratch: Path, *, authored: bool):
+    """Serve page `name` from `arm`, built under `scratch`, and yield it. A
     generated page of size `n` is written as an authored source with its earlier
     versions where its collection keeps them, and its log admitted after its own
     history (`serving_source`)."""
     seed = None
     if n is None:
         source = named_source(name)
+        if authored:
+            source = own_source(arm, source)
     else:
         collection = COLLECTIONS[name]
-        *earlier, authored = collection.sources(n)
+        *earlier, markup = collection.sources(n)
         source = scratch / "source" / "page.html"
         (source.parent / "versions").mkdir(parents=True)
-        source.write_text(authored)
+        source.write_text(markup)
         for version, markup in enumerate(earlier, 1):
             (source.parent / "versions" / f"page.v{version}.html").write_text(markup)
         if companion := collection.companion:
             shutil.copytree(
-                arm_dir / "examples" / f"{companion}.page", page_files(source)
+                arm.directory / "examples" / f"{companion}.page", page_files(source)
             )
         if values := collection.data(n):
             data_file(source).write_text(json.dumps(values))
@@ -2872,7 +2888,7 @@ def serving(name: str, n: int | None, arm_dir: Path, scratch: Path):
             # Not the source's stem, which would make it the page's own history.
             seed = scratch / "seed.jsonl"
             seed.write_text("".join(json.dumps(event) + "\n" for event in events))
-    with serving_source(arm_dir, source, scratch / "page", seed):
+    with serving_source(arm.directory, source, scratch / "page", seed):
         yield BenchPage(served_page.get())
 
 
@@ -2886,6 +2902,7 @@ def measure_page(
     rounds: int,
     run: Path,
     profile: bool,
+    authored: bool,
 ) -> list[Record]:
     """Every round's record of page `name` at each of `sizes`, or once for an authored
     page, from each arm. Each pass of each round reads a page of its own, built afresh
@@ -2904,7 +2921,7 @@ def measure_page(
         record = Record(name, n, arm, number, browser.browser_type.name)
         page_dir = run / f"{name}-{arm}-{n}"
         profiles = page_dir if profile and number == 0 else None
-        build = partial(serving, name, n, arms[arm].directory)
+        build = partial(serving, name, n, arms[arm], authored=authored)
         if "cpu" in reads:
             ends = n in (sized[0], sized[-1])
             with build(page_dir / f"cpu-{number}") as bench:
@@ -3466,6 +3483,9 @@ def bench_server(
 )
 @engine_option
 @base_option()
+@click.option(
+    "--authored", is_flag=True, help="Build each arm from its own example source."
+)
 @click.option("--profile", is_flag=True, help="Profile each reading's spans.")
 def bench(
     pages: tuple[str, ...],
@@ -3475,13 +3495,14 @@ def bench(
     rounds: int | None,
     engine: str,
     base: str | None,
+    authored: bool,
     profile: bool,
 ) -> None:
     """Measure what a page costs to load and to answer each input."""
     # Firefox reads only CPU: the paint pass reads Chrome's DevTools protocol.
     chosen = set(reads or (("cpu", "paint") if engine == "chromium" else ("cpu",)))
-    authored = [name for name in pages if name not in COLLECTIONS]
-    for name in authored:
+    named_pages = [name for name in pages if name not in COLLECTIONS]
+    for name in named_pages:
         try:
             named_source(name)
         except ValueError as error:
@@ -3502,7 +3523,7 @@ def bench(
         raise click.UsageError(
             "--profile is V8's; this module's header says how to profile Firefox"
         )
-    if "server" in chosen and (base is not None or authored):
+    if "server" in chosen and (base is not None or named_pages):
         raise click.UsageError(
             "--read server measures this checkout's generated pages only"
         )
@@ -3529,7 +3550,7 @@ def bench(
             for name in pages or AXES:
                 records = measure_page(
                     browser, arms, name, sized, inputs, browser_reads, rounds or 1, run,
-                    profile,
+                    profile, authored,
                 )  # fmt: skip
                 report(records, arms, run, profile)
                 results["lowest"] += [

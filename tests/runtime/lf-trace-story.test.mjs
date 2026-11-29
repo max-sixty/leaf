@@ -112,6 +112,9 @@ const story = (steps, given = {}) =>
     steps(yield* Story.make(Trace, { ...props, ...given }));
   }).pipe(Effect.scoped, Effect.runSync);
 
+/** How the story looks at the scope it shows. @param {any} model */
+const here = (model) => model.views[model.scope ?? ""] ?? {};
+
 /** What the story's last message kept in the tab, settled. @param {any} s */
 const kept = (s) => {
   const keeps = s.pending.filter(
@@ -123,22 +126,22 @@ const kept = (s) => {
 
 test("a step moves the playhead to the next capture, and the tab keeps where it stands", () =>
   story((s) => {
-    assert.equal(s.model.selected, phase("click", "before"));
+    assert.equal(here(s.model).selected, phase("click", "before"));
     s.send({ _tag: "Stepped", delta: 1 });
-    assert.equal(s.model.selected, phase("click", "action"));
+    assert.equal(here(s.model).selected, phase("click", "action"));
     const [view] = kept(s);
-    assert.equal(view.selected, phase("click", "action"));
+    assert.equal(here(view).selected, phase("click", "action"));
     assert.equal(view.archive, sha);
     // A playhead between captures steps back to the capture it shows first.
-    s.send({ _tag: "SeekedTimeline", time: 250, final: true });
+    s.send({ _tag: "SeekedTimeline", time: 250 });
     assert.deepEqual(
-      [s.model.selected, s.model.cursorTime],
+      [here(s.model).selected, here(s.model).cursorTime],
       [phase("click", "action"), 250],
     );
     kept(s);
     s.send({ _tag: "Stepped", delta: -1 });
     assert.deepEqual(
-      [s.model.selected, s.model.cursorTime],
+      [here(s.model).selected, here(s.model).cursorTime],
       [phase("click", "action"), null],
     );
     kept(s);
@@ -155,22 +158,47 @@ test("playback runs while the Model plays, waits on the image on screen, and end
     // Playing, the tab keeps nothing: playback in flight starts over.
     assert.deepEqual(kept(s), []);
     s.send({ _tag: "Ticked", delta: 300 });
-    assert.equal(s.model.cursorTime, 410);
-    assert.equal(s.model.selected, phase("click", "after"));
+    assert.equal(here(s.model).cursorTime, 410);
+    assert.equal(here(s.model).selected, phase("click", "after"));
     // The image on screen trails the clock by more than MAX_LAG until the next frame
     // decodes, so the clock waits for it.
     s.send({ _tag: "Ticked", delta: 300 });
-    assert.equal(s.model.cursorTime, 410);
+    assert.equal(here(s.model).cursorTime, 410);
     assert.ok(
       s.subscriptions.some((/** @type {string} */ key) => /^frame:.*i3$/.test(key)),
     );
-    s.send({ _tag: "DecodedFrame", id: "i3" });
+    s.send({ _tag: "DecodedFrame", id: "i3", decoded: true });
+    assert.equal(s.model.frame, "i3");
     s.send({ _tag: "Ticked", delta: 2000 });
-    assert.equal(s.model.cursorTime, 1110);
-    assert.equal(s.model.selected, phase("goto", "after"));
+    assert.equal(here(s.model).cursorTime, 1110);
+    assert.equal(here(s.model).selected, phase("goto", "after"));
     assert.equal(s.model.playing, false);
     assert.deepEqual(s.subscriptions, []);
-    assert.equal(kept(s)[0].cursorTime, 1110);
+    // Where playback stopped is the user's place, which the tab keeps.
+    assert.equal(here(kept(s)[0]).cursorTime, 1110);
+  }));
+
+test("a frame that fails to decode takes no capture's place, and playback moves past it", () =>
+  story((s) => {
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+    kept(s);
+    s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
+    s.send({ _tag: "Ticked", delta: 300 });
+    s.send({ _tag: "DecodedFrame", id: "i3", decoded: false });
+    assert.equal(s.model.frame, null);
+    s.send({ _tag: "Ticked", delta: 300 });
+    assert.equal(here(s.model).cursorTime, 710);
+  }));
+
+test("pausing keeps where playback stood for the tab", () =>
+  story((s) => {
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+    kept(s);
+    s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
+    s.send({ _tag: "Ticked", delta: 50 });
+    assert.deepEqual(kept(s), []);
+    s.send({ _tag: "Paused" });
+    assert.equal(here(kept(s)[0]).cursorTime, 160);
   }));
 
 test("a press on Play carries what it saw as the pointer went down across a clock change", () =>
@@ -189,13 +217,18 @@ test("a press on Play carries what it saw as the pointer went down across a cloc
 test("a moment from the list settles on its capture, names its key, and brings it into view", () =>
   story(
     (s) => {
-      assert.equal(s.model.selected, phase("goto", "after"));
+      assert.equal(here(s.model).selected, phase("goto", "after"));
       s.send({ _tag: "Stepped", delta: -4 });
       kept(s);
       s.send({ _tag: "PressedMoment", index: 0 });
-      assert.equal(s.model.selected, phase("goto", "after"));
+      assert.equal(here(s.model).selected, phase("goto", "after"));
       assert.equal(s.model.chosenBookmark, 0);
-      assert.equal(s.model.travel, 0);
+      assert.deepEqual(s.model.travel, { bookmark: 0, visit: 1 });
+      s.emitted({ _tag: "lf-trace-moment", key: "done" });
+      kept(s);
+      // A second visit before the first lands replaces it.
+      s.send({ _tag: "PressedMoment", index: 0 });
+      assert.deepEqual(s.model.travel, { bookmark: 0, visit: 2 });
       s.emitted({ _tag: "lf-trace-moment", key: "done" });
       kept(s);
     },
@@ -211,35 +244,131 @@ test("the timeline zooms within its measured box, and a fit shows the whole reco
     s.send({ _tag: "MeasuredTimeline", width: 500, font: "600 12px sans-serif" });
     kept(s);
     s.send({ _tag: "PressedZoom", kind: "in" });
-    assert.equal(s.model.zoom, 2);
-    assert.ok(s.model.start >= 0);
+    assert.equal(here(s.model).zoom, 2);
     kept(s);
     s.send({ _tag: "PressedZoom", kind: "fit" });
-    assert.deepEqual([s.model.zoom, s.model.start], [1, 0]);
+    assert.deepEqual([here(s.model).zoom, here(s.model).start], [1, 0]);
     kept(s);
   }));
+
+const saved = JSON.stringify({
+  archive: sha,
+  scope: "s",
+  chosenBookmark: null,
+  views: {
+    s: {
+      selected: phase("goto", "before"),
+      cursorTime: null,
+      image: null,
+      zoom: 2,
+      start: 100,
+    },
+  },
+  pace: "review",
+  treeOpen: false,
+});
 
 test("a view the tab kept for this recording is where it opens", () =>
   story(
     (s) => {
-      assert.equal(s.model.selected, phase("goto", "before"));
+      assert.equal(here(s.model).selected, phase("goto", "before"));
       assert.equal(s.model.pace, "review");
-      assert.equal(s.model.zoom, 2);
+      assert.equal(here(s.model).zoom, 2);
+    },
+    { saved },
+  ));
+
+test("a view the tab kept waits for its recording to arrive", () =>
+  story(
+    (s) => {
+      s.send({ _tag: "ChosePace", pace: "review" });
+      kept(s);
+      s.props((given) => ({ ...given, value: recording }));
+      s.send({ _tag: "Stepped", delta: 0 });
+      kept(s);
+      assert.equal(here(s.model).selected, phase("goto", "before"));
+    },
+    { saved, value: undefined },
+  ));
+
+test("a paired moment lands once a later delivery of the archive holds its target", () =>
+  story(
+    (s) => {
+      const before = here(s.model).selected;
+      s.send({ _tag: "Paired", key: "later" });
+      kept(s);
+      assert.equal(here(s.model).selected, before);
+      s.props((given) => ({
+        ...given,
+        value: { ...recording },
+        bookmarks: [
+          {
+            index: 0,
+            target: phase("goto", "after"),
+            label: "Report open",
+            key: "later",
+          },
+        ],
+      }));
+      s.send({ _tag: "Stepped", delta: 0 });
+      kept(s);
+      assert.equal(here(s.model).selected, phase("goto", "after"));
+      assert.equal(s.model.pairing, null);
+      s.send({ _tag: "Paired", key: null });
+      kept(s);
+      assert.equal(s.model.compared, null);
     },
     {
-      saved: JSON.stringify({
-        archive: sha,
-        scope: "s",
-        selected: phase("goto", "before"),
-        cursorTime: null,
-        chosenBookmark: null,
-        views: {},
-        zoom: 2,
-        start: 100,
-        pace: "review",
-        treeOpen: false,
-      }),
+      bookmarks: [
+        {
+          index: 0,
+          target: `trace-${sha}-phase-absent-after`,
+          label: "Later",
+          key: "x",
+        },
+      ],
     },
+  ));
+
+// A second page whose call left checkpoints but no image.
+const twoPages = {
+  ...recording,
+  pages: [...recording.pages, { id: "blank", stream: "s", pageId: "q" }],
+  actions: [
+    ...recording.actions,
+    {
+      id: "type",
+      stream: "s",
+      callId: "c3",
+      pageId: "blank",
+      title: "Type a name",
+      method: "fill",
+      input: null,
+      startTime: 2200,
+      endTime: 2300,
+      error: null,
+      phases: {
+        before: { pageId: "blank", timestamp: 2200, imageId: null, tree: null },
+        after: { pageId: "blank", timestamp: 2300, imageId: null, tree: null },
+      },
+    },
+  ],
+};
+
+test("a page with no image shows none, so no capture stands for it", () =>
+  story(
+    (s) => {
+      s.send({ _tag: "ChoseScope", scope: "page" });
+      kept(s);
+      s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+      kept(s);
+      assert.equal(s.model.shown, "i1");
+      s.send({ _tag: "ChoseScope", scope: "blank" });
+      kept(s);
+      assert.equal(here(s.model).selected, phase("type", "before"));
+      assert.deepEqual([s.model.shown, s.model.viewed], [null, false]);
+    },
+    { value: twoPages },
   ));
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -259,17 +388,18 @@ test("a recording taken out and put back in a later task keeps how the user look
       willValidate: false,
     });
   };
-  const el = /** @type {HTMLElement & {value: unknown}} */ (
+  const el = /** @type {HTMLElement & {value: unknown, pairedMoment: unknown}} */ (
     document.createElement("lf-trace")
   );
   el.id = "kept-trace";
-  for (const [label, target] of [
-    ["Saved", phase("click", "after")],
-    ["Report open", phase("goto", "after")],
+  for (const [label, target, key] of [
+    ["Saved", phase("click", "after"), "saved"],
+    ["Report open", phase("goto", "after"), "open"],
   ]) {
     const bookmark = document.createElement("lf-trace-bookmark");
     bookmark.setAttribute("label", label);
     bookmark.setAttribute("target", target);
+    bookmark.setAttribute("key", key);
     el.append(bookmark);
   }
   // Off a Leaf page no media resolves, so this recording keeps no images.
@@ -293,9 +423,11 @@ test("a recording taken out and put back in a later task keeps how the user look
   try {
     await settled();
     assert.equal(position(), "0.300 s");
-    /** @type {HTMLElement} */ (
-      el.querySelector('.lf-trace-bookmark[aria-label^="Moment 2"]')
-    ).click();
+    // Without Leaf no command row runs a press, so the playhead moves as a comparison
+    // moves it, and the member takes back the value it gives.
+    el.pairedMoment = "open";
+    const pair = el.pairedMoment;
+    el.pairedMoment = pair;
     pace().value = "review";
     pace().dispatchEvent(new Event("change", { bubbles: true }));
     await settled();

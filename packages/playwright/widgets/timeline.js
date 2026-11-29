@@ -50,7 +50,7 @@ import {
 export const TIMELINE_EVENTS = {
   MeasuredTimeline: { width: Schema.Number, font: Schema.String },
   PannedTimeline: { start: Schema.Number },
-  SeekedTimeline: { time: Schema.Number, final: Schema.Boolean },
+  SeekedTimeline: { time: Schema.Number },
   PickedMark: {
     lane: Schema.Literals(["input", "moments", "calls"]),
     id: Schema.String,
@@ -320,139 +320,264 @@ function labelRoom(clusters, index, cluster) {
 
 // Drawing ------------------------------------------------------------------------
 
-/** What `Timeline` draws: the scope's marks, the playhead `time`, the window, which
- *  marks are selected, and whether the timeline is quoted, which takes no input. */
+/** What `Timeline` draws: the scope's marks, the playhead `time`, the window, the
+ *  selected capture and its call, with the capture's own time (`at`), which marks the
+ *  calls under way there, the numbers of the moments it stands on, comma-joined, and
+ *  whether the timeline is quoted, which takes no input. */
 
-/** The timeline's box and everything in it; the owner adds its own attributes and
- *  issues `FollowTimeline` on it. */
-export function Timeline(h, props) {
-  const { marks, time, frame, quoted, action, capture, moments } = props;
-  const scale = scaleOf(marks.duration, frame);
-  const labels = labelsOf(marks, scale, frame.font);
-  const rows = callRows(marks);
-  const callRowCount = 1 + Math.max(0, ...rows.values());
-  const at = (value) => String(fraction(marks.duration, value));
-  const length = (start, end) =>
-    String(
-      Math.max(0, fraction(marks.duration, end) - fraction(marks.duration, start)),
-    );
-  const active = (bar) => bar.start <= time && time <= bar.end;
-  const current = (lane, id) =>
-    lane === "moments" ? moments.includes(id) : id === action;
-  const lanes = [
-    ...(marks.moments.length
-      ? [["moments", "Moments", "Authored results, at their capture times"]]
-      : []),
-    ...(marks.inputs.length
-      ? [
-          [
-            "input",
-            "Input",
-            "Each bar is the recorded input call; its notch is the Action checkpoint, taken just before the input is sent. Key-down and hold times are not recorded.",
-          ],
-        ]
-      : []),
-    ...(marks.calls.length
-      ? [["calls", "Calls", "Other recorded calls, start to end"]]
-      : []),
-    [
-      "captures",
-      "Captures",
-      "Dark ticks have an image; light ticks are checkpoints without one",
-    ],
-  ].map(([lane, name, about]) => [lane, name, about]);
+const fractionOf = (marks) => (value) => String(fraction(marks.duration, value));
+const lengthOf = (marks) => (start, end) =>
+  String(Math.max(0, fraction(marks.duration, end) - fraction(marks.duration, start)));
 
-  // Each name in a label is its own mark's target; a count zooms to its marks.
-  const labelWords = (cluster, lane) => {
-    const word = (item) =>
-      h.span
-        .class("lf-trace-word")
-        .attr("data-lf-word", item.id)
-        .attr("data-lf-current", current(lane, item.id) ? "" : undefined)
-        .prop("lfPreview", said(item.tip))
-        .children(item.label);
-    const kind = lane === "moments" ? "moments" : "inputs";
-    if (cluster.compact) {
-      const rest = cluster.items.slice(1);
-      let previous = cluster.from;
-      const gap = Math.min(
-        ...cluster.items.slice(1).map((item) => {
-          const apart = item.at - previous;
-          previous = item.at;
-          return apart > 0 ? apart : Infinity;
-        }),
-      );
-      return [
-        word(cluster.items[0]),
-        " ",
-        h.span
-          .class("lf-trace-more")
-          .attrs({
-            "data-lf-more": "",
-            "data-lf-current": rest.some((item) => current(lane, item.id))
-              ? ""
-              : undefined,
-            "data-lf-from": cluster.spread ? String(cluster.from) : undefined,
-            "data-lf-to": cluster.spread ? String(cluster.to) : undefined,
-            "data-lf-gap":
-              cluster.spread && Number.isFinite(gap) ? String(gap) : undefined,
-          })
-          .prop("lfPreview", () => ({
-            name: `${rest.length} more ${kind}`,
-            detail: [
-              cluster.spread
-                ? "Zoom to separate them"
-                : `At this time; ${kind === "moments" ? "the Moments list" : "Shift with Left and Right"} reaches each`,
-            ],
-          }))
-          .children(`+${rest.length}`),
-      ];
-    }
+// Each name in a label is its own mark's target; a count zooms to its marks.
+function labelWords(h, cluster, lane, current) {
+  const word = (item) =>
+    h.span
+      .class("lf-trace-word")
+      .attr("data-lf-word", item.id)
+      .attr("data-lf-current", current(item.id) ? "" : undefined)
+      .prop("lfPreview", said(item.tip))
+      .children(item.label);
+  const kind = lane === "moments" ? "moments" : "inputs";
+  if (!cluster.compact)
     return cluster.items.flatMap((item, index) =>
       index ? [" ", word(item)] : [word(item)],
     );
-  };
+  const rest = cluster.items.slice(1);
+  let previous = cluster.from;
+  const gap = Math.min(
+    ...rest.map((item) => {
+      const apart = item.at - previous;
+      previous = item.at;
+      return apart > 0 ? apart : Infinity;
+    }),
+  );
+  return [
+    word(cluster.items[0]),
+    " ",
+    h.span
+      .class("lf-trace-more")
+      .attrs({
+        "data-lf-more": "",
+        "data-lf-current": rest.some((item) => current(item.id)) ? "" : undefined,
+        "data-lf-from": cluster.spread ? String(cluster.from) : undefined,
+        "data-lf-to": cluster.spread ? String(cluster.to) : undefined,
+        "data-lf-gap": cluster.spread && Number.isFinite(gap) ? String(gap) : undefined,
+      })
+      .prop("lfPreview", () => ({
+        name: `${rest.length} more ${kind}`,
+        detail: [
+          cluster.spread
+            ? "Zoom to separate them"
+            : `At this time; ${kind === "moments" ? "the Moments list" : "Shift with Left and Right"} reaches each`,
+        ],
+      }))
+      .children(`+${rest.length}`),
+  ];
+}
 
-  const left = leftOf(scale, frame.start);
-  const axis = frame.width
+// The lane names, which only the recording's lanes change.
+function LaneNames(h, marks) {
+  const callRowCount = 1 + Math.max(0, ...callRows(marks).values());
+  const lanes = [];
+  if (marks.moments.length)
+    lanes.push(["moments", "Moments", "Authored results, at their capture times"]);
+  if (marks.inputs.length)
+    lanes.push([
+      "input",
+      "Input",
+      "Each bar is the recorded input call; its notch is the Action checkpoint, taken just before the input is sent. Key-down and hold times are not recorded.",
+    ]);
+  if (marks.calls.length)
+    lanes.push(["calls", "Calls", "Other recorded calls, start to end"]);
+  lanes.push([
+    "captures",
+    "Captures",
+    "Dark ticks have an image; light ticks are checkpoints without one",
+  ]);
+  return h.div
+    .class("lf-trace-lane-names")
+    .attr("aria-hidden", "true")
+    .children(
+      h.span.class("lf-trace-lane-name lf-trace-lane-name-ruler"),
+      ...lanes.map(([lane, name, about]) =>
+        h.span
+          .key(lane)
+          .class(`lf-trace-lane-name lf-trace-lane-name-${lane}`)
+          .attr("title", about)
+          .attr("style", `--lf-trace-rows: ${lane === "calls" ? callRowCount : 1}`)
+          .children(name),
+      ),
+    );
+}
+
+// The ruler's ticks or the gridlines, near the window the timeline shows, so deep zoom
+// stays cheap.
+function AxisMarks(h, part, duration, zoom, start, width) {
+  const scale = { duration, zoom, width };
+  const left = leftOf(scale, start);
+  const axis = width
     ? axisMarks(
         pxToTime(scale, left - TICK_SPACING),
-        pxToTime(scale, left + frame.width + TICK_SPACING),
-        marks.duration,
+        pxToTime(scale, left + width + TICK_SPACING),
+        duration,
         pxPerMs(scale),
       )
     : { ruler: [], grid: [] };
-  const ticks = (list) =>
-    list.map((mark) =>
-      h.span
-        .key(mark.key)
-        .class(mark.class)
-        .attrs({
-          "data-lf-major": mark.major ? "" : undefined,
-          "data-lf-flip": mark.flip ? "" : undefined,
-          style: `--lf-axis-at: ${mark.at}`,
-        })
-        .children(mark.label ?? ""),
+  return h.div
+    .class(part === "ruler" ? "lf-trace-ruler" : "lf-trace-grid")
+    .attr("aria-hidden", part === "grid" ? "true" : undefined)
+    .children(
+      ...axis[part].map((mark) =>
+        h.span
+          .key(mark.key)
+          .class(mark.class)
+          .attrs({
+            "data-lf-major": mark.major ? "" : undefined,
+            "data-lf-flip": mark.flip ? "" : undefined,
+            style: `--lf-axis-at: ${mark.at}`,
+          })
+          .children(mark.label ?? ""),
+      ),
     );
+}
 
+function MomentsLane(h, marks, zoom, width, font, current) {
+  const labels = labelsOf(marks, { duration: marks.duration, zoom, width }, font);
+  const shown = new Set(current ? current.split(",") : []);
+  const at = fractionOf(marks);
+  return h.div.class("lf-trace-lane lf-trace-lane-moments").children(
+    ...labels.moments.map((cluster, index) =>
+      h.span
+        .key(`moment-${index}`)
+        .class("lf-trace-moment-pin lf-on-axis")
+        .attrs({
+          "data-lf-flip": cluster.flip ? "" : undefined,
+          "data-lf-pick": "moments",
+          "data-lf-id": cluster.items[0].id,
+          "data-lf-current": cluster.items.some((item) => shown.has(item.id))
+            ? ""
+            : undefined,
+          style: `--lf-axis-at: ${at(cluster.items[0].at)}; max-inline-size: ${labelRoom(labels.moments, index, cluster)}`,
+        })
+        .prop("lfPreview", saidOfAll(cluster.items, "moments"))
+        .children(
+          h.span
+            .class("lf-trace-moment-flag")
+            .children(...labelWords(h, cluster, "moments", (id) => shown.has(id))),
+        ),
+    ),
+  );
+}
+
+// The calls under way at the capture's own time stand out.
+const under = (bar, time) => bar.start <= time && time <= bar.end;
+
+function InputLane(h, marks, zoom, width, font, action, time) {
+  const labels = labelsOf(marks, { duration: marks.duration, zoom, width }, font);
+  const at = fractionOf(marks);
+  const length = lengthOf(marks);
+  return h.div.class("lf-trace-lane lf-trace-lane-input").children(
+    ...labels.input.map((cluster, index) =>
+      h.span
+        .key(`label-${index}`)
+        .class("lf-trace-input-label lf-on-axis")
+        .attrs({
+          "data-lf-flip": cluster.flip ? "" : undefined,
+          "data-lf-pick": "input",
+          "data-lf-id": cluster.items[0].id,
+          style: `--lf-axis-at: ${at(cluster.items[0].at)}; max-inline-size: ${labelRoom(labels.input, index, cluster)}`,
+        })
+        .prop("lfPreview", saidOfAll(cluster.items, "inputs"))
+        .children(...labelWords(h, cluster, "input", (id) => id === action)),
+    ),
+    ...marks.inputs.flatMap((input) =>
+      input.send === null
+        ? []
+        : [
+            h.span
+              .key(`send-${input.id}`)
+              .class("lf-trace-input-send lf-on-axis")
+              .attrs({
+                "data-lf-pick": "input",
+                "data-lf-id": input.id,
+                "data-lf-current": input.id === action ? "" : undefined,
+                style: `--lf-axis-at: ${at(input.send)}`,
+              })
+              .prop("lfPreview", said(input.tip)),
+          ],
+    ),
+    ...marks.inputs.map((input) =>
+      h.span
+        .key(`bar-${input.id}`)
+        .class("lf-trace-bar lf-trace-input-bar lf-on-axis")
+        .attrs({
+          "data-lf-pick": "input",
+          "data-lf-id": input.id,
+          "data-lf-current": input.id === action ? "" : undefined,
+          "data-lf-active": under(input, time) ? "" : undefined,
+          style: `--lf-axis-at: ${at(input.start)}; --d: ${length(input.start, input.end)}`,
+        })
+        .prop("lfPreview", said(input.tip)),
+    ),
+  );
+}
+
+function CallsLane(h, marks, action, time) {
+  const rows = callRows(marks);
+  const at = fractionOf(marks);
+  const length = lengthOf(marks);
+  return h.div
+    .class("lf-trace-lane lf-trace-lane-calls")
+    .attr("style", `--lf-trace-rows: ${1 + Math.max(0, ...rows.values())}`)
+    .children(
+      ...marks.calls.map((call) =>
+        h.span
+          .key(call.id)
+          .class("lf-trace-bar lf-trace-call-bar lf-on-axis")
+          .attrs({
+            "data-lf-pick": "calls",
+            "data-lf-id": call.id,
+            "data-lf-current": call.id === action ? "" : undefined,
+            "data-lf-active": under(call, time) ? "" : undefined,
+            "data-lf-error": call.error ? "" : undefined,
+            style: `--lf-axis-at: ${at(call.start)}; --d: ${length(call.start, call.end)}; --row: ${rows.get(call.id) ?? 0}`,
+          })
+          .prop("lfPreview", said(call.tip))
+          .children(h.span.class("lf-trace-call-name").children(call.label)),
+      ),
+    );
+}
+
+function CapturesLane(h, marks, capture) {
+  const at = fractionOf(marks);
+  return h.div.class("lf-trace-lane lf-trace-lane-captures").children(
+    ...marks.captures.map((mark) =>
+      h.span
+        .key(mark.id)
+        .class("lf-trace-capture lf-on-axis")
+        .attrs({
+          "data-lf-image": mark.image ? "" : undefined,
+          "data-lf-current": mark.id === capture ? "" : undefined,
+          style: `--lf-axis-at: ${at(mark.time)}`,
+        }),
+    ),
+  );
+}
+
+/** The timeline's box and everything in it; the owner adds its own attributes and
+ *  issues `FollowTimeline` on it. Its lanes and ruler are drawn again only when what
+ *  they show changes, so a playhead moving between captures redraws the playhead
+ *  alone. */
+export function Timeline(h, props) {
+  const { marks, time, frame, quoted, action, capture, moments } = props;
+  const { zoom, start, width, font } = frame;
+  const at = fractionOf(marks);
   return h.div
     .class("lf-trace-timeline")
-    .attr("style", `--lf-trace-zoom: ${frame.zoom}`)
+    .attr("style", `--lf-trace-zoom: ${zoom}`)
     .children(
-      h.div
-        .class("lf-trace-lane-names")
-        .attr("aria-hidden", "true")
-        .children(
-          h.span.class("lf-trace-lane-name lf-trace-lane-name-ruler"),
-          ...lanes.map(([lane, name, about]) =>
-            h.span
-              .key(lane)
-              .class(`lf-trace-lane-name lf-trace-lane-name-${lane}`)
-              .attr("title", about)
-              .attr("style", `--lf-trace-rows: ${lane === "calls" ? callRowCount : 1}`)
-              .children(name),
-          ),
-        ),
+      h.lazy(LaneNames, marks),
       h.div
         .class("lf-trace-scroller")
         .attr("data-lf-scroll", "")
@@ -464,119 +589,16 @@ export function Timeline(h, props) {
             .class("lf-trace-track")
             .attr("style", `--lf-axis-edge: ${EDGE}px`)
             .children(
-              h.div.class("lf-trace-ruler").children(...ticks(axis.ruler)),
-              h.div
-                .class("lf-trace-grid")
-                .attr("aria-hidden", "true")
-                .children(...ticks(axis.grid)),
+              h.lazy(AxisMarks, "ruler", marks.duration, zoom, start, width),
+              h.lazy(AxisMarks, "grid", marks.duration, zoom, start, width),
               marks.moments.length
-                ? h.div.class("lf-trace-lane lf-trace-lane-moments").children(
-                    ...labels.moments.map((cluster, index) =>
-                      h.span
-                        .key(`moment-${index}`)
-                        .class("lf-trace-moment-pin lf-on-axis")
-                        .attrs({
-                          "data-lf-flip": cluster.flip ? "" : undefined,
-                          "data-lf-pick": "moments",
-                          "data-lf-id": cluster.items[0].id,
-                          "data-lf-current": cluster.items.some((item) =>
-                            moments.includes(item.id),
-                          )
-                            ? ""
-                            : undefined,
-                          style: `--lf-axis-at: ${at(cluster.items[0].at)}; max-inline-size: ${labelRoom(labels.moments, index, cluster)}`,
-                        })
-                        .prop("lfPreview", saidOfAll(cluster.items, "moments"))
-                        .children(
-                          h.span
-                            .class("lf-trace-moment-flag")
-                            .children(...labelWords(cluster, "moments")),
-                        ),
-                    ),
-                  )
+                ? h.lazy(MomentsLane, marks, zoom, width, font, moments)
                 : null,
               marks.inputs.length
-                ? h.div.class("lf-trace-lane lf-trace-lane-input").children(
-                    ...labels.input.map((cluster, index) =>
-                      h.span
-                        .key(`label-${index}`)
-                        .class("lf-trace-input-label lf-on-axis")
-                        .attrs({
-                          "data-lf-flip": cluster.flip ? "" : undefined,
-                          "data-lf-pick": "input",
-                          "data-lf-id": cluster.items[0].id,
-                          style: `--lf-axis-at: ${at(cluster.items[0].at)}; max-inline-size: ${labelRoom(labels.input, index, cluster)}`,
-                        })
-                        .prop("lfPreview", saidOfAll(cluster.items, "inputs"))
-                        .children(...labelWords(cluster, "input")),
-                    ),
-                    ...marks.inputs.flatMap((input) =>
-                      input.send === null
-                        ? []
-                        : [
-                            h.span
-                              .key(`send-${input.id}`)
-                              .class("lf-trace-input-send lf-on-axis")
-                              .attrs({
-                                "data-lf-pick": "input",
-                                "data-lf-id": input.id,
-                                "data-lf-current": input.id === action ? "" : undefined,
-                                style: `--lf-axis-at: ${at(input.send)}`,
-                              })
-                              .prop("lfPreview", said(input.tip)),
-                          ],
-                    ),
-                    ...marks.inputs.map((input) =>
-                      h.span
-                        .key(`bar-${input.id}`)
-                        .class("lf-trace-bar lf-trace-input-bar lf-on-axis")
-                        .attrs({
-                          "data-lf-pick": "input",
-                          "data-lf-id": input.id,
-                          "data-lf-current": input.id === action ? "" : undefined,
-                          "data-lf-active": active(input) ? "" : undefined,
-                          style: `--lf-axis-at: ${at(input.start)}; --d: ${length(input.start, input.end)}`,
-                        })
-                        .prop("lfPreview", said(input.tip)),
-                    ),
-                  )
+                ? h.lazy(InputLane, marks, zoom, width, font, action, props.at)
                 : null,
-              marks.calls.length
-                ? h.div
-                    .class("lf-trace-lane lf-trace-lane-calls")
-                    .attr("style", `--lf-trace-rows: ${callRowCount}`)
-                    .children(
-                      ...marks.calls.map((call) =>
-                        h.span
-                          .key(call.id)
-                          .class("lf-trace-bar lf-trace-call-bar lf-on-axis")
-                          .attrs({
-                            "data-lf-pick": "calls",
-                            "data-lf-id": call.id,
-                            "data-lf-current": call.id === action ? "" : undefined,
-                            "data-lf-active": active(call) ? "" : undefined,
-                            "data-lf-error": call.error ? "" : undefined,
-                            style: `--lf-axis-at: ${at(call.start)}; --d: ${length(call.start, call.end)}; --row: ${rows.get(call.id) ?? 0}`,
-                          })
-                          .prop("lfPreview", said(call.tip))
-                          .children(
-                            h.span.class("lf-trace-call-name").children(call.label),
-                          ),
-                      ),
-                    )
-                : null,
-              h.div.class("lf-trace-lane lf-trace-lane-captures").children(
-                ...marks.captures.map((mark) =>
-                  h.span
-                    .key(mark.id)
-                    .class("lf-trace-capture lf-on-axis")
-                    .attrs({
-                      "data-lf-image": mark.image ? "" : undefined,
-                      "data-lf-current": mark.id === capture ? "" : undefined,
-                      style: `--lf-axis-at: ${at(mark.time)}`,
-                    }),
-                ),
-              ),
+              marks.calls.length ? h.lazy(CallsLane, marks, action, props.at) : null,
+              h.lazy(CapturesLane, marks, capture),
               h.div
                 .class("lf-trace-playhead lf-on-axis")
                 .attr("aria-hidden", "true")
@@ -595,7 +617,7 @@ export function Timeline(h, props) {
         .class("lf-trace-overview")
         .attrs({
           title: "Whole recording; drag to move the zoomed window",
-          "data-lf-zoomed": frame.zoom > 1 ? "" : undefined,
+          "data-lf-zoomed": zoom > 1 ? "" : undefined,
           style: `--lf-trace-time: ${at(time)}`,
         })
         .children(
@@ -607,11 +629,11 @@ export function Timeline(h, props) {
 
 // Gestures -------------------------------------------------------------------------
 
-// Effect UI starts a Mount once its first draw has committed, but hands it a later
-// draw's args while it is still patching the nodes, so the scroll waits for that draw
-// to commit, as `Keys` does in effect-widget.ts: the track's width follows the zoom the
-// draw writes.
-const afterCommit = Effect.callback((resume) => {
+/** What a Mount that reads nodes outside its own waits for, as `Keys` does in
+ *  effect-widget.ts: Effect UI starts a Mount once its first draw has committed, but
+ *  hands it a later draw's args while it is still patching the nodes. The timeline's
+ *  scroll waits for it, since the track's width follows the zoom the draw writes. */
+export const afterCommit = Effect.callback((resume) => {
   queueMicrotask(() => resume(Effect.void));
 });
 
@@ -772,32 +794,17 @@ export const FollowTimeline = Mount.makeStream(
                 complete: hold.promise,
               }),
             );
-          send(
-            TimelineEvent.SeekedTimeline({
-              time: eventTime(event.clientX),
-              final: false,
-            }),
-          );
+          send(TimelineEvent.SeekedTimeline({ time: eventTime(event.clientX) }));
           const moved = (move) => {
             if (move.pointerId === scrubbing)
-              send(
-                TimelineEvent.SeekedTimeline({
-                  time: eventTime(move.clientX),
-                  final: false,
-                }),
-              );
+              send(TimelineEvent.SeekedTimeline({ time: eventTime(move.clientX) }));
           };
           const ended = (end) => {
             if (end.pointerId !== scrubbing) return;
             track.removeEventListener("pointermove", moved);
             track.removeEventListener("pointerup", ended);
             track.removeEventListener("pointercancel", ended);
-            send(
-              TimelineEvent.SeekedTimeline({
-                time: eventTime(end.clientX),
-                final: true,
-              }),
-            );
+            send(TimelineEvent.SeekedTimeline({ time: eventTime(end.clientX) }));
             endScrub();
           };
           track.addEventListener("pointermove", moved);
@@ -868,7 +875,7 @@ export const FollowTimeline = Mount.makeStream(
           }
           // A mouse press already scrubbed; a tap seeks once.
           if (pointerType === "touch" || event.detail === 0)
-            send(TimelineEvent.SeekedTimeline({ time, final: true }));
+            send(TimelineEvent.SeekedTimeline({ time }));
         };
 
         const lifetime = new AbortController();

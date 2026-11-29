@@ -129,6 +129,7 @@ import { seconds } from "/runtime/lib/time-axis.js";
 
 import { advancePlayback, mergeIntervals } from "./playback.js";
 import {
+  afterCommit,
   FollowTimeline,
   fitted,
   maxZoom,
@@ -279,6 +280,10 @@ function indexOf(trace) {
       [...origins].filter(([, origin]) => Number.isFinite(origin.start)),
     ),
     images: new Map(trace.images.map((image) => [image.id, image])),
+    places: new Map([
+      ...trace.actions.map((action, at) => [action, at]),
+      ...trace.images.map((image, at) => [image, at]),
+    ]),
     sizes,
     targets: new Map(),
     choices: [],
@@ -543,6 +548,10 @@ function momentsOf(index, bookmarks) {
   const order = new Map(index.trace.streams.map((stream, at) => [stream.id, at]));
   const rank = (moment) =>
     moment.stream === undefined ? Infinity : (order.get(moment.stream) ?? Infinity);
+  const numbered = (moment, at) => ({
+    ...moment,
+    number: at + 1,
+  });
   const found = bookmarks
     .map((member) => {
       const target = destinationOf(index, member.target)
@@ -560,20 +569,60 @@ function momentsOf(index, bookmarks) {
       };
     })
     .toSorted((a, b) => rank(a) - rank(b) || Number(a.time) - Number(b.time))
-    .map((moment, at) =>
-      moment.scope === undefined
-        ? { ...moment, number: at + 1 }
-        : { ...moment, number: at + 1 },
-    );
+    .map(numbered);
   moments.set(index, { key, moments: found });
   return found;
 }
 
-const scopeMoments = (all, scope) =>
-  all.filter(
-    (moment) =>
-      moment.scope !== undefined && (moment.scope === scope || moment.stream === scope),
-  );
+// Each scope's available moments, read once per list of moments, so a draw finds a
+// scope's moments, and whether one is in it, without a search.
+const scoped = new WeakMap();
+const scopeMoments = (all, scope) => {
+  let byScope = scoped.get(all);
+  if (!byScope) scoped.set(all, (byScope = new Map()));
+  let found = byScope.get(scope);
+  if (!found) {
+    found = all.filter(
+      (moment) =>
+        moment.scope !== undefined &&
+        (moment.scope === scope || moment.stream === scope),
+    );
+    byScope.set(scope, found);
+  }
+  return found;
+};
+// The moments whose capture each point is, for the point's own list.
+const byDestination = new WeakMap();
+const momentsAt = (index, all, point) => {
+  let map = byDestination.get(all);
+  if (!map) {
+    map = new Map();
+    for (const moment of all) {
+      if (!moment.scope) continue;
+      const destination = destinationOf(index, moment.target);
+      if (destination) map.set(destination, [...(map.get(destination) ?? []), moment]);
+    }
+    byDestination.set(all, map);
+  }
+  return point === null ? [] : (map.get(point) ?? []);
+};
+
+// Where `time` falls among points in time order: the place of the first point after
+// it, or with `after` false, of the first at or after it.
+function boundary(items, time, after = true) {
+  let low = 0;
+  let high = items.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    const at = items[middle]?.timestamp ?? Infinity;
+    if (after ? at <= time : at < time) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+// The last capture at or before `time`, or the first where `time` precedes every
+// capture.
+const lastAtOrBefore = (items, time) => items[Math.max(0, boundary(items, time) - 1)];
 
 // The model -------------------------------------------------------------------------
 
@@ -585,12 +634,14 @@ const ImageView = Schema.Struct({
 /** An image's inspected view, as fractions of its canvas's width, so it holds across
  *  capture encodings of different native sizes, empty points and resizes. */
 
-const Window = Schema.Struct({ zoom: Schema.Number, start: Schema.Number });
+// How the user looks at one scope: the point the playhead stands on and, between
+// captures, its time, the image's inspected view, and the timeline's window.
 const ScopeView = Schema.Struct({
   selected: Schema.NullOr(Schema.String),
   cursorTime: Schema.NullOr(Schema.Number),
   image: Schema.NullOr(ImageView),
-  window: Schema.NullOr(Window),
+  zoom: Schema.Number,
+  start: Schema.Number,
 });
 
 const Pace = Schema.Literals(["recorded", "review"]);
@@ -600,17 +651,13 @@ const Size = Schema.Struct({ width: Schema.Number, height: Schema.Number });
 const Kept = Schema.Struct({
   archive: Schema.NullOr(Schema.String),
   scope: Schema.NullOr(Schema.String),
-  selected: Schema.NullOr(Schema.String),
-  cursorTime: Schema.NullOr(Schema.Number),
   chosenBookmark: Schema.NullOr(Schema.Number),
   views: Schema.Record(Schema.String, ScopeView),
-  zoom: Schema.Number,
-  start: Schema.Number,
   pace: Pace,
   treeOpen: Schema.Boolean,
 });
 
-const readKept = Schema.decodeUnknownOption(Kept);
+const readKept = Schema.decodeUnknownOption(Schema.fromJsonString(Kept));
 
 const Model = Schema.Struct({
   ...Kept.fields,
@@ -630,16 +677,22 @@ const Model = Schema.Struct({
   viewed: Schema.Boolean,
   ratio: Schema.Number,
   canvas: Schema.NullOr(Size),
-  // The capture a playback frame decoded, which the view draws over the Viewer.
+  // The capture a playback frame decoded, which the view draws over the Viewer, and
+  // the last one that failed to decode, which playback passes by.
   frame: Schema.NullOr(Schema.String),
+  failed: Schema.NullOr(Schema.String),
   // The last point with an action, whose details stay in place under a frame.
   metadata: Schema.NullOr(Schema.String),
-  // The latest paired bookmark key, kept while the recording waits for data, and an
-  // image view set before it arrived.
+  // The latest paired bookmark key, the one still to resolve against this recording's
+  // data, and an image view set before the recording arrived.
   compared: Schema.NullOr(Schema.String),
+  pairing: Schema.NullOr(Schema.String),
   pendingInspection: Schema.NullOr(ImageView),
-  // A moment the Moments list chose, whose evidence comes into view once it stands.
-  travel: Schema.NullOr(Schema.Number),
+  // A moment the Moments list chose, whose evidence comes into view once it stands,
+  // with the visit that chose it, so a later visit replaces it.
+  travel: Schema.NullOr(
+    Schema.Struct({ bookmark: Schema.Number, visit: Schema.Number }),
+  ),
   // The image viewport's width, zero while the recording is hidden, and -1 until
   // measured.
   viewportWidth: Schema.Number,
@@ -703,7 +756,7 @@ const Message = UiSchema.TaggedEnum({
   InspectedPicture: { id: Schema.String, view: ImageView, ratio: Schema.Number },
   ScaledPicture: { id: Schema.String, ratio: Schema.Number, canvas: Size },
   GrabbedPicture: { touch: Schema.Boolean },
-  DecodedFrame: { id: Schema.String },
+  DecodedFrame: { id: Schema.String, decoded: Schema.Boolean },
   MeasuredViewport: { width: Schema.Number },
   Ticked: { delta: Schema.Number },
   ChangedVisibility: { visible: Schema.Boolean },
@@ -712,7 +765,7 @@ const Message = UiSchema.TaggedEnum({
   PausedForReading: {},
   InspectedEvidence: {},
   Revealed: { id: Schema.String },
-  Paired: { key: Schema.String },
+  Paired: { key: Schema.NullOr(Schema.String) },
   SetInspection: { view: Schema.NullOr(ImageView) },
   ReachedMoment: { stands: Schema.Boolean, shown: Schema.Boolean },
 });
@@ -725,8 +778,15 @@ const NO_VIEW = {
   selected: null,
   cursorTime: null,
   image: null,
-  window: null,
+  zoom: 1,
+  start: 0,
 };
+// The view of the scope shown, and the Model with it changed.
+const here = (model) => model.views[scopeKey(model.scope)] ?? NO_VIEW;
+const withHere = (model, view) => ({
+  ...model,
+  views: { ...model.views, [scopeKey(model.scope)]: { ...here(model), ...view } },
+});
 
 // What one draw or update reads: the recording's index and moments, or none while the
 // recording hasn't arrived.
@@ -737,49 +797,54 @@ const contextOf = (props) => {
 };
 
 const frameOf = (model) => ({
-  zoom: model.zoom,
-  start: model.start,
+  zoom: here(model).zoom,
+  start: here(model).start,
   width: model.width,
   font: model.font,
 });
 const withFrame = (model, frame) => ({
-  ...model,
-  zoom: frame.zoom,
-  start: frame.start,
+  ...withHere(model, { zoom: frame.zoom, start: frame.start }),
   width: frame.width,
   font: frame.font,
 });
+// The playhead moved to `selected`, on a capture or, with `cursorTime`, between two.
+const atPoint = (model, selected, cursorTime = null) =>
+  withHere(model, { selected, cursorTime });
 
 // The scope's points and where the playhead stands among them.
 
 const placeOf = (ctx, model) => {
   if (!ctx.index) return null;
   const scope = scopeIndex(ctx.index, model.scope);
-  const at = model.selected === null ? undefined : scope.positions.get(model.selected);
+  const { selected } = here(model);
+  const at = selected === null ? undefined : scope.positions.get(selected);
   return {
     index: ctx.index,
     scope,
     point: at === undefined ? null : (scope.items[at] ?? null),
   };
 };
-const positionOf = (place, model) =>
-  Math.max(
+const positionOf = (place, model) => {
+  const { selected } = here(model);
+  return Math.max(
     0,
-    model.selected === null ? -1 : (place?.scope.positions.get(model.selected) ?? -1),
+    selected === null ? -1 : (place?.scope.positions.get(selected) ?? -1),
   );
-const playheadOf = (place, model) =>
-  !place?.point
+};
+const playheadOf = (place, model) => {
+  const { cursorTime } = here(model);
+  return !place?.point
     ? null
-    : model.cursorTime !== null
-      ? place.scope.bounds.start + model.cursorTime
+    : cursorTime !== null
+      ? place.scope.bounds.start + cursorTime
       : place.point.timestamp;
+};
 // The capture shown at a playhead time: the latest at or before it, or the first
 // capture when the time precedes every capture.
 const pointAt = (scope, elapsed) => {
-  const first = scope.items[0];
-  if (!first) throw new Error("A recording with no captures has no playhead");
-  const time = scope.bounds.start + elapsed;
-  return scope.items.findLast((point) => point.timestamp <= time) ?? first;
+  const point = lastAtOrBefore(scope.items, scope.bounds.start + elapsed);
+  if (!point) throw new Error("A recording with no captures has no playhead");
+  return point;
 };
 
 function selectDefault(ctx, model) {
@@ -800,51 +865,36 @@ function selectDefault(ctx, model) {
       return image && image.timestamp <= point.timestamp;
     }) ??
     items[0];
-  return {
-    ...model,
-    chosenBookmark: moment && destination === point?.id ? moment.index : null,
-    selected: point?.id ?? null,
-    cursorTime: null,
-  };
-}
-
-// Leave a scope, keeping where its playhead stood and its window, and enter
-// another where the user last left it.
-function selectScope(model, scope) {
-  if (scope === model.scope) return model;
-  const views = {
-    ...model.views,
-    [scopeKey(model.scope)]: {
-      ...(model.views[scopeKey(model.scope)] ?? NO_VIEW),
-      selected: model.selected,
-      cursorTime: model.cursorTime,
-      window: { zoom: model.zoom, start: model.start },
+  return atPoint(
+    {
+      ...model,
+      chosenBookmark: moment && destination === point?.id ? moment.index : null,
     },
-  };
-  const saved = views[scope] ?? NO_VIEW;
-  return {
-    ...model,
-    playing: false,
-    views,
-    scope,
-    selected: saved.selected,
-    cursorTime: saved.cursorTime,
-    zoom: saved.window?.zoom ?? 1,
-    start: saved.window?.start ?? 0,
-  };
+    point?.id ?? null,
+  );
 }
 
-// The Model as it stands for this delivery: a new archive starts over, keeping only
-// the paired moment and an image view set while it waited; a scope the delivery lacks
-// becomes the one its authored moments open in, or its first; and a point it lacks
-// becomes the default one. A draw and every update read the Model through this.
+// Enter another scope where the user last left it; each keeps its own view.
+const selectScope = (model, scope) =>
+  scope === model.scope ? model : { ...paused(model), scope };
+
+// The Model as it stands for this delivery: a new archive starts over, keeping how the
+// user reads, the paired moment and an image view set while it waited; a scope the
+// delivery lacks becomes the one its authored moments open in, or its first; a point
+// it lacks becomes the default one; a pairing still owed lands once its target is
+// here; and a point with no image shows none. A draw and every update read the Model
+// through this. Until a delivery names its archive, the Model, the tab's view among it,
+// stands as it is.
 function settle(ctx, model) {
   const { index } = ctx;
-  if (!index)
-    return model.archive === null ? model : { ...fresh(model), archive: null };
+  if (!index) return model;
   let next = model;
-  const arrived = model.archive !== index.trace.archive.sha256;
-  if (arrived) next = { ...fresh(model), archive: index.trace.archive.sha256 };
+  if (model.archive !== index.trace.archive.sha256)
+    next = {
+      ...fresh(model),
+      archive: index.trace.archive.sha256,
+      pairing: model.compared,
+    };
   if (!index.choices.some(([id]) => id === next.scope))
     next = {
       ...next,
@@ -853,18 +903,22 @@ function settle(ctx, model) {
         index.choices[0]?.[0] ??
         null,
     };
-  if (arrived && next.compared) next = revealMoment(ctx, next, next.compared);
-  if (arrived && next.pendingInspection)
-    next = {
-      ...withImageView(next, next.pendingInspection),
-      pendingInspection: null,
-    };
-  const scope = scopeIndex(index, next.scope);
-  if (next.selected === null || !scope.positions.has(next.selected))
+  if (next.pairing && pairable(ctx, next.pairing))
+    next = { ...revealMoment(ctx, next, next.pairing), pairing: null };
+  if (next.pendingInspection)
+    next = { ...withImageView(next, next.pendingInspection), pendingInspection: null };
+  const { selected } = here(next);
+  if (selected === null || !scopeIndex(index, next.scope).positions.has(selected))
     next = selectDefault(ctx, next);
   const place = placeOf(ctx, next);
-  if (place?.point?.action && next.metadata !== next.selected)
-    next = { ...next, metadata: next.selected };
+  if (place?.point?.action && next.metadata !== here(next).selected)
+    next = { ...next, metadata: here(next).selected };
+  if (
+    next.shown !== null &&
+    place &&
+    !evidenceAt(index, place.scope, place.point).image
+  )
+    next = { ...next, shown: null, viewed: false, frame: null };
   return next;
 }
 
@@ -872,17 +926,14 @@ function settle(ctx, model) {
 const fresh = (model) => ({
   ...model,
   scope: null,
-  selected: null,
-  cursorTime: null,
   chosenBookmark: null,
   views: {},
-  zoom: 1,
-  start: 0,
   playing: false,
   pressedPlay: null,
   shown: null,
   viewed: false,
   frame: null,
+  failed: null,
   metadata: null,
   travel: null,
 });
@@ -908,7 +959,7 @@ function revealTime(ctx, model, mode) {
 function navigate(ctx, model, id) {
   return revealTime(
     ctx,
-    { ...paused(model), chosenBookmark: null, selected: id, cursorTime: null },
+    atPoint({ ...paused(model), chosenBookmark: null }, id),
     "center",
   );
 }
@@ -917,9 +968,10 @@ function step(ctx, model, delta) {
   const place = placeOf(ctx, model);
   if (!place) return model;
   const { items } = place.scope;
+  const { cursorTime } = here(model);
   // From a playhead between captures, Previous returns to the shown capture.
-  if (delta < 0 && model.cursorTime !== null && place.point)
-    if (place.point.timestamp - place.scope.bounds.start < model.cursorTime)
+  if (delta < 0 && cursorTime !== null && place.point)
+    if (place.point.timestamp - place.scope.bounds.start < cursorTime)
       return navigate(ctx, model, place.point.id);
   const next = Math.max(
     0,
@@ -928,55 +980,58 @@ function step(ctx, model, delta) {
   return navigate(ctx, model, items[next]?.id ?? null);
 }
 
+// The captures an event step stops at: each input call's Action checkpoint, or its
+// first, and each moment's capture, in time order, read once per scope and list of
+// moments.
+const stopsOf = new WeakMap();
+function eventStops(ctx, place, scope) {
+  const own = scopeMoments(ctx.moments, scope);
+  const hit = stopsOf.get(place.scope);
+  if (hit?.own === own) return hit.stops;
+  const { index } = place;
+  const ids = new Set([
+    ...place.scope.inputs.map((action) => {
+      const phases = phasesOf(action);
+      return phaseId(index, action, phases.includes("action") ? "action" : phases[0]);
+    }),
+    ...own.map((moment) => destinationOf(index, moment.target)),
+  ]);
+  const stops = place.scope.items.filter((point) => ids.has(point.id));
+  stopsOf.set(place.scope, { own, stops });
+  return stops;
+}
 // The nearest input call or moment beyond the playhead, as a capture stop.
 function eventStop(ctx, model, delta) {
   const place = placeOf(ctx, model);
   const time = playheadOf(place, model);
   if (!place || time === null) return null;
-  const { index, scope } = place;
-  const stops = new Set([
-    ...scope.inputs.map((action) => {
-      const phases = phasesOf(action);
-      return phaseId(index, action, phases.includes("action") ? "action" : phases[0]);
-    }),
-    ...scopeMoments(ctx.moments, model.scope).map((moment) =>
-      destinationOf(index, moment.target),
-    ),
-  ]);
-  const items = scope.items.filter((point) => stops.has(point.id));
+  const stops = eventStops(ctx, place, model.scope);
   return (
-    (delta > 0
-      ? items.find((point) => point.timestamp > time)
-      : items.findLast((point) => point.timestamp < time)
-    )?.id ?? null
+    (delta > 0 ? stops[boundary(stops, time)] : stops[boundary(stops, time, false) - 1])
+      ?.id ?? null
   );
 }
 
 function seek(ctx, model, elapsed) {
   const place = placeOf(ctx, model);
   if (!place || !place.scope.items.length) return model;
-  return {
-    ...paused(model),
-    chosenBookmark: null,
-    cursorTime: elapsed,
-    selected: pointAt(place.scope, elapsed).id,
-  };
+  return atPoint(
+    { ...paused(model), chosenBookmark: null },
+    pointAt(place.scope, elapsed).id,
+    elapsed,
+  );
 }
 
+// A call's mark: an input's Action checkpoint shows its target just before dispatch,
+// and any other call's mark picks the checkpoint nearest the press.
 function pick(ctx, model, lane, id, time) {
   const place = placeOf(ctx, model);
   if (!place) return model;
-  if (lane === "moments") {
-    const moment = ctx.moments.find((moment) => String(moment.number) === id);
-    return moment?.scope ? reveal(ctx, model, moment.target, moment.index) : model;
-  }
   const { index, scope } = place;
   const action = index.trace.actions.find((action) => action.id === id);
   if (!action) return model;
   const phases = phasesOf(action);
   const at = (phase) => phaseTime(index, action, phase) - scope.bounds.start;
-  // An input's Action checkpoint shows its target just before dispatch. A call's
-  // mark picks the checkpoint nearest the press.
   const phase =
     lane === "input" && phases.includes("action")
       ? "action"
@@ -1006,20 +1061,21 @@ function reveal(ctx, model, id, bookmark = null) {
     )
   )
     next = selectScope(next, target.scope);
-  next = {
-    ...next,
-    selected,
-    cursorTime: null,
-    treeOpen: next.treeOpen || !!target.node,
-  };
+  next = atPoint({ ...next, treeOpen: next.treeOpen || !!target.node }, selected);
   return revealTime(ctx, next, "center");
 }
 
 // The comparison pairs one declared result. Each recording resolves the key against
-// its own archive and keeps it for later data.
+// its own data, and keeps it until a delivery holds its target.
+const pairedBookmark = (ctx, key) =>
+  ctx.props.bookmarks.find((moment) => moment.key === key);
+const pairable = (ctx, key) => {
+  const match = pairedBookmark(ctx, key);
+  return !!match && !!ctx.index && destinationOf(ctx.index, match.target) !== null;
+};
 function revealMoment(ctx, model, key) {
-  const match = ctx.props.bookmarks.find((moment) => moment.key === key);
-  return match && ctx.index?.targets.has(match.target)
+  const match = pairedBookmark(ctx, key);
+  return match && pairable(ctx, key)
     ? reveal(ctx, model, match.target, match.index)
     : model;
 }
@@ -1028,29 +1084,28 @@ function revealMoment(ctx, model, key) {
 function play(ctx, model) {
   const place = placeOf(ctx, model);
   if (!place) return model;
-  const [first, second, ...remaining] = place.scope.items;
-  if (!first || !second) return model;
-  const end = (remaining.at(-1) ?? second).timestamp;
+  const { items } = place.scope;
+  const first = items[0];
+  const last = items.at(-1);
+  if (!first || !last || items.length < 2) return model;
   const origin = place.scope.bounds.start;
-  const selected = place.point ?? first;
-  let time = model.cursorTime !== null ? origin + model.cursorTime : selected.timestamp;
-  if (time >= end) time = first.timestamp;
-  return {
-    ...model,
-    playing: true,
-    chosenBookmark: null,
-    cursorTime: time - origin,
-    selected: pointAt(place.scope, time - origin).id,
-  };
+  const { cursorTime } = here(model);
+  let time =
+    cursorTime !== null ? origin + cursorTime : (place.point ?? first).timestamp;
+  if (time >= last.timestamp) time = first.timestamp;
+  return atPoint(
+    { ...model, playing: true, chosenBookmark: null },
+    pointAt(place.scope, time - origin).id,
+    time - origin,
+  );
 }
 
 // Review pace slows near recorded input and marked results.
 const intervalsOf = new WeakMap();
 function reviewIntervals(ctx, place, scope) {
   const own = scopeMoments(ctx.moments, scope);
-  const key = JSON.stringify(own.map((moment) => [moment.target, moment.time]));
   const hit = intervalsOf.get(place.scope);
-  if (hit?.key === key) return hit.intervals;
+  if (hit?.own === own) return hit.intervals;
   const intervals = mergeIntervals([
     ...place.scope.inputs.map((action) => [
       action.startTime - 200,
@@ -1061,7 +1116,7 @@ function reviewIntervals(ctx, place, scope) {
       return [target?.action?.startTime ?? moment.time - 400, moment.time + 300];
     }),
   ]);
-  intervalsOf.set(place.scope, { key, intervals });
+  intervalsOf.set(place.scope, { own, intervals });
   return intervals;
 }
 
@@ -1071,11 +1126,11 @@ function reviewIntervals(ctx, place, scope) {
 function tick(ctx, model, delta) {
   const place = placeOf(ctx, model);
   if (!model.playing || !place) return model;
-  const [first, second, ...remaining] = place.scope.items;
-  if (!first || !second) return paused(model);
-  const end = (remaining.at(-1) ?? second).timestamp;
+  const { items } = place.scope;
+  const last = items.at(-1);
+  if (!last || items.length < 2) return paused(model);
   const origin = place.scope.bounds.start;
-  const time = origin + (model.cursorTime ?? 0);
+  const time = origin + (here(model).cursorTime ?? 0);
   const picture = pictureOf(ctx, model);
   if (
     picture.waiting &&
@@ -1083,7 +1138,7 @@ function tick(ctx, model, delta) {
   )
     return model;
   const next = Math.min(
-    end,
+    last.timestamp,
     advancePlayback(
       time,
       delta,
@@ -1092,21 +1147,18 @@ function tick(ctx, model, delta) {
   );
   const moved = revealTime(
     ctx,
-    {
-      ...model,
-      cursorTime: next - origin,
-      selected: pointAt(place.scope, next - origin).id,
-    },
+    atPoint(model, pointAt(place.scope, next - origin).id, next - origin),
     "page",
   );
-  return next === end ? paused(moved) : moved;
+  return next === last.timestamp ? paused(moved) : moved;
 }
 
 // What the image stands on: the capture the point wants, the one whose Viewer stands,
 // a capture still preparing, and the frame that playback draws over the Viewer. During
-// playback a capture of the committed one's page and size shows at once as a frame;
-// captures of another size or page wait for the Viewer, as do all of them once
-// playback stops.
+// playback a capture of the committed one's page and size shows at once as a frame,
+// once it has decoded; one that fails to decode is passed by, the frame before it
+// staying. Captures of another size or page wait for the Viewer, as do all of them
+// once playback stops. A point with no image shows none (`settle`).
 function pictureOf(ctx, model) {
   const place = placeOf(ctx, model);
   const wanted = place ? evidenceAt(place.index, place.scope, place.point).image : null;
@@ -1128,6 +1180,7 @@ function pictureOf(ctx, model) {
       : null;
   const frame = ctx.index ? imageOf(ctx.index, frameId) : null;
   const displayed = frame ?? shown;
+  const passed = wanted !== null && wanted.id === model.failed;
   return {
     place,
     wanted,
@@ -1136,11 +1189,11 @@ function pictureOf(ctx, model) {
     frame,
     // The frame playback still decodes.
     decoding:
-      fast && wanted && wanted.id !== model.shown && wanted.id !== frameId
+      fast && wanted && wanted.id !== model.shown && wanted.id !== frameId && !passed
         ? wanted
         : null,
     displayed,
-    waiting: !!wanted && wanted.id !== displayed?.id,
+    waiting: !!wanted && wanted.id !== displayed?.id && !passed,
   };
 }
 
@@ -1157,7 +1210,7 @@ function inspectEvidence(ctx, model) {
 // The image view of the scope shown, as the Viewer stands it: the one inspected, or
 // the fit.
 function viewOf(model, image) {
-  const view = model.views[scopeKey(model.scope)]?.image ?? null;
+  const view = here(model).image;
   if (view || !image || !model.canvas?.width) return view;
   const { width, height } = model.canvas;
   const ratio = Math.min(width / image.width, height / image.height);
@@ -1167,16 +1220,7 @@ function viewOf(model, image) {
     y: (height - image.height * ratio) / 2 / width,
   };
 }
-const withImageView = (model, view) => ({
-  ...model,
-  views: {
-    ...model.views,
-    [scopeKey(model.scope)]: {
-      ...(model.views[scopeKey(model.scope)] ?? NO_VIEW),
-      image: view,
-    },
-  },
-});
+const withImageView = (model, view) => withHere(model, { image: view });
 // The view zoomed about the canvas's middle, as Viewer zooms a press.
 function zoomView(model, image, factor) {
   const view = viewOf(model, image);
@@ -1196,12 +1240,8 @@ const actualSize = (ratio) => Math.abs(ratio - 1) < 1e-6;
 const keptOf = (model) => ({
   archive: model.archive,
   scope: model.scope,
-  selected: model.selected,
-  cursorTime: model.cursorTime,
   chosenBookmark: model.chosenBookmark,
   views: model.views,
-  zoom: model.zoom,
-  start: model.start,
   pace: model.pace,
   treeOpen: model.treeOpen,
 });
@@ -1227,14 +1267,15 @@ const OpenTree = Command.make("OpenTraceTree", {}, () =>
   }),
 );
 
-// The update and its draw: the next Model, with the view the tab keeps written when it
-// changed while nothing plays, since playback in flight starts over, and the saved
-// tree opened where the next Model opens it.
+// The update and its draw: the next Model, with the view the tab keeps written where
+// nothing plays and the view changed or playback just stopped, since playback in
+// flight starts over and where it stopped is the user's place, and the saved tree
+// opened where the next Model opens it.
 function commit($, next, ...commands) {
   const kept = JSON.stringify(keptOf(next));
   const id = $.props.id;
   const persist =
-    !next.playing && id && kept !== JSON.stringify(keptOf($.model))
+    !next.playing && id && ($.model.playing || kept !== JSON.stringify(keptOf($.model)))
       ? [KeepInTab.make({ key: viewKey(id), value: kept })]
       : [];
   const opened = next.treeOpen && !$.model.treeOpen ? [OpenTree.make()] : [];
@@ -1242,13 +1283,6 @@ function commit($, next, ...commands) {
 }
 
 // Mounts -----------------------------------------------------------------------------
-
-// Effect UI starts a Mount once its first draw has committed, but hands it a later
-// draw's args while it is still patching the nodes, so what reads the drawn nodes
-// outside its own waits for that draw to commit, as `Keys` does (effect-widget.ts).
-const afterCommit = Effect.callback((resume) => {
-  queueMicrotask(() => resume(Effect.void));
-});
 
 const completedViewer = (viewer) =>
   !!viewer &&
@@ -1565,19 +1599,31 @@ const MeasureViewport = Mount.makeStream("MeasureTraceViewport", {}, (viewport) 
 );
 
 // Fetch and decode a capture playback will show: the frame it waits on, which the view
-// draws over the Viewer once decoded, and the next few. A frame that fails to decode
-// still ends the wait, so playback moves past it.
+// draws over the Viewer once decoded, and the next few, which warm it. One load per
+// capture serves both, and goes with its delivery. A frame that fails to decode ends
+// the wait without taking the image's place, so playback moves past it.
+const loads = new WeakMap();
 const decoded = (image) =>
   Effect.promise(() => {
-    const loader = new globalThis.Image();
-    loader.src = scopedMediaUrl(image.url);
-    return loader.decode().catch(() => undefined);
+    let load = loads.get(image);
+    if (!load) {
+      const loader = new globalThis.Image();
+      loader.src = scopedMediaUrl(image.url);
+      load = loader.decode().then(
+        () => true,
+        () => false,
+      );
+      loads.set(image, load);
+    }
+    return load;
   });
 const decodeFrame = (image) =>
   Subscription.make(
     `frame:${image.id}`,
     Stream.fromEffect(
-      decoded(image).pipe(Effect.as(Message.DecodedFrame({ id: image.id }))),
+      Effect.map(decoded(image), (done) =>
+        Message.DecodedFrame({ id: image.id, decoded: done }),
+      ),
     ),
   );
 const warm = (image) =>
@@ -1652,10 +1698,14 @@ const ReviewGestures = Mount.makeStream(
 );
 
 // What Leaf reads off the recording for as long as it stands: its parts, each labeled
-// and revealed from the index, with a reveal's promise settled once the draw showing it
-// commits; and, once each draw that changes the drawn data commits, the value it shows
-// (`drawn`), the parts' new places (`lf-layout`), and whether it has drawn a recording
-// (`lf-rendered`).
+// and revealed from the index; and, once each draw that changes the drawn data commits,
+// the value it shows (`drawn`), the parts' new places (`lf-layout`), and whether it has
+// drawn a recording (`lf-rendered`). A reveal's promise settles once the datum it asks
+// for stands in the page, as Viewer's image does once its pixels commit, or once the
+// point it names is drawn with no capture pending and nothing will mark the datum, as
+// where its image failed to load; a later reveal settles the one before it. `marked`
+// says which datums the draw marks, as one key, and `viewer` the one Viewer's image
+// will carry.
 const ConnectTrace = Mount.makeStream(
   "ConnectTrace",
   {
@@ -1663,7 +1713,9 @@ const ConnectTrace = Mount.makeStream(
       host: Itself,
       value: Itself,
       selected: Schema.NullOr(Schema.String),
-      marked: Schema.Array(Schema.String),
+      marked: Schema.String,
+      pending: Schema.Boolean,
+      viewer: Schema.NullOr(Schema.String),
     },
   },
   (stage, initial, changes) =>
@@ -1674,8 +1726,33 @@ const ConnectTrace = Mount.makeStream(
         const host = initial.host instanceof HTMLElement ? initial.host : null;
         if (!host) return;
         const index = () => (isRecording(args.value) ? indexOf(args.value) : null);
-        const waiting = [];
         const root = stage.closest(".lf-trace-body") ?? stage;
+        const stands = (key) =>
+          [...root.querySelectorAll("[data-lf-datum]")].some(
+            (element) => element.dataset.lfDatum === key,
+          );
+        let asked = null;
+        const settle = (done = true) => {
+          const ask = asked;
+          if (!ask || !done) return;
+          asked = null;
+          ask.done();
+        };
+        const check = () => {
+          if (!asked) return;
+          if (stands(asked.key)) return settle();
+          settle(
+            args.selected === asked.selected &&
+              !args.pending &&
+              args.viewer !== asked.key,
+          );
+        };
+        const marks = new MutationObserver(check);
+        marks.observe(root, {
+          subtree: true,
+          childList: true,
+          attributeFilter: ["data-lf-datum"],
+        });
         declare(stage, {
           lfParts: {
             // The point's call and checkpoint, then the image on screen, then the
@@ -1698,22 +1775,22 @@ const ConnectTrace = Mount.makeStream(
             const at = index();
             const selected = at ? destinationOf(at, key) : null;
             if (!selected) return null;
+            settle();
             send(Message.Revealed({ id: key }));
-            if (selected === args.selected) return null;
-            return new Promise((done) => waiting.push({ selected, done }));
+            if (stands(key)) return null;
+            return new Promise((done) => {
+              asked = { key, selected, done };
+            });
           },
         });
         keeps(host, "data-lf-scroll-host", "recording");
         const show = (shown, previous) => {
           host.classList.toggle("lf-rendered", isRecording(shown.value));
-          for (const ask of waiting.filter((ask) => ask.selected === shown.selected)) {
-            waiting.splice(waiting.indexOf(ask), 1);
-            ask.done();
-          }
+          check();
           if (
             previous &&
             previous.value === shown.value &&
-            previous.marked.join("\n") === shown.marked.join("\n")
+            previous.marked === shown.marked
           )
             return;
           host.dispatchEvent(
@@ -1725,8 +1802,9 @@ const ConnectTrace = Mount.makeStream(
         };
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
+            marks.disconnect();
             host.classList.toggle("lf-rendered", false);
-            for (const { done } of waiting.splice(0)) done();
+            settle();
           }),
         );
         show(args, null);
@@ -1805,12 +1883,14 @@ const ChooseScope = Mount.makeStream("ChooseTraceScope", {}, (choices) =>
   ),
 );
 
-// The gesture behind a moment chosen from the Moments list, captured as the moment is
-// chosen. The travel waits for the moment's capture to stand, as a delayed completion
+// The gesture behind a moment chosen from the Moments list, captured as its visit
+// starts. The travel waits for the moment's capture to stand, as a delayed completion
 // does (dom/user-intent.js), and then tells `update` whether that gesture is still the
 // user's latest intent and whether the image already shows whole, so `update` brings
-// the evidence into view only for a user who hasn't moved on. The view issues it while
-// the travel waits, on a node of its own.
+// the evidence into view only for a user who hasn't moved on. The view issues it on a
+// node of its own, keyed by the visit, so a later visit's gesture replaces an earlier
+// one still waiting, whose Mount closes. The moment's press says it travels, so the
+// scroll it ends in may move the row it was pressed on.
 const HoldTravel = Mount.makeStream(
   "HoldTraceTravel",
   { args: { ready: Schema.Boolean } },
@@ -1818,11 +1898,8 @@ const HoldTravel = Mount.makeStream(
     Stream.callback((queue) =>
       Effect.gen(function* () {
         const mayArrive = retainUserIntent();
-        const stood = Promise.withResolvers();
-        let waiting = true;
-        const reach = async () => {
-          await stood.promise;
-          if (!waiting) return;
+        const reached = ({ ready }) => {
+          if (!ready) return false;
           const viewport = mark
             .closest(".lf-trace-body")
             ?.querySelector(".lf-trace-image-viewport");
@@ -1833,20 +1910,14 @@ const HoldTravel = Mount.makeStream(
               shown: !viewport || alreadyShown(viewport),
             }),
           );
+          return true;
         };
-        void reach();
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            waiting = false;
-            stood.resolve();
-          }),
-        );
-        if (initial.ready) stood.resolve();
+        if (reached(initial)) return;
         yield* Stream.runForEach(changes, (next) =>
           Effect.andThen(
             afterCommit,
             Effect.sync(() => {
-              if (next.ready) stood.resolve();
+              reached(next);
             }),
           ),
         );
@@ -1914,11 +1985,8 @@ const timelineMarks = new WeakMap();
 function marksOf(ctx, place, scope) {
   const { index } = place;
   const own = scopeMoments(ctx.moments, scope);
-  const key = JSON.stringify(
-    own.map((moment) => [moment.number, moment.time, moment.label]),
-  );
   const hit = timelineMarks.get(place.scope);
-  if (hit?.key === key) return hit.marks;
+  if (hit?.own === own) return hit.marks;
   const { bounds } = place.scope;
   const origin = bounds.start;
   const time = (value, stream) => timeOf(index, value, stream);
@@ -1993,15 +2061,18 @@ function marksOf(ctx, place, scope) {
       image: !!(item.image ?? checkpointOf(item.action, item.phase)?.imageId),
     })),
   };
-  timelineMarks.set(place.scope, { key, marks });
+  timelineMarks.set(place.scope, { own, marks });
   return marks;
 }
 
-const momentSelected = (ctx, model, moment) =>
-  !!moment.scope &&
-  !!ctx.index &&
-  destinationOf(ctx.index, moment.target) === model.selected &&
-  (model.chosenBookmark === null || model.chosenBookmark === moment.index);
+// The moments the playhead stands on: those whose capture it is, or the one chosen.
+const selectedMoments = (ctx, model) =>
+  ctx.index
+    ? momentsAt(ctx.index, ctx.moments, here(model).selected).filter(
+        (moment) =>
+          model.chosenBookmark === null || model.chosenBookmark === moment.index,
+      )
+    : [];
 
 // The input the shown evidence concerns, which the image marks only once it is sent:
 // the input call of the Action or After checkpoint the playhead stands on, or the
@@ -2017,15 +2088,31 @@ function currentInput(place, time) {
   )
     return point.action;
   // A later input sent supersedes an earlier one, however long its call runs.
-  let latest = null;
-  for (const action of place.scope.inputs) {
-    const sent = inputSent(action);
-    if (sent <= time && (!latest || sent > inputSent(latest))) latest = action;
+  const sent = sentOrder(place.scope);
+  let low = 0;
+  let high = sent.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    const at = sent[middle];
+    if (at && inputSent(at) <= time) low = middle + 1;
+    else high = middle;
   }
+  const latest = sent[low - 1];
   if (!latest) return null;
-  const sent = inputSent(latest);
-  return time <= Math.max(latest.endTime ?? sent, sent + INPUT_HOLD) ? latest : null;
+  const at = inputSent(latest);
+  return time <= Math.max(latest.endTime ?? at, at + INPUT_HOLD) ? latest : null;
 }
+// A scope's input calls in the order they sent their input, read once per scope.
+const sentOrders = new WeakMap();
+const sentOrder = (scope) => {
+  let found = sentOrders.get(scope);
+  if (!found)
+    sentOrders.set(
+      scope,
+      (found = scope.inputs.toSorted((a, b) => inputSent(a) - inputSent(b))),
+    );
+  return found;
+};
 
 // How an image relates to an input call, from the image's own capture: its checkpoint
 // phase when it is one of the call's, otherwise its time.
@@ -2039,6 +2126,108 @@ function inputRelation(image, action) {
   if (send !== null && Math.abs(image.timestamp - send) < 0.5) return "next";
   if (image.timestamp > (action.endTime ?? action.startTime)) return "after";
   return "during";
+}
+
+// The marks that make a drawn part a datum on a Leaf page.
+const marks = (datum, label, path) => ({
+  "data-lf-datum": datum,
+  "data-lf-identity": datum,
+  "data-lf-datum-label": label,
+  "data-lf-origin-path": JSON.stringify(path),
+});
+
+// The saved tree's rows, each a datum while the tree is open, drawn again only when
+// the checkpoint or the disclosure changes.
+function TreeRows(h, index, at, open) {
+  const tree = checkpointOf(at?.action, at?.phase)?.tree;
+  return h.ul.class("lf-trace-nodes").children(
+    ...(index && at && tree
+      ? tree.nodes.map((node, place) => {
+          const datum = nodeId(index, at.action, at.phase, node);
+          return h.li
+            .key(node.path)
+            .ref(RowRef.at(datum))
+            .class("lf-trace-node")
+            .attrs(
+              open
+                ? marks(datum, index.targets.get(datum)?.label ?? datum, [
+                    "actions",
+                    index.places.get(at.action) ?? -1,
+                    "phases",
+                    at.phase,
+                    "tree",
+                    "nodes",
+                    place,
+                  ])
+                : {},
+            )
+            .children(
+              h.span.class("lf-trace-node-name").children(nodeName(node)),
+              h.code.class("lf-trace-node-path").children(`path ${node.path}`),
+            );
+        })
+      : []),
+  );
+}
+
+// The Moments list: a row for each authored moment, those of another scope hidden and
+// those the recording lacks unavailable, with `current`, the places of the moments the
+// playhead stands on, comma-joined, as the current rows. Each row's press is a command
+// that travels (`trace.moment-N`), since it brings the moment's evidence into view. It
+// is drawn again only when the moments, the scope or the current ones change, so a
+// playhead moving between captures draws none of it.
+function MomentList(h, index, all, scope, current, quoted) {
+  const shown = new Set(scopeMoments(all, scope));
+  const standing = new Set(current ? current.split(",").map(Number) : []);
+  const list = h.div
+    .class("lf-trace-bookmark-list lf-rows")
+    .attr("hidden", all.length ? undefined : "")
+    .children(
+      ...all.map((one) => {
+        const at =
+          one.scope && index ? timeOf(index, one.time, one.stream) : "Unavailable";
+        return h.button
+          .key(String(one.index))
+          .attrs(pressAttributes("row", "lf-trace-bookmark"))
+          .attrs({
+            hidden: shown.has(one) || !one.scope ? undefined : "",
+            disabled: quoted ? "" : undefined,
+            "aria-label": `Moment ${one.number} · ${one.label} · ${at}`,
+            "aria-current": standing.has(one.index) ? "true" : undefined,
+            "data-lf-moment": String(one.index),
+          })
+          .children(
+            h.span
+              .class("lf-row-lead")
+              .children(
+                h.span.class("lf-trace-moment-number").children(String(one.number)),
+              ),
+            h.span.class("lf-trace-moment-label lf-row-main").children(one.label ?? ""),
+            h.span.class("lf-trace-moment-time lf-row-end").children(at),
+          );
+      }),
+      h.p
+        .class("lf-rows-empty")
+        .attr("hidden", shown.size || all.some((one) => !one.scope) ? "" : undefined)
+        .children("No saved moments in this stream."),
+    );
+  return quoted
+    ? list
+    : list.onMount(
+        Keys({
+          scope: {
+            title: "In a recording's moments",
+            rows: all.map((one) => ({
+              id: `trace.moment-${one.index + 1}`,
+              title: `moment ${one.number}${one.label ? `, ${one.label}` : ""}`,
+              travels: true,
+              control: `.lf-trace-bookmark[data-lf-moment="${one.index}"]`,
+              when: !!one.scope,
+              message: Message.PressedMoment({ index: one.index }),
+            })),
+          },
+        }),
+      );
 }
 
 function draw(h, props, stored) {
@@ -2068,14 +2257,15 @@ function draw(h, props, stored) {
   const extent = index?.sizes.get(model.scope);
   const origin =
     scope?.stream === undefined ? undefined : index?.origins.get(scope.stream);
-  const available = scopeMoments(ctx.moments, model.scope);
-  const unavailable = ctx.moments.filter((moment) => !moment.scope);
+  // The moments the playhead stands on, by their place among the authored ones.
+  const standing = selectedMoments(ctx, model);
+  const current = standing.map((one) => one.index).join(",");
   const playhead = playheadOf(place, model);
   const time = (value, stream) => (index ? timeOf(index, value, stream) : "");
   const shown = picture.shown;
   const displayed = picture.displayed;
   const viewed = model.viewed && !!shown;
-  const fitView = !(model.views[scopeKey(model.scope)]?.image ?? null);
+  const fitView = !here(model).image;
   const percent = `${Math.round((viewed ? model.ratio : 1) * 100)}%`;
   const scaleWords = fitView ? "Fit" : percent;
   const preview =
@@ -2137,74 +2327,52 @@ function draw(h, props, stored) {
   // Only drawn evidence is marked as data (`module-state.md`, "Marking drawn data").
   // Hidden parts keep their archive coordinate in the parts reader's label and reveal
   // routes, not in a second semantic fold.
-  const marked = [];
-  const marks = (datum, label, path) => {
-    marked.push(datum);
-    return {
-      "data-lf-datum": datum,
-      "data-lf-identity": datum,
-      "data-lf-datum-label": label,
-      "data-lf-origin-path": JSON.stringify(path),
-    };
-  };
   const pointAction = point?.action;
-  const actionIndex = pointAction && trace ? trace.actions.indexOf(pointAction) : -1;
+  const actionPlace = pointAction ? (index?.places.get(pointAction) ?? -1) : -1;
+  const actionDatum =
+    pointAction && index ? idOf(index, "action", pointAction.id) : null;
   const actionMarks =
-    pointAction && index
-      ? marks(idOf(index, "action", pointAction.id), pointAction.title, [
-          "actions",
-          actionIndex,
-        ])
+    pointAction && actionDatum
+      ? marks(actionDatum, pointAction.title, ["actions", actionPlace])
       : {};
-  const phaseMarks =
+  const phaseDatum =
     pointAction && point?.phase && index
+      ? phaseId(index, pointAction, point.phase)
+      : null;
+  const phaseMarks =
+    pointAction && point?.phase && phaseDatum
       ? marks(
-          phaseId(index, pointAction, point.phase),
+          phaseDatum,
           `${pointAction.title} · ${PHASES[point.phase]}`,
           checkpointOf(pointAction, point.phase)
-            ? ["actions", actionIndex, "phases", point.phase]
-            : ["actions", actionIndex],
+            ? ["actions", actionPlace, "phases", point.phase]
+            : ["actions", actionPlace],
         )
       : {};
   // Comments name the image on screen, during playback too: the frame's canvas is the
   // part there, with the frame its surface.
   const imageMarks = (image) => {
-    if (!index || !trace) return null;
+    if (!index) return null;
     const datum = idOf(index, "image", image.id);
-    marked.push(datum);
     return {
       datum,
       label: index.targets.get(datum)?.label ?? datum,
-      path: JSON.stringify(["images", trace.images.indexOf(image)]),
+      path: JSON.stringify(["images", index.places.get(image) ?? -1]),
     };
   };
   const frameMarks = picture.frame && viewed ? imageMarks(picture.frame) : null;
   const viewerMarks = !picture.frame && viewed && shown ? imageMarks(shown) : null;
-  const treeRows =
-    tree && treePoint && index && trace
-      ? tree.nodes.map((node, at) => {
-          const datum = nodeId(index, treePoint.action, treePoint.phase, node);
-          return {
-            node,
-            datum,
-            marks: model.treeOpen
-              ? marks(datum, index.targets.get(datum)?.label ?? datum, [
-                  "actions",
-                  trace.actions.indexOf(treePoint.action),
-                  "phases",
-                  treePoint.phase,
-                  "tree",
-                  "nodes",
-                  at,
-                ])
-              : {},
-          };
-        })
-      : [];
   const treeScope =
     treePoint && index ? phaseId(index, treePoint.action, treePoint.phase) : null;
+  // Which datums the draw marks, as one key, so a draw that marks the same says nothing.
+  const marked = [
+    actionDatum,
+    phaseDatum,
+    (frameMarks ?? viewerMarks)?.datum,
+    model.treeOpen ? treeScope : null,
+  ].join("|");
 
-  const imageView = model.views[scopeKey(model.scope)]?.image ?? null;
+  const imageView = here(model).image;
   const surface = (image, standing) => {
     const pending = !standing;
     const failed = standing && !model.viewed;
@@ -2301,29 +2469,6 @@ function draw(h, props, stored) {
   };
 
   const choices = index?.choices ?? [];
-  const moment = (one) => {
-    const at = one.scope ? time(one.time, one.stream) : "Unavailable";
-    return h.button
-      .key(String(one.index))
-      .attrs(pressAttributes("row", "lf-trace-bookmark"))
-      .attrs({
-        hidden: available.some((shown) => shown === one) || !one.scope ? undefined : "",
-        disabled: !one.scope || quoted ? "" : undefined,
-        "aria-label": `Moment ${one.number} · ${one.label} · ${at}`,
-        "aria-current": momentSelected(ctx, model, one) ? "true" : undefined,
-      })
-      .on("click", Message.PressedMoment({ index: one.index }))
-      .children(
-        h.span
-          .class("lf-row-lead")
-          .children(
-            h.span.class("lf-trace-moment-number").children(String(one.number)),
-          ),
-        h.span.class("lf-trace-moment-label lf-row-main").children(one.label ?? ""),
-        h.span.class("lf-trace-moment-time lf-row-end").children(at),
-      );
-  };
-
   const playLabel = model.playing ? "Pause" : "Play";
   const position = positionOf(place, model);
   const scaleLabel = `Image scale, ${scaleWords}`;
@@ -2383,18 +2528,10 @@ function draw(h, props, stored) {
             })
             .children("Open in Playwright"),
         ),
-        h.div
-          .class("lf-trace-bookmark-list lf-rows")
-          .attr("hidden", ctx.moments.length ? undefined : "")
-          .children(
-            ...ctx.moments.map(moment),
-            h.p
-              .class("lf-rows-empty")
-              .attr("hidden", available.length || unavailable.length ? "" : undefined)
-              .children("No saved moments in this stream."),
-          ),
+        h.lazy(MomentList, index, ctx.moments, model.scope, current, quoted),
         model.travel !== null
           ? h.span
+              .key(`travel-${model.travel.visit}`)
               .class("lf-trace-travel")
               .attr("hidden", "")
               .onMount(HoldTravel({ ready: !picture.pending }))
@@ -2403,17 +2540,18 @@ function draw(h, props, stored) {
     );
 
   const marks_ = scope && place ? marksOf(ctx, place, model.scope) : null;
+  const view = here(model);
+  const origin_ = scope?.bounds.start ?? 0;
   const timeline = marks_
     ? Timeline(h, {
         marks: marks_,
-        time: playhead === null ? 0 : playhead - (scope?.bounds.start ?? 0),
+        time: playhead === null ? 0 : playhead - origin_,
         frame: frameOf(model),
         quoted,
         action: point?.action?.id ?? null,
-        capture: model.selected,
-        moments: available
-          .filter((one) => momentSelected(ctx, model, one))
-          .map((one) => String(one.number)),
+        capture: view.selected,
+        at: point ? point.timestamp - origin_ : 0,
+        moments: standing.map((one) => String(one.number)).join(","),
       })
     : h.div.class("lf-trace-timeline");
 
@@ -2426,7 +2564,7 @@ function draw(h, props, stored) {
       keys: ["ArrowLeft"],
       title: "previous timeline point",
       control: ".lf-trace-previous",
-      when: position > 0 || model.cursorTime !== null,
+      when: position > 0 || view.cursorTime !== null,
       message: Message.Stepped({ delta: -1 }),
     },
     {
@@ -2442,7 +2580,7 @@ function draw(h, props, stored) {
       keys: ZOOM_IN_KEYS,
       title: "zoom the timeline in",
       control: ".lf-trace-zoom-in",
-      when: !!marks_ && model.zoom < maxZoom(marks_.duration, model.width),
+      when: !!marks_ && view.zoom < maxZoom(marks_.duration, model.width),
       message: Message.PressedZoom({ kind: "in" }),
     },
     {
@@ -2450,7 +2588,7 @@ function draw(h, props, stored) {
       keys: ZOOM_OUT_KEYS,
       title: "zoom the timeline out",
       control: ".lf-trace-zoom-out",
-      when: model.zoom > 1,
+      when: view.zoom > 1,
       message: Message.PressedZoom({ kind: "out" }),
     },
     {
@@ -2458,7 +2596,7 @@ function draw(h, props, stored) {
       keys: FIT_KEYS,
       title: "show the whole recording",
       control: ".lf-trace-zoom-fit",
-      when: model.zoom > 1,
+      when: view.zoom > 1,
       message: Message.PressedZoom({ kind: "fit" }),
     },
     {
@@ -2518,8 +2656,10 @@ function draw(h, props, stored) {
               ConnectTrace({
                 host,
                 value: props.value ?? null,
-                selected: model.selected,
+                selected: here(model).selected,
                 marked,
+                pending: !!picture.pending,
+                viewer: viewerMarks?.datum ?? null,
               }),
             )
             .children(
@@ -2668,8 +2808,8 @@ function draw(h, props, stored) {
                     FollowTimeline({
                       host,
                       duration: marks_.duration,
-                      zoom: model.zoom,
-                      start: model.start,
+                      zoom: view.zoom,
+                      start: view.start,
                       quoted,
                     }),
                   )
@@ -2884,21 +3024,7 @@ function draw(h, props, stored) {
                         ? `${tree.nodes.length} elements · ${PHASES[treePoint.phase]} checkpoint at ${time(tree.timestamp, treePoint.action.stream)}. Saved element boxes may differ from the image.`
                         : "No accessibility tree was saved at this point.",
                     ),
-                  h.ul.class("lf-trace-nodes").children(
-                    ...treeRows.map(({ node, datum, marks: rowMarks }) =>
-                      h.li
-                        .key(node.path)
-                        .ref(RowRef.at(datum))
-                        .class("lf-trace-node")
-                        .attrs(rowMarks)
-                        .children(
-                          h.span.class("lf-trace-node-name").children(nodeName(node)),
-                          h.code
-                            .class("lf-trace-node-path")
-                            .children(`path ${node.path}`),
-                        ),
-                    ),
-                  ),
+                  h.lazy(TreeRows, index, treePoint, model.treeOpen),
                 ),
               h.p
                 .class("lf-trace-readout")
@@ -2941,16 +3067,11 @@ function draw(h, props, stored) {
 // The component ---------------------------------------------------------------------
 
 const initialModel = (props) => {
-  const saved = props.saved === null ? Option.none() : readKept(parse(props.saved));
-  const kept = Option.getOrElse(saved, () => ({
+  const kept = Option.getOrElse(readKept(props.saved), () => ({
     archive: null,
     scope: null,
-    selected: null,
-    cursorTime: null,
     chosenBookmark: null,
     views: {},
-    zoom: 1,
-    start: 0,
     pace: "recorded",
     treeOpen: false,
   }));
@@ -2966,20 +3087,15 @@ const initialModel = (props) => {
     ratio: 1,
     canvas: null,
     frame: null,
+    failed: null,
     metadata: null,
     compared: null,
+    pairing: null,
     pendingInspection: null,
     travel: null,
     viewportWidth: -1,
     openAtFirst: kept.treeOpen,
   };
-};
-const parse = (text) => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
 };
 
 export const Trace = Html.component({
@@ -2995,9 +3111,10 @@ export const Trace = Html.component({
   subscriptions: ({ props, model }) => {
     if (!model.playing) return [];
     const ctx = contextOf(props);
-    const picture = pictureOf(ctx, settle(ctx, model));
+    const settled = settle(ctx, model);
+    const picture = pictureOf(ctx, settled);
     const place = picture.place;
-    const at = positionOf(place, model);
+    const at = positionOf(place, settled);
     const upcoming = new Map(
       place
         ? place.scope.items.slice(at + 1, at + 9).flatMap((next) => {
@@ -3030,7 +3147,7 @@ export const Trace = Html.component({
     },
     PannedTimeline: ($, { start }) => {
       const model = settle(contextOf($.props), $.model);
-      return commit($, { ...paused(model), start });
+      return commit($, withHere(paused(model), { start }));
     },
     SeekedTimeline: ($, { time }) => {
       const ctx = contextOf($.props);
@@ -3139,7 +3256,7 @@ export const Trace = Html.component({
       if (open === $.model.scaleOpen) return $;
       const step = $.evolve({ scaleOpen: open });
       if (!open) return step;
-      const fitView = !($.model.views[scopeKey($.model.scope)]?.image ?? null);
+      const fitView = !here($.model).image;
       return step.run(
         HtmlCommand.focus(
           ScaleOptionRef.at(!fitView && actualSize($.model.ratio) ? "actual" : "fit"),
@@ -3208,8 +3325,12 @@ export const Trace = Html.component({
       const step = touch ? $.set(model) : commit($, inspectEvidence(ctx, model));
       return step.run(HtmlCommand.focus(CanvasRef, noop));
     },
-    DecodedFrame: ($, { id }) =>
-      $.model.playing && $.model.viewed ? $.evolve({ frame: id }) : $,
+    DecodedFrame: ($, { id, decoded }) =>
+      !decoded
+        ? $.evolve({ failed: id })
+        : $.model.playing && $.model.viewed
+          ? $.evolve({ frame: id, failed: null })
+          : $,
     MeasuredViewport: ($, { width }) =>
       width === 0 && $.model.playing
         ? commit($, {
@@ -3222,10 +3343,11 @@ export const Trace = Html.component({
       const model = settle(ctx, $.model);
       return commit($, reveal(ctx, model, id));
     },
+    // A pairing lands once this recording's data holds its target (`settle`); `null`
+    // clears it.
     Paired: ($, { key }) => {
       const ctx = contextOf($.props);
-      const model = { ...settle(ctx, $.model), compared: key };
-      return commit($, ctx.index ? revealMoment(ctx, model, key) : model);
+      return commit($, settle(ctx, { ...$.model, compared: key, pairing: key }));
     },
     SetInspection: ($, { view }) => {
       const ctx = contextOf($.props);
@@ -3238,7 +3360,7 @@ export const Trace = Html.component({
     ReachedMoment: ($, { stands, shown }) => {
       const ctx = contextOf($.props);
       const model = settle(ctx, $.model);
-      const travel = model.travel;
+      const travel = model.travel?.bookmark ?? null;
       const next = { ...model, travel: null };
       const target = travel === null ? undefined : $.props.bookmarks[travel]?.target;
       if (!stands || travel === null || model.chosenBookmark !== travel || !target)
@@ -3284,7 +3406,9 @@ function visitMoment($, ctx, model, moment, travel) {
   const next = {
     ...reveal(ctx, model, moment.target, moment.index),
     ...(key ? { compared: key } : {}),
-    ...(travel ? { travel: moment.index } : {}),
+    ...(travel
+      ? { travel: { bookmark: moment.index, visit: (model.travel?.visit ?? 0) + 1 } }
+      : {}),
   };
   const step = commit($, next);
   return key ? step.emit(TraceEvent["lf-trace-moment"]({ key })) : step;
@@ -3320,9 +3444,7 @@ defineWidget("lf-trace", Trace, {
     },
     inspectionView: {
       get: (model) =>
-        model.archive === null
-          ? model.pendingInspection
-          : (model.views[scopeKey(model.scope)]?.image ?? null),
+        model.archive === null ? model.pendingInspection : here(model).image,
       set: (value) => {
         const view = Schema.decodeUnknownOption(Schema.NullOr(ImageView))(value);
         if (Option.isNone(view))
@@ -3333,8 +3455,8 @@ defineWidget("lf-trace", Trace, {
     pairedMoment: {
       get: (model) => model.compared,
       set: (value) => {
-        if (typeof value !== "string")
-          throw new TypeError("pairedMoment takes a bookmark key");
+        if (typeof value !== "string" && value !== null)
+          throw new TypeError("pairedMoment takes a bookmark key or null");
         return Message.Paired({ key: value });
       },
     },

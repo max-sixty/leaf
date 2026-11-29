@@ -724,6 +724,58 @@ def test_trace_initial_moment_uses_capture_order_and_skips_unavailable_targets(
     expect(widget.locator(".lf-trace-phase")).to_contain_text("Start")
 
 
+def test_a_page_without_images_leaves_no_capture_to_comment_on(browser, serve):
+    """Choosing a page whose calls saved no image clears the image shown before, so no
+    comment can land on another page's capture."""
+    source = ROOT / "examples/developer/playwright-trace-gallery.data.json"
+    record = json.loads(source.read_text())["release-journey"]
+    stream = record["streams"][0]["id"]
+    blank = f"{stream}-page-blank"
+    record["pages"].append({"id": blank, "stream": stream, "pageId": "page@blank"})
+    last = record["actions"][-1]
+    record["actions"].append(
+        last
+        | {
+            "id": f"{stream}-call-blank",
+            "callId": "call@99",
+            "pageId": blank,
+            "title": "Frame.fill",
+            "method": "fill",
+            "startTime": 5800.0,
+            "endTime": 5900.0,
+            "phases": {
+                phase: {"pageId": blank, "timestamp": at, "imageId": None, "tree": None}
+                for phase, at in (("before", 5800.0), ("after", 5900.0))
+            },
+        }
+    )
+    media = {
+        image["url"]: (example_media() / Path(image["url"]).name).read_bytes()
+        for image in record["images"]
+    }
+    url = serve(
+        leaf_page(
+            "Two pages",
+            '<h1>Two pages</h1><lf-trace id="journey" source="two-pages"></lf-trace>',
+        ),
+        packages=("playwright",),
+        media=media,
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "two-pages", record)
+    user = open_page(browser, url)
+    widget = user.locator("#journey")
+    captures = widget.locator('[data-lf-datum*="-image-"]')
+    widget.get_by_role("radio", name="Page 1", exact=True).click()
+    expect(
+        widget.locator(
+            ".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img"
+        )
+    ).to_have_attribute("data-lf-datum", re.compile("-image-"))
+    widget.get_by_role("radio", name="Page 2", exact=True).click()
+    expect(widget.locator(".lf-trace-action")).to_have_text("Frame.fill")
+    expect(captures).to_have_count(0)
+
+
 def test_hidden_recording_prepares_when_shown_without_blocking_page(browser, serve):
     """A native visibility toggle must not leave unrelated reading behind redraw proof."""
     source = named_source("playwright-trace-gallery")

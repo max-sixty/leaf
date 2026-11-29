@@ -632,41 +632,42 @@ def trace_comparisons(n: int) -> str:
 
 
 def traces(n: int) -> str:
-    """`n` recordings of one shared journey, each with its timeline, image and saved
-    tree, and the authored moments its example names. The media they name isn't
-    served, so each image's Viewer stops at its failed load."""
+    """`TRACES` recordings of one shared journey, each with its timeline, image and
+    saved tree and `n` authored moments, which take each capture in turn: a
+    recording's moments are its rows, labels and steps, so its inputs' costs grow with
+    them. The media they name isn't served, so each image's Viewer stops at its failed
+    load."""
+    record = trace_journey()
+    archive = record["archive"]["sha256"]
+    targets = [
+        f"trace-{archive}-phase-{action['id']}-{phase}"
+        for action in record["actions"]
+        for phase in action["phases"]
+    ] + [
+        f"trace-{archive}-image-{image['id']}"
+        for image in record["images"]
+        if image["kind"] == "frame"
+    ]
     moments = "".join(
-        f'<lf-trace-bookmark label="{label}" target="{target}"></lf-trace-bookmark>'
-        for label, target in TRACE_MOMENTS
+        f'<lf-trace-bookmark label="Moment {m}" target="{targets[m % len(targets)]}">'
+        "</lf-trace-bookmark>"
+        for m in range(n)
     )
     return page(
         "Recordings",
         "".join(
             f'<section id="s{i}"><h2>Recording {i}</h2>'
             f'<lf-trace id="trace-{i}" source="journey">{moments}</lf-trace></section>'
-            for i in range(n)
+            for i in range(TRACES)
         ),
     )
 
 
-# The moments the trace gallery names, for `traces`.
-TRACE_MOMENTS = (
-    (
-        "Documentation reviewed",
-        "trace-11c45d01a23e65dd81f7916bab61ebb198259375367ecc49e5c771a6b42e3965-phase-"
-        "trace-11c45d01a23e65dd81f7916bab61ebb198259375367ecc49e5c771a6b42e3965-stream-"
-        "fb486352db3c8a4a-call-4e380b5061c4982e-after",
-    ),
-    (
-        "API reviewed",
-        "trace-11c45d01a23e65dd81f7916bab61ebb198259375367ecc49e5c771a6b42e3965-phase-"
-        "trace-11c45d01a23e65dd81f7916bab61ebb198259375367ecc49e5c771a6b42e3965-stream-"
-        "fb486352db3c8a4a-call-0684e283ed722175-after",
-    ),
-)
+# How many recordings `traces` holds.
+TRACES = 4
 
 
-def trace_journey() -> object:
+def trace_journey() -> dict:
     """The trace gallery's recording, which `traces` binds."""
     source = named_source("playwright-trace-gallery").with_suffix(".data.json")
     return json.loads(source.read_text())["release-journey"]

@@ -573,8 +573,12 @@ const WatchDeck = Mount.makeStream(
                 if (!box || !content) return;
                 if (box.inlineSize !== width) {
                   width = box.inlineSize;
-                  if (host.style.minBlockSize) send(Msg.WidthChanged());
-                } else if (awaitingRevealSize.has(host)) {
+                  if (host.style.minBlockSize) {
+                    send(Msg.WidthChanged());
+                    return;
+                  }
+                }
+                if (awaitingRevealSize.has(host)) {
                   send(
                     Msg.RevealMeasured({
                       size: { content: content.blockSize, border: box.blockSize },

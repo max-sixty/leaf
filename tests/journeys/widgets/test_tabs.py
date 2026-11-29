@@ -437,7 +437,7 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
         ruleInk: foot.backgroundColor === name.color,
         lastRow: rows.at(-1), rows: rows.length,
         ground: getComputedStyle(strip).backgroundColor,
-        frame: getComputedStyle(strip.parentElement).backgroundColor,
+        frame: getComputedStyle(strip.closest('lf-tabs, lf-parts')).backgroundColor,
         height: strip.getBoundingClientRect().height,
         reserved: parseFloat(getComputedStyle(strip).minBlockSize)};
     }"""

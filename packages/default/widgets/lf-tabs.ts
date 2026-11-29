@@ -481,7 +481,7 @@ const Tab = (
             .class("lf-tab-on-me")
             .attr("aria-hidden", "true")
             .attr("data-lf-waiting", waiting ? "" : undefined)
-            .children(Icon(h, "on-me", "lf-margin-entry-icon"))
+            .children(Icon(h, "on-me", "lf-tab-on-me-icon"))
         : null,
       down ? mark : null,
     );
@@ -616,7 +616,7 @@ class Strip {
   // Dressing every panel as a tab panel, and hearing the browser or Leaf reveal one.
   #arrive({ host, panels, side }: Switch) {
     // The set rings its open panel (surfaces.css, `.lf-ring-frame`).
-    host.classList.add("lf-ring-frame");
+    host.classList.toggle("lf-ring-frame", true);
     for (const panel of panels) {
       // Every panel is a scroll surface, and a side list's is a reading region too
       // (`#syncListRegion`).

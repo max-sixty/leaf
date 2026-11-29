@@ -171,18 +171,14 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     }""")
     assert clearance["ringBottom"] <= clearance["answerTop"], clearance
 
+    # A move puts the set back before the microtask in which leaving the page would
+    # close its root (effect-widget.js, "Lifecycle").
     moved = page.locator("#queue").evaluate(
-        """async queue => {
+        """queue => {
           const parent = queue.parentElement;
           const next = queue.nextSibling;
           const firstTab = queue.querySelector('.lf-tab-btn');
-          await new Promise(resolve => {
-            const observer = new MutationObserver(() => {
-              observer.disconnect(); resolve();
-            });
-            observer.observe(parent, {childList: true});
-            queue.remove();
-          });
+          queue.remove();
           parent.insertBefore(queue, next);
           return firstTab === queue.querySelector('.lf-tab-btn');
         }"""

@@ -155,6 +155,7 @@ lf-deck[data-lf-deck-flying] {
     :scope:is(lf-deck).lf-rendered {
       display: flex;
       flex-direction: column;
+      min-block-size: attr(data-lf-deck-floor px, 0px);
     }
     :scope:is(lf-deck).lf-rendered
       > [data-lf-view]:not([hidden], [data-lf-deck-leaving]) {

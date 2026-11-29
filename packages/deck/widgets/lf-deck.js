@@ -63,7 +63,7 @@ import {
 import { rowArrows } from "/runtime/lib/keys.js";
 import { COMMANDS, HOLD, layoutChanged } from "/runtime/lib/widget-events.js";
 import { under } from "/runtime/lib/shadow-tree.js";
-import { keeps, layoutPx } from "/runtime/lib/keeps.js";
+import { atLayoutPrecision, keeps } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { tally, tallyWords } from "/runtime/lib/obligation-tally.js";
 
@@ -75,6 +75,7 @@ const ARRIVE_MS = 260;
 const RETURN_MS = 200;
 const FADE_MS = 140;
 const SETTLE_MS = 250;
+const FLOOR = "data-lf-deck-floor";
 const TOUCH_CONTROLS =
   "button, a, input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=button], [role=radio], [role=checkbox], [data-lf-offer]";
 
@@ -191,14 +192,11 @@ function hold(host) {
   return resolve;
 }
 
-function setFloor(host, size) {
-  const height = layoutPx(size);
-  if (host.style.minBlockSize !== height) host.style.minBlockSize = height;
-}
-
 function holdHeight(host, before) {
   const after = Math.max(before, parseFloat(getComputedStyle(host).height));
-  setFloor(host, after);
+  // The floor holds the size the deck already draws. A late style mutation
+  // here asks Leaf to place every margin row again after a native reveal.
+  keeps(host, FLOOR, String(atLayoutPrecision(after)));
   return after;
 }
 
@@ -509,7 +507,7 @@ const WatchDeck = Mount.makeStream(
             const sizes = sizeObserver(([entry]) => {
               const inline = entry?.borderBoxSize[0]?.inlineSize;
               if (inline === undefined || inline === width) return;
-              if (width !== undefined) host.style.removeProperty("min-block-size");
+              if (width !== undefined) keeps(host, FLOOR, null);
               width = inline;
             });
             sizes.observe(host);

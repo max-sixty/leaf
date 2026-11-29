@@ -653,7 +653,7 @@ def test_on_me_keeps_the_height_of_a_tall_revealed_card(browser, serve):
     page.keyboard.press("m")
     open_card(page, "beta-ask")
     page.wait_for_function(
-        "() => parseFloat(document.querySelector('#deck').style.minBlockSize) >= 950"
+        "() => parseFloat(getComputedStyle(document.querySelector('#deck')).minBlockSize) >= 950"
     )
     tall = deck.bounding_box()
     page.keyboard.press("Shift+m")

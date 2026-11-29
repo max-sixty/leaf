@@ -1,6 +1,6 @@
 /* This module owns registry loading, pre-upgrade passage fences, dynamic widget
  * imports, and initial presentation. */
-import { isElement } from "../lib/shadow-tree.js";
+import { elementsIn } from "../base/elements-in.js";
 
 import {
   paintDeclaredWords,
@@ -61,19 +61,12 @@ const rememberedPassageRoots = new WeakSet();
 
 type Scope = Document | DocumentFragment | Element;
 
-// Root-inclusive, like every reading of arriving markup: when a live revision brings a
-// single widget, the scope is that widget.
-const within = (scope: Scope, selector: string) => [
-  ...(isElement(scope) && scope.matches(selector) ? [scope] : []),
-  ...scope.querySelectorAll(selector),
-];
-
 export function rememberPassageParts(
   scope: Scope = document,
   original: (node: Element) => Element = (node) => node,
 ) {
   for (const tag of tagsDeclaring((entry, tag) => upgrades(tag) && !entry.verbatim))
-    for (const root of within(scope, tag)) {
+    for (const root of elementsIn(scope, tag)) {
       const live = original(root);
       if (rememberedPassageRoots.has(live)) continue;
       rememberedPassageRoots.add(live);

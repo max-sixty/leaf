@@ -337,6 +337,7 @@ import { notice } from "../transport/notifications.js";
 import { offlineInteractive } from "../state/context.js";
 import { watchPresentation, whenDocumentPresented } from "../state/semantic-state.js";
 import { plainPress } from "../lib/keys.js";
+import { labelWords } from "../lib/words.js";
 import {
   isElement,
   isHTML,
@@ -353,7 +354,7 @@ import { paintCloseRequests } from "../dom/keyboard/close-requests.js";
 import { atClock, clockNow } from "../state/presence.js";
 import { watchOwner } from "../dom/arrivals.js";
 import { actionClass } from "../lib/control-faces.js";
-import { aimableAt, PRESSABLE } from "../dom/widget-elements.js";
+import { aimableAt, PRESSABLE, titleOf } from "../dom/widget-elements.js";
 import { MODIFIER_KEYS, PRESSES, WORKS } from "../dom/control-selectors.js";
 import {
   clippedContents,
@@ -365,6 +366,7 @@ import {
   shownBox,
   shownParts,
   shownWindow,
+  userScrollport,
   visualViewport,
 } from "../dom/geometry.js";
 import { hasArea, holds } from "../dom/rect.js";
@@ -631,10 +633,6 @@ const CONTROL = `${PRESSES}, ${PRESSABLE}`;
 // so what it stands for previews: a gloss's proxy, its phrase.
 const PROXY = `.${actionClass("proxy")}`;
 
-// The words a `title` gives `el`. A frame's title is its accessible name, not words a
-// tooltip shows.
-const titleOf = (el: Element) =>
-  el.localName === "iframe" ? null : el.getAttribute("title") || null;
 // Whether the browser shows its own tooltip over the innermost node of `path`: the
 // nearest element along it with a title says, and an empty one says none.
 function tooltipped(path: Iterable<EventTarget>) {
@@ -671,7 +669,7 @@ function labelText(control: Element) {
       runs.push(text);
     }
   }
-  return runs.join(" ").replace(/\s+/g, " ").trim();
+  return labelWords(runs.join(" "));
 }
 // The most a face holds, counting each run of text and each character of its words: a
 // control's, a mark's or a row's few lines. A target holding more is content its
@@ -767,7 +765,7 @@ function faceOf(root: Element, skip: Element | null = null): Face | null {
     marks: marksOf(runs.join("")),
     partial,
     cut,
-    quiet: quiet.join(" ").replace(/\s+/g, " ").trim(),
+    quiet: labelWords(quiet.join(" ")),
     chips,
   };
 }
@@ -860,7 +858,7 @@ function contentName(control: Element) {
     name += (node as Text).data;
     last = parent;
   }
-  return name.replace(/\s+/g, " ").trim();
+  return labelWords(name);
 }
 // Whether a box's edge falls between text in `a` and text in `b`, both inside `root`: an
 // element on either's way up to the one holding both lays out as a box of its own.
@@ -1853,7 +1851,7 @@ function keepsAccess(el: Element) {
   if (el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)
     return false;
   const { overflowX, overflowY } = getComputedStyle(el);
-  return /auto|scroll/.test(`${overflowX} ${overflowY}`);
+  return userScrollport(overflowX) || userScrollport(overflowY);
 }
 // What a point of the page finds beneath the preview, through every shadow tree there.
 function hitAt(x: number, y: number) {

@@ -153,8 +153,13 @@ once more.
 
 Two test-owned failures recur:
 
-- **A read or press before the page said it was ready**, which a re-run hides.
-  State the ordering (`tests/AGENTS.md`, **Races** and **Transient states**) rather than repeating the gesture.
+- **A timing a slower host can still miss**, such as a read or press before the
+  page said it was ready, or a passing pose a starved host may sample only once. A
+  re-run hides it, and a longer wait or a longer animation only moves the odds.
+  State the ordering, or hold and step the motion (`tests/AGENTS.md`, **Races**,
+  **Transient states** and **Frames, sequences, and instants**), rather than
+  repeating the gesture or giving it more time. A review reports a repair that only
+  gives it more time.
 - **A reading that has been widened before.** When the fix that presents itself
   is one more member of an accepted set, allowlist, or tolerance, read the line's
   history (`git log -L`); a set that keeps growing describes the suite's own
@@ -234,13 +239,14 @@ those tests itself.
 
 The scheduled run's `test-macos` job runs every tier on macOS and takes four to five
 hours, so reproduce a failure only it shows by dispatching that test alone on its
-runner (`tests/AGENTS.md`, **Races**). The same dispatch failing on a branch at the
-fix's base, and passing every copy on the fix's branch in enough copies that the
-base's failure rate would have failed three of them (54 where the base failed 1 of
-18), is the evidence from before and after the fix. Where no dispatch reproduces the
-failure, the failing scheduled run is the evidence from before, and the next one on
-main, after the fix merges, the evidence from after. If that run still fails, its
-report brings the failure back to triage.
+runner (`tests/AGENTS.md`, **Races**). Run the base's copies from a branch pushed at
+the fix's base, not from `main`: a red dispatch on `main` files a CI failure report.
+The same dispatch failing on that branch, and passing every copy on the fix's branch
+in enough copies that the base's failure rate would have failed three of them (54
+where the base failed 1 of 18), is the evidence from before and after the fix. Where
+no dispatch reproduces the failure, the failing scheduled run is the evidence from
+before, and the next one on main, after the fix merges, the evidence from after. If
+that run still fails, its report brings the failure back to triage.
 
 The scheduled run's `journey-claude-code` job runs the claude-code agent journey,
 which your sandbox can't run: tmux and Claude Code's messaging need Unix sockets the

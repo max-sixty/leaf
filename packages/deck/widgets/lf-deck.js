@@ -503,18 +503,12 @@ const WatchDeck = Mount.makeStream(
               { signal },
             );
             if (exhibit) return controller;
-            host.addEventListener("focusin", () => Queue.offerUnsafe(focus, true), {
-              signal,
-            });
-            host.addEventListener(
-              "focusout",
-              ({ relatedTarget }) => {
-                if (!(relatedTarget instanceof Node) || !under(relatedTarget, host))
-                  Queue.offerUnsafe(focus, false);
-              },
-              { signal },
-            );
-            Queue.offerUnsafe(focus, under(focused(), host));
+            const focusMarked = () =>
+              Queue.offerUnsafe(focus, host.hasAttribute("data-lf-focus-within"));
+            const focusMarks = new MutationObserver(focusMarked);
+            focusMarks.observe(host, { attributeFilter: ["data-lf-focus-within"] });
+            signal.addEventListener("abort", () => focusMarks.disconnect());
+            focusMarked();
             let width;
             const sizes = sizeObserver(([entry]) => {
               const inline = entry?.borderBoxSize[0]?.inlineSize;

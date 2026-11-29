@@ -316,8 +316,9 @@ with the words as its `detail`:
 `window.dispatchEvent(new CustomEvent("lf-announce", { detail: words }))`. Leaf says
 them in its live region, and a page without Leaf leaves them unsaid. To tell a
 listener which keys act next, as after a card is grabbed, give `detail` as
-`{ words, rows }`, where `rows` holds the command rows that act (`module-input.md`,
-"Command rows"). After the words Leaf names each row's keys and title, such as
+`{ words, rows }`, where `rows` holds the command rows that act, as the element's
+`lfCommands` holds them (`module-input.md`, "Command rows"); a component announces in
+words, through `Announce`. After the words Leaf names each row's keys and title, such as
 `Escape cancel`, leaving out a row no key would run as the words are said.
 
 An `lf-error` event, dispatched the same way with the words as its `detail`, tells

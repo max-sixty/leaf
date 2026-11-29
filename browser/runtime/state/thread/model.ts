@@ -390,7 +390,8 @@ export function foldThreads(
       if (!named) continue;
       const thread = own(named);
       thread.msgs = [...thread.msgs, gesture];
-      thread.resolved = null;
+      // A reaction leaves a closed thread closed (`events._resumes`).
+      if (!gesture.emoji) thread.resolved = null;
     } else if (gesture.kind === "edit") {
       // An edit shows as its message's new words, and is a turn as a reply is, under
       // the edit's own pending id (`events.exchange`).

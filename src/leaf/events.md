@@ -348,7 +348,8 @@ An answering command declares what it leaves: `--done`, nothing further; `--todo
 <title>`, a to-do on the thread for work the reply promises but does not deliver
 (`todos.todo_reading`), with `--waiting-on` naming what that work waits on; or a message obligation or a question in its markup. The
 browser cannot write `todo` or `obligation`.
-A user reply always hands the thread back to the agent.
+A user reply in words always hands the thread back to the agent, and a reaction never
+does ("Reactions").
 
 An agent reply records the delivery event it answers as `responds`; a proactive
 `leaf thread reply` carries none, and leaves an answer its thread owes owed. A write
@@ -359,8 +360,8 @@ there alike (`events.settle`), so an answer never settles input the agent wasn't
 shown. A reply at an input the agent has already answered carries no `responds`; where
 that answer opened a to-do still open, the command names it for `leaf task end`. A
 substantive reply reopens a resolved thread, and brings back none of the questions
-the resolve ended; failure receipts leave it closed, and so does an `unannounced`
-message of the agent's in a thread the user resolved (below).
+the resolve ended; failure receipts and the user's reactions leave it closed, and so
+does an `unannounced` message of the agent's in a thread the user resolved (below).
 
 The user's `resolve` takes a thread off their list. It retires the questions the agent
 asked them there and settles nothing the agent owes: a turn of theirs, or an answer of

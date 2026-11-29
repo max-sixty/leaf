@@ -541,12 +541,15 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
 
 
 def _resumes(reply: dict) -> bool:
-    """Whether a reply resumes its thread: failure receipts and progress leave its
-    closure in force, and so does a message the agent sent into a thread
-    the user resolved without asking them anything (`unannounced`,
-    `thread.post_reply`)."""
+    """Whether a reply resumes its thread: failure receipts, progress and the user's
+    reactions (`users_reaction`) leave its closure in force, and so does a message the
+    agent sent into a thread the user resolved without asking them anything
+    (`unannounced`, `thread.post_reply`)."""
     return not (
-        "failure" in reply or reply.get("ephemeral") or reply.get("unannounced")
+        "failure" in reply
+        or reply.get("ephemeral")
+        or reply.get("unannounced")
+        or users_reaction(reply)
     )
 
 

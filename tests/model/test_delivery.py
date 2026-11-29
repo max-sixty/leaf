@@ -1242,8 +1242,10 @@ def test_the_bound_keeps_the_message_a_carried_gesture_needs(page_dir, capsys):
 
 def test_a_reaction_wakes_the_agent_and_owes_no_answer(page_dir, sessionless, capsys):
     """A reaction is a message: on a passage or on the agent's question, it wakes the
-    agent as words do but owes no answer, and on the question it answers it, which its
-    delivery lists as `settled`."""
+    agent as words do, a session between turns included, but owes no answer, and on
+    the question it answers it, which its delivery lists as `settled`."""
+    from leaf.agents.presence import read_work
+
     serving(page_dir, 1)
     publish(page_dir)
     session_model.cmd_waiting(page_dir)
@@ -1257,6 +1259,8 @@ def test_a_reaction_wakes_the_agent_and_owes_no_answer(page_dir, sessionless, ca
         {"kind": "reply", "author": "user", "parent": question["id"], "emoji": "👍"},
     )
     assert cut["attention"] is True and nod["attention"] is True
+    work = read_work(page_dir, events_model.read_events(page_dir))
+    assert delivery_model.wake_inputs([cut, nod], work) == [cut, nod]
     assert session_model.cmd_wait(page_dir) == 0
     _payload, _, events = printed(capsys.readouterr().out)
     shown = {event["id"]: event for event in events}

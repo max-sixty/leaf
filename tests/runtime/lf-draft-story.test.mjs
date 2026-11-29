@@ -14,6 +14,7 @@ const host = { id: "plan" };
 const props = { host, exhibit: false, named: "the draft", draft: "edit:plan" };
 const rest = {
   editing: false,
+  held: null,
   submitted: null,
   failed: false,
   typing: false,
@@ -36,21 +37,37 @@ const story = (steps) =>
  *  act while the save travels, so they wait on the draft itself. */
 const save = (/** @type {any} */ s) =>
   s
-    .send({ _tag: "OpenedEditor" })
+    .send({ _tag: "OpenedEditor", text: "Old words" })
     .send({ _tag: "StartedSave", text: "New words" })
     .keepPending(SendDraft)
     .send({ _tag: "ClosedEditor", focused: true })
     .expectExact(saving, FocusDraft.make({ host }))
     .resolve(FocusDraft, Component.noop);
 
+const opened = { ...rest, editing: true, held: "Old words" };
+
 test("typing puts the toolbar away until the pointer rests on it", () =>
   story((s) => {
-    s.send({ _tag: "OpenedEditor" }).send({ _tag: "TypedInEditor" });
-    assert.deepEqual(s.model, { ...rest, editing: true, typing: true });
+    s.send({ _tag: "OpenedEditor", text: "Old words" }).send({ _tag: "TypedInEditor" });
+    assert.deepEqual(s.model, { ...opened, typing: true });
     s.send({ _tag: "PointedAtTools" });
     assert.equal(s.model.pointed, true);
     s.send({ _tag: "KeptTools" });
-    assert.deepEqual(s.model, { ...rest, editing: true });
+    assert.deepEqual(s.model, opened);
+  }));
+
+// The words the `text` output holds while the editor stands.
+test("the Model holds the editor's words as it opens and as typing rests, until it closes", () =>
+  story((s) => {
+    s.send({ _tag: "OpenedEditor", text: "Old words" });
+    assert.equal(s.model.held, "Old words");
+    s.send({ _tag: "TypedInEditor" }).send({ _tag: "RestedTyping", text: "Old wor" });
+    assert.equal(s.model.held, "Old wor");
+    s.send({ _tag: "ClosedEditor", focused: false });
+    assert.equal(s.model.held, null);
+    // A rest the closing overtook holds nothing.
+    s.send({ _tag: "RestedTyping", text: "Old w" });
+    assert.deepEqual(s.model, rest);
   }));
 
 test("a save records the edit under the draft and holds its words until Leaf answers", () =>
@@ -65,8 +82,8 @@ test("a refused save shows Retry on the reopened editor until the user types", (
   story((s) => {
     save(s).resolve(SendDraft, "refused");
     assert.deepEqual(s.model, { ...rest, failed: true });
-    s.send({ _tag: "OpenedEditor" });
-    assert.deepEqual(s.model, { ...rest, editing: true, failed: true });
+    s.send({ _tag: "OpenedEditor", text: "Old words" });
+    assert.deepEqual(s.model, { ...opened, failed: true });
     s.send({ _tag: "TypedInEditor" });
     assert.equal(s.model.failed, false);
   }));
@@ -79,7 +96,7 @@ test("a save whose words another tab sent or discarded first leaves nothing to r
 
 test("closing the editor gives the toolbar back at rest", () =>
   story((s) => {
-    s.send({ _tag: "OpenedEditor" })
+    s.send({ _tag: "OpenedEditor", text: "Old words" })
       .send({ _tag: "TypedInEditor" })
       .send({ _tag: "PointedAtTools" })
       .send({ _tag: "ClosedEditor", focused: false });
@@ -88,7 +105,10 @@ test("closing the editor gives the toolbar back at rest", () =>
 
 test("closing the editor the user is in puts them on Edit", () =>
   story((s) => {
-    s.send({ _tag: "OpenedEditor" }).send({ _tag: "ClosedEditor", focused: true });
+    s.send({ _tag: "OpenedEditor", text: "Old words" }).send({
+      _tag: "ClosedEditor",
+      focused: true,
+    });
     const [{ command }] = s.pending;
     assert.deepEqual(
       [command.name, command.args.ref.key],

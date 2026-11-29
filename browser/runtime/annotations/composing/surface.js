@@ -115,7 +115,8 @@ import {
 
 import { paintBarReactions, reactionAvailable } from "../reactions.js";
 import { threadInput, currentLocationThread } from "../../records/thread/landing.js";
-import { advertisesKeys } from "../../dom/keyboard/bindings.js";
+import { advertisesKeys, commandRun, live } from "../../dom/keyboard/bindings.js";
+import { standingStances } from "../../dom/keyboard/dispatch.js";
 import { commandBindingsNow, commandKeysNow } from "../../dom/keyboard/control-keys.js";
 import { pageCommand, pageRung, pageScope } from "../../dom/keyboard/register.js";
 
@@ -1623,6 +1624,23 @@ export function createResponseSurface({
     run: () => commentDestination().go(),
   });
 
+  // `g C` leaves any floating bar (keeping its draft) and any standing stance (Draw,
+  // Design) before focusing the panel's comment field (`pageComment.open`).
+  const pageCommentCommand = {
+    id: "comment.page",
+    keys: ["Shift+c"],
+    title: "Comment field",
+    touch: false,
+    travels: true,
+    run: () => {
+      standDown();
+      for (const { exit } of standingStances()) {
+        if (live(exit)) commandRun(exit, null)?.();
+      }
+      pageComment.open();
+    },
+  };
+
   // Tab opens responses from the editor, outside a list item, where the editor takes
   // Tab to nest it; attachments keep native traversal, and so does a box offering a
   // second send (`fabHoldAt`), which Tab reaches past Send.
@@ -1684,6 +1702,7 @@ export function createResponseSurface({
     setDraftDrawing: composer.setDraftDrawing,
     commentHint,
     coveredEntry,
+    pageCommentCommand,
     restFab,
     fabPositioned,
     showFab,

@@ -41,10 +41,11 @@
    the root, but an element still out of the document a microtask after it left
    closes its root, and its next connection mounts a fresh one from `init` (Lifecycle,
    below), as a reload does, and as a thread view's close and reopen do for the widgets
-   in an agent's message. So the Model takes how the user set the widget to look,
-   such as a collapsed group, an open panel, a step or a filter's words, from the tab,
-   and keeps it there (module-state.md, "State only this tab keeps"), as lf-code.ts
-   keeps its wrap. What Leaf knows arrives as props:
+   in an agent's message. So a widget keeps how the user set it to look, such as an
+   open panel, a step or a filter's words, in the tab, and the next root starts from
+   it (module-state.md, "State only this tab keeps"). In `options.inputs` a component
+   reads the choice the tab kept, and its `init` starts the Model from that prop, as
+   lf-code.ts does with its wrap. What Leaf knows arrives as props:
 
    - `state`, the reading Leaf sets on a widget whose tag declares `verbs`, as the
      `state` property every widget gets (`widgetProps`). A new reading reaches the
@@ -114,9 +115,11 @@
    does, within this document. Effect UI's own host does the rest.
 
    Declarations. A widget's keys are a scope its view states with `Keys` (below), from
-   its Model, and its margin entries are a contribution its view states with `Margin`
+   its Model, its margin entries are a contribution its view states with `Margin`
    (below), whose entries Leaf draws beside its element (module-annotations.md, "Margin
-   contributions"). It sets each other member Leaf reads off its element, such as its thread
+   contributions"), and its outputs are values its view states with `Outputs` (below),
+   which its element's properties of those names give (package-data.md, "Widget
+   outputs"). It sets each other member Leaf reads off its element, such as its thread
    outlets (`threadOutlets`), with `declare(node, declarations)` from a Mount, where
    `node` is one its view drew. `DECLARED` lists those members, and `declare` refuses
    any other key. Each stands on the element until the root closes. A Mount on a node
@@ -196,9 +199,11 @@
      selection, so the editor writes back the caret it holds.
    - A native disclosure's `open` is the browser's until a gesture makes the fold part
      of the page's state (root AGENTS.md). The view writes `open` as an attribute that
-     doesn't change, which Effect UI writes only as the element arrives, hears folds
-     with `toggle`, and folds through the node from a Mount where the widget folds
-     (lf-call-diff.js, lf-toc.js).
+     doesn't change, which Effect UI writes only as the element arrives. A Mount hears
+     each fold with `toggle` and makes the widget's own folds through the node
+     (lf-call-diff.js, lf-toc.js). Leaf keeps the fold for the tab where the view
+     gives the disclosure `data-lf-open-key` (module-state.md, "State only this tab
+     keeps").
 
    Failure. A root that fails, or inputs that throw, report the failure as the
    element's `error` and show Leaf's failure box beside the authored children, which
@@ -639,6 +644,79 @@ const MarginMount = Mount.makeStream(
 export const Margin = MarginMount as unknown as <Msg>(args: {
   readonly contribution: DrawnContribution<Msg>;
 }) => Mount.Issued<Msg, never, Element>;
+
+type Values = Readonly<Record<string, unknown>>;
+
+// Each widget's outputs by name, which its element's properties of those names give,
+// and the values its latest draw stated, while they wait for their microtask.
+const outputsOf = new WeakMap<
+  Element,
+  { outputs: Map<string, unknown>; pending: Values | null }
+>();
+
+const OutputsMount = Mount.make(
+  "Outputs",
+  { args: { values: Schema.Any.annotate({ toEquivalence: () => sameDrawn }) } },
+  (node: Element, _args, changes: Stream.Stream<{ values: Values }>) =>
+    Effect.gen(function* () {
+      const element = drawerOf(node.parentNode);
+      if (!element) return Component.noop;
+      const held = outputsOf.get(element) ?? { outputs: new Map(), pending: null };
+      outputsOf.set(element, held);
+      const stand = (values: Values) => {
+        let moved = false;
+        for (const [name, value] of Object.entries(values)) {
+          if (!held.outputs.has(name))
+            Object.defineProperty(element, name, {
+              configurable: true,
+              enumerable: true,
+              get: () => held.outputs.get(name),
+            });
+          const was = held.outputs.get(name);
+          // An equal value keeps the object readers hold, so they read nothing into it.
+          const now = share(was, value);
+          moved ||= now !== was;
+          held.outputs.set(name, now);
+        }
+        if (moved) element.dispatchEvent(new Event("change"));
+      };
+      // A draw's values stand a microtask after it commits, once every Mount it
+      // started has run, and a later draw's values stated before then stand in their
+      // place.
+      yield* Stream.runForEach(changes, ({ values }) =>
+        Effect.sync(() => {
+          const queued = held.pending !== null;
+          held.pending = values;
+          if (queued) return;
+          queueMicrotask(() => {
+            const latest = held.pending;
+            held.pending = null;
+            if (latest) stand(latest);
+          });
+        }),
+      );
+      return Component.noop;
+    }),
+);
+
+/** The widget's outputs (package-data.md, "Widget outputs"):
+ *  `h.div.onMount(Outputs({ files }))`. Each key names an output the tag's registry
+ *  entry declares, and its value is the output's complete value, or null, which the
+ *  view derives from its Model and props. A widget states every output in one
+ *  `Outputs` on every draw. Each named property of the element is read-only, and a
+ *  microtask after a draw commits it gives that draw's value, or a later draw's that
+ *  has committed meanwhile. The element then says `change` where a value differs from
+ *  the one its property gave, compared by identity and then by value as `share`
+ *  compares. Before the first draw has stood, the element has no such property.
+ *
+ *  Leaf promises no more than that. An output a draw leaves out keeps its last value,
+ *  a root that fails leaves its outputs as its last draw stated them, and a widget back
+ *  in the document gives its closed root's outputs until its new root's first draw
+ *  stands.
+ *
+ *  A node takes one Mount, so where `Keys` or another Mount stands on a node,
+ *  `Outputs` stands on another. */
+export const Outputs = (values: Values) => OutputsMount({ values });
 
 const AuthoredNode = Schema.instanceOf(Node).annotate({
   toEquivalence: () => (a: Node, b: Node) => a === b,

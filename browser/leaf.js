@@ -706,6 +706,7 @@ async function boot() {
       app.read.firstUnreadCommand,
       version.PICKER,
       ANNOTATIONS_TOGGLE,
+      responseSurface.pageCommentCommand,
     ],
     scrollToElement: anchorTravel.scrollToElement,
     leavesOffered,

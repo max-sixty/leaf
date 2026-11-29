@@ -1,14 +1,10 @@
 "How a container's saved website record restores a fresh release: stored chunks,\npublication dates, comments, choices and private revisions."
 
-import asyncio
 import base64
 import json
 import os
 import shutil
-import subprocess
-import sys
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from interact_support import (
@@ -20,11 +16,17 @@ from interact_support import (
     revision_root,
     running_http_server,
 )
-from process.website_server import (
+from process.website_server import (  # noqa: F401 (fixture)
     FakeCodexHarness,
+    _no_publications_outlive_their_test_fixture,
     write_manifest,
 )
-from process.website_server.test_saved_records import durable_page_store
+from process.website_server.test_saved_records import (
+    RESTORED,
+    durable_page_store,
+    serving,
+    settle,
+)
 
 from leaf.agents.delivery import receive_batch
 from leaf.base.files import latest_revision, revision_path
@@ -42,8 +44,7 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
     page_dir, tmp_path, monkeypatch
 ):
     """A container's replacement recovers the record, not a second state model."""
-    from leaf_website.commit import PUBLISHER
-    from leaf_website.storage import PageStoreRefused, restore
+    from leaf_website.storage import PageStoreRefused, Publications, restore
 
     (page_dir / "page").mkdir(exist_ok=True)
     (page_dir / "page" / "obsolete.txt").write_text("Remove this input")
@@ -59,13 +60,12 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
     manifest = json.loads(manifest_path.read_text())
     manifest["pages"]["/example"]["states"] = {"1": "unused"}
     manifest_path.write_text(json.dumps(manifest))
-    monkeypatch.setenv("LEAF_SITE_ROOT", str(site))
     with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
-        # A container restored from its store publishes every commit there, as its
-        # `main` declares (`commit.PUBLISHER`).
-        assert restore(site)
-        monkeypatch.setenv("LEAF_PAGE_COMMIT", PUBLISHER)
+        # A container restored from its store publishes its pages there
+        # (`server.main`), from the page as a request first opens it.
+        publications = serving(restore(site), monkeypatch)
+        publications.open(private)
         chosen = append_command(
             private,
             {
@@ -108,18 +108,18 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
         draft = {"attempt": "saved-draft-0001", "text": "Keep these words"}
         write_draft(private, {"context": "general", "expect": [], "record": draft})
         # One private revision drops a page input and revises the document. Each
-        # commit activates the source, so the two edits land before the same one.
+        # publication activates the source, so the two edits land before the same
+        # one.
         (private / "page" / "obsolete.txt").unlink()
         (private / "index.html").write_text(
             (private / "index.html")
             .read_text()
             .replace("<h2>Plan</h2>", "<h2>Revised plan</h2>")
         )
-        with PageTransaction(private):
-            pass
+        settle(publications, private)
         httpd = LeafHTTPServer(
             ("127.0.0.1", 0),
-            website_server.site_endpoint(site, FakeCodexHarness()),
+            website_server.site_endpoint(site, FakeCodexHarness(), publications),
         )
         with running_http_server(httpd):
             media = base64.b64decode(
@@ -137,24 +137,13 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
                 media_answer = json.load(response)
                 assert "path" in media_answer, media_answer
                 media_path = media_answer["path"]
-        # A fresh process with no local receipts negotiates against the store's
+        # A fresh container, which restored the page and holds no reading of its
+        # last publication, publishes it once, negotiating against the store's
         # inventory. Only newly captured responses may need new chunks.
         uploads = len(stored["uploads"])
         previous = set(stored["blobs"])
         inventories = stored["inventories"]
-        subprocess.run(
-            [
-                sys.executable,
-                "-c",
-                (
-                    "from pathlib import Path; import sys; from leaf.records.transaction import PageTransaction; "
-                    "page = PageTransaction(Path(sys.argv[1])); page.__enter__(); page.__exit__(None, None, None)"
-                ),
-                str(private),
-            ],
-            env={**os.environ, "XDG_STATE_HOME": str(tmp_path / "fresh-process-state")},
-            check=True,
-        )
+        settle(Publications(site, RESTORED), private)
         assert not previous.intersection(stored["uploads"][uploads:])
         assert stored["inventories"] == inventories + 1
         publication = stored["publications"][-1]
@@ -212,41 +201,38 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
             key: view["document"]
             for key, view in recovered_state["browser"]["views"].items()
         } == {key: view["document"] for key, view in state["browser"]["views"].items()}
-        # Reads do not republish an unchanged canonical record.
+        # A page left as published publishes nothing again.
         count = len(stored["publications"])
-        with PageTransaction(private):
-            pass
+        settle(publications, private)
         assert len(stored["publications"]) == count
-        # Storage failure prevents success, naming the store's reason; retries can
-        # commit the local log.
+        # A publication the store refuses fails, naming the store's reason, and the
+        # next settle publishes the page.
         stored["fail"] = True
+        append_command(
+            private,
+            {
+                "kind": "comment",
+                "author": "user",
+                "revision": 2,
+                "text": "Retry this publication",
+                "attempt": "saved-comment-0002",
+            },
+        )
         with pytest.raises(
             PageStoreRefused, match="/publication answered 503: page store unavailable"
         ):
-            append_command(
-                private,
-                {
-                    "kind": "comment",
-                    "author": "user",
-                    "revision": 2,
-                    "text": "Retry this commit",
-                    "attempt": "saved-comment-0002",
-                },
-            )
+            settle(publications, private)
         stored["fail"] = False
-        with PageTransaction(private):
-            pass
+        settle(publications, private)
         assert len(stored["publications"]) == count + 1
         (private / "index.html").write_text(
             "<html><body>No valid document</body></html>"
         )
-        with PageTransaction(private):
-            pass
+        settle(publications, private)
         publication = stored["publications"][-1]
         invalid_state = json.loads(body("api/state"))
         assert invalid_state["source_error"]
         assert invalid_state["active"]["revision"] == 2
-        monkeypatch.setenv("LEAF_SITE_ROOT", str(replacement))
         next_comment = append_command(
             recovered,
             {
@@ -272,7 +258,6 @@ def test_a_later_release_restores_a_visitors_page_as_they_left_it(
     new release publishes its own first revision: their comment stands on the revision
     they read, which the container then serves itself, since the new release's assets
     hold only the revisions it published."""
-    from leaf_website.commit import PUBLISHER
     from leaf_website.storage import restore
 
     def release_site(name, page, release):
@@ -306,9 +291,8 @@ def test_a_later_release_restores_a_visitors_page_as_they_left_it(
     assert revision_path(later / "page", 1).stem != visited
     with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
-        monkeypatch.setenv("LEAF_SITE_ROOT", str(earlier))
-        assert restore(earlier)
-        monkeypatch.setenv("LEAF_PAGE_COMMIT", PUBLISHER)
+        publications = serving(restore(earlier), monkeypatch)
+        publications.open(earlier / "page")
         append_command(
             earlier / "page",
             {
@@ -319,14 +303,12 @@ def test_a_later_release_restores_a_visitors_page_as_they_left_it(
                 "attempt": "kept-comment-0001",
             },
         )
-        with PageTransaction(earlier / "page"):
-            pass
+        settle(publications, earlier / "page")
 
         stored["release"] = "1" * 64
-        monkeypatch.setenv("LEAF_SITE_ROOT", str(later))
-        monkeypatch.delenv("LEAF_PAGE_COMMIT")
-        assert restore(later)
-        monkeypatch.setenv("LEAF_PAGE_COMMIT", PUBLISHER)
+        # The later release's container restored the page, so it publishes it once,
+        # saving its responses for this release.
+        publications = serving(restore(later), monkeypatch)
         restored = later / "page"
         assert revision_path(restored, 1).stem == visited
         assert b"Plan, republished" not in revision_path(restored, 1).read_bytes()
@@ -334,8 +316,7 @@ def test_a_later_release_restores_a_visitors_page_as_they_left_it(
             event.get("text") == "Kept across the deploy"
             for event in read_events(restored)
         )
-        with PageTransaction(restored):
-            pass
+        settle(publications, restored)
         publication = stored["publications"][-1]
     document = b"".join(
         stored["blobs"][digest] for digest in publication["responses"][""]["chunks"]
@@ -349,8 +330,7 @@ def test_a_later_release_restores_a_visitors_page_as_they_left_it(
 def test_saved_website_record_keeps_an_unstamped_revisions_publication_date(
     page_dir, tmp_path, monkeypatch
 ):
-    from leaf_website.commit import PUBLISHER
-    from leaf_website.storage import restore
+    from leaf_website.storage import Publications, restore
 
     site = tmp_path / "site"
     private = site / "page"
@@ -365,20 +345,10 @@ def test_saved_website_record_keeps_an_unstamped_revisions_publication_date(
     expected = website_server.PageStateService(private).page_state()["browser"][
         "views"
     ][str(activation.revision)]["published_at"]
-    monkeypatch.setenv("LEAF_SITE_ROOT", str(site))
     with durable_page_store() as (store_url, _stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
         assert restore(site)
-        monkeypatch.setenv("LEAF_PAGE_COMMIT", PUBLISHER)
-
-        async def commit_with_running_loop():
-            with PageTransaction(private):
-                pass
-
-        # Playwright's session fixture may already own this thread's event loop.
-        # Give the active-loop publication case its own loop regardless of order.
-        with ThreadPoolExecutor(max_workers=1) as executor:
-            executor.submit(asyncio.run, commit_with_running_loop()).result()
+        settle(serving(Publications(site, RESTORED), monkeypatch), private)
         replacement = tmp_path / "replacement"
         shutil.copytree(site, replacement)
         restore(replacement)
@@ -396,7 +366,6 @@ def test_a_session_that_swaps_an_image_goes_on_saving(page_dir, tmp_path, monkey
     resources answer at, and an image answers at the page root, never there. A
     session that shows a screenshot, swaps it for another and goes on editing saves
     every revision, and both images at the page root."""
-    from leaf_website.commit import PUBLISHER
     from leaf_website.storage import restore
 
     publish(page_dir)
@@ -408,11 +377,10 @@ def test_a_session_that_swaps_an_image_goes_on_saving(page_dir, tmp_path, monkey
     manifest = json.loads(manifest_path.read_text())
     manifest["pages"]["/example"]["revisions"] = [revision_path(private, 1).stem]
     manifest_path.write_text(json.dumps(manifest))
-    monkeypatch.setenv("LEAF_SITE_ROOT", str(site))
     with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
-        assert restore(site)
-        monkeypatch.setenv("LEAF_PAGE_COMMIT", PUBLISHER)
+        publications = serving(restore(site), monkeypatch)
+        publications.open(private)
         shots = media_model.cmd_media(
             private,
             [
@@ -425,8 +393,7 @@ def test_a_session_that_swaps_an_image_goes_on_saving(page_dir, tmp_path, monkey
             for shot in shots
         ] + ["<h2>Plan, later</h2>"]:
             (private / "index.html").write_text(PAGE.replace("<h2>Plan</h2>", heading))
-            with PageTransaction(private):
-                pass
+            settle(publications, private)
         publication = stored["publications"][-1]
     assert latest_revision(private) == 4
     assert b"Plan, later" in b"".join(

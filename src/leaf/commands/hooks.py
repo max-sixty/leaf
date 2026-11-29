@@ -556,10 +556,9 @@ def main(
     The Click hook command is the caller.
     A watch owns leases, so it releases them when the harness terminates it.
 
-    A watch whose harness replaced the installed copy it loaded
-    (`state.CopyReplaced`) goes on as the watch of the copy now at that path, which
-    this process becomes through that copy's launcher, with the payload it started
-    with; an Interrupt it answers again leaves the turn its predecessor closed as it
+    A watch whose harness replaced the copy it loaded (`state.CopyReplaced`) goes on
+    as the watch of the copy now at that path, which this process becomes through
+    that copy's launcher, with the payload it started with; an Interrupt it answers again leaves the turn its predecessor closed as it
     was (`state.close_session_turn`). The harness started this process and waits on
     it: Pi's extension reads the line it prints and stops it by its pid, so the
     watch carries on under the new copy with no change to the extension. Exiting

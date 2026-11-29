@@ -150,8 +150,8 @@ from leaf.agents.delivery import (
 )
 from leaf.base.findings import Finding
 from leaf.base.harness import HOOK_TIMEOUT_S, Harness, claim_harness
-from leaf.base.schema import ANSWER_INSTRUCTION, PREVIEW_FILE
-from leaf.base.service import PREVIEW
+from leaf.base.schema import ANSWER_INSTRUCTION
+from leaf.base.service import is_preview
 from leaf.base.state import (
     STATUS_CHECKED_SUFFIX,
     STATUS_RENEWAL,
@@ -341,7 +341,7 @@ def read_plans(session_id: str) -> list[PagePlan]:
                         owed,
                         acknowledged_obligations(state),
                         watched,
-                        PREVIEW.file(page_dir / PREVIEW_FILE).exists(),
+                        is_preview(page_dir),
                         write_refusal(page_dir),
                         unready,
                     )

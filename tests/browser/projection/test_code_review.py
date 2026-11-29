@@ -979,6 +979,66 @@ def test_call_diff_roots_the_reader_closed_stay_closed_after_a_reload(browser, s
     expect(groups.first).to_have_attribute("open", "")
 
 
+def test_a_returning_root_the_reader_closed_opens_on_the_row_they_are_on(
+    browser, serve
+):
+    """A root the reader closed comes back closed with a later capture, unless the row
+    they are on moves into it: the user's place outweighs the fold they made before the
+    row arrived, so the root opens and they stay on the row."""
+    url = serve(
+        leaf_page(
+            "call diff returns",
+            '<h1 id="title">Request call change</h1>'
+            '<lf-call-diff id="returning-calls" source="returning-call-diff" '
+            'diff="patch"></lf-call-diff><lf-diff id="patch" source="review-patch">'
+            "</lf-diff>",
+        ),
+        packages=("diff",),
+    )
+    first = call_node("work()", "app.py", 1)
+    second = call_node("work()", "app.py", 20)
+    helper = call_node("helper()", "utils.py", 2)
+    other = call_node("other()", "utils.py", 3)
+
+    def capture(*roots):
+        page_data_model.cmd_data_set(
+            serve.page_dir, "returning-call-diff", call_diff(*roots)
+        )
+
+    capture(dict(first, children=[helper]), dict(second, children=[other]))
+    page = open_page(browser, url)
+    widget = page.locator("#returning-calls")
+    groups = widget.locator(".lf-call-group")
+    expect(groups).to_have_count(2)
+    # The reader closes the second root, as a press does.
+    groups.nth(1).evaluate("""group => {
+      window.folded = new Promise((resolve) =>
+        group.addEventListener('toggle', () => setTimeout(resolve), {once: true}));
+    }""")
+    groups.nth(1).locator(":scope > summary").click()
+    page.evaluate("() => window.folded")
+    # A capture takes it away, and the next brings it back closed as they left it.
+    capture(dict(first, children=[helper]))
+    told(page)
+    expect(groups).to_have_count(1)
+    capture(dict(first, children=[helper]), dict(second, children=[other]))
+    told(page)
+    expect(groups).to_have_count(2)
+    expect(groups.nth(1)).not_to_have_attribute("open", "")
+    # Taken away again, it comes back holding the row the reader is on, and opens.
+    capture(dict(first, children=[helper]))
+    told(page)
+    expect(groups).to_have_count(1)
+    location = widget.locator(".lf-call-location", has_text="utils.py:2")
+    location.focus()
+    capture(first, dict(second, children=[helper]))
+    told(page)
+    expect(groups).to_have_count(2)
+    expect(groups.nth(1)).to_have_attribute("open", "")
+    expect(location).to_be_visible()
+    expect(location.locator("xpath=ancestor::*[@data-lf-datum][1]")).to_be_focused()
+
+
 def test_call_diff_keeps_the_user_on_a_row_a_new_capture_moves(browser, serve):
     """A capture that reorders the roots moves the group the user is located in, and one
     that reorders a root's calls moves the row, each way keeping them on its location.

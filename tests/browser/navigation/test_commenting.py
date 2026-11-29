@@ -42,6 +42,7 @@ from render_harness import (
     select,
     sending,
     show_done,
+    stored_drafts,
     suggestion_control,
     told,
     write,
@@ -1559,6 +1560,135 @@ def test_c_comments_and_g_t_navigates_to_threads(browser, serve):
     # An empty list holds nothing to comment on, so `c` opens the page comment.
     page.keyboard.press("c")
     expect(comment).to_be_focused()
+
+
+def test_g_c_focuses_the_comment_field_from_every_context(browser, serve):
+    """`g C` always focuses the panel's comment field — even where `c` is claimed by
+    a focused obligation, selected text, an open panel view or thread, a folded panel, or
+    a stance (Draw or Design mode) — leaving views and stances without losing typed words."""
+    html = leaf_page(
+        "Direct page comment",
+        '<h1 id="t">Direct page comment</h1>'
+        '<p id="prose">A paragraph with words to select before commenting on the page.</p>'
+        '<lf-group id="pick-group" label="Direction"><h2 id="pick-h">Direction</h2>'
+        '<lf-options id="pick">'
+        '<lf-option id="a" label="Keep">Keep</lf-option>'
+        '<lf-option id="b" label="Rewrite">Rewrite</lf-option>'
+        "</lf-options></lf-group>",
+    )
+    url = serve(html)
+    _publish(serve.page_dir, 2, html, "two")
+    panel_comment(serve.page_dir, "A thread on the page.", None)
+    page = open_page(browser, url)
+
+    panel = page.locator(".lf-floating-panel")
+    comment = page.locator('.lf-fp-field leaf-text[name="comment"]')
+
+    def go_page_comment():
+        page.keyboard.press("g")
+        page.keyboard.press("Shift+c")
+        expect(comment).to_be_focused()
+
+    # From a focused obligation, where `c` would comment on the obligation instead.
+    page.keyboard.press("m")
+    expect(page.locator("#pick-group")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator(".lf-fab-rest")).to_have_attribute(
+        "aria-label", "Comment on group · Direction"
+    )
+    go_page_comment()
+    expect(page.locator(".lf-composer[data-lf-open]")).to_have_count(0)
+    # Inside the native editor, `g` types a letter rather than arming Go-to.
+    page.keyboard.type("go")
+    expect(comment).to_have_js_property("value", "go")
+    page.keyboard.press("Escape")
+    expect(comment).not_to_be_focused()
+    expect(comment).to_have_js_property("value", "go")
+
+    # From a text selection, where `c` would comment on the selected words.
+    prose = page.locator("#prose").bounding_box()
+    select(
+        page,
+        (prose["x"] + 2, prose["y"] + 4),
+        (prose["x"] + prose["width"] / 2, prose["y"] + 4),
+        steps=8,
+    )
+    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    go_page_comment()
+    page.keyboard.press("Escape")
+    expect(comment).not_to_be_focused()
+
+    # From Versions, which claims single letters and blocks `c` while letting `g` through.
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+v")
+    expect(panel).to_have_attribute("data-lf-open", "versions")
+    go_page_comment()
+    panel_settled(page, open=False)
+    page.keyboard.press("Escape")
+    expect(comment).not_to_be_focused()
+
+    # From an open panel thread (standing on the thread via `t`, where `c` would focus
+    # that thread's reply box).
+    page.keyboard.press("t")
+    expect(panel).to_have_attribute("data-lf-open", "thread")
+    go_page_comment()
+    panel_settled(page, open=False)
+    page.keyboard.press("Escape")
+    expect(comment).not_to_be_focused()
+
+    # From a folded panel.
+    page.keyboard.press(".")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    go_page_comment()
+    expect(panel).not_to_have_attribute("data-lf-rest", "mark")
+    page.keyboard.press("Escape")
+    expect(comment).not_to_be_focused()
+
+    # From Draw mode with ink drawn and its composer open: exits Draw mode, stands down
+    # the drawing composer without losing its strokes or words, unlocks the comment field,
+    # and preserves the page draft.
+    page.keyboard.press("w")
+    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
+    page.mouse.move(prose["x"] + 10, prose["y"] + 6)
+    page.mouse.down()
+    page.mouse.move(prose["x"] + prose["width"] * 0.4, prose["y"] + 12, steps=6)
+    page.mouse.up()
+    expect(page.locator(".lf-composer[data-lf-open]")).to_have_count(1)
+    expect(page.locator(".lf-fab-input")).to_be_focused()
+    page.keyboard.type("ink note")
+    # Move off the text input while both the drawing composer and Draw mode stay open.
+    page.keyboard.press("Shift+Tab")
+    expect(page.locator(".lf-composer[data-lf-open]")).to_have_count(1)
+    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
+    go_page_comment()
+    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+    expect(page.locator(".lf-composer[data-lf-open]")).to_have_count(0)
+    drafts = stored_drafts(page)
+    assert any(
+        (draft.get("payload") or {}).get("drawing") and draft.get("text") == "ink note"
+        for draft in drafts.values()
+    ), drafts
+    page.keyboard.type(" draw")
+    expect(comment).to_have_js_property("value", "go draw")
+    page.keyboard.press("Escape")
+    expect(comment).not_to_be_focused()
+
+    # From Design mode: exits Design mode, unlocks the field, and sends an unanchored comment.
+    page.keyboard.press("l")
+    expect(page.locator(".lf-fp-mode")).to_have_text("Design")
+    go_page_comment()
+    expect(page.locator(".lf-fp-mode")).to_be_hidden()
+    with sending(page, "page comment after g C"):
+        page.keyboard.type(" design")
+        expect(comment).to_have_js_property("value", "go draw design")
+        page.keyboard.press("Enter")
+
+    sent = [
+        event
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment" and event.get("text") == "go draw design"
+    ]
+    assert len(sent) == 1
+    assert "anchor" not in sent[0]
 
 
 # A deck's slides, each a section the page shows one at a time: two of words, and one

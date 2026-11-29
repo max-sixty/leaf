@@ -31,7 +31,6 @@ from leaf.base.schema import (
     DRAFTS_FILE,
     DRAFTS_LOCK,
     INTERACTIONS_FILE,
-    PAGE_PROCESS_FILES,
     SESSION_FILES,
     USER_VIEWS_FILE,
     USER_VIEWS_LOCK,
@@ -214,20 +213,6 @@ def _bound_stamps(page_dir: Path) -> list[tuple[str, object]]:
     # A bound file is stamped as its source reads it (`file_bindings.observed`), so
     # the news moves with every change that moves the source.
     return [(name, observed(path)) for name, path in _bound(page_dir)]
-
-
-def record_reading(page_dir: Path) -> str:
-    """Name durable page inputs with the same file stamps as live readings.
-
-    Claim, lease, stream and browser observations belong to a serving process.
-    A dormant publication excludes them, while bound external files still change
-    what its canonical state answers.
-    """
-    stamps = [
-        stamp for stamp in page_stamps(page_dir) if stamp[0] not in PAGE_PROCESS_FILES
-    ]
-    stamps.extend(_bound_stamps(page_dir))
-    return _token(stamps)
 
 
 # What a page has accumulated rather than what its author wrote: the log, and the

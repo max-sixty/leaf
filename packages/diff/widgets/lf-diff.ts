@@ -110,7 +110,13 @@ import {
   tabStore,
   threadSurface,
 } from "/runtime/portable-api.js";
-import { declare, defineWidget, Keys, widgetProps } from "/runtime/effect-widget.js";
+import {
+  declare,
+  defineWidget,
+  Keys,
+  Outputs,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import type { DrawnKeys } from "/runtime/effect-widget.js";
 import { Announce, KeepInTab } from "/runtime/widget-services.js";
 import {
@@ -2136,20 +2142,13 @@ const Failure = Schema.Struct({ key: Schema.String, message: Schema.String });
 const Itself = Schema.Unknown.annotate({
   toEquivalence: () => (a: unknown, b: unknown) => a === b,
 });
-const FileList = Schema.NullOr(
-  Data((value): value is DataFileList => isObject(value)).annotate({
-    toEquivalence: () => (a: DataFileList, b: DataFileList) =>
-      JSON.stringify(a) === JSON.stringify(b),
-  }),
-);
-
 // What Leaf hears of a drawing it can't read itself, once the draw has committed: each
-// authored note named for the slot it shows in, or its lost address; the `files`
-// output and its `change`; each new failure as the element's `error`; and the value the
-// datums were drawn from (`drawn`, module-state.md, "Marking drawn data"), said only
-// once every wanted file is drawn from its current parse (`marked`), so Leaf stamps the
-// marks with the value they show. It says the files stand drawn as it starts, which
-// keeps the authored slot from returning.
+// authored note named for the slot it shows in, or its lost address; each new failure
+// as the element's `error`; and the value the datums were drawn from (`drawn`,
+// module-state.md, "Marking drawn data"), said only once every wanted file is drawn
+// from its current parse (`marked`), so Leaf stamps the marks with the value they show.
+// It says the files stand drawn as it starts, which keeps the authored slot from
+// returning.
 const Present = Mount.makeStream(
   "PresentDiff",
   {
@@ -2159,7 +2158,6 @@ const Present = Mount.makeStream(
       places: Schema.Array(
         Schema.Struct({ slot: Schema.String, unmatched: Schema.NullOr(Schema.String) }),
       ),
-      files: FileList,
       failures: Schema.Array(Failure),
       marked: Schema.NullOr(Schema.String),
       value: Itself,
@@ -2182,11 +2180,6 @@ const Present = Mount.makeStream(
             keeps(node, "data-lf-unmatched", place?.unmatched ?? null);
           }
           host.classList.toggle("lf-rendered", next.rendered);
-          const files = JSON.stringify(next.files);
-          if (!previous || JSON.stringify(previous.files) !== files) {
-            Object.assign(host, { files: next.files });
-            host.dispatchEvent(new Event("change"));
-          }
           const reported = new Set(previous?.failures.map(({ key }) => key));
           for (const { key, message } of next.failures)
             if (!reported.has(key)) reportFailure(host, new Error(message));
@@ -2958,7 +2951,6 @@ function view(h: H, props: DiffProps, model: DiffModel) {
                 host: props.host,
                 notes: props.notes,
                 places: places.map(({ slot, unmatched }) => ({ slot, unmatched })),
-                files: outputOf(props, derived),
                 failures: failuresOf(props, derived),
                 marked: derived.settled
                   ? joined(
@@ -2979,6 +2971,12 @@ function view(h: H, props: DiffProps, model: DiffModel) {
                 .map((place) => noteSlot(h, place.slot)),
             )
         : null,
+      // The `files` output, once the files it lists stand drawn, on a node of its own,
+      // since every other node here holds a Mount.
+      h.span
+        .key("outputs")
+        .attr("hidden", "")
+        .onMount(Outputs({ files: ready || failed ? outputOf(props, derived) : null })),
     );
 }
 

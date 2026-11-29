@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
-from conftest import LEAF_COMMAND, hooks_run_this_tree
+from conftest import LEAF_COMMAND
 from interact_support import (
     COMMAND_HUB_PACKAGE,
     PAGE,
@@ -667,7 +667,6 @@ def test_read_commands_leave_an_older_page_and_its_server_alone(claimed, server)
     vendored_at_another_protocol(claimed)
     revisions = interact_files.list_revisions(claimed)
     recorded = (claimed / schema_model.LAYER_FILE).read_bytes()
-    hooks_run_this_tree("s2")
     for command in (
         ["page", "state", str(claimed)],
         ["page", "events", str(claimed)],

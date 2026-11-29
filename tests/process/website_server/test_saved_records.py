@@ -33,7 +33,7 @@ from leaf.serving import drafts as drafts_model
 from leaf.source.file_bindings import bind_file, unbind_file
 from leaf.source.structure import SourceDocument
 from leaf_website import server as website_server
-from leaf_website.storage import Publications
+from leaf_website import storage
 from process.website_server import (
     FakeCodexHarness,
     get,
@@ -192,7 +192,9 @@ def durable_page_store():
         yield f"http://127.0.0.1:{server.server_address[1]}", stored
 
 
-def serving(publications: Publications | None, monkeypatch) -> Publications:
+def serving(
+    publications: storage.Publications | None, monkeypatch
+) -> storage.Publications:
     """`publications` as `server.main` serves with them, which also keep each page's
     drafts store of record (`drafts.host`)."""
     assert publications is not None
@@ -205,7 +207,7 @@ def serving(publications: Publications | None, monkeypatch) -> Publications:
 RESTORED = frozenset({"/example"})
 
 
-def settle(publications: Publications, page_dir) -> None:
+def settle(publications: storage.Publications, page_dir) -> None:
     """Publish `page_dir` as the server does, from a thread of its own, since
     Playwright's session fixture may already own this thread's event loop, and the
     capture of saved responses runs one."""
@@ -348,7 +350,7 @@ def test_publishing_saved_responses_keeps_the_reading_a_tab_holds(
     held = tail.answer(service.page_state(), None, private)["browser"]["basis"]["key"]
     with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
-        publications = serving(Publications(site, RESTORED), monkeypatch)
+        publications = serving(storage.Publications(site, RESTORED), monkeypatch)
         settle(publications, private)
         assert stored["publications"]
     assert "since" in tail.answer(service.page_state(), held, private)
@@ -683,7 +685,6 @@ def test_a_read_while_the_agents_edit_uploads_answers_at_once(
     """A tab reads the page while its follower uploads the agent's last edit, as when
     it fetches the revision the agent's stream announced. A read changes nothing of
     the visitor's, so it is answered without waiting for that upload."""
-    from leaf_website import storage
     from leaf_website.storage import restore
 
     site = tmp_path / "site"
@@ -730,7 +731,6 @@ def test_a_settle_after_one_whose_source_moved_as_it_was_checked_publishes(
     page is back as the publication before left it, and though a tab's read activates
     the page again while the publication uploads (`storage.Publications`)."""
     from leaf.records import revisioning
-    from leaf_website import storage
     from leaf_website.storage import restore
 
     site = tmp_path / "site"
@@ -756,7 +756,7 @@ def test_a_settle_after_one_whose_source_moved_as_it_was_checked_publishes(
     with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
         assert restore(site)
-        publications = serving(Publications(site, RESTORED), monkeypatch)
+        publications = serving(storage.Publications(site, RESTORED), monkeypatch)
         settle(publications, private)
         os.replace(source, aside)
         source.write_text(PAGE.replace("</h2>", "</h2><lf-no-such-widget>", 1))
@@ -789,7 +789,7 @@ def test_a_page_whose_directory_cant_be_read_whole_is_not_published(
     with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
         assert restore(site)
-        publications = serving(Publications(site, RESTORED), monkeypatch)
+        publications = serving(storage.Publications(site, RESTORED), monkeypatch)
         notes.chmod(mode)
         try:
             with pytest.raises(PermissionError):

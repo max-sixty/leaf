@@ -1656,7 +1656,11 @@ def initial_state(
     return scope_page_urls(state, page_root)
 
 
-def close_on_signal(httpd: LeafHTTPServer, agent_harness: WebsiteCodexHarness) -> None:
+def close_on_signal(
+    httpd: LeafHTTPServer,
+    agent_harness: WebsiteCodexHarness,
+    publications: Publications | None,
+) -> None:
     """Close the App Server on the path a stop signal takes out of this process.
 
     uvicorn handles the signal while the serving loop runs: it stops the loop, puts
@@ -1679,6 +1683,8 @@ def close_on_signal(httpd: LeafHTTPServer, agent_harness: WebsiteCodexHarness) -
         httpd.server_close()
         try:
             agent_harness.close()
+            if publications is not None:
+                publications.close()
         finally:
             signal.signal(signum, signal.SIG_DFL)
             signal.raise_signal(signum)
@@ -1709,7 +1715,7 @@ def main(port: int) -> None:
         ("0.0.0.0", port), site_endpoint(site_root, agent_harness, publications)
     )
     log_agent("container_http_ready", port=httpd.server_address[1])
-    close_on_signal(httpd, agent_harness)
+    close_on_signal(httpd, agent_harness, publications)
     watch_stalls(httpd.server_address[1], log_agent)
     agent_harness.prewarm()
     try:
@@ -1717,3 +1723,5 @@ def main(port: int) -> None:
     finally:
         httpd.server_close()
         agent_harness.close()
+        if publications is not None:
+            publications.close()

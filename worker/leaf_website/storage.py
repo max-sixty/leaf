@@ -588,6 +588,11 @@ class Publications:
         self.restored = restored
         self.lock = threading.Lock()
         self.pages: dict[Path, _Page] = {}
+        # Each follower's thread and its watch, and whether the server has stopped
+        # them (`close`).
+        self.followers: list[threading.Thread] = []
+        self.watches: dict[Path, FileChanges] = {}
+        self.closing = threading.Event()
 
     def open(self, page_dir: Path) -> None:
         """Take `page_dir` as the store holds it, where the server hasn't yet, and
@@ -598,15 +603,29 @@ class Publications:
             return
         page = self._page(page_dir)
         with self.lock:
-            if page.followed:
+            if page.followed or self.closing.is_set():
                 return
             page.followed = True
-        threading.Thread(
-            target=self._follow,
-            args=(page_dir,),
-            name=f"publish {self.roots[page_dir]}",
-            daemon=True,
-        ).start()
+            follower = threading.Thread(
+                target=self._follow,
+                args=(page_dir,),
+                name=f"publish {self.roots[page_dir]}",
+                daemon=True,
+            )
+            self.followers.append(follower)
+        follower.start()
+
+    def close(self) -> None:
+        """Stop following the site's pages, as the server does when it stops, and
+        return once each follower's publication under way has ended."""
+        with self.lock:
+            self.closing.set()
+            watches = list(self.watches.values())
+            followers = list(self.followers)
+        for changes in watches:
+            changes.close()
+        for follower in followers:
+            follower.join()
 
     def settle(self, page_dir: Path, *, wait: bool = True) -> None:
         """Publish `page_dir` where it moved from what the store holds, and return
@@ -665,7 +684,7 @@ class Publications:
         changes: FileChanges | None = None
         watched = None
         retry = None
-        while True:
+        while not self.closing.is_set():
             try:
                 # A new watch where the page's bindings or its directory moved, taken
                 # before the old one closes, so a change between the two is heard.
@@ -676,8 +695,12 @@ class Publications:
                         FileChanges(roots, partial(_followed, page_dir, outside)),
                     )
                     watched = plan
+                    with self.lock:
+                        self.watches[page_dir] = changes
                     if replaced is not None:
                         replaced.close()
+                    if self.closing.is_set():
+                        break
                 # Taken before `settle` reads the page, so a write during a
                 # publication wakes the next wait, and before the plan is read again,
                 # so a binding that moved since the watch was taken is watched anew.
@@ -697,7 +720,9 @@ class Publications:
                 if changes is not None:
                     changes.close()
                     changes = None
-                time.sleep(retry)
+                self.closing.wait(retry)
                 continue
             retry = None
             changes.wait(generation, None)
+        if changes is not None:
+            changes.close()

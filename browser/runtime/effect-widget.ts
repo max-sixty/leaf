@@ -191,8 +191,9 @@
      `focusDestination`. Its focus takes only `preventScroll`, so every focus it makes
      is a `move`, a return included. Its reveal takes only `block`, `inline` and
      `behavior`, so a reveal kept within one box (`within`) or taking in more than the
-     node (`including`), as a tab strip's is, goes through `scrollIntoView` from a
-     Mount.
+     node (`including`), as a tab strip's is, goes through `scrollIntoView` from the
+     widget's own Command, which finds the node through `Renderer.Refs` once its
+     update's draw has committed (lf-tabs.js).
    - The controlled `.open()` writes the Model's value on every draw and in the frame
      after each `toggle`. The browser reports a fold a task after making it, so a
      write in between undoes a fold whose `toggle` hasn't arrived, as a summary press,

@@ -1,4 +1,4 @@
-/* The file a served page answers a root-absolute module specifier with.
+/* The file a served page answers a composed module specifier with.
 
    A served page answers the runtime's modules at `/runtime/…`, its vendored bundles at
    `/vendor/…` and its widget modules at `/widgets/…`. Each of those three is a composed
@@ -6,9 +6,12 @@
    package's, the last to hold a name winning (`composed_dir_files` in `layer.py`). A
    bundle in particular lives in the package whose widget imports it, so mapping
    `/vendor/` onto the layer's half alone would send a widget to a path that never held
-   its bundle. No test selects packages, so the composition here is every bundled one. */
+   its bundle. Relative imports start from the importing module's served path, so
+   an entry in a package can share chunks with a runtime entry. No test selects
+   packages, so the composition here is every bundled one. */
 
 import { existsSync, readdirSync } from "node:fs";
+import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const at = (path) => fileURLToPath(new URL(path, import.meta.url));
@@ -22,8 +25,19 @@ export const ROOTS = [
     .sort(),
 ];
 
-// The absolute path of `specifier`'s file, or undefined where it names none.
-export const served = (specifier) =>
-  /^\/(runtime|vendor|widgets)\//.test(specifier)
-    ? ROOTS.map((root) => root + specifier).findLast(existsSync)
-    : undefined;
+const composed = /^\/(runtime|vendor|widgets)\//;
+
+// The absolute file path, or undefined for an import outside the composition.
+export function served(specifier, parentURL) {
+  if (specifier.startsWith("./") || specifier.startsWith("../")) {
+    if (!parentURL?.startsWith("file:")) return;
+    const parent = fileURLToPath(parentURL);
+    const root = ROOTS.find((root) => parent.startsWith(`${root}/`));
+    if (!root) return;
+    const from = parent.slice(root.length);
+    if (!composed.test(from)) return;
+    specifier = posix.resolve(posix.dirname(from), specifier);
+  }
+  if (composed.test(specifier))
+    return ROOTS.map((root) => root + specifier).findLast(existsSync);
+}

@@ -44,15 +44,12 @@ const WorkerDisclosure = Mount.makeStream(
         if (stateWord !== null) keeps(host, "state", stateWord);
         if (report === null) return Component.noop;
         const unchanged = sameReport(shown, report);
-        const pending =
-          held.hold(report, unchanged ? report : shown) !== report;
+        const pending = held.hold(report, unchanged ? report : shown) !== report;
         if (host.hasAttribute("data-atlas-pending") !== pending) {
           host.toggleAttribute("data-atlas-pending", pending);
           host.dispatchEvent(new Event("atlas-reading", { bubbles: true }));
         }
-        return pending || unchanged
-          ? Component.noop
-          : Message.ReportRead({ report });
+        return pending || unchanged ? Component.noop : Message.ReportRead({ report });
       },
     );
     const requests = Stream.fromEventListener(host, "atlas-show-latest").pipe(
@@ -79,7 +76,9 @@ export const AtlasWorker = Html.component({
   view: (h, { report }) => {
     const { host, stateWord, quiet } = h.props;
     const disclosure = h.details
-      .onMount(WorkerDisclosure({ host, stateWord, report: h.props.report, shown: report }))
+      .onMount(
+        WorkerDisclosure({ host, stateWord, report: h.props.report, shown: report }),
+      )
       .children(
         h.summary.attr("part", "summary").children(
           h.slot.attr("name", "name").children(host.id),

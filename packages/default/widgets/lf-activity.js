@@ -64,11 +64,7 @@ import { KeepInTab, OpenThread } from "/runtime/widget-services.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
-import {
-  loadMarkdown,
-  markdownReady,
-  markdownWords,
-} from "/runtime/lib/markdown.js";
+import { loadMarkdown, markdownReady, markdownWords } from "/runtime/lib/markdown.js";
 import { excerptWords } from "/runtime/lib/words.js";
 
 const NAME = 60;
@@ -369,7 +365,11 @@ export const Activity = Html.component({
     const feed =
       ready && (model.shown === null || (model.open && news))
         ? h.div.onMount(
-            HoldRows({ host: h.props.host, current: h.props.current, shown: model.shown ?? rows }),
+            HoldRows({
+              host: h.props.host,
+              current: h.props.current,
+              shown: model.shown ?? rows,
+            }),
           )
         : h.div;
     return feed.children(

@@ -114,18 +114,15 @@ the members are views of the page (`module-state.md`, "State only this tab keeps
 
 A list fed by the log or the clock, such as a feed of reports, shouldn't push the text
 the user is reading. Create `new HeldReading(widget, region, changed)` with the widget
-element. `region()` returns the nodes the list draws into and `changed()` requests a
-redraw. Pass `hold()` a value that compares equal with `===` when the reading stays
-the same, such as `JSON.stringify` of the rows. Draw the value it returns. It keeps
-the previous reading while growth would move what the user sees and calls `changed()`
-when growth goes out of sight. If the Model already owns the drawn value, pass it
-as the second argument to `hold(current, shown)`. The reading then uses that value
-for this decision without storing a copy.
+element. Return the list's nodes from `region()` and request a redraw from `changed()`.
+Draw the value `hold(current)` returns. Pass a value that compares equal with `===` when
+the reading stays the same, such as `JSON.stringify` of the rows. When a Model already
+owns the drawn value, pass it to `hold(current, shown)`. Check whether links and
+controls are still available even when the reading holds their previous labels.
 
-A “Show new” control can issue `ShowHeld` to show every reading its widget owns.
-On one reading, `show()` admits the next value and requests a redraw, and `release()`
-admits the next value on the caller's draw. A Mount that creates a reading calls
-`dispose()` when its scope closes, even if the widget is still connected.
+A “Show new” control can issue `ShowHeld` for every reading its widget owns. On one
+reading, use `show()` to release and request a redraw, or `release()` if the caller
+already redraws. A Mount that creates a reading calls `dispose()` when its scope closes.
 
 ### Scrolling to a destination
 

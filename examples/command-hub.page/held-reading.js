@@ -18,11 +18,14 @@ export function withHeldReading(host, changes, region, read) {
       let nodes = [];
       /** @type {HeldReading<T>} */
       const held = yield* Effect.acquireRelease(
-        Effect.sync(() => new HeldReading(
-          host,
-          () => nodes,
-          () => Queue.offerUnsafe(wakes, undefined),
-        )),
+        Effect.sync(
+          () =>
+            new HeldReading(
+              host,
+              () => nodes,
+              () => Queue.offerUnsafe(wakes, undefined),
+            ),
+        ),
         (reading) => Effect.sync(reading.dispose),
       );
       return Stream.zipLatestWith(

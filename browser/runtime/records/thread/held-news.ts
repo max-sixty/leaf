@@ -722,34 +722,31 @@ export function showHeldReadings(owner: Element) {
   for (const reading of heldBy.get(owner) ?? []) reading.show();
 }
 
-/** One region's reading, held while drawing it would move what the reader sees.
- *  `owner` is the widget, `region()` gives the nodes the reading draws, and `changed()`
- *  draws the widget again.
- *  A reading is a value equal to the one drawn last exactly when it draws at the same
- *  size, such as the keys of its rows. `hold(reading)` returns the reading to draw:
- *  `reading` where it is the first, where it equals the one drawn last, or where growth
- *  anywhere in the region would move nothing the user sees (dom/geometry.js,
- *  `growthIsSeen`), since a row may change anywhere in it; otherwise the reading drawn
- *  last. What it holds shows when the user opens it (`release` or `show`), or once
- *  that growth would move nothing seen. The wait lasts while `owner` stands: a departure
- *  ends it and a return takes it up again, since a return draws nothing again. Current
- *  activation availability is not a retained presentation: callers refresh it
- *  from its current owner even while the reading holds. */
+/** Holds a region's reading while growth would move what the reader sees.
+ *  `region()` gives the nodes the reading draws. Once ready, `hold(current)` remembers
+ *  the returned reading as the next baseline. `hold(current, shown)` uses the caller's
+ *  drawn value for this decision and leaves the remembered baseline alone.
+ *
+ *  During preparation, `hold` returns `current`, and the one-argument form clears
+ *  the remembered baseline. Once ready, `hold` returns `current` after release, if
+ *  the baseline is null or strictly equals `current`, if reading is interrupted,
+ *  or if growth would leave the reader's place alone. Otherwise it returns the
+ *  baseline and watches the region. When growth would no longer move what the
+ *  reader sees, the watch calls `show()` to release and request a redraw through
+ *  `changed()`.
+ *
+ *  The reading registers with `owner` for `ShowHeld`. Disconnecting pauses its
+ *  viewport watch and reconnecting resumes it. `dispose()` stops the watch and
+ *  removes the connection subscription and `ShowHeld` registration. */
 export class HeldReading<T> {
   #region;
   #changed;
-  /** End this reading's viewport watch and its registration for the owner's ShowHeld. */
   readonly dispose;
   #shown: T | null = null;
   #released = false;
-  #watch: { nodes: readonly Element[]; stop: (() => void) | null } | null =
-    null;
+  #watch: { nodes: readonly Element[]; stop: (() => void) | null } | null = null;
 
-  constructor(
-    owner: Element,
-    region: () => readonly Element[],
-    changed: () => void,
-  ) {
+  constructor(owner: Element, region: () => readonly Element[], changed: () => void) {
     this.#region = region;
     this.#changed = changed;
     let held = heldBy.get(owner);

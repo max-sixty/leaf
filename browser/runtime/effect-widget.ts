@@ -224,7 +224,7 @@ import { scrollIntoView } from "./readings/landing-scroll.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
-import { leafServices } from "./widget-services.js";
+import { leafServices, type LeafServices } from "./widget-services.js";
 import { share } from "./base/snapshot.js";
 import type { Renderer } from "@effect/ui";
 import type { ScopeOptions } from "./base/command-declaration.js";
@@ -236,7 +236,7 @@ export const widgetProps = { state: Schema.optional(Schema.Unknown) };
 
 // What a component's Commands and Mounts may ask for: Leaf's services and the
 // `Html.Host` the element gives it (`leafHost`).
-type Provided = Layer.Success<ReturnType<typeof leafServices>> | Html.Host;
+type Provided = LeafServices | Html.Host;
 
 // The options of a widget whose component takes `Props`, holds `Model` and hears `Msg`.
 // `inputs` returns the props and may leave out optional ones, such as `state`, which
@@ -703,9 +703,9 @@ export function defineWidget<Props extends object, Model, Msg>(
       );
       const root = (this.#root = Effect.runSync(
         mounting.pipe(
-          leafServices(this),
           Effect.provideService(Scheduler.Scheduler, microtasks),
           Scope.provide(scope),
+          leafServices(this),
         ),
       ));
       const held = this.#held.splice(0);

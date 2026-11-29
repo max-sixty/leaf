@@ -133,13 +133,26 @@ const send = (
     return (await delivery) ? ("admitted" as const) : ("refused" as const);
   });
 
+/** Every service a widget may ask of Leaf, which `leafServices` provides. */
+export type LeafServices =
+  | RecordAction
+  | TakeBack
+  | OpenObligation
+  | NextOnMe
+  | NavigateToDatum
+  | Announce
+  | KeepInTab
+  | OpenThread
+  | StartThread
+  | ShowHeld;
+
 /** Provide Leaf's services for the widget `element` to an effect, as
  *  `effect.pipe(leafServices(element))`. Each is the implementation `X.toLayer(fn)`
  *  would hold, provided as it stands: building a Layer on every mount cost each widget
  *  more than its own first draw. */
 export const leafServices =
   (element: Element) =>
-  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  <A, E>(effect: Effect.Effect<A, E, LeafServices>): Effect.Effect<A, E> =>
     effect.pipe(
       Effect.provideService(RecordAction, (args) =>
         send(element, "lf-action", stripUndefined(args)),

@@ -125,6 +125,8 @@ const send = (element, type, detail) =>
     return (await delivery) ? "admitted" : "refused";
   });
 
+/** Every service a widget may ask of Leaf, which `leafServices` provides. */
+
 /** Provide Leaf's services for the widget `element` to an effect, as
  *  `effect.pipe(leafServices(element))`. Each is the implementation `X.toLayer(fn)`
  *  would hold, provided as it stands: building a Layer on every mount cost each widget

@@ -643,9 +643,9 @@ export function defineWidget(
       });
       const root = (this.#root = Effect.runSync(
         mounting.pipe(
-          leafServices(this),
           Effect.provideService(Scheduler.Scheduler, microtasks),
           Scope.provide(scope),
+          leafServices(this),
         ),
       ));
       const held = this.#held.splice(0);

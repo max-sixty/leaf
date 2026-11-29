@@ -16,8 +16,9 @@ from interact_support import (
     revision_root,
     running_http_server,
 )
-from process.website_server import (
+from process.website_server import (  # noqa: F401 (fixture)
     FakeCodexHarness,
+    _no_publications_outlive_their_test_fixture,
     write_manifest,
 )
 from process.website_server.test_saved_records import (

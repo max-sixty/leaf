@@ -423,28 +423,20 @@ diff lists or the step a film shows. Its registry entry declares
 `$data.contracts` entry, and the output's name is the element property that holds it.
 Leaf relies on two things: the property gives the complete value, or `null` while
 there is none, and the element says `change` after each new value, once it is drawn,
-as a form control does for `value`. A component gives the property as one of its
-`members` (`module-widgets.md`), whose `set` throws where only the widget sets the
-value, and the Mount that sees a new value drawn says `change` a microtask later,
-where the member still gives that value (`module-widgets.md`, "Effect lifetimes"):
+as a form control does for `value`. A component's view states its outputs with
+`Outputs`, from its Model and props, on a node no other Mount stands on. The element
+then holds each as a read-only property, which says `change` once a draw that moves
+it has committed:
 
 ```js
-defineWidget("lf-file-list", FileList, {
-  members: {
-    files: {
-      get: ({ files }) => files,
-      set: () => {
-        throw new TypeError("files is read-only");
-      },
-    },
-  },
-});
+import { Outputs } from "/runtime/effect-widget.js";
 
-// In a Mount whose args carry the files the view drew, compared as themselves:
-queueMicrotask(() => {
-  if (element.files === files) element.dispatchEvent(new Event("change"));
-});
+// In the view:
+h.div.onMount(Outputs({ files: h.props.exhibit ? null : model.files }));
 ```
+
+A property a verb also records stays one of the component's `members` instead
+(`module-widgets.md`, "`record.property`").
 
 A consumer reads an external source or another widget's output through the same kind
 of input, declaring `source`, `reference` or both:

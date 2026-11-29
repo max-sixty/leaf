@@ -16,7 +16,13 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
-import { Keys, Margin, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  Keys,
+  Margin,
+  Outputs,
+  defineWidget,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { RecordAction } from "/runtime/widget-services.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
@@ -367,6 +373,96 @@ test("a member the page set before the tag was defined reaches the Model once it
   try {
     assert.equal(Object.hasOwn(el, "at"), false);
     assert.equal(el.at, 7);
+  } finally {
+    el.remove();
+  }
+});
+
+// A widget whose view states, as its outputs, the decision Leaf's reading holds and
+// the number its Model holds, and draws both in its `<output>`, so each `change` can be
+// checked against what the element shows.
+const Held = Html.component({
+  name: "Held",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({ at: Schema.Number }),
+  message: DialMessage,
+}).make({
+  init: () => ({ at: 0 }),
+  update: (_$, /** @type {{at: number}} */ message) => ({ at: message.at }),
+  view: (h, /** @type {{at: number}} */ model) => {
+    const decision = /** @type {any} */ (h.props.state)?.decide ?? null;
+    return h.div.children(
+      h.output.children(`${decision?.value ?? "none"}@${model.at}`),
+      h.span.attr("hidden", "").onMount(Outputs({ decision, count: model.at })),
+    );
+  },
+});
+
+/** An element of a new tag drawing `Held`, and what it showed, and held, at each
+ *  `change` it said. */
+function held() {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Held, { members: dialMembers });
+  const el =
+    /** @type {HTMLElement & {state: unknown, at: number, decision: unknown}} */ (
+      document.createElement(tag)
+    );
+  /** @type {unknown[][]} */
+  const said = [];
+  el.addEventListener("change", () =>
+    said.push([shown(el), el.decision, /** @type {any} */ (el).count]),
+  );
+  return { el, said };
+}
+
+// Every microtask queued so far has run, the draw's and the commit's after it.
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test("a view's outputs are its element's properties once each draw commits, said with change as a prop or the Model moves them", async () => {
+  const { el, said } = held();
+  // No draw has committed, so the element holds no output.
+  assert.equal(el.decision, undefined);
+  document.body.append(el);
+  try {
+    await settled();
+    assert.deepEqual(said, [["none@0", null, 0]]);
+    el.state = { decide: { value: "ship" } };
+    await settled();
+    assert.deepEqual(said.at(-1), ["ship@0", { value: "ship" }, 0]);
+    el.at = 2;
+    await settled();
+    assert.deepEqual(said.at(-1), ["ship@2", { value: "ship" }, 2]);
+    assert.equal(said.length, 3);
+    assert.throws(() => {
+      el.decision = null;
+    }, TypeError);
+  } finally {
+    el.remove();
+  }
+});
+
+test("a redraw whose outputs read the same says nothing and keeps each object, which stands after the root closes", async () => {
+  const { el, said } = held();
+  document.body.append(el);
+  try {
+    el.state = { decide: { value: "ship" } };
+    await settled();
+    const decision = el.decision;
+    const heard = said.length;
+    // A new reading always redraws, here with the same decision.
+    el.state = { decide: { value: "ship" } };
+    await settled();
+    assert.equal(said.length, heard);
+    assert.equal(el.decision, decision);
+    // Out of the document long enough for its root to close.
+    el.remove();
+    await settled();
+    assert.equal(el.decision, decision);
+    // A new root says its first values, as after a reload.
+    document.body.append(el);
+    await settled();
+    assert.equal(said.length, heard + 1);
+    assert.equal(el.decision, decision);
   } finally {
     el.remove();
   }

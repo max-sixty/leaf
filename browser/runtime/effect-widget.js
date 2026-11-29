@@ -114,9 +114,11 @@
    does, within this document. Effect UI's own host does the rest.
 
    Declarations. A widget's keys are a scope its view states with `Keys` (below), from
-   its Model, and its margin entries are a contribution its view states with `Margin`
+   its Model, its margin entries are a contribution its view states with `Margin`
    (below), whose entries Leaf draws beside its element (module-annotations.md, "Margin
-   contributions"). It sets each other member Leaf reads off its element, such as its thread
+   contributions"), and its outputs are values its view states with `Outputs` (below),
+   which its element's properties of those names give (package-data.md, "Widget
+   outputs"). It sets each other member Leaf reads off its element, such as its thread
    outlets (`threadOutlets`), with `declare(node, declarations)` from a Mount, where
    `node` is one its view drew. `DECLARED` lists those members, and `declare` refuses
    any other key. Each stands on the element until the root closes. A Mount on a node
@@ -264,6 +266,7 @@
      node focusable across both states (lf-activity.js, a row's target). */
 import {
   Cause,
+  Component,
   Effect,
   Equal,
   Exit,
@@ -569,6 +572,65 @@ const MarginMount = Mount.makeStream(
  *  quoted in an exhibit states none. A node takes one Mount, so where `Keys` stands on
  *  a node, `Margin` stands on another. */
 export const Margin = MarginMount;
+
+// Each widget's outputs, by name, as its last committed draw stated them, which its
+// element's properties of those names give, the root that drew them closed or not.
+const outputsOf = new WeakMap();
+
+const OutputsMount = Mount.make(
+  "Outputs",
+  { args: { values: Schema.Any.annotate({ toEquivalence: () => sameDrawn }) } },
+  (node, args, changes) =>
+    Effect.gen(function* () {
+      const element = drawerOf(node.parentNode);
+      if (!element) return Component.noop;
+      const outputs = outputsOf.get(element) ?? new Map();
+      outputsOf.set(element, outputs);
+      // A root says its first values whatever an earlier root said, as a reload does.
+      let first = true;
+      const state = (values) => {
+        let moved = first;
+        first = false;
+        for (const [name, value] of Object.entries(values)) {
+          if (!outputs.has(name))
+            Object.defineProperty(element, name, {
+              configurable: true,
+              enumerable: true,
+              get: () => outputs.get(name),
+            });
+          const was = outputs.get(name);
+          // An equal value keeps the object readers hold, so they read nothing into it.
+          const now = share(was, value);
+          if (now !== was) moved = true;
+          outputs.set(name, now);
+        }
+        if (moved) element.dispatchEvent(new Event("change"));
+      };
+      // As `Keys` does, the first draw's values stand at once, and a later draw's once
+      // it has committed.
+      state(args.values);
+      yield* Stream.runForEach(Stream.drop(changes, 1), ({ values }) =>
+        Effect.andThen(
+          afterCommit,
+          Effect.sync(() => state(values)),
+        ),
+      );
+      return Component.noop;
+    }),
+);
+
+/** The widget's outputs (package-data.md, "Widget outputs"):
+ *  `h.div.onMount(Outputs({ files }))`, where each key names an output the tag's
+ *  registry entry declares, and its value is the output's complete value, or null,
+ *  which the view derives from its Model and props on each draw. Each named property of
+ *  the element gives the value of the last committed draw, and is read-only; an
+ *  element whose first draw has not committed has none. After a draw commits, the
+ *  element says `change` where a value differs from the last one its property gave, by
+ *  identity and then by value as `share` compares, and with the first values each root
+ *  states. A draw whose values read the same says nothing. Out of the document, each
+ *  property keeps the value the closed root ended with. A node takes one Mount, so
+ *  where `Keys` or another Mount stands on a node, `Outputs` stands on another. */
+export const Outputs = (values) => OutputsMount({ values });
 
 /** State `declarations` on the widget whose root drew `node`, until that root closes,
  *  and say them, so Leaf reads them again. */

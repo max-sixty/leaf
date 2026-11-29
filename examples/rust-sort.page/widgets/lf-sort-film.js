@@ -2,8 +2,8 @@
 // The view draws the whole frame, with each slice slot, scratch lane, run stack,
 // collapse clause and moment marked as a Leaf visual part.
 //
-// After each changed source-line range commits, the film publishes it as playhead and
-// says change, so each lf-code excerpt follows the slice.rs lines it holds. Following
+// The view states the source-line range of the step it draws as the playhead output,
+// so each lf-code excerpt follows the slice.rs lines it holds. Following
 // a moment thread restores its input and shuffle, then holds that step. A moment
 // already on screen can be held as Leaf reads it; a moment in another frame travels
 // through lfRevealDatum, which lets Leaf wait for the new drawing.
@@ -17,7 +17,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Keys, declare, defineWidget } from "/runtime/effect-widget.js";
+import { Keys, Outputs, declare, defineWidget } from "/runtime/effect-widget.js";
 import { frameFor } from "/runtime/widget-api.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -208,7 +208,6 @@ const PublishFrame = Mount.makeStream(
   "PublishSortFrame",
   {
     args: {
-      lines: Schema.NullOr(Schema.String),
       moment: Schema.String,
       width: Schema.Number,
     },
@@ -219,14 +218,12 @@ const PublishFrame = Mount.makeStream(
         /** @type {Queue.Queue<typeof SortMessage.Type, import("effect/Cause").Done>} */ queue,
       ) =>
         Effect.gen(function* () {
-          const film = drawing.closest("lf-sort-film");
-          let published;
           const reveal = (id) => {
             const target = moment(id);
             if (target) Queue.offerUnsafe(queue, SortMessage.RevealedMoment(target));
             return target;
           };
-          yield* Stream.runForEach(changes, ({ lines, moment: shown }) =>
+          yield* Stream.runForEach(changes, ({ moment: shown }) =>
             Effect.andThen(
               afterCommit,
               Effect.sync(() => {
@@ -244,10 +241,6 @@ const PublishFrame = Mount.makeStream(
                   lfRevealDatum: (id) =>
                     reveal(id) ? new Promise((resolve) => nextRender(resolve)) : null,
                 });
-                if (published !== lines) {
-                  published = lines;
-                  film?.dispatchEvent(new Event("change"));
-                }
               }),
             ),
           );
@@ -392,158 +385,158 @@ export const SortFilm = Html.component({
           .onMount(WatchStage({ autoplay: model.autoplay }))
           .children(
             drawSort(h, fr, film.n, model.width, SortMessage.Paused()).onMount(
-              PublishFrame({ lines: playhead(model), moment: id, width: model.width }),
+              PublishFrame({ moment: id, width: model.width }),
             ),
           ),
-        h.div.class("sort-controls").children(
-          h.div
-            .attrs({
-              class: "sort-narration",
-              "aria-live": "polite",
-              "data-phase": step.phase,
-              "data-lf-said": "",
-            })
-            .children(
-              h.strong(PHASE_NAME[step.phase]),
-              h.span
-                .class("sort-note")
-                .children(
-                  typeof step.note === "string"
-                    ? step.note
-                    : step.note.map((part) =>
-                        typeof part === "string"
-                          ? part
-                          : part.tag === "code"
-                            ? h.code(part.text)
-                            : h.strong(part.text),
+        h.div
+          .class("sort-controls")
+          .onMount(Outputs({ playhead: playhead(model) }))
+          .children(
+            h.div
+              .attrs({
+                class: "sort-narration",
+                "aria-live": "polite",
+                "data-phase": step.phase,
+                "data-lf-said": "",
+              })
+              .children(
+                h.strong(PHASE_NAME[step.phase]),
+                h.span
+                  .class("sort-note")
+                  .children(
+                    typeof step.note === "string"
+                      ? step.note
+                      : step.note.map((part) =>
+                          typeof part === "string"
+                            ? part
+                            : part.tag === "code"
+                              ? h.code(part.text)
+                              : h.strong(part.text),
+                        ),
+                  ),
+                h.span
+                  .attrs({
+                    class: "sort-moment",
+                    "data-lf-part": id,
+                    "aria-label": momentLabel(shownMoment),
+                  })
+                  .on("click", SortMessage.Paused())
+                  .children(
+                    "Step ",
+                    h.span
+                      .class("sort-moment-count")
+                      .style({ width: `${String(film.steps.length).length}ch` })
+                      .children(String(fr.i + 1)),
+                    h.span
+                      .class("sort-moment-tail")
+                      .children(
+                        ` of ${film.steps.length} · Option/Alt-click to comment`,
                       ),
+                  ),
+              ),
+            h.svg
+              .attrs({
+                class: "sort-timeline",
+                preserveAspectRatio: "none",
+                viewBox: "0 0 1000 10",
+                "aria-hidden": "true",
+              })
+              .onMount(SeekStrip())
+              .children(
+                film.steps.map(({ start, dur, phase }) =>
+                  h.rect.key(String(start)).attrs({
+                    x: String((1000 * start) / film.total),
+                    width: String(Math.max(0.6, (1000 * dur) / film.total)),
+                    height: "10",
+                    fill: PHASE_COLOR[phase],
+                  }),
                 ),
-              h.span
-                .attrs({
-                  class: "sort-moment",
-                  "data-lf-part": id,
-                  "aria-label": momentLabel(shownMoment),
-                })
-                .on("click", SortMessage.Paused())
-                .children(
-                  "Step ",
-                  h.span
-                    .class("sort-moment-count")
-                    .style({ width: `${String(film.steps.length).length}ch` })
-                    .children(String(fr.i + 1)),
-                  h.span
-                    .class("sort-moment-tail")
-                    .children(` of ${film.steps.length} · Option/Alt-click to comment`),
-                ),
-            ),
-          h.svg
-            .attrs({
-              class: "sort-timeline",
-              preserveAspectRatio: "none",
-              viewBox: "0 0 1000 10",
-              "aria-hidden": "true",
-            })
-            .onMount(SeekStrip())
-            .children(
-              film.steps.map(({ start, dur, phase }) =>
-                h.rect.key(String(start)).attrs({
-                  x: String((1000 * start) / film.total),
-                  width: String(Math.max(0.6, (1000 * dur) / film.total)),
+                h.rect.attrs({
+                  x: String((1000 * time) / film.total - 1.5),
+                  width: "3",
                   height: "10",
-                  fill: PHASE_COLOR[phase],
+                  fill: colors.ink,
                 }),
               ),
-              h.rect.attrs({
-                x: String((1000 * time) / film.total - 1.5),
-                width: "3",
-                height: "10",
-                fill: colors.ink,
-              }),
+            h.div.attrs(offerAttributes("div", "sort-bar")).children(
+              h.button
+                .attrs({
+                  ...offerAttributes("button", "sort-play"),
+                  title: "k play/pause · ← → or , . one step · Home restart",
+                })
+                .children(title),
+              h.button
+                .attrs({
+                  ...offerAttributes("button", "sort-step-btn sort-previous"),
+                  "aria-label": "Previous step",
+                })
+                .children("‹"),
+              h.button
+                .attrs({
+                  ...offerAttributes("button", "sort-step-btn sort-next"),
+                  "aria-label": "Next step",
+                })
+                .children("›"),
+              h.input
+                .attrs({
+                  ...offerAttributes("input", "sort-scrub", { type: "range" }),
+                  type: "range",
+                  name: "sort-position",
+                  "aria-label": "Position in the sort",
+                  min: "0",
+                  step: "0.01",
+                  max: String(film.total),
+                })
+                .value(String(time))
+                .on("keydown", arrowStep, { preventDefault: true })
+                .on("input", ({ value }) =>
+                  SortMessage.Scrubbed({ time: Number(value) }),
+                ),
+              h.button
+                .attrs({
+                  ...offerAttributes("button", "sort-speed"),
+                  "aria-label": `Playback speed, ${speed}×`,
+                })
+                .on("click", SortMessage.ChangedSpeed())
+                .children(`${speed}×`),
             ),
-          h.div.attrs(offerAttributes("div", "sort-bar")).children(
-            h.button
-              .attrs({
-                ...offerAttributes("button", "sort-play"),
-                title: "k play/pause · ← → or , . one step · Home restart",
-              })
-              .children(title),
-            h.button
-              .attrs({
-                ...offerAttributes("button", "sort-step-btn sort-previous"),
-                "aria-label": "Previous step",
-              })
-              .children("‹"),
-            h.button
-              .attrs({
-                ...offerAttributes("button", "sort-step-btn sort-next"),
-                "aria-label": "Next step",
-              })
-              .children("›"),
-            h.input
-              .attrs({
-                ...offerAttributes("input", "sort-scrub", { type: "range" }),
-                type: "range",
-                name: "sort-position",
-                "aria-label": "Position in the sort",
-                min: "0",
-                step: "0.01",
-                max: String(film.total),
-              })
-              .value(String(time))
-              .on("keydown", arrowStep, { preventDefault: true })
-              .on("input", ({ value }) =>
-                SortMessage.Scrubbed({ time: Number(value) }),
+            h.fieldset.attrs(offerAttributes("fieldset", "sort-inputs")).children(
+              h.legend("Input"),
+              inputNames.map((key) =>
+                h.label.key(key).children(
+                  h.input
+                    .attrs({
+                      ...offerAttributes("input", "", { type: "radio" }),
+                      type: "radio",
+                      name: `sort-input-${h.props.id}`,
+                    })
+                    .value(key)
+                    .checked(key === input)
+                    .on("change", ({ checked }) =>
+                      checked ? SortMessage.ChoseInput({ input: key }) : undefined,
+                    ),
+                  h.span(INPUTS[key]),
+                ),
               ),
-            h.button
-              .attrs({
-                ...offerAttributes("button", "sort-speed"),
-                "aria-label": `Playback speed, ${speed}×`,
-              })
-              .on("click", SortMessage.ChangedSpeed())
-              .children(`${speed}×`),
-          ),
-          h.fieldset.attrs(offerAttributes("fieldset", "sort-inputs")).children(
-            h.legend("Input"),
-            inputNames.map((key) =>
-              h.label.key(key).children(
-                h.input
-                  .attrs({
-                    ...offerAttributes("input", "", { type: "radio" }),
-                    type: "radio",
-                    name: `sort-input-${h.props.id}`,
-                  })
-                  .value(key)
-                  .checked(key === input)
-                  .on("change", ({ checked }) =>
-                    checked ? SortMessage.ChoseInput({ input: key }) : undefined,
-                  ),
-                h.span(INPUTS[key]),
+              h.button
+                .attrs(offerAttributes("button", "sort-shuffle"))
+                .disabled(input !== "random")
+                .on("click", SortMessage.Shuffled())
+                .children("Shuffle"),
+            ),
+            h.p
+              .attrs({ class: "sort-stats", "data-lf-said": "" })
+              .children(
+                `${step.cmp} comparisons and ${step.moves} element moves so far` +
+                  (step.kind === "done"
+                    ? `. A plain top-down merge sort needs ${plainMergeComparisons(film.val)} comparisons on this input.`
+                    : `, of ${film.comparisons} in all.`),
               ),
-            ),
-            h.button
-              .attrs(offerAttributes("button", "sort-shuffle"))
-              .disabled(input !== "random")
-              .on("click", SortMessage.Shuffled())
-              .children("Shuffle"),
           ),
-          h.p
-            .attrs({ class: "sort-stats", "data-lf-said": "" })
-            .children(
-              `${step.cmp} comparisons and ${step.moves} element moves so far` +
-                (step.kind === "done"
-                  ? `. A plain top-down merge sort needs ${plainMergeComparisons(film.val)} comparisons on this input.`
-                  : `, of ${film.comparisons} in all.`),
-            ),
-        ),
       );
   },
 });
 
-const readOnly = () => {
-  throw new TypeError("playhead is read-only");
-};
-
 defineWidget("lf-sort-film", SortFilm, {
   inputs: (element) => ({ id: element.id }),
-  members: { playhead: { get: playhead, set: readOnly } },
 });

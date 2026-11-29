@@ -376,11 +376,22 @@ export function createMarginProjection({
     const host = hosts.get(entry.key);
     return host ? standsFolded(host) : false;
   };
-  // A layout pass that changed what a cluster shows, as by folding it or by reading
-  // another face than the render gathered by (`gatherFaces`), presents the clusters
-  // again once that pass has written, before the frame paints, however many rows it
-  // changed.
+  // A layout pass that reads another face than the render gathered by (`gatherFaces`)
+  // presents the clusters again once that pass has written, before the frame paints,
+  // however many rows it changed.
   const refreshAfterPass = () => afterScript(renderAnnotations.refresh);
+  // A pass that folds a row presents the clusters again on a microtask of its own,
+  // once, however many rows it folded. A row the reading presents unfolded and an
+  // immediate pass then folds is still presented twice in one task (#7500).
+  let refoldQueued = false;
+  const refreshAfterFold = () => {
+    if (refoldQueued) return;
+    refoldQueued = true;
+    queueMicrotask(() => {
+      refoldQueued = false;
+      renderAnnotations.refresh();
+    });
+  };
   // An explicit mode can focus one contribution inside the target's existing cluster.
   // The rail then shows that owner's complete control set without spending margin entries on
   // readings in force or unrelated actions; Page Map still reads the whole entry.
@@ -614,7 +625,7 @@ export function createMarginProjection({
           }).optionsOpen,
         // Told from inside the layout pass, which has already seated the row at its new
         // size.
-        changed: refreshAfterPass,
+        changed: refreshAfterFold,
       },
     };
   }

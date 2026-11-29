@@ -438,7 +438,7 @@ defineWidget("lf-activity", Activity, {
     // A failed parser import can retry on the next reading, including a return.
     if (!markdownReady())
       loadMarkdown().then((loaded) => {
-        if (loaded) reread();
+        if (loaded && !signal.aborted) reread();
       });
     /** @type {ActivityRowType[]} */
     const current = history.events.map((served) => {

@@ -145,6 +145,10 @@ const part = {
   revisionLabels: readPart((root) => root.authoritative?.revision_labels),
 };
 
+// Whether a host capability, such as a bound file, a connection or the model, can
+// reach the page's server: a live page's, not an export's or a capture's.
+export const serverReachable = () => !offlineInteractive && Boolean(part.live());
+
 // Capture the active reading together with the revision that qualifies it.
 const shownActive = () => {
   const active = part.active();

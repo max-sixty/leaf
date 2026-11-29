@@ -346,8 +346,10 @@ export const GENERATED = ".lf-ui, [data-lf-gen]";
 // A message's body: what the runtime renders from its writer's Markdown, any HTML an
 // agent wrote in it included.
 export const MESSAGE_BODY = ".lf-msg-body";
-// Every heading, which names the part of the page under it.
+// Every heading, which names the part of the page under it, and a heading's rank, 1 for
+// an `h1`.
 export const HEADING = "h1, h2, h3, h4, h5, h6";
+export const headingRank = (heading: Element) => Number(heading.localName.slice(1));
 // What a heading in it heads, as a page's title in its header heads the page (`headed`).
 const HEADERS = "header, hgroup";
 export const DATUM = "[data-lf-projection][data-lf-datum]";
@@ -2588,7 +2590,6 @@ const outlineFold = () => {
   const above = new Map<Element, Element | null>();
   // Each container's headings still open to a later one of a lower rank, highest first.
   const ranks = new Map<Element | null, Element[]>();
-  const rank = (heading: Element) => Number(heading.localName.slice(1));
   const open: { element: Element; state: Over }[] = [];
   return {
     enter(element: Element, ctx: ReadingContext, entering: boolean) {
@@ -2610,7 +2611,10 @@ const outlineFold = () => {
               : { ...frame.state, up: open[depth - 1]?.state ?? null };
         }
         const higher = ranks.get(container) ?? [];
-        while (higher.length && rank(higher.at(-1) as Element) >= rank(element))
+        while (
+          higher.length &&
+          headingRank(higher.at(-1) as Element) >= headingRank(element)
+        )
           higher.pop();
         above.set(element, higher.at(-1) ?? null);
         higher.push(element);

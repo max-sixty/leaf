@@ -95,16 +95,17 @@ export function readObligations(
 
 const NOWHERE = Object.freeze({ source: null, context: null, node: null });
 
-// The element a widget's obligation answers at, and nothing for any other kind's.
-const sourceOf = (item: ObligationRecord) =>
-  item.source.kind === "widget" ? elementById(item.source.id) : null;
+// The element a widget's obligation answers at, whose commands answer it, and nothing
+// for any other kind's.
+export const obligationSource = (item: ObligationRecord | null | undefined) =>
+  item?.source.kind === "widget" ? elementById(item.source.id) : null;
 
 export function obligationPlace(
   item: ObligationRecord | null | undefined,
   items: readonly ObligationRecord[] = readObligations().all,
 ) {
   if (item?.source.kind !== "widget") return NOWHERE;
-  const source = sourceOf(item);
+  const source = obligationSource(item);
   const context = elementById(item.prompt.target);
   const sharing = contextsOf(items).get(item.prompt.target);
   const shared = Boolean(
@@ -141,7 +142,7 @@ export function obligationsByRegion(
   regions: readonly Node[],
   items: readonly ObligationRecord[],
 ) {
-  const filed = filedAbove(items.filter(live), sourceOf);
+  const filed = filedAbove(items.filter(live), obligationSource);
   return new Map(regions.map((region) => [region, filed.get(region) ?? []]));
 }
 
@@ -170,7 +171,7 @@ const placed = keptEach((all: readonly ObligationRecord[]) => {
 // Each region's list is handed to every reader of the region, so it is frozen, as the
 // page's reading is.
 const filedOnPage = keptEach((all: readonly ObligationRecord[]) => {
-  const filed = filedAbove(placed(all).onPage, sourceOf);
+  const filed = filedAbove(placed(all).onPage, obligationSource);
   for (const held of filed.values()) Object.freeze(held);
   return filed;
 });
@@ -180,7 +181,7 @@ const NONE: readonly ObligationRecord[] = [];
 function heldBy(region: Node, all: readonly ObligationRecord[]) {
   const onPage = filedOnPage(all).get(region) ?? NONE;
   const inMessages = placed(all).inMessages.filter((item) =>
-    under(sourceOf(item), region),
+    under(obligationSource(item), region),
   );
   if (!inMessages.length) return onPage;
   const held = new Set([...onPage, ...inMessages]);

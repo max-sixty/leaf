@@ -154,7 +154,7 @@ import {
   threadName,
 } from "./thread/messages.js";
 import { surfaceFocusTarget } from "./thread/surfaces.js";
-import { drawnThreadId, THREAD } from "./thread/selectors.js";
+import { drawnThreadId, messageWithId, THREAD } from "./thread/selectors.js";
 import { ago, saidNow } from "../state/presence.js";
 import { labelWords, quotedWords as quoted } from "../lib/words.js";
 import { retainUserIntent } from "../dom/user-intent.js";
@@ -333,9 +333,7 @@ function placeOf(event: UndoEvent): UndoPlace | null {
     return {
       thread: null,
       message,
-      nodes: [
-        ...document.querySelectorAll(`.lf-msg[data-lf-event="${CSS.escape(message)}"]`),
-      ],
+      nodes: [...document.querySelectorAll(messageWithId(message))],
     };
   // A reaction in a thread is a reply naming the message it reacts to.
   if (event.kind === "resolve" || event.kind === "unresolve" || event.kind === "reply")

@@ -13,9 +13,14 @@ export const drawnThreadId = (node: Element | null | undefined) =>
 // The page threads drawn under `root` that carry the logged id `id`, in tree order.
 export const drawnThreadsWithId = (root: ParentNode, id: string) =>
   root.querySelectorAll(`.lf-page-thread[data-lf-thread="${CSS.escape(id)}"]`);
-// The row a drawn thread's reply is written in, and the box in it.
+// What names the messages drawn for the logged event `id`, each of which carries the id
+// (messages.js).
+export const messageWithId = (id: string) =>
+  `.lf-msg[data-lf-event="${CSS.escape(id)}"]`;
+// The row a drawn thread's reply is written in, the thread's own row, and the box in it.
 export const SAY_ROW = ".lf-thread-reply";
-export const SAY_BOX = `:scope > ${SAY_ROW} ${TEXT_FIELD}`;
+export const OWN_SAY_ROW = `:scope > ${SAY_ROW}`;
+export const SAY_BOX = `${OWN_SAY_ROW} ${TEXT_FIELD}`;
 
 export type ThreadParts = {
   reply: (thread: Element) => Element | null;

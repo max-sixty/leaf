@@ -693,6 +693,7 @@ use it:
 | Whether a word in a box is drawn                                           | `checkVisibility` of the nearest box, its `content-visibility`, and the word's `visibility` (`readings/passages.js` `drawsWithin`) |
 | Where the reader's place stays as content above it changes height          | scroll anchoring, over renders that keep the nodes they don't change                                                               |
 | Which rules reach an element                                               | cascade layers, `@scope`, and a shadow root as the boundary                                                                        |
+| How a widget lays out its parts for the room it has                        | a container query arranging the nodes the view draws once, so focus, folds and scroll stay in them                                 |
 
 Where a feature nearly fits, change what the runtime asks of it, such as where a box
 lives in the DOM. A module that answers one of these questions in script names in its
@@ -1049,9 +1050,16 @@ leaves the view no harder to work on, and follows this rule:
   (`dev/leaf_dev/commands/bench.py`).
 - **A widget that decorates the author's children draws in a light-DOM part before
   them**, as `defineWidget` does by default, and takes a shadow root only where it
-  draws on both sides of them or around them. What it draws sits in that part's box
-  (`data-lf-gen`), so a stylesheet's or test's child selector from the widget's
-  element no longer reaches it.
+  draws on both sides of them or around them and nothing that stays within one tree,
+  such as a selection, has to cross between its drawing and theirs (the header of
+  `runtime/effect-widget.js`). The element then holds the author's children, kept even
+  where the drawing hides them, beside what the view draws, in its light box
+  (`data-lf-gen`) or its shadow root. So a
+  port finds each reader that took the element's children for its drawing, such as a
+  stylesheet's or test's child selector, a query for the element's `pre` or a
+  first-paint rule keyed on the children, and has it name what it means: the drawing
+  by a class the view writes, and the drawing's arrival by `lf-rendered`
+  (`../skills/leaf/references/module-authoring.md`, "First paint").
 
 A port that can't meet this rule stops before it lands, and its author raises it with
 the maintainer.

@@ -11,10 +11,10 @@
    so the widget reads `this.value` as it would anywhere else a host sets it, and draws
    again as any element does when a host sets a property: in its setter, or, on Lit,
    by declaring the property reactive. A widget whose body is data (`content: data`) takes its `<pre>` as its
-   `value`, as a `<textarea>`'s text is: where the markup binds the input whose property
-   is `value` to nothing, to a source or to another widget's output, Leaf sets
-   `value` to the text the page wrote in its `<pre>` once, with its first sets, since
-   the widget's drawing replaces the `<pre>`. Its other inputs, such as the lines a code block
+   `value`, as a `<textarea>`'s text is: where the markup binds the input whose
+   property is `value` to no source and no widget's output, Leaf sets `value` to the
+   text the page wrote in its `<pre>` once, with its first sets, since the widget draws
+   in the `<pre>`'s place. Its other inputs, such as the lines a code block
    follows, leave the `<pre>` alone. Any other unbound input, and one a module hosts on
    an element it made without a `<pre>`, is left to the widget and whoever else hosts
    it.

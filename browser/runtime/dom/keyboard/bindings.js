@@ -650,7 +650,9 @@ export function checked(rows, where, ready) {
   const named = (command) => {
     if (typeof command.id !== "string" || !COMMAND_ID.test(command.id))
       throw new Error(
-        `leaf: ${where} names ${String(command.id)}, which is not a stable command id`,
+        `leaf: ${where} names ${String(command.id)}, which is not a stable command id: ` +
+          "two or more segments joined by dots, as in draft.save, each starting " +
+          "with a letter a-z, then any of a-z and 0-9, and of hyphens after the first dot",
       );
     const prior = ids.get(command.id);
     if (

@@ -186,17 +186,19 @@ defineWidget("lf-builds", Builds, { properties: ["value"] });
 
 A widget bound to a source first draws once the page has read its data, or has gone
 offline without it, so until then it shows its first-paint box. Each delivery Leaf sets
-is a new copy, a rerun with the same value included, but a component's props change only
-where the copy's contents differ ("Marking drawn data"). Where the markup binds the
+is a new copy, a rerun with the same value included, so an object delivery gives the
+component new props even where its fields match the last, and an equal primitive gives
+none ("Marking drawn data"). Where the markup binds the
 input of a widget whose body is data (`content: data`) to nothing, as with an `lf-diff`
 showing its inline patch, Leaf sets the input's property once, with its first sets, to
 the text of its `<pre>`. Any other unbound input is left to the widget
 (`package-data.md`, "External or derived data").
 
 An input bound to another widget's output reads through the same property, as the
-value that widget holds (package-data.md, "Widget outputs"). The producer sets its
-output property and says `change` in the turn that commits the matching rendering,
-and holds `null` rather than keep stale records after a failed replacement. The
+value that widget holds (package-data.md, "Widget outputs"). The producer's getter
+gives the current output, and it says `change` once the matching rendering has
+committed, and gives `null` rather than keep stale records after a failed
+replacement. The
 running page doesn't check a held value against its contract, so hold only values
 that fit it.
 
@@ -254,8 +256,17 @@ drawn from it. Leaf stamps the marks with that value's source and revision, and 
 nothing until the widget says one. Name the value Leaf set, not a copy, or `null` for
 words no bound value supplied, such as records the widget composed itself. A widget with
 several bound inputs marks the items of one of them and names that one, since a widget's
-marks carry one source. A delivery equal to the last gives no new props, so the view
-draws nothing for it and its rows keep the earlier delivery's revision. Marks on nodes
+marks carry one source. Leaf stamps the rows with the revision of the delivery whose
+object `drawn` names, so the Mount compares that object as itself: a `Schema.Any` arg,
+as above, does, while a Schema of the value's fields compares field by field, hears
+nothing of a new delivery holding the same data, and leaves the rows marked with the
+earlier one's revision, unless it compares by identity
+(`Schema.overrideToEquivalence(() => (a, b) => a === b)`). Equal primitive values
+share a revision. Where the words come later than the draw, as from a renderer a
+Mount awaits, the marks follow the words: the Mount prepares the words, then sends a
+message naming the value they show; the draw that message starts writes the marks
+from that value in the Model rather than from the props, the Mount puts the words in
+place as it hears that draw, and `drawn` names the value. Marks on nodes
 inside a nested widget belong to that widget. On a page without Leaf, nothing listens
 and the marks mean nothing.
 

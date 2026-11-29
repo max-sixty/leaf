@@ -1,4 +1,3 @@
-@import "./styles/notes.css";
 @import "./styles/disclosure.css";
 @import "./styles/worktrees.css";
 
@@ -200,9 +199,9 @@
    which the file's box reads). A card a file, 8px apart, made forty-six files forty-six
    boxes of one line each. A file's own conversations hang under it in their own box
    (.lf-diff-file-thread-outlet), so that file ends a run of the list and the next file
-   shown starts another 8px below. The widget marks where each run starts and ends
-   (`markRuns`, lf-diff.js), since the nearest shown file before another, past those
-   the filter hides, is not something a selector can read. */
+   shown starts another 8px below. The view marks where each run starts and ends
+   (`files`, lf-diff.ts), since the nearest shown file before another, past those the
+   filter hides, is not something a selector can read. */
 .lf-diff-file {
   position: relative;
   display: flow-root;
@@ -219,7 +218,7 @@
 .lf-diff-run-end {
   --lf-diff-r-end: var(--lf-r);
 }
-/* A diff of one file draws no filter (lf-diff.js), so its file opens the drawing, with
+/* A diff of one file draws no filter (lf-diff.ts), so its file opens the drawing, with
    no gap or shared hairline above it to stand off from. */
 .lf-diff-file:first-child {
   margin-top: 0;
@@ -348,7 +347,7 @@ span.lf-diff-line-number {
 :host(lf-diff.lf-rendered) .lf-diff-file > details > summary {
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
-/* A row a hunk step lands on (lf-diff.js, `land`), inset for three reasons at once. The
+/* A row a hunk step lands on (lf-diff.ts, `land`), inset for three reasons at once. The
    code box clips what it holds (Pierre's overflow and containment), and a row runs the
    box's whole width, so the outset band the layer draws for any other stop lost both its
    sides there; each row is positioned, so the row after painted over its lower run; and
@@ -368,17 +367,21 @@ span.lf-diff-line-number {
    `--lf-top` past it from the value the file met (`--lf-top-outer`), and the header
    keeps that value. Opaque already (the summary's
    background), because the rows pass underneath it.
-   Screen only: paper has no scroll to pin against. And only where the module says the page's own scroller is the
-   one underneath — a diff in a reply scrolls in the panel's list rather than in the
-   document. */
+   Screen only: paper has no scroll to pin against. And only where the view says the
+   page's own scroller is the one underneath (`data-lf-pinned`) — a diff in a reply
+   scrolls in the panel's list rather than in the document. */
 @media screen {
-  :host(lf-diff.lf-rendered[data-lf-diff-pinned]) .lf-diff-file {
+  :host(lf-diff.lf-rendered) .lf-diff-body[data-lf-pinned] .lf-diff-file {
     --lf-top-outer: var(--lf-top);
   }
-  :host(lf-diff.lf-rendered[data-lf-diff-pinned]) .lf-diff-file > details {
+  :host(lf-diff.lf-rendered) .lf-diff-body[data-lf-pinned] .lf-diff-file > details {
     --lf-top: calc(var(--lf-top-outer) + var(--lf-diff-head-h));
   }
-  :host(lf-diff.lf-rendered[data-lf-diff-pinned]) .lf-diff-file > details > summary {
+  :host(lf-diff.lf-rendered)
+    .lf-diff-body[data-lf-pinned]
+    .lf-diff-file
+    > details
+    > summary {
     position: sticky;
     --lf-head-inset: 0px;
     --lf-top: var(--lf-top-outer);
@@ -388,7 +391,7 @@ span.lf-diff-line-number {
   }
   /* The press with it, as far down the pinned line as it stands at rest: its own gap
      less the 1px border the summary's box starts inside. */
-  :host(lf-diff.lf-rendered[data-lf-diff-pinned]) .lf-diff-file-actions {
+  :host(lf-diff.lf-rendered) .lf-diff-body[data-lf-pinned] .lf-diff-file-actions {
     position: sticky;
     top: calc(var(--lf-top, 0px) + var(--lf-diff-action-top) - 1px);
     --lf-head-inset: calc(var(--lf-diff-action-top) - 1px);
@@ -608,15 +611,18 @@ pre[data-overflow="wrap"] .lf-diff-rows {
 }
 
 /* Author prose follows a source row without taking its code face or change tint.
-   Like conversations, its width and sideways position belong to the reader. */
-.lf-diff-rows > lf-diff-note {
-  position: sticky;
+   Like conversations, its width and sideways position belong to the reader. The note
+   stays in the light DOM, shown through the slot the view draws under its row, where
+   the document's position for it (styles/notes.css) outranks a normal declaration
+   here, so this one is important. */
+.lf-diff-rows > slot::slotted(lf-diff-note) {
+  position: sticky !important;
   inset-inline-start: 0;
   inline-size: 100cqw;
 }
 @media print {
-  .lf-diff-rows > lf-diff-note {
-    position: static;
+  .lf-diff-rows > slot::slotted(lf-diff-note) {
+    position: static !important;
     inline-size: 100%;
   }
 }

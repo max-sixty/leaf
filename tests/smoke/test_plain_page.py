@@ -582,12 +582,16 @@ def test_a_host_builds_named_controls_without_leaf(browser):
 </head><body><main></main><pre id="failure"></pre>
 <script type="module">
 try {{
-  const {{searchField}} = await import("/runtime/portable-api.js");
+  const {{asSearchField}} = await import("/runtime/portable-api.js");
+  const {{searchFieldMarks}} = await import("/runtime/lib/controls.js");
   const {{offer, nameAction}} = await import("/runtime/lib/controls.js");
   await import("/vendor/webawesome.esm.js");
   const button = offer("button");
   nameAction(button, "close", {{label: "Close evidence"}});
-  const search = searchField("host-search", {{name: "files", label: "Find files"}});
+  const marks = searchFieldMarks("host-search", {{name: "files", label: "Find files"}});
+  const search = document.createElement("wa-input");
+  for (const [name, value] of Object.entries(marks.attributes)) search.setAttribute(name, value);
+  asSearchField(search, marks);
   document.querySelector("main").append(button, search);
 }} catch (error) {{ document.querySelector("#failure").textContent = error.stack; }}
 finally {{ window.hostReady = true; }}

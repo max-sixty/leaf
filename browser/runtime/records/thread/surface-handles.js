@@ -9,16 +9,24 @@
    removing the DOM that holds it. Composed containment includes shadow stages. */
 import { under } from "../../lib/shadow-tree.js";
 import { signal } from "/vendor/signals-core.js";
+
 import { tick } from "../../state/version-signal.js";
 
 // The placement owner writes the registrations; accessors read this same directory.
 export const registrations = new Map();
-const registrationVersion = signal(0);
+// Each owner's registration moves a signal of its own, so registering one widget wakes
+// only the readers of that widget's opener rather than every widget on the page.
+const versions = new WeakMap();
+const versionOf = (owner) => {
+  let version = versions.get(owner);
+  if (!version) versions.set(owner, (version = signal(0)));
+  return version;
+};
 
 export function setRegistration(owner, registration) {
   if (registration) registrations.set(owner, registration);
   else registrations.delete(owner);
-  tick(registrationVersion);
+  tick(versionOf(owner));
 }
 
 export function updateSurface(registration) {
@@ -38,7 +46,7 @@ export function updateSurface(registration) {
 export const threadSurface = (owner) =>
   Object.freeze({
     get open() {
-      registrationVersion.value;
+      versionOf(owner).value;
       return registrations.get(owner)?.handle.open ?? null;
     },
     // A widget removes a node that may hold an outlet only through its placement's

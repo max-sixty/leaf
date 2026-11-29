@@ -516,6 +516,99 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
     )
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_distant_pin_keeps_a_new_control_reachable_on_arrival(
+    request, serve, engine, subtests
+):
+    """A style change can leave a distant pin over a new control. Its seat is read
+    before the first paint at a scroll destination, or when the pin takes focus
+    while still offscreen. A pointer left at the landing point holds no stale seat."""
+    arrivals = ("focus", "jump")
+    body = (
+        "<h1>Distant pins</h1>"
+        + "".join(
+            '<div style="height: 3600px"></div><section style="position: relative">'
+            '<div style="position: absolute; inset: 0">'
+            '<button hidden style="position: absolute; margin: 0">New control</button>'
+            f'</div><p id="{arrival}">Words the comment is about.</p></section>'
+            for arrival in arrivals
+        )
+        + '<div style="height: 900px"></div>'
+    )
+    browser = request.getfixturevalue(engine)
+    page = open_page(
+        browser,
+        serve(
+            leaf_page("Distant pins", body),
+            events=[_comment_on(at) for at in arrivals],
+        ),
+        context=browser.new_context(viewport={"width": 390, "height": 850}),
+    )
+    margins_laid_out(page)
+    for arrival in arrivals:
+        with subtests.test(arrival=arrival):
+            row = page.locator(f'[data-lf-margin-for="{arrival}"]')
+            assert row.count() == 1
+            assert row.get_attribute("data-lf-place") == "pin"
+            marker = row.locator(".lf-margin-marker")
+            old = marker.evaluate(
+                """(marker, id) => {
+                  const button = document.getElementById(id).parentElement
+                    .querySelector('button');
+                  const box = marker.getBoundingClientRect();
+                  const holder = button.parentElement.getBoundingClientRect();
+                  Object.assign(button.style, {
+                    left: `${box.left - holder.left - 8}px`,
+                    top: `${box.top - holder.top - 4}px`,
+                    width: `${box.width + 16}px`, height: `${box.height + 8}px`,
+                  });
+                  button.hidden = false;
+                  return {seat: box.toJSON(), control: button.getBoundingClientRect().toJSON(),
+                    scroll: scrollY, window: innerHeight};
+                }""",
+                arrival,
+            )
+            assert old["seat"]["top"] > 2 * old["window"]
+            assert _meets(old["seat"], old["control"]), old
+            rendered(page)
+            if arrival == "jump":
+                page.mouse.move(old["seat"]["left"] + old["seat"]["width"] / 2, 220)
+            read = marker.evaluate(
+                """async (marker, {id, top}) => {
+                  await new Promise((done) => requestAnimationFrame(() => {
+                    if (id === 'focus') marker.focus({preventScroll: true});
+                    else scrollTo({top, behavior: 'instant'});
+                    setTimeout(done);
+                  }));
+                  const target = document.getElementById(id);
+                  const control = target.parentElement.querySelector('button');
+                  return {
+                    seat: marker.getBoundingClientRect().toJSON(),
+                    control: control.getBoundingClientRect().toJSON(),
+                    target: target.getBoundingClientRect().toJSON(),
+                    focused: marker.matches(':focus'), scroll: scrollY,
+                    shown: marker.checkVisibility() && control.checkVisibility(),
+                    pressable: control === document.elementFromPoint(
+                      control.getBoundingClientRect().x + control.offsetWidth / 2,
+                      control.getBoundingClientRect().y + control.offsetHeight / 2),
+                  };
+                }""",
+                {
+                    "id": arrival,
+                    "top": old["seat"]["top"]
+                    + old["scroll"]
+                    + old["seat"]["height"] / 2
+                    - 220,
+                },
+            )
+            assert read["shown"] and not _meets(read["seat"], read["control"]), read
+            assert pin_distance(read["seat"], [read["target"]]) <= 12, read
+            if arrival == "focus":
+                assert read["focused"] and read["scroll"] == old["scroll"], read
+            else:
+                assert read["pressable"], read
+
+
 def test_a_pin_keeps_off_a_control_its_targets_own_shadow_tree_gains(browser, serve):
     """A widget that draws in a shadow root of its own, as a board's card does, can add a
     control under its pin without changing its size, so no resize tells the margin. The

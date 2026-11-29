@@ -6,9 +6,9 @@
  * foot. Shiki colors the whole source before tokenLines cuts the tokens at newlines,
  * so a string or comment that spans lines keeps its color.
  *
- * The view places an empty outlet between the lines a note reads between. The
- * connection moves the authored lf-note into it, keeping code and prose in one
- * native selection range. Effect UI has no outlet for a retained authored node.
+ * The view places an outlet between the lines a note reads between, where the
+ * adapter's `Outlet` places the authored lf-note, keeping code and prose in one native
+ * selection range.
  * The authored pre stays visible while the coloring Mount's marker stands. The
  * marker holds Leaf's presentation until the colored view commits or closes.
  *
@@ -39,15 +39,9 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { declare, defineWidget, Keys } from "/runtime/effect-widget.js";
+import { declare, defineWidget, Keys, Outlet } from "/runtime/effect-widget.js";
 import { KeepInTab } from "/runtime/widget-services.js";
-import {
-  move,
-  onUserInput,
-  scrollersOf,
-  setChildLists,
-  tabStore,
-} from "/runtime/portable-api.js";
+import { onUserInput, scrollersOf, tabStore } from "/runtime/portable-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { bodyText } from "/runtime/lib/data-body.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
@@ -228,26 +222,15 @@ const noteOutlets =
 const ConnectCode = Mount.make(
   "ConnectCode",
   { args: { host: ElementNode, ...ReadingProps } },
-  (pre, { host, notes, playhead }, changes) =>
+  (pre, { host, playhead }, changes) =>
     Effect.gen(function* () {
       yield* Effect.acquireRelease(
         Effect.sync(() => {
-          const origins = notes.map(({ node }) => ({ node, before: node.nextSibling }));
-          const outlets = pre.querySelectorAll(noteOutlets);
-          const lists = [...outlets].map((outlet) => {
-            const note = notes[Number(outlet.dataset.lfCodeNote)];
-            return [outlet, note ? [note.node] : []];
-          });
-          setChildLists(lists);
           const bar = pre.parentElement?.querySelector(":scope > .lf-code-bar");
           if (bar) pre.lfBar = bar;
           declare(pre, { lfElementsFor: (key) => rowsAt(pre, key) });
           host.classList.toggle("lf-rendered", true);
-          return () => {
-            for (const { node, before } of origins.toReversed())
-              move(host, node, before?.parentNode === host ? before : null);
-            host.classList.toggle("lf-rendered", false);
-          };
+          return () => host.classList.toggle("lf-rendered", false);
         }),
         (release) => Effect.sync(release),
       );
@@ -319,7 +302,7 @@ function follow(row, host) {
   }
 }
 
-function drawRow(h, row, index, hi, mark) {
+function drawRow(h, row, index, hi, mark, noteNodes) {
   const { from, notes } = row;
   const elided = row.kind === "elided";
   const inset = !elided && row.indent ? `--lf-code-indent: ${row.indent}` : undefined;
@@ -341,7 +324,9 @@ function drawRow(h, row, index, hi, mark) {
           "data-lf-to": String(row.to),
           "data-lf-elided": `${count} line${count === 1 ? "" : "s"}`,
         })
-        .children(...notes.map((index) => drawNote(h, index, "caption"))),
+        .children(
+          ...notes.map((index) => drawNote(h, index, "caption", noteNodes[index])),
+        ),
     ];
   }
   return [
@@ -356,16 +341,19 @@ function drawRow(h, row, index, hi, mark) {
         ),
         "\n",
       ),
-    ...notes.map((index) => drawNote(h, index, "note", inset)),
+    ...notes.map((index) => drawNote(h, index, "note", noteNodes[index], inset)),
   ];
 }
 
-function drawNote(h, index, kind, inset) {
+// A note's outlet, between the lines the note reads between, where the adapter's
+// `Outlet` places the authored note.
+function drawNote(h, index, kind, node, inset) {
   return h.span
     .key(`note-${index}`)
     .class(`lf-code-${kind}`)
     .attr("data-lf-code-note", String(index))
-    .attr("style", inset);
+    .attr("style", inset)
+    .onMount(Outlet({ nodes: node ? [node] : [] }));
 }
 
 export const Code = Html.component({
@@ -451,9 +439,16 @@ export const Code = Html.component({
               const at = marked(row.from, to);
               const mark = at ? (markedAny ? "marked" : "first") : null;
               markedAny ||= at;
-              return drawRow(h, row, index, highlighted(row.from, to), mark);
+              return drawRow(
+                h,
+                row,
+                index,
+                highlighted(row.from, to),
+                mark,
+                notes.map(({ node }) => node),
+              );
             }),
-            ...foot.map((index) => drawNote(h, index, "note")),
+            ...foot.map((index) => drawNote(h, index, "note", notes[index]?.node)),
           ),
         interactive
           ? h.div

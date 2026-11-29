@@ -307,6 +307,11 @@ lf-playground .lf-playground-preview-region > .lf-playground-preview-body {
 
 /* A preset is an addressable member; its generated button is chrome, so the
  * member itself supplies the box an element comment outlines. */
+/* The presets stand in the bar's row through the outlet that places them. */
+.lf-playground-presets-outlet {
+  display: contents;
+}
+
 lf-playground-preset {
   display: inline-flex;
 }

@@ -1163,12 +1163,12 @@ test("selection write provenance ends at native divergence", () => {
   assert.equal(programmaticSelection(selection), false);
 });
 
-// A widget's box is generated, and an author's node its view places in it stays the
-// author's: it keeps its name and is no generated element's, while one the view drew
-// there is generated.
+// A widget's box is generated, and what an outlet in it holds stays the author's: a
+// label keeps its name and is no generated element's, while what the view drew beside
+// the outlet is generated.
 test("an authored label moved into a widget's box keeps its name", () => {
   document.body.innerHTML = `<main><lf-x id="x"><div data-lf-gen="1"><div class="region">
-    <label id="moved" data-lf-authored>Embeddings accelerator</label>
+    <div data-lf-authored><label id="moved">Embeddings accelerator</label></div>
     <p id="drawn">Instruction to agent</p></div></div></lf-x></main>`;
   const moved = document.getElementById("moved");
   const drawn = document.getElementById("drawn");

@@ -140,6 +140,7 @@ import {
 import {
   defineWidget,
   Keys,
+  Outlet,
   widgetProps,
   type DrawnRow,
 } from "/runtime/effect-widget.js";
@@ -148,12 +149,12 @@ import {
   aimedAt,
   copyControl,
   focusDestination,
+  generatedOver,
   onCurrentLocation,
   onPress,
   says,
   wear,
 } from "/runtime/widget-api.js";
-import { move, setChildren } from "/runtime/portable-api.js";
 import { actionPress, offerAction, pressAttributes } from "/runtime/lib/controls.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -702,80 +703,65 @@ function previewLocation(
   return at && at !== at.ownerDocument.body ? at : null;
 }
 
-/** An outlet the view drew for the author's `nodes`, which it places after the children
- *  the view drew in it and follows as they change, and gives back to the playground as
- *  it leaves. The controls' outlet also says its height, which the narrow layout
- *  insets the stage by (`measures`), and makes its first node the pane's reading
- *  region, the body in it that may scroll (`scrolls`). */
-const Outlet = Mount.makeStream(
-  "PlaygroundOutlet",
-  {
-    args: {
-      host: Control,
-      nodes: Schema.Array(AnyNode),
-      measures: Schema.Boolean,
-      scrolls: Schema.NullOr(Schema.String),
-    },
-  },
-  (outlet: HTMLElement, args, changes) =>
+/** The controls pane, the one the view drew or the one in the rail it stands on: it
+ *  says its height, which the narrow layout insets the stage by, and makes the first
+ *  aside the pane's reading region, the body in it that may scroll. */
+const Controls = Mount.makeStream(
+  "PlaygroundControls",
+  { args: { asides: Schema.Array(Control) } },
+  (node: HTMLElement, args, changes) =>
     Stream.callback<Msg>((queue) =>
       Effect.gen(function* () {
-        const drawn = [...outlet.childNodes];
-        let placed = args.nodes;
+        const pane = node.matches(".lf-playground-controls-region")
+          ? node
+          : node.querySelector(":scope > .lf-playground-controls-region");
+        let first = args.asides[0];
         yield* Effect.acquireRelease(
           Effect.sync(() => {
-            const observer = args.measures
-              ? sizeObserver((entries) => {
-                  const box = entries[0]?.borderBoxSize[0];
-                  if (box)
-                    Queue.offerUnsafe(
-                      queue,
-                      Message.MeasuredControls({
-                        height: Math.round(box.blockSize * 64) / 64,
-                      }),
-                    );
-                })
-              : null;
-            observer?.observe(outlet);
+            const observer = sizeObserver((entries) => {
+              const box = entries[0]?.borderBoxSize[0];
+              if (box)
+                Queue.offerUnsafe(
+                  queue,
+                  Message.MeasuredControls({
+                    height: Math.round(box.blockSize * 64) / 64,
+                  }),
+                );
+            });
+            if (pane) observer.observe(pane);
             return observer;
           }),
           (observer) =>
             Effect.sync(() => {
-              observer?.disconnect();
-              const [first] = placed;
-              if (args.scrolls && first instanceof Element)
-                first.removeAttribute("data-lf-scroll");
-              for (const node of placed) move(args.host, node, null);
+              observer.disconnect();
+              first?.removeAttribute("data-lf-scroll");
             }),
         );
-        yield* Stream.runForEach(changes, ({ nodes, scrolls }) =>
+        yield* Stream.runForEach(changes, ({ asides }) =>
           Effect.sync(() => {
-            placed = nodes;
-            setChildren(outlet, [...drawn, ...nodes]);
-            const [first] = nodes;
-            if (scrolls && first instanceof Element)
-              keeps(first, "data-lf-scroll", scrolls);
+            if (first !== asides[0]) first?.removeAttribute("data-lf-scroll");
+            first = asides[0];
+            keeps(first, "data-lf-scroll", "controls");
           }),
         );
       }),
     ),
 );
 
-/** The presets, placed in the bar the view drew for them, each a group of its words
- *  and a press the playground builds inside it, since the preset is the addressable
- *  member a comment outlines. A press tells `update` which preset; each press says
+/** The presets, which the bar's outlet places, each a group of its words and a press
+ *  the playground builds inside it, since the preset is the addressable member a
+ *  comment outlines. A press tells `update` which preset; each press says
  *  whether the configuration holds its settings. */
 const Presets = Mount.makeStream(
   "PlaygroundPresets",
   {
     args: {
-      host: Control,
       presets: Schema.Array(
         Schema.Struct({ node: Control, label: Schema.String, pressed: Schema.Boolean }),
       ),
     },
   },
-  (bar: HTMLElement, args, changes) =>
+  (_bar: HTMLElement, args, changes) =>
     Stream.callback<Msg>((queue) =>
       Effect.gen(function* () {
         const presses = new Map<HTMLElement, HTMLButtonElement>();
@@ -799,16 +785,11 @@ const Presets = Mount.makeStream(
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             for (const made of presses.values()) made.remove();
-            for (const { node } of placed) move(args.host, node, null);
           }),
         );
         yield* Stream.runForEach(changes, ({ presets }) =>
           Effect.sync(() => {
             placed = presets;
-            setChildren(
-              bar,
-              presets.map(({ node }) => node),
-            );
             const current = new Set(presets.map(({ node }) => node));
             for (const [node, made] of presses)
               if (!current.has(node)) {
@@ -1461,7 +1442,6 @@ export const Playground = Html.component({
           })
           .onMount(
             Presets({
-              host,
               presets: presets.map(({ node, label, settings }) => ({
                 node,
                 label,
@@ -1470,6 +1450,12 @@ export const Playground = Html.component({
                 ),
               })),
             }),
+          )
+          // The presets stand in the bar's flex row through an outlet that draws no box.
+          .children(
+            h.span
+              .class("lf-playground-presets-outlet")
+              .onMount(Outlet({ nodes: presets.map(({ node }) => node) })),
           );
     const controlsPane = h.div
       .class("lf-playground-controls-region")
@@ -1480,7 +1466,7 @@ export const Playground = Html.component({
         role: "region",
         "aria-label": "Controls",
       })
-      .onMount(Outlet({ host, nodes: asides, measures: true, scrolls: "controls" }))
+      .onMount(asides.length ? Outlet({ nodes: asides }) : Controls({ asides }))
       .children(presetsBar);
     const instructionId = `${host.id}-instruction`;
     const unavailable = choose?.unavailable ?? null;
@@ -1533,9 +1519,7 @@ export const Playground = Html.component({
                   ),
                 h.div
                   .class("lf-playground-instruction-body")
-                  .onMount(
-                    Outlet({ host, nodes: [output], measures: false, scrolls: null }),
-                  ),
+                  .onMount(Outlet({ nodes: [output] })),
               ),
             unavailable
               ? h.span
@@ -1595,14 +1579,9 @@ export const Playground = Html.component({
               .attr("data-lf-scroll", "preview")
               .onMount(show)
               .children(
-                h.div.class("lf-playground-stage").onMount(
-                  Outlet({
-                    host,
-                    nodes: props.stage,
-                    measures: false,
-                    scrolls: null,
-                  }),
-                ),
+                h.div
+                  .class("lf-playground-stage")
+                  .onMount(Outlet({ nodes: props.stage })),
               ),
           ),
         // The rail holds the aside and the bar of actions; a page that draws its own
@@ -1611,6 +1590,7 @@ export const Playground = Html.component({
           ? h.div
               .class("lf-playground-rail")
               .attrs({ "data-lf-track": "", "data-lf-scroll": "rail" })
+              .onMount(Controls({ asides }))
               .children(
                 asides.length ? controlsPane : null,
                 pageActions ? null : instructionPane,
@@ -1670,7 +1650,7 @@ function authoredNodes(host: HTMLElement) {
         node !== box && !(node instanceof Element && node.hasAttribute("data-lf-gen")),
     ),
     ...outlet(
-      `${controls} > .lf-playground-presets, :scope > .lf-playground-controls-region > .lf-playground-presets`,
+      `${controls} > .lf-playground-presets > .lf-playground-presets-outlet, :scope > .lf-playground-controls-region > .lf-playground-presets > .lf-playground-presets-outlet`,
     ),
     ...outlet(controls).filter(isTag("aside")),
     ...outlet(
@@ -1714,8 +1694,7 @@ function readForm(host: HTMLElement) {
     // page's wherever a script moves it, so the mark excludes only fields. The box this
     // view draws in is generated too, and the author's nodes it places there are marked
     // the author's (`data-lf-authored`, effect-widget.js), which the climb stops at.
-    const near = control.closest("[data-lf-gen], [data-lf-authored]");
-    const generated = near?.matches("[data-lf-gen]") ? near : null;
+    const generated = generatedOver(control, host);
     if (!member(control) || (generated && host.contains(generated))) continue;
     if (control instanceof HTMLInputElement && UNHELD.has(control.type)) continue;
     if (!NAME.test(control.name))

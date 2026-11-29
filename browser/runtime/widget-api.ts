@@ -70,7 +70,7 @@ export {
   scrollerFor,
   showReadingSubject,
 } from "./readings/reading-regions.js";
-export { named, phrasing, says } from "./readings/passages.js";
+export { generatedOver, named, phrasing, says } from "./readings/passages.js";
 export { clockValue } from "./state/presence.js";
 export { boundFile } from "./host/file-api.js";
 export { draft } from "./records/drafts.js";

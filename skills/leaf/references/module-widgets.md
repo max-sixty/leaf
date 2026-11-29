@@ -369,11 +369,12 @@ element.dispatchEvent(hold);
   `data-lf-gen="1"`, which sets its words apart from the author's: `named()` leaves
   them out, and a comment's quote doesn't run across them into the author's words. A
   widget drawn with `shadow: true` marks the element holding such words
-  `data-lf-gen="1"` itself, such as a count after an authored sentence. Each element
-  under the widget's own that `inputs` returns is the author's (`data-lf-authored`,
-  which the element marks), so a view that places it inside its box, as a playground
-  places the author's form in the regions it draws, leaves its words the author's.
-  Words in a
+  `data-lf-gen="1"` itself, such as a count after an authored sentence. A view that
+  places the author's nodes among what it draws, as a playground places the author's
+  form in the regions it draws, places them in an element it draws with
+  `h.div.onMount(Outlet({ nodes }))` from `/runtime/effect-widget.js`, which gives them back as it
+  leaves and marks itself the author's (`data-lf-authored`), so what it holds, bare
+  words included, stays the author's words. Words in a
   generated control, such as its label, or in a generated box of controls
   (`module-controls.md`) are apparatus: they take no comment, and a printed page drops
   the control or box. Marked `data-lf-said`, an element keeps words that are the page

@@ -80,19 +80,25 @@ test("a script's contract round-trips and refuses a blank instruction to the scr
 });
 
 test("the author's nodes the playground places in its box keep their names", async () => {
-  const { named } = await import("/runtime/readings/passages.js");
+  const { authored, named } = await import("/runtime/readings/passages.js");
   const host = await playground(
     "placed-names",
     `<aside><label id="tone">Tone <input name="tone" value="quiet"></label></aside>
-    <p id="candidate">A quiet card</p>
+    <p id="candidate">A quiet card</p>Loose authored words.
     <lf-playground-output>Use it.</lf-playground-output>`,
   );
   try {
     const box = host.firstElementChild;
     assert.ok(box?.hasAttribute("data-lf-gen"));
-    assert.ok(box.contains(host.querySelector("#candidate")));
+    const stage = host.querySelector(".lf-playground-stage");
+    assert.ok(stage?.contains(host.querySelector("#candidate")));
     assert.equal(named(host.querySelector("#candidate")), "A quiet card");
-    assert.equal(host.querySelector("aside").hasAttribute("data-lf-authored"), true);
+    assert.equal(named(host.querySelector("#tone")).startsWith("Tone"), true);
+    const loose = [...stage.childNodes].find((node) =>
+      node.textContent?.includes("Loose authored words."),
+    );
+    assert.ok(loose);
+    assert.equal(authored(stage)(loose), true);
   } finally {
     host.remove();
   }

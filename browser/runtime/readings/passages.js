@@ -115,7 +115,6 @@
 import {
   isNode,
   closestAcross,
-  overIn,
   shadowHost,
   under,
   upFrom,
@@ -123,6 +122,7 @@ import {
 import {
   AUTHORED,
   inChrome,
+  markedOver,
   SAID,
   UI_MARKS,
   inUi,
@@ -557,8 +557,8 @@ function enter(ctx, el, inFrame = true) {
   const apart = !phrasing(el);
   if (!marked && !block && !cell && !silent && !apart) return ctx;
   const chrome = (marked && inFrame ? chromeMark(el) : null) ?? ctx.chrome;
-  // An author's node a widget placed in its generated box starts the author's words
-  // again (`AUTHORED`), unless it is marked generated itself.
+  // An outlet holding the author's nodes in a widget's generated box starts the
+  // author's words again (`AUTHORED`), unless it is marked generated itself.
   const own = marked && el.matches(OWN);
   const generated =
     (!own && ctx.generated) || (marked && inFrame && el.matches(GENERATED));
@@ -633,12 +633,9 @@ export const authored = (root) => {
   return (n) => !generatedOver(isElement(n) ? n : elementOver(n), frame);
 };
 // The generated element `el` stands in, within `frame`: the nearest one marked
-// generated (`GENERATED`), unless an author's node a widget placed under it stands
-// nearer (`AUTHORED`), which keeps the author's words what they are.
-export const generatedOver = (el, frame) => {
-  const near = el.closest(`${GENERATED}, ${OWN}`);
-  return near?.matches(GENERATED) ? overIn(near, GENERATED, frame) : null;
-};
+// generated (`GENERATED`), unless an outlet holding the author's nodes stands nearer
+// (`AUTHORED`), which keeps the author's words what they are.
+export const generatedOver = (el, frame) => markedOver(el, GENERATED, OWN, frame);
 // The composed tree, not the light one: a widget that renders the page's words into an
 // open shadow root (`shadow`) shows the user what its shadow tree holds, and a
 // host's own children stop rendering the moment it has one. A TreeWalker sees none of

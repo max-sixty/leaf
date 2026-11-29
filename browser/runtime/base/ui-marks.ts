@@ -20,11 +20,11 @@ export const inChrome = (node: Node | null) =>
 // A label a widget declared as the page speaking, which the anchor pass reads over the
 // chrome it sits in.
 export const SAID = "[data-lf-said]";
-// An author's node a widget's view placed inside the box it draws in, which is
-// generated: the node and what it holds stay the author's for every reading, as a
-// node of the page outside the box is. The element `defineWidget` defines marks each
-// element its inputs hand the view (effect-widget.js), and the generated climb stops
-// at it (readings/passages.js, `generatedOver`).
+// An outlet a widget's view drew for the author's nodes inside the box it draws in,
+// which is generated: what the outlet holds stays the author's for every reading, as a
+// node of the page outside the box is. The adapter's `Outlet` marks it
+// (effect-widget.js), and the generated climb stops at it (readings/passages.js,
+// `generatedOver`).
 export const AUTHORED = "data-lf-authored";
 // The pair `uiInside` weighs, the nearer deciding. The passage walk reads the same pair one
 // element at a time on its way down (readings/passages.js, `chromeMark`).
@@ -50,9 +50,17 @@ export const UI_MARKS = `.lf-ui, ${SAID}`;
 export const uiInside = (
   el: Element | null | undefined,
   within: Element | null | undefined,
+) => Boolean(markedOver(el, ".lf-ui", SAID, within));
+// The nearest element at or over `el`, within `within`, that bears `mark`, unless one
+// bearing `over` stands nearer: the nearer mark decides, and `over` wins on one element.
+export const markedOver = (
+  el: Element | null | undefined,
+  mark: string,
+  over: string,
+  within: Element | null | undefined,
 ) => {
-  const near = el && overIn(el, UI_MARKS, within);
-  return !!near && !near.matches(SAID);
+  const near = el && overIn(el, `${mark}, ${over}`, within);
+  return near && !near.matches(over) ? near : null;
 };
 export const inUi = (node: Node | null | undefined) =>
   uiInside(isElement(node) ? node : node?.parentElement, null);

@@ -39,8 +39,10 @@ import { elementsIn } from "../base/elements-in.js";
 import { markViews } from "./views.js";
 import { holdsFor, registry, tagsDeclaring } from "../state/registry.js";
 import { watchArrivals } from "../dom/arrivals.js";
+import { focused } from "../dom/focus.js";
 import { dressCode } from "../readings/code-dressing.js";
 import { keeps } from "../lib/keeps.js";
+import { under } from "../lib/shadow-tree.js";
 import { move } from "../dom/dom-move.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks } from "../state/kernel-facts.js";
@@ -132,11 +134,18 @@ export function watchPanes() {
 // revisions, generated content and declared shadow stages.
 export const opensElsewhere = (href) => window.lfLinks.opensElsewhere(href);
 
+// Whether focus is inside a disclosure and outside its summary, the part a closed
+// disclosure hides.
+const holdsUser = (tree) => {
+  const at = focused();
+  return under(at, tree) && !under(at, tree.querySelector(":scope > summary"));
+};
+
 export function watchNativeContent() {
   const { keepDisclosure, finishEarlyContent } = window.lfStorage;
   watchArrivals("a, details", ["href"], {
     arrive: (element) => {
-      if (element instanceof HTMLDetailsElement) keepDisclosure(element);
+      if (element instanceof HTMLDetailsElement) keepDisclosure(element, holdsUser);
       else window.lfLinks.markExternalLink(element);
     },
     leave: (element) => element.removeAttribute(PAGE_PAINT_ATTRIBUTE.external),

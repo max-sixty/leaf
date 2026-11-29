@@ -276,20 +276,41 @@
   // an early choice with a tab preference. The explicit key is presentation;
   // the authored widget remains untouched. This owner also retains each native
   // disclosure's parser-time default for the document source baseline.
+  //
+  // The members of a `name` group close one another, so restoring one would close
+  // another before its default is read: the defaults of the members in the same tree
+  // are read before this one is restored. A kept closed fold isn't restored where the
+  // caller says the user stands in what the disclosure hides (`holdsUser`), since a
+  // control they stand on outweighs a fold made before it came there: the disclosure
+  // stays open, and the tab keeps it so. Parsed content holds no keyed disclosure, so
+  // only the runtime's arrival watch (`watchNativeContent`) passes `holdsUser`.
   const disclosures = new WeakMap();
-  const keepDisclosure = (tree) => {
-    if (disclosures.has(tree)) return;
-    disclosures.set(tree, tree.open);
+  const kept = new WeakSet();
+  const firstSeen = (tree) => {
+    if (!disclosures.has(tree)) disclosures.set(tree, tree.open);
+  };
+  const keepDisclosure = (tree, holdsUser = () => false) => {
+    if (kept.has(tree)) return;
+    kept.add(tree);
+    if (tree.name)
+      for (const member of tree
+        .getRootNode()
+        .querySelectorAll(`details[name="${CSS.escape(tree.name)}"]`))
+        firstSeen(member);
+    firstSeen(tree);
     const key = tree.dataset.lfOpenKey;
-    const kept = key ? tabStore.get(key) : null;
-    if (kept !== null && tree.open !== (kept === "open")) tree.open = kept === "open";
-    if (key)
-      tree.addEventListener("toggle", () =>
-        tabStore.set(
-          key,
-          tree.open === disclosures.get(tree) ? null : tree.open ? "open" : "closed",
-        ),
+    if (!key) return;
+    const save = () =>
+      tabStore.set(
+        key,
+        tree.open === disclosures.get(tree) ? null : tree.open ? "open" : "closed",
       );
+    const fold = tabStore.get(key);
+    const open = fold === "open";
+    if (fold !== null && tree.open !== open)
+      if (open || !holdsUser(tree)) tree.open = open;
+      else save();
+    tree.addEventListener("toggle", save);
   };
   // Only parser-time content needs this early watch. Once modules arrive, the
   // runtime's native-content arrival watch owns later links and disclosures,

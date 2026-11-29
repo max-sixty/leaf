@@ -399,7 +399,11 @@ export const CallDiff = Html.component({
               .key(`group:${root.key}`)
               .class("lf-call-group")
               .attr("data-lf-call-group", root.key)
-              .attr("data-lf-open-key", `call-diff:${h.props.id}:${root.key}`)
+              // Call diffs with no id would share keys, so one with no id gets none.
+              .attr(
+                "data-lf-open-key",
+                h.props.id ? `call-diff:${h.props.id}:${root.key}` : undefined,
+              )
               // Every root opens as it arrives, and Leaf restores the fold the tab
               // kept before it paints; no draw writes `open` again (`Folds`).
               .attr("open", "")

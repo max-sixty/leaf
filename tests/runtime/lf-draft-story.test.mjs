@@ -4,11 +4,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
-import { Effect, HtmlCommand } from "/vendor/effect-ui.js";
+import { Component, Effect, HtmlCommand } from "/vendor/effect-ui.js";
 import { SendDraft } from "/runtime/widget-services.js";
-import { Draft } from "../../packages/default/widgets/lf-draft.js";
+import { Draft, FocusDraft } from "../../packages/default/widgets/lf-draft.js";
 
-const props = { exhibit: false, named: "the draft", draft: "edit:plan" };
+// The draft's element stands in as a plain object, which a story compares by its
+// fields: a node would be compared by every property it reaches.
+const host = { id: "plan" };
+const props = { host, exhibit: false, named: "the draft", draft: "edit:plan" };
 const rest = {
   editing: false,
   submitted: null,
@@ -29,13 +32,16 @@ const story = (steps) =>
     steps(yield* Story.make(Draft, props));
   }).pipe(Effect.scoped, Effect.runSync);
 
-/** The user saves "New words" from the editor they are in, which closes. */
+/** The user saves "New words" from the editor they are in, which closes. Edit can't
+ *  act while the save travels, so they wait on the draft itself. */
 const save = (/** @type {any} */ s) =>
   s
     .send({ _tag: "OpenedEditor" })
     .send({ _tag: "StartedSave", text: "New words" })
     .keepPending(SendDraft)
-    .send({ _tag: "ClosedEditor", focused: true });
+    .send({ _tag: "ClosedEditor", focused: true })
+    .expectExact(saving, FocusDraft.make({ host }))
+    .resolve(FocusDraft, Component.noop);
 
 test("typing puts the toolbar away until the pointer rests on it", () =>
   story((s) => {
@@ -49,9 +55,7 @@ test("typing puts the toolbar away until the pointer rests on it", () =>
 
 test("a save records the edit under the draft and holds its words until Leaf answers", () =>
   story((s) => {
-    save(s).expectExact(saving);
-    // Edit can't act while the save travels, so the editor's Mount puts the user on
-    // the draft itself, and the update moves nobody.
+    save(s);
     assert.deepEqual(s.model, { ...rest, submitted: "New words" });
     s.resolve(SendDraft, "admitted");
     assert.deepEqual(s.model, rest);

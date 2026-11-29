@@ -8,9 +8,9 @@ draws nothing, such as a frame around what the author wrote in it, has no module
 declaration states its facts, and its package's stylesheet its look.
 
 `defineWidget(tag, component, options)` defines the tag as a custom element that mounts
-the component; the header of
-[`/runtime/effect-widget.js`](../../../browser/runtime/effect-widget.js) is its whole
-contract. Leaf drives that element from outside: on an element whose tag declares
+the component. The header of
+[`/runtime/effect-widget.js`](../../../browser/runtime/effect-widget.js) describes the
+adapter. Leaf drives that element from outside: on an element whose tag declares
 `verbs` or `inputs`, it sets the widget's state and bound data, hears what the widget
 records and reads what it declares. The component receives Leaf's state as props,
 issues a Command of Leaf's services
@@ -21,13 +21,11 @@ or event a reference describes, as `Announce` carries no `rows`. Where no Comman
 Leaf's does what a widget needs, it calls the function or dispatches the event itself,
 from a Command of its own (`Command.make`) that its `update` returns, so a Story that
 sends the message sees the effect. Such a Command takes the nodes it acts on as
-arguments, such as the authored children `inputs` read. A Mount, Effect UI's hook on a
-node the view drew, listens and sends messages, reads and declares, and acts itself
-only on a node no prop carries, such as an editor it built. The component's
-Model holds only what the user is doing in the widget, such as a drag under way; a
-native disclosure's `open` is the browser's, which the view writes once, as an attribute
-that doesn't change, and which a Mount reads off the live `<details>`, and folds there,
-where the widget folds, as for Expand all.
+arguments, such as the authored children `inputs` read. The Model holds what the user
+is doing in the widget, such as a drag under way. The browser owns a native disclosure's
+`open` state. The view writes its initial value, and a Mount can read or change it on
+the live `<details>` for a control like Expand all. See [Effect lifetimes](#effect-lifetimes)
+for where to register listeners and observers.
 `/vendor/effect-ui.js` exports only the modules
 [`build/entries/effect-ui/entry.mjs`](../../../build/entries/effect-ui/entry.mjs) names,
 and the bundled widgets' modules show their API in use. This widget records a
@@ -143,8 +141,9 @@ such as
 
 A Mount's `changes` hear the args of a draw that differ from the draw before's by the
 args Schema's equivalence. `Schema.Any`, `Schema.Unknown` and `Schema.instanceOf`
-compare with `Equal.equals`, which can walk both values, a DOM node through every
-property it reaches unless `options.inputs` returned that node as one of its values. So an arg that holds a node takes an identity equivalence,
+compare with `Equal.equals`, which can read the properties of a DOM node. The adapter
+marks input nodes for identity comparison as described under “Props” in
+`effect-widget.js`. For an arg that holds any other node, use an identity equivalence,
 `Schema.Unknown.pipe(Schema.overrideToEquivalence(() => (a, b) => a === b))`, and a large
 value takes a schema of its fields. Messages from two Mounts' streams reach `update` in
 no fixed order, so messages whose order matters, such as a pointer's moves and its
@@ -377,3 +376,20 @@ element.dispatchEvent(hold);
   Marked `data-lf-echo`, it keeps words that copy what the page says elsewhere, such as
   a worker's name: they print and take no comment, which the user leaves where the page
   says them.
+
+## Effect lifetimes
+
+- Register a listener or observer that only calls `reread()` in
+  `options.inputs(element, reread, signal)`. The signal aborts before the next reading
+  and when the root closes. Pass it to `addEventListener`, or use it to stop an observer
+  or ignore an expired async callback.
+- Use a Subscription for an outside source whose events `update` decides on, such as
+  `keydown` on `document`.
+- Use a Mount for work that needs a node, such as measuring the view, running an editor,
+  or listening to an authored child and sending messages to `update`. Attach the Mount
+  to a node the view drew, and pass an authored node it works on as an arg. Listen in
+  the Mount's scope for an outside event that bears only on the Mount's own work. A
+  `resize` of the window may make the Mount measure its nodes again, and the reader's
+  press, wheel, touch or key in a box the Mount scrolls may make it stop scrolling that
+  box. The Mount sends a message only where `update` needs the result, such as the new
+  measurement.

@@ -814,6 +814,48 @@ ANSWERS_BOARD_PAGE = leaf_page(
 )
 
 
+def test_a_pending_drop_draws_other_choices_and_the_next_reading(browser, serve):
+    """A drop keeps its card where it landed until the board gets a replacement
+    reading. Other cards can still follow their own choices during the drop."""
+    source = ANSWERS_BOARD_PAGE.replace(
+        '<lf-column id="col-open" label="Undecided"></lf-column>',
+        '<lf-column id="col-open" label="Undecided">'
+        '<lf-card id="notes" label="Notes">Notes</lf-card></lf-column>',
+    )
+    page = open_page(browser, serve(source))
+    board = page.locator("#plan")
+    board.evaluate(
+        """board => {
+          const reading = structuredClone(board.state);
+          let finish;
+          board.addEventListener('lf-action', event => {
+            event.stopImmediatePropagation();
+            event.delivery = new Promise(resolve => { finish = resolve; });
+          }, {capture: true, once: true});
+          window.refuseMove = () => { board.state = reading; };
+          window.finishMove = () => finish(null);
+        }"""
+    )
+    page.locator("#notes .lf-grip").focus()
+    for key in ("Enter", "ArrowRight", "Enter"):
+        page.keyboard.press(key)
+    try:
+        expect(board.locator("#col-next > #notes")).to_have_count(1)
+        expect(board.locator("#col-later > #card-rail")).to_have_count(1)
+        board.locator("#card-rail").evaluate(
+            "card => { card.choice = {...card.choice, value: 'next'}; }"
+        )
+        expect(board.locator("#col-next > #card-rail")).to_have_count(1)
+        expect(board.locator("#col-next > #notes")).to_have_count(1)
+
+        # Leaf can restore identical move data while the command is still running.
+        page.evaluate("window.refuseMove()")
+        expect(board.locator("#col-open > #notes")).to_have_count(1)
+        expect(board.locator("#col-next > #card-rail")).to_have_count(1)
+    finally:
+        page.evaluate("window.finishMove()")
+
+
 def test_a_section_and_a_board_answer_one_decision(browser, serve):
     """The card shows the section's answer and changes it through the section's own
     command, so a pick and a drop are one fact at one coordinate, and both views follow

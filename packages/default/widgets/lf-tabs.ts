@@ -127,7 +127,6 @@ import {
   Command,
   Component,
   Effect,
-  Equal,
   Html,
   Mount,
   Option,
@@ -150,7 +149,6 @@ import {
   readObligations,
   scrollIntoView,
   viewMembers,
-  whileConnected,
 } from "/runtime/widget-api.js";
 import { Keys, defineWidget } from "/runtime/effect-widget.js";
 import type { DrawnKeys } from "/runtime/effect-widget.js";
@@ -907,29 +905,6 @@ export const TabSet = Html.component({
   },
 });
 
-// What `inputs` keeps for each element: the observer that hears a tab set arrive in or
-// leave its `main`, which can change which set is the page's navigation.
-const places = new WeakMap<HTMLElement, MutationObserver>();
-function watchPlace(host: HTMLElement, reread: () => void) {
-  if (places.has(host)) return;
-  const observer = new MutationObserver((records) => {
-    const set = (node: Node) =>
-      node instanceof Element && node.localName === host.localName;
-    if (
-      records.some(({ addedNodes, removedNodes }) =>
-        [...addedNodes, ...removedNodes].some(set),
-      )
-    )
-      reread();
-  });
-  places.set(host, observer);
-  whileConnected(host, () => {
-    const main = host.parentElement;
-    if (main?.matches("body > main")) observer.observe(main, { childList: true });
-    return () => observer.disconnect();
-  });
-}
-
 /** What a tab set, or a page's parts (`parts`), draws from: its panels and where it
  *  stands. The first tab set directly in the page is its navigation, whatever else the
  *  page holds beside it; a later one is a tabbed section like any nested set. A page's
@@ -941,11 +916,24 @@ function watchPlace(host: HTMLElement, reread: () => void) {
  *  stands in no section, and the page's `<title>` names it: `main` has no name of its
  *  own, so its label would be its words run together. */
 export const tabSetInputs =
-  (parts: boolean) => (host: HTMLElement, reread: () => void) => {
-    watchPlace(host, reread);
+  (parts: boolean) => (host: HTMLElement, reread: () => void, signal: AbortSignal) => {
     const side = host.getAttribute("list") === "side";
     const [back, ahead] = rowArrows(host);
     const main = host.parentElement;
+    // A tab set arriving in or leaving the page's `main` can change which set is the
+    // page's navigation.
+    const sets = new MutationObserver((records) => {
+      const set = (node: Node) =>
+        node instanceof Element && node.localName === host.localName;
+      if (
+        records.some(({ addedNodes, removedNodes }) =>
+          [...addedNodes, ...removedNodes].some(set),
+        )
+      )
+        reread();
+    });
+    if (main?.matches("body > main")) sets.observe(main, { childList: true });
+    signal.addEventListener("abort", () => sets.disconnect());
     const root =
       !!main &&
       main.matches("body > main") &&
@@ -954,8 +942,6 @@ export const tabSetInputs =
         : main.querySelector(":scope > lf-tabs") === host);
     const down = side || (parts && root);
     const panels = viewMembers(host).map((node) => {
-      // A node is the same input only as itself (effect-widget.js).
-      Equal.byReferenceUnsafe(node);
       const template = node.firstElementChild;
       // A row whose panel's markup asks the user something keeps the answer line's room.
       const held = down ? readObligations(node) : null;

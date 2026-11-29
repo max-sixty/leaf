@@ -1,9 +1,10 @@
-/* Pele parses Mermaid source, lays it out and writes inert SVG. The component
- * decides when to draw from the width its Mount observes and the last drawing's
- * size. Each drawing uses the page's font metrics and inherits its live palette.
- * The Mount installs Pele's SVG and names its comment targets. The authored source
- * stays in the light DOM. If Pele refuses it, the widget boundary reports the
- * diagnostic beside that source.
+/* Pele parses Mermaid source, lays it out and writes inert SVG. One Mount holds Pele
+ * for the drawing it shows: it parses the source once, observes the width the box
+ * gives it, lays the diagram out again where that width calls for it (`widthToDraw`),
+ * installs each drawing that differs from the last and names its comment targets.
+ * Each drawing uses the page's font metrics and inherits its live palette. The
+ * authored source stays in the light DOM. If Pele refuses it, the widget boundary
+ * reports the diagnostic beside that source.
  *
  * Pele's maxWidth narrows or turns a left-to-right flowchart, class or entity
  * diagram when it would run past the box, at any viewport width. A flowchart that
@@ -11,14 +12,13 @@
  * cannot fit scrolls at its own size (defaults.css). A box that shrinks to its
  * drawing's width skips a redraw at exactly that width, as Pele's mount does. */
 import {
-  Command,
+  Component,
   Effect,
   Html,
   Mount,
   Queue,
   Schema,
   Stream,
-  UiSchema,
 } from "/vendor/effect-ui.js";
 import { declare, defineWidget } from "/runtime/effect-widget.js";
 import { frameFor } from "/runtime/portable-api.js";
@@ -129,120 +129,63 @@ function nameWithoutTooltip(drawing: Element) {
   title.remove();
 }
 
-const Host = Schema.instanceOf(HTMLElement);
-const Drawing = Schema.Struct({
-  svg: Schema.String,
-  type: Schema.String,
-  width: Schema.Number,
-  height: Schema.Number,
-});
-const Layout = Schema.Struct({ drawing: Drawing, available: Schema.Number });
-const RenderInput = Schema.Struct({
-  source: Schema.String,
-  idPrefix: Schema.String,
-  fontFamily: Schema.String,
-  fontFamilyMono: Schema.String,
-});
-type RenderInput = typeof RenderInput.Type;
-type Pele = Awaited<ReturnType<typeof loadRenderer>>;
-type ParsedDiagram = ReturnType<Pele["parse"]>;
-type ParsedSource = { normal: ParsedDiagram; compact?: ParsedDiagram };
+/** The room a drawing was laid out for, and the width it came to. */
+export type Drawn = { room: number; width: number };
 
-// Pele's parsed objects include renderer methods. They can be rebuilt from the
-// input, and the normal and compact parses live only as long as that input does.
-const parses = new WeakMap<RenderInput, ParsedSource>();
-function parsed(input: RenderInput, { parse }: Pele): ParsedSource {
-  const cached = parses.get(input);
-  if (cached) return cached;
-  const result = { normal: parse(input.source) };
-  parses.set(input, result);
-  return result;
+/** The width to lay a diagram out at, or null to keep the drawing it shows: the room
+ *  its box last reported, or, before the box reports any, the natural size (0) of a box
+ *  that isn't shown, as a folded one, so it can name its parts; a shown box waits for
+ *  its report. A drawing isn't laid out again for the room it was laid out for, nor for
+ *  its own width, so a box that shrinks to its drawing doesn't chase it. */
+export function widthToDraw(
+  room: number | undefined,
+  shown: boolean,
+  drawn: Drawn | null,
+) {
+  if (room === undefined) return shown || drawn ? null : 0;
+  return drawn && (room === drawn.room || room === Math.floor(drawn.width))
+    ? null
+    : room;
 }
 
-const Message = UiSchema.TaggedEnum({
-  Attached: {},
-  Measured: { width: Schema.Number },
-  Prepared: { input: RenderInput, visible: Schema.Boolean },
-  Drawn: { layout: Layout },
-});
-
-let seq = 0;
-const Prepare = Command.make(
-  "PrepareDiagram",
-  { args: { host: Host, source: Schema.String } },
-  ({ host, source }) =>
-    Effect.promise(async () => {
-      const [pele] = await Promise.all([
-        loadRenderer(),
-        host.ownerDocument.fonts.ready,
-      ]);
-      const style = getComputedStyle(host);
-      const input = {
-        source,
-        idPrefix: `lf-diagram-${++seq}`,
-        fontFamily: style.getPropertyValue("--lf-sans").trim(),
-        fontFamilyMono: style.getPropertyValue("--lf-mono").trim(),
-      };
-      parsed(input, pele);
-      return Message.Prepared({
-        input,
-        visible: host.checkVisibility({ contentVisibilityAuto: true }),
+// Each width the box comes to, as a whole number of px, once a frame at most.
+const rooms = (node: HTMLElement, host: HTMLElement) =>
+  Stream.callback<number>((queue) =>
+    Effect.gen(function* () {
+      let room: number | undefined;
+      const measured = frameFor(node, () => {
+        if (room !== undefined) Queue.offerUnsafe(queue, room);
       });
-    }),
-);
-
-const LayOut = Command.make(
-  "LayoutDiagram",
-  { args: { input: RenderInput, width: Schema.Number } },
-  ({ input, width }) =>
-    Effect.promise(async () => {
-      const pele = await loadRenderer();
-      const models = parsed(input, pele);
-      const { source, ...settings } = input;
-      const options = {
-        ...settings,
-        fontSize: 14,
-        padding: drawingPadding,
-        responsive: false,
-        links: false,
-        images: false,
-        directionBreakpoint: Infinity,
-        ...(width ? { maxWidth: width } : {}),
-      };
-      let drawing = pele.render(models.normal, options);
-      if (width && drawing.width > width) {
-        models.compact ??= pele.parse(source, { config: COMPACT });
-        const narrower = pele.render(models.compact, options);
-        if (narrower.width < drawing.width) drawing = narrower;
-      }
-      const { svg, height, width: drawnWidth } = drawing;
-      return Message.Drawn({
-        layout: {
-          drawing: { svg, height, width: drawnWidth, type: models.normal.type },
-          available: width,
-        },
+      const sizes = sizeObserver((entries) => {
+        const next = Math.floor(entries.at(-1)?.contentRect.width ?? 0);
+        if (room === next) return;
+        room = next;
+        measured();
       });
+      sizes.observe(host);
+      yield* Effect.addFinalizer(() => Effect.sync(() => sizes.disconnect()));
     }),
-);
+  );
 
 function installDrawing(
   node: HTMLElement,
   host: HTMLElement,
-  drawing: typeof Drawing.Type,
+  type: string,
+  { svg: markup, height }: { svg: string; height: number },
 ) {
-  node.innerHTML = drawing.svg;
+  node.innerHTML = markup;
   const svg = node.querySelector(":scope > svg");
   if (!svg) throw new Error("Pele returned no SVG");
   nameWithoutTooltip(svg);
 
-  host.style.setProperty("--lf-diagram-height", `${drawing.height}px`);
+  host.style.setProperty("--lf-diagram-height", `${height}px`);
   host.style.setProperty("--lf-diagram-padding", `${drawingPadding}px`);
   host.classList.toggle("lf-rendered", true);
   host.toggleAttribute("data-lf-scroll", true);
 
   // A class or an entity says its members too, so its name is its label.
-  const named = drawing.type === "class" || drawing.type === "er";
-  const parts = namedParts(drawing.type, svg).map(([id, element]) => ({
+  const named = type === "class" || type === "er";
+  const parts = namedParts(type, svg).map(([id, element]) => ({
     id,
     element,
     label: (!named && wordsOf(element)) || element.getAttribute("data-id") || "",
@@ -250,91 +193,83 @@ function installDrawing(
   declare(node, { lfParts: { read: () => parts } });
 }
 
-const DiagramSurface = Mount.makeStream(
-  "DiagramSurface",
-  { args: { host: Host, drawing: Schema.UndefinedOr(Drawing) } },
-  (node: HTMLElement, { host }, changes) => {
-    const first = Promise.withResolvers<void>();
-    const measurements = Stream.callback<typeof Message.Type>((queue) =>
-      Effect.acquireRelease(
+let diagrams = 0;
+
+const Host = Schema.instanceOf(HTMLElement);
+
+// Pele on the node the view draws: it parses the source once its renderer and the
+// page's fonts are ready, and lays the diagram out at each width `widthToDraw` gives.
+// The page waits for the first drawing, or for the Mount to end without one.
+const Paint = Mount.make(
+  "PaintDiagram",
+  { args: { host: Host, source: Schema.String } },
+  (node: HTMLElement, { host, source }) =>
+    Effect.gen(function* () {
+      const first = Promise.withResolvers<void>();
+      host.dispatchEvent(new PendingTaskEvent(first.promise));
+      yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
-          let width: number | undefined;
-          const measure = frameFor(node, () => {
-            if (width !== undefined)
-              Queue.offerUnsafe(queue, Message.Measured({ width }));
-          });
-          const sizes = sizeObserver((entries) => {
-            const next = Math.floor(entries.at(-1)?.contentRect.width ?? 0);
-            if (width === next) return;
-            width = next;
-            measure();
-          });
-          sizes.observe(host);
-          host.dispatchEvent(new PendingTaskEvent(first.promise));
-          Queue.offerUnsafe(queue, Message.Attached());
-          return sizes;
+          host.classList.toggle("lf-rendered", false);
+          host.toggleAttribute("data-lf-scroll", false);
+          first.resolve();
         }),
-        (sizes) =>
-          Effect.sync(() => {
-            sizes.disconnect();
-            host.classList.toggle("lf-rendered", false);
-            host.toggleAttribute("data-lf-scroll", false);
-            first.resolve();
-          }),
-      ),
-    );
-    let svg: string | undefined;
-    return measurements.pipe(
-      Stream.mergeEffect(
-        Stream.runForEach(changes, ({ drawing }) =>
-          Effect.sync(() => {
-            if (!drawing || drawing.svg === svg) return;
-            installDrawing(node, host, drawing);
-            svg = drawing.svg;
-            first.resolve();
-          }),
-        ),
-      ),
-    );
-  },
+      );
+      const [pele] = yield* Effect.promise(() =>
+        Promise.all([loadRenderer(), host.ownerDocument.fonts.ready]),
+      );
+      const style = getComputedStyle(host);
+      const options = {
+        idPrefix: `lf-diagram-${++diagrams}`,
+        fontFamily: style.getPropertyValue("--lf-sans").trim(),
+        fontFamilyMono: style.getPropertyValue("--lf-mono").trim(),
+        fontSize: 14,
+        padding: drawingPadding,
+        responsive: false,
+        links: false,
+        images: false,
+        directionBreakpoint: Infinity,
+      };
+      const normal = pele.parse(source);
+      let compact: typeof normal | undefined;
+      let drawn: Drawn | null = null;
+      let shown: string | undefined;
+      const paint = (room: number | undefined, visible: boolean) => {
+        const width = widthToDraw(room, visible, drawn);
+        if (width === null) return;
+        const sized = { ...options, ...(width ? { maxWidth: width } : {}) };
+        let drawing = pele.render(normal, sized);
+        if (width && drawing.width > width) {
+          compact ??= pele.parse(source, { config: COMPACT });
+          const narrower = pele.render(compact, sized);
+          if (narrower.width < drawing.width) drawing = narrower;
+        }
+        drawn = { room: width, width: drawing.width };
+        if (drawing.svg !== shown) installDrawing(node, host, normal.type, drawing);
+        shown = drawing.svg;
+        first.resolve();
+      };
+      // Even a folded diagram has comment targets, so it draws at its natural size
+      // until it has a box to measure.
+      paint(undefined, host.checkVisibility({ contentVisibilityAuto: true }));
+      yield* Stream.runForEach(rooms(node, host), (room) =>
+        Effect.sync(() => paint(room, true)),
+      );
+      return Component.noop;
+    }),
 );
 
 export const Diagram = Html.component({
   name: "Diagram",
   props: Schema.Struct({ host: Host, source: Schema.String }),
-  model: Schema.Struct({
-    width: Schema.optional(Schema.Number),
-    input: Schema.optional(RenderInput),
-    layout: Schema.optional(Layout),
-  }),
-  message: Message,
+  model: Schema.Struct({}),
+  message: Schema.Never,
 }).make({
   init: () => ({}),
-  update: {
-    Attached: ($) => $.run(Prepare.make($.props)),
-    Measured: ($, { width }) => {
-      if ($.model.width === width) return $;
-      const next = $.evolve({ width });
-      const { input, layout } = $.model;
-      return input &&
-        width !== layout?.available &&
-        width !== Math.floor(layout?.drawing.width ?? -1)
-        ? next.run(LayOut.make({ input, width }))
-        : next;
-    },
-    Prepared: ($, { input, visible }) => {
-      const next = $.evolve({ input });
-      // Even a folded diagram has comment targets. Give it its natural size until
-      // it has a box to measure. A visible box waits for its first observation.
-      const width = $.model.width ?? (visible ? undefined : 0);
-      return width === undefined ? next : next.run(LayOut.make({ input, width }));
-    },
-    Drawn: ($, { layout }) => $.evolve({ layout }),
-  },
-  view: (h, { layout }) =>
+  update: {},
+  view: (h) =>
     h.div
       .class("lf-diagram-drawing")
-      .onMount(DiagramSurface({ host: h.props.host, drawing: layout?.drawing })),
+      .onMount(Paint({ host: h.props.host, source: h.props.source })),
 });
 
 defineWidget("lf-diagram", Diagram, {

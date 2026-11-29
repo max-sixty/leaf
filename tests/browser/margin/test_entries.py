@@ -1257,12 +1257,11 @@ def test_a_draft_on_a_chart_s_point_traces_the_point_after_the_chart_draws_again
         expect(traced).to_have_count(0)
 
     traces_the_dot()
-    drawn = chart.evaluate("el => el.drawn")
+    svg = chart.locator("svg[role=img]")
+    width = svg.get_attribute("width")
     # The chart's box narrows with the window as it was, as when a pane beside it opens.
     chart.evaluate("el => { el.style.width = '500px'; }")
-    page.wait_for_function(
-        "(drawn) => document.getElementById('weeks').drawn !== drawn", arg=drawn
-    )
+    expect(svg).not_to_have_attribute("width", width)
     rendered(page)
     traces_the_dot()
 

@@ -58,7 +58,6 @@ import {
   nameOf,
   readThreads,
   readHistory,
-  whileConnected,
 } from "/runtime/widget-api.js";
 import { KeepInTab, OpenThread, ShowHeld } from "/runtime/widget-services.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
@@ -398,7 +397,7 @@ export const Activity = Html.component({
   },
 });
 
-/** @typedef {{held: HeldReading<string>, shown: string, restored: string | null, baseline: string | null, paper: MediaQueryList}} Feed */
+/** @typedef {{held: HeldReading<string>, shown: string, restored: string | null, baseline: string | null}} Feed */
 /** @type {WeakMap<HTMLElement, Feed>} */
 const feeds = new WeakMap();
 
@@ -408,10 +407,6 @@ function feedOf(element, reread) {
   if (feed) return feed;
   const saved = tabStore.get(STORED + element.id);
   const initial = saved ? JSON.parse(saved) : null;
-  const paper = matchMedia("print");
-  whileConnected(element, (signal) =>
-    paper.addEventListener("change", reread, { signal }),
-  );
   feed = {
     // The rows growth could move what the reader sees; the notice is a fixed box.
     held: new HeldReading(
@@ -422,27 +417,28 @@ function feedOf(element, reread) {
     shown: JSON.stringify(initial?.shown ?? []),
     restored: initial && JSON.stringify(initial.shown),
     baseline: initial && JSON.stringify(initial.shown),
-    paper,
   };
   feeds.set(element, feed);
   return feed;
 }
 
 defineWidget("lf-activity", Activity, {
-  inputs: (element, reread) => {
+  inputs: (element, reread, signal) => {
     const feed = feedOf(element, reread);
     // What the tab kept last: a feed drawn again after it left the page opens as the
     // reader left it.
     const stored = tabStore.get(STORED + element.id);
     /** @type {{open: boolean, label: string} | null} */
     const kept = stored ? JSON.parse(stored) : null;
-    const printing = feed.paper.matches;
+    const paper = matchMedia("print");
+    paper.addEventListener("change", reread, { signal });
+    const printing = paper.matches;
     const history = readHistory();
     const ready = history.phase === "ready";
     // A failed parser import can retry on the next reading, including a return.
     if (!markdownReady())
       loadMarkdown().then((loaded) => {
-        if (loaded) reread();
+        if (loaded && !signal.aborted) reread();
       });
     /** @type {ActivityRowType[]} */
     const current = history.events.map((served) => {

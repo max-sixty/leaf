@@ -490,32 +490,42 @@ def test_a_chart_keeps_its_stated_height_beside_a_taller_one(browser, serve):
     assert page.evaluate(heights) == {"c-short": 200, "c-tall": 420}
 
 
-def test_a_chart_that_fails_on_a_redraw_stays_failed_when_it_returns(browser, serve):
-    """A body may draw at one width and fail at another. The redraw that fails puts the
-    refusal where the drawing was, and the refusal stands: a chart that leaves the page
-    and returns, as document reconciliation moves it, does not watch its room again,
-    paint into the drawing the refusal replaced, or tell the author a second time."""
-    body = '{ariaLabel: "merged", marks: [width < 560 ? Plot.barz() : Plot.ruleY([0])]}'
+def test_a_chart_that_fails_on_a_redraw_recovers_on_a_fresh_connection(browser, serve):
+    """A failed drawing leaves its source readable. The failure stands until the
+    adapter starts a fresh drawing, which may now have room for the chart."""
+    body = (
+        '{ariaLabel: "merged", marks: [width < 560 ? Plot.barz() : Plot.dot([[1, 2]])]}'
+    )
     source = leaf_page(
         "narrow chart",
         f'<h1 id="t">Narrow</h1>\n<lf-chart id="c-narrow"><pre>\n{body}\n</pre></lf-chart>',
     )
     page = open_page(browser, serve(source))
-    page.wait_for_function("() => document.querySelector('#c-narrow svg[role=img]')")
+    chart = page.locator("#c-narrow")
+    expect(chart.locator("svg[role=img]")).to_be_visible()
+    chart.focus()
+    page.keyboard.press("Home")
+    expect(chart.locator(".lf-chart-at circle")).to_be_visible()
+    part = chart.evaluate("""el => {
+        const {id} = el.lfParts.at(el);
+        return el.lfParts.find(id).id;
+    }""")
     resized(page, 480, 900)
-    expect(page.locator("#c-narrow .lf-error")).to_contain_text("Plot.barz")
-    returned = page.evaluate("""async () => {
+    expect(chart.locator(".lf-error")).to_contain_text("Plot.barz")
+    expect(chart.locator(":scope > pre")).to_be_visible()
+    assert chart.evaluate("(el, id) => el.lfParts?.find(id) ?? null", part) is None
+    resized(page, 1000, 900)
+    expect(chart.locator(".lf-error")).to_be_visible()
+    page.evaluate("""async () => {
         const chart = document.getElementById('c-narrow');
-        const failure = chart.querySelector('.lf-error');
         const parent = chart.parentNode;
         const next = chart.nextSibling;
         chart.remove();
         await new Promise((resolve) => setTimeout(resolve));
         parent.insertBefore(chart, next);
-        for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
-        return chart.querySelector('.lf-error') === failure;
     }""")
-    assert returned, "the returning chart drew its failure again"
+    expect(chart.locator("svg[role=img]")).to_be_visible()
+    expect(chart.locator(".lf-error")).to_have_count(0)
     errors = consume_browser_errors(page, '<lf-chart id="c-narrow"> failed: ')
     assert len(errors) == 1, errors
 
@@ -797,11 +807,10 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
     expect(ring).to_be_hidden()
     expect(chart).to_be_focused()
     # A redraw for a new width brings back neither.
-    drawn = chart.evaluate("el => el.drawn")
+    svg = chart.locator("svg[role=img]")
+    width = svg.get_attribute("width")
     chart.evaluate("el => { el.style.width = `${el.clientWidth - 80}px`; }")
-    page.wait_for_function(
-        "([drawn]) => document.getElementById('hours').drawn !== drawn", arg=[drawn]
-    )
+    expect(svg).not_to_have_attribute("width", width)
     render_checks_model.rendered(page)
     expect(preview).to_be_hidden()
     expect(ring).to_be_hidden()
@@ -1476,11 +1485,16 @@ def test_a_reading_holds_a_pointer_that_slides_onto_it_over_one_paragraph(
     y = tip["y"] + 12
     assert y < drawing["y"], (tip, drawing)
     # Left along the drawing, where no point is in reach, then up out of it beside the
-    # reading, then sideways into it.
-    page.mouse.move(tip["x"] - 40, high[1])
+    # reading, then sideways into it. The crossing fits within the preview's linger
+    # regardless of how long Playwright takes to deliver the three moves.
     beside, inside = (tip["x"] - 40, y), (tip["x"] + 12, y)
-    page.mouse.move(*beside)
-    page.mouse.move(*inside)
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
+    try:
+        page.mouse.move(tip["x"] - 40, high[1])
+        page.mouse.move(*beside)
+        page.mouse.move(*inside)
+    finally:
+        page.clock.resume()
     for at in (beside, inside):
         assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).id", at) == (
             "words"
@@ -2300,11 +2314,10 @@ def test_a_comment_on_a_chart_s_point_stays_on_its_datum(browser, serve):
         return ringed
 
     before = stands_on_its_datum()
-    drawn = page.locator("#p-bins").evaluate("el => el.drawn")
+    svg = page.locator("#p-bins").locator("svg[role=img]")
+    width = svg.get_attribute("width")
     resized(page, 700, 900)
-    page.wait_for_function(
-        "(drawn) => document.getElementById('p-bins').drawn !== drawn", arg=drawn
-    )
+    expect(svg).not_to_have_attribute("width", width)
     assert stands_on_its_datum()["at"] != before["at"], "the chart drew afresh"
 
     # Each point's comment has a margin entry of its own, named by its point.

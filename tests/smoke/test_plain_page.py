@@ -12,9 +12,9 @@ them. The install is what Leaf serves its own pages: this tree's runtime, the co
 kernel where it is current, beside the composed layer's sheets, widgets and vendor
 modules. A widget that imports only the portable helpers (`runtime/portable-api.js`)
 defines itself, draws in the theme's look, and shows a body it cannot draw as an error
-box and an `error` event the host may hear, with nothing in the console, while the
-host's own markup keeps the look the host gave it. What Leaf adds to a widget it reads
-off the widget, so here there is none of it: no widget key bound or advertised, no
+box and an `error` event the host may hear. Effect UI also logs the cause when a root
+fails. The host's own markup keeps the look the host gave it. What Leaf adds to a
+widget it reads off the widget, so here there is none of it: no key bound or advertised, no
 Copy control, no quiet word. Its own buttons still work, and so do its spans offered
 as buttons, by Enter and Space too. Leaf's theme stops a sheet's motion for a reader
 who asked for less, and this page has no such rule, so a widget's own sheet declares
@@ -184,9 +184,14 @@ FACE = (
 # host lacks and the comparison skips by key.
 FACES_BELOW = """([ids, names]) => Object.fromEntries(ids.map(id => {
   const root = document.getElementById(id), faces = {};
+  const refusal = root.matches("lf-chart") && root.querySelector(":scope > .lf-error");
   const visit = (node, path) => {
     const seen = {};
     for (const child of node.children) {
+      // An authored chart body takes its host's styles. A failed root leaves an
+      // empty fallback beside the diagnostic, which is the surface we compare.
+      if (child.matches("lf-chart > pre") || (refusal && node === root && child !== refusal))
+        continue;
       const sign = child.localName + [...child.classList].filter(c => c.startsWith("lf-"))
         .sort().map(c => "." + c).join("");
       const key = `${path}/${sign}:${seen[sign] = (seen[sign] ?? 0) + 1}`;
@@ -371,13 +376,16 @@ def test_a_display_widget_draws_on_a_page_without_leaf(browser, subtests):
 
         refusal = page.locator("#refused .lf-error")
         expect(refusal).to_contain_text("<lf-chart> failed: Unexpected token")
-        expect(refusal.locator("pre")).to_have_text("{ marks: [ }")
+        expect(page.locator("#refused > pre")).to_have_text("{ marks: [ }")
+        expect(page.locator("#refused > pre")).to_be_visible()
         heard = page.evaluate("heard")
         assert [event["target"] for event in heard] == ["refused"], heard
         assert "Unexpected token" in heard[0]["message"], heard
-        # The refusal is the page's to show, and nothing of it, or of any widget,
-        # reaches the console of a page that runs no Leaf.
-        assert console == [], console
+        # The deliberate refusal also fails its Effect UI root, which logs the cause.
+        assert (
+            len(console) == 1
+            and "failed in mount SyntaxError: Unexpected token" in console[0]
+        ), console
 
         # The stylesheet styles nothing of the host's own markup: read without it, in
         # the same task, so nothing paints between, no element of the host's changes.
@@ -421,6 +429,12 @@ def test_a_host_draws_each_widget_as_a_leaf_page_does(browser, serve):
     ids = {"refused": "refused"} | {w.tag: w.tag.replace("lf-", "w-") for w in PORTABLE}
     sections = [REFUSED, *(widget.markup for widget in PORTABLE)]
     markup = "".join(f"<section>{part}</section>" for part in sections)
+
+    def settled_faces(page, roots):
+        expect(page.locator("#refused .lf-error")).to_be_visible()
+        expect(page.locator("#refused > pre")).to_be_visible()
+        return page.evaluate(FACES_BELOW, [list(roots), list(FACE)])
+
     leaf = open_page(
         browser,
         serve(
@@ -438,8 +452,7 @@ def test_a_host_draws_each_widget_as_a_leaf_page_does(browser, serve):
     )
     for widget in PORTABLE:
         expect(leaf.locator(f"#{ids[widget.tag]} {widget.drawn}")).to_be_visible()
-    expect(leaf.locator("#refused .lf-error")).to_be_visible()
-    on_leaf = leaf.evaluate(FACES_BELOW, [list(ids.values()), list(FACE)])
+    on_leaf = settled_faces(leaf, ids.values())
     consume_browser_errors(leaf, '<lf-chart id="refused"> failed')
     with host_page(
         plain_page().replace("<main>", f'<main style="{STAGE}">'), install()
@@ -448,7 +461,7 @@ def test_a_host_draws_each_widget_as_a_leaf_page_does(browser, serve):
         page.goto(url)
         for widget in PORTABLE:
             expect(page.locator(f"#{widget.tag} {widget.drawn}")).to_be_visible()
-        hosted = page.evaluate(FACES_BELOW, [list(ids), list(FACE)])
+        hosted = settled_faces(page, ids)
     differ = {}
     for host_id, leaf_id in ids.items():
         here, there = hosted[host_id], on_leaf[leaf_id]

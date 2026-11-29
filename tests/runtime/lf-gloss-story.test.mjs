@@ -1,40 +1,41 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
-import { Component, Effect } from "/vendor/effect-ui.js";
-import { Gloss } from "../../packages/default/widgets/lf-gloss.js";
+import { Effect, Equal } from "/vendor/effect-ui.js";
+import { Gloss, ToggleCard } from "../../packages/default/widgets/lf-gloss.js";
 
-test("a second gloss press asks the browser to close even before dismissal is reported", () =>
+/** @param {(s: any, card: HTMLElement) => void} steps */
+const story = (steps) =>
   Effect.gen(function* () {
-    const host = document.createElement("lf-gloss");
-    const card = document.createElement("span");
-    const story = yield* Story.make(Gloss, {
-      host,
-      card,
-      cardRef: [card],
-      phrase: "walking skeleton",
-    });
+    const host = Equal.byReferenceUnsafe(document.createElement("lf-gloss"));
+    const card = Equal.byReferenceUnsafe(document.createElement("span"));
+    steps(yield* Story.make(Gloss, { host, card, phrase: "walking skeleton" }), card);
+  }).pipe(Effect.scoped, Effect.runSync);
 
-    story.send({ _tag: "Pressed" });
-    const open = story.pending[0].command;
-    assert.equal(open.name, "SetGlossCard");
-    assert.deepEqual(open.args, { card, open: true });
-    story.resolve(open, Component.noop);
+test("a press carries whether the card was open when the pointer went down", () =>
+  story((s, card) => {
+    s.send({ _tag: "CardChanged", open: true });
+    s.send({ _tag: "Pressed", startedOpen: false });
+    s.expectExact(ToggleCard);
+    assert.equal(s.pending[0].command.args.card, card);
+    assert.equal(s.pending[0].command.args.startedOpen, false);
+    s.resolve(ToggleCard, { _tag: "CardChanged", open: true });
+    s.send({ _tag: "CardChanged", open: false });
+    s.send({ _tag: "Pressed", startedOpen: true });
+    s.expectExact(ToggleCard);
+    assert.equal(s.pending[0].command.args.card, card);
+    assert.equal(s.pending[0].command.args.startedOpen, true);
+    s.resolve(ToggleCard, { _tag: "CardChanged", open: false });
+    assert.equal(s.model.open, false);
+    s.expectNone();
+  }));
 
-    // The browser also reports this when following a comment opens the same card.
-    story.send({ _tag: "CardChanged", open: true });
-    assert.equal(story.model.open, true);
-    const refresh = story.pending[0].command;
-    assert.equal(refresh.name, "RefreshGlossPreview");
-    story.resolve(refresh, Component.noop);
-
-    story.send({ _tag: "Pressed" });
-    const close = story.pending[0].command;
-    assert.equal(close.name, "SetGlossCard");
-    assert.deepEqual(close.args, { card, open: false });
-    story.resolve(close, Component.noop);
-
-    story.send({ _tag: "CardChanged", open: false });
-    assert.equal(story.model.open, false);
-    story.expectNone();
-  }).pipe(Effect.scoped, Effect.runSync));
+test("the Model follows native popover changes without requesting a toggle", () =>
+  story((s) => {
+    s.send({ _tag: "CardChanged", open: true });
+    assert.equal(s.model.open, true);
+    s.expectNone();
+    s.send({ _tag: "CardChanged", open: false });
+    assert.equal(s.model.open, false);
+    s.expectNone();
+  }));

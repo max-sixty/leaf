@@ -1023,9 +1023,12 @@ Each port, the change that moves one view to Effect UI, is worth making because 
 brings Leaf closer to drawing everything one way, whatever else it makes easier. It
 leaves the view no harder to work on, and follows this rule:
 
-- **A port deletes the view it replaces and adds no name to the package interface**,
-  which `uv run leaf-dev interface --base` checks. A port that removes the last use of
-  a `widget-api.js` function or protocol event takes it out of the package interface.
+- **A port deletes the view it replaces, and adds to the package interface only a
+  module of Effect or Effect UI that the component needs.** It exports that module from
+  Leaf's Effect UI bundle (`build/entries/effect-ui/entry.mjs`) and names it in its
+  commit. `uv run leaf-dev interface --base` lists the names a change adds and removes.
+  A port that removes the last use of a `widget-api.js` function or protocol event takes
+  it out of the package interface.
 - **A port names in its commit what it made easier** to build, verify or maintain,
   such as logic now under a Story test (`@effect/ui/testing`). The Effect UI form
   costs lines of its own: the Schemas of the props, Model and messages, and the
@@ -1058,8 +1061,9 @@ return, as Effect UI's own guidance has them (`node_modules/@effect/ui/CLAUDE.md
 test sees each one: a Story sees the Commands `init` and `update` return and delivers a
 Subscription's messages, and a Scene sees the args of each Mount the view issues
 (`expectMount`). What the component can derive from its props and Model, it derives
-where it reads them, and a message carries only what `update` decides. Each effect takes
-the form its lifetime gives it:
+where it reads them, and a message carries only what `update` decides.
+[`module-widgets.md`, "Effect lifetimes"](../skills/leaf/references/module-widgets.md#effect-lifetimes)
+owns the choice between an `inputs` listener, a Subscription and a Mount. In Leaf:
 
 - An act done once, such as saving a draft or moving focus, is a Command that `init`
   or `update` returns. An act on starting whose inputs are ready in the props, the
@@ -1072,21 +1076,23 @@ the form its lifetime gives it:
   That Command takes the nodes as arguments and calls Leaf's functions on them, such
   as `holdPlace`, `motion` or `focusDestination`. A service standing for one of those
   functions would be a second name for it.
-- A source outside the component that reports over time, such as an event on the
-  document or a media query, is a Subscription (`HtmlSubscription`).
-- Work that needs a node is a Mount on a node the view draws. Such work includes a
-  library or editor that draws into the node, a measurement, an observer of the
-  author's children, a preview it declares (`declare`), and keeping one of the
-  author's children in step with the Model, as whether a popover the author wrote is
-  open. A node the Mount can't reach from its own, such as an author's child that
-  `inputs` handed the component, comes as an arg. The Mount acquires what it needs,
-  follows its args as each draw changes them (`changes`, which starts with the current
-  args and may skip intermediate ones), and releases what it holds when the view stops
+- A Mount acquires what it needs, follows its args as each draw changes them
+  (`changes`, which starts with the current args and may skip intermediate ones),
+  and releases what it holds when the view stops
   issuing it. It keeps all of that in its own scope, never in a
   table keyed by node. It acts on its nodes itself, through Leaf's functions where Leaf
   has one, and tells `update` only what `update` decides. It keeps no copy of the
   Model's state, which it reads from its args. It doesn't build or write nodes the view
   could draw.
+- To ask a Mount for an act that needs something only the Mount holds, such as where
+  a library drew a mark or the window of a frame the Mount loaded, name a target in the
+  Mount's args, such as the point a chart's reader crosses from and the series they
+  cross to. `update` keeps the target in the Model, or a page script sets it through one
+  of the widget's `properties`. A newer target replaces one the Mount hasn't reached, and
+  equal targets reach it as one. The component's header says how a caller asks for the
+  same target again, what a newer target does to one the Mount is still acting on, and
+  what a fresh Mount does with a target already standing, as Effect UI's guidance asks
+  (`node_modules/@effect/ui/CLAUDE.md`, "Who owns the state").
 - Until the chrome has ported, a writer Leaf shares with chrome drawn otherwise, such
   as a contributed control's host attributes (`features/contribution-controls.js`),
   runs from a Mount on the node the view drew. Where the writer must set attributes
@@ -1097,14 +1103,10 @@ the form its lifetime gives it:
   issues it. So work that lasts while the Model is in some state, such as a hold on the
   page while a drag lasts, is issued only while that state holds, and its release ends
   the work.
-- An event reaches the component through the view's handler (`on`) on a node the view
-  drew, through a Subscription where the document or window fires it, and through a
-  Mount's listener only where those lack the payload or timing the listener needs, as
-  on a node the view doesn't draw.
-  A handler, a key row it
-  declares and a Mount's listener each send a message and decide nothing else, apart
-  from filtering the event and cancelling its default, which has to happen while the
-  event is dispatched.
+- Use the view's handler (`on`) on a node it drew when the handler has the payload
+  and timing the event needs. A handler and a declared key row each send a message and
+  decide nothing else, apart from filtering the event and cancelling its default, which
+  has to happen while the event is dispatched.
 - It focuses or scrolls a node its view drew with Effect UI's `HtmlCommand` on an
   `Html.ref`, which Leaf's placement and reveal carry out
   (`runtime/effect-widget.js`, "Effects on its own nodes"). A reveal `HtmlCommand`'s

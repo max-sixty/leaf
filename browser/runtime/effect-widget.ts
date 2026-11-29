@@ -12,10 +12,11 @@
      its panels. A widget that draws its authored children in their place hides them
      from its stylesheet while it draws. lf-gloss.js decorates its authored children from
      here: `inputs` hands it the author's nodes, and a Mount listens to them and tells
-     `update` what the user and the browser did to them. With `wraps: true` the box is
-     unmarked, for a view that places the author's nodes inside what it draws, as
-     lf-playground.js draws its regions around the author's form: their words stay the
-     author's, and the view marks each word it draws itself, as a shadow view does.
+     `update` what the user and the browser did to them. Each element under the
+     widget's own that `inputs` hands the view is marked the author's
+     (`data-lf-authored`), so one the view places inside its box, as lf-playground.js
+     places the author's form in the regions it draws, keeps its words the author's
+     for every reading (readings/passages.js, `generatedOver`).
    - With `shadow: true` it draws in an open shadow root of its own, where a `<slot>`
      the view draws shows the authored children in place, and a bare slot shows them
      while a connection waits for its root. A widget that draws on both sides of those
@@ -244,6 +245,7 @@ import {
 import { signal, effect as watch, untracked } from "/vendor/signals-core.js";
 import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
 import { holdFocus } from "./dom/focus.js";
+import { AUTHORED } from "./base/ui-marks.js";
 import { afterDraw, mountRoot } from "./host/effect-root.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
@@ -269,7 +271,6 @@ type Provided = LeafServices | Html.Host;
 // Leaf sets, and the `properties`, which the page's code may set.
 type WidgetOptions<Props, Model, Msg> = {
   shadow?: boolean;
-  wraps?: boolean;
   statics?: Record<string, unknown>;
   inputs: (
     element: HTMLElement,
@@ -322,14 +323,17 @@ const declaredOn = new WeakMap<HTMLElement, Set<string>>();
 // `Equal.equals`, which walks arrays and records into what they hold and would compare
 // two DOM nodes by every property they reach, a walk that covers the document and
 // throws on a getter such as an SVG length's. So each node in `value`, or in the arrays
-// and plain records it holds, is compared as itself.
-function markInputNodes(value: unknown) {
+// and plain records it holds, is compared as itself. Each element of them under
+// `element` is the author's, wherever the view places it (`AUTHORED`).
+function markInputNodes(value: unknown, element: Element) {
   const seen = new WeakSet<object>();
   function visit(value: unknown) {
     if (value === null || typeof value !== "object" || seen.has(value)) return;
     seen.add(value);
     if (value instanceof Node) {
       Equal.byReferenceUnsafe(value);
+      if (value instanceof Element && value !== element && element.contains(value))
+        value.toggleAttribute(AUTHORED, true);
     } else if (Array.isArray(value)) {
       for (let index = 0; index < value.length; index++) visit(value[index]);
     } else {
@@ -630,16 +634,11 @@ export function defineWidget<Props extends object, Model, Msg>(
     Html.Elements,
     unknown
   >,
-  ...[
-    {
-      shadow = false,
-      wraps = false,
-      statics,
-      inputs,
-      properties = [],
-      members = {},
-    } = {},
-  ]: Options<Props, Model, Msg>
+  ...[{ shadow = false, statics, inputs, properties = [], members = {} } = {}]: Options<
+    Props,
+    Model,
+    Msg
+  >
 ) {
   const Widget = class extends HTMLElement {
     static {
@@ -804,7 +803,7 @@ export function defineWidget<Props extends object, Model, Msg>(
       try {
         void this.#asked.value;
         const next = inputs?.(this, this.#reread, signal);
-        markInputNodes(next);
+        markInputNodes(next, this);
         if (!this.#failed) untracked(() => this.#mended());
         return next;
       } catch (error) {
@@ -901,7 +900,7 @@ export function defineWidget<Props extends object, Model, Msg>(
     // places the authored ones after them (dom/dom-children.js, `order`).
     #box() {
       const box = document.createElement("div");
-      if (!wraps) box.setAttribute("data-lf-gen", "1");
+      box.setAttribute("data-lf-gen", "1");
       box.style.display = "contents";
       this.prepend(box);
       return box;

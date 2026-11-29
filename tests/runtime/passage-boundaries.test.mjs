@@ -31,7 +31,9 @@ import {
   elementReading,
   fencePassageParts,
   findEach,
+  generatedOver,
   findQuote,
+  named,
   neighbourhood,
   pageReadingVersion,
   pageText,
@@ -1159,4 +1161,20 @@ test("selection write provenance ends at native divergence", () => {
   assert.equal(programmaticSelection(selection), false);
   selection.extend(word, 9);
   assert.equal(programmaticSelection(selection), false);
+});
+
+// A widget's box is generated, and an author's node its view places in it stays the
+// author's: it keeps its name and is no generated element's, while one the view drew
+// there is generated.
+test("an authored label moved into a widget's box keeps its name", () => {
+  document.body.innerHTML = `<main><lf-x id="x"><div data-lf-gen="1"><div class="region">
+    <label id="moved" data-lf-authored>Embeddings accelerator</label>
+    <p id="drawn">Instruction to agent</p></div></div></lf-x></main>`;
+  const moved = document.getElementById("moved");
+  const drawn = document.getElementById("drawn");
+  const x = document.getElementById("x");
+  assert.equal(named(moved), "Embeddings accelerator");
+  assert.equal(generatedOver(moved, x), null);
+  assert.equal(named(drawn), "");
+  assert.equal(generatedOver(drawn, x), x.firstElementChild);
 });

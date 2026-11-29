@@ -740,7 +740,7 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
     a watch superseded that way ends without a word: the newest runs the Leaf its
     harness runs now, while an older one may run a Leaf the session has since left,
     one that cannot read a page the session now holds. Nor does a watch read a page
-    once its harness has put another copy in place of the installed copy it loaded:
+    once its harness has put another copy in place of the copy it loaded:
     it ends at its next pass, which comes within `REVIVAL_CHECK_S`, by raising
     `CopyReplaced`, and that copy's watch goes on in its place.
     """

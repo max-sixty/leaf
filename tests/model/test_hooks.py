@@ -16,7 +16,6 @@ from types import SimpleNamespace
 
 import pytest
 from click.testing import CliRunner
-from conftest import hooks_run_leaf, hooks_run_this_tree
 from interact_support import (
     PAGE,
     PAGE_GROUP,
@@ -612,7 +611,6 @@ def test_a_page_that_changed_hands_before_receipt_keeps_its_input(
     def freeze_then_transfer(batches, **kwargs):
         delivery = freeze(batches, **kwargs)
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
-        hooks_run_this_tree("s2")
         assert transaction_model.claim_page(moved)
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
         return delivery
@@ -1956,7 +1954,6 @@ def test_a_new_owners_prompt_delivers_the_update_its_predecessor_left_unanswered
         )[asked["id"]]
     )
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
-    hooks_run_this_tree("s2")
     fresh = [
         append_carried_log_record(
             claimed, {"kind": "comment", "author": "user", "text": text}
@@ -2252,53 +2249,6 @@ def test_a_prompt_re_vendors_a_page_an_older_leaf_vendored_and_hands_over_its_in
     assert event_contracts_model.write_refusal(claimed) is None
 
 
-def hooks_run_leaf_at(tmp_path, protocol: int) -> Path:
-    """Have session s1's hooks last run another Leaf, one whose kernel registry names
-    `protocol`, and return its root (`leases.mark_root`)."""
-    root = tmp_path / f"leaf at {protocol}"
-    registry = root / cleanup_model.KERNEL_REGISTRY.relative_to(
-        cleanup_model.PLUGIN_ROOT
-    )
-    registry.parent.mkdir(parents=True, exist_ok=True)
-    kernel = json.loads(cleanup_model.KERNEL_REGISTRY.read_text())
-    kernel["$events"]["protocol"] = protocol
-    registry.write_text(json.dumps(kernel))
-    hooks_run_leaf("s1", root)
-    return root
-
-
-@pytest.mark.parametrize("ahead", [-1, 0, 1], ids=["behind", "at", "ahead"])
-def test_a_checkout_acts_only_for_a_session_whose_hooks_run_it(
-    claimed, tmp_path, monkeypatch, ahead
-):
-    """A checkout, as a worktree's `bin/leaf` in a session's shell is, acts for the
-    session only where the session's hooks run it: before any hook has run, or once
-    they run another Leaf at any page protocol, it acts as a command from a bare shell
-    does, finds no harness, claims nothing for the session and writes none of its
-    records. An installed copy acts for the session whatever the hooks last ran, as
-    the copy a process loaded after an update does before its first hook."""
-    # No hook of the session has run yet.
-    cleanup_model.session_file("s1", cleanup_model.ROOT_SUFFIX).unlink()
-    assert harness_model.session_harness() is None
-    hooks_run_leaf_at(tmp_path, LAYER.since + ahead)
-    lifecycle = cleanup_model.session_record("s1")
-
-    assert harness_model.session_harness() is None
-    with pytest.raises(Refused, match="only the Leaf an agent session's hooks run"):
-        hosting_model.cmd_claim(claimed, manual_delivery=True)
-    assert cleanup_model.session_record("s1") == lifecycle
-
-    installed = tmp_path / "plugins" / "cache" / "leaf" / "leaf" / "0a0a0a0a0a0a"
-    with monkeypatch.context() as patched:
-        patched.setattr(cleanup_model, "PLUGIN_ROOT", installed)
-        harness = harness_model.session_harness()
-        assert harness is not None and harness.session == "s1"
-
-    hooks_run_this_tree("s1")
-    harness = harness_model.session_harness()
-    assert harness is not None and harness.session == "s1"
-
-
 def test_a_claim_holds_its_page_only_while_its_session_lives(claimed, monkeypatch):
     """Whether a claim holds its page comes from its session's record alone: one
     naming a harness this Leaf doesn't know holds its page only while its session
@@ -2314,29 +2264,28 @@ def test_a_claim_holds_its_page_only_while_its_session_lives(claimed, monkeypatc
     assert vendoring_model.cmd_init(claimed, ())["packages"] == []
 
 
-@pytest.mark.parametrize("ahead", [-1, 0, 1], ids=["behind", "at", "ahead"])
-def test_only_the_holding_sessions_leaf_changes_a_held_page(claimed, tmp_path, ahead):
-    """A page a live session holds is served and re-initialized only by the Leaf
-    that session's hooks run, whatever the protocols, with its server down as up:
-    any other Leaf, as a checkout's `bin/leaf` acting for no session, neither renews
-    it nor initializes it, and its own first serve of the page is refused too. So no
-    other Leaf moves a held page to a protocol the hooks can't read. The holding
-    session's own Leaf initializes it."""
-    hooks_run_leaf_at(tmp_path, LAYER.since + ahead)
+def test_only_the_holding_session_changes_a_held_page(claimed, monkeypatch):
+    """A page a live session holds is served and re-initialized only by that
+    session, with its server down as up: a bare shell neither renews it nor
+    initializes it, and its own first serve of the page is refused too. The
+    holding session initializes it."""
     vendored_at_another_protocol(claimed)
-
-    assert vendoring_model.renew_layer(claimed, harness_model.session_harness()) is None
-    for command in (
-        lambda: vendoring_model.cmd_init(claimed),
-        lambda: vendoring_model.cmd_init(claimed, dry_run=True),
-        lambda: hosting_model.cmd_serve(claimed, harness=None, acquire=True),
-    ):
-        with pytest.raises(Refused, match="is held by session s1"):
-            command()
+    with monkeypatch.context() as bare:
+        bare.delenv("CLAUDE_CODE_SESSION_ID")
+        assert (
+            vendoring_model.renew_layer(claimed, harness_model.session_harness())
+            is None
+        )
+        for command in (
+            lambda: vendoring_model.cmd_init(claimed),
+            lambda: vendoring_model.cmd_init(claimed, dry_run=True),
+            lambda: hosting_model.cmd_serve(claimed, harness=None, acquire=True),
+        ):
+            with pytest.raises(Refused, match="is held by session s1"):
+                command()
     refusal = event_contracts_model.write_refusal(claimed)
     assert refusal is not None and refusal.code == "foreign-layer"
 
-    hooks_run_this_tree("s1")
     assert vendoring_model.cmd_init(claimed)["packages"]
     assert event_contracts_model.write_refusal(claimed) is None
 
@@ -2387,14 +2336,36 @@ def test_a_hook_renews_no_page_another_session_took_after_it_listed_its_pages(
     """A hook lists its session's pages and then re-vendors each, and another session
     can take one in between. The re-vendor is then that session's to make, under its
     own Leaf, so this hook leaves the page as it found it."""
+    leases_model.mark_root("s1", cleanup_model.PLUGIN_ROOT)
     vendored_at_another_protocol(claimed)
     recorded = (claimed / schema_model.LAYER_FILE).read_bytes()
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
-    hooks_run_this_tree("s2")
     transaction_model.claim_page(claimed)
     monkeypatch.setattr(hook_transport_model, "owned_pages", lambda _: [claimed])
 
     assert hook_transport_model.read_plans("s1") == []
+    assert (claimed / schema_model.LAYER_FILE).read_bytes() == recorded
+
+
+def test_renew_held_skips_developer_previews(claimed):
+    """A hook reading a session's pages never re-initializes a developer preview
+    (`service.is_preview`) at an older protocol, so `leaf-dev preview --base --user`
+    keeps its chosen runtime and protocol."""
+    leases_model.mark_root("s1", cleanup_model.PLUGIN_ROOT)
+    vendored_at_another_protocol(claimed)
+    service_model.PREVIEW.write(
+        claimed / schema_model.PREVIEW_FILE,
+        {
+            "example": "triage-board",
+            "checkout": "base",
+            "interaction": "user",
+            "started": "2026-11-29T12:00:00Z",
+            "input": {"source": "a" * 64, "authored": "b" * 64},
+        },
+    )
+    recorded = (claimed / schema_model.LAYER_FILE).read_bytes()
+
+    assert vendoring_model.renew_held(claimed, "s1") is None
     assert (claimed / schema_model.LAYER_FILE).read_bytes() == recorded
 
 
@@ -2406,7 +2377,7 @@ def test_two_renewals_of_a_page_take_turns(claimed, monkeypatch):
     started nor reports a refusal, as it would were it to pass its first reading
     while the first is still stopping the server."""
     vendored_at_another_protocol(claimed)
-    hooks_run_this_tree("s1")
+    leases_model.mark_root("s1", cleanup_model.PLUGIN_ROOT)
     outcomes, restarts = [], []
     second = threading.Thread(
         target=lambda: outcomes.append(vendoring_model.renew_held(claimed, "s1"))

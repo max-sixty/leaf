@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 import tinycss2
 from click.testing import CliRunner
-from conftest import LEAF_COMMAND, PagePool, _retire, hooks_run_this_tree
+from conftest import LEAF_COMMAND, PagePool, _retire
 from interact_support import (
     COMMAND_HUB_PACKAGE,
     COMPOSITE_TIMEOUT,
@@ -436,7 +436,6 @@ def test_page_state_refuses_a_layer_this_leaf_cannot_serve(claimed):
     source.write_text(source.read_text().replace("<h2>Plan</h2>", "<h2>Plans</h2>"))
     revisions = interact_files.list_revisions(page_dir)
 
-    hooks_run_this_tree("s2")
     result = subprocess.run(
         [*LEAF_COMMAND, "page", "state", str(page_dir)],
         capture_output=True,
@@ -3049,7 +3048,10 @@ def test_payload_provenance_belongs_to_the_plugin_repo_without_changing_git_stat
         "outer",
     )
     monkeypatch.setattr(layer_model, "PLUGIN_ROOT", plugin)
-    assert layer_model.payload_provenance() == {}
+    non_git = layer_model.payload_provenance()
+    assert "commit" not in non_git
+    assert non_git["dirty"] is False
+    assert "installed" in non_git
 
     git(plugin, "init")
     payload = plugin / "payload"

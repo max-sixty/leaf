@@ -11,7 +11,7 @@ taking the page to this Leaf's page protocol, refreshes an active revision from
 valid source before returning, so deliveries use the new vocabulary without needing
 a browser or state read first. Invalid source keeps its last good revision and
 reports its check errors. A page with no active revision stays unactivated. A server
-another installed copy of Leaf started hands its page to this one (`follow_copy`),
+another copy of Leaf started hands its page to this one (`follow_copy`),
 which renews the page's layer where it needs that and restarts the server under
 this Leaf.
 
@@ -54,6 +54,7 @@ from leaf.base.service import (
     claim_is_active,
     claim_path,
     held_elsewhere,
+    is_preview,
     page_claim,
     refuse_held,
 )
@@ -199,19 +200,26 @@ def renew_held(
     successors of the session's watch and of Codex's adapter, which only read the
     page, deliver its input once the renewal lands.
 
-    A page another session holds is left alone, and so is one whose session's hooks
-    last ran another Leaf (`state.hooks_run_here`), as a server another harness's
-    copy started can serve a page a session of another harness took since: renewed,
-    the page would be one its session's hooks can no longer read."""
+    A page another session holds is left alone, and so is a developer preview
+    (`service.is_preview`), whose preview watcher owns its runtime and protocol,
+    and one whose session's hooks last ran another Leaf (`state.hooks_run_here`),
+    as a server another harness's copy started can serve a page a session of
+    another harness took since: renewed, the page would be one its session's hooks
+    can no longer read."""
     held = page_claim(page_dir)
-    if held is None or held["id"] != session_id or not hooks_run_here(session_id):
+    if (
+        held is None
+        or held["id"] != session_id
+        or is_preview(page_dir)
+        or not hooks_run_here(session_id)
+    ):
         return None
     return renew_layer(page_dir, claim_harness(held), still)
 
 
 def follow_copy(page_dir: Path, server_id: str) -> None:
     """`server _follow`: restart at its address, under this Leaf, the server
-    `server_id` names, which another installed copy started and which asked
+    `server_id` names, which another copy started and which asked
     (`server_lifetime.stop_when_service_ends`): the copy this Leaf replaced at the
     same path, or one the session holding the page ran before its hooks ran this
     Leaf.

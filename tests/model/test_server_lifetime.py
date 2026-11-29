@@ -20,7 +20,7 @@ from types import SimpleNamespace
 
 import pytest
 from click.testing import CliRunner
-from conftest import LEAF_COMMAND, hooks_run_this_tree
+from conftest import LEAF_COMMAND
 from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
@@ -175,7 +175,6 @@ def test_a_restart_leaves_the_service_of_a_session_that_took_the_page_meanwhile(
     def taken_after_the_decision(claim):
         comes_back = decided(claim)
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
-        hooks_run_this_tree("s2")
         transaction_model.claim_page(page_dir)
         return comes_back
 
@@ -209,16 +208,18 @@ def test_a_restart_for_another_session_refuses_a_held_page_before_it_stops(
 
 
 CODEX_COPY = ("plugins", "cache", "leaf", "leaf", "local")
+ANTIGRAVITY_COPY = (".gemini", "config", "plugins", "leaf")
 CLAUDE_CODE_COPY = ("plugins", "cache", "leaf", "leaf", "0a0a0a0a0a0a")
 COPIES = {
     "codex": CODEX_COPY,
+    "antigravity": ANTIGRAVITY_COPY,
     "pi": (".pi", "agent", "git", "github.com", "max-sixty", "leaf"),
     "codex, once the session ended": CODEX_COPY,
     "claude-code": CLAUDE_CODE_COPY,
     "claude-code, once the session loads an update": CLAUDE_CODE_COPY,
     "claude-code, once the session moves on again": CLAUDE_CODE_COPY,
-    "claude-code, once the session's hooks run a checkout": CLAUDE_CODE_COPY,
-    "checkout": ("checkout",),
+    "preview, when the session's hooks run another copy": CLAUDE_CODE_COPY,
+    "checkout, when the session's hooks run another copy": ("checkout",),
 }
 # The copy the session's hooks record from the server's first pass on, where it
 # changes.
@@ -231,7 +232,14 @@ HOOKS_MOVE_TO = {
         *CLAUDE_CODE_COPY[:-1],
         "1b1b1b1b1b1b",
     ),
-    "claude-code, once the session's hooks run a checkout": ("checkout",),
+    "preview, when the session's hooks run another copy": (
+        *CLAUDE_CODE_COPY[:-1],
+        "1b1b1b1b1b1b",
+    ),
+    "checkout, when the session's hooks run another copy": (
+        *CLAUDE_CODE_COPY[:-1],
+        "1b1b1b1b1b1b",
+    ),
 }
 # The copy the session's hooks record from the server's second pass on, where the
 # first copy it asked kept the server running.
@@ -248,30 +256,42 @@ def test_a_server_has_the_copy_its_session_runs_restart_it(
     claimed, tmp_path, monkeypatch, copy
 ):
     """A server follows the copy the session holding its page runs. Claude Code
-    installs an update at a new path, which the session's hooks record once the
-    session loads it. Codex replaces its installed copy by moving it aside and
-    renaming another into its path, and Pi resets its clone in place and then
-    removes the clone's environment. A server the old copy started has the new copy
-    restart it once a pass finds it: it starts `server _follow` once, through the new
-    copy's launcher, naming itself, tries again when that launch fails, and goes on
-    serving until that restart stops it. Where that copy left it running, it asks
-    again only once the session's hooks run yet another copy. The child's
-    environment names no harness; it reads the session from the page's claim. A
-    server whose session has ended retires after its grace instead, as
-    does one from Claude Code's copy whose environment Claude Code deleted, one
-    whose session's hooks run a checkout, and one a checkout started."""
+    installs an update at a new path without `.git`, which the session's hooks
+    record once the session loads it. Codex and Antigravity replace their copy by
+    moving it aside and renaming another into its path, and Pi resets its git clone
+    in place and then removes its `.venv`. A server the old copy started has the
+    new copy restart it once a pass finds it: it starts `server _follow` once,
+    through the new copy's launcher, naming itself, tries again when that launch
+    fails, and goes on serving until that restart stops it. Where that copy left it
+    running, it asks again only once the session's hooks run yet another copy. The
+    child's environment names no harness; it reads the session from the page's claim.
+    A server whose session has ended retires after its grace instead, as does one
+    from Claude Code's copy whose `.venv` Claude Code deleted during GC, one
+    serving a preview, and one a git checkout started."""
     follows = copy in (
         "codex",
+        "antigravity",
         "pi",
         "claude-code, once the session loads an update",
         "claude-code, once the session moves on again",
     )
-    codex = COPIES[copy] == CODEX_COPY
+    dir_swap = COPIES[copy] in (CODEX_COPY, ANTIGRAVITY_COPY)
     root = tmp_path.joinpath(*COPIES[copy])
     hooks = tmp_path.joinpath(*HOOKS_MOVE_TO.get(copy, COPIES[copy]))
-    clone = COPIES[copy] != CLAUDE_CODE_COPY
+    clone = COPIES[copy] not in (CLAUDE_CODE_COPY, ANTIGRAVITY_COPY)
     for directory in (".venv", ".git") if clone else (".venv",):
         (root / directory).mkdir(parents=True)
+    if copy.startswith("preview,"):
+        service_model.PREVIEW.write(
+            claimed / "preview.json",
+            {
+                "example": "triage-board",
+                "checkout": "arm",
+                "interaction": "user",
+                "started": "2026-11-29T12:00:00Z",
+                "input": {"source": "a" * 64, "authored": "b" * 64},
+            },
+        )
     serving(claimed, available_loopback_port(), "session")
     if copy == "codex, once the session ended":
         cleanup_model.end_harness_instance("s1")
@@ -300,7 +320,7 @@ def test_a_server_has_the_copy_its_session_runs_restart_it(
         if not seconds:
             return  # the follow's pause before it tries again
         number = next(passes)
-        if number == 0 and codex:
+        if number == 0 and dir_swap:
             root.rename(tmp_path / "replaced")
         elif number == 0 and copy in HOOKS_MOVE_TO:
             (hooks / "bin").mkdir(parents=True)
@@ -310,9 +330,9 @@ def test_a_server_has_the_copy_its_session_runs_restart_it(
         elif number == 0:
             (root / ".venv").rmdir()
             replaced.append(copy)
-        elif number == 1 and codex:
+        elif number == 1 and dir_swap:
             assert attempts == [], "the server followed while no copy stood there"
-            (root / ".git").mkdir(parents=True)
+            (root / (".git" if clone else ".antigravity-plugin")).mkdir(parents=True)
             replaced.append(copy)
         elif number == 1 and copy in HOOKS_MOVE_AGAIN:
             again = tmp_path.joinpath(*HOOKS_MOVE_AGAIN[copy])
@@ -352,6 +372,35 @@ def test_a_server_has_the_copy_its_session_runs_restart_it(
         ]
     else:
         assert attempts == [launch] * 2
+
+
+@pytest.mark.parametrize("in_place", [True, False], ids=["in-place", "foreign"])
+def test_follow_copy_retries_in_place_rename_gap_and_abandons_vanished_foreign_copy(
+    claimed, tmp_path, monkeypatch, in_place
+):
+    """During an in-place rename swap (`root == PLUGIN_ROOT`), `root` can briefly
+    vanish between the two renames; `_follow_copy` keeps retrying until the new
+    copy lands. A foreign path (`root != PLUGIN_ROOT`, as a GC'd Claude Code cache
+    entry) that vanished stops retrying instead of spinning forever."""
+    target = tmp_path / ("same" if in_place else "foreign")
+    monkeypatch.setattr(
+        lifetime_model, "PLUGIN_ROOT", target if in_place else tmp_path / "mine"
+    )
+    monkeypatch.setattr(lifetime_model, "retry_delay", lambda _failures: 0)
+    monkeypatch.setattr(lifetime_model.time, "sleep", lambda _seconds: None)
+    calls = 0
+
+    @contextlib.contextmanager
+    def starting(*_args, **_kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise FileNotFoundError(str(target / "bin" / "leaf"))
+        yield {}
+
+    monkeypatch.setattr(lifetime_model, "starting_detached", starting)
+    lifetime_model._follow_copy(claimed, "fixture-server", target)
+    assert calls == (2 if in_place else 1)
 
 
 def test_a_new_copy_restarts_only_the_server_that_asked(claimed, monkeypatch):
@@ -559,7 +608,6 @@ def test_a_claim_takes_the_job_lifetime_only_for_the_jobs_own_session(
     cleanup_model.write_json(job / "state.json", {"sessionId": "the-job"})
     monkeypatch.setenv("CLAUDE_JOB_DIR", str(job))
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "nested")
-    hooks_run_this_tree("nested")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     assert transaction_model.claim_page(page_dir)
     claim_record = service_model.page_claim(page_dir)
@@ -589,7 +637,6 @@ def test_a_claim_takes_the_app_lifetime_only_for_the_apps_own_session(
     record.parent.mkdir(parents=True)
     cleanup_model.write_json(record, {"cliSessionId": "the-app", "isArchived": False})
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "nested")
-    hooks_run_this_tree("nested")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     for host in ("local_one", "local_unrecorded"):
         monkeypatch.setenv("CLAUDE_CODE_HOST_SESSION_ID", host)

@@ -1526,19 +1526,21 @@ sequenceDiagram
               process stays on the copy it loaded after an install, and the session
               takes the update at its next new process or reload. Claude Code may delete
               the old copy while a process still runs it; its hooks then fail, asking
-              for <code>/reload-plugins</code>. Codex and Pi also run Leaf's hooks
-              through the launcher in the copy they loaded, but each keeps one copy and
-              updates it in place, so the session's next hook runs the update. A path
-              names no version there, so Leaf tells two copies apart by path and commit.
-              Each hook records the copy it ran. A page server and a Codex delivery
-              adapter outlive the hooks that start them, and each keeps checking which
-              copy should run it: the installed copy the session's hooks last recorded,
-              where that is another, as after Claude Code loads an update, or else a new
-              copy Codex or Pi puts in place of its own. It then has that copy take
-              over. Pi's watch between turns moves once Pi puts a new copy in place of
-              its own. The server's restart renews a page left at an older page protocol
-              as a hook would, and the adapter and watch then deliver its input. Leaf
-              never reads a harness's record of the installed copy.
+              for <code>/reload-plugins</code>. Codex, Pi and Antigravity also run
+              Leaf's hooks through the launcher in the copy they loaded, but each keeps
+              one copy and updates it in place, so the session's next hook runs the
+              update. A path names no version there, so Leaf tells two copies apart by
+              path and commit, or without <code>.git</code>, by path and install
+              timestamp. Each hook records the copy it ran. A page server and a Codex
+              delivery adapter outlive the hooks that start them, and each keeps
+              checking whether another copy should run it: a newer copy the session's
+              hooks recorded after Claude Code loads an update, or a new copy put in
+              place of its own by Codex, Pi or Antigravity. When one appears, the server
+              or adapter hands over to that copy. Pi's watch between turns moves once Pi
+              puts a new copy in place of its own. The server's restart renews a page
+              left at an older page protocol as a hook would, and the adapter and watch
+              then deliver its input. Leaf never reads a harness's record of the
+              installed copy.
             </p>
             <p id="leaf-copy-protocol">
               Each copy of Leaf speaks one page protocol, a number, and a page's
@@ -1588,13 +1590,14 @@ sequenceDiagram
                 <tr id="leaf-copy-server">
                   <th scope="row">Each page's server</th>
                   <td>
-                    The path and commit of the Leaf that started it, in
+                    The path and commit (or install timestamp without
+                    <code>.git</code>) of the Leaf that started it, in
                     <code>service.json</code>
                   </td>
                   <td>
                     The server checks every two seconds. Once the session's hooks record
-                    another installed copy, or Codex or Pi puts a new copy in place of
-                    the server's own, the server has that copy restart it at the same
+                    a newer copy, or Codex, Pi or Antigravity puts a new copy in place
+                    of the server's own, the server has that copy restart it at the same
                     address. Open tabs reload where the browser runtime changed.
                   </td>
                 </tr>
@@ -1607,18 +1610,13 @@ sequenceDiagram
               <code>/reload-skills</code> picks up a skill changed on disk.
             </p>
             <p id="leaf-copy-checkout">
-              Developing Leaf works as developing any project does. A checkout of Leaf,
-              run through its own <code>bin/leaf</code> from inside a session, acts for
-              no session unless the session's hooks run that checkout, as from a bare
-              shell: it claims nothing and writes none of the session's records, so its
-              version, page protocol included, never reaches the session. It serves a
-              page without claiming it, and its own <code>leaf wait</code> hears it. The
-              session's hooks, the following of its pages, its bare
-              <code>leaf</code> and a Codex task's delivery adapter stay on the copy the
-              session loaded, and only that copy serves a page the session holds or
-              changes its layer. Only a server from an installed copy moves, and only to
-              an installed copy, so a checkout's servers stay as they are, and no server
-              moves onto a checkout.
+              Every <code>leaf</code> binary acts for the session its environment names.
+              Bare <code>leaf</code> runs the copy the harness put on <code>PATH</code>,
+              and invoking a checkout's <code>bin/leaf</code> or
+              <code>leaf-dev preview --user</code> runs that checkout for the session. A
+              server started from a git checkout or a developer preview stays on that
+              copy and ignores later hook paths, so the session's installed hooks never
+              replace a checkout server or re-initialize a preview.
             </p>
             <p id="leaf-copy-contract">
               <a

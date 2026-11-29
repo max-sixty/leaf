@@ -524,9 +524,9 @@ def test_antigravity_in_place_install_provenance_and_loaded_copy(
     """Antigravity installs without `.git` into a fixed `plugins/leaf` directory
     and updates it in place. `payload_provenance` dates it by `installed` without
     inventing `commit: "leaf"`, `other_serving_leaf` distinguishes copies at the
-    same path by `installed`, and `LoadedCopy` watches `.venv` so running page
-    servers follow in-place replacements (while Claude Code's versioned cache
-    copies still hold no `.venv` descriptor)."""
+    same path by `installed`, and `LoadedCopy` watches `PLUGIN_ROOT`'s directory
+    identity so running page servers follow atomic directory replacements (while
+    Claude Code GC removing `.venv` inside a non-git copy does not false-trigger)."""
     import shutil
 
     from leaf.base import server as server_model
@@ -540,9 +540,6 @@ def test_antigravity_in_place_install_provenance_and_loaded_copy(
     (plugin / "src" / "leaf" / "source").mkdir(parents=True)
     (plugin / "src" / "leaf" / "source" / "layer.py").write_text("# v1\n")
     (plugin / ".venv").mkdir()
-
-    assert state_model.installed_copy(plugin) is True
-    assert state_model.versioned_copy(plugin) is False
 
     # 1. Provenance omits `commit` and formats `installed <ts>`.
     monkeypatch.setattr(layer_model, "PLUGIN_ROOT", plugin)
@@ -579,7 +576,7 @@ def test_antigravity_in_place_install_provenance_and_loaded_copy(
     assert len(notes) == 1
     assert "(installed 2026-11-28T10:00:00-08:00)" in str(notes[0])
 
-    # 3. `LoadedCopy` holds `.venv` on Antigravity's in-place install and detects replacement.
+    # 3. `LoadedCopy` detects atomic directory replacement in place.
     monkeypatch.setattr(state_model, "PLUGIN_ROOT", plugin)
     copy = state_model.LoadedCopy()
     try:
@@ -602,13 +599,11 @@ def test_antigravity_in_place_install_provenance_and_loaded_copy(
     finally:
         copy.close()
 
-    # 4. Claude Code's versioned cache copy still does not hold `.venv`.
+    # 4. Removing `.venv` inside a non-git copy (Claude Code GC) does not trigger `replaced`.
     claude_copy = (
         tmp_path / ".claude" / "plugins" / "cache" / "leaf" / "leaf" / "97f3316d7084"
     )
     (claude_copy / ".venv").mkdir(parents=True)
-    assert state_model.installed_copy(claude_copy) is True
-    assert state_model.versioned_copy(claude_copy) is True
     monkeypatch.setattr(state_model, "PLUGIN_ROOT", claude_copy)
     cc_copy = state_model.LoadedCopy()
     try:

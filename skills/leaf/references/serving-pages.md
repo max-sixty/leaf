@@ -86,9 +86,9 @@ host = "<reachable-name>"
 
 A page records the packages it selects, and the Leaf serving, checking or exporting it
 composes their widgets, theme and vocabulary, as it supplies its runtime. A server
-keeps the Leaf it started under until the session holding its page runs an installed
-update, or the harness updates the server's own copy in place, as Codex and Pi do; it
-then restarts under the update at the same URL on its own. `leaf server start` from
+keeps the Leaf it started under until the session holding its page loads an
+update, or the harness updates the server's own copy in place, as Codex, Pi and
+Antigravity do; it then restarts under the update at the same URL on its own. `leaf server start` from
 another Leaf, such as an update, restarts it under that one at the same URL. Open
 tabs reconnect, reloading where the runtime changed. Open pages keep working across
 updates except one that changes the page protocol.

@@ -21,7 +21,7 @@ RUN npm install --global "$(node -p 'require("./package.json").packageManager')"
 FROM python:3.14-slim
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 
-# Where Codex installs the Leaf plugin (`state.installed_copy`).
+# Where Codex installs the Leaf plugin.
 ENV LEAF_INSTALL=/codex-home/plugins/cache/leaf/leaf/local
 WORKDIR /app
 ENV LEAF_SITE_ROOT=/app/site \
@@ -32,8 +32,7 @@ COPY --from=codex /codex-bin /codex-bin
 RUN ln -s /codex-bin/rg /usr/local/bin/rg
 
 # Leaf and its website server run from the copy Codex installs, as a user's Codex runs
-# the plugin it installed, so the agent's `leaf` acts for its session
-# (`state.runs_session`). The plugin is the installation `leaf-dev site build` built its
+# the plugin it installed. The plugin is the installation `leaf-dev site build` built its
 # pages with, a prepared one, so a revision a hosted session writes carries the same
 # compiled kernel as the published pages. Building those pages ran its launcher, which
 # left the build host's environment and bytecode in it; the image builds its own.

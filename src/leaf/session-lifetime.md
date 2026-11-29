@@ -272,14 +272,13 @@ idle or changes hands.
 
 A session's hooks, watch, pages follower and bare `leaf` commands run the copy of
 Leaf its harness loaded, whose `bin/leaf` its hooks run, and a Codex task's adapter
-starts from that copy too, the only one that claims for the session. Claude Code
-installs each update as a new copy and keeps a running process on the copy it loaded
-until `/reload-plugins`, or until a new process of the session, such as a resume or
-a background job's wake, loads the update. Codex, Pi and Antigravity each keep one copy
-and update it in place, so the session's next hook runs the update. A path names no
-version there, so Leaf identifies a copy by its path and commit, or for Antigravity's
-copy without `.git`, by its path and install timestamp
-(`state.installed_copy`, `layer.payload_provenance`).
+starts from that copy too. Claude Code installs each update as a new copy without
+`.git` and keeps a running process on the copy it loaded until `/reload-plugins`, or
+until a new process of the session, such as a resume or a background job's wake,
+loads the update. Codex, Pi and Antigravity each keep one copy and update it in
+place, so the session's next hook runs the update. A path names no version there, so
+Leaf identifies a copy by its path and commit, or without `.git`, by its path and
+install timestamp (`layer.payload_provenance`).
 
 Each hook records the root of the Leaf it runs (`leases.mark_root`). At the
 session's next hook, a page at an older protocol is renewed (`layer-registry.md`,
@@ -288,24 +287,13 @@ the agent nothing when an update or a merge changes it (`commands/hooks.py`).
 `server start` from another Leaf restarts a page's server under that one at the
 same address (`hosting.start_page`).
 
-A command acts for the session its environment names only from a Leaf that runs
-that session: an installed copy, as the copy the session loaded is, or a checkout
-the session's hooks run, as one Claude Code loads in place is (`state.runs_session`).
-Any other Leaf, such as a checkout's `bin/leaf` run from the session's shell, acts
-for no session, as a command from a bare shell does (`harness.session_harness`),
-from the session's first command on. The user chose that developing Leaf works as
-developing any project does, so that Leaf's version, page protocol included, never
-reaches the session: it claims nothing, writes none of the session's records, and
-serves a page unclaimed, which its own `leaf wait` hears, as `leaf server start`
-and `leaf server run` then say (`serves-for-no-session`). A page the session holds
-it treats as another session's.
-
-Only the session holding a page, through its own Leaf, serves the page or changes
-its layer record, its server up or down (`service.refuse_held`); another session
-takes the page over first by claiming it. Whether a claim holds its page comes from
-its session's record alone, whatever harness the claim names
-(`service.held_elsewhere`). So no other Leaf moves a held page to a protocol its
-session's hooks can't read, whatever the two protocols are.
+Every `leaf` binary acts for the session its environment names
+(`harness.session_harness`): bare `leaf` runs the copy the harness put on `PATH`,
+and invoking a checkout's `bin/leaf` runs that checkout for the session. Only the
+session holding a page serves the page or changes its layer record, its server up or
+down (`service.refuse_held`); another session takes the page over first by claiming
+it. Whether a claim holds its page comes from its session's record alone, whatever
+harness the claim names (`service.held_elsewhere`).
 
 A Leaf reads a session's lifecycle record and its claims only at its own shapes,
 and reads a page as held while a claim of another shape stands, or a lifecycle of
@@ -323,15 +311,15 @@ session that ended under the older Leaf leaves that Leaf's lifecycle standing, s
 pages stay held for the newer one until an agent's session takes each over the same
 way.
 
-A page server or Codex's adapter from an installed copy outlives the hooks that start
-it, and asks on each pass which copy should run it now (`state.LoadedCopy.successor`):
-the installed copy that the hooks of the session it serves last ran, where that is
-another, as after Claude Code moves the session onto an update, or else the copy
-Codex, Pi or Antigravity puts in place of its own. It then has that copy take over from it. A
-watch between turns asks only whether another copy was put in place of its own,
-since under Claude Code each turn's hooks start a new watch from the session's copy,
-and the newest watch supersedes an older one (`session.watch_between_turns`). A
-process from a checkout follows no copy.
+A page server or Codex's adapter outlives the hooks that start it, and asks on each
+pass whether another copy should run it (`state.LoadedCopy.successor`): either a
+copy the session's hooks later ran, or a new copy placed at its own path
+(`state.LoadedCopy.replaced`). A server running a checkout or a developer preview
+(`service.is_preview`) stays on the copy that started it and ignores later hook
+paths. When another copy is chosen, the running server or adapter hands over to it.
+A watch between turns asks only `replaced`, since under Claude Code each turn's
+hooks start a new watch from the session's copy, and the newest watch supersedes an
+older one (`session.watch_between_turns`).
 
 An update that moves the page protocol leaves the session's pages at the old one.
 The restart of each page's server renews the page first, as the session's next hook
@@ -359,7 +347,7 @@ Every file a session keeps in the state home's `sessions/` carries its name
 (`state.end_session`). While a claim still names the session, its lifecycle and
 session lock stay, since the page shows that session's turn from the lifecycle, and
 so does the record of the Leaf its hooks last ran (`leases.mark_root`), which a
-resumed process's page servers and commands read before its first hook. A
+resumed process's page servers read before its first hook. A
 session holding no claim on a page that still stands (`state.held_claims`) loses every
 file no other process holds a lock on, so a lease still held, such as a watch's, stays
 with its holder. A session that never used Leaf ends without writing a file, and one

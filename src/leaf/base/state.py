@@ -53,67 +53,6 @@ if TYPE_CHECKING:
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 
 
-def versioned_copy(root: Path) -> bool:
-    """Whether `root` is a harness's per-version plugin cache copy without `.git`,
-    whose final path component is the source commit SHA (Claude Code's
-    `<config>/plugins/cache/<marketplace>/leaf/<sha>`). Every other installed
-    copy updates in place at one fixed path."""
-    parents = root.parents
-    return (
-        not (root / ".git").exists()
-        and len(parents) >= 4
-        and root.parent.name == "leaf"
-        and parents[2].name == "cache"
-        and parents[3].name == "plugins"
-    )
-
-
-def installed_copy(root: Path) -> bool:
-    """Whether `root` is a copy of Leaf a harness installed, which only that harness
-    writes, rather than a checkout someone develops in.
-
-    Claude Code and Codex install a plugin from a marketplace into their plugin
-    cache, `<config>/plugins/cache/<marketplace>/leaf/<version>`. Claude Code
-    installs each update as a new copy without `.git`, whose version component is
-    the source commit's SHA, since Leaf leaves its manifest version unset. Codex
-    keeps one clone, at the version `local`, and replaces it in place. Antigravity
-    installs plugins without `.git` into `<config>/plugins/leaf` or a workspace's
-    `.agents/plugins/leaf` and replaces the directory in place on update. Pi clones
-    a git package into `~/.pi/agent/git/<host>/<path>`, or a project's
-    `.pi/git/<host>/<path>`, and resets the clone in place to update it. Where a
-    copy is updated in place, only the commit or install timestamp it holds tells
-    two versions apart (`layer.payload_provenance`)."""
-    parents = root.parents
-    if (
-        len(parents) >= 4
-        and root.parent.name == "leaf"
-        and parents[2].name == "cache"
-        and parents[3].name == "plugins"
-    ):
-        return True
-    if (
-        root.name == "leaf"
-        and root.parent.name == "plugins"
-        and not (root / ".git").exists()
-        and (
-            (root / "plugin.json").is_file()
-            or (root / ".antigravity-plugin" / "plugin.json").is_file()
-        )
-    ):
-        return True
-    return any(
-        directory.name == "git"
-        and (
-            directory.parent.name == ".pi"
-            or (
-                directory.parent.name == "agent"
-                and directory.parent.parent.name == ".pi"
-            )
-        )
-        for directory in parents
-    )
-
-
 EVENTS_FILE = "events.jsonl"
 
 
@@ -301,9 +240,10 @@ def hooks_root(session_id: str) -> Path | None:
     """The root of the Leaf the session's hooks last ran, which each of them records
     (`leases.mark_root`), or None where no hook of the session has run."""
     try:
-        return Path(session_file(session_id, ROOT_SUFFIX).read_text())
+        text = session_file(session_id, ROOT_SUFFIX).read_text().strip()
     except FileNotFoundError:
         return None
+    return Path(text) if text else None
 
 
 def hooks_run_here(session_id: str) -> bool:
@@ -312,99 +252,85 @@ def hooks_run_here(session_id: str) -> bool:
     return hooks_root(session_id) == PLUGIN_ROOT
 
 
-def runs_session(session_id: str) -> bool:
-    """Whether this Leaf may act for the session `session_id`, judged by facts a
-    process has as it starts: it is a copy a harness installed, as the copy a session
-    loaded is, or a checkout the session's hooks run (`hooks_run_here`), as one
-    Claude Code loads in place (`--plugin-dir`) is. Any other checkout, such as one
-    whose `bin/leaf` runs from the session's shell, acts for no session
-    (`harness.session_harness`), before the session's first hook as after it. An
-    installed copy acts for the session even where its hooks last ran another copy,
-    as a script does that runs `leaf` before the first hook of a process that loaded
-    an update; `LoadedCopy.successor` and `vendoring.renew_held` reconcile the
-    copies."""
-    return installed_copy(PLUGIN_ROOT) or hooks_run_here(session_id)
-
-
 class LoadedCopy:
-    """The installed copy of Leaf this process loaded, held so that a process that
-    outlives the hooks that start it can tell once another copy should run it: a
-    page server and Codex's delivery adapter ask `successor`, and a watch between
-    turns asks only `replaced`, since a newer watch from the session's copy takes
-    over from it (`session.watch_between_turns`).
+    """The copy of Leaf this process loaded, held so that a process that outlives
+    the hooks that start it can tell once another copy should run it: a page server
+    and Codex's delivery adapter ask `successor`, and a watch between turns asks
+    only `replaced`, since a newer watch from the session's copy takes over from it
+    (`session.watch_between_turns`).
 
-    A session runs the Leaf its hooks run (`session-lifetime.md`, "Which Leaf runs
-    a session"), and a harness changes that Leaf in one of two ways. Claude Code
-    installs each update at a new path, as a copy without `.git` (`versioned_copy`),
-    and a process of the session that loads the update runs hooks that record the
-    new path (`hooks_root`). Codex, Pi and Antigravity each keep one copy and update
-    it in place (`installed_copy`), between hooks, so the path the hooks record
-    stays the same. Codex and Antigravity replace the directory at that path with a
-    fresh copy. Pi resets the clone to the new commit and then removes every file
-    Git doesn't track (`git clean -fdx`). Either way the copy's environment, the
-    `.venv` its launcher's `uv run` makes, goes once the code beside it has changed.
-    So the holder keeps a descriptor on that environment, which keeps its inode from
-    passing to another directory, and asks each pass whether the environment at the
-    copy's path is still the one it holds, which takes two stat calls (`replaced`).
-    Asking Git which commit the copy holds would take a process each pass, would not
-    work for Antigravity's copy without `.git`, and would answer between Pi's reset
-    and its clean, when a successor's environment would still be deleted.
+    A harness updates Leaf in one of two ways (`session-lifetime.md`, "Which Leaf
+    runs a session"):
 
-    Claude Code may delete an old copy while a process still runs it, its
-    environment possibly before its directory, so a process from a `versioned_copy`
-    holds no environment. A process from a checkout follows nothing, since whoever
-    runs it changes it when they choose, and neither does one that finds no
-    environment at its copy's path as it starts."""
+    - **New path without `.git`** (Claude Code): a process that loads the update
+      runs hooks that record the new path (`hooks_root`). A non-git copy follows
+      that path unless the caller opts out (`follow_hooks=False`, as a preview
+      server does). A git checkout never follows `hooks_root`, so a server started
+      from a checkout stays on that checkout.
+    - **In place** (`replaced`): Codex and Antigravity replace the `PLUGIN_ROOT`
+      directory itself, changing its inode; Pi resets its git clone and runs
+      `git clean -fdx`, removing `.venv`. Holding an open descriptor on
+      `PLUGIN_ROOT` detects directory replacement for every harness with no
+      false trigger when Claude Code deletes an old versioned cache copy (whose
+      `.venv` may disappear before its directory during `rm -rf`). Holding an
+      open descriptor on `.venv` only in git clones detects Pi's clean in place.
+      Asking Git which commit the copy holds would take a process each pass, would
+      not work without `.git`, and would answer between Pi's reset and its clean,
+      when a successor's environment would still be deleted."""
 
-    def __init__(self) -> None:
-        self._installed = installed_copy(PLUGIN_ROOT)
-        self._held: int | None = None
-        if self._installed and not versioned_copy(PLUGIN_ROOT):
+    def __init__(self, *, follow_hooks: bool = True) -> None:
+        is_git = (PLUGIN_ROOT / ".git").exists()
+        self._follow_hooks = follow_hooks and not is_git
+        self._dir: int | None = None
+        self._venv: int | None = None
+        with contextlib.suppress(FileNotFoundError):
+            self._dir = os.open(PLUGIN_ROOT, os.O_RDONLY)
+        if is_git:
             with contextlib.suppress(FileNotFoundError):
-                self._held = os.open(PLUGIN_ROOT / ".venv", os.O_RDONLY)
+                self._venv = os.open(PLUGIN_ROOT / ".venv", os.O_RDONLY)
 
     def successor(self, session_id: str | None) -> Path | None:
         """The root of the copy that should now run this process for the session
-        `session_id` names: another installed copy the session's hooks last ran, or
-        else another copy standing at this one's path (`replaced`), or None while
-        this copy stays the session's.
-
-        The maintainer chose that only an installed copy's process follows, and only
-        to an installed copy, so a follow neither replaces a process someone started
-        from a checkout, such as a preview or a trial of a change, nor moves a
-        session's page onto a checkout."""
-        if not self._installed:
-            return None
-        root = hooks_root(session_id) if session_id is not None else None
-        if (
-            root is not None
-            and root != PLUGIN_ROOT
-            and installed_copy(root)
-            and os.access(root / "bin" / "leaf", os.X_OK)
-        ):
-            return root
+        `session_id` names: another copy the session's hooks last ran (for a
+        non-git copy that follows hooks), or else another copy standing at this
+        one's path (`replaced`), or None while this copy stays."""
+        if self._follow_hooks and session_id is not None:
+            root = hooks_root(session_id)
+            if (
+                root is not None
+                and root != PLUGIN_ROOT
+                and os.access(root / "bin" / "leaf", os.X_OK)
+            ):
+                return root
         return PLUGIN_ROOT if self.replaced() else None
 
     def replaced(self) -> bool:
-        """Whether another copy now stands at this copy's path. Between the two
-        renames that replace Codex's copy, none does."""
-        return (
-            self._held is not None
-            and not still_named(self._held, PLUGIN_ROOT / ".venv")
-            and PLUGIN_ROOT.is_dir()
+        """Whether another copy now stands at this copy's path: either `PLUGIN_ROOT`
+        was replaced in place (Codex, Antigravity), or a git clone's `.venv` was
+        removed in place (Pi). Between the two renames that replace a copy,
+        `PLUGIN_ROOT` is absent and this returns False."""
+        if not PLUGIN_ROOT.is_dir():
+            return False
+        if self._dir is not None and not still_named(self._dir, PLUGIN_ROOT):
+            return True
+        return self._venv is not None and not still_named(
+            self._venv, PLUGIN_ROOT / ".venv"
         )
 
     def close(self) -> None:
-        if self._held is not None:
-            os.close(self._held)
-            self._held = None
+        if self._dir is not None:
+            os.close(self._dir)
+            self._dir = None
+        if self._venv is not None:
+            os.close(self._venv)
+            self._venv = None
 
 
 class CopyReplaced(Exception):
-    """A watch between turns has found another copy in place of the installed copy
-    it loaded (`LoadedCopy.replaced`), as Pi puts one there when it updates its
-    clone, and has stopped reading pages and let its lease go for that copy's watch
-    to take (`hooks.main`). It is defined here rather than beside the watch so that
+    """A watch between turns has found another copy in place of the copy it loaded
+    (`LoadedCopy.replaced`), as Pi puts one there when it updates its clone, and has
+    stopped reading pages and let its lease go for that copy's watch to take
+    (`hooks.main`). It is defined here rather than beside the watch so that
     `hooks.main` catches it without importing the watch, which a hook in a session
     holding no page never loads."""
 

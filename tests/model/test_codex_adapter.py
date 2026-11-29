@@ -19,7 +19,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from conftest import CLAUDE_IDENTITY, HOOKED_SESSIONS, LEAF_COMMAND, hooks_run_leaf
+from conftest import CLAUDE_IDENTITY, HOOKED_SESSIONS, LEAF_COMMAND
 from interact_support import (
     EVERY_TURN_DEPENDENCIES,
     PAGE,
@@ -951,30 +951,22 @@ class _NextPass(BaseException):
     `Exception`."""
 
 
-@pytest.mark.parametrize("installed", [True, False], ids=["installed", "checkout"])
+@pytest.mark.parametrize("replaced", [True, False], ids=["replaced", "unchanged"])
 def test_an_adapter_hands_its_task_to_the_copy_codex_puts_in_its_place(
-    monkeypatch, tmp_path, installed
+    monkeypatch, tmp_path, replaced
 ):
-    """Codex replaces its installed copy by moving it aside and renaming a new one
-    into its path. The adapter the old copy started reads no page after that: it
-    starts its successor through the new copy's launcher once its own leases are
-    gone, while it holds the start lock that keeps a claim from starting another
-    adapter meanwhile, and tries again when the successor refuses. An adapter that
-    runs a checkout goes on."""
+    """Codex replaces its copy by moving it aside and renaming a new one into its
+    path. The adapter the old copy started reads no page after that: it starts its
+    successor through the new copy's launcher once its own leases are gone, while it
+    holds the start lock that keeps a claim from starting another adapter meanwhile,
+    and tries again when the successor refuses. An unreplaced copy goes on."""
     for name in CLAUDE_IDENTITY:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("CODEX_THREAD_ID", "codex-thread")
-    root = (
-        tmp_path / "plugins" / "cache" / "leaf" / "leaf" / "local"
-        if installed
-        else tmp_path / "checkout"
-    )
+    root = tmp_path / "plugins" / "cache" / "leaf" / "leaf" / "local"
     for directory in (".git", ".venv"):
         (root / directory).mkdir(parents=True)
     monkeypatch.setattr(cleanup_model, "PLUGIN_ROOT", root)
-    if not installed:
-        # A checkout acts for the task only where the task's hooks run it.
-        hooks_run_leaf("codex-thread", root)
     monkeypatch.setattr(codex_run_model, "check_queue_command", lambda _path: None)
     monkeypatch.setattr(
         codex_run_model, "owned_pages", lambda _session: [tmp_path / "page"]
@@ -982,16 +974,17 @@ def test_an_adapter_hands_its_task_to_the_copy_codex_puts_in_its_place(
     monkeypatch.setattr(codex_run_model, "retry_delay", lambda _failures: 0)
     passes = itertools.count()
 
-    def replace_the_copy(_session):
+    def maybe_replace(_session):
         if next(passes):
-            if installed:
+            if replaced:
                 pytest.fail("the adapter went on after Codex replaced its copy")
             raise _NextPass
-        root.rename(tmp_path / "replaced")
-        (root / ".git").mkdir(parents=True)
+        if replaced:
+            root.rename(tmp_path / "replaced")
+            (root / ".git").mkdir(parents=True)
         return True
 
-    monkeypatch.setattr(codex_model, "recover_codex_receipt", replace_the_copy)
+    monkeypatch.setattr(codex_model, "recover_codex_receipt", maybe_replace)
     refusals = iter([Refused("the new copy's adapter could not reach Codex")])
     started = []
 
@@ -1007,7 +1000,7 @@ def test_an_adapter_hands_its_task_to_the_copy_codex_puts_in_its_place(
         yield {}
 
     monkeypatch.setattr(codex_adapter_model, "starting_detached", starting)
-    if not installed:
+    if not replaced:
         with pytest.raises(_NextPass):
             codex_run_model.run_adapter("codex")
         assert started == []

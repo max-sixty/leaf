@@ -34,14 +34,14 @@ test("a screenshot keeps its current reading until the replacement's mask is rea
       assert.ok(pending, `expected ${name}`);
       return pending.command;
     };
-    const request = (attributes) => {
-      story.send({ _tag: "AttributesRead", attributes });
+    const loaded = () => {
       const load = command("LoadShotCapture");
       const capture = captureOf(load.args.request);
       story.resolve(load, { _tag: "CaptureLoaded", capture });
       return capture;
     };
-    const outgoing = request(attrs());
+    const outgoing = loaded();
+    assert.deepEqual(outgoing.request.pair.sources, attrs().sources);
     story.resolve(command("CompareShotCapture"), {
       _tag: "CaptureRead",
       capture: outgoing,
@@ -60,7 +60,8 @@ test("a screenshot keeps its current reading until the replacement's mask is rea
       mask: oldMask,
     });
 
-    const incoming = request(attrs("/revised.png"));
+    story.send({ _tag: "AttributesRead", attributes: attrs("/revised.png") });
+    const incoming = loaded();
     story.resolve(command("CompareShotCapture"), {
       _tag: "CaptureRead",
       capture: incoming,
@@ -84,8 +85,11 @@ test("a screenshot keeps its current reading until the replacement's mask is rea
 test("the slider toggles its endpoints without undoing a drag or forgetting its position", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(Shot, props());
-    const press = () => story.send({ _tag: "DividerPressed", handle: null });
-    const click = () => story.send({ _tag: "SliderClicked" });
+    const load = story.pending[0].command;
+    assert.equal(load.name, "LoadShotCapture");
+    const press = () =>
+      story.keepPending(load).send({ _tag: "DividerPressed", onHandle: false });
+    const click = () => story.keepPending(load).send({ _tag: "SliderClicked" });
     press();
     click();
     assert.equal(story.model.position, 100);
@@ -93,9 +97,15 @@ test("the slider toggles its endpoints without undoing a drag or forgetting its 
     click();
     assert.equal(story.model.position, 0);
     press();
-    story.send({ _tag: "DividerRead", position: 23 });
+    story.keepPending(load).send({ _tag: "DividerRead", position: 23 });
     click();
-    story.send({ _tag: "ViewChosen", view: "pair" });
-    story.send({ _tag: "ViewChosen", view: "slider" });
+    story.keepPending(load).send({ _tag: "ViewChosen", view: "pair" });
+    story.keepPending(load).send({ _tag: "ViewChosen", view: "slider" });
     assert.equal(story.model.position, 23);
+
+    const capture = captureOf(load.args.request);
+    story.resolve(load, { _tag: "CaptureLoaded", capture });
+    const compare = story.pending[0].command;
+    assert.equal(compare.name, "CompareShotCapture");
+    story.resolve(compare, { _tag: "CaptureRead", capture, reading });
   }).pipe(Effect.scoped, Effect.runSync));

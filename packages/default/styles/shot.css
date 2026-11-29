@@ -319,6 +319,16 @@ lf-shot {
   --lf-top: 0px;
   scrollbar-gutter: stable both-edges;
 }
+/* Observe the screen length even when a fitted stage has yet to change size. */
+.lf-shot-screen-meter {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 0;
+  block-size: var(--lf-shot-screen);
+  visibility: hidden;
+  pointer-events: none;
+}
 /* Each view is the screen's: paper prints every source whole (print, below). */
 @media screen {
   .lf-shotview[data-lf-shot-scale="actual"]:not([data-lf-shot-mode="pair"])

@@ -33,8 +33,9 @@
      component new props when it moves. It reads the element's attributes too, and
      only there does the component see its element. `reread()` asks for it to be read
      again, for an input no signal carries, such as a media query or a reading Leaf
-     holds back (`HeldReading`) until it lets it go. A DOM node it returns is the same
-     input only as itself.
+     holds back (`HeldReading`) until it lets it go. A DOM node it returns, at any depth
+     of the arrays and plain records it returns, is the same input only as itself, and
+     so is it in a Mount's args.
    - `options.properties`, names of properties the page's own code sets on the
      element, which keeps what is set. Each is a prop of that name.
 
@@ -299,6 +300,21 @@ let mounts = 0;
 const elementOf = new WeakMap<Node, HTMLElement>();
 // The members each element's widget declared, which its root's close clears.
 const declaredOn = new WeakMap<HTMLElement, Set<string>>();
+
+// Effect UI compares props, and a Mount's args, that differ by reference with
+// `Equal.equals`, which walks arrays and records into what they hold and would compare
+// two DOM nodes by every property they reach, a walk that covers the document and
+// throws on a getter such as an SVG length's. So each node in `value`, or in the arrays
+// and plain records it holds, is compared as itself.
+function asItself(value: unknown) {
+  if (value instanceof Node) Equal.byReferenceUnsafe(value);
+  else if (Array.isArray(value)) for (const item of value) asItself(item);
+  else if (value && typeof value === "object") {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype === Object.prototype || prototype === null)
+      for (const field of Object.values(value)) asItself(field);
+  }
+}
 
 // The widget whose root drew the nodes at `at` and below.
 const drawerOf = (at: Node | null) => {
@@ -735,16 +751,12 @@ export function defineWidget<Props extends object, Model, Msg>(
     }
 
     // What `inputs` reads, or nothing where it throws: the failure stays on this
-    // widget, rather than aborting the update that moved a signal it reads. Effect UI
-    // compares props that differ by reference with `Equal.equals`, which would compare
-    // two DOM nodes by every property they reach, a walk that covers the document and
-    // throws on a getter such as an SVG length's, so a node is compared as itself.
+    // widget, rather than aborting the update that moved a signal it reads.
     #read() {
       try {
         void this.#asked.value;
         const next = inputs?.(this, this.#reread);
-        for (const value of Object.values(next ?? {}))
-          if (value instanceof Node) Equal.byReferenceUnsafe(value);
+        asItself(next);
         if (!this.#failed) untracked(() => this.#mended());
         return next;
       } catch (error) {

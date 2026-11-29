@@ -148,6 +148,55 @@ test("what its inputs read gives it new props when a signal they read moves", as
   el.remove();
 });
 
+test("a node in the arrays and records its inputs return is the same input only as itself", async () => {
+  const Rows = Html.component({
+    name: "Rows",
+    props: Schema.Struct({
+      rows: Schema.Array(Schema.Struct({ node: Schema.instanceOf(Element) })),
+    }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.output.children(h.props.rows.map(({ node }) => node.id).join()),
+  });
+  // Nodes whose properties throw as they are read, as an SVG length's can: comparing
+  // them by their properties would fail the widget.
+  const nodes = ["first", "second"].map((id) => {
+    const node = Object.assign(document.createElement("p"), { id });
+    Object.defineProperty(node, "unread", {
+      enumerable: true,
+      get: () => {
+        throw new Error("compared by its properties");
+      },
+    });
+    return node;
+  });
+  const which = signal(0);
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Rows, {
+    inputs: () => ({ rows: [{ node: /** @type {Element} */ (nodes[which.value]) }] }),
+  });
+  const el = document.createElement(tag);
+  /** @type {unknown[]} */
+  const errors = [];
+  el.addEventListener("error", (event) =>
+    errors.push(/** @type {ErrorEvent} */ (event).error),
+  );
+  /** @type {PromiseLike<unknown>[]} */
+  const pending = [];
+  el.addEventListener("pending-task", (event) =>
+    pending.push(/** @type {any} */ (event).complete),
+  );
+  document.body.append(el);
+  which.value = 1;
+  await Promise.all(pending);
+  assert.deepEqual(errors, []);
+  assert.equal(el.querySelector("output")?.textContent, "second");
+  el.remove();
+});
+
 test("a property its host sets reaches the component as a prop of that name", async () => {
   const el = /** @type {HTMLElement & {note: unknown}} */ (
     /** @type {unknown} */ (widget({ properties: ["note"] }))

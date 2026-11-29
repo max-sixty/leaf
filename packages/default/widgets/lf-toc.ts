@@ -80,7 +80,6 @@
 import {
   Component,
   Effect,
-  Equal,
   Html,
   Mount,
   Queue,
@@ -1093,11 +1092,6 @@ defineWidget("lf-toc", Toc, {
   inputs: (element, reread) => {
     const renamed = renamesOf(element, reread);
     const { main, sections } = readOutline(element, named);
-    // A node is the same input only as itself (effect-widget.js).
-    for (const { heading, destination } of sections) {
-      if (heading) Equal.byReferenceUnsafe(heading);
-      Equal.byReferenceUnsafe(destination);
-    }
     // Each row's link follows its destination's id, lent or authored.
     renamed.disconnect();
     for (const { destination } of sections)

@@ -228,18 +228,16 @@ export function createGoToSequence({
   /** @returns {HTMLElement[]} */
   const controls = () => pageQueryAll(`${PRESSABLE}:not(.${actionClass("gutter")})`);
   // Editable text fields — thread reply boxes, composers, search fields and authored
-  // inputs — derived from the canonical `typesText` contract plus `wa-input` and
-  // ARIA textboxes, so Go-to can land the caret directly in a reply or filter box.
+  // inputs — read from the canonical `typesText` contract, excluding nested
+  // contenteditable descendants and read-only fields, so Go-to can land the caret
+  // directly in a reply or filter box.
   const FIELD_SELECTOR =
     `${TEXT_BOX}, wa-input, input, ` +
     '[contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"]';
   /** @param {Element} field @returns {field is HTMLElement} */
   const editableField = (field) =>
     field instanceof HTMLElement &&
-    (typesText(field) ||
-      field.localName === "wa-input" ||
-      field.getAttribute("role") === "textbox" ||
-      field.getAttribute("role") === "searchbox") &&
+    typesText(field) &&
     !(field.isContentEditable && field.parentElement?.isContentEditable) &&
     !("readOnly" in field && field.readOnly) &&
     !field.hasAttribute("readonly") &&
@@ -543,8 +541,7 @@ export function createGoToSequence({
   const waLabelWords = (member) =>
     "label" in member && typeof member.label === "string" ? member.label.trim() : "";
   /** @param {Element} member */
-  const placeholderWords = (member) =>
-    member.getAttribute("placeholder")?.trim() || "";
+  const placeholderWords = (member) => member.getAttribute("placeholder")?.trim() || "";
   /** Anchor a field's Go-to chip at the start of its text area inside its padding and
    * border, so a chip centered on `at` stays inside the field and its surrounding card
    * regardless of whether the field is empty, drafted, or a closed shadow component.

@@ -274,7 +274,6 @@
 .lf-diff-line {
   position: relative;
   display: flex;
-  --lf-diff-row-ground: var(--lf-pre-bg);
 }
 .lf-diff-line > [data-line] {
   display: block;
@@ -328,7 +327,7 @@
   user-select: none;
 }
 span.lf-diff-line-number {
-  background: var(--lf-gutter-ground, transparent);
+  background: transparent;
   color: var(--lf-code-muted);
 }
 .lf-diff-line:hover > .lf-diff-line-comment::before {
@@ -477,17 +476,17 @@ span.lf-diff-line-number {
 @media screen {
   :host(lf-diff.lf-rendered)
     code[data-code][data-lf-more-before]
-    .lf-diff-line-number {
-    --lf-gutter-ground:
+    span.lf-diff-line-number {
+    background:
       linear-gradient(to left, var(--lf-code-border) 1px, transparent 1px),
-      var(--lf-diff-row-ground);
+      var(--lf-ground);
   }
   :host(lf-diff.lf-rendered)
     code[data-code][data-lf-more-before][data-lf-scroll-direction="rtl"]
-    .lf-diff-line-number {
-    --lf-gutter-ground:
+    span.lf-diff-line-number {
+    background:
       linear-gradient(to right, var(--lf-code-border) 1px, transparent 1px),
-      var(--lf-diff-row-ground);
+      var(--lf-ground);
   }
 }
 /* Where a row's code starts, past its numbers and its sign, for the notes docked among
@@ -503,12 +502,16 @@ pre[data-overflow="wrap"] .lf-diff-rows {
   overflow-wrap: anywhere;
 }
 .lf-diff-line[data-line-type="change-deletion"] {
-  --lf-diff-row-ground: var(--lf-code-del-fill);
-  background: var(--lf-diff-row-ground);
+  background: var(--lf-code-del-fill);
+}
+.lf-diff-line[data-line-type="change-deletion"] > .lf-diff-line-number {
+  --lf-ground: var(--lf-code-del-fill);
 }
 .lf-diff-line[data-line-type="change-addition"] {
-  --lf-diff-row-ground: var(--lf-code-add-fill);
-  background: var(--lf-diff-row-ground);
+  background: var(--lf-code-add-fill);
+}
+.lf-diff-line[data-line-type="change-addition"] > .lf-diff-line-number {
+  --lf-ground: var(--lf-code-add-fill);
 }
 .lf-diff-line[data-line-type="change-deletion"] > button {
   color: var(--lf-danger-ink);

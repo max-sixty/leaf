@@ -13,13 +13,19 @@
  *
  * The reader's wrap (w) and notes (n, or the toolbar mark) choices last for the tab,
  * across revisions. Wrapping preserves the sideways reading position for when the
- * reader unwraps. Print always wraps and shows notes. Leaf contributes Copy to the
- * toolbar and reads the original source from lfCopy.
+ * reader unwraps. Print always wraps and shows notes. When notes are hidden, a
+ * numbered line with a docked note keeps its number in the accent, so the reader
+ * sees where the notes were. The maintainer's choice is a toolbar mark, which shows
+ * while the pointer or focus is on the block, including when a tap focuses it.
+ * A word above the block would reserve a strip of room over every block with notes.
+ * Leaf contributes Copy to the toolbar and reads the original source from lfCopy.
  *
  * playhead marks a range supplied by the widget named by for, or by a plain host.
  * Its first value only marks. Later values keep the first marked row between 15%
  * and 70% of its own scrolling pane. A gesture in that pane suspends following
- * until the reader acts on the followed widget. Following never scrolls the page. */
+ * until the reader acts on the followed widget. Following never scrolls the page.
+ * Resuming when a marked line comes into view would take the pane from a reader
+ * who has scrolled up to read the lede. */
 import {
   Command,
   Component,

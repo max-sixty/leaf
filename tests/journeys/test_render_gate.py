@@ -553,13 +553,27 @@ def test_rest_watches_a_frame_created_by_contained_arrival(browser, serve):
 # Chromium keeps or drops the collapsed space before an option's slotted title by the
 # widths the page was laid out at, after its `::before` chip floated in the row form
 # (`notes/browser-support.md`, "A collapsed space after a floated chip in a slotted
-# option, in Chromium"). The `browser` fixture is Chromium. The gap needs
-# `lf-option`'s shadow root, so this entry goes when #7437 removes it.
-CHROMIUM_RESIZE_GAPS = {
-    "alert-review": re.compile(
-        r"- strong \[box=[\d.,]+\]: Require three failed probes in a row"
-    ),
-}
+# option, in Chromium"). The title wraps, so only its box's width moves, by the 4.5px
+# space. The `browser` fixture is Chromium. The gap needs `lf-option`'s shadow root,
+# so this entry goes when #7437 removes it.
+OPTION_TITLE_BOX = re.compile(
+    r"(\s*- strong \[box=[\d.]+,[\d.]+,)([\d.]+)(,[\d.]+\]: "
+    r"Require three failed probes in a row)"
+)
+
+
+def _option_title_space(before, after):
+    old, new = OPTION_TITLE_BOX.fullmatch(before), OPTION_TITLE_BOX.fullmatch(after)
+    return bool(
+        old
+        and new
+        and old[1] == new[1]
+        and old[3] == new[3]
+        and abs(float(old[2]) - float(new[2])) <= 4.5
+    )
+
+
+CHROMIUM_RESIZE_GAPS = {"alert-review": _option_title_space}
 
 
 @pytest.mark.parametrize("source", authored_sources(), ids=lambda p: p.stem)

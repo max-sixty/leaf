@@ -1,5 +1,6 @@
 """Browser-gate, arrival, layout, and layer integration tests."""
 
+import difflib
 import itertools
 import json
 import re
@@ -1986,9 +1987,11 @@ def resize_findings(page, path, engine_gap=None):
     writes at each step costs nothing beside that; a write that restates what stood is
     failed wherever it happens (`write_watch.js`).
 
-    `engine_gap`, a pattern, leaves out each changed line it matches: a difference
-    `notes/browser-support.md` records as the engine's own, which the comparison at
-    each later width still runs past."""
+    `engine_gap(before, after)` excuses a line the return trip replaced, given the
+    line as it read on the way out and as it reads now: a difference
+    `notes/browser-support.md` records as the engine's own. Only a line replaced
+    one for one can be excused, so a line that appears or disappears still fails, and
+    the comparison at each later width still runs."""
     assert page.viewport_size["width"] == path[0]
 
     def at_width(width):
@@ -2026,12 +2029,7 @@ def resize_findings(page, path, engine_gap=None):
     resized(page, path[0], 900)
     said = {width: at_width(width) for width in path}
     for width in path[-2::-1]:
-        changes = [
-            line
-            for line in state_changes(said[width], at_width(width))
-            if not (engine_gap and engine_gap.fullmatch(line[1:].strip()))
-        ]
-        if changes:
+        if changes := unexcused_changes(said[width], at_width(width), engine_gap):
             # Hand the page on at the width it opened at, as a whole journey does.
             resized(page, path[0], 900)
             return [
@@ -2039,6 +2037,23 @@ def resize_findings(page, path, engine_gap=None):
                 + "\n".join(changes[:12])
             ]
     return []
+
+
+def unexcused_changes(before, after, engine_gap):
+    """`state_changes(before, after)`, less each line replaced one for one, at the
+    same place in the reading, by a line `engine_gap(old, new)` excuses."""
+    if engine_gap is None:
+        return state_changes(before, after)
+    changes = []
+    opcodes = difflib.SequenceMatcher(None, before, after).get_opcodes()
+    for tag, i1, i2, j1, j2 in opcodes:
+        if tag == "equal":
+            continue
+        old, new = before[i1:i2], after[j1:j2]
+        if len(old) == len(new) and all(map(engine_gap, old, new)):
+            continue
+        changes += [f"-{line}" for line in old] + [f"+{line}" for line in new]
+    return changes
 
 
 def untouched_resize_findings(page):

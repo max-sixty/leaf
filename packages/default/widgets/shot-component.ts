@@ -30,8 +30,13 @@
  * In ordinary flow it takes only the height its windows need; the toolbar stays
  * in place while content below follows the images. Fit recalculates for that
  * layout; 100% retains the captured CSS
- * scale, or bitmap pixels when no `density` is stated. Inspection choices
- * belong to this element's lifetime, not the document's application state.
+ * scale, or bitmap pixels when no `density` is stated. The reader's inspection
+ * choices, the view, scale, full frame, outlines and the divider's position, are how
+ * they look at the pair in this tab, not the document's application state. The tab
+ * keeps each choice that differs from where the pair opens (`KeepInTab`,
+ * module-state.md, "State only this tab keeps"), so a shot that mounts again, as one
+ * in a thread view the user closes and opens again does, or after a reload, opens as
+ * they left it, and follows the author's `view` until the reader picks another.
  *
  * Images and their source-coordinate marks share one clipped plane. Cropping moves
  * that plane, including pixel masks, rather than having each renderer reinterpret
@@ -40,10 +45,11 @@
  * waits its turn; a mask the reader pressed for goes to the front and waits only for
  * the comparison already running.
  *
- * A pair opens in the view its `view` attribute names, Slider by default, and the
- * reader chooses from there. The maintainer chose to make it the author's setting,
- * since each view shows a different kind of change best and Slider's even split shows
- * only one version of a change that sits in one half of the frame. Web Awesome owns
+ * A pair opens in the view its `view` attribute names, Slider by default, unless the
+ * reader chose another in this tab, and the reader chooses from there. The maintainer
+ * chose to make it the author's setting, since each view shows a different kind of
+ * change best and Slider's even split shows only one version of a change that sits in
+ * one half of the frame. Web Awesome owns
  * the divider and view radios, and this module loads
  * those three controls with itself (`webawesome-views`), so every view takes the first
  * press the reader makes once the page shows. That puts them on the startup path;
@@ -72,6 +78,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { Keys, widgetProps } from "/runtime/effect-widget.js";
+import { KeepInTab } from "/runtime/widget-services.js";
 import {
   afterPresentation,
   focusDestination,
@@ -653,11 +660,37 @@ const FocusDivider = Command.make("FocusShotDivider", {}, () =>
   }),
 );
 
+// The reader's inspection choices that differ from where the pair opens, as this tab
+// keeps them.
+const Inspection = Schema.Struct({
+  view: Schema.optionalKey(View),
+  scale: Schema.optionalKey(Scale),
+  full: Schema.optionalKey(Schema.Boolean),
+  outlines: Schema.optionalKey(Schema.Boolean),
+  position: Schema.optionalKey(Schema.Number),
+});
+type Inspection = typeof Inspection.Type;
+type Choices = Required<Inspection>;
+// Where a pair opens before the reader chooses anything.
+const opening = (props: Props): Choices => ({
+  view: props.opening,
+  scale: "fit",
+  full: false,
+  outlines: false,
+  position: 50,
+});
+export const inspectionKey = (id: string) => `shot:${id}`;
+const decodeInspection = Schema.decodeUnknownOption(Schema.fromJsonString(Inspection));
+/** The inspection this tab kept under `text`, or null where it kept none it can read. */
+export const savedInspection = (text: string | null) =>
+  Option.getOrNull(decodeInspection(text));
+
 const ShotProps = Schema.Struct({
   ...widgetProps,
   host: NodeRef,
   attributes: ShotAttributes,
   opening: View,
+  saved: Schema.NullOr(Inspection),
   optionsId: Schema.String,
   reservedWidth: Schema.Number,
   reservedHeight: Schema.Number,
@@ -681,6 +714,20 @@ const ShotModel = Schema.Struct({
 });
 type Model = typeof ShotModel.Type;
 type Props = typeof ShotProps.Type;
+
+// Keep for the tab each choice `model` holds that differs from where the pair opens.
+function keepInspection(props: Props, model: Model) {
+  const start = opening(props);
+  const kept = Object.fromEntries(
+    (Object.keys(start) as (keyof Choices)[])
+      .filter((choice) => model[choice] !== start[choice])
+      .map((choice) => [choice, model[choice]]),
+  );
+  return KeepInTab.make({
+    key: inspectionKey(props.host.id),
+    value: Object.keys(kept).length ? JSON.stringify(kept) : null,
+  });
+}
 const sameSources = Schema.toEquivalence(Sources);
 const sameMetadata = Schema.toEquivalence(Metadata);
 const sameRoom = Schema.toEquivalence(Room);
@@ -722,6 +769,7 @@ export const Shot = Html.component({
       pair: { number: 1, sources: attributes.sources },
       metadata: attributes.metadata,
     };
+    const inspection = { ...opening(props), ...props.saved };
     return set({
       attributes,
       request,
@@ -731,13 +779,9 @@ export const Shot = Html.component({
       masking: false,
       error: null,
       room: null,
-      view: props.opening,
-      scale: "fit",
-      full: false,
-      outlines: false,
-      position: 50,
+      ...inspection,
       dragged: false,
-      pixelsVisited: props.opening === "pixels",
+      pixelsVisited: inspection.view === "pixels",
     }).run(LoadCapture.make({ host: props.host, request }));
   },
   update: {
@@ -837,26 +881,43 @@ export const Shot = Html.component({
         pixelsVisited: model.pixelsVisited || view === "pixels",
         masking: Boolean(needsMask) || model.masking,
       };
-      const drawn = $.set(next);
+      const drawn = $.set(next).run(keepInspection(props, next));
       return needsMask && model.capture
         ? drawn.run(
             DrawMask.make({ host: props.host, capture: model.capture, evidence: null }),
           )
         : drawn;
     },
-    ScaleChosen: ($, { scale }) =>
-      $.evolve({ scale }).run(HtmlCommand.focus(Trigger, () => Component.noop)),
+    ScaleChosen: ($, { scale }) => {
+      const next = { ...$.model, scale };
+      return $.set(next).run(
+        HtmlCommand.focus(Trigger, () => Component.noop),
+        keepInspection($.props, next),
+      );
+    },
     OptionsOpened: ($) =>
       $.run(HtmlCommand.focus(ScaleButton.at($.model.scale), () => Component.noop)),
-    FullFrameChanged: ($, { full }) => $.evolve({ full }),
-    OutlinesChanged: ($, { outlines }) => $.evolve({ outlines }),
+    FullFrameChanged: ($, { full }) => {
+      const next = { ...$.model, full };
+      return $.set(next).run(keepInspection($.props, next));
+    },
+    OutlinesChanged: ($, { outlines }) => {
+      const next = { ...$.model, outlines };
+      return $.set(next).run(keepInspection($.props, next));
+    },
     DividerPressed: ($, { onHandle }) => {
       const next = $.evolve({ dragged: false });
       return onHandle ? next.run(FocusDivider.make()) : next;
     },
-    DividerRead: ($, { position }) => $.evolve({ position, dragged: true }),
-    SliderClicked: ($) =>
-      $.model.dragged ? $ : $.evolve({ position: $.model.position > 50 ? 0 : 100 }),
+    DividerRead: ($, { position }) => {
+      const next = { ...$.model, position, dragged: true };
+      return $.set(next).run(keepInspection($.props, next));
+    },
+    SliderClicked: ($) => {
+      if ($.model.dragged) return $;
+      const next = { ...$.model, position: $.model.position > 50 ? 0 : 100 };
+      return $.set(next).run(keepInspection($.props, next));
+    },
   },
   view: (h, model) =>
     h.keepAlive((s) => {

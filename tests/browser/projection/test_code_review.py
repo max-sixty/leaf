@@ -926,6 +926,59 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
     expect(page.locator('#patch [data-lf-datum=\'["b.py","old",2]\']')).to_be_focused()
 
 
+@pytest.mark.watch_shifts
+def test_call_diff_roots_the_reader_closed_stay_closed_after_a_reload(browser, serve):
+    """The tab keeps the roots the reader closed, so the call diff a reload draws closes
+    them again as they arrive, before the page first shows, and one opened again opens
+    on the next reload."""
+    url = serve(
+        leaf_page(
+            "call diff folds",
+            '<h1 id="title">Request call change</h1>'
+            '<lf-call-diff id="kept-calls" source="kept-call-diff" diff="patch">'
+            '</lf-call-diff><lf-diff id="patch" source="review-patch"></lf-diff>',
+        ),
+        packages=("diff",),
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "kept-call-diff",
+        call_diff(
+            call_node(
+                "first()", "app.py", 1, children=[call_node("one()", "app.py", 2)]
+            ),
+            call_node("second()", "app.py", 10),
+        ),
+    )
+    page = open_page(browser, url)
+    groups = page.locator("#kept-calls .lf-call-group")
+    expect(groups).to_have_count(2)
+
+    def fold(group):
+        # The reader's press, which the shift watch credits with what it moves. The
+        # widget hears the fold with the `toggle` the browser queues as a task after
+        # the press, so the reload waits for it.
+        group.evaluate("""group => {
+          window.folded = new Promise((resolve) =>
+            group.addEventListener('toggle', () => setTimeout(resolve), {once: true}));
+        }""")
+        group.locator(":scope > summary").click()
+        page.evaluate("() => window.folded")
+
+    fold(groups.first)
+    expect(groups.first).not_to_have_attribute("open", "")
+    page.reload()
+    wait_until_ready(page)
+    expect(groups).to_have_count(2)
+    expect(groups.first).not_to_have_attribute("open", "")
+    expect(groups.nth(1)).to_have_attribute("open", "")
+    fold(groups.first)
+    expect(groups.first).to_have_attribute("open", "")
+    page.reload()
+    wait_until_ready(page)
+    expect(groups.first).to_have_attribute("open", "")
+
+
 def test_call_diff_keeps_the_user_on_a_row_a_new_capture_moves(browser, serve):
     """A capture that reorders the roots moves the group the user is located in, and one
     that reorders a root's calls moves the row, each way keeping them on its location.

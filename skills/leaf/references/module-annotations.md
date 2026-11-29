@@ -106,7 +106,14 @@ holds its cards, wears its marks on its own frame rather than around each card. 
 SVG part, or the `surface` it names, wears its marks on its frame where it has one: the
 first shape among its children, where that shape shows, isn't a line, and holds the whole
 part. `reveal(id)` shows a part when someone follows its thread, even if it is
-visible already, so cancel work that would hide it. `label(id)` names a part in
+visible already, so cancel work that would hide it. Leaf looks the part up as soon as
+`reveal` returns, and only where it finds none calls `lfRevealDatum(id)`
+(`module-reading.md`, "Following a reference") and waits for the promise that returns.
+So a component, whose view draws a part in its next flush, gives the parts of the
+frame it shows, and draws a part from another frame in `lfRevealDatum`, whose promise
+settles once that draw has committed, as
+`examples/rust-sort.page/widgets/lf-sort-film.js` does for a moment in another frame.
+`label(id)` names a part in
 Threads, in its margin entry and in Page Map without changing the visual, or returns
 `null`. Each member is optional.
 
@@ -223,9 +230,15 @@ inside the messages it draws live there.
 `render(shownCollection, parts)` names outlets inside the widget: a whole conversation
 with `parts.thread(thread.key, outlet)`, or its parts with
 `parts.message(thread.key, message.key, outlet)` for each of its `turns` and
-`parts.reply(thread.key, outlet)`. Leaf fills the outlets and keeps the rendering,
-reactions, read tracking and reply draft; the package keeps layout, order, selection,
-scroll and disclosure. The user's message editor opens in place of the message,
+`parts.reply(thread.key, outlet)`. A component's view draws the outlets in its next
+flush, so its `render` hands the collection to `update` and returns a promise, which
+Leaf waits for. The Mount on the outlets names them from the draw that matches that
+collection and then settles the promise, so it goes on hearing draws while the promise
+is pending. Where `parts.signal` aborts, as when a newer collection replaces this one,
+Leaf stops waiting, and the Mount names nothing more for it
+(`examples/developer/feature-gallery.page/widgets/lf-conversation-workspace.js`).
+Leaf fills the outlets and keeps the rendering, reactions, read tracking and reply
+draft; the package keeps layout, order, selection, scroll and disclosure. The user's message editor opens in place of the message,
 with its frame extending slightly beyond the message's edges, so a scroller holding message
 parts keeps about 12px of padding beside them (the worked example's `.reader`).
 
@@ -272,8 +285,11 @@ conversation stands as a card does, or where its `head` names, and message parts
 the end of the first part's head, while `readThreads()` stays current for counts. A
 feed of single turns supplies Resolve and Reopen through `ResolveThread`.
 
-Await the handle's `update()` after a local layout change, or `update({release: true})`
-to show held news for a deliberate change of view. If `render` throws or names an outlet
+Call the handle's `update()` after a local layout change, or `update({release: true})`
+to show held news for a deliberate change of view. It settles once that presentation
+pass ends, so work that needs a whole thread placed passes `drawn()` to `parts.thread`
+instead, and a Mount that names the outlets never awaits it, since the update waits
+for that Mount's next draw. If `render` throws or names an outlet
 or a place outside the widget, that update rejects, the threads go back to Leaf's floating panel,
 and `primary` reads false until the next `update()` takes them back.
 

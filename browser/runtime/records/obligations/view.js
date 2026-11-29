@@ -37,7 +37,6 @@ import { offFlow } from "../../readings/off-flow.js";
 import { landingBand, shownBox } from "../../dom/geometry.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { decisionControls, nativePress } from "../../dom/keyboard/bindings.js";
-import { elementById } from "../../readings/passages.js";
 import { TEXT_BLOCK } from "../../state/kernel-facts.js";
 import { scrollerFor } from "../../readings/reading-regions.js";
 import { scrollersOf } from "../../readings/scroll-containers.js";
@@ -62,7 +61,7 @@ import { bindQueuedWork } from "../../lib/queued-work.js";
 import { applicationPresenter, PRESENTATION_DOM } from "../../state/semantic-state.js";
 import { under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
 import { showHeld } from "../thread/held-news.js";
-import { obligationPlace, readObligations } from "./place.js";
+import { obligationPlace, obligationSource, readObligations } from "./place.js";
 import { inChrome } from "../../base/ui-marks.js";
 
 // The obligation view owns contextual action routes and navigation; the keyboard presenter owns their hints.
@@ -76,10 +75,6 @@ export function createObligationView({
   repaint,
 }) {
   const obligationNode = (item) => obligationPlace(item).node;
-  const sourceNode = (item) => obligationPlace(item).source;
-  // The widget whose commands answer an obligation.
-  const sourceOwner = (item) =>
-    item?.source.kind === "widget" ? elementById(item.source.id) : null;
   const hasObligation = (items, candidate) =>
     Boolean(candidate && items.some((item) => item.id === candidate.id));
   const unansweredIds = () => new Set(readObligations().unanswered.map(({ id }) => id));
@@ -97,7 +92,7 @@ export function createObligationView({
   // (held-news.js), and that release draws before `showHeld` returns.
   const obligationNodes = (item) => ({
     target: obligationNode(item),
-    source: sourceNode(item),
+    source: obligationSource(item),
   });
   const reachObligation = (item) => {
     if (item.thread && !obligationNode(item)) showHeld(item.thread);
@@ -256,7 +251,7 @@ export function createObligationView({
         control.getAttribute("aria-busy") !== "true",
     );
   const actionsOf = (item) => {
-    const owner = sourceOwner(item);
+    const owner = obligationSource(item);
     return owner ? actionsFor(owner) : [];
   };
   // The answers an obligation offers, for a surface that answers it away from where it stands,
@@ -266,7 +261,7 @@ export function createObligationView({
   // Null while the obligation's source has no node, as in a thread turn not yet drawn; the
   // caller then offers the arrival instead.
   function choicesOf(item) {
-    const owner = sourceOwner(item);
+    const owner = obligationSource(item);
     if (!owner) return null;
     return actionsFor(owner).map(
       ({ id, label, description, recommended, commits, control }) =>
@@ -302,7 +297,7 @@ export function createObligationView({
     return {
       root,
       declarations: () => {
-        const owner = sourceOwner(record);
+        const owner = obligationSource(record);
         return owner
           ? commandDeclarationsWithin(owner).filter(({ source: commandSource }) =>
               ownedObligationControl(owner, commandSource),
@@ -339,7 +334,7 @@ export function createObligationView({
   // means being here, including the visible answering control of a boxless obligation.
   function arrivalFocus(record, review = false) {
     const item = obligationNode(record);
-    const source = sourceNode(record);
+    const source = obligationSource(record);
     if (!item) return null;
     // A boxless decided obligation can retain a zero-height layout rect after its
     // content retires. It has no visible surface to receive the return focus.
@@ -541,7 +536,7 @@ export function createObligationView({
         if (!here) return null;
         const { target, source, box, region, landing } = here;
         const reveal = inGroup
-          ? [sourceNode(next)].filter((node) => node !== null)
+          ? [obligationSource(next)].filter((node) => node !== null)
           : [];
         const focus = arrivalFocus(next, !unansweredIds().has(next.id));
         // The thread's place is where a card's arrival lands, so a fold in the card

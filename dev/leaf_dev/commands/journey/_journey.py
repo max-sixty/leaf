@@ -178,6 +178,7 @@ HARNESS_TARGETS = {
     "claude-code": HarnessTarget("Claude Code", "claude-code"),
     "codex": HarnessTarget("Codex", "codex"),
     "pi": HarnessTarget("Pi", "pi"),
+    "antigravity": HarnessTarget("Antigravity", "antigravity"),
 }
 # Where the harness is when the release ask reaches it (`--case`).
 CASES = ("waiting", "working")

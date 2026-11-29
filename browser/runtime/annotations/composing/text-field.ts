@@ -205,6 +205,7 @@ import { sizeObserver } from "../../lib/frame-pass.js";
 import { contentsRects } from "../../lib/shown-box.js";
 import { keepFieldKeys } from "../../base/field-keys.js";
 import { marksSheet } from "../../base/stylesheets.js";
+import { overlapsAcross } from "../../dom/rect.js";
 import type { Box } from "../../base/box.js";
 import type { EditorState, TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
@@ -664,10 +665,8 @@ class LeafText extends HTMLElement {
     const reading = { corner: false, keyCorner: false };
     const reach = (rect: Box, leading: number) => {
       if (rect.top - leading > middle || rect.bottom + leading <= middle) return;
-      const across = (at: { left: number; right: number }) =>
-        rect.left < at.right && rect.right > at.left;
-      if (across(square)) reading.corner = true;
-      if (across(withKey)) reading.keyCorner = true;
+      if (overlapsAcross(rect, square)) reading.corner = true;
+      if (overlapsAcross(rect, withKey)) reading.keyCorner = true;
     };
     for (const line of view.contentDOM.children) {
       // A line after the change carries farther than the words' carry

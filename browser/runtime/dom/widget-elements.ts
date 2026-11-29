@@ -228,6 +228,11 @@ export function aimedAt(event: MouseEvent, container: Element): Element | null {
   return container;
 }
 
+// The words a `title` gives `el`. A frame's title is its accessible name, not words a
+// tooltip shows.
+export const titleOf = (el: Element) =>
+  el.localName === "iframe" ? null : el.getAttribute("title") || null;
+
 /** What else the user could aim at, at `node`, at any point on the page, marked words
  * or not: the nearest element around it, as the page renders it (`renderedParent`, so
  * through the slot that draws it), that takes the pointer itself, or null where nothing
@@ -253,7 +258,7 @@ export function aimableAt(node: Node | null): Element | null {
   )
     if (
       at.matches(CONTROLS) ||
-      (at.localName !== "iframe" && Boolean(at.getAttribute("title"))) ||
+      Boolean(titleOf(at)) ||
       typeof at.lfPreview === "function" ||
       drawsItsContent(registry[at.localName])
     )

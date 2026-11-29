@@ -33,7 +33,7 @@
    The runtime may inject its own words inside a widget, such as a quiet word. A module
    reading its slot or body must call `says` so runtime words do not become authored or
    user content. */
-import { isElement } from "../lib/shadow-tree.js";
+import { elementsIn } from "../base/elements-in.js";
 
 import { markViews } from "./views.js";
 import { holdsFor, registry, tagsDeclaring } from "../state/registry.js";
@@ -206,11 +206,6 @@ export function paintDeclaredWords(root: Scope) {
 // same way. A message is the runtime's to render, so `markDeclared` paints it from
 // `marks` as it renders, with the marks that hold there: every one but the room, which
 // is the document's to hand out, while a message renders in the panel's.
-
-function* elementsIn(root: Scope, selector: string) {
-  if (isElement(root) && root.matches(selector)) yield root;
-  yield* root.querySelectorAll(selector);
-}
 
 // Paint a message's declared marks, the root alongside its descendants: each tag's
 // declaration as it holds for the occurrence, and an occurrence's authored override

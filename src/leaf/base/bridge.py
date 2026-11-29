@@ -21,7 +21,7 @@ it or lists it in `sandbox.network.allowedDomains` (README, "Agent sandboxes"). 
 bridge refuses a request without the token in its record, which only the user's
 own processes can read: neither another user on the machine nor a page in a
 browser can drive it. Codex's sandbox has no such road, so Codex's agent runs a
-confined command through Leaf's MCP server instead (`codex_tool.py`).
+confined command through Leaf's MCP server instead (`mcp_tool.py`).
 
 A session that runs no `leaf` command starts no bridge and no hook for one: the
 hook's `if` rules (`hooks/hooks.json`) have Claude Code start it only before a

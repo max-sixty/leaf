@@ -125,3 +125,46 @@ def test_a_terminated_pages_follower_exits_with_its_signal(claimed, spawn):
     assert follower.wait(timeout=STATED_TIMEOUT) == 128 + signal.SIGTERM, (
         follower.stderr.read()
     )
+
+
+def test_antigravity_if_claimed_gate_returns_valid_json_without_starting_uv(
+    page_dir, tmp_path
+):
+    """Antigravity runs `PreInvocation` and `Stop` with `--if-claimed`. In an
+    unclaimed conversation, the stdlib gate skips uv and prints valid Antigravity
+    JSON (`{}` for `PreInvocation`, `{"decision":"allow"}` for `Stop`). Once the
+    conversation claims a page, the gate hands off to uv."""
+    uv = tmp_path / "uv"
+    uv.write_text("#!/bin/sh\nexit 72\n")
+    uv.chmod(0o755)
+    env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"]}
+
+    def run(event: str, session: str):
+        return subprocess.run(
+            [LAUNCHER, "hook", "--harness", "antigravity", "--if-claimed"],
+            input=json.dumps({"hookEventName": event, "conversationId": session}),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=STATED_TIMEOUT,
+            check=False,
+        )
+
+    pre = run("PreInvocation", "unclaimed-agy")
+    assert (pre.returncode, pre.stderr) == (0, "")
+    assert json.loads(pre.stdout) == {}
+
+    stop = run("Stop", "unclaimed-agy")
+    assert (stop.returncode, stop.stderr) == (0, "")
+    assert json.loads(stop.stdout) == {"decision": "allow"}
+
+    # Once a conversation claims a page (recording its claim under the state home),
+    # the gate passes PreInvocation and Stop through to uv.
+    claimed_session = "claimed-agy"
+    from interact_support import record_claim
+
+    record_claim(
+        page_dir, id=claimed_session, harness="antigravity", agent="Antigravity"
+    )
+    assert run("PreInvocation", claimed_session).returncode == 72
+    assert run("Stop", claimed_session).returncode == 72

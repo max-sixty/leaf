@@ -1,12 +1,13 @@
 /* The call diff's update as stories (`Story`, @effect/ui/testing): what a press asks of
-   Leaf, with no page behind it; and how Expand all and Collapse all read the roots'
-   folds, and the folds an element keeps across a departure, on an element. The drawing
-   and the travel on a page are the browser suite's. */
+   Leaf, with no page behind it; and, on an element, how Expand all and Collapse all
+   read the roots' folds, and that the tab keeps each fold across a departure, a spell
+   without data and a bulk fold. The drawing and the travel on a page are the browser
+   suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Announce, KeepInTab, NavigateToDatum } from "/runtime/widget-services.js";
+import { Announce, NavigateToDatum } from "/runtime/widget-services.js";
 import { CallDiff, CallDiffMessage } from "../../packages/diff/widgets/lf-call-diff.js";
 
 /** @param {string} label @param {number} line */
@@ -23,14 +24,7 @@ const value = {
 /** @param {(s: any) => void} body */
 const story = (body) =>
   Effect.gen(function* () {
-    body(
-      yield* Story.make(CallDiff, {
-        value,
-        id: "calls",
-        diff: "patch",
-        savedClosed: [],
-      }),
-    );
+    body(yield* Story.make(CallDiff, { value, id: "calls", diff: "patch" }));
   }).pipe(Effect.scoped, Effect.runSync);
 
 test("the fold Expand all or Collapse all made is announced", () => {
@@ -41,21 +35,6 @@ test("the fold Expand all or Collapse all made is announced", () => {
     s.send(CallDiffMessage.Folded({ open: true }))
       .expectExact(Announce.make({ words: "Expanded all call-tree roots" }))
       .resolve(Announce, Component.noop);
-  });
-});
-
-test("the roots the reader closed are kept for the tab, and none closed keeps nothing", () => {
-  story((s) => {
-    const key = JSON.stringify(["second()", "second()", "unchanged", "app.py", 2, 0]);
-    s.send(CallDiffMessage.Closed({ closed: [key] }))
-      .expectExact(
-        KeepInTab.make({ key: "call-diff-closed:calls", value: JSON.stringify([key]) }),
-      )
-      .resolve(KeepInTab, Component.noop);
-    assert.deepEqual(s.model.closed, [key]);
-    s.send(CallDiffMessage.Closed({ closed: [] }))
-      .expectExact(KeepInTab.make({ key: "call-diff-closed:calls", value: null }))
-      .resolve(KeepInTab, Component.noop);
   });
 });
 

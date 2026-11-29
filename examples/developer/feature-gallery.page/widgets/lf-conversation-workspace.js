@@ -53,10 +53,10 @@ sheet.replaceSync(`@layer lf-base {
   .group ul { overflow:auto; min-height:0; --lf-holds-height:1; }
   .group h4 { flex:none; margin:0 0 6px; }
   .counts { flex:none; min-height:2lh; margin:0 0 6px; }
-  .index button { width:100%; min-width:0; text-align:start; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .index button { width:100%; min-width:0; text-align:start; overflow:hidden; text-overflow:ellipsis; }
 
   .index ul { list-style:none; margin:0; padding:0; }
-  .index li { display:flex; gap:4px; margin:4px 0; min-height:3rem; }
+  .index li { display:flex; gap:4px; margin:4px 0; min-height:3rem; white-space:nowrap; }
   .index li > button:first-child { flex:1; }
   .index li > button:last-child:not(:first-child) { width:auto; }
   .reader > div { margin-bottom:16px; }
@@ -439,7 +439,7 @@ export const ConversationWorkspace = Html.component({
                 .key("conversations")
                 .attrs(offerAttributes("div", "group"))
                 .children(
-                  h.h4.children("Conversations"),
+                  h.h4.attrs(offerAttributes("h4")).children("Conversations"),
                   h.p.attrs(offerAttributes("p", "counts")).children(counts),
                   h.ul
                     .attrs(offerAttributes("ul"))
@@ -469,7 +469,7 @@ export const ConversationWorkspace = Html.component({
                   .key(name)
                   .attrs(offerAttributes("div", "group"))
                   .children(
-                    h.h4.children(QUEUE_LABELS[name]),
+                    h.h4.attrs(offerAttributes("h4")).children(QUEUE_LABELS[name]),
                     h.ul
                       .attrs(offerAttributes("ul"))
                       .attr("data-lf-scroll", name)

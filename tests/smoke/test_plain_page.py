@@ -423,6 +423,12 @@ def test_a_host_draws_each_widget_as_a_leaf_page_does(browser, serve):
     ids = {"refused": "refused"} | {w.tag: w.tag.replace("lf-", "w-") for w in PORTABLE}
     sections = [REFUSED, *(widget.markup for widget in PORTABLE)]
     markup = "".join(f"<section>{part}</section>" for part in sections)
+
+    def settled_faces(page, roots):
+        expect(page.locator("#refused .lf-error")).to_be_visible()
+        expect(page.locator("#refused > pre")).to_have_css("display", "none")
+        return page.evaluate(FACES_BELOW, [list(roots), list(FACE)])
+
     leaf = open_page(
         browser,
         serve(
@@ -440,8 +446,7 @@ def test_a_host_draws_each_widget_as_a_leaf_page_does(browser, serve):
     )
     for widget in PORTABLE:
         expect(leaf.locator(f"#{ids[widget.tag]} {widget.drawn}")).to_be_visible()
-    expect(leaf.locator("#refused .lf-error")).to_be_visible()
-    on_leaf = leaf.evaluate(FACES_BELOW, [list(ids.values()), list(FACE)])
+    on_leaf = settled_faces(leaf, ids.values())
     consume_browser_errors(leaf, '<lf-chart id="refused"> failed')
     with host_page(
         plain_page().replace("<main>", f'<main style="{STAGE}">'), install()
@@ -450,7 +455,7 @@ def test_a_host_draws_each_widget_as_a_leaf_page_does(browser, serve):
         page.goto(url)
         for widget in PORTABLE:
             expect(page.locator(f"#{widget.tag} {widget.drawn}")).to_be_visible()
-        hosted = page.evaluate(FACES_BELOW, [list(ids), list(FACE)])
+        hosted = settled_faces(page, ids)
     differ = {}
     for host_id, leaf_id in ids.items():
         here, there = hosted[host_id], on_leaf[leaf_id]

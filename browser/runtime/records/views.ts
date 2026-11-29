@@ -85,14 +85,16 @@ export function markViews(holder: Element) {
   keeps(holder, PAGE_PAINT_ATTRIBUTE.viewMembers, declaration.members);
 }
 // Show `member` and remember it, or show none where it is null, without forgetting the
-// last member. `leaving` keeps one outgoing member visible too, for its exit.
+// last member. `leaving` keeps one outgoing member visible too, for its exit. A widget
+// issuing its own KeepInTab command still uses this route for visibility and placement.
 export function keepView(
   holder: Element,
   member: Element | null,
   leaving: Element | null = null,
+  remember = true,
 ) {
   markViews(holder);
-  show(holder, member, leaving, false);
+  show(holder, member, leaving, false, remember);
 }
 // The prepaint hands each member the browser or Leaf reveals to this module as the
 // member's `beforematch` reaches the document, before the member's own listeners hear
@@ -105,6 +107,7 @@ function show(
   member: Element | null,
   leaving: Element | null,
   revealed: boolean,
+  remember = true,
 ) {
   const previous = shown.get(holder);
   const switched = member !== null && previous !== undefined && member !== previous;
@@ -117,7 +120,7 @@ function show(
   const swap = () => {
     const from = pageScroller.scrollTop;
     if (left) leave(holder, left);
-    window.lfViews.keep(holder, member, leaving);
+    window.lfViews.keep(holder, member, leaving, remember);
     shown.set(holder, member);
     if (left && member && !revealed) open(holder, member, from);
   };

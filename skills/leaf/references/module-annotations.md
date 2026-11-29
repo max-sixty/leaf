@@ -149,7 +149,7 @@ the visual shows.
 
 ## Threads
 
-### Reading and opening Threads from a widget
+### Reading and acting on Threads from a widget
 
 `readThreads()` returns the `{phase, threads}` Leaf's Threads list reads, and a render
 that calls it redraws when it changes. A thread the user just started is there at once;
@@ -177,30 +177,47 @@ and after the quote, which tell two copies of the same words apart.
 `agentName()` returns the page's current agent name, or "the agent" when none is
 supplied. Use it when a package attributes agent activity.
 
-A component opens a Thread by issuing `OpenThread` with `{thread, part}`: `thread` is
-the Thread's `key` or `id`, and `part` is `"thread"` to put the user on the Thread or
-`"reply"` to put them in its reply box. Leaf opens it wherever a margin mark would: in
-the page's primary reader ("Owning the primary conversation presentation"), which is
-the Leaf panel unless a package registers one. A component starts a Thread by issuing
-`StartThread` with `{text, anchor}`, where `anchor` says what the Thread is about, as
-above, and is left out for the whole page. Leaf leaves the user on the new Thread, with
-the page where it stands, as a send from Leaf's own comment box does. It succeeds with
-`admitted`, `refused` or `unrecorded`, as `RecordAction` does.
+A component acts on a Thread by issuing one of Leaf's thread services, as it issues
+any Command. `thread` names the Thread by its `key` or `id`:
 
-`threadActions` acts on a Thread through Leaf's own path, showing the result at once:
+- `OpenThread` with `{thread, part}` puts the user on the Thread (`part: "thread"`) or
+  in its reply box (`part: "reply"`). Leaf opens it where its margin mark would: inline,
+  or in the page's primary reader ("Owning the primary conversation presentation"),
+  which is the Leaf panel unless a package registers one.
+- `StartThread` with `{text, anchor}` starts a Thread, where `anchor` says what it is
+  about, as above, and is left out for the whole page. Leaf leaves the user on the new
+  Thread, with the page where it stands, as a send from Leaf's own comment box does.
+- `ReplyInThread` with `{thread, text, attempt}` replies in the Thread, and reopens it
+  if it stands resolved.
+- `ResolveThread` with `{thread, resolved}` resolves the Thread, or reopens it where
+  `resolved` is false.
+- `ReactToMessage` with `{thread, message, emoji, on}` puts the reaction `emoji` on the
+  message whose `key` is `message`, or takes it off where `on` is false.
+
+A widget's own Resolve or Reopen, and its reactions:
 
 ```js
-threadActions.reply(thread.key, text);
-threadActions.resolve(thread.key);
-threadActions.reopen(thread.key);
-threadActions.setReaction(thread.key, agentMessage.key, emoji, true);
+import { Command } from "/vendor/effect-ui.js";
+import { ReactToMessage, ResolveThread } from "/runtime/widget-services.js";
+
+update: {
+  Settled: ($, { thread, resolved }) =>
+    $.run(ResolveThread.make({ thread, resolved }).pipe(Command.asNoop)),
+  Reacted: ($, { thread, message, emoji, on }) =>
+    $.run(ReactToMessage.make({ thread, message, emoji, on }).pipe(Command.asNoop)),
+},
 ```
 
-Each returns `null` when the Thread doesn't offer the action, and otherwise a promise
-of the admitted event, or of `null` if the server refused. A reply needs text, and
-reopens a resolved Thread. `setReaction` takes the state you want, not a toggle, so a
-stale control can't undo another change. A package's own input keeps its draft as
-`module-input.md`, "Text entry and drafts", describes.
+Leaf shows each result at once. Each service but `OpenThread` succeeds with
+`admitted`, `refused` or `unrecorded`, as `RecordAction` does; `unrecorded` means Leaf
+sent nothing, as for a start or a reply without text, a Thread that already stands as
+asked, or a page without Leaf. `resolved` and `on` take the state the control offers,
+not a toggle, so a control drawn from a stale reading can't undo another change.
+
+A package's own reply box keeps its draft as `module-input.md`, "Text entry and
+drafts", describes, and its send issues `ReplyInThread` with the `attempt` the draft's
+`send` hands its `deliver`, so a refusal returns the words to their draft, as
+`lf-options`' box for adding an option does with `RecordAction`.
 
 ### Owning the primary conversation presentation
 
@@ -260,7 +277,7 @@ stands in a resolved thread too, and a reply there reopens it. The collection
 holds back changes that would move what the user sees behind a notice, which a whole
 conversation stands as a card does, or where its `head` names, and message parts at
 the end of the first part's head, while `readThreads()` stays current for counts. A
-feed of single turns supplies Resolve and Reopen through `threadActions`.
+feed of single turns supplies Resolve and Reopen through `ResolveThread`.
 
 Await the handle's `update()` after a local layout change, or `update({release: true})`
 to show held news for a deliberate change of view. If `render` throws or names an outlet
@@ -370,7 +387,7 @@ The targets are the open comment box and the threads whose subject Leaf finds on
 page, resolved ones among them. A thread Leaf has nowhere to place, such as a comment on
 the whole page, is not a target, and neither is one whose subject Leaf can't find on
 the page. A target's `anchor` says what it is about, as a Thread's does ("Reading and
-opening Threads from a widget"), and its `placement` says where it stands.
+acting on Threads from a widget"), and its `placement` says where it stands.
 `placement.place` is the element it stands by, such as the block that holds a passage.
 Only a target on a passage has `placement.ranges`, an array of live `Range`s in reading
 order, one over its words in each text node they run through, to measure where the

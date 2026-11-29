@@ -850,6 +850,18 @@ COLLECTIONS: dict[str, Collection] = {
     "drafts": Collection(draft_sections),
     "decks": Collection(decks),
     "glosses": Collection(gloss_paragraphs),
+    "diagrams": Collection(
+        lambda n: page(
+            "Diagrams",
+            "".join(
+                f'<lf-diagram id="diagram-{d}"><pre>flowchart LR\n'
+                "  Read[Read request] --&gt; Check{Valid?}\n"
+                "  Check --&gt;|yes| Run[Run request]\n"
+                "  Check --&gt;|no| Reject[Reject request]</pre></lf-diagram>"
+                for d in range(n)
+            ),
+        )
+    ),
     "calldiffs": Collection(
         call_diff_sections,
         data=lambda n: {f"c{g}": call_diff(g) for g in range(1, n + 1)},
@@ -1451,7 +1463,7 @@ def lift_card(tab: Tab) -> Goals:
     if found is None:
         raise click.ClickException("no card on the page has a column left of it")
     card, to = found
-    tab.page.locator(f"#{card} > .lf-grip").focus()
+    tab.page.locator(f"#{card} .lf-grip").focus()
     tab.page.keyboard.press("Enter")
     tab.page.keyboard.press("ArrowLeft")
     return {

@@ -65,7 +65,7 @@
    A reply pinned to its scrollport lets a turn joining the thread's end grow up into
    the room scrolled past, though nothing that changes above that end. A held change leaves the controls it touches drawn as they
    were, and a press on one means what it drew (actions.js, `setReaction` and
-   `settle`) and shows what the thread holds.
+   `setResolved`) and shows what the thread holds.
 
    `HeldNews` is that one owner for a seat. It reads every reading against the one it
    drew last, the only baseline: news is whatever the seat would draw differently, the

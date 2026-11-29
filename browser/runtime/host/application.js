@@ -24,8 +24,11 @@ import { watchPendingTraffic } from "../transport/traffic.js";
 import { createCommandDispatch } from "../records/pending/dispatch.js";
 import { widgetAnswered } from "./widget-state.js";
 import { setMounted } from "./mounted.js";
+import { readFile, saveFile } from "./file-api.js";
+import { fetchConnection } from "./http-api.js";
+import { generate } from "./llm-api.js";
 import { createDelivery, deliverBookkeeping } from "./delivery.js";
-import { keepRefusedWords } from "../records/drafts.js";
+import { draft, keepRefusedWords } from "../records/drafts.js";
 import { createProjectionPresentation } from "../records/projection/presentation.js";
 import { createUndo } from "../records/undo.js";
 import { createDataProjection } from "../records/projection/data.js";
@@ -49,7 +52,6 @@ import { createSinceSeen } from "./since-seen.js";
 import { createMarginBars } from "../features/margin-bars.js";
 import { renderMarginThread } from "../records/thread/inline.js";
 import { showHeld, showHeldReadings } from "../records/thread/held-news.js";
-import { keepView } from "../records/views.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { isThreadEvent } from "../state/pending/model.js";
 import {
@@ -83,14 +85,19 @@ export function mountApplication(dependencies) {
   const mounted = createApplication(dependencies);
   application = mounted;
   setMounted({
-    navigateToDatum,
+    navigateToDatum: mounted.navigateToDatum,
     openObligation: mounted.openObligation,
     nextObligation: mounted.nextObligation,
     openThread: mounted.openThread,
     startThread: mounted.startThread,
     postComment: mounted.postComment,
+    threadActions: mounted.threadActions,
     showHeldReadings,
-    keepView,
+    generate,
+    fetchConnection,
+    readFile,
+    saveFile,
+    draft,
   });
   return mounted;
 }
@@ -690,6 +697,8 @@ function createApplication(dependencies) {
     presentThread,
     watchThreadSurfaces,
     placePageThreads,
+    // Leaf's own thread controls, and a widget's `ReplyInThread`, `ResolveThread` and
+    // `ReactToMessage`.
     threadActions,
     // A widget's `OpenThread`, and the render gate's opening of a thread with the
     // route's options (destination.js, `openPageThread`).
@@ -730,15 +739,8 @@ export const dispatchWidget = commandDispatch.dispatchWidget;
 // it stands when the mount registers it, so the request has nothing to reach.
 export const invalidateDom = () =>
   application ? application.invalidateDom() : Promise.resolve();
-export const navigateToDatum = (...args) => app().navigateToDatum(...args);
 export const post = commandDispatch.post;
 export const placePageThreads = (...args) => app().placePageThreads(...args);
 export const registerThreadPresentation = (...args) =>
   app().registerThreadPresentation(...args);
-export const threadActions = Object.freeze({
-  reply: (...args) => app().threadActions.reply(...args),
-  resolve: (...args) => app().threadActions.resolve(...args),
-  reopen: (...args) => app().threadActions.reopen(...args),
-  setReaction: (...args) => app().threadActions.setReaction(...args),
-});
 export const wireInput = (...args) => app().wireInput(...args);

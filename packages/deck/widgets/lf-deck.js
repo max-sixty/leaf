@@ -137,12 +137,14 @@ const Gesture = Schema.Struct({
   stays: Schema.Boolean,
 });
 const Pointer = Schema.instanceOf(PointerEvent);
+const BlockSize = Schema.Struct({ content: Schema.Number, border: Schema.Number });
 export const DeckMessage = UiSchema.TaggedEnum({
   Attached: {},
   ReadingChanged: { reading: Reading },
   Revealed: { card: Card },
   Aimed: {},
   WidthChanged: {},
+  RevealMeasured: { size: BlockSize },
   DragEnded: {},
   Back: {},
   Forward: {},
@@ -161,6 +163,26 @@ const motions = new WeakMap();
 const drags = new WeakMap();
 const returns = new WeakMap();
 const aims = new WeakMap();
+const awaitingRevealSize = new WeakSet();
+
+// A deck hears a gesture in its own path. Route the document's observation once,
+// so a key in one deck doesn't ask every other deck where it landed.
+const aimListeners = new Map();
+let stopAims;
+function listenForAim(host, aimed) {
+  stopAims ??= onUserInput((event) => {
+    if (event.type === "pointerdown" || event.type === "keydown")
+      for (const target of event.composedPath()) aimListeners.get(target)?.();
+  });
+  aimListeners.set(host, aimed);
+  return () => {
+    aimListeners.delete(host);
+    if (!aimListeners.size) {
+      stopAims?.();
+      stopAims = undefined;
+    }
+  };
+}
 
 const RememberAim = Command.make(
   "RememberDeckAim",
@@ -188,10 +210,14 @@ function hold(host) {
   return { promise, resolve };
 }
 
+function setFloor(host, size) {
+  const height = layoutPx(size);
+  if (host.style.minBlockSize !== height) host.style.minBlockSize = height;
+}
+
 function holdHeight(host, before) {
   const after = Math.max(before, parseFloat(getComputedStyle(host).height));
-  const height = layoutPx(after);
-  if (host.style.minBlockSize !== height) host.style.minBlockSize = height;
+  setFloor(host, after);
   return after;
 }
 
@@ -200,7 +226,24 @@ const ClearHeight = Command.make(
   { args: { host: Card } },
   ({ host }) =>
     Effect.sync(() => {
+      awaitingRevealSize.delete(host);
       host.style.removeProperty("min-block-size");
+      return Component.noop;
+    }),
+);
+
+const HoldRevealedHeight = Command.make(
+  "HoldRevealedDeckHeight",
+  { args: { host: Card, size: BlockSize } },
+  ({ host, size }) =>
+    Effect.sync(() => {
+      if (awaitingRevealSize.delete(host)) {
+        const height =
+          getComputedStyle(host).boxSizing === "border-box"
+            ? size.border
+            : size.content;
+        setFloor(host, Math.max(parseFloat(host.style.minBlockSize) || 0, height));
+      }
       return Component.noop;
     }),
 );
@@ -221,12 +264,14 @@ const ShowCards = Command.make(
       drags.get(host)?.();
       returns.get(host)?.cancel();
       aims.delete(host);
+      awaitingRevealSize.delete(host);
       // Leaf already switched a native reveal unless a move was taking the deck over.
       if (route !== "revealed" || interrupted) keepView(host, next, null, false);
       if (!host.classList.contains("lf-rendered")) host.classList.add("lf-rendered");
-      // A native reveal already lands on the new box. Only an interrupted resize
-      // needs a new floor after its held animation frame has been released.
+      // A native reveal lands on the new box. Take its floor from the next browser
+      // measurement unless we just released a resize animation's held frame.
       if (interrupted) holdHeight(host, 0);
+      else if (route === "revealed") awaitingRevealSize.add(host);
       layoutChanged(host);
       return Component.noop;
     }),
@@ -304,6 +349,7 @@ const MoveCards = Command.make(
     return Stream.callback((queue) =>
       Effect.gen(function* () {
         motions.get(host)?.();
+        awaitingRevealSize.delete(host);
         const before = recapBox?.height ?? parseFloat(getComputedStyle(host).height);
         const above = recapBox?.above ?? host.getBoundingClientRect().top < 0;
         const canMove = answered
@@ -518,23 +564,26 @@ const WatchDeck = Mount.makeStream(
             if (!exhibit) {
               signal.addEventListener(
                 "abort",
-                onUserInput((event) => {
-                  if (
-                    (event.type === "pointerdown" || event.type === "keydown") &&
-                    event.composedPath().includes(host)
-                  )
-                    send(Msg.Aimed());
-                }),
+                listenForAim(host, () => send(Msg.Aimed())),
               );
               let width = 0;
-              const widths = sizeObserver(([entry]) => {
-                const next = entry?.borderBoxSize[0]?.inlineSize ?? 0;
-                if (next === width) return;
-                width = next;
-                if (host.style.minBlockSize) send(Msg.WidthChanged());
+              const sizes = sizeObserver(([entry]) => {
+                const box = entry?.borderBoxSize[0];
+                const content = entry?.contentBoxSize[0];
+                if (!box || !content) return;
+                if (box.inlineSize !== width) {
+                  width = box.inlineSize;
+                  if (host.style.minBlockSize) send(Msg.WidthChanged());
+                } else if (awaitingRevealSize.has(host)) {
+                  send(
+                    Msg.RevealMeasured({
+                      size: { content: content.blockSize, border: box.blockSize },
+                    }),
+                  );
+                }
               });
-              widths.observe(host);
-              signal.addEventListener("abort", () => widths.disconnect());
+              sizes.observe(host);
+              signal.addEventListener("abort", () => sizes.disconnect());
               host.addEventListener(
                 "pointerdown",
                 (event) => send(Msg.PressedCard({ event })),
@@ -737,6 +786,8 @@ export const Deck = Html.component({
     Revealed: ($, { card }) => showCard($, $.props.cards.indexOf(card), "revealed"),
     Aimed: ($) => $.run(RememberAim.make({ host: $.props.host })),
     WidthChanged: ($) => $.run(ClearHeight.make({ host: $.props.host })),
+    RevealMeasured: ($, { size }) =>
+      $.run(HoldRevealedHeight.make({ host: $.props.host, size })),
     DragEnded: ($) => followReading($, $.props.reading),
     Back: ($) => {
       const previous = ($.model.open ?? $.props.cards.length) - 1;

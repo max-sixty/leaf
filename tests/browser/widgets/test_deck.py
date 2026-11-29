@@ -644,6 +644,23 @@ def test_the_deck_grows_to_the_end_frame_it_lands_on(browser, serve):
     assert frame["y"] + frame["height"] <= deck["y"] + deck["height"] + 1
 
 
+def test_on_me_keeps_the_height_of_a_tall_revealed_card(browser, serve):
+    page = open_page(browser, serve(DECK_PAGE))
+    deck = page.locator("#deck")
+    page.locator("#beta-ask").evaluate("card => card.style.minBlockSize = '950px'")
+    page.keyboard.press("m")
+    expect(page.locator("#store-ask")).to_be_focused()
+    page.keyboard.press("m")
+    open_card(page, "beta-ask")
+    page.wait_for_function(
+        "() => parseFloat(document.querySelector('#deck').style.minBlockSize) >= 950"
+    )
+    tall = deck.bounding_box()
+    page.keyboard.press("Shift+m")
+    open_card(page, "store-ask")
+    assert deck.bounding_box()["height"] == tall["height"]
+
+
 def test_as_a_workspace_body_a_tall_card_scrolls_under_the_bar(browser, serve):
     """As a workspace's body the deck is the box that scrolls, and a card taller than
     the room scrolls under the bar: read down to its options, the bar still stands at

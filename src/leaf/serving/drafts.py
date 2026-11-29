@@ -33,17 +33,18 @@ stop between taking a send and settling its draft can leave the words standing.
 The store names itself (`store`), an identity minted when its file is created, and
 every reading and write answer carries it beside the store's `version`, which counts
 its writes. Within one store the version never goes back: every write replaces the
-file under its lock. A host that keeps the page outside this machine holds the store
-of record (`transaction.commit_provider`), and the file is this machine's copy of it: the
-host takes a write only over the store the file held, before Leaf replaces the file
-or answers, so a tab never hears a write the host could lose, and a save that reaches
-the host late finds a newer store there and changes nothing. Where the host holds
-another store than the file, as after a save it took whose answer never came back,
-the file takes the host's store and the write runs once more against it (`_change`).
-Every record carries the version of its own write, so a tab ordering a reading
-against a write's answer keeps the later of the two. A page directory replaced, or a leaf.page session started at a new page protocol,
-starts another store with another identity, whose versions say nothing of the one a
-tab heard before.
+file under its lock. A server whose host keeps the page outside this machine names
+that host (`host`), which then holds the store of record, and the file is this
+machine's copy of it. The host takes a write only over the store the file held,
+before Leaf replaces the file or answers, so a tab never hears a write the host could
+lose, and a save that reaches the host late finds a newer store there and changes
+nothing. Where the host holds another store than the file, as after a save it took
+whose answer never came back, the file takes the host's store and the write runs once
+more against it (`_change`). Every record carries the version of its own write, so a
+tab ordering a reading against a write's answer keeps the later of the two. A page
+directory replaced, or a leaf.page session started at a new page protocol, starts
+another store with another identity, whose versions say nothing of the one a tab
+heard before.
 """
 
 import secrets
@@ -53,8 +54,13 @@ from pathlib import Path
 from leaf.base.schema import DRAFTS_FILE, DRAFTS_LOCK
 from leaf.base.state import Record, described, flocked, object_schema
 from leaf.log.event_log import admitted_attempts
-from leaf.records.transaction import commit_provider
 from leaf.source.registry.schema import schema_error
+
+# The host that keeps each page's store of record outside this machine, as leaf.page's
+# container does (`leaf_website.storage.Publications.hold_drafts`), or None where the
+# file is the store. Its server process sets it before serving. It takes the page, the
+# store and the store it replaces (None for none), and answers with the store it holds.
+host: Callable[[Path, dict, dict | None], dict | None] | None = None
 
 _ATTEMPT = described(
     "The generation's attempt, which its send carries into the log.",
@@ -141,7 +147,6 @@ def _change[T](
     `change` runs once more against it. RuntimeError where the host turns that away
     too."""
     path = page_dir / DRAFTS_FILE
-    provider = commit_provider()
     with flocked(page_dir / DRAFTS_LOCK):
         for _ in range(2):
             stored = DRAFTS.read(path)
@@ -153,11 +158,7 @@ def _change[T](
             changed, result = change(stored)
             if not changed and replaces is not None:
                 return stored, result
-            held = (
-                provider.publish_drafts(page_dir, stored, replaces)
-                if provider
-                else stored
-            )
+            held = host(page_dir, stored, replaces) if host else stored
             if held == stored:
                 DRAFTS.write(path, stored)
                 return stored, result

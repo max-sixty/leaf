@@ -716,8 +716,6 @@ SESSION_FILES = (
     SERVER_LOCK,
     PREVIEW_FILE,
 )
-# Process declarations, leases, browser observations and diagnostics are disposable.
-PAGE_PROCESS_FILES = (*SESSION_FILES, INTERACTIONS_FILE)
 # The files Leaf writes in a page directory as it runs. With the author's index.html
 # and PAGE_OWNED_DIRS, the whole of page-storage.md's "Files".
 PAGE_STATE_FILES = (

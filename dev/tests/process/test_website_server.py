@@ -1593,7 +1593,6 @@ def test_saved_state_verifier_fixture_returns_the_admitted_event_ids(
     shutil.copytree(page_dir, private)
     write_manifest(site, {"/examples/heat-loss": ("page", "example")})
     monkeypatch.setenv("LEAF_SITE_ROOT", str(site))
-    monkeypatch.delenv("LEAF_PAGE_COMMIT", raising=False)
     result = subprocess.run(
         [sys.executable, "-c", verify_site.SAVED_STATE_FIXTURE],
         check=False,

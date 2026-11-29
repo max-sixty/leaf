@@ -10,10 +10,7 @@ the log under it.
 
 A transaction finishes interrupted publications before admitting a reader
 (`revision_publication.finish_publications`), appending through admission under
-this same transaction. A host that keeps pages outside this machine declares the
-module that commits them there (`commit_provider`); successful completion calls its
-`publish` under the same lease, and provider failure prevents the caller from
-acknowledging success.
+this same transaction.
 
 Cold harness hooks ask which pages a session holds (`owned_pages`), and Codex's tool
 hook opens a transaction after every tool call, so process inspection (`harness`),
@@ -23,12 +20,9 @@ them."""
 
 from __future__ import annotations
 
-import importlib
-import os
 import sys
 from contextlib import contextmanager
 from pathlib import Path
-from types import ModuleType
 from typing import TYPE_CHECKING, NamedTuple
 
 from leaf.base.files import unfinished_publications
@@ -66,17 +60,6 @@ from leaf.log.event_log import (
 
 if TYPE_CHECKING:
     from leaf.base.harness import Harness
-
-
-def commit_provider() -> ModuleType | None:
-    """The module a host names in `LEAF_PAGE_COMMIT` to keep each page outside this
-    machine, as leaf.page's container keeps its pages in the session's Durable
-    Object, or None where it names none. Leaf acknowledges a page transaction only once
-    the module's `publish(transaction)` returns, and a drafts write only once its
-    `publish_drafts(page_dir, drafts, replaces)` answers with the store the host holds
-    (`drafts.py`); either raising fails what it commits."""
-    provider = os.environ.get("LEAF_PAGE_COMMIT")
-    return importlib.import_module(provider) if provider else None
 
 
 class ClaimTransition(NamedTuple):
@@ -118,12 +101,8 @@ class PageTransaction:
         return self
 
     def __exit__(self, exc_type, exc, traceback):
-        try:
-            if exc_type is None and (provider := commit_provider()) is not None:
-                provider.publish(self)
-        finally:
-            assert self._lock is not None
-            self._lock.__exit__(exc_type, exc, traceback)
+        assert self._lock is not None
+        self._lock.__exit__(exc_type, exc, traceback)
 
     @property
     def claim(self) -> dict | None:

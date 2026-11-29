@@ -4,7 +4,10 @@ The Cloudflare Worker selects one container filesystem per browser session. This
 adapter selects the product or example page directory behind a clean public route,
 then hands the request to the same routes and event admission as a locally served
 Leaf. Agent input comes from Leaf's shared projections; this adapter owns no parallel
-state store or event semantics.
+state store or event semantics. Where a page store backs the site, the adapter answers
+each request only once the store holds the page as the request left it, and from then
+on publishes each change to the page as it lands (`storage.Publications`), so the
+hosted agent and its hooks write the page as they would on any machine.
 
 The adapter also runs the hosted agent. The Worker posts each accepted event that owes
 a reply to `/_leaf/agent/start`, and `attach` starts or resumes one Codex App Server
@@ -99,6 +102,7 @@ from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.records.page_data import bound_data
 from leaf.records.revisioning import activate_source
 from leaf.records.transaction import PageTransaction, restore_page_claim
+from leaf.serving import drafts
 from leaf.serving.http import PageEndpoint, PostRoute, scope_page_urls
 from leaf.serving.revision_delivery import Delivery, runtime_element
 from leaf.serving.served_state.service import PageStateService
@@ -110,6 +114,8 @@ from leaf_website import SITE_MANIFEST
 
 if TYPE_CHECKING:
     from websockets.sync.client import ClientConnection
+
+    from leaf_website.storage import Publications
 
 PORT = 8080
 # The model every hosted task runs on. Its threads are titled on Codex's title
@@ -1406,11 +1412,30 @@ class WebsitePageEndpoint(PageEndpoint):
         pages: dict,
         release: str,
         agent_harness: AgentHarness | None,
+        publications: Publications | None = None,
     ) -> None:
         super().__init__(request, server, release=release)
         self.routes = routes
         self.pages = pages
         self.agent_harness = agent_harness
+        self.publications = publications
+
+    def _answer(self, route, prepare=None) -> Response:
+        """Answer as any page server does, once the page store holds the page as the
+        route left it (`storage.Publications`). A publication that fails fails the
+        request, as any fault does. A read changes nothing of the visitor's, so it
+        waits for no publication already under way, as of the agent's last edit."""
+        publications = self.publications
+        if publications is None:
+            return super()._answer(route, prepare)
+
+        def published() -> Response:
+            publications.open(self.page_dir)
+            answer = route()
+            publications.settle(self.page_dir, wait=self.method not in {"GET", "HEAD"})
+            return answer
+
+        return super()._answer(published, prepare)
 
     def page_state(self, view_revision: int | None = None) -> dict:
         state = super().page_state(view_revision)
@@ -1581,8 +1606,11 @@ class WebsitePageEndpoint(PageEndpoint):
 def site_endpoint(
     site_root: Path,
     agent_harness: AgentHarness | None = None,
+    publications: Publications | None = None,
 ) -> partial[WebsitePageEndpoint]:
-    """Bind every page directory in one site build to the endpoint a request becomes."""
+    """Bind every page directory in one site build to the endpoint a request becomes,
+    publishing each page it serves through `publications` where a page store backs the
+    site."""
     root = site_root.resolve()
     manifest = json.loads((root / SITE_MANIFEST).read_text(encoding="utf-8"))
     return partial(
@@ -1591,6 +1619,7 @@ def site_endpoint(
         pages=manifest["pages"],
         release=manifest["release"],
         agent_harness=agent_harness or WebsiteCodexHarness(),
+        publications=publications,
     )
 
 
@@ -1627,7 +1656,11 @@ def initial_state(
     return scope_page_urls(state, page_root)
 
 
-def close_on_signal(httpd: LeafHTTPServer, agent_harness: WebsiteCodexHarness) -> None:
+def close_on_signal(
+    httpd: LeafHTTPServer,
+    agent_harness: WebsiteCodexHarness,
+    publications: Publications | None,
+) -> None:
     """Close the App Server on the path a stop signal takes out of this process.
 
     uvicorn handles the signal while the serving loop runs: it stops the loop, puts
@@ -1650,6 +1683,8 @@ def close_on_signal(httpd: LeafHTTPServer, agent_harness: WebsiteCodexHarness) -
         httpd.server_close()
         try:
             agent_harness.close()
+            if publications is not None:
+                publications.close()
         finally:
             signal.signal(signum, signal.SIG_DFL)
             signal.raise_signal(signum)
@@ -1669,16 +1704,18 @@ def main(port: int) -> None:
     os.environ.setdefault("LEAF_AGENT", WEBSITE_AGENT)
     site_root = Path(os.environ.get("LEAF_SITE_ROOT", "/app/site"))
     os.environ["LEAF_SITE_ROOT"] = str(site_root)
-    from leaf_website.commit import PUBLISHER
     from leaf_website.stalls import watch_stalls
     from leaf_website.storage import restore
 
-    if restore(site_root):
-        os.environ["LEAF_PAGE_COMMIT"] = PUBLISHER
+    publications = restore(site_root)
+    if publications is not None:
+        drafts.host = publications.hold_drafts
     agent_harness = WebsiteCodexHarness()
-    httpd = LeafHTTPServer(("0.0.0.0", port), site_endpoint(site_root, agent_harness))
+    httpd = LeafHTTPServer(
+        ("0.0.0.0", port), site_endpoint(site_root, agent_harness, publications)
+    )
     log_agent("container_http_ready", port=httpd.server_address[1])
-    close_on_signal(httpd, agent_harness)
+    close_on_signal(httpd, agent_harness, publications)
     watch_stalls(httpd.server_address[1], log_agent)
     agent_harness.prewarm()
     try:
@@ -1686,3 +1723,5 @@ def main(port: int) -> None:
     finally:
         httpd.server_close()
         agent_harness.close()
+        if publications is not None:
+            publications.close()

@@ -283,15 +283,16 @@ def verify_saved_state(browser, worker: LocalWorker) -> dict[str, dict]:
     check(not warm_failures, f"warm saved-state browser errors: {warm_failures}")
     warm_profile = startup_reading(warm_page)
     context.close()
-    # Docker may retain a stopped container's writable layer. Remove the fixture's
-    # mutable source and log so the next write must restore the external record,
-    # just as a replacement container must. Published baseline assets stay intact.
-    worker.python(
-        container,
-        SAVED_STATE_PAGE
-        + "\n(page / 'index.html').unlink()\n(page / 'events.jsonl').unlink()\nprint('{}')\n",
+    # Docker may retain a stopped container's writable layer. Empty the fixture's
+    # mutable source and log there so the next write must restore the external
+    # record, just as a replacement container must. Published baseline assets stay
+    # intact. The container stops first, since its server would publish the emptied
+    # files as the session's own change.
+    page_path = worker.python(
+        container, SAVED_STATE_PAGE + "print(json.dumps(str(page)))\n"
     )
     worker.stop(container)
+    worker.empty(container, [f"{page_path}/index.html", f"{page_path}/events.jsonl"])
     asleep = worker.containers()
     context = open_render_context(browser)
     context.add_cookies(cookies)
@@ -374,6 +375,17 @@ def verify_saved_state(browser, worker: LocalWorker) -> dict[str, dict]:
         "the next write lost the private document",
     )
     check(worker.containers() != asleep, "the mutation did not wake the container")
+    # The last good revision outlives a source that fails its check, so the active
+    # revision alone can't show the source was restored.
+    [woken] = worker.containers() - asleep
+    check(
+        worker.python(
+            woken,
+            SAVED_STATE_PAGE
+            + "print(json.dumps('saved-state-recall' in (page / 'index.html').read_text()))\n",
+        ),
+        "the next write lost the private source",
+    )
     # Opening the thread focuses its reply box, and a text box's focus starts the
     # session's container (`prewarmContainer`), so it comes after the reads and
     # the write above, which must each find the container stopped.
@@ -387,8 +399,9 @@ def verify_saved_state(browser, worker: LocalWorker) -> dict[str, dict]:
     return {"running": warm_profile, "stopped": profile}
 
 
-# Runs only in a verifier-owned container. Admission and publication are the same
-# Python owners used by HTTP and the hosted agent; no fake state or model is involved.
+# Runs only in a verifier-owned container. Admission is the same Python owner HTTP and
+# the hosted agent use, and the container's server publishes what the fixture writes,
+# as it publishes the agent's writes; no fake state or model is involved.
 SAVED_STATE_PAGE = """
 import json, os
 from pathlib import Path

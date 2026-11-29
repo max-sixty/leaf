@@ -292,20 +292,25 @@ comment box. A target on a datum names it in `anchor.datum`, with its element at
 `placement.datumElement`; a passage running across several data names the last there and
 the first in `anchor.from`. A target with no `anchor.datum` is the widget itself: a
 thread anchored to its element and nothing inside it. A thread on a passage or a visual
-part of the widget is never a target, and stays in the margin. Here `outletFor` is
-the widget's own function that finds or makes the outlet beside a datum (`lf-diff`'s
-`threadOutletFor`):
+part of the widget is never a target, and stays in the margin.
+
+The view draws each outlet as an element it gives no children, and the Mount that
+declares the method answers with the outlets. Outlets that stand whatever the targets
+are answer at once, as a task's one outlet does:
 
 ```js
-declare(node, {
-  threadOutlets: (targets, { onCommit }) => {
-    beginThreadSurface();
-    const outlets = targets.map((target) => outletFor(target));
-    onCommit(() => retireUnusedOutlets());
-    return outlets;
-  },
-});
+const Seat = Mount.make("Seat", {}, (/** @type {HTMLElement} */ outlet) =>
+  Effect.sync(() => {
+    declare(outlet, { threadOutlets: (targets) => targets.map(() => outlet) });
+    return Component.noop;
+  }),
+);
+// In the view: h.div.class("threads").onMount(Seat())
 ```
+
+Where the targets decide which outlets the view draws, as a diff draws one beside each
+line a thread is on, the method returns a promise, which the component resolves with
+the outlets once it has drawn them (`effect-widget.js`, "Thread outlets").
 
 Return `null` for data that is filtered out, collapsed or not loaded, and its thread
 stays in the margin; a widget that seats only its data returns `null` for itself too.
@@ -342,10 +347,11 @@ pass.
 `threadSurface(element).open` is the reactive opener for the comment box on the widget
 or one of its data items, or `null` while no surface is registered, as in an export,
 which holds no thread and can send none. A component reads it in `options.inputs`, which
-follows its registration, and offers comment controls only while it exists; call it with
-the datum, or with the widget itself, to open the box in the outlet `threadOutlets`
-returns for it. Leaf keeps the draft and the sending. Registration can follow the
-widget's first drawing, and departure retires the opener until the widget returns.
+follows its registration, and offers comment controls only while it exists. A Command
+of the component's own calls it with the datum, or with the widget itself, to open the
+box in the outlet `threadOutlets` returns for it. Leaf keeps the draft and the sending.
+Registration can follow the widget's first drawing, and departure retires the opener
+until the widget returns.
 
 The comment box standing in an outlet the widget returns for itself can offer a second
 send. Set the outlet's `lfHold` to its words, such as `"Send & pause"` (`declare` sets

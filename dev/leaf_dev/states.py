@@ -1609,10 +1609,10 @@ def seat_comment_box(page: Page) -> None:
     )
     load(page, served_page.get().address)
     goal = page.locator("#goal-parser")
-    control = goal.locator(":scope > .atlas-task-comment")
+    control = goal.locator(".atlas-task-comment")
     control.scroll_into_view_if_needed()
     control.click()
-    box = goal.locator(":scope > .atlas-task-threads .lf-fab-input")
+    box = goal.locator(".atlas-task-threads .lf-fab-input")
     expect(box).to_be_focused()
     page.keyboard.insert_text(LONG_DRAFT)
     page.mouse.move(0, 0)
@@ -4345,7 +4345,7 @@ STATES = (
         "hub-seat-comment",
         "command-hub",
         seat_comment_box,
-        region="#goal-parser > .atlas-task-threads",
+        region="#goal-parser .atlas-task-threads",
     ),
     State(
         "plan-card-reply-large",

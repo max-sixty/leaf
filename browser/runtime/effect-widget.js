@@ -14,10 +14,13 @@
      its panels. A widget that draws its authored children in their place hides them
      from its stylesheet while it draws.
    - With `shadow: true` it draws in an open shadow root of its own, where a `<slot>`
-     the view draws shows the authored children in place. A widget that draws on both
-     sides of those children, or around them, draws its controls around the slot and
-     exposes them to the theme as shadow parts (`part=` / `::part`), as lf-options.js's
-     header says ("How it is drawn: a decorating widget").
+     the view draws shows the authored children in place, and a bare slot shows them
+     while a connection waits for its root. A widget that draws on both sides of those
+     children, or around them, draws its controls around the slot and exposes them to
+     the theme as shadow parts (`part=` / `::part`), as lf-options.js's header says
+     ("How it is drawn: a decorating widget"). A page's own stylesheets stay in the
+     document, so a widget in a page's `page/` styles what its root draws through
+     those parts or a sheet it adopts into the root.
 
    Props. The component's Model holds only what the user is doing in the widget, such
    as an open disclosure; what Leaf knows arrives as props:
@@ -93,6 +96,34 @@
    such as a child outlet's `lfHold` or a row's `lfPreview`, the view sets on that node
    with `.prop`.
 
+   Thread outlets. The view draws each outlet a widget seats threads in as an element
+   it gives no children: Effect UI empties a node whose drawn children all go, which
+   would take Leaf's cards and the user's comment box with them. The Mount that
+   declares `threadOutlets` answers Leaf's call. Where the outlets stand whatever
+   threads Leaf offers, as a task row's one outlet does, the Mount returns them at once
+   (examples/command-hub.page/widgets/lf-atlas-task.js). Where the targets decide which
+   outlets the view draws, as a diff draws one beside each line a thread is on, the
+   Mount returns a promise and sends the targets to the component in a message that
+   carries the promise's `resolve`:
+
+   - The update keeps in the Model which outlets to draw, and issues a Command of the
+     widget's own (`Command.make`) that carries `resolve`. Its body looks up the node
+     holding the outlets by its `Html.ref`, through Effect UI's `Renderer.Refs`, which
+     waits for the draw that update caused to commit, indexes the outlets under it by
+     the key each carries in one pass, and resolves with them, `null` where the view
+     drew none. A lookup walks the drawn tree until it finds its ref, so one lookup per
+     outlet would make a pass cost the outlets times the drawn nodes. The page's Effect
+     UI bundle (build/entries/effect-ui/entry.mjs) takes `Renderer` and `Option` with
+     the first widget that names them.
+   - Leaf runs the function the call handed `onCommit` once it has filled the outlets.
+     It sends a message on which the update takes away the outlets the placement no
+     longer uses, since one may hold the comment box until then.
+   - A call still waiting when the Mount's scope closes, as a failed root closes it,
+     resolves with `null`s, and so does every later one, so Leaf's placement goes on
+     and the widget's threads stand in the margin.
+
+   A page owner's `render` for `placePageThreads` answers the same way.
+
    Drawing follows the protocol's "Drawing" rule. The root mounts once the element has
    connected and the host has made its sets for this connection, so its first props
    hold them all: as `connectedCallback` returns where no host cancels `lf-connect` or
@@ -101,7 +132,10 @@
    the element dispatches for the mount. A property set earlier, as a sibling
    connecting first may set one, waits for that mount. A later set draws in Effect
    UI's flush, a microtask later and before the next frame, so each set that gives new
-   props dispatches a `pending-task` whose promise settles after that flush.
+   props dispatches a `pending-task` whose promise settles after that flush. A set or
+   an input a Mount of the first draw moves, as a declaration that registers the
+   widget's thread surface moves the opener its inputs read, reaches the root once it
+   stands.
 
    Focus, typed words and moves. A draw patches the nodes it keeps, so focus, a field's
    words and its caret stay where they are, and a keyed node moved among its parent's
@@ -537,6 +571,7 @@ export function defineWidget(
           this.#connecting = false;
         }
         this.#mount();
+        if (!this.#root) this.#waiting();
       });
     }
 
@@ -624,8 +659,10 @@ export function defineWidget(
       const scope = (this.#scope = Scope.makeUnsafe());
       // A shadow root is a container as an element is, as `defineElement` mounts one.
       const container = (this.#container = this.shadowRoot ?? this.#box());
+      this.shadowRoot?.replaceChildren();
       elementOf.set(container, this);
-      const mounting = BrowserHost.mountEffect(withLeafHost, this.#props(), container, {
+      const props = this.#props();
+      const mounting = BrowserHost.mountEffect(withLeafHost, props, container, {
         head: false,
         key: `${tag}:${mounts++}`,
         onEmit: (event) => this.#emit(event),
@@ -642,10 +679,25 @@ export function defineWidget(
           Scope.provide(scope),
         ),
       ));
+      // A Mount the first draw started may have moved what the props read, before the
+      // root stood to take it, and the messages held for the root read the props.
+      const now = this.#props();
+      const moved = [...Object.keys(now), ...Object.keys(props)].some(
+        (key) =>
+          Object.hasOwn(now, key) !== Object.hasOwn(props, key) ||
+          !Object.is(now[key], props[key]),
+      );
+      if (moved) root.setProps(now);
       const held = this.#held.splice(0);
       for (const message of held) root.send(message);
       this.#drawn();
-      if (held.length) this.#redraws();
+      if (held.length || moved) this.#redraws();
+    }
+
+    // While a connection waits for its root, its shadow root shows the authored
+    // children through a bare slot, as a light widget's stay in view.
+    #waiting() {
+      this.shadowRoot?.replaceChildren(document.createElement("slot"));
     }
 
     #mended() {

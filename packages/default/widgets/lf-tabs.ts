@@ -957,7 +957,7 @@ export const tabSetInputs =
   (parts: boolean) => (host: HTMLElement, reread: () => void) => {
     watchPlace(host, reread);
     const side = host.getAttribute("list") === "side";
-    const [back = "ArrowLeft", ahead = "ArrowRight"] = rowArrows(host);
+    const [back, ahead] = rowArrows(host);
     const main = host.parentElement;
     const root =
       !!main &&

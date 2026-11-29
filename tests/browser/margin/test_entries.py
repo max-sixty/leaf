@@ -187,7 +187,7 @@ def test_a_margin_entry_label_starts_at_its_settled_place(browser, serve):
     page.evaluate(
         """async () => {
           const {registerContribution} =
-            await window.__lfWidgetApi();
+            await window.__lfCheckApi();
           registerContribution({key: 'names', target: document.getElementById('target'),
             read: () => ({entries: ['action', 'disclosure'].map(behavior =>
               ({key: behavior, behavior, icon: 'dot',
@@ -269,7 +269,7 @@ def test_a_finger_holding_a_margin_entry_reads_its_label_above_it(browser, serve
     page.evaluate(
         """async () => {
           const {registerContribution} =
-            await window.__lfWidgetApi();
+            await window.__lfCheckApi();
           window.pressed = [];
           registerContribution({key: 'held', target: document.getElementById('target'),
             read: () => ({entries: [
@@ -310,7 +310,7 @@ def test_a_finger_holding_a_margin_entry_reads_its_label_above_it(browser, serve
             page.evaluate(
                 """async () => {
                   const {registerContribution} =
-                    await window.__lfWidgetApi();
+                    await window.__lfCheckApi();
                   registerContribution({key: 'arriving',
                     target: document.getElementById('before'),
                     read: () => ({entries: [{key: 'note',
@@ -503,7 +503,7 @@ def test_lit_margin_projection_reorders_retained_controls_without_moving_the_use
     page.evaluate(
         """async () => {
           const {registerContribution} =
-            await window.__lfWidgetApi();
+            await window.__lfCheckApi();
           let swapped = false;
           let changed = false;
           const registration = registerContribution({
@@ -602,7 +602,7 @@ def test_lit_inline_margin_projection_keys_controls_inside_thread_chrome(
     page.evaluate(
         """async () => {
           const {registerContribution} =
-            await window.__lfWidgetApi();
+            await window.__lfCheckApi();
           let target = document.createElement('span');
           target.id = 'inline-margin-target';
           target.textContent = 'Inline decision';
@@ -710,7 +710,7 @@ def test_a_margin_row_is_unseen_until_its_first_placement_lands(browser, serve):
     unplaced = page.evaluate(
         """async () => {
           const {registerContribution} =
-            await window.__lfWidgetApi();
+            await window.__lfCheckApi();
           await new Promise(requestAnimationFrame);
           const registration = registerContribution({
             key: 'first-placement', target: document.querySelector('#how-cap'),
@@ -765,7 +765,7 @@ def test_a_margin_row_leaves_with_its_target_before_the_next_paint(
             page.evaluate(
                 """async kind => {
               const {registerContribution} =
-                await window.__lfWidgetApi();
+                await window.__lfCheckApi();
               const holder = document.getElementById(`holder-${kind}`);
               const target = document.getElementById(`target-${kind}`);
               if (kind === 'shadow') holder.attachShadow({mode: 'open'}).append(target);
@@ -957,7 +957,7 @@ def test_shadow_targets_keep_common_shape_identity_and_composed_order(browser, s
     readings = page.evaluate(
         """async () => {
               const { registerContribution } =
-                await window.__lfWidgetApi();
+                await window.__lfCheckApi();
           const makeRecord = label => {
             const shell = document.createElement('div');
             const root = shell.attachShadow({mode: 'open'});
@@ -1285,7 +1285,7 @@ def test_a_row_follows_words_rewrapped_as_the_margin_begins_watching_their_box(
     page = open_page(browser, serve(source))
     resized(page, 1440, 900)
     register = """async (id) => {
-      const {registerContribution} = await window.__lfWidgetApi();
+      const {registerContribution} = await window.__lfCheckApi();
       registerContribution({key: id, target: document.getElementById(id),
         read: () => ({entries: [{key: 'go', label: 'Go',
           icon: 'check'}]}), activate() {}});

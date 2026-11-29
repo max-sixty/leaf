@@ -50,6 +50,9 @@ export { inChrome, uiInside } from "./base/ui-marks.js";
 export { anchoringIsReady } from "./readings/anchor-resolution.js";
 export { windowHoldsRail } from "./readings/content-layout.js";
 export { CONTRIBUTION_ENTRY_SCHEMA } from "./base/contribution-model.js";
+// The margin's own registration, which a widget reaches through `Margin`
+// (effect-widget.js) and the suite calls directly, with every option it takes.
+export { registerContribution } from "./features/contributions.js";
 export { NOTICE_MS, notice } from "./transport/notifications.js";
 export { raiseError } from "./transport/errors.js";
 export {

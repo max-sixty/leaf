@@ -302,6 +302,10 @@ element.dispatchEvent(hold);
   so Leaf reads again the rows of every scope declared on the element or inside it. `page check --render`
   reports an element whose `lfCommands` Leaf never read (`unread-commands`). Leaf
   reports a declaration it refuses as the element's failure.
+- **Margin entries.** The actions and statuses Leaf draws beside the widget in the
+  margin and in Page Map are a contribution its view states with `Margin`, built from
+  its Model, whose actions each send a `message` when pressed
+  (`module-annotations.md`, "Margin contributions").
 - **`lf-walk`.** A widget whose keys step the user through something of its own, as a
   diff's do through its hunks, says where each step landed with an `lf-walk` event from
   the step's `run` (`module-input.md`, "Walks").

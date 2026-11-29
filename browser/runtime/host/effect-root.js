@@ -1,0 +1,75 @@
+// Compiled from effect-root.ts by build/typescript.mjs; edit that file.
+/* The mount every Effect UI view Leaf draws stands on: a widget's, which its element
+   mounts (effect-widget.ts), and a surface of the runtime's own chrome, which mounts
+   into a node the runtime made, as the Page Map mounts into its dialog
+   (panel/page-map-dialog.ts).
+
+   `mountRoot(component, props, container, options)` is the Effect that mounts
+   `component` into `container`, an empty node the caller owns, with
+   `BrowserHost.mountEffect`, and gives back its root, a `Renderer.Root` typed by the
+   component's Model, message and props. The caller runs it with the services the
+   component's type still asks for, a widget's Leaf services (widget-services.ts) for
+   one, and the Scope the root stands until it closes. The root draws its first view
+   as the Effect runs, and a later `setProps` or `send` in Effect UI's flush, a
+   microtask later and before the browser's next frame. The component gets:
+
+   - Leaf's `Html.Host`, so `HtmlCommand.focus` on an `Html.ref` puts the user on the
+     node as `focusDestination(node, "move")` does, which never scrolls the page, lends a
+     stop to a node that takes none and tells every reader of where the user is, and
+     `HtmlCommand.scrollIntoView` brings the node into view as Leaf's `scrollIntoView`
+     does, within this document. Effect UI's own host does the rest.
+     `BrowserHost.mountEffect` merges its own `Html.Host` over the services the caller
+     provides, so Leaf's is given with `Component.provide`, which wins over it, and the
+     Effect asks for no `Html.Host`.
+   - The scheduler its Commands and Subscriptions run on: microtasks of the task that
+     asked, so a Command a gesture issues runs before the browser's next frame (root
+     AGENTS.md, "Responsiveness"). Without one, Effect UI posts them through its
+     time-sliced HtmlScheduler, as later tasks.
+
+   What reads the document a draw leaves follows it. An `HtmlCommand` that acts on an
+   `Html.ref`, such as `focus` or `scrollIntoView`, runs once the draw the component's
+   `update` caused has committed, so the component focuses or reveals a node it drew
+   with one; its other Commands run as they are issued. A caller that starts a draw
+   with `setProps` or `send` and then reads what it leaves, as a hold on where the user
+   is does, waits with `afterDraw`. A root gives its owner no hook on a flush
+   (`Renderer.Root` has only `model`, `send` and `setProps`), and a microtask queued
+   after the call that queued the flush runs once that flush has committed, unless an
+   update asked for a view transition (`$.viewTransition`), whose commit waits for the
+   browser to start it. No view Leaf mounts asks for one. */
+import {
+  BrowserHost,
+  Component,
+  Effect,
+  Html,
+  Layer,
+  Scheduler,
+} from "/vendor/effect-ui.js";
+import { focusDestination } from "../dom/focus.js";
+import { scrollIntoView } from "../readings/landing-scroll.js";
+
+const microtasks = new Scheduler.MixedScheduler("sync");
+
+// A focus never scrolls, so `preventScroll` changes nothing, and a reveal moves the
+// destination sideways only as far as it must, so `inline` changes nothing either.
+const leafHost = Layer.succeed(Html.Host, {
+  ...BrowserHost.htmlHost,
+  focus: (element) => {
+    focusDestination(element, "move");
+  },
+  scrollIntoView: (element, { behavior = "auto", block = "start" }) =>
+    scrollIntoView(element, { behavior, block }),
+});
+
+/** The Effect that mounts `component`, an Effect UI HTML component, into `container`
+ *  with `props`. `key` tells repeated mounts of one component apart; `onEmit` hears the
+ *  root's events and `fallback` draws in the root's place where it fails, as
+ *  `BrowserHost.mountEffect` takes them. */
+export const mountRoot = (component, props, container, options) =>
+  BrowserHost.mountEffect(Component.provide(component, leafHost), props, container, {
+    head: false,
+    ...options,
+  }).pipe(Effect.provideService(Scheduler.Scheduler, microtasks));
+
+/** Run `then` once the draw a `setProps` or `send` just started has committed, where
+ *  no view transition holds the commit back (above). */
+export const afterDraw = (then) => Promise.resolve().then(then);

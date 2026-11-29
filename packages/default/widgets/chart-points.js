@@ -524,22 +524,11 @@ function seek(run, local, at) {
   return lo;
 }
 
-/** The point `by` steps along `from`'s series, the first of the chart's where there is
- * none, or the series' first or last.
- * @param {Reading} reading @param {Point | null} from @param {number | "first" | "last"} by */
-export function step({ series }, from, by) {
-  const run = series[from?.series ?? 0] ?? [];
-  const n =
-    by === "first" ? 0 : by === "last" ? run.length - 1 : from ? from.n + by : 0;
-  return run[Math.max(0, Math.min(run.length - 1, n))] ?? null;
-}
-
-/** The point of the series `by` away from `from`'s that stands nearest it along the
- * chart's axis, in its own facet, so a key crossing facets keeps its place.
- * @param {Reading} reading @param {Point | null} from @param {number} by */
-export function cross(reading, from, by) {
-  if (!from) return step(reading, null, 0);
-  const run = reading.series[from.series + by];
+/** The point in the target series nearest `from` along the chart's axis, in its
+ * own facet, so a key crossing facets keeps its place.
+ * @param {Reading} reading @param {Point} from @param {number} series */
+export function cross(reading, from, series) {
+  const run = reading.series[series];
   if (!run) return from;
   const local = reading.axis === "x" ? "px" : "py";
   const lo = seek(run, local, from[local]);

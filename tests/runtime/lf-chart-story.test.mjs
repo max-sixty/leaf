@@ -4,54 +4,83 @@ import { Story } from "@effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Chart } from "../../packages/default/widgets/lf-chart.js";
 
+const setup = Effect.gen(function* () {
+  const story = yield* Story.make(Chart, {
+    host: document.createElement("lf-chart"),
+    source: "",
+  });
+  story.send({
+    _tag: "Drawn",
+    info: { axis: "x", lengths: [4, 2], height: 220 },
+    points: { at: null, place: null, away: null },
+  });
+  return story;
+});
+
 test("dismissing a chart preview keeps the keyboard's place and quiets the pointer on that datum", () =>
   Effect.gen(function* () {
-    const host = document.createElement("lf-chart");
-    const story = yield* Story.make(Chart, { host, source: "" });
+    const story = yield* setup;
     const before = { series: 0, n: 1 };
     const after = { series: 0, n: 2 };
     story.send({ _tag: "Pointed", point: before });
-    story.resolve(story.pending[0].command, Component.noop);
     story.send({ _tag: "PreviewEnded" });
-    const finish = story.pending[0].command;
-    assert.equal(finish.name, "FinishChartPreview");
-    assert.deepEqual(finish.args, { host, at: before, presses: 0 });
-    story.resolve(finish, { _tag: "Dismissed", at: before, presses: 0, focused: true });
+    const dismiss = story.model.dismiss;
+    assert.deepEqual(dismiss, { at: before, presses: 0 });
+    story.send({ _tag: "PreviewEnded" });
+    story.send({ _tag: "Dismissed", dismiss, showing: false, focused: true });
     assert.equal(story.model.at, null);
-    story.resolve(story.pending[0].command, Component.noop);
+    assert.equal(story.model.dismiss, null);
     story.send({ _tag: "Pointed", point: before });
     assert.equal(story.model.at, null);
 
     story.send({ _tag: "Stepped", move: "next" });
-    const step = story.pending[0].command;
-    assert.equal(step.name, "StepChartPoint");
-    assert.deepEqual(step.args, { from: before, move: "next" });
-    story.resolve(step, { _tag: "Landed", point: after });
     assert.deepEqual(story.model.at, after);
-    const speak = story.pending[0].command;
-    assert.equal(speak.name, "SpeakChartPoint");
-    assert.deepEqual(speak.args, {
-      host,
-      refresh: true,
-      aim: true,
-      left: null,
-      walk: after,
-    });
-    story.resolve(speak, Component.noop);
+    assert.equal(story.model.crossing, null);
+    const walk = story.model.walk;
+    assert.deepEqual(walk, { point: after, position: 3, total: 4 });
+    story.send({ _tag: "Walked", walk, words: "24 reviews, Point 3 of 4" });
+    assert.equal(story.model.walk, null);
+    const announce = story.pending[0].command;
+    assert.deepEqual(announce.args, { words: "24 reviews, Point 3 of 4" });
+    story.resolve(announce, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("a touch that starts a second hold keeps its point when the first preview ends", () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(Chart, {
-      host: document.createElement("lf-chart"),
-      source: "",
-    });
+    const story = yield* setup;
     const point = { series: 0, n: 1 };
     story.send({ _tag: "Pointed", point });
-    story.resolve(story.pending[0].command, Component.noop);
     story.send({ _tag: "PreviewEnded" });
-    const finish = story.pending[0].command;
-    story.keepPending(finish).send({ _tag: "Touched" });
-    story.resolve(finish, { _tag: "Dismissed", at: point, presses: 0, focused: false });
+    const dismiss = story.model.dismiss;
+    story.send({ _tag: "Touched" });
+    story.send({ _tag: "Dismissed", dismiss, showing: false, focused: false });
     assert.deepEqual(story.model.at, point);
+    assert.equal(story.model.dismiss, null);
+  }).pipe(Effect.scoped, Effect.runSync));
+
+test("crossing series uses the surface's landing unless a newer move takes its place", () =>
+  Effect.gen(function* () {
+    const story = yield* setup;
+    const from = { series: 0, n: 1 };
+    const point = { series: 1, n: 0 };
+    story.send({ _tag: "Pointed", point: from });
+    story.send({ _tag: "Stepped", move: "next-series" });
+    const crossing = story.model.crossing;
+    assert.deepEqual(crossing, { from, series: 1 });
+    assert.deepEqual(story.model.at, from);
+    story.send({ _tag: "Stepped", move: "last" });
+    story.send({ _tag: "Landed", crossing, point });
+    assert.deepEqual(story.model.at, { series: 0, n: 3 });
+    story.send({ _tag: "Stepped", move: "next-series" });
+    story.send({ _tag: "Landed", crossing: story.model.crossing, point });
+    assert.deepEqual(story.model.at, point);
+    assert.equal(story.model.crossing, null);
+    assert.deepEqual(story.model.walk, { point, position: 1, total: 2 });
+
+    story.send({ _tag: "Stepped", move: "next-series" });
+    assert.equal(story.model.crossing, null);
+    assert.deepEqual(story.model.at, point);
+    story.send({ _tag: "Stepped", move: "last" });
+    story.send({ _tag: "Stepped", move: "next" });
+    assert.deepEqual(story.model.at, { series: 1, n: 1 });
   }).pipe(Effect.scoped, Effect.runSync));

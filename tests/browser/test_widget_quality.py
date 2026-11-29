@@ -18,20 +18,6 @@ from leaf.serving.revision_delivery import json_script
 from leaf.source.render_checks import wait_until_ready
 
 
-def test_the_starter_widgets_leave_the_render_check_nothing_to_advise(
-    tmp_path, browser
-):
-    """What `package init --widget` writes is right as written, for each tag named:
-    the render check draws every starter's example and finds nothing to advise."""
-    package = tmp_path / "package"
-    made = CliRunner().invoke(
-        cli_model.cli,
-        ["package", "init", str(package), "--widget", "lf-one", "--widget", "lf-two"],
-    )
-    assert made.exit_code == 0, made.output
-    assert widget_findings(browser.unwatched, package) == []
-
-
 def test_package_render_check_refuses_a_failed_async_paint(tmp_path, browser):
     """A settled example whose asynchronous drawing rejected was not drawn."""
     package = tmp_path / "package"

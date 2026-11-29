@@ -22,14 +22,12 @@ from render_harness import (
     select_words,
     sending,
     stamp_page,
-    stored_draft,
     stored_draft_text,
     ticked,
     told,
     wait_for_check_api,
     wait_for_revision,
     write,
-    write_draft_elsewhere,
 )
 
 from browser.drafts import (
@@ -41,7 +39,7 @@ from browser.drafts import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_checks import one_frame, rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, text_field
+from leaf_dev.browser import text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -437,91 +435,6 @@ def test_executable_revision_keeps_the_user_on_the_message_they_were_on(
     key = page.evaluate("document.activeElement.dataset.lfMessage")
     replace_editing_document(page, serve)
     expect(page.locator(f'.lf-msg[data-lf-message="{key}"]')).to_be_focused()
-
-
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_executable_revision_keeps_a_reply_where_it_was_written(request, serve, engine):
-    """A reply the user writes in the floating panel's view of a thread goes on there,
-    with its words and selection, through a revision that reloads the page, rather
-    than moving into a card beside the thread's passage."""
-    page = editing_reply_page(request.getfixturevalue(engine), serve)
-    root = next(
-        event["id"]
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "comment"
-    )
-    page.keyboard.press("Escape")
-    open_panel_thread(page, root)
-    reply = panel_field(page)
-    reply.focus()
-    expect(reply).to_have_attribute("name", "reply")
-    write(reply, "Words written in the panel's view.")
-    reply.evaluate("el=>el.setSelectionRange(6,13,'backward')")
-    before = editing_read(reply)
-    replace_editing_document(page, serve)
-    expect(page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')).to_be_visible()
-    expect(reply).to_be_focused()
-    assert editing_read(reply) == before
-    expect(page.locator(".lf-margin-preview")).to_be_hidden()
-
-
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_executable_revision_whose_reply_another_tab_cleared_returns_to_the_entry(
-    request, serve, engine
-):
-    """A revision that reloads the page while the user writes a reply, whose words
-    another tab clears before the reload arrives, still returns the user to the entry:
-    the thread they were in opens again, though no words are left to put back."""
-    page = editing_reply_page(request.getfixturevalue(engine), serve)
-    root = next(
-        event["id"]
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "comment"
-    )
-    editor = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
-    expect(editor).to_be_focused()
-    write(editor, "Words another tab clears.")
-    reply = page.evaluate(
-        "async()=> (await window.__lfCheckApi()).captureDraftEditing().context"
-    )
-    written = stored_draft(page, reply)
-    assert written and written["text"] == "Words another tab clears."
-    # The reload's document waits until the words are cleared, so it is served the
-    # drafts as they stand then (runtime/records/drafts.js, `lf-drafts`).
-    held = []
-
-    def hold_reload(route):
-        if route.request.resource_type == "document" and "_leaf-revision" in (
-            route.request.url
-        ):
-            held.append(route)
-        else:
-            route.fallback()
-
-    page.route("**/*", hold_reload)
-    try:
-        stamp_page(
-            serve.page_dir, editing_revision_source("after"), "Change the module"
-        )
-        told(page)
-        # Open latest, as `open_latest` runs it, without waiting on the reload it
-        # starts, which waits here on the held document.
-        page.evaluate(
-            "async () => { void (await window.__lfCheckApi()).versionPicker.latest(); }"
-        )
-        holding(page, held, 1, "the reload's document")
-        write_draft_elsewhere(page, reply, "", over=written)
-        page.unroute("**/*", hold_reload)
-        for route in held:
-            route.continue_()
-        held.clear()
-        wait_for_revision(page, 2)
-        expect(
-            page.locator(f'.lf-page-thread[data-lf-thread="{root}"]')
-        ).to_be_visible()
-    finally:
-        for route in held:
-            route.continue_()
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

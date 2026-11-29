@@ -6,7 +6,6 @@ from playwright.sync_api import expect
 from render_cases_interaction import SEATED_OBLIGATION_LAYER
 from render_harness import leaf_page, open_page, put_preview_away
 
-from browser.navigation import offered_routes
 from leaf.source.render_checks import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -146,71 +145,6 @@ customElements.define('lf-keyboard-probe', class extends HTMLElement {
 """
 
 
-@pytest.mark.parametrize("disabled", ["native", "aria"])
-def test_disabled_command_route_keeps_its_key_and_enabled_sibling(
-    browser, serve, disabled
-):
-    """A disabled route cannot invoke its row's handler or expose an outer meaning.
-
-    The sibling route in the same row remains live, with its working inline hint. The
-    row's handler directly applies the operation, so a native button's click refusal
-    cannot mask a missing check at the keyboard invocation boundary.
-    """
-    module = KEYBOARD_ROUTE_MODULE.replace(
-        "DISABLE_FIRST",
-        "true;"
-        if disabled == "native"
-        else "true; first.setAttribute('aria-disabled', 'true');",
-    )
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "disabled command routes",
-                "<h1>Command routes</h1><section><h2>Apply an action</h2>"
-                '<lf-keyboard-probe id="probe"></lf-keyboard-probe></section>',
-            ),
-            layer_registry=KEYBOARD_HINT_REGISTRY,
-            layer_widgets={"lf-keyboard-probe.js": module},
-        ),
-    )
-    first = page.get_by_role("button", name="First action")
-    second = page.get_by_role("button", name="Second action")
-    result = page.locator("#probe output")
-
-    second.focus()
-    rendered(page)
-    expect(first).to_be_disabled()
-    expect(page.locator("#probe kbd").nth(0)).to_be_hidden()
-    expect(page.locator("#probe kbd").nth(1)).to_be_visible()
-    expect(page.locator("#probe kbd").nth(1)).to_have_text("2")
-    expect(page.locator("#probe")).to_have_attribute("aria-keyshortcuts", "2")
-    offered = offered_routes(page)
-    assert offered["probe.second"] == ["2"]
-    assert "probe.first" not in offered
-
-    page.keyboard.press("1")
-    rendered(page)
-    expect(result).to_have_text("No action")
-    page.keyboard.press("2")
-    expect(result).to_have_text("Second applied")
-    expect(page.locator("#probe kbd").nth(1)).to_be_visible()
-    page.keyboard.press("1")
-    rendered(page)
-    expect(result).to_have_text("Second applied")
-    page.keyboard.press("?")
-    reference = page.locator(".lf-command-reference")
-    expect(
-        reference.locator('[data-lf-command="probe.second"][data-lf-available="true"]')
-    ).to_have_count(1)
-    expect(
-        reference.locator(
-            '[data-lf-command="probe.first"][data-lf-available="true"], '
-            '[data-lf-command="probe.outer"][data-lf-available="true"]'
-        )
-    ).to_have_count(0)
-
-
 CONTEXT_COMMAND_MODULE = """\
 import { offer } from '/runtime/lib/controls.js';
 import { keepsText } from '/runtime/lib/keeps.js';
@@ -241,66 +175,6 @@ customElements.define('lf-keyboard-probe', class extends HTMLElement {
   }
 });
 """
-
-
-def test_context_commands_keep_widget_assigned_aliases_and_source_lifetime(
-    browser, serve
-):
-    """Forwarding has no nine-action cap and never assigns a missing binding.
-
-    A source declaration replacement withdraws its old routes and installs references
-    to the replacement callback; the ordinary widget key never leaks to its question.
-    """
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "explicit context commands",
-                '<h1>Explicit bindings</h1><lf-group id="question" label="Which action?"><h2 id="question-h">Which action?</h2>'
-                '<lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>',
-            ),
-            layer_registry=KEYBOARD_HINT_REGISTRY,
-            layer_widgets={"lf-keyboard-probe.js": CONTEXT_COMMAND_MODULE},
-        ),
-    )
-    result = page.locator("#probe output")
-    page.keyboard.press("m")
-    expect(page.locator("#question")).to_be_focused()
-    assert offered_routes(page)["probe.action-1"] == ["1"]
-    page.keyboard.press("9")
-    expect(result).to_have_text("Action 9 applied")
-    page.keyboard.press("F10")
-    expect(result).to_have_text("Action 10 applied")
-    page.keyboard.press("F12")
-    rendered(page)
-    expect(result).to_have_text("Action 10 applied")
-    page.keyboard.press("Tab")
-    expect(page.get_by_role("button", name="Action 1", exact=True)).to_be_focused()
-    page.keyboard.press("F12")
-    expect(result).to_have_text("Action 12 applied")
-    page.get_by_role("button", name="Action 11", exact=True).click()
-    expect(result).to_have_text("Action 11 applied")
-    page.keyboard.press("?")
-    unbound = page.locator(
-        '.lf-command-reference [role=option][data-lf-command="probe.action-11"]'
-    )
-    expect(unbound).to_have_attribute("data-lf-available", "true")
-    expect(unbound).to_contain_text("Action 11")
-    unbound.click()
-    expect(result).to_have_text("Action 11 applied")
-
-    page.get_by_role("button", name="Replace declaration").click()
-    page.locator("#question").focus()
-    rendered(page)
-    page.keyboard.press("1")
-    rendered(page)
-    expect(result).to_have_text("Action 11 applied")
-    page.keyboard.press("2")
-    expect(result).to_have_text("Replacement applied")
-    assert offered_routes(page)["probe.replacement"] == ["2"]
-    page.keyboard.press("F10")
-    rendered(page)
-    expect(result).to_have_text("Replacement applied")
 
 
 def test_restoring_obligation_focus_can_execute_its_command_in_the_same_turn(

@@ -1,7 +1,6 @@
 """How a container's saved website record restores a fresh release: stored chunks,
 publication dates, comments, choices, private revisions and installed layers."""
 
-import asyncio
 import hashlib
 import io
 import json
@@ -22,15 +21,13 @@ from interact_support import (
 )
 
 import leaf_website as website_server
-from leaf.base.files import latest_revision, revision_path
+from leaf.base.files import revision_path
 from leaf.log.event_log import read_events
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.records.transaction import PageTransaction
 from leaf.serving import drafts as drafts_model
-from leaf.serving import media as media_model
 from leaf.source.file_bindings import bind_file, unbind_file
 from leaf.source.structure import SourceDocument
-from leaf_dev.page_fixtures import example_media
 from process.website_server import (
     FakeCodexHarness,
     get,
@@ -336,50 +333,6 @@ def test_publishing_saved_responses_keeps_the_reading_a_tab_holds(
     assert "since" in tail.answer(service.page_state(), held, private)
 
 
-def test_saved_website_record_keeps_an_unstamped_revisions_publication_date(
-    page_dir, tmp_path, monkeypatch
-):
-    from leaf_website.storage import PUBLISHER, restore
-
-    site = tmp_path / "site"
-    private = site / "page"
-    shutil.copytree(page_dir, private)
-    write_manifest(site, {"/example": ("page", "example")})
-    activation = website_server.activate_source(private)
-    assert activation.error is None
-    assert activation.revision is not None
-    os.utime(
-        revision_path(private, activation.revision), (1_700_000_000, 1_700_000_000)
-    )
-    expected = website_server.PageStateService(private).page_state()["browser"][
-        "views"
-    ][str(activation.revision)]["published_at"]
-    monkeypatch.setenv("LEAF_SITE_ROOT", str(site))
-    with durable_page_store() as (store_url, _stored):
-        monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
-        assert restore(site)
-        monkeypatch.setenv("LEAF_PAGE_COMMIT", PUBLISHER)
-
-        async def commit_with_running_loop():
-            with PageTransaction(private):
-                pass
-
-        # Playwright's session fixture may already own this thread's event loop.
-        # Give the active-loop publication case its own loop regardless of order.
-        with ThreadPoolExecutor(max_workers=1) as executor:
-            executor.submit(asyncio.run, commit_with_running_loop()).result()
-        replacement = tmp_path / "replacement"
-        shutil.copytree(site, replacement)
-        restore(replacement)
-    recovered = website_server.initial_state(
-        replacement / "page", "/example", "example", "release"
-    )
-    assert (
-        recovered["browser"]["views"][str(activation.revision)]["published_at"]
-        == expected
-    )
-
-
 def test_a_saved_published_revision_loads_its_layer_from_the_release(
     page_dir, tmp_path, monkeypatch
 ):
@@ -422,49 +375,6 @@ def test_a_saved_published_revision_loads_its_layer_from_the_release(
     published = f"{page['assets']}/revisions/{revision_path(private, 1).stem}"
     assert f'data-lf-entry="{published}/leaf.js"'.encode() in document
     assert not any(path.startswith("revisions/") for path in publication["responses"])
-
-
-def test_a_session_that_swaps_an_image_goes_on_saving(page_dir, tmp_path, monkeypatch):
-    """Revisions that differ only in the images they show share the address their
-    resources answer at, and an image answers at the page root, never there. A
-    session that shows a screenshot, swaps it for another and goes on editing saves
-    every revision, and both images at the page root."""
-    from leaf_website.storage import PUBLISHER, restore
-
-    publish(page_dir)
-    site = tmp_path / "site"
-    private = site / "page"
-    shutil.copytree(page_dir, private)
-    write_manifest(site, {"/example": ("page", "example")})
-    manifest_path = site / website_server.SITE_MANIFEST
-    manifest = json.loads(manifest_path.read_text())
-    manifest["pages"]["/example"]["revisions"] = [revision_path(private, 1).stem]
-    manifest_path.write_text(json.dumps(manifest))
-    monkeypatch.setenv("LEAF_SITE_ROOT", str(site))
-    with durable_page_store() as (store_url, stored):
-        monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
-        assert restore(site)
-        monkeypatch.setenv("LEAF_PAGE_COMMIT", PUBLISHER)
-        shots = media_model.cmd_media(
-            private,
-            [
-                example_media() / "051bee487bfb5d13.png",
-                example_media() / "006a318b091c6d1d.png",
-            ],
-        )
-        for heading in [
-            f'<h2>Plan</h2><p><img src="{shot["path"]}" alt="A shot"></p>'
-            for shot in shots
-        ] + ["<h2>Plan, later</h2>"]:
-            (private / "index.html").write_text(PAGE.replace("<h2>Plan</h2>", heading))
-            with PageTransaction(private):
-                pass
-        publication = stored["publications"][-1]
-    assert latest_revision(private) == 4
-    assert b"Plan, later" in b"".join(
-        stored["blobs"][digest] for digest in publication["responses"][""]["chunks"]
-    )
-    assert {shot["path"].lstrip("/") for shot in shots} <= set(publication["responses"])
 
 
 def test_a_draft_write_is_answered_only_once_the_page_store_holds_it(

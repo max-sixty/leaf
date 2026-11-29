@@ -96,3 +96,46 @@ def test_about_copy_on_plain_http_machine_name(browser, serve):
     page.keyboard.press("Escape")
     page.goto(local_url)
     assert page.evaluate("navigator.clipboard.readText()").startswith("Leaf layer\n")
+
+
+def test_diagnostics_arrival_reveals_captured_location_and_rejects_replacement(
+    browser, serve
+):
+    """Opening is passive; explicit arrival reaches the same captured box through a disclosure."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Location",
+                '<h1>Locations</h1><details id="fold" open><summary>Evidence</summary>'
+                '<div id="arrangement" style="display:grid;grid-template-columns:1fr 1fr">'
+                "<p>First</p><p>Second</p></div></details>",
+            ),
+            packages=(),
+        ),
+    )
+    panel_control(page, "inspection").click()
+    dialog = page.get_by_role("dialog", name="About this page", exact=True)
+    show = (
+        dialog.get_by_role("listitem")
+        .filter(has_text="<div id=arrangement>:")
+        .get_by_role("button", name="Show on page", exact=True)
+    )
+    expect(show).to_have_count(1)
+    # Disclosure state is browser-owned and may change independently of a revision.
+    page.locator("#fold").evaluate("el => el.open = false")
+    show.focus()
+    page.keyboard.press("Enter")
+    expect(dialog).not_to_be_visible()
+    expect(page.locator("#fold")).to_have_attribute("open", "")
+    expect(page.locator("#arrangement")).to_be_focused()
+
+    panel_control(page, "inspection").click()
+    expect(show).to_have_count(1)
+    page.locator("#arrangement").evaluate(
+        "el => { const next = el.cloneNode(true); next.firstElementChild.textContent = 'Replacement'; el.replaceWith(next); }"
+    )
+    show.click()
+    expect(dialog).to_be_visible()
+    expect(dialog).to_contain_text("This location changed")
+    page.keyboard.press("Escape")

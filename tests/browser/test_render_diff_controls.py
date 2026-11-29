@@ -304,7 +304,8 @@ def test_a_patch_draws_again_on_a_return_that_cut_its_drawing_short(
 )
 def test_a_drawn_patch_keeps_its_rows_across_a_departure_and_return(browser, serve):
     """A diff that leaves the page and returns in a later task keeps the rows it drew,
-    and with them the reader's folds and place in it."""
+    and with them the reader's place in them, as its filter and folds come back from
+    the tab."""
     patch = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n"
     page = open_page(
         browser,

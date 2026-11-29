@@ -1,13 +1,15 @@
 /* The diff's update as stories (`Story`, @effect/ui/testing): which files it holds a
    rendering for, what the filter, Expand all and a walk ask to be done, and which thread
    outlets it draws, with no page or Leaf behind them; and, on an element, when the
-   outlets Leaf asks for stand and go. Pierre's drawing and the acts on the drawn nodes
-   are the browser suite's (tests/browser/widgets/test_diffs.py). */
+   outlets Leaf asks for stand and go, and what a diff taken out and put back keeps.
+   Pierre's drawing and the acts on the drawn nodes are the browser suite's
+   (tests/browser/widgets/test_diffs.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
-import { Announce } from "/runtime/widget-services.js";
+import { tabStore } from "/runtime/portable-api.js";
+import { Announce, KeepInTab } from "/runtime/widget-services.js";
 import {
   Diff,
   DiffMessage,
@@ -36,6 +38,8 @@ const props = {
   commentable: true,
   notes: [],
   value: patch("a.py") + patch("b.py"),
+  savedQuery: null,
+  savedFolds: null,
 };
 
 /** @param {(s: any) => void} steps @param {object} [given] */
@@ -43,6 +47,13 @@ const story = (steps, given = {}) =>
   Effect.gen(function* () {
     steps(yield* Story.make(Diff, { ...props, ...given }));
   }).pipe(Effect.scoped, Effect.runSync);
+
+/** Settle what the story's last message kept in the tab. @param {any} s */
+const kept = (s) => {
+  for (const { command } of s.pending)
+    if (command.name === "leaf/KeepInTab") s.resolve(KeepInTab, Component.noop);
+  return s;
+};
 
 /** The files a story holds a rendering for, by path. @param {any} s */
 const rendering = (s) =>
@@ -55,10 +66,10 @@ test("each open file is rendered as it arrives, and a closed one as it opens", (
   story(
     (s) => {
       assert.deepEqual(s.subscriptions, []);
-      s.send(DiffMessage.ToggledFile({ path: "b.py", open: true }));
+      kept(s.send(DiffMessage.ToggledFile({ path: "b.py", open: true })));
       assert.deepEqual(rendering(s), ["b.py"]);
       // A file closed before its rows arrive renders nothing more.
-      s.send(DiffMessage.ToggledFile({ path: "b.py", open: false }));
+      kept(s.send(DiffMessage.ToggledFile({ path: "b.py", open: false })));
       assert.deepEqual(s.subscriptions, []);
     },
     { collapsed: true },
@@ -71,7 +82,7 @@ test("a file closed across a revision opens without the rows its earlier parse d
       // Rows of another parse, as a revision leaves them under a closed file.
       const earlier = { fileKey: "earlier", overflow: "wrap", digits: 1, rows: [] };
       s.send(DiffMessage.RenderedFile({ path: "b.py", rendering: earlier }));
-      s.send(DiffMessage.ToggledFile({ path: "b.py", open: true }));
+      kept(s.send(DiffMessage.ToggledFile({ path: "b.py", open: true })));
       assert.equal(s.model.rendered["b.py"], undefined);
       assert.deepEqual(rendering(s), ["b.py"]);
     },
@@ -93,16 +104,18 @@ test("file view renders the file it shows, and the one a reveal selects", () =>
  *  where it goes. Its args hold the element, which `expectExact` would walk, so it is
  *  checked as itself. @param {any} s @param {boolean} toSearch */
 const returned = (s, toSearch) => {
-  const [{ command }] = s.pending;
-  assert.equal(command.name, "ReturnDiffFocus");
+  const { command } = s.pending.find(
+    (/** @type {any} */ { command }) => command.name === "ReturnDiffFocus",
+  );
   assert.equal(command.args.host, host);
   assert.equal(command.args.toSearch, toSearch);
   s.resolve(ReturnFocus, Component.noop);
+  kept(s);
 };
 
 test("Escape clears a live query and returns to the filter, then leaves it", () =>
   story((s) => {
-    s.send(DiffMessage.Searched({ query: "b.py", hold: "320px" }));
+    kept(s.send(DiffMessage.Searched({ query: "b.py", hold: "320px" })));
     assert.deepEqual([s.model.query, s.model.hold], ["b.py", "320px"]);
     returned(s.send(DiffMessage.PressedClearFilter()), true);
     assert.deepEqual([s.model.query, s.model.hold], ["", ""]);
@@ -111,15 +124,43 @@ test("Escape clears a live query and returns to the filter, then leaves it", () 
 
 test("Expand all folds the files the filter shows, and says the fold it made", () =>
   story((s) => {
-    s.send(DiffMessage.Searched({ query: "a.py", hold: "" }));
+    kept(s.send(DiffMessage.Searched({ query: "a.py", hold: "" })));
     s.send(DiffMessage.PressedFoldAll())
       .expectExact(FoldAll.make({ paths: ["a.py"] }))
       .resolve(FoldAll, DiffMessage.FoldedAll({ paths: ["a.py"], open: false }))
-      .expectExact(Announce.make({ words: "Collapsed all files" }))
-      .resolve(Announce, Component.noop);
+      .expectExact(
+        Announce.make({ words: "Collapsed all files" }),
+        KeepInTab.make({ key: "diff-folds:", value: '{"a.py":false}' }),
+      )
+      .resolve(Announce, Component.noop)
+      .resolve(KeepInTab, Component.noop);
     assert.deepEqual(s.model.folds, { "a.py": false });
     assert.deepEqual(rendering(s), ["b.py"]);
   }));
+
+test("the filter's words and the user's folds are kept in the tab, and start the diff", () => {
+  story((s) =>
+    s
+      .send(DiffMessage.Searched({ query: "b.py", hold: "" }))
+      .expectExact(KeepInTab.make({ key: "diff-filter:", value: "b.py" }))
+      .resolve(KeepInTab, Component.noop)
+      .send(DiffMessage.ToggledFile({ path: "a.py", open: false }))
+      .expectExact(KeepInTab.make({ key: "diff-folds:", value: '{"a.py":false}' }))
+      .resolve(KeepInTab, Component.noop),
+  );
+  // A file drawn open says so as it arrives, which keeps nothing.
+  story((s) =>
+    s.send(DiffMessage.ToggledFile({ path: "a.py", open: true })).expectNone(),
+  );
+  story(
+    (s) => {
+      assert.equal(s.model.query, "b.py");
+      assert.deepEqual(s.model.folds, { "a.py": false });
+      assert.deepEqual(rendering(s), ["b.py"]);
+    },
+    { savedQuery: "b.py", savedFolds: '{"a.py":false}' },
+  );
+});
 
 test("Leaf's ask for outlets adds them, and its commit takes away those it left", () =>
   story((s) => {
@@ -157,13 +198,20 @@ test("a step reads each walked file's hunks, and lands once its gesture still st
             key: JSON.stringify(["b.py", "old", 1]),
           }),
         );
+      kept(s);
       assert.equal(s.model.step.path, "b.py");
       assert.equal(s.model.folds["b.py"], true);
       // A step whose gesture the user has moved on from lands nowhere.
       s.send(DiffMessage.CheckedStep({ id: s.model.step.id, stands: false }));
       assert.equal(s.model.step, null);
-      s.send(
-        DiffMessage.FoundStep({ unit: "hunk", path: "a.py", key: '["a.py","old",1]' }),
+      kept(
+        s.send(
+          DiffMessage.FoundStep({
+            unit: "hunk",
+            path: "a.py",
+            key: '["a.py","old",1]',
+          }),
+        ),
       );
       s.send(DiffMessage.CheckedStep({ id: s.model.step.id, stands: true }))
         .expectExact(
@@ -237,5 +285,62 @@ test("an outlet Leaf asks for is drawn before the call answers, and goes on its 
     assert.ok(answered.every((outlet) => outlet === null || !outlet.isConnected));
   } finally {
     el.remove();
+  }
+});
+
+test("a diff taken out and put back in a later task keeps its filter and folds", async () => {
+  // happy-dom's form internals lack the validity the filter's `wa-input` reads.
+  const attach = HTMLElement.prototype.attachInternals;
+  HTMLElement.prototype.attachInternals = function () {
+    const internals = attach.call(this);
+    return Object.assign(internals, {
+      setValidity: () => {},
+      setFormValue: () => {},
+      checkValidity: () => true,
+      reportValidity: () => true,
+      validity: { valid: true },
+      validationMessage: "",
+      willValidate: false,
+    });
+  };
+  const el = /** @type {HTMLElement & {value: unknown}} */ (
+    document.createElement("lf-diff")
+  );
+  el.id = "kept-view";
+  el.setAttribute("collapsed", "");
+  el.value = patch("a.py") + patch("b.py");
+  const file = (/** @type {string} */ path) =>
+    el.shadowRoot?.querySelector(`.lf-diff-file[data-lf-path="${path}"]`);
+  const field = () =>
+    /** @type {HTMLInputElement | null | undefined} */ (
+      el.shadowRoot?.querySelector("wa-input")
+    );
+  document.body.append(el);
+  try {
+    await settled();
+    const fold = /** @type {HTMLDetailsElement} */ (
+      file("a.py")?.querySelector("details")
+    );
+    fold.open = true;
+    fold.dispatchEvent(new Event("toggle"));
+    const search = field();
+    assert.ok(search);
+    search.value = "a.py";
+    search.dispatchEvent(new Event("input"));
+    await settled();
+    // Away past a microtask, the root closes, as a thread view that closes takes its
+    // message's widgets out until it opens again.
+    el.remove();
+    await settled();
+    document.body.append(el);
+    await settled();
+    assert.equal(field()?.value, "a.py");
+    assert.equal(file("a.py")?.querySelector("details")?.open, true);
+    assert.equal(file("b.py")?.getAttribute("hidden"), "until-found");
+  } finally {
+    el.remove();
+    tabStore.set("diff-filter:kept-view", null);
+    tabStore.set("diff-folds:kept-view", null);
+    HTMLElement.prototype.attachInternals = attach;
   }
 });

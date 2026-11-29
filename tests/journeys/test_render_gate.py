@@ -576,6 +576,17 @@ def _option_title_space(before, after):
 CHROMIUM_RESIZE_GAPS = {"alert-review": _option_title_space}
 
 
+# Axe rules a page's dependency fails and Leaf can't fix, by page. `@pierre/trees`
+# names each file row by its path alone and draws its git-status letter outside that
+# name, which Label in Name reports; nothing `lf-file-tree.js` passes changes the name
+# (https://github.com/pierrecomputer/pierre/issues/1187). Delete an entry once the
+# release Leaf pins names the row by what it shows.
+AXE_RULES_A_DEPENDENCY_FAILS = {
+    "file-tree": ("label-content-name-mismatch",),
+    "file-tree-input": ("label-content-name-mismatch",),
+}
+
+
 @pytest.mark.parametrize("source", authored_sources(), ids=lambda p: p.stem)
 def test_page_fixture_renders(browser, serve, source):
     """Every shipped example and developer page passes the render gate, and a
@@ -674,7 +685,7 @@ def test_page_fixture_renders(browser, serve, source):
         "unread syntax": [
             f"[{scheme}] {finding}" for scheme, finding in unread_syntax(page)
         ],
-        "axe": axe_findings(page),
+        "axe": axe_findings(page, AXE_RULES_A_DEPENDENCY_FAILS.get(source.stem, ())),
         "resized from the narrowest": resize_findings(
             still_page(browser, url, width=RESIZE_PATH[-1]),
             RESIZE_PATH[::-1],

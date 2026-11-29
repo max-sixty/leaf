@@ -148,20 +148,13 @@ lf-deck[data-lf-deck-flying] {
       scroll-margin-block: var(--lf-deck-bar-h) calc(2 * var(--lf-deck-edge));
     }
 
-    /* The deck holds the tallest height it has stood at (lf-deck.js, `holdHeight`), and the
-       open card fills it, so a shorter card's frame takes in the room rather than
-       leaving it empty below. The end frame keeps its own height, since a frame drawn
-       round empty room reads as a place to drop something. */
-    :scope:is(lf-deck).lf-rendered {
-      display: flex;
-      flex-direction: column;
-    }
+    /* The deck holds the tallest height it has stood at (lf-deck.js, `holdHeight`) so a
+       shorter card does not shrink the deck or pull the page down behind Back. The open
+       card and the end frame keep their content height so the card's frame and focus
+       ring wrap its content rather than empty space (the user rejected stretching the
+       card to fill the deck's height). */
     :scope:is(lf-deck).lf-rendered[data-lf-deck-floor] {
       min-block-size: attr(data-lf-deck-floor px);
-    }
-    :scope:is(lf-deck).lf-rendered
-      > [data-lf-view]:not([hidden], [data-lf-deck-leaving]) {
-      flex-grow: 1;
     }
 
     :scope:is(lf-deck) > [data-lf-view] > :first-child {

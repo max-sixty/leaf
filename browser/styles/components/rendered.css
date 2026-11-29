@@ -254,3 +254,9 @@ leaf-text.lf-fab-input,
     --lf-frame-end: 1;
   }
 }
+/* A disclosure arranged in columns gives its evidence the whole row. Keep this
+   native pseudo-element rule outside package scopes: Firefox computes scoped
+   ::details-content declarations but does not use them for grid placement. */
+details::details-content {
+  grid-column: 1 / -1;
+}

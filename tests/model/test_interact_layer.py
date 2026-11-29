@@ -1403,6 +1403,7 @@ def _stated_faces(sheet, *, only_top_level):
 _PAGE_SIDE_SHEETS = [
     schema_model.ASSETS / "base.css",
     schema_model.ASSETS / "shadow.css",
+    schema_model.ASSETS / "styles/markup.css",
     *(
         path
         for name in schema_model.PACKAGE_STYLES

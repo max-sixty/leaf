@@ -469,6 +469,11 @@ span.lf-diff-line-number {
   width: max-content;
   min-width: 100%;
 }
+/* An earlier revision's rows a file keeps only to hold its sideways scroll (lf-diff.ts,
+   "Rendering"): laid out, so the scroll stands, and unseen. */
+pre[data-lf-veiled] {
+  visibility: hidden;
+}
 pre[data-overflow="wrap"] .lf-diff-rows {
   width: 100%;
   white-space: pre-wrap;

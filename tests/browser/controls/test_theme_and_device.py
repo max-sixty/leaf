@@ -841,10 +841,12 @@ CODE_CONTRAST = """() => {
     const luminance = (rgb) => rgb
         .map((c) => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
         .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
-    // The backgrounds under an element, its own included, outermost first.
+    // The backgrounds under an element, its own included, outermost first, through the
+    // slot that shows it where it has one.
     const grounds = (element) => {
         const ground = [];
-        for (let at = element; at; at = at.parentElement ?? at.getRootNode().host)
+        for (let at = element; at;
+            at = at.assignedSlot ?? at.parentElement ?? at.getRootNode().host)
             ground.unshift(getComputedStyle(at).backgroundColor);
         return ground;
     };
@@ -880,7 +882,7 @@ CODE_CONTRAST = """() => {
             [`${line.dataset.lineType} sign`, contrast(line, {pseudo: '::before'})]),
         ...[...diff.querySelectorAll('.lf-diff-additions, .lf-diff-deletions')].map(
             (count) => [count.className, contrast(count)]),
-        ['the diff note', contrast(diff.querySelector('lf-diff-note'), {card: '::after'})],
+        ['the diff note', contrast(document.querySelector('#patch-note'), {card: '::after'})],
     ];
     // Each surface's canvas: a plain block, lf-code's, a document's listing, a
     // previewed document's Source tab, which the preview's height sets, and a diff's rows.

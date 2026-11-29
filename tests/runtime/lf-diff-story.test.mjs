@@ -65,6 +65,19 @@ test("each open file is rendered as it arrives, and a closed one as it opens", (
   );
 });
 
+test("a file closed across a revision opens with its earlier parse's rows veiled", () =>
+  story(
+    (s) => {
+      // Rows of another parse, as a revision leaves them under a closed file.
+      const earlier = { fileKey: "earlier", overflow: "wrap", digits: 1, rows: [] };
+      s.send(DiffMessage.RenderedFile({ path: "b.py", rendering: earlier }));
+      s.send(DiffMessage.ToggledFile({ path: "b.py", open: true }));
+      assert.deepEqual(s.model.rendered["b.py"], { ...earlier, veiled: true });
+      assert.deepEqual(rendering(s), ["b.py"]);
+    },
+    { collapsed: true },
+  ));
+
 test("file view renders the file it shows, and the one a reveal selects", () =>
   story(
     (s) => {

@@ -26,6 +26,7 @@
    (`reportPageError`). */
 import { reportPageError } from "../transport/layer-client.js";
 import { inBaseLayer } from "../base/base-layer.js";
+import { elementsIn } from "../base/elements-in.js";
 import { keeps } from "../lib/keeps.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { DATA_BODY } from "./syntax.js";
@@ -104,8 +105,7 @@ const displayed = (code) =>
 export async function typesetFormulas(root) {
   // The root counts, as in every dressing pass: a revision that rewrote one formula
   // brings the `<code>` itself.
-  const found = [...root.querySelectorAll(FORMULA)];
-  if (root instanceof Element && root.matches(FORMULA)) found.unshift(root);
+  const found = elementsIn(root, FORMULA);
   // A widget whose body is data draws its own `<pre>` (syntax.js, `DATA_BODY`).
   const formulas = found.filter(
     (code) => !current(code) && !code.matches(`${DATA_BODY} > code`),

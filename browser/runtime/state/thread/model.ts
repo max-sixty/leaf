@@ -96,7 +96,7 @@ export const threadKey = (thread: { id: string; root: { attempt?: string } }) =>
   thread.root.attempt ?? thread.id;
 // The name a message is drawn under, which the log's answer does not change: the
 // user's own attempt for a message this tab sent, else the id the log gave it.
-export const messageKey = (message: Pick<Message, "id" | "attempt">) =>
+export const messageKey = (message: { id: string; attempt?: string | null }) =>
   message.attempt ?? message.id;
 
 // Every name that reaches a thread: its key (`threadKey`), its own id, the id of each

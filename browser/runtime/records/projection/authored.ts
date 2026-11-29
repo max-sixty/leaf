@@ -3,6 +3,7 @@
  * upgrade or render it. Those values are inputs to the complete widget projection; no
  * cloned DOM, inverse action, or restoration statement is retained. */
 import { recordedWidgetSelector, stateSpecs } from "../../state/registry.js";
+import { elementsIn } from "../../base/elements-in.js";
 import { elementReading } from "../../readings/passages.js";
 import { readPart } from "../../state/semantic-state.js";
 import { dataBody } from "../../lib/data-body.js";
@@ -94,9 +95,7 @@ function initialState(
     const value: Record<string, string[]> = {};
     if (record?.kind !== "position") return { value, units: {} };
     const ranks: Record<string, string> = {};
-    const containers = [...widget.querySelectorAll(record.within)];
-    if (widget.matches(record.within)) containers.unshift(widget);
-    for (const container of containers)
+    for (const container of elementsIn(widget, record.within))
       if (
         container.id &&
         container.closest(recordedWidgetSelector(record)) === widget
@@ -134,9 +133,7 @@ export function stageAuthoredStates(
     byTag.set(tag, specs);
   }
   for (const [tag, specs] of byTag) {
-    const widgets = [...root.querySelectorAll(tag)];
-    if (root instanceof Element && root.matches(tag)) widgets.unshift(root);
-    for (const widget of widgets) {
+    for (const widget of elementsIn(root, tag)) {
       if (!widget.id) continue;
       captured.set(widget.id, {
         tag,

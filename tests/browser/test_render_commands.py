@@ -8,7 +8,9 @@ import subprocess
 
 import pytest
 from conftest import LEAF_COMMAND
+from interact_support import append_carried_log_record
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_cases_layout import (
     SHORT_CHIP_PAGE,
     SHOT_PAGE,
@@ -33,10 +35,12 @@ from render_harness import (
     select,
 )
 
+from browser.threads import open_panel_thread
 from leaf.pages.render_gate import browser as browser_model
 from leaf.pages.render_gate import command as render_command_model
 from leaf.pages.validation.command import check_page
 from leaf.source import render_checks as render_checks_model
+from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -985,6 +989,53 @@ def test_a_shot_opens_in_the_view_its_author_names(browser, serve):
     expect(page.locator("#opens-pixels .lf-shot-pixel-mask")).to_have_css(
         "--lf-shot-pixels", re.compile(r"^url\(")
     )
+
+
+def test_a_shot_in_a_reply_opens_again_in_the_view_the_reader_chose(browser, serve):
+    """A thread view that closes and opens again puts the same reply's shot back, which
+    draws anew in the view the reader chose there, since the tab keeps it."""
+    url = live_url(
+        serve(
+            leaf_page("Shot in a reply", "<h1>Shot in a reply</h1><p>Words.</p>"),
+            media={SHOT_SRC[n]: data for n, data in SHOTS.items()},
+        )
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "id": "c-shot",
+            "author": "user",
+            "revision": 1,
+            "text": "What changed?",
+        },
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "parent": "c-shot",
+            "revision": 1,
+            "text": "This panel.\n\n"
+            f'<lf-shot id="reply-shot" alt="a pair" before="{SHOT_SRC["before"]}" '
+            f'after="{SHOT_SRC["after"]}"></lf-shot>',
+        },
+    )
+    page = open_page(browser, url)
+    shot = open_panel_thread(page, "c-shot").locator("lf-shot")
+    views = shot.locator(".lf-shot-views")
+    views.get_by_role("radio", name="Pair", exact=True).click()
+    expect(shot.locator(".lf-shotview")).to_have_attribute("data-lf-shot-mode", "pair")
+    page.evaluate("() => { window.replyShot = document.querySelector('#reply-shot'); }")
+    page.get_by_role("button", name="Back to Threads").click()
+    expect(page.locator(PANEL_THREAD)).to_have_count(0)
+    shot = open_panel_thread(page, "c-shot").locator("lf-shot")
+    assert shot.evaluate("node => node === window.replyShot")
+    expect(shot.locator(".lf-shotview")).to_have_attribute("data-lf-shot-mode", "pair")
+    expect(
+        shot.locator(".lf-shot-views").get_by_role("radio", name="Pair", exact=True)
+    ).to_have_attribute("aria-checked", "true")
 
 
 def test_a_shot_masks_the_pair_that_replaced_the_one_it_was_masking(browser, serve):

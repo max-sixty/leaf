@@ -29,6 +29,7 @@ import {
   refreshAnchorView,
 } from "../dom/css-anchors.js";
 import { chromeRoot } from "../base/chrome.js";
+import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { focusDestination } from "../dom/focus.js";
 import { move } from "../dom/dom-move.js";
 import { keepsHidden, layoutPx } from "../lib/keeps.js";
@@ -169,7 +170,8 @@ export function tabFromBlock(control, block, signal) {
 
 // A tap that stands the user on a block reveals its control before the tap's click is
 // aimed, so the click lands on a control the press never touched. Only a press that
-// began on a shown control presses it; Enter's click carries no press (`detail` 0).
+// began on a shown control presses it; Enter's click carries no press
+// (`pressIsKeyboardActivation`).
 // The last press may have been on markup a revision removes before another press, so
 // the path is held weakly.
 let pressedPath = new WeakSet();
@@ -180,7 +182,7 @@ addEventListener(
 );
 /** Whether a click on `control` comes from a press that began elsewhere. */
 export const pressedElsewhere = (event, control) =>
-  event.detail > 0 && !pressedPath.has(control);
+  !pressIsKeyboardActivation(event) && !pressedPath.has(control);
 
 /** Take a document control and its frames out of chrome once its block has left. */
 export function releaseControl(control) {

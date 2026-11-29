@@ -647,9 +647,11 @@ def test_the_deck_grows_to_the_end_frame_it_lands_on(browser, serve):
 def test_on_me_keeps_the_height_of_a_tall_revealed_card(browser, serve):
     page = open_page(browser, serve(DECK_PAGE))
     deck = page.locator("#deck")
+    short_card = page.locator("#store-ask")
     page.locator("#beta-ask").evaluate("card => card.style.minBlockSize = '950px'")
     page.keyboard.press("m")
-    expect(page.locator("#store-ask")).to_be_focused()
+    expect(short_card).to_be_focused()
+    short = short_card.bounding_box()
     page.keyboard.press("m")
     open_card(page, "beta-ask")
     page.wait_for_function(
@@ -659,6 +661,7 @@ def test_on_me_keeps_the_height_of_a_tall_revealed_card(browser, serve):
     page.keyboard.press("Shift+m")
     open_card(page, "store-ask")
     assert deck.bounding_box()["height"] == tall["height"]
+    assert short_card.bounding_box()["height"] == short["height"]
 
 
 def test_as_a_workspace_body_a_tall_card_scrolls_under_the_bar(browser, serve):
@@ -696,3 +699,9 @@ def test_as_a_workspace_body_a_tall_card_scrolls_under_the_bar(browser, serve):
     assert bar.bounding_box()["y"] == before
     answer(page, "tall-no")
     open_card(page, "store-ask")
+    page.wait_for_function(LANDED)
+    deck_box = page.locator("#deck").bounding_box()
+    store_box = page.locator("#store-ask").bounding_box()
+    assert (
+        store_box["y"] + store_box["height"] < deck_box["y"] + deck_box["height"] - 100
+    )

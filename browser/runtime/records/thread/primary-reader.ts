@@ -11,7 +11,14 @@ import { keeps, keepsHidden } from "../../lib/keeps.js";
 import { generatedElement } from "../../dom/widget-elements.js";
 import { readApplication, whenWidgetsPresented } from "../../state/semantic-state.js";
 import { elementById } from "../../readings/passages.js";
-import { THREAD, declareThreadParts, threadPart, wholeThread } from "./selectors.js";
+import {
+  OWN_SAY_ROW,
+  THREAD,
+  declareThreadParts,
+  messageWithId,
+  threadPart,
+  wholeThread,
+} from "./selectors.js";
 import { threadRewrites } from "./message-edit.js";
 import { orderChildren } from "../../dom/dom-children.js";
 import { move } from "../../dom/dom-move.js";
@@ -494,7 +501,7 @@ export function createPrimaryReader(
             // row it takes from a view that can draw the thread no more, the user
             // still in it (replies.js, `carry`).
             const redraw = () => {
-              for (const row of node.querySelectorAll(":scope > .lf-thread-reply"))
+              for (const row of node.querySelectorAll(OWN_SAY_ROW))
                 if (row !== reply.node) row.remove();
               move(node, reply.node, node.firstChild);
             };
@@ -630,9 +637,7 @@ export function createPrimaryReader(
       const id = shown.get(key)?.source.msgs.find((item) => item.key === message)?.id;
       if (!id) return null;
       for (const view of parts) {
-        const node = view.node.querySelector(
-          `.lf-msg[data-lf-event="${CSS.escape(id)}"]`,
-        );
+        const node = view.node.querySelector(messageWithId(id));
         if (node) return node;
       }
     }

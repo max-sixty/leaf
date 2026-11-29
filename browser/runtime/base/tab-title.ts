@@ -19,13 +19,13 @@
    replaces the authored title node (features/version.js, `activateHead`), which the head observer
    follows: its work is one head's, not the page's size. */
 
+import { labelWords } from "../lib/words.js";
+
 const TAB = document.createElement("title");
 TAB.dataset.lfRuntime = "";
 
-const squash = (text: string) => text.replace(/\s+/g, " ").trim();
-
 export const authoredTitle = (page = document) =>
-  squash(page.head.querySelector("title:not([data-lf-runtime])")?.textContent ?? "");
+  labelWords(page.head.querySelector("title:not([data-lf-runtime])")?.textContent);
 
 let counted = 0;
 let watch: MutationObserver | null = null;

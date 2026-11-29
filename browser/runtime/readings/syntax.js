@@ -32,10 +32,15 @@ export const colourableAs = (code) => {
 };
 // Whether an element wears the reading face (reading.css). Only an element in the
 // document has a face to read: one not yet placed is a surface Leaf is building, such
-// as a message, and all of those wear the face.
+// as a message, and all of those wear the face. A declared shadow tree reads the face
+// only within the text Leaf draws there (layer.py, `DRAWN_TEXT`), so an element of the
+// tree's own wears it only there, whatever the value it inherits; markup the tree
+// slots stays in the document and reads the page's.
 export const wearsReadingFace = (element) =>
   !element.isConnected ||
-  getComputedStyle(element).getPropertyValue("--lf-reading-face").trim() === "1";
+  ((!(element.getRootNode() instanceof ShadowRoot) ||
+    Boolean(element.closest(".lf-thread-transcript, .lf-markdown-body"))) &&
+    getComputedStyle(element).getPropertyValue("--lf-reading-face").trim() === "1");
 // The language Leaf colours a block in, or none, read again when its tokens land: the
 // one it can colour, where the block wears the reading face. The render gate reads the
 // two together to name a block that declares a language and goes uncoloured.

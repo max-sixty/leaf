@@ -540,7 +540,10 @@ def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
     styles/parts.css) and elements.css in lf-base, which opens with markup's reading
     face scoped to the text Leaf draws (`DRAWN_TEXT`). There the face's own layer
     makes it the lowest of lf-base, as it is the lowest of lf-theme. A shadow tree reads
-    the shared halves together (shadow.css), and its native controls' default face
+    the shared halves together (shadow.css), with markup's reading face and the page
+    controls' faces (styles/vendor/page-controls.css) only within `DRAWN_TEXT`, since a
+    tree's own elements are the widget's rather than the page's markup, and what it
+    slots wears the document's sheets. Its native controls' default face
     (styles/control-face.css) stands in lf-reset there, below the rules a widget adopts,
     as that sheet's header explains. The kernel's Layouts and semantic state retain
     their own tiers. Page CSS remains unlayered.
@@ -572,6 +575,13 @@ def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
     place(parts, "lf-base", kernel, "styles/parts.css")
     place(parts, "lf-base", kernel, "elements.css")
     place(shadow, "lf-reset", kernel, "styles/control-face.css")
+    drawn = "".join(
+        stylesheet(source, kernel)
+        for name in ("styles/components/reading.css", "styles/vendor/page-controls.css")
+        if (source := kernel / name).is_file()
+    )
+    if drawn:
+        shadow.append(f"@layer lf-shadow {{\n@scope ({DRAWN_TEXT}) {{\n{drawn}}}\n}}\n")
     place(shadow, "lf-shadow", kernel, "shadow.css")
     for root in packages:
         place(theme, "lf-theme", root, "theme.css")
@@ -606,18 +616,19 @@ def portable_sheet(inputs: list[Path], tags: list[str]) -> bytes:
 
     It holds the kernel's tokens, Web Awesome's (its theme's custom properties) and
     Leaf's values for them, since the faces Leaf takes from that library read them,
-    then the default control faces and the kernel's shared sheet (styles/control-face.css,
-    styles/page-control-face.css, shadow.css) nested under `:where(<the layer's tags>)`,
+    then the default control faces and both halves of the kernel's shared faces
+    (styles/control-face.css, styles/page-control-face.css, styles/markup.css,
+    styles/parts.css) nested under `:where(<the layer's tags>)`,
     then the sheets of each package that ships
     widgets (widget-shadow.css and defaults.css), all in lf-base, the tier a widget
     module's adopted rules take off Leaf too (runtime/base/base-layer.js). The nesting keeps
-    the shared sheet's page-wide faces (a native control's font, and the faces a Leaf
+    the shared faces' page-wide rules (a native control's font, and the faces a Leaf
     page's own controls take under its theme) to the widgets' insides, so
     the host's own markup keeps its look; it adds no
     specificity and keeps each rule's order, so a widget's insides rank as on a Leaf
     page. A rule there that reaches the widget element itself, or declares on `:root`,
-    reaches nothing on the host, which is why the tokens stand outside it. The shared
-    sheet's `@property` and `@keyframes` rules can't nest, so they never reach a host
+    reaches nothing on the host, which is why the tokens stand outside it. These
+    sheets' `@property` and `@keyframes` rules can't nest, so they never reach a host
     either: a thread's sheen and the registration of custom properties a widget's look
     there doesn't rest on, as tests/smoke/test_plain_page.py holds.
     A package
@@ -638,12 +649,16 @@ def portable_sheet(inputs: list[Path], tags: list[str]) -> bytes:
     ):
         if (tokens := kernel / name).is_file():
             place(stylesheet(tokens, kernel))
-    if (shared := kernel / "shadow.css").is_file() and tags:
+    if tags:
         face = "".join(
             stylesheet(kernel / name, kernel)
             for name in ("styles/control-face.css", "styles/page-control-face.css")
         )
-        place(f":where({', '.join(tags)}) {{\n{face}{stylesheet(shared, kernel)}}}\n")
+        markup = "".join(
+            stylesheet(kernel / name, kernel)
+            for name in ("styles/markup.css", "styles/parts.css")
+        )
+        place(f":where({', '.join(tags)}) {{\n{face}{markup}}}\n")
     for root in packages:
         if not (root / "widgets").is_dir():
             continue

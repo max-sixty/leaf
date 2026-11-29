@@ -1,6 +1,9 @@
 /* Shared delivery entrypoint: component owners are independent of document or
  * declared-shadow delivery. Composition supplies the cascade tiers: the document reads
  * the two halves apart, markup's faces below the page's `base` layer and Leaf's above it,
- * and a declared tree reads this whole sheet in one tier. */
-@import "./styles/markup.css";
+ * and a declared tree reads this whole sheet in one tier. A tree holds no markup of the
+ * page's, so it reads markup's reading face and the page controls' faces only within
+ * the text Leaf draws there (layer.py, `composed_sheets`), and the marks Leaf draws on
+ * any element here. */
+@import "./styles/components/element-marks.css";
 @import "./styles/parts.css";

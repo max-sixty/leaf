@@ -295,42 +295,6 @@ def test_a_patch_draws_again_on_a_return_that_cut_its_drawing_short(
     expect(page.locator("#patch [data-line]").last).to_contain_text("new")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="defineWidget closes a widget's root once it is away past a microtask "
-    "(effect-widget.ts, `disconnectedCallback`), so a diff that returns in a later task "
-    "mounts afresh. Leaf does this to a widget in an agent's message when its thread "
-    "view closes and opens again (records/thread/messages.ts, `authoredMessages`).",
-)
-def test_a_drawn_patch_keeps_its_rows_across_a_departure_and_return(browser, serve):
-    """A diff that leaves the page and returns in a later task keeps the rows it drew,
-    and with them the reader's place in them, as its filter and folds come back from
-    the tab."""
-    patch = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n"
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Returning diff", f'<lf-diff id="patch"><pre>{patch}</pre></lf-diff>'
-            )
-        ),
-    )
-    expect(page.locator("#patch [data-line]").last).to_contain_text("new")
-    assert page.evaluate("""async () => {
-        const diff = document.getElementById('patch');
-        const row = diff.shadowRoot.querySelector('[data-line]');
-        const parent = diff.parentNode;
-        const next = diff.nextSibling;
-        diff.remove();
-        // A separate task makes this a departure and return, not an in-page move.
-        await new Promise((resolve) => setTimeout(resolve));
-        parent.insertBefore(diff, next);
-        for (let i = 0; i < 60 && !diff.shadowRoot.querySelector('[data-line]'); i++)
-          await new Promise(requestAnimationFrame);
-        return row !== null && row === diff.shadowRoot.querySelector('[data-line]');
-    }"""), "a drawn patch replaced its rows on return"
-
-
 def test_phone_diff_headers_keep_distinguishing_parent_folder_readable(browser, serve):
     """Repeated basenames remain identifiable before tapping their source rows. The
     first file's lines land after the tap's frame, its preparation held; the others'

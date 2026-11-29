@@ -85,7 +85,7 @@ def test_margin_entry_tone_stays_distinct_from_control_and_agent_state(
     page.evaluate(
         """async () => {
           const {registerContribution} =
-            await window.__lfWidgetApi();
+            await window.__lfCheckApi();
           const tones = ['neutral', 'positive', 'negative'];
           let currentState = 'idle';
           let stage = null;
@@ -404,7 +404,7 @@ def test_agent_progress_stays_on_the_thread_control(browser, serve, reduced_moti
     # primary must retain the workflow, and its own accessible description survives it.
     page.evaluate("""async () => {
       const {registerContribution} =
-        await window.__lfWidgetApi();
+        await window.__lfCheckApi();
       let cancelReceipt = null;
       window.agentContribution = registerContribution({
         key: 'carrier-probe', target: document.querySelector('#bracket'),
@@ -507,7 +507,7 @@ def test_each_seat_agrees_with_the_page_map_on_a_controls_receipt(browser, serve
     )
     page.evaluate("""async () => {
       const {registerContribution} =
-        await window.__lfWidgetApi();
+        await window.__lfCheckApi();
       const {readApplication} = await window.__lfCheckApi();
       const ownReceipt = readApplication().effective.workflows.find(
         item => item.state === 'waiting' && item.seen
@@ -1198,7 +1198,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     page.evaluate(
         """async () => {
           const {registerContribution} =
-            await window.__lfWidgetApi();
+            await window.__lfCheckApi();
           window.lfReceiptSecondary = registerContribution({
             key: 'workflow-primary-probe', target: document.querySelector('#jobs'),
             read: () => ({entries: [{
@@ -1325,7 +1325,7 @@ def test_status_hover_trace_uses_a_registered_visual_surface(browser, serve):
     page.evaluate(
         """async () => {
               const {registerContribution} =
-                await window.__lfWidgetApi();
+                await window.__lfCheckApi();
           registerContribution({
             key: 'shape-status', target: document.querySelector('#outer'),
             read: () => ({entries: [{

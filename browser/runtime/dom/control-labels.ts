@@ -1,37 +1,59 @@
 /* Leaf's search field, and which kind of word a label is. Leaf reads their generated
    word markers; an ordinary host needs no page services to build them. */
-import { offer } from "../lib/controls.js";
+import { offerAttributes } from "../lib/controls.js";
 import { keepFieldKeys } from "../base/field-keys.js";
+
+type SearchOptions = { name: string; label: string; placeholder?: string };
 
 // Runtime searches share the vendor's native editor, frame and focus band. Callers
 // own their query and results; an auxiliary reading, such as a match count, belongs
 // in the control's `end` slot so it stays inside that same frame. Keys typed into it
 // stop at it (base/field-keys.js). Its prompt is Leaf's words, as an empty comment box's
-// are, so it wears Leaf's face (base/voice.js).
-export function searchField(
+// are, so it wears Leaf's face (base/voice.js). `searchFieldMarks` is what makes a
+// `wa-input` Leaf's search field, its attributes and properties: `searchField` writes
+// both on one it makes, and an Effect UI view draws the attributes on its own and
+// hands it to `asSearchField` from a Mount, as the Page Map does
+// (panel/page-map-dialog.ts).
+export const searchFieldMarks = (
   cls: string,
-  {
+  { name, label, placeholder = label }: SearchOptions,
+) => ({
+  attributes: {
+    ...offerAttributes("wa-input", `lf-search-field lf-label-hidden ${cls}`),
+    "data-lf-voice": "leaf",
+  },
+  properties: {
+    type: "search",
+    value: "",
+    size: "s",
+    withClear: true,
+    // delegatesFocus keeps one native stop; the host declaration also lets modal
+    // traversal discover that stop without reaching into the component's shadow DOM.
+    tabIndex: 0,
     name,
     label,
-    placeholder = label,
-  }: { name: string; label: string; placeholder?: string },
+    placeholder,
+    autocomplete: "off",
+    spellcheck: false,
+  },
+});
+
+/** Make `field`, a `wa-input` carrying the marks' attributes, Leaf's search field. */
+export function asSearchField(
+  field: HTMLElementTagNameMap["wa-input"],
+  { properties }: ReturnType<typeof searchFieldMarks>,
 ) {
-  const field = offer("wa-input", `lf-search-field lf-label-hidden ${cls}`);
-  field.type = "search";
-  field.value = "";
-  field.size = "s";
-  field.withClear = true;
-  // delegatesFocus keeps one native stop; the host declaration also lets modal
-  // traversal discover that stop without reaching into the component's shadow DOM.
-  field.tabIndex = 0;
-  field.name = name;
-  field.label = label;
-  field.placeholder = placeholder;
-  field.setAttribute("data-lf-voice", "leaf");
-  field.autocomplete = "off";
-  field.spellcheck = false;
+  Object.assign(field, properties);
   keepFieldKeys(field);
   return field;
+}
+
+export function searchField(cls: string, options: SearchOptions) {
+  const marks = searchFieldMarks(cls, options);
+  const field = document.createElement("wa-input");
+  for (const [name, value] of Object.entries(marks.attributes))
+    field.setAttribute(name, value);
+  return asSearchField(field, marks);
 }
 
 // A label a widget writes, and which kind of word it is. Most are things to do — "Save",

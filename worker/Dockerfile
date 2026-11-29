@@ -42,8 +42,14 @@ RUN codex plugin marketplace add /leaf-marketplace --json \
     && codex plugin add leaf@leaf --json \
     && test -f "$LEAF_INSTALL/pyproject.toml"
 WORKDIR $LEAF_INSTALL
+# Each hook, each `leaf` command and the website's server is a Python process. It reads
+# the bytecode of each module it imports, and where a module has none, it compiles the
+# module and, under `PYTHONDONTWRITEBYTECODE`, discards the result. So the image
+# compiles them all: the dependencies, Leaf, the website's server and the standard
+# library, which the base image ships without bytecode.
 RUN uv sync --frozen --no-dev --package leaf-website --compile-bytecode \
-    && .venv/bin/python -m compileall -q src/leaf \
+    && .venv/bin/python -m compileall -q -j0 src/leaf worker/leaf_website \
+        "$(.venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')" \
     && .venv/bin/leaf --version \
     && ln -s "$LEAF_INSTALL/.venv/bin/leaf" /usr/local/bin/leaf
 

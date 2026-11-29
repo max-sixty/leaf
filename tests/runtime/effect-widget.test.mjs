@@ -16,6 +16,9 @@ import { signal } from "/vendor/signals-core.js";
 import { Keys, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { RecordAction } from "/runtime/widget-services.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
+import { SourcePairs, patchTree } from "/runtime/dom/dom-children.js";
+import { authored } from "/runtime/readings/passages.js";
+import { under } from "/runtime/lib/shadow-tree.js";
 
 let tags = 0;
 
@@ -310,6 +313,60 @@ test("inputs that throw show the box beside the authored children until they rea
     assert.equal(el.querySelector(".lf-error"), null);
   } finally {
     el.remove();
+  }
+});
+
+test("a revision that adds or reorders the authored members leaves the drawing before them", () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Verdict);
+  const two = '<p id="a">A</p><p id="b">B</p>';
+  for (const [members, order] of [
+    [`${two}<p id="c">C</p>`, ["a", "b", "c"]],
+    [`<p id="z">Z</p>${two}`, ["z", "a", "b"]],
+    ['<p id="b">B</p><p id="a">A</p>', ["b", "a"]],
+  ]) {
+    const page = (/** @type {string} */ inner) => {
+      const main = document.createElement("main");
+      main.innerHTML = `<${tag} id="w">${inner}</${tag}>`;
+      return main;
+    };
+    const before = page(two);
+    const after = page(members);
+    const live = /** @type {HTMLElement} */ (before.cloneNode(true));
+    const pairs = new SourcePairs();
+    /** @param {Node} source @param {Node} node */
+    const pair = (source, node) => {
+      pairs.pair(source, node);
+      [...source.childNodes].forEach((child, i) => pair(child, node.childNodes[i]));
+    };
+    pair(before, live);
+    document.body.replaceChildren(live);
+    const el = /** @type {HTMLElement} */ (live.querySelector(tag));
+    const isAuthored = authored(live);
+    // A revision keeps the widget and patches its children in place where its class
+    // declares `lfPatch: "members"` and its content is the author's markup with no
+    // `views` (features/version.js, `reachesMembers`); it walks past what the runtime
+    // drew there.
+    patchTree(before, after, {
+      pairs,
+      contains: under,
+      declared: (node) => node.localName === tag,
+      reaches: () => true,
+      traversed: () => false,
+      same: (held, wanted) => held.isEqualNode(wanted),
+      sameValue: (held, wanted) => held === wanted,
+      diffWork: Infinity,
+      touched: () => {},
+      generated: (node) => !isAuthored(node),
+      arrive: (node) => document.importNode(node, true),
+    });
+    const [drawing, ...rest] = el.children;
+    assert.ok(drawing.querySelector("output"), "the drawing stands first");
+    assert.deepEqual(
+      rest.map((child) => child.id),
+      order,
+    );
+    live.remove();
   }
 });
 

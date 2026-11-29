@@ -33,10 +33,8 @@
    quote another range than the one painted), a `<form>` the root draws owns no
    slotted field, and an id the root names, as `for` or `aria-labelledby` does, finds no
    authored node. So a widget whose words stand among the author's, where the user
-   selects across both, draws in the light box, as lf-code.ts moves its authored notes
-   between the lines it draws (module-authoring.md, "Retained nodes"). Authored words
-   moved into the box read as words the widget wrote (module-widgets.md, "Words it
-   writes").
+   selects across both, draws in the light box, as lf-code.ts places its authored
+   notes between the lines it draws, each in an `Outlet`.
 
    Props. The component's Model holds only what the user is doing in the widget, such
    as a drag under way or the panel they opened, and belongs to the root. A move keeps

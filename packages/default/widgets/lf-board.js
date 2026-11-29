@@ -84,12 +84,11 @@
  *   release in the order they came.
  * - The Model holds what the user is doing: the card held, where it was picked up and
  *   the placement drawn meanwhile, the card standing where it would land (`drag`); a
- *   pointer's press on a grip not yet far enough to drag (`press`); and the placement a
- *   drop left, with the reading of the board it was dropped on (`landed`), until Leaf
- *   sets another. The view draws the first of these that stands (`drawnPlacement`),
- *   else Leaf's `state`, so a drop, a cancel, an undo, a refusal and a revision all
- *   place a card the same way: the placement changes and `ShowBoard` places the cards
- *   again.
+ *   pointer's press on a grip not yet far enough to drag (`press`); and the dropped
+ *   card's move with the reading it was dropped on (`landed`). Until Leaf sets another
+ *   reading, the drop places that card alongside the latest choices of other cards.
+ *   `ShowBoard` places the cards for each draw, whether it follows a gesture, an undo,
+ *   a refusal or a revision.
  * - The view draws the label under the pointer, sized as its card was. While a pointer
  *   presses a grip, `ShowBoard` works out the slot under it from the column the browser
  *   finds there, and scrolls the board or its scroller while the pointer stands at an
@@ -231,13 +230,17 @@ const BoardModel = Schema.Struct({
   drag: Schema.NullOr(Drag),
   // A pointer pressing a grip, not yet moved far enough to drag its card.
   press: Schema.NullOr(Schema.Struct({ card: Schema.String, ...Press.fields })),
-  // The placement a move leaves, and the reading of the board it was dropped on, drawn
-  // from its drop until Leaf sets another reading or the move's record settles. A drop
-  // draws before Leaf has set the state the move gives, and drawing the state as it
-  // stood would put the card back for an instant and place every card of its columns
-  // twice.
+  // A drop draws the card's move immediately, until Leaf sets another reading or
+  // the record settles.
   landed: Schema.NullOr(
-    Schema.Struct({ placement: Placement, reading: Schema.Unknown }),
+    Schema.Struct({
+      move: Schema.Struct({
+        unit: Schema.String,
+        value: Schema.String,
+        rank: Schema.String,
+      }),
+      reading: Schema.Unknown,
+    }),
   ),
   // The card whose grip the user is put on once it stands in `column`, and whether that
   // brings the card into view, numbered so each ask is spent once.
@@ -349,37 +352,31 @@ const columnFor = (columns, value) =>
   columns.find((column) => column.value === "") ??
   null;
 
-/** Every column's cards in order: the board's own move state, with each card that shows
- *  a choice moved to the column that choice names, or null where Leaf has given the
- *  board no reading, as for a quoted board. Each column lists its cards by rank, which
- *  the authored order and the board's own moves set. */
-export function placementOf(props) {
+/** Each column's cards by rank. Start from Leaf's reading, apply the drop while that
+ *  reading stands, and place each card showing a choice in the column it names.
+ *  With no reading, as for a quoted board, the markup stands. */
+function placementOf(props, landed) {
   if (props.state === undefined) return null;
   const { value, ranks } = position(props);
-  const chosen = new Map();
+  const pending = landed && landed.reading === props.state ? landed.move : null;
+  const placed = new Map();
+  if (pending) placed.set(pending.unit, pending.value);
   for (const card of props.cards) {
     const target =
       card.shows && card.choice && columnFor(props.columns, card.choice.value);
-    if (target && target.id in value) chosen.set(card.id, target.id);
+    if (target && target.id in value) placed.set(card.id, target.id);
   }
   const columns = Object.fromEntries(
     Object.entries(value).map(([id, cards]) => [
       id,
-      cards.filter((c) => !chosen.has(c)),
+      cards.filter((c) => !placed.has(c)),
     ]),
   );
-  for (const [card, column] of chosen) columns[column].push(card);
-  for (const cards of Object.values(columns)) cards.sort(byRank(ranks));
+  for (const [card, column] of placed) columns[column].push(card);
+  const order = byRank(pending ? { ...ranks, [pending.unit]: pending.rank } : ranks);
+  for (const cards of Object.values(columns)) cards.sort(order);
   return columns;
 }
-
-/** The placement the board draws: the held card's gesture's, else the one a drop left
- *  while Leaf's reading is the one it was dropped on (Leaf sets a new state for each
- *  reading, so the same state is the same object), else Leaf's. */
-export const drawnPlacement = (props, model) =>
-  model.drag?.placement ??
-  (model.landed?.reading === props.state ? model.landed?.placement : null) ??
-  placementOf(props);
 
 const slotOf = (placement, card) => {
   for (const [column, cards] of Object.entries(placement)) {
@@ -460,21 +457,21 @@ function send($, next, card, from, to, seen) {
             says: `Moved “${titleOf(props, card)}” to ${label}`,
           }),
         );
-  const placement = withCard(seen.placement, card, to);
-  return $.evolve({ ...next, landed: { placement, reading: props.state } }).run(
+  const move = {
+    unit: card,
+    value: to.column,
+    // Rank among the cards as the board shows them, including those showing a choice.
+    rank: rankAt(
+      { value: seen.placement, ranks: seen.ranks },
+      to.column,
+      to.index,
+      card,
+    ),
+  };
+  return $.evolve({ ...next, landed: { move, reading: props.state } }).run(
     RecordAction.make({
       verb: "move",
-      detail: {
-        unit: card,
-        value: to.column,
-        // Among the cards as the board shows them, those standing by a choice included.
-        rank: rankAt(
-          { value: seen.placement, ranks: seen.ranks },
-          to.column,
-          to.index,
-          card,
-        ),
-      },
+      detail: move,
       says: `${to.column === from ? "Reordered in" : "Moved to"} ${label}`,
     }).pipe(Command.as(BoardMessage.CompletedRecordAction())),
   );
@@ -663,7 +660,7 @@ export const Board = Html.component({
   },
   view: (h, model) => {
     const props = h.props;
-    const placement = drawnPlacement(props, model);
+    const placement = model.drag?.placement ?? placementOf(props, model.landed);
     const holding = model.drag !== null;
     const faces = {};
     const standing = new Map(

@@ -103,9 +103,6 @@ lf-column {
   min-height: calc(64px + 2 * var(--lf-reading-column-inset));
   --lf-block-frame: 1;
 }
-.lf-board-destinations {
-  display: none;
-}
 /* Where sharing the board between columns would leave none of them readable, the
    columns stack: each takes the board's width and its own height, so every column is a
    scroll down away, the gesture the rest of the page already takes, and the rationale
@@ -122,21 +119,6 @@ lf-column {
   @container lf-board (width <= 640px) {
     lf-column {
       grid-column: 1;
-    }
-  }
-}
-@media screen and (pointer: coarse) {
-  @container lf-board (width <= 640px) {
-    .lf-board-destinations {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: var(--lf-sp-1);
-      margin-top: var(--lf-sp-2);
-    }
-    .lf-board-destinations-label {
-      color: var(--lf-muted);
-      font: var(--lf-font-small);
     }
   }
 }
@@ -222,8 +204,8 @@ lf-card {
    Interactive documents reserve the eventual grip before upgrade, so its arrival
    reflows nothing; scriptless copies retain the full reading width.
    The shared exhibit mark excludes quoted boards; paper keeps no grip room.
-   The float is generated rather than the grip itself floated, which
-   would have to come first in the card and so be read before its title.
+   The float is generated, rather than the grip floated, so the room stands before the
+   card draws its grip.
 
    The grip's face is taller than a one-line title, so it reaches past the title. The
    prose lines running on after the title wrap beside it, which is right, since its box
@@ -263,29 +245,7 @@ lf-card > strong {
 lf-card > strong + p {
   margin-block-start: 0;
 }
-/* Enter grabs the grip and arrows move the card. It is a symbol, the drag handle's
-   dots (icon-paths.js, `move`), placed in the card's top corner over the room the
-   card keeps for it above. It stands `--lf-grip-inset` clear of the card's top and
-   end edges, so its face, rounded all round, stands clear of the card's corner rather
-   than nearly meeting it. */
-lf-card .lf-grip {
-  position: absolute;
-  top: var(--lf-grip-inset);
-  right: var(--lf-grip-inset);
-  cursor: grab;
-  user-select: none;
-  -webkit-user-select: none;
-  touch-action: none; /* the handle owns the gesture; scroll stays on the card */
-}
-/* The grip names its card, so the browser's own reveal of a focused grip reveals the
-   card: its scroll margin runs back to the card's left edge (the card is an inline-size
-   container, so 100cqi is its content). Without it a board scrolling sideways showed only
-   the 30px grip, leaving the card's words and column cut off at the board's edge. The
-   reveal is the browser's, so a focus restored without scrolling leaves the board be. */
-lf-card .lf-grip {
-  scroll-margin-inline-start: calc(100cqi + 2 * var(--lf-card-inset));
-}
-/* SortableJS drag states on the real card: the in-flow slot and pressed card. */
+/* A dragged card stands as the slot the drop would fill. */
 lf-card.lf-ghost {
   opacity: 0.4;
   border-style: dashed;
@@ -298,9 +258,11 @@ lf-card.lf-lift {
   box-shadow: var(--lf-raise-1);
   border-color: var(--lf-accent);
 }
-/* The image under the pointer carries a compact card label without duplicating its live
- * controls. SortableJS sets its position and travel; this face stays bounded. */
+/* The label under the pointer carries a compact card label without duplicating its live
+ * controls. The board sets its place and its card's size; this face stays bounded. */
 lf-board .lf-motion-preview {
+  position: fixed;
+  z-index: 1;
   box-sizing: border-box;
   max-width: 24rem;
   max-height: 3.5rem;
@@ -316,7 +278,6 @@ lf-board .lf-motion-preview {
   pointer-events: none;
 }
 lf-board .lf-motion-preview.lf-inhand {
-  max-width: none; /* Keep Sortable’s card width so its grip stays under the pointer. */
-  opacity: 1;
+  max-width: none; /* Keep the card's width so its grip stays under the pointer. */
   box-shadow: var(--lf-raise-2);
 }

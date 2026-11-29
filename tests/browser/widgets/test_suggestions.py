@@ -270,6 +270,12 @@ def test_a_moved_change_takes_its_controls_with_it(browser, serve):
         card["top"] - 5 <= stands["top"] and stands["bottom"] <= card["bottom"] + 5
     ), "the row must travel with the moved card"
     assert card["left"] < stands["right"] <= card["right"] + 40, (stands, card)
+    # The words the change adds stay emphasized in the moved card.
+    assert page.evaluate(
+        """() => [...(CSS.highlights.get('lf-sug-ins') ?? [])].some((range) =>
+          !range.collapsed
+          && document.getElementById('card-heater').contains(range.startContainer))"""
+    ), "the move lost the change's emphasis"
     row.locator("[data-lf-margin-entry-key=accept]").click()
     expect(page.locator("#sug-in-card lf-old")).to_be_hidden()
 

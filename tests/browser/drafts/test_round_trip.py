@@ -75,8 +75,8 @@ def test_page_round_trip(browser, serve):
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
     page.keyboard.press("Escape")
     expect(page.locator(".lf-margin-thread")).to_be_hidden()
-    # Drag the card between columns through the pointer path — the seam where
-    # the vendored SortableJS meets the runtime, which is where drags break.
+    # Drag the card between columns through the pointer path, where a drag meets
+    # the runtime's presses and focus, which is where drags break.
     grip = page.locator("#card-x .lf-grip").bounding_box()
     dest = page.locator("#col-done").bounding_box()
     page.mouse.move(grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2)

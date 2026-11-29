@@ -280,34 +280,22 @@
       );
   };
   window.lfLinks = { opensElsewhere, markExternalLink };
-  // Native disclosures work from the HTML parser onward. Restore and save at
-  // that same lifetime, so upgrade never has to replay a toggle or overwrite
-  // an early choice with a tab preference. The explicit key is presentation;
-  // the authored widget remains untouched. This owner also retains each native
-  // disclosure's parser-time default for the document source baseline.
+  // Native disclosures work from the HTML parser onward. This owner retains each
+  // native disclosure's `open` as it is first seen, the parser-time default for the
+  // document source baseline, and the fold a keyed disclosure's toggles are kept against
+  // (records/declared-words.js, `keepFold`).
   const disclosures = new WeakMap<Element, boolean>();
-  const keepDisclosure: Window["lfStorage"]["keepDisclosure"] = (tree) => {
-    if (disclosures.has(tree)) return;
-    disclosures.set(tree, tree.open);
-    const key = tree.dataset.lfOpenKey;
-    const kept = key ? tabStore.get(key) : null;
-    if (kept !== null && tree.open !== (kept === "open")) tree.open = kept === "open";
-    if (key)
-      tree.addEventListener("toggle", () =>
-        tabStore.set(
-          key,
-          tree.open === disclosures.get(tree) ? null : tree.open ? "open" : "closed",
-        ),
-      );
+  const noteDisclosure: Window["lfStorage"]["noteDisclosure"] = (tree) => {
+    if (!disclosures.has(tree)) disclosures.set(tree, tree.open);
   };
   // Only parser-time content needs this early watch. Once modules arrive, the
   // runtime's native-content arrival watch owns later links and disclosures,
   // including shadow stages. Query matching nodes rather than walking every child.
   const visit = (tree: Document | Element) => {
     if (tree instanceof HTMLAnchorElement) markExternalLink(tree);
-    if (tree instanceof HTMLDetailsElement) keepDisclosure(tree);
+    if (tree instanceof HTMLDetailsElement) noteDisclosure(tree);
     for (const node of tree.querySelectorAll("a, details"))
-      if (node instanceof HTMLDetailsElement) keepDisclosure(node);
+      if (node instanceof HTMLDetailsElement) noteDisclosure(node);
       else markExternalLink(node);
   };
   const earlyContent = new MutationObserver((records) => {
@@ -425,7 +413,7 @@
     handOnWith: (next) => {
       handingOn = next;
     },
-    keepDisclosure,
+    noteDisclosure,
     finishEarlyContent: () => earlyContent.disconnect(),
     // `open` reflects interaction, unlike an input's separate defaultChecked.
     // The source baseline reads this parser-time default, never the later live value.

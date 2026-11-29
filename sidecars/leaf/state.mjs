@@ -6,32 +6,32 @@
  * Page liveness, `server.lock` kernel leases, `state.Record` format isolation, and
  * `claim_is_active` stay in their canonical home in Python (`leaf page list`).
  */
-import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { chmodSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const DEFAULT_LAUNCHER = join(__dirname, '..', '..', 'bin', 'leaf');
+const DEFAULT_LAUNCHER = join(__dirname, "..", "..", "bin", "leaf");
 const APP_ENDPOINT_SINCE = 65;
 const APP_ENDPOINT_FORMAT = `leaf-antigravity-app/${APP_ENDPOINT_SINCE}`;
 const APP_ENDPOINT_FILE = `antigravity-app@${APP_ENDPOINT_SINCE}.json`;
 
 export function resolveStateHome(env = process.env) {
-  const root = env.XDG_STATE_HOME || join(homedir(), '.local', 'state');
-  return join(root, 'leaf');
+  const root = env.XDG_STATE_HOME || join(homedir(), ".local", "state");
+  return join(root, "leaf");
 }
 
 function inferAppDataDir(env) {
   if (env.ANTIGRAVITY_APP_DATA_DIR) return env.ANTIGRAVITY_APP_DATA_DIR;
   const dataDir = env.ANTIGRAVITY_EXECUTABLE_DATA_DIR;
-  if (!dataDir) return '';
+  if (!dataDir) return "";
   for (let cur = dataDir; cur !== dirname(cur); cur = dirname(cur)) {
-    if (basename(cur) === 'sidecar_data') return dirname(cur);
+    if (basename(cur) === "sidecar_data") return dirname(cur);
   }
-  return '';
+  return "";
 }
 
 /**
@@ -43,7 +43,7 @@ function inferAppDataDir(env) {
 export function writeAppEndpoint(env = process.env, { pid = process.ppid } = {}) {
   const address = env.ANTIGRAVITY_LS_ADDRESS;
   if (!address || !pid || pid <= 1) return false;
-  const token = env.ANTIGRAVITY_CSRF_TOKEN ?? '';
+  const token = env.ANTIGRAVITY_CSRF_TOKEN ?? "";
   const home = resolveStateHome(env);
   mkdirSync(home, { recursive: true, mode: 0o700 });
   try {
@@ -62,7 +62,7 @@ export function writeAppEndpoint(env = process.env, { pid = process.ppid } = {})
   };
   const target = join(home, APP_ENDPOINT_FILE);
   const staged = join(home, `.${APP_ENDPOINT_FILE}.${process.pid}.tmp`);
-  writeFileSync(staged, JSON.stringify(payload) + '\n', { mode: 0o600 });
+  writeFileSync(staged, JSON.stringify(payload) + "\n", { mode: 0o600 });
   chmodSync(staged, 0o600);
   renameSync(staged, target);
   return true;
@@ -71,12 +71,12 @@ export function writeAppEndpoint(env = process.env, { pid = process.ppid } = {})
 function loopbackEmbedUrl(rawUrl) {
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol === 'http:' && parsed.port) {
-      parsed.hostname = '127.0.0.1';
+    if (parsed.protocol === "http:" && parsed.port) {
+      parsed.hostname = "127.0.0.1";
       return parsed.toString();
     }
   } catch {
-    // Keep original URL if unparseable.
+    // Keep original URL if unparsable.
   }
   return rawUrl;
 }
@@ -85,16 +85,16 @@ function loopbackEmbedUrl(rawUrl) {
  * Partition canonical `leaf page list` entries into live served pages belonging
  * to `conversationId` and other live served pages on this machine.
  */
-export function partitionPages(rawPages, conversationId = '') {
+export function partitionPages(rawPages, conversationId = "") {
   const pages = [];
   const otherPages = [];
   for (const item of Array.isArray(rawPages) ? rawPages : []) {
-    if (!item || typeof item.url !== 'string' || !item.url) continue;
+    if (!item || typeof item.url !== "string" || !item.url) continue;
     // Closed or unrowed pages carry `on_user: null` even if their server still runs.
-    if (typeof item.on_user !== 'number') continue;
+    if (typeof item.on_user !== "number") continue;
     const entry = {
-      page: String(item.page || ''),
-      title: String(item.title || basename(String(item.page || ''))),
+      page: String(item.page || ""),
+      title: String(item.title || basename(String(item.page || ""))),
       url: item.url,
       embed_url: loopbackEmbedUrl(item.url),
       on_user: item.on_user,
@@ -117,9 +117,9 @@ export function partitionPages(rawPages, conversationId = '') {
   pages.sort(byTitle);
   otherPages.sort(byTitle);
 
-  const etag = createHash('sha256')
+  const etag = createHash("sha256")
     .update(JSON.stringify({ conversationId, pages, otherPages }))
-    .digest('hex')
+    .digest("hex")
     .slice(0, 16);
 
   return { conversationId: conversationId || null, pages, otherPages, etag };
@@ -131,20 +131,24 @@ export function partitionPages(rawPages, conversationId = '') {
  * runs neutral to any session.
  */
 export function readSessionPages(
-  conversationId = '',
+  conversationId = "",
   { launcher = DEFAULT_LAUNCHER, env = process.env, timeout = 8000 } = {},
 ) {
   const childEnv = { ...env };
   for (const key of Object.keys(childEnv)) {
-    if (key.startsWith('ANTIGRAVITY_') || key.startsWith('CLAUDE_') || key.startsWith('CODEX_')) {
+    if (
+      key.startsWith("ANTIGRAVITY_") ||
+      key.startsWith("CLAUDE_") ||
+      key.startsWith("CODEX_")
+    ) {
       delete childEnv[key];
     }
   }
   return new Promise((resolve, reject) => {
     execFile(
       launcher,
-      ['page', 'list'],
-      { env: childEnv, encoding: 'utf-8', timeout, maxBuffer: 2 * 1024 * 1024 },
+      ["page", "list"],
+      { env: childEnv, encoding: "utf-8", timeout, maxBuffer: 2 * 1024 * 1024 },
       (error, stdout) => {
         if (error) {
           reject(error);

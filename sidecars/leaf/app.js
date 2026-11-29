@@ -4,26 +4,27 @@
   const $ = (id) => document.getElementById(id);
 
   const params = new URLSearchParams(location.search);
-  const currentConv = () => window.sidecar?.conversationId || params.get('conversationId') || '';
+  const currentConv = () =>
+    window.sidecar?.conversationId || params.get("conversationId") || "";
 
   const state = {
-    etag: '',
+    etag: "",
     pages: [],
     otherPages: [],
-    selectedPath: '',
+    selectedPath: "",
     showList: false,
-    loadedEmbedUrl: '',
-    pickerSig: '',
+    loadedEmbedUrl: "",
+    pickerSig: "",
     timer: null,
   };
 
   async function fetchSnap(force = false) {
     const conv = currentConv();
     const q = new URLSearchParams();
-    if (conv) q.set('conversationId', conv);
-    if (!force && state.etag) q.set('etag', state.etag);
+    if (conv) q.set("conversationId", conv);
+    if (!force && state.etag) q.set("etag", state.etag);
     const f = window.sidecar?.fetch ? window.sidecar.fetch.bind(window.sidecar) : fetch;
-    const res = await f(`/api/pages?${q.toString()}`, { method: 'GET' });
+    const res = await f(`/api/pages?${q.toString()}`, { method: "GET" });
     if (!res.ok) throw new Error(`/api/pages: ${res.status}`);
     return res.json();
   }
@@ -37,17 +38,17 @@
     if (state.selectedPath) {
       const found = allPages().find((p) => p.page === state.selectedPath);
       if (found) return found;
-      state.selectedPath = '';
+      state.selectedPath = "";
     }
     return state.pages[0] || null;
   }
 
   function syncPicker(picker, pages, active) {
-    const sig = pages.map((p) => `${p.page}\0${p.title}`).join('\n');
+    const sig = pages.map((p) => `${p.page}\0${p.title}`).join("\n");
     if (sig !== state.pickerSig) {
-      picker.innerHTML = '';
+      picker.innerHTML = "";
       for (const page of pages) {
-        const opt = document.createElement('option');
+        const opt = document.createElement("option");
         opt.value = page.page;
         opt.textContent = page.title;
         picker.appendChild(opt);
@@ -60,67 +61,67 @@
   }
 
   function buildCard(page, showOwner) {
-    const li = document.createElement('li');
-    li.className = 'page-card';
+    const li = document.createElement("li");
+    li.className = "page-card";
 
-    const top = document.createElement('div');
-    top.className = 'page-row';
+    const top = document.createElement("div");
+    top.className = "page-row";
 
-    const dot = document.createElement('span');
-    dot.className = 'dot';
-    dot.dataset.live = page.session_alive ? 'true' : 'false';
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    dot.dataset.live = page.session_alive ? "true" : "false";
 
-    const title = document.createElement('span');
-    title.className = 'page-title';
+    const title = document.createElement("span");
+    title.className = "page-title";
     title.textContent = page.title;
     title.title = page.title;
 
-    const actions = document.createElement('div');
-    actions.className = 'actions';
+    const actions = document.createElement("div");
+    actions.className = "actions";
 
-    const viewBtn = document.createElement('button');
-    viewBtn.type = 'button';
-    viewBtn.className = 'action';
-    viewBtn.textContent = 'View';
+    const viewBtn = document.createElement("button");
+    viewBtn.type = "button";
+    viewBtn.className = "action";
+    viewBtn.textContent = "View";
     viewBtn.onclick = () => {
       state.selectedPath = page.page;
       state.showList = false;
       render();
     };
 
-    const openLink = document.createElement('a');
-    openLink.className = 'action';
+    const openLink = document.createElement("a");
+    openLink.className = "action";
     openLink.href = page.url;
-    openLink.target = '_blank';
-    openLink.rel = 'noopener noreferrer';
-    openLink.textContent = 'Open';
+    openLink.target = "_blank";
+    openLink.rel = "noopener noreferrer";
+    openLink.textContent = "Open";
 
     actions.append(viewBtn, openLink);
     top.append(dot, title, actions);
 
-    const meta = document.createElement('div');
-    meta.className = 'meta';
+    const meta = document.createElement("div");
+    meta.className = "meta";
 
     if (page.on_user > 0) {
-      const pill = document.createElement('span');
-      pill.className = 'pill warn';
+      const pill = document.createElement("span");
+      pill.className = "pill warn";
       pill.textContent = `On Me: ${page.on_user}`;
       meta.appendChild(pill);
     }
     if (page.threads.unread > 0) {
-      const pill = document.createElement('span');
-      pill.className = 'pill accent';
+      const pill = document.createElement("span");
+      pill.className = "pill accent";
       pill.textContent = `${page.threads.unread} unread`;
       meta.appendChild(pill);
     } else if (page.threads.open > 0) {
-      const pill = document.createElement('span');
-      pill.className = 'pill';
+      const pill = document.createElement("span");
+      pill.className = "pill";
       pill.textContent = `${page.threads.open} open`;
       meta.appendChild(pill);
     }
     if (showOwner) {
-      const label = document.createElement('span');
-      label.textContent = page.session_name || page.harness || 'unclaimed';
+      const label = document.createElement("span");
+      label.textContent = page.session_name || page.harness || "unclaimed";
       meta.appendChild(label);
     }
 
@@ -131,25 +132,25 @@
 
   function render() {
     const active = selectedPage();
-    const dot = $('dot');
-    const picker = $('picker');
-    const title = $('title');
-    const onMePill = $('on-me-pill');
-    const unreadPill = $('unread-pill');
-    const listBtn = $('list-btn');
-    const reloadBtn = $('reload-btn');
-    const copyBtn = $('copy-btn');
-    const openLink = $('open-link');
-    const frame = $('frame');
-    const listView = $('list-view');
-    const sessionList = $('session-list');
-    const emptySession = $('empty-session');
-    const otherSection = $('other-section');
-    const otherList = $('other-list');
+    const dot = $("dot");
+    const picker = $("picker");
+    const title = $("title");
+    const onMePill = $("on-me-pill");
+    const unreadPill = $("unread-pill");
+    const listBtn = $("list-btn");
+    const reloadBtn = $("reload-btn");
+    const copyBtn = $("copy-btn");
+    const openLink = $("open-link");
+    const frame = $("frame");
+    const listView = $("list-view");
+    const sessionList = $("session-list");
+    const emptySession = $("empty-session");
+    const otherSection = $("other-section");
+    const otherList = $("other-list");
 
     const totalPages = allPages().length;
     if (active) {
-      dot.dataset.live = active.session_alive ? 'true' : 'false';
+      dot.dataset.live = active.session_alive ? "true" : "false";
       if (state.pages.length > 1 && state.pages.some((p) => p.page === active.page)) {
         picker.hidden = false;
         title.hidden = true;
@@ -175,7 +176,7 @@
       }
 
       listBtn.hidden = totalPages === 0;
-      listBtn.textContent = 'Pages';
+      listBtn.textContent = "Pages";
       reloadBtn.hidden = false;
       copyBtn.hidden = false;
       openLink.hidden = false;
@@ -191,61 +192,61 @@
       return;
     }
 
-    dot.dataset.live = 'false';
+    dot.dataset.live = "false";
     picker.hidden = true;
     title.hidden = true;
     onMePill.hidden = true;
     unreadPill.hidden = true;
     listBtn.hidden = !state.showList || totalPages === 0;
-    listBtn.textContent = 'Back';
+    listBtn.textContent = "Back";
     reloadBtn.hidden = true;
     copyBtn.hidden = true;
     openLink.hidden = true;
     frame.hidden = true;
     listView.hidden = false;
 
-    sessionList.innerHTML = '';
+    sessionList.innerHTML = "";
     for (const page of state.pages) {
       sessionList.appendChild(buildCard(page, false));
     }
     sessionList.hidden = state.pages.length === 0;
     emptySession.hidden = state.pages.length > 0;
 
-    otherList.innerHTML = '';
+    otherList.innerHTML = "";
     for (const page of state.otherPages) {
       otherList.appendChild(buildCard(page, true));
     }
     otherSection.hidden = state.otherPages.length === 0;
   }
 
-  $('picker').addEventListener('change', (event) => {
+  $("picker").addEventListener("change", (event) => {
     state.selectedPath = event.target.value;
     state.showList = false;
     render();
   });
 
-  $('list-btn').addEventListener('click', () => {
+  $("list-btn").addEventListener("click", () => {
     state.showList = !state.showList;
     render();
   });
 
-  $('reload-btn').addEventListener('click', () => {
+  $("reload-btn").addEventListener("click", () => {
     const active = selectedPage();
     if (!active) return;
     const targetUrl = active.embed_url || active.url;
-    $('frame').src = targetUrl;
+    $("frame").src = targetUrl;
     state.loadedEmbedUrl = targetUrl;
   });
 
-  $('copy-btn').addEventListener('click', async () => {
+  $("copy-btn").addEventListener("click", async () => {
     const active = selectedPage();
     if (!active) return;
-    const btn = $('copy-btn');
+    const btn = $("copy-btn");
     try {
       await navigator.clipboard.writeText(active.url);
-      btn.textContent = 'Copied';
+      btn.textContent = "Copied";
       setTimeout(() => {
-        btn.textContent = 'Copy';
+        btn.textContent = "Copy";
       }, 1200);
     } catch {
       // Clipboard unavailable in this context.
@@ -257,7 +258,10 @@
 
   function schedule() {
     if (state.timer) clearTimeout(state.timer);
-    state.timer = setTimeout(() => void poll(false), isHidden() ? HIDDEN_POLL_MS : POLL_MS);
+    state.timer = setTimeout(
+      () => void poll(false),
+      isHidden() ? HIDDEN_POLL_MS : POLL_MS,
+    );
   }
 
   async function poll(force = false) {
@@ -268,7 +272,7 @@
     try {
       const snap = await fetchSnap(force);
       if (!snap.unchanged) {
-        state.etag = snap.etag || '';
+        state.etag = snap.etag || "";
         state.pages = snap.pages || [];
         state.otherPages = snap.otherPages || [];
         render();
@@ -280,7 +284,7 @@
     }
   }
 
-  document.addEventListener('visibilitychange', () => {
+  document.addEventListener("visibilitychange", () => {
     if (!document.hidden) void poll(false);
   });
 

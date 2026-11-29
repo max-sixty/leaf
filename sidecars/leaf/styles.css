@@ -21,7 +21,13 @@ body {
   height: 100%;
   background: var(--lf-bg);
   color: var(--lf-fg);
-  font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  font-family: var(
+    --font-sans,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif
+  );
   font-size: 13px;
   line-height: 1.45;
 }

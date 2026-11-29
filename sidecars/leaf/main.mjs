@@ -6,16 +6,16 @@
  *    live Leaf pages from `bin/leaf page list`, with On Me counts, unread thread
  *    counts, and one-click Open / Copy URL actions.
  */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { Response, SidecarApp } from 'sidecar_sdk';
-import { readSessionPages, writeAppEndpoint } from './state.mjs';
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Response, SidecarApp } from "sidecar_sdk";
+import { readSessionPages, writeAppEndpoint } from "./state.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const STATIC = {
-  '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
-  '/app.js': ['app.js', 'application/javascript; charset=utf-8'],
+  "/styles.css": ["styles.css", "text/css; charset=utf-8"],
+  "/app.js": ["app.js", "application/javascript; charset=utf-8"],
 };
 
 try {
@@ -26,34 +26,38 @@ try {
 
 const app = new SidecarApp();
 
-app.page('/', () => readFileSync(join(__dirname, 'index.html'), 'utf-8'));
+app.page("/", () => readFileSync(join(__dirname, "index.html"), "utf-8"));
 
 for (const [route, [file, contentType]] of Object.entries(STATIC)) {
   app.api(
     route,
-    () => new Response(readFileSync(join(__dirname, file), 'utf-8'), { contentType }),
-    'GET',
+    () => new Response(readFileSync(join(__dirname, file), "utf-8"), { contentType }),
+    "GET",
   );
 }
 
 app.api(
-  '/api/pages',
+  "/api/pages",
   async (data) => {
-    const conv = data.conversationId || app.config.conversationId || '';
+    const conv = data.conversationId || app.config.conversationId || "";
     try {
       const snap = await readSessionPages(conv);
       if (data.etag && data.etag === snap.etag) {
-        return { conversationId: snap.conversationId, unchanged: true, etag: snap.etag };
+        return {
+          conversationId: snap.conversationId,
+          unchanged: true,
+          etag: snap.etag,
+        };
       }
       return snap;
     } catch (error) {
       return new Response(JSON.stringify({ error: String(error) }), {
         status: 502,
-        contentType: 'application/json',
+        contentType: "application/json",
       });
     }
   },
-  'GET',
+  "GET",
 );
 
 app.run();

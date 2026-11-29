@@ -10,6 +10,7 @@ import os
 import subprocess
 import urllib.error
 import urllib.request
+from email.message import Message
 from types import SimpleNamespace
 
 import pytest
@@ -36,6 +37,12 @@ def agy_claimed(page_dir, monkeypatch):
     serving(page_dir, 1)
     session_model.cmd_waiting(page_dir)
     return page_dir, sid
+
+
+def _session_record(sid: str) -> dict:
+    rec = state_model.session_record(sid)
+    assert rec is not None
+    return rec
 
 
 def _run_hook(payload: dict, capsys) -> dict:
@@ -87,7 +94,7 @@ def test_pre_invocation_and_stop_full_turn_lifecycle(agy_claimed, capsys, monkey
         capsys,
     )
     assert out == {}
-    assert state_model.session_record(sid)["turn"] == first_turn
+    assert _session_record(sid)["turn"] == first_turn
 
     # 3. Mid-turn PreInvocation(2) with a new comment -> delivers in same turn.
     comment2 = append_carried_log_record(
@@ -102,7 +109,7 @@ def test_pre_invocation_and_stop_full_turn_lifecycle(agy_claimed, capsys, monkey
         capsys,
     )
     assert comment2["id"] in out["injectSteps"][0]["systemMessage"]["systemMessage"]
-    assert state_model.session_record(sid)["turn"] == first_turn
+    assert _session_record(sid)["turn"] == first_turn
 
     # 4. Stop(NO_TOOL_CALL) while obligations are unanswered -> continues turn with reason.
     out = _run_hook(
@@ -115,7 +122,7 @@ def test_pre_invocation_and_stop_full_turn_lifecycle(agy_claimed, capsys, monkey
     )
     assert out["decision"] == "continue"
     assert out.get("reason")
-    assert state_model.session_record(sid)["turn_closed"] is None
+    assert _session_record(sid)["turn_closed"] is None
 
     # 5. Stop(USER_CANCELED) -> Interrupt: closes turn without continuing.
     out = _run_hook(
@@ -127,7 +134,7 @@ def test_pre_invocation_and_stop_full_turn_lifecycle(agy_claimed, capsys, monkey
         capsys,
     )
     assert out == {"decision": "allow"}
-    assert state_model.session_record(sid)["turn_closed"] is not None
+    assert _session_record(sid)["turn_closed"] is not None
 
 
 def test_pre_invocation_uses_pointer_above_48kb_cap(agy_claimed, capsys):
@@ -147,7 +154,9 @@ def test_pre_invocation_uses_pointer_above_48kb_cap(agy_claimed, capsys):
         capsys,
     )
     msg = out["injectSteps"][0]["systemMessage"]["systemMessage"]
-    assert len(msg.encode()) < harness_model.AntigravityHarness.hook_context_bytes
+    limit = harness_model.AntigravityHarness.hook_context_bytes
+    assert limit is not None
+    assert len(msg.encode()) < limit
     assert "<leaf-delivery" in msg
     assert "delivery read" in msg
 
@@ -175,7 +184,7 @@ def test_stop_allow_nudges_pending_input_after_closing_turn(
         capsys,
     )
     assert out == {"decision": "allow"}
-    assert state_model.session_record(sid)["turn_closed"] is not None
+    assert _session_record(sid)["turn_closed"] is not None
     assert nudged == [sid]
 
 
@@ -338,7 +347,9 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
 
     def fail_404(req, timeout=None):
         attempts.append(req.full_url)
-        raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, io.BytesIO())
+        raise urllib.error.HTTPError(
+            req.full_url, 404, "Not Found", Message(), io.BytesIO()
+        )
 
     monkeypatch.setattr(
         urllib.request,

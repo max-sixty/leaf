@@ -63,19 +63,13 @@
           phase="week 3 of 6"
           overview="hub-readings"
         >
-          <lf-atlas-worker id="atlas-lead" state="working"
-            ><details>
-              <summary>
-                <strong>atlas-lead</strong
-                ><span class="atlas-worker-state" role="status"></span>
-              </summary>
-              <div class="atlas-worker-body">
-                <p class="atlas-worker-report"></p>
-                Coordinates the whole rewrite by routing decisions, monitoring progress,
-                and choosing which tasks to focus on.
-              </div>
-            </details></lf-atlas-worker
-          >
+          <lf-atlas-worker id="atlas-lead" state="working">
+            <strong slot="name">atlas-lead</strong>
+            <div>
+              Coordinates the whole rewrite by routing decisions, monitoring progress,
+              and choosing which tasks to focus on.
+            </div>
+          </lf-atlas-worker>
           <lf-atlas-task
             id="goal-parser"
             label="Replace the XML parser"
@@ -86,19 +80,14 @@
             <strong>Replace the XML parser</strong>
             Two workers own separate worktrees; open each worker to inspect its
             evidence. The stalled deduplication task appears under this goal.
-            <lf-atlas-worker id="w-1" state="working" on="parser-declarations"
-              ><details>
-                <summary>
-                  <strong>w-1</strong
-                  ><span class="atlas-worker-state" role="status"></span>
-                </summary>
-                <div class="atlas-worker-body">
-                  <p class="atlas-worker-report"></p>
-                  Parser area owner; focused now on declarations and entity boundaries,
-                  but responsible for this whole branch of the plan.
-                  <lf-atlas-tree id="tree-w-1" source="atlas-worktrees"></lf-atlas-tree>
-                </div></details
-            ></lf-atlas-worker>
+            <lf-atlas-worker id="w-1" state="working" on="parser-declarations">
+              <strong slot="name">w-1</strong>
+              <div>
+                Parser area owner; focused now on declarations and entity boundaries,
+                but responsible for this whole branch of the plan.
+                <lf-atlas-tree id="tree-w-1" source="atlas-worktrees"></lf-atlas-tree>
+              </div>
+            </lf-atlas-worker>
             <lf-atlas-task
               id="parser-declarations"
               label="Declarations and entities"
@@ -110,21 +99,16 @@
               </lf-atlas-task>
               <lf-atlas-task id="parser-cdata" label="CDATA edge cases" status="active">
                 <strong>CDATA edge cases</strong> Eleven legacy exports replay cleanly.
-                <lf-atlas-worker id="w-2" state="working" on="parser-cdata"
-                  ><details>
-                    <summary>
-                      <strong>w-2</strong
-                      ><span class="atlas-worker-state" role="status"></span>
-                    </summary>
-                    <div class="atlas-worker-body">
-                      <p class="atlas-worker-report"></p>
-                      CDATA specialist: escaped-markup corpus cases.
-                      <lf-atlas-tree
-                        id="tree-w-2"
-                        source="atlas-worktrees"
-                      ></lf-atlas-tree>
-                    </div></details
-                ></lf-atlas-worker>
+                <lf-atlas-worker id="w-2" state="working" on="parser-cdata">
+                  <strong slot="name">w-2</strong>
+                  <div>
+                    CDATA specialist: escaped-markup corpus cases.
+                    <lf-atlas-tree
+                      id="tree-w-2"
+                      source="atlas-worktrees"
+                    ></lf-atlas-tree>
+                  </div>
+                </lf-atlas-worker>
               </lf-atlas-task>
             </lf-atlas-task>
             <lf-atlas-task
@@ -136,22 +120,14 @@
               <strong>Deduplicate the corpus snapshot</strong> Three hours of worker
               activity produced no commit. Last worktree:
               <a href="#tree-w-5">atlas/dedupe-attempt</a>.
-              <lf-atlas-worker id="w-5" state="reaped" on="parser-dedupe"
-                ><details>
-                  <summary>
-                    <strong>w-5</strong
-                    ><span class="atlas-worker-state" role="status"></span>
-                  </summary>
-                  <div class="atlas-worker-body">
-                    <p class="atlas-worker-report"></p>
-                    Dedupe specialist, reaped after three hours without a commit; its
-                    branch and evidence remain inspectable.
-                    <lf-atlas-tree
-                      id="tree-w-5"
-                      source="atlas-worktrees"
-                    ></lf-atlas-tree>
-                  </div></details
-              ></lf-atlas-worker>
+              <lf-atlas-worker id="w-5" state="reaped" on="parser-dedupe">
+                <strong slot="name">w-5</strong>
+                <div>
+                  Dedupe specialist, reaped after three hours without a commit; its
+                  branch and evidence remain inspectable.
+                  <lf-atlas-tree id="tree-w-5" source="atlas-worktrees"></lf-atlas-tree>
+                </div>
+              </lf-atlas-worker>
               <lf-group
                 id="decision-dedupe-region"
                 label="What should the host do with the stalled work?"
@@ -235,21 +211,13 @@
             >
               <strong>Choose the additive schema</strong> Both columns are nullable; the
               migration and reverse path are green.
-              <lf-atlas-worker id="w-8" state="waiting" on="schema-choice"
-                ><details>
-                  <summary>
-                    <strong>w-8</strong
-                    ><span class="atlas-worker-state" role="status"></span>
-                  </summary>
-                  <div class="atlas-worker-body">
-                    <p class="atlas-worker-report"></p>
-                    Schema-choice specialist: migration and reconciliation evidence.
-                    <lf-atlas-tree
-                      id="tree-w-8"
-                      source="atlas-worktrees"
-                    ></lf-atlas-tree>
-                  </div></details
-              ></lf-atlas-worker>
+              <lf-atlas-worker id="w-8" state="waiting" on="schema-choice">
+                <strong slot="name">w-8</strong>
+                <div>
+                  Schema-choice specialist: migration and reconciliation evidence.
+                  <lf-atlas-tree id="tree-w-8" source="atlas-worktrees"></lf-atlas-tree>
+                </div>
+              </lf-atlas-worker>
               <lf-group
                 id="decision-schema-region"
                 label="What should the host do with the schema branch?"
@@ -330,21 +298,13 @@ Paste the complete CSV row here. Remove customer_name and billing_email before s
               stopped-at="2026-08-21T10:35:00-07:00"
             >
               <strong>Review the public result type</strong>
-              <lf-atlas-worker id="w-3" state="waiting" on="api-shape"
-                ><details>
-                  <summary>
-                    <strong>w-3</strong
-                    ><span class="atlas-worker-state" role="status"></span>
-                  </summary>
-                  <div class="atlas-worker-body">
-                    <p class="atlas-worker-report"></p>
-                    Public-contract specialist: result types and compatibility tests.
-                    <lf-atlas-tree
-                      id="tree-w-3"
-                      source="atlas-worktrees"
-                    ></lf-atlas-tree>
-                  </div></details
-              ></lf-atlas-worker>
+              <lf-atlas-worker id="w-3" state="waiting" on="api-shape">
+                <strong slot="name">w-3</strong>
+                <div>
+                  Public-contract specialist: result types and compatibility tests.
+                  <lf-atlas-tree id="tree-w-3" source="atlas-worktrees"></lf-atlas-tree>
+                </div>
+              </lf-atlas-worker>
               <lf-group
                 id="decision-api-region"
                 label="What should the host do with atlas/public-api?"

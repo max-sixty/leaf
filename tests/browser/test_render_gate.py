@@ -4051,6 +4051,37 @@ def test_the_covered_words_gate_reads_a_cover_between_the_first_and_last_words(
     ], f"a cover between the page's first and last words went unreported: {covered}"
 
 
+def test_the_covered_words_gate_skips_bare_text_in_a_closed_shadow_disclosure(
+    browser, serve
+):
+    """The host has a visible box even when its slotted text sits in a closed body."""
+    source = leaf_page(
+        "Worker disclosure",
+        "<h1>Worker disclosure</h1>"
+        '<div id="worker">Remit inside the disclosure.</div>'
+        '<p id="following" style="margin: 0">Words following the worker.</p>',
+    )
+    page = open_page(browser, serve(source))
+    page.locator("#worker").evaluate("""worker => {
+      worker.attachShadow({mode: 'open'}).innerHTML =
+        '<details><summary>Worker</summary><slot></slot></details>';
+    }""")
+
+    def remit_overlaps(**options):
+        return [
+            finding
+            for finding in render_checks_model.evaluate_probe(
+                page, "coveredWords", options
+            )
+            if {finding["at"], finding["under"]}
+            == {"<div id=worker>", "<p id=following>"}
+        ]
+
+    # Chromium can supply rectangles for the bare text even while its slot is hidden.
+    assert remit_overlaps(holdHidden=False)
+    assert remit_overlaps() == []
+
+
 def test_the_syntax_probe_reports_code_the_user_cannot_tell_from_its_block(
     browser, serve
 ):

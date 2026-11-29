@@ -267,11 +267,11 @@ command or its thread. Act on a collection only when its `phase` is `ready`.
 
 `readWork(element)` reads a work hierarchy, such as its goals and the workers on them,
 so a widget that counts its children's work reads it here rather than from their
-reports. A goal or worker reads its own: itself and the work inside it. Any other
-element reads the work of the scope it is or stands in, so a widget that needs the
-whole scope passes the scope's element. An element outside every scope reads the work
-on its page, or in its message, that stands in no scope. Leaf owns the work
-roles, and a package maps its tags onto them in `$work.widgets`
+reports. A goal reads its own work, itself and the work inside it, and a worker reads
+only itself. Any other element reads the work of the scope it is or stands in, so a
+widget that needs the whole scope passes the scope's element. An element outside every
+scope reads the work on its page, or in its message, that stands in no scope. Leaf owns
+the work roles, and a package maps its tags onto them in `$work.widgets`
 ([package-data.md, "Work roles"](package-data.md#work-roles)), which composition
 checks. The result lists `goals`, `workers`, `leaves`, `stopped` goals, `liveWorkers`,
 and `running` and `quiet` workers, each with its authored `element`, and `done` counts

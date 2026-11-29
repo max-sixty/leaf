@@ -83,6 +83,11 @@ def test_public_work_roles_preserve_scope_remit_and_reports(browser, serve):
     moved = reading(page, "outer")
     assert moved["leaves"] == ["area", "leaf", "other"]
     assert moved["progress"]["area"] == ["leaf"]
+    # A worker reads only itself, even with work inside it.
+    held = reading(page, "worker")
+    assert held["goals"] == []
+    assert held["leaves"] == []
+    assert held["workers"] == initial["workers"]
     page.evaluate("() => window.__lfLeafHome.append(document.getElementById('leaf'))")
     assert reading(page, "outer") == initial
     result = CliRunner().invoke(

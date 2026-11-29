@@ -37,8 +37,8 @@ const append = (map, key, item) => {
 };
 // One walk of the reading's root, so a reading costs the root's size rather than its size
 // for each goal (root AGENTS.md, "Responsiveness"). A nested scope's work is its own, so
-// the walk doesn't enter it. `root` is a scope, a goal or worker, or the page or message
-// that stands in for a missing scope.
+// the walk doesn't enter it. `root` is a scope, a goal, a worker, or the page or message
+// that stands in for a missing scope; a worker's walk is the worker alone.
 function workTree(root) {
   const roles = widgets();
   const goals = [];
@@ -58,6 +58,7 @@ function workTree(root) {
       workers.push({ element, role });
       if (work) append(childWorkers, work, element);
     }
+    if (element === root && role?.role === "worker") return;
     const inner = role ? element : work;
     const innerGoal = role?.role === "goal" ? element : goal;
     for (const child of element.children)
@@ -221,12 +222,13 @@ const openWidgetObligations = readPart((root) =>
   root.effective.obligations.user.filter((item) => hasObligationSource(item, "widget")),
 );
 
-// The work `element` reads: a goal's or worker's own, itself and the work inside it, and
-// otherwise that of the scope `element` is or stands in. Outside every scope that is
-// the work in no scope of the page or message holding it (`authoredScope`), and the
-// reading's `scope` is null, as a worker's `remit` outside any goal is. A goal or
-// worker reads only its own subtree because neither's row reads its siblings, so a
-// scope of N widgets that each read their own row costs about the scope, not N times it.
+// The work `element` reads: a goal's own, itself and the work inside it; a worker's own,
+// itself alone; and otherwise that of the scope `element` is or stands in. Outside every
+// scope that is the work in no scope of the page or message holding it
+// (`authoredScope`), and the reading's `scope` is null, as a worker's `remit` outside any
+// goal is. A goal or worker reads only its own work because neither's row reads its
+// siblings, and a worker's row reads nothing inside it, so a scope of N widgets that each
+// read their own row costs about the scope, not N times it.
 export function readWork(element) {
   const scope = workAncestor(element, "scope");
   const own = workRole(element)?.role;

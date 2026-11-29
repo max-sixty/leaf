@@ -900,6 +900,17 @@ COLLECTIONS: dict[str, Collection] = {
             ),
         )
     ),
+    "shots": Collection(
+        lambda n: page(
+            "Screenshot comparisons",
+            "".join(
+                f'<lf-shot id="shot-{index}" alt="Run list before and after"'
+                ' before="/media/051bee487bfb5d13.png"'
+                ' after="/media/a99a1b63048502d0.png"></lf-shot>'
+                for index in range(n)
+            ),
+        )
+    ),
     "dials": Collection(dial_sections),
     "diagrams": Collection(
         lambda n: page(
@@ -1239,6 +1250,17 @@ def aim_at_option(tab: Tab) -> Goals:
 def press(tab: Tab) -> None:
     tab.page.mouse.down()
     tab.page.mouse.up()
+
+
+def aim_at_shot(tab: Tab) -> Goals:
+    """Aim into the first capture, clear of its slider handle."""
+    comparison = tab.page.locator("lf-shot wa-comparison").first
+    comparison.scroll_into_view_if_needed()
+    box = comparison.bounding_box()
+    assert box is not None
+    tab.page.mouse.move(box["x"] + box["width"] / 4, box["y"] + box["height"] / 2)
+    tab.quiet(600)
+    return {}
 
 
 def enter_field(tab: Tab) -> Goals:
@@ -1807,6 +1829,9 @@ INPUTS: dict[str, Input] = {
         paints=True,
         after=400,
         needs="lf-option",
+    ),
+    "flip-shot": Input(
+        press, 12, aim_at_shot, each=False, after=80, needs="lf-shot wa-comparison"
     ),
     "key": Input(type_letter, 20, enter_field, each=False, after=60),
     "leave": Input(leave_field, 4, enter_field, after=200),

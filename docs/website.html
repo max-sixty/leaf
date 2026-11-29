@@ -139,9 +139,10 @@ sequenceDiagram
           agent in the background. It asks the container to start or resume a Codex
           thread over App Server, working in that page's directory, and to deliver the
           event in Leaf's delivery envelope. A message sent while a turn is running
-          waits in Leaf and is delivered when that turn ends. The agent posts its reply
-          with Leaf's reply command, and the browser picks it up through the page's
-          regular state reads.
+          reaches that turn through the Leaf plugin's hooks, at its next tool call or as
+          it would stop; one that misses it starts the next turn. The agent posts its
+          reply with Leaf's reply command, and the browser picks it up through the
+          page's regular state reads.
         </p>
         <p id="agent-instructions">
           The hosted agent reads the same contract as a Codex task on a developer's

@@ -2113,7 +2113,7 @@ def screenshot_slider_before(page: Page) -> None:
     """One source fills the slider while change outlines locate its evidence."""
     screenshot_comparison(page)
     shot = page.locator("#bg-shot")
-    shot.evaluate("async node => await node.difference")
+    shot.locator(".lf-shotstage[aria-description]").wait_for()
     shot.locator(".lf-shot-views").get_by_text("Slider", exact=True).click()
     divider = shot.get_by_role("scrollbar")
     divider.focus()

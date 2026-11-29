@@ -657,9 +657,11 @@ const Message = UiSchema.TaggedEnum({
   Revised: {},
   Measured: { sizes: SizesRead },
   Chosen: { depth: Depth },
+  Turned: { depth: Depth },
   Reaimed: {},
   GapPressed: { gap: Schema.String },
   GapFound: { gap: Schema.String },
+  GapOpened: { gap: Schema.String },
   PreviewRead: { preview: Preview },
   Pointed: { depth: Depth },
   PreviewEnded: { serial: Schema.Number },
@@ -695,8 +697,8 @@ const AimPreview = Command.make(
 
 const TurnPage = Command.make(
   "TurnDialPage",
-  { args: { ...Nodes, depth: Depth, preview: Schema.Boolean } },
-  ({ host, scope, depth, preview }) =>
+  { args: { ...Nodes, depth: Depth } },
+  ({ host, scope, depth }) =>
     Effect.sync(() => {
       const read = new Reading(host, scope);
       const blocks = [...read.blocks(scope)];
@@ -718,8 +720,7 @@ const TurnPage = Command.make(
       applyDepth(host, scope, depth, runs);
       hold();
       glide(blocks, before);
-      if (preview) aim(host, depth);
-      return Component.noop;
+      return Message.Turned({ depth });
     }),
 );
 
@@ -727,10 +728,9 @@ const FoundGap = Command.make(
   "RevealDialGap",
   { args: { scope: ElementNode, gap: Schema.String } },
   ({ scope, gap }) =>
-    Effect.sync(() => {
-      revealGap(scope, gap);
-      return Component.noop;
-    }),
+    Effect.sync(() =>
+      revealGap(scope, gap) ? Message.GapOpened({ gap }) : Component.noop,
+    ),
 );
 
 const PressedGap = Command.make(
@@ -741,10 +741,11 @@ const PressedGap = Command.make(
       const blocks = [...new Reading(host, scope).blocks(scope)];
       const before = positions(blocks);
       const first = revealGap(scope, gap);
+      if (!first) return Component.noop;
       // The press's own control is gone, so land on what it opened.
-      if (first) focusDestination(first, "return");
+      focusDestination(first, "return");
       glide(blocks, before);
-      return Component.noop;
+      return Message.GapOpened({ gap });
     }),
 );
 
@@ -861,6 +862,7 @@ const DialPage = Mount.makeStream(
                 targets &&
                 (depth !== previous?.depth || lastGap !== previous?.lastGap)
               ) {
+                // The turn and gap Commands report after writing the markers.
                 targets.gaps = lastGap
                   ? targets.gaps.filter((gap) => gap.isConnected)
                   : gapMarkers(host, scope);
@@ -968,25 +970,27 @@ const Dial = Html.component({
       $.evolve({ lastGap: null, revision: $.model.revision + 1 }).run(measure($.props)),
     Measured: ($, { sizes }) => $.evolve({ sizes }),
     Chosen: ($, { depth }) => {
-      const { host, scope, storageKey } = $.props;
-      const changed = depth !== $.model.depth;
-      if (!changed && !$.model.lastGap)
+      const { host, scope } = $.props;
+      if (depth === $.model.depth && !$.model.lastGap)
         return $.model.preview ? $.run(AimPreview.make({ host, depth })) : $;
-      const turn = $.evolve({ depth, lastGap: null }).run(
-        TurnPage.make({ host, scope, depth, preview: $.model.preview !== null }),
-      );
-      return changed
-        ? turn.run(KeepInTab.make({ key: storageKey, value: depth }))
-        : turn;
+      return $.run(TurnPage.make({ host, scope, depth }));
+    },
+    Turned: ($, { depth }) => {
+      const { host, storageKey } = $.props;
+      const turn = $.evolve({ depth, lastGap: null });
+      const aimed = $.model.preview ? turn.run(AimPreview.make({ host, depth })) : turn;
+      return depth !== $.model.depth
+        ? aimed.run(KeepInTab.make({ key: storageKey, value: depth }))
+        : aimed;
     },
     Reaimed: ($) =>
       $.model.preview ? $.run(AimPreview.make({ host: $.props.host, depth: null })) : $,
     GapPressed: ($, { gap }) => {
       const { host, scope } = $.props;
-      return $.evolve({ lastGap: gap }).run(PressedGap.make({ host, scope, gap }));
+      return $.run(PressedGap.make({ host, scope, gap }));
     },
-    GapFound: ($, { gap }) =>
-      $.evolve({ lastGap: gap }).run(FoundGap.make({ scope: $.props.scope, gap })),
+    GapFound: ($, { gap }) => $.run(FoundGap.make({ scope: $.props.scope, gap })),
+    GapOpened: ($, { gap }) => $.evolve({ lastGap: gap }),
     PreviewRead: ($, { preview }) => $.evolve({ preview, ending: false }),
     Pointed: ($, { depth }) => {
       const { preview } = $.model;

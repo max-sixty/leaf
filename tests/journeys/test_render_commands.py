@@ -948,6 +948,8 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     slider.focus()
     expect(slider).to_be_focused()
     focused = slider.element_handle()
+    first_frame = shot.locator(".lf-shotframe").first.element_handle()
+    first_image = shot.locator(".lf-shotframe img").first.element_handle()
     actual = shot.get_by_role("button", name="100%", exact=True, include_hidden=True)
 
     restate(shot, {"before": SHOT_SRC["after"], "after": SHOT_SRC["before"]})
@@ -959,6 +961,16 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     expect(slider).to_have_attribute("aria-checked", "true")
     expect(shot.locator("wa-comparison")).to_have_attribute("position", "1")
     expect(actual).to_have_attribute("aria-pressed", "true")
+    shot.get_by_role("radio", name="Pair", exact=True).click()
+    expect(shot.locator("wa-comparison")).to_have_count(0)
+    assert shot.locator(".lf-shotframe").first.evaluate(
+        "(node, old) => node === old", first_frame
+    )
+    assert shot.locator(".lf-shotframe img").first.evaluate(
+        "(node, old) => node === old", first_image
+    )
+    slider.click()
+    expect(shot.locator("wa-comparison")).to_have_attribute("position", "1")
 
     restate(shot, {"after": large_src[1]})
     error = "before is 600px wide and after is 1200px — a pair has to be shot at one viewport"
@@ -987,7 +999,7 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     pixels = shot.get_by_role("radio", name="Pixels", exact=True)
     pixels.click()
     mask = shot.locator(".lf-shot-pixel-mask")
-    expect(mask).to_have_attribute("style", re.compile(r"--lf-shot-pixels: url\("))
+    expect(mask).to_have_css("--lf-shot-pixels", re.compile(r"^url\("))
     painted = """node => ({
       ground: node.querySelector('.lf-shotpixels img').src,
       mask: node.querySelector('.lf-shot-pixel-mask').style.getPropertyValue('--lf-shot-pixels'),
@@ -1014,7 +1026,7 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     assert shot.evaluate(painted) == previous
     # A focus arriving while that pair prepares asks for a pair of its own, which is
     # refused, and the mask held for the pair it replaced stays held.
-    restate(shot, {"focus-x": "900"})
+    restate(shot, {"focus-x": "900"}, read=False)
     error = "focus 900,200 200×200 CSS px falls outside its captured images"
     expect(shot.locator(".lf-error")).to_contain_text(error)
     reported_browser_errors(page, error)

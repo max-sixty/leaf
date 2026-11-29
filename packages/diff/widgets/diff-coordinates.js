@@ -63,7 +63,7 @@ export function readDiffCoordinate(key) {
 }
 
 /**
- * @template {{record: {path: string, previousPath?: string | null, operation?: string}}} Entry
+ * @template {{record: {path: string, previousPath?: string | null | undefined, operation?: string | undefined}}} Entry
  * @param {readonly Entry[] | null | undefined} entries
  * @param {DiffCoordinate | null} coordinate
  */

@@ -1149,10 +1149,13 @@ const StepHold = Mount.makeStream(
 /** Each file the element's declarations read, as the view drew it. */
 const ConnectFile = Schema.Struct({
   path: Schema.String,
-  previousPath: Schema.NullOr(Schema.String),
-  operation: Schema.NullOr(Schema.String),
+  // What a datum key names the file by (`findDiffFile`).
+  record: Schema.Struct({
+    path: Schema.String,
+    previousPath: Schema.optional(Schema.String),
+    operation: Schema.optional(Schema.String),
+  }),
   textual: Schema.Boolean,
-  kept: Schema.Boolean,
   filtered: Schema.Boolean,
   loaded: Schema.Boolean,
   open: Schema.Boolean,
@@ -1180,21 +1183,7 @@ const Connect = Mount.makeStream(
         let current = args;
         const fileOf = (key) => {
           const coordinate = readDiffCoordinate(key);
-          // A file kept for the threads leaving it names no datum, so Leaf seats
-          // nothing more there.
-          const entry = findDiffFile(
-            current.files
-              .filter((file) => !file.kept)
-              .map((file) => ({
-                ...file,
-                record: {
-                  path: file.path,
-                  previousPath: file.previousPath,
-                  ...(file.operation !== null && { operation: file.operation }),
-                },
-              })),
-            coordinate,
-          );
+          const entry = findDiffFile(current.files, coordinate);
           return coordinate && entry ? { coordinate, entry } : null;
         };
         const fileNode = (path) =>
@@ -2135,16 +2124,18 @@ function view(h, props, model) {
     .onMount(
       Connect({
         host: props.host,
-        files: derived.entries.map((entry) => ({
-          path: entry.path,
-          previousPath: entry.record.previousPath ?? null,
-          operation: entry.record.operation ?? null,
-          textual: entry.textual,
-          kept: entry.kept,
-          filtered: entry.filtered,
-          loaded: entry.rendering !== null,
-          open: entry.open,
-        })),
+        // A file kept for the threads leaving it names no datum, so Leaf seats
+        // nothing more there.
+        files: derived.entries
+          .filter((entry) => !entry.kept)
+          .map((entry) => ({
+            path: entry.path,
+            record: entry.record,
+            textual: entry.textual,
+            filtered: entry.filtered,
+            loaded: entry.rendering !== null,
+            open: entry.open,
+          })),
         outlets: model.outlets,
         seats: model.seats,
       }),

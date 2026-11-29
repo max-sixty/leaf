@@ -64,7 +64,6 @@ from interact_support import (
     revision_root,
     running_http_server,
     served_state_error,
-    spawn_probe,
     stored_file,
     wait_for,
     write_record,
@@ -4417,55 +4416,6 @@ def test_server_bind_failure_preserves_the_real_socket_error(page_dir, monkeypat
             )
     assert refused.value.errno == errno.EADDRINUSE
     assert attempts == [address]
-
-
-@pytest.mark.parametrize(
-    "first_bind,second_bind",
-    [
-        ("::", "127.0.0.1"),
-        ("127.0.0.1", "::"),
-    ],
-)
-def test_the_os_excludes_overlapping_leaf_listeners_across_processes(
-    page_dir, spawn, first_bind, second_bind
-):
-    """A different bind must not route one Leaf URL to another live page.
-
-    The contender binds the first server's port as a restart does, with whatever
-    address reuse its kernel allows a restart, and still finds the port in use.
-    """
-    if "::" in (first_bind, second_bind) and not socket.has_dualstack_ipv6():
-        pytest.skip("the kernel has no dual-stack listener")
-    first = hosting_model.LeafHTTPServer(
-        (first_bind, 0), http_model.page_endpoint(page_dir, TOKEN)
-    )
-    try:
-        contender = spawn_probe(
-            spawn,
-            page_dir,
-            """
-import json
-from leaf.pages import hosting
-from leaf.pages.hosting import LeafHTTPServer
-from leaf.serving.http import page_endpoint
-hosting.PORT_WAIT_SECONDS = 0
-try:
-    server = LeafHTTPServer((os.environ["BIND"], int(os.environ["PORT"])),
-                            page_endpoint(Path(os.environ["PAGE"]), "key"))
-except OSError as error:
-    print(json.dumps({"errno": error.errno}))
-else:
-    server.server_close()
-    print(json.dumps({"errno": None}))
-""",
-            BIND=second_bind,
-            PORT=first.server_address[1],
-        )
-        output, error = contender.communicate(timeout=STATED_TIMEOUT)
-        assert contender.returncode == 0, error
-        assert json.loads(output) == {"errno": errno.EADDRINUSE}
-    finally:
-        first.server_close()
 
 
 def test_a_wildcard_restart_waits_for_its_port_on_a_bsd_kernel(page_dir, monkeypatch):

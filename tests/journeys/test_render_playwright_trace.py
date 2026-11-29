@@ -2897,3 +2897,71 @@ def test_trace_comparison_prepaint_shows_only_its_opening_recording(browser, ser
     expect(user.locator("#paired-before")).to_be_hidden()
     user.locator("lf-trace-compare wa-radio").filter(has_text="Before").click()
     expect(wrapper).to_be_hidden()
+
+
+def test_trace_images_stand_at_their_own_capture_times(browser, serve):
+    """The image on screen is never captured after the playhead, and calls that
+    overlap keep their own rows through every redraw."""
+    source = named_source("playwright-trace-gallery")
+    record = json.loads(source.with_suffix(".data.json").read_text())["release-journey"]
+    # Make the context's first call overlap the next one.
+    calls = sorted(
+        (action for action in record["actions"] if not action["input"]),
+        key=lambda action: action["startTime"],
+    )
+    calls[0]["endTime"] = calls[1]["startTime"] + 100
+    media = {
+        image["url"]: (example_media() / Path(image["url"]).name).read_bytes()
+        for image in record["images"]
+    }
+    url = serve(
+        leaf_page(
+            "Capture times",
+            '<h1>Capture times</h1><lf-trace id="journey" source="timed-trace"></lf-trace>',
+        ),
+        packages=("playwright",),
+        media=media,
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "timed-trace", record)
+    user = open_page(browser, url)
+    resized(user, 1280, 900)
+    widget = user.locator("#journey")
+    timeline = widget.get_by_role("group", name="Recording timeline", exact=True)
+    position = widget.locator(".lf-trace-position")
+    selection = widget.locator(".lf-trace-selection")
+    rows = "nodes => nodes.map(node => Math.round(node.getBoundingClientRect().top))"
+    bars = widget.locator(".lf-trace-call-bar")
+    first_rows = bars.evaluate_all(rows)
+    assert len(set(first_rows)) == 2, first_rows
+    # Step through every stop: a stop shows the image captured at its time or the
+    # latest one before it, never a later one.
+    timeline.focus()
+    timeline.press("Home")
+    for _ in range(40):
+        rendered(user)
+        shown = re.match(r"Image from ([0-9.]+) s", selection.inner_text())
+        at = float(position.inner_text().removesuffix(" s"))
+        preview = (
+            "First capture after this point"
+            in widget.locator(".lf-trace-caption").inner_text()
+        )
+        if shown and not preview:
+            assert float(shown[1]) <= at, (shown[1], at)
+        before = position.inner_text()
+        timeline.press("ArrowRight")
+        if position.inner_text() == before:
+            break
+    assert bars.evaluate_all(rows) == first_rows, "Rows hold through redraws"
+    # Scrubbing anywhere shows the latest image at or before the pointer.
+    ruler = widget.locator(".lf-trace-ruler").bounding_box()
+    for fraction in (0.2, 0.45, 0.6, 0.75, 0.9):
+        user.mouse.click(ruler["x"] + ruler["width"] * fraction, ruler["y"] + 8)
+        rendered(user)
+        shown = re.match(r"Image from ([0-9.]+) s", selection.inner_text())
+        at = float(position.inner_text().removesuffix(" s"))
+        preview = (
+            "First capture after this point"
+            in widget.locator(".lf-trace-caption").inner_text()
+        )
+        if shown and not preview:
+            assert float(shown[1]) <= at + 0.0005, (fraction, shown[1], at)

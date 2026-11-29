@@ -4,6 +4,7 @@ from urllib.parse import urlparse
 
 import pytest
 from browser.startup.test_hosting import (
+    HOLD_COMMANDS,
     NESTED,
     SAMPLE_DOCUMENT,
     SAMPLE_REGISTRY,
@@ -410,3 +411,38 @@ def test_a_reader_who_looks_away_from_a_sample_they_were_shown_lets_the_page_go_
     page.unroute(SAMPLE_REGISTRY)
     for each in held:
         each.continue_()
+
+
+def test_a_reset_sample_has_drawn_its_new_page_once_the_page_reads_arrived(
+    browser, serve
+):
+    """A sample the reader resets in view draws its new page's arrival, Reset
+    available again and its status clear, before the page reads arrived, however
+    late the child answers a command the containing page sends it."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Sample reset", "<h1>Containing page</h1>" + live_sample("practice")
+            )
+        ),
+    )
+    page.locator("script[data-lf-entry]").evaluate(HOLD_COMMANDS)
+    allocated = []
+    page.on(
+        "request",
+        lambda request: (
+            request.method == "POST"
+            and request.url.endswith("/api/samples")
+            and allocated.append(request)
+        ),
+    )
+    sample = page.locator("#practice")
+    sample.get_by_role("button", name="Reset").click()
+    wait_until_ready(page)
+    drawn = sample.evaluate("""sample => [
+        sample.querySelector('.lf-sample-action').getAttribute('aria-disabled'),
+        sample.querySelector('.lf-sample-status').textContent]""")
+    page.evaluate("() => heldCommands.forEach(send => send())")
+    assert len(allocated) == 1
+    assert drawn == [None, ""]

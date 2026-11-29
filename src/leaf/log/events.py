@@ -85,10 +85,12 @@ def users_reaction(message: dict) -> bool:
     owes no answer, so it is no turn (`events.md`, "Reactions"). The agent's emoji
     answers as its words do.
 
-    The user chose this. A reaction the agent owed an answer, as every message in
-    words is, made the agent answer each 👍 on its answer with a line saying how it
-    read it, which told the user nothing; an agent that sees a reaction asking for
-    something still answers it."""
+    The user asked that the agent not answer a 👍 on its answer, which asks nothing.
+    That no reaction owes an answer, a ✂️ asking for a cut included, is this module's
+    call: the agent still answers a reaction that asks for something, but nothing
+    holds it to that. A reaction the agent owed an answer, as every message in words
+    is, made the agent answer each 👍 with a line saying how it read it, which told
+    the user nothing."""
     return "emoji" in message and message["author"] != "agent"
 
 

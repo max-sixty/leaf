@@ -217,10 +217,10 @@ def test_sort_source_lights_the_line_each_step_runs_and_holds_under_the_reader(
     expect(marked).to_be_in_viewport(ratio=1)
     scroll_settled(page, "#sort-source")
     # Brought in with room for the lines before it and after.
-    room = page.evaluate(
-        """() => {
+    room = marked.evaluate(
+        """node => {
           const pane = document.getElementById('sort-source').getBoundingClientRect();
-          const line = document.querySelector('#sort-source [data-lf-at]').getBoundingClientRect();
+          const line = node.getBoundingClientRect();
           return {above: line.top - pane.top, below: pane.bottom - line.bottom, pane: pane.height};
         }"""
     )
@@ -284,13 +284,14 @@ def test_sort_source_lights_the_line_each_step_runs_and_holds_under_the_reader(
         }"""
     )
     arrival = page.locator("#code-arrival")
-    expect(arrival).to_have_class(re.compile(r"\blf-rendered\b"))
+    expect(arrival.locator(".lf-code-line")).to_have_count(3)
     arrival.evaluate("block => { block.playhead = '2'; }")
     expect(arrival.locator("[data-lf-at]")).to_have_attribute("data-lf-line", "2")
     rendered(page)
     assert pane.evaluate(
         """pane => ({
-          below: pane.querySelector('#code-arrival [data-lf-at]').getBoundingClientRect().top >= pane.getBoundingClientRect().bottom,
+          below: pane.querySelector('#code-arrival').shadowRoot
+            .querySelector('[data-lf-at]').getBoundingClientRect().top >= pane.getBoundingClientRect().bottom,
           top: pane.scrollTop,
         })"""
     ) == {"below": True, "top": held}
@@ -2928,7 +2929,7 @@ def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
     a box that paints keeps what it holds whatever draws it. That reaches what no list
     of tags could name: the page's own div, a nested task's rail drawn by
     `.nested-frame > .nested-frame` only where it is nested, and a code note's box
-    drawn by `lf-code > pre > lf-note`, a rule on where the code block's module docks it.
+    drawn wherever the code block slots an `lf-note` among its lines.
 
     The row form is the declaration's limit, and the reason the sizing is asserted
     too. A row option is a table hugging its words, and legacy table sizing answers
@@ -2960,7 +2961,7 @@ def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
                  boardCard: box('#ek1'), inBoardCard: box('#in-board-card'),
                  metric: box('#me1'), inMetric: box('#in-metric'),
                  task: box('#t-inner'), inTask: box('#in-task'),
-                 note: box('lf-code pre > lf-note'), inNote: box('#in-note'),
+                 note: box('lf-code > lf-note'), inNote: box('#in-note'),
                  rowGroup: box('#row-pick'), rowCell: box('#row-a'),
                  inRow: box('#in-row'), rowPick: box(document.querySelector('#row-a').shadowRoot
                      .querySelector('.lf-pick')),

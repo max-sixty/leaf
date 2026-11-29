@@ -314,8 +314,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
             + escape(widget)
             + "</code></pre></lf-code>"
             + '<lf-draft id="draft"><pre>A draft copies its own Markdown.</pre></lf-draft>',
-            head="<style>#plain { anchor-name: --authored-plain; white-space: pre; }"
-            "#numbered.lf-rendered > pre { anchor-name: --authored-numbered; }</style>",
+            head="<style>#plain { anchor-name: --authored-plain; white-space: pre; }</style>",
         )
 
     url = live_url(serve(document()))
@@ -335,7 +334,6 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     for block, control in (
         ("colored", document_controls.nth(0)),
         ("plain", document_controls.nth(1)),
-        ("numbered", page.locator("#numbered > .lf-code-copy")),
     ):
         anchors[block] = control.evaluate(
             """(copy, selector) => {
@@ -345,12 +343,11 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
                 copyAnchor: getComputedStyle(copy).positionAnchor,
               };
             }""",
-            f"#{block}" if block != "numbered" else "#numbered > pre",
+            f"#{block}",
         )
     authored = {
         "colored": {"--authored-colored", "--authored-secondary"},
         "plain": {"--authored-plain"},
-        "numbered": {"--authored-numbered"},
     }
     for block, reading in anchors.items():
         assert authored[block].issubset(reading["names"]), anchors
@@ -363,12 +360,14 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
         pre.scroll_into_view_if_needed()
         page.mouse.move(0, 0)
         page.evaluate(RELEASE_FOCUS)
-        expect(control).to_have_css("opacity", "0")
+        face = (
+            control.locator("..") if pre_selector.startswith("#numbered") else control
+        )
+        expect(face).to_have_css("opacity", "0")
 
         def geometry():
-            return control.evaluate(
-                """(copy, selector) => {
-                  const pre = document.querySelector(selector);
+            return pre.evaluate(
+                """(pre, copy) => {
                   const source = pre.querySelector('code') ?? pre.querySelector('.lf-code-line');
                   const range = new Range();
                   range.selectNodeContents(source);
@@ -380,7 +379,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
                     copy: rect(copy.getBoundingClientRect()),
                   };
                 }""",
-                pre_selector,
+                control.element_handle(),
             )
 
         before = geometry()
@@ -409,9 +408,9 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
             expect(pre).to_be_focused()
         else:
             pre.hover()
-            expect(control).to_have_css("opacity", "1")
+            expect(face).to_have_css("opacity", "1")
             button.hover()
-        expect(control).to_have_css("opacity", "1")
+        expect(face).to_have_css("opacity", "1")
         after = geometry()
         for box in ("frame", "source", "copy"):
             assert after[box] == pytest.approx(before[box], abs=0.5), (before, after)
@@ -430,9 +429,9 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     copy("#plain", document_controls.nth(1), plain, keyboard=True)
     page.keyboard.press("Tab")
     expect(page.locator("#after-copy")).to_be_focused()
-    widget_copy = page.locator("#numbered > .lf-code-copy")
+    widget_copy = page.locator("#numbered .lf-code-copy")
     page.evaluate("document.querySelector('#numbered').style.display = 'none'")
-    expect(widget_copy).to_have_css("display", "none")
+    expect(widget_copy).to_be_hidden()
     page.evaluate(
         "window.detachedCodeWidget = document.querySelector('#numbered'); detachedCodeWidget.remove()"
     )
@@ -441,7 +440,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
       document.querySelector('#draft').before(detachedCodeWidget);
       detachedCodeWidget.style.removeProperty('display');
     }""")
-    copy("#numbered > pre", widget_copy, widget)
+    copy("#numbered .lf-code-source", widget_copy, widget)
 
     pre = page.locator("#colored")
     pre.scroll_into_view_if_needed()
@@ -637,19 +636,20 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
 
     # The widget's source keeps a tab stop for its reading commands even when wrapping
     # removes overflow. Touch focus reveals the same corner copy control.
-    numbered_pre = touch.locator("#numbered > pre")
-    numbered_control = touch.locator("#numbered > .lf-code-copy")
+    numbered_pre = touch.locator("#numbered .lf-code-source")
+    numbered_bar = touch.locator("#numbered .lf-code-bar")
+    numbered_control = numbered_bar.locator(".lf-code-copy")
     expect(numbered_pre).to_have_attribute("tabindex", "0")
-    expect(numbered_control).to_have_css("opacity", "0")
+    expect(numbered_bar).to_have_css("opacity", "0")
     numbered_pre.tap(position={"x": 20, "y": 20})
     expect(numbered_pre).to_be_focused()
-    expect(numbered_control).to_have_css("opacity", "1")
+    expect(numbered_bar).to_have_css("opacity", "1")
     touch.evaluate("navigator.clipboard.writeText('cleared')")
     numbered_control.get_by_role("button").tap()
     copied(widget)
     touch.locator("#title").tap()
     expect(numbered_pre).to_have_attribute("tabindex", "0")
-    expect(numbered_control).to_have_css("opacity", "0")
+    expect(numbered_bar).to_have_css("opacity", "0")
 
 
 def test_the_menu_runs_in_descending_number_order_past_v9(browser, serve):

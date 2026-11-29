@@ -1697,15 +1697,14 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
     writes one — against the file — and spans a token boundary on its way back."""
     url = serve(CODE_PAGE)
     page = open_page(browser, url)
-    page.wait_for_function(
-        "() => document.querySelector('lf-code.lf-rendered') !== null"
-    )
+    expect(page.locator("#walk-code .lf-code-line")).to_have_count(4)
 
     colors = page.evaluate("""() => {
-      const at = sel => [...document.querySelectorAll(sel + ' [data-lf-syn]')]
+      const at = node => [...node.querySelectorAll('[data-lf-syn]')]
         .map(e => [e.style.color, e.textContent, getComputedStyle(e).fontStyle]);
-      return { widget: at('#walk-code'), plain: at('#walk pre > code'),
-               undeclared: at('#plain-code') };
+      return { widget: at(document.querySelector('#walk-code').shadowRoot),
+               plain: at(document.querySelector('#walk > pre > code')),
+               undeclared: at(document.querySelector('#plain-code').shadowRoot) };
     }""")
     assert ["var(--lf-syn-keyword)", "def", "normal"] in colors["widget"]
     assert ["var(--lf-syn-name)", "bucket_key", "normal"] in colors["widget"]
@@ -1728,16 +1727,16 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
     # The widget numbers lines, so its own newline is the join; the note it docks at line 2
     # is prose and sits outside the code.
     assert page.evaluate(
-        "() => document.querySelector('#walk pre > code').textContent"
+        "() => document.querySelector('#walk > pre > code').textContent"
     ) == (
         "# apply the migration, then run the marked suite\ncd gateway && alembic upgrade head"
     )
     # Read the way the runtime reads it: everything generated set aside. The highlighted
     # line carries a word of the layer's own (below), and a reading that counted it would
     # be claiming the file holds a word no version of it ever will.
-    assert page.evaluate(
-        "() => [...document.querySelectorAll('#walk-code .lf-code-line')]"
-        ".map(l => [...l.childNodes].filter(n => !(n.nodeType === 1 && n.dataset.lfGen))"
+    lines = page.locator("#walk-code .lf-code-line")
+    assert lines.evaluate_all(
+        "rows => rows.map(l => [...l.childNodes].filter(n => !(n.nodeType === 1 && n.dataset.lfGen))"
         ".map(n => n.textContent).join('')).join('')"
     ) == (
         "def bucket_key(request):\n    if request.token:\n"
@@ -1749,7 +1748,6 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
     # it was pointed at — and the numbers can't tell them, being a CSS counter painted
     # into no text node so that a copy of the block is source and not a listing. So the
     # highlighted line says so itself, once, where it is true.
-    lines = page.locator("#walk-code .lf-code-line")
     assert "highlighted" in lines.nth(1).aria_snapshot()
     assert page.locator("#walk-code .lf-quiet").count() == 1, (
         "the tinted line is the one that says it, and it says it once"
@@ -1757,9 +1755,11 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
 
     appearance = page.evaluate(r"""() => {
       const channels = value => value.match(/[0-9.]+/g).slice(0, 3).map(Number);
-      const block = document.querySelector('#walk-code pre');
-      const line = document.querySelector('#walk-code .lf-code-line');
-      const note = document.querySelector('#walk-code pre > lf-note');
+      const root = document.querySelector('#walk-code').shadowRoot;
+      const block = root.querySelector('pre');
+      const line = root.querySelector('.lf-code-line');
+      const note = root.querySelector('.lf-code-note');
+      const prose = note.querySelector('slot').assignedElements()[0];
       const noteStyle = getComputedStyle(note);
       const card = getComputedStyle(note, '::before');
       const blockRect = block.getBoundingClientRect();
@@ -1773,8 +1773,8 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
         card: channels(card.backgroundColor),
         cardBorder: card.borderTopWidth,
         cardRadius: card.borderTopLeftRadius,
-        noteFont: noteStyle.fontFamily,
-        noteSize: parseFloat(noteStyle.fontSize),
+        noteFont: getComputedStyle(prose).fontFamily,
+        noteSize: parseFloat(getComputedStyle(prose).fontSize),
         codeSize: parseFloat(getComputedStyle(line).fontSize),
         sansFont: getComputedStyle(document.documentElement)
           .getPropertyValue('--lf-sans').trim().replace(/\s+/g, ' '),
@@ -1878,7 +1878,7 @@ def test_shell_commands_share_colors_in_plain_code_widgets_and_diffs(browser, se
     assert page.locator("#unknown code").text_content() == "y = 2"
     reading = page.evaluate("""() => {
       const plain = document.querySelector('#shell-plain code');
-      const widget = document.querySelector('#shell-widget');
+      const widget = document.querySelector('#shell-widget').shadowRoot;
       const diff = document.querySelector('#shell-diff').shadowRoot
         .querySelector('[data-line][data-line-type="change-addition"]');
       const colored = node => [...node.querySelectorAll('[data-lf-syn]')]
@@ -1918,11 +1918,11 @@ def test_shell_commands_share_colors_in_plain_code_widgets_and_diffs(browser, se
             token["color"] for token in reading["plain"]
         }, (surface, tokens)
 
-    # A palette override reaches the document and the diff's shadow tree directly,
+    # A palette override reaches the document and both shadow trees directly,
     # without running the grammar or replacing any token nodes.
     inherited = page.evaluate("""() => lfUnwatched(() => {
       const roots = [document.querySelector('#shell-plain'),
-        document.querySelector('#shell-widget'),
+        document.querySelector('#shell-widget').shadowRoot,
         document.querySelector('#shell-diff').shadowRoot];
       const tokens = roots.map(root => [...root.querySelectorAll('[data-lf-syn]')]
         .find(token => token.textContent === 'leaf'));

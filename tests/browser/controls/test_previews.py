@@ -1922,9 +1922,9 @@ def test_a_passage_previews_again_once_the_pointer_leaves_a_link_inside_it(
 
 
 # Where `words` stand in the element `selector` names: the middle of their first box.
-WORDS_AT = """([selector, words]) => {
-  const walker = document.createTreeWalker(document.querySelector(selector),
-    NodeFilter.SHOW_TEXT);
+WORDS_AT = """([target, words]) => {
+  const root = typeof target === 'string' ? document.querySelector(target) : target;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const at = node.data.indexOf(words);
     if (at < 0) continue;
@@ -2029,8 +2029,9 @@ def _reads(page, selector, words):
     `selector` names and the dwell has passed, or None where it shows nothing, on a
     page whose clock the test runs (`clocked`)."""
     tip = page.locator(PREVIEW)
-    page.locator(selector).scroll_into_view_if_needed()
-    at = page.evaluate(WORDS_AT, [selector, words])
+    target = page.locator(selector)
+    target.scroll_into_view_if_needed()
+    at = page.evaluate(WORDS_AT, [target.element_handle(), words])
     page.mouse.move(2, 2)
     # Past the last preview's going and the warmth after it, so the words are read
     # after a dwell, as by a pointer that comes to them afresh.
@@ -2054,8 +2055,9 @@ def _held(page, cdp, selector, words):
     cancelled, which puts a held preview away. Chromium's finger is an injected touch
     (`cdp`); elsewhere it is the pointer events a touch engine sends."""
     tip = page.locator(PREVIEW)
-    page.locator(selector).scroll_into_view_if_needed()
-    point = page.evaluate(WORDS_AT, [selector, words])
+    target = page.locator(selector)
+    target.scroll_into_view_if_needed()
+    point = page.evaluate(WORDS_AT, [target.element_handle(), words])
     if cdp:
         cdp.send(
             "Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]}
@@ -2138,7 +2140,7 @@ def test_a_finger_holding_a_thread_s_words_reads_what_takes_the_pointer_there(
     cdp = context.new_cdp_session(page) if engine == "browser" else None
     rendered(page)
     assert [
-        _held(page, cdp, "#code", "marked_code"),
+        _held(page, cdp, "#code .lf-code-source", "marked_code"),
         _held(page, cdp, "#old", "feeder"),
         _held(page, cdp, "#prose", "marked"),
     ] == [None, "On old", "On prose"]

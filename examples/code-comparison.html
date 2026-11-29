@@ -127,17 +127,17 @@
         max-width: 100%;
       }
 
-      .code-candidate[data-density="compact"] lf-code pre {
+      .code-candidate[data-density="compact"] lf-code::part(source) {
         line-height: 1.25;
       }
 
-      .code-candidate[data-density="comfortable"] lf-code pre {
+      .code-candidate[data-density="comfortable"] lf-code::part(source) {
         line-height: 1.65;
       }
 
       /* The built reader wraps a line longer than its block. A scrolled candidate gives
          each line its source's width back, so the block scrolls instead. */
-      .code-candidate[data-wrap="false"] .lf-code-line {
+      .code-candidate[data-wrap="false"] lf-code::part(line) {
         width: max-content;
         min-width: 100%;
         box-sizing: border-box;
@@ -242,7 +242,7 @@
               const wrapping = chosen.wrap
                 ? "wrap long lines"
                 : "keep horizontal scrolling";
-              return `Update the built Leaf code reader in packages/default/widgets/lf-code.js to use the ${chosen.density} reading density and ${wrapping} at a ${values.width}px comparison viewport. Preserve syntax and line anchors, then show the focused browser measurement test.`;
+              return `Update the built Leaf code reader in packages/default/widgets/lf-code.ts to use the ${chosen.density} reading density and ${wrapping} at a ${values.width}px comparison viewport. Preserve syntax and line anchors, then show the focused browser measurement test.`;
             });
           }
 
@@ -287,7 +287,9 @@
           #scheduleMeasurement = frameFor(this, () => {
             for (const name of ["A", "B"]) {
               const candidate = this.querySelector(`[data-candidate="${name}"]`);
-              const pre = candidate.querySelector("lf-code pre");
+              const pre = candidate
+                .querySelector("lf-code")
+                .shadowRoot?.querySelector('[part~="source"]');
               const measurement = candidate.querySelector(".code-measurement");
               if (!pre || !measurement) continue;
               keepsText(

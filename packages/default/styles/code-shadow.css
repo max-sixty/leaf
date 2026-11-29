@@ -1,0 +1,11 @@
+/* Keep the toolbar's live selector in its own tree. A document selector on a
+   focus mark paired with ::part(bar) makes Chromium restyle all widget parts
+   when Leaf marks an ancestor of the code blocks. */
+:host(lf-code) .lf-code-bar {
+  opacity: 0;
+  pointer-events: none;
+}
+:host(lf-code) .lf-code-frame:is(:hover, [data-lf-focus-within]) > .lf-code-bar {
+  opacity: 1;
+  pointer-events: auto;
+}

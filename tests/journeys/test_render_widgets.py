@@ -995,13 +995,13 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     candidate_a = page.locator('[data-candidate="A"]')
     candidate_b = page.locator('[data-candidate="B"]')
 
-    expect(page.locator("lf-code.lf-rendered")).to_have_count(3)
+    expect(page.locator("lf-code .lf-code-source")).to_have_count(3)
 
     def measurements_match_readers():
         rendered(page)
         readings = page.locator("#code-reader-comparison .code-candidate").evaluate_all("""candidates =>
           candidates.map(candidate => {
-            const pre = candidate.querySelector('lf-code pre');
+            const pre = candidate.querySelector('lf-code').shadowRoot.querySelector('pre');
             return {
               actual: candidate.querySelector('.code-measurement').textContent,
               expected: `${Math.round(pre.getBoundingClientRect().height)}px tall · ${pre.scrollWidth}px source width`

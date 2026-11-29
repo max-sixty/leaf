@@ -4,12 +4,11 @@
  *
  * An Effect UI component (runtime/effect-widget.js) draws the row in a shadow root,
  * since it draws on both sides of the authored children: the status Leaf's reading
- * gives above them, and the row's conversations and Comment control under them, each a
- * part the theme can reach (`state`, `threads`, `comment`). The root adopts the row's
- * own rules for them. The registry declares the root (`shadow`), so the page's
- * readings, such as Go-to's list of controls, find the Comment control and the threads
- * standing there. A Mount on the slot gives the host its record and its name, a group
- * named by its leading `<strong>`.
+ * gives above them, and the row's conversations and Comment control under them. The
+ * root adopts the row's own rules for them. The registry declares the root (`shadow`),
+ * so the page's readings, such as Go-to's list of controls, find the Comment control
+ * and the threads standing there. A Mount on the slot gives the host its record and
+ * its name, a group named by its leading `<strong>`.
  *
  * Every thread the row is offered is about the row itself, so its threads stand in one
  * outlet, which stands as long as the row takes comments. Its Mount hands Leaf that
@@ -145,7 +144,6 @@ export const AtlasTask = Html.component({
         h.p
           .key("state")
           .class("atlas-task-state")
-          .attr("part", "state")
           .attr("data-lf-gen", "1")
           .attr("data-lf-said", "")
           .children(status ?? ""),
@@ -154,7 +152,6 @@ export const AtlasTask = Html.component({
           ? h.div
               .key("threads")
               .attrs(offerAttributes("div", "atlas-task-threads"))
-              .attr("part", "threads")
               .prop("lfHold", "Send & pause")
               .onMount(Seat())
           : null,
@@ -163,7 +160,6 @@ export const AtlasTask = Html.component({
               action: "comment",
             })
               .key("comment")
-              .attr("part", "comment")
               .attr("hidden", model.writing || !commentable ? "" : undefined)
               .on("click", Message.PressedComment())
           : null,

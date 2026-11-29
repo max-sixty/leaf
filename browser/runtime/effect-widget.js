@@ -105,30 +105,9 @@
    Thread outlets. The view draws each outlet a widget seats threads in as an element
    it gives no children: Effect UI empties a node whose drawn children all go, which
    would take Leaf's cards and the user's comment box with them. The Mount that
-   declares `threadOutlets` answers Leaf's call. Where the outlets stand whatever
-   threads Leaf offers, as a task row's one outlet does, the Mount returns them at once
-   (examples/command-hub.page/widgets/lf-atlas-task.js). Where the targets decide which
-   outlets the view draws, as a diff draws one beside each line a thread is on, the
-   Mount returns a promise and sends the targets to the component in a message that
-   carries the promise's `resolve`:
-
-   - The update keeps in the Model which outlets to draw, and issues a Command of the
-     widget's own (`Command.make`) that carries `resolve`. Its body looks up the node
-     holding the outlets by its `Html.ref`, through Effect UI's `Renderer.Refs`, which
-     waits for the draw that update caused to commit, indexes the outlets under it by
-     the key each carries in one pass, and resolves with them, `null` where the view
-     drew none. A lookup walks the drawn tree until it finds its ref, so one lookup per
-     outlet would make a pass cost the outlets times the drawn nodes. The page's Effect
-     UI bundle (build/entries/effect-ui/entry.mjs) takes `Renderer` and `Option` with
-     the first widget that names them.
-   - Leaf runs the function the call handed `onCommit` once it has filled the outlets.
-     It sends a message on which the update takes away the outlets the placement no
-     longer uses, since one may hold the comment box until then.
-   - A call still waiting when the Mount's scope closes, as a failed root closes it,
-     resolves with `null`s, and so does every later one, so Leaf's placement goes on
-     and the widget's threads stand in the margin.
-
-   A page owner's `render` for `placePageThreads` answers the same way.
+   declares `threadOutlets` answers Leaf's call with outlets the view drew, as a task
+   row's Mount answers every target with its one outlet
+   (examples/command-hub.page/widgets/lf-atlas-task.js).
 
    Drawing follows the protocol's "Drawing" rule. The root mounts once the element has
    connected and the host has made its sets for this connection, so its first props
@@ -667,8 +646,7 @@ export function defineWidget(
       const container = (this.#container = this.shadowRoot ?? this.#box());
       this.shadowRoot?.replaceChildren();
       elementOf.set(container, this);
-      const props = this.#props();
-      const mounting = BrowserHost.mountEffect(withLeafHost, props, container, {
+      const mounting = BrowserHost.mountEffect(withLeafHost, this.#props(), container, {
         head: false,
         key: `${tag}:${mounts++}`,
         onEmit: (event) => this.#emit(event),
@@ -685,19 +663,14 @@ export function defineWidget(
           leafServices(this),
         ),
       ));
-      // A Mount the first draw started may have moved what the props read, before the
+      // A Mount the first draw started may have moved what the props read before the
       // root stood to take it, and the messages held for the root read the props.
-      const now = this.#props();
-      const moved = [...Object.keys(now), ...Object.keys(props)].some(
-        (key) =>
-          Object.hasOwn(now, key) !== Object.hasOwn(props, key) ||
-          !Object.is(now[key], props[key]),
-      );
-      if (moved) root.setProps(now);
+      // Effect UI draws again only where they moved.
+      root.setProps(this.#props());
       const held = this.#held.splice(0);
       for (const message of held) root.send(message);
       this.#drawn();
-      if (held.length || moved) this.#redraws();
+      if (held.length) this.#redraws();
     }
 
     // While a connection waits for its root, its shadow root shows the authored

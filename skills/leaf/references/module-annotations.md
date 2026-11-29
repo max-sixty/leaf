@@ -312,8 +312,8 @@ thread anchored to its element and nothing inside it. A thread on a passage or a
 part of the widget is never a target, and stays in the margin.
 
 The view draws each outlet as an element it gives no children, and the Mount that
-declares the method answers with the outlets. Outlets that stand whatever the targets
-are answer at once, as a task's one outlet does:
+declares the method answers with the outlets, as a task's one outlet answers every
+target:
 
 ```js
 const Seat = Mount.make("Seat", {}, (/** @type {HTMLElement} */ outlet) =>
@@ -324,10 +324,6 @@ const Seat = Mount.make("Seat", {}, (/** @type {HTMLElement} */ outlet) =>
 );
 // In the view: h.div.class("threads").onMount(Seat())
 ```
-
-Where the targets decide which outlets the view draws, as a diff draws one beside each
-line a thread is on, the method returns a promise, which the component resolves with
-the outlets once it has drawn them (`effect-widget.js`, "Thread outlets").
 
 Return `null` for data that is filtered out, collapsed or not loaded, and its thread
 stays in the margin; a widget that seats only its data returns `null` for itself too.

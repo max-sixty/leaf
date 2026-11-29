@@ -884,8 +884,10 @@ function heardPage(records) {
   }
 }
 const pageChanges = new MutationObserver(heardPage);
-// The shadow trees of pins' targets, which `coverIn` reads within.
-const covered = new WeakSet();
+// The shadow trees of the standing rows' own targets, which `coverIn` reads within,
+// stated by each pass as it states the boxes it watches.
+/** @type {Set<Node>} */
+let covered = new Set();
 
 // Neither scroll events nor mutation records leave their shadow tree, so a target
 // inside one is heard on each tree holding it as well as on the document.
@@ -2073,6 +2075,7 @@ function layoutMountedRows(layer) {
   // row gone stays watched until a pass reads every row, at the cost of a pass should one
   // of its boxes resize meanwhile.
   const geometry = new Set(seatings.size ? wantedGeometry : []);
+  const crossed = new Set(seatings.size ? covered : []);
   const parents = new Set();
   // What a picture draws (a tag declaring `visual`) is the picture's to report as it
   // moves (state/visual-parts.js, `update`), and the picture may draw it afresh inside a size
@@ -2106,7 +2109,7 @@ function layoutMountedRows(layer) {
     // (`coverIn`), so any change there places the pins again (`heardPage`).
     const own = openRoot(target);
     if (own) {
-      covered.add(own);
+      crossed.add(own);
       hearTargetChanges(own);
     }
     for (const box of boxes) geometry.add(box);
@@ -2602,6 +2605,7 @@ function layoutMountedRows(layer) {
   if (rows.size) geometry.add(document.body).add(main);
   for (const scroller of layer.lanes.keys()) geometry.add(scroller);
   watchGeometry(geometry, layer);
+  covered = crossed;
 
   // A push says where a seated row stands, so a row that no longer stands has none.
   for (const row of pushes.keys()) if (!taken.has(row)) pushes.delete(row);

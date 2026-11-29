@@ -283,6 +283,18 @@ const elementOf = new WeakMap();
 // The members each element's widget declared, which its root's close clears.
 const declaredOn = new WeakMap();
 
+function isInputNode(value) {
+  if (value instanceof Node) return true;
+  if (!("nodeType" in value)) return false;
+  try {
+    // A native Node method accepts nodes from any window and checks the receiver.
+    Node.prototype.hasChildNodes.call(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Effect UI compares props, and a Mount's args, that differ by reference with
 // `Equal.equals`, which walks arrays and records into what they hold and would compare
 // two DOM nodes by every property they reach, a walk that covers the document and
@@ -293,7 +305,7 @@ function markInputNodes(value) {
   function visit(value) {
     if (value === null || typeof value !== "object" || seen.has(value)) return;
     seen.add(value);
-    if (value instanceof Node) {
+    if (isInputNode(value)) {
       Equal.byReferenceUnsafe(value);
     } else if (Array.isArray(value)) {
       for (let index = 0; index < value.length; index++) visit(value[index]);

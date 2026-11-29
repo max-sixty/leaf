@@ -731,6 +731,8 @@ export function showHeldReadings(owner: Element) {
 export class HeldReading<T> {
   #region;
   #changed;
+  /** End this reading's viewport watch and its registration for the owner's ShowHeld. */
+  readonly dispose;
   #shown: T | null = null;
   #released = false;
   #watch: { nodes: readonly Element[]; stop: (() => void) | null } | null = null;
@@ -742,7 +744,7 @@ export class HeldReading<T> {
     if (!held) heldBy.set(owner, (held = new Set()));
     held.add(this);
     // A held watch keeps its nodes while the owner is away, with no stop to call.
-    watchOwner(owner, {
+    const unwatch = watchOwner(owner, {
       connect: () => {
         if (this.#watch && !this.#watch.stop)
           this.#watch.stop = whenNone(this.#watch.nodes, growthIsSeen, this.show);
@@ -752,6 +754,11 @@ export class HeldReading<T> {
         if (this.#watch) this.#watch.stop = null;
       },
     });
+    this.dispose = () => {
+      this.#stop();
+      unwatch();
+      held.delete(this);
+    };
   }
 
   hold(reading: T): T {

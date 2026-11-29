@@ -61,7 +61,7 @@ def test_depths_fold_keep_the_place_and_restore(browser, serve):
     reading line lands where that paragraph stood; ⋯ shows one section; Everything opens
     the closed details; Read takes every fold, marker and opened detail back."""
     page = open_page(browser, serve(DIAL_PAGE))
-    folded = page.locator("[data-lf-dial-folded]")
+    folded = page.locator("[data-lf-dial-folded][hidden]")
     markers = page.locator(".lf-dial-more")
 
     page.locator("#cause-1").evaluate(
@@ -123,6 +123,41 @@ def test_depths_fold_keep_the_place_and_restore(browser, serve):
     page.keyboard.press("ArrowRight")
     expect(read).to_have_attribute("aria-checked", "true")
     expect(folded).to_have_count(0)
+
+
+def test_each_gap_keeps_its_fold_after_a_gist_is_closed(browser, serve):
+    """A disclosure closing between two gaps must leave each ⋯ opening its own text."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Dial",
+                '<h1>Report</h1><lf-dial id="dial"></lf-dial>'
+                '<section><h2>Cause</h2><p class="gist">The cache missed.</p>'
+                '<p id="a1">The key changed.</p><p id="a2">The hit rate fell.</p>'
+                "<details open><summary>Key numbers</summary>"
+                '<p class="gist">Every checkout read the database.</p></details>'
+                '<p id="a3">The replicas fell behind.</p><p id="a4">Retries doubled.</p>'
+                '<p class="gist"><a href="#a4">Read about retries</a>.</p></section>',
+            )
+        ),
+    )
+    depth(page, "Skim")
+    gaps = page.get_by_role("button", name="Show the rest")
+    expect(gaps).to_have_count(2)
+    page.locator("summary").click()
+    gaps.first.click()
+    for block in ("#a1", "#a2"):
+        expect(page.locator(block)).to_be_visible()
+    expect(page.locator("#a1")).to_be_focused()
+    for block in ("#a3", "#a4"):
+        expect(page.locator(block)).to_be_hidden()
+    expect(gaps).to_have_count(1)
+
+    page.get_by_role("link", name="Read about retries").click()
+    expect(page.locator("#a4")).to_be_focused()
+    expect(page.locator("#a3")).to_be_visible()
+    expect(gaps).to_have_count(0)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -235,7 +270,7 @@ def test_a_folded_block_that_sets_its_own_height_takes_no_room(browser, serve):
         ),
     )
     depth(page, "Skim")
-    expect(page.locator("#drawn")).to_have_attribute("data-lf-dial-folded", "")
+    expect(page.locator("#drawn")).to_have_attribute("hidden", "until-found")
     expect(page.locator("#drawn")).to_be_hidden()
 
 

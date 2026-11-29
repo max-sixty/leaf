@@ -500,7 +500,9 @@ request's path carries its event id, and the Worker's records also carry `refere
 addresses, cookies, or private session ids; Cloudflare wraps each record in its own
 invocation metadata. The container's records follow the event through App Server
 startup, task and turn start, each App Server item's start and completion (type,
-duration, and command outcome, without content), and turn completion.
+duration, and command outcome, without content), each run of the Leaf plugin's hooks
+the turn's follower sees (`turn_hook_completed`: the hook's event, status and
+duration), and turn completion.
 
 The records to read first:
 

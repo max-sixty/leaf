@@ -179,9 +179,9 @@ def test_user_overrides_identify_state_that_differs_from_authored_inputs(
 
 
 def test_foreign_state_draws_beside_a_live_drag(browser, serve):
-    """A poll may finish while Sortable owns the dragged card. The board's gesture holds
-    only the board's drawing (`defer`); another widget draws the foreign edit at once,
-    even one above the board that grows, and the card still lands where it is dropped."""
+    """A poll may finish while the user drags a card. The board holds only its own
+    placement for the gesture; another widget draws the foreign edit at once, even one
+    above the board that grows, and the card still lands where it is dropped."""
     draft = JOURNEY_V1.index('<lf-draft id="draft-ops">')
     draft_end = JOURNEY_V1.index("</lf-draft>", draft) + len("</lf-draft>")
     board = JOURNEY_V1.index('<lf-board id="board">')

@@ -1332,6 +1332,7 @@ def test_a_widget_that_failed_soft_claims_no_room(browser, serve, source, tag):
     # The page reports the renderer's refusal, which is what the fixture is for.
     consume_browser_errors(page, f'<{tag} id="bad"> failed: ')
     resized(page, 1600, 900)
+    expect(page.locator("#bad pre")).to_be_visible()
     at = page.evaluate("""() => {
         const kept = (pre) => {
           pre.style.whiteSpace = 'pre';
@@ -1348,7 +1349,7 @@ def test_a_widget_that_failed_soft_claims_no_room(browser, serve, source, tag):
                  // What the box would be floored at if nothing said otherwise: the
                  // source's longest line, the minimum width of a `pre` that keeps its
                  // lines, as a shadow stage's does; the page's own wraps them.
-                 source: box ? kept(box.querySelector('pre')) : 0,
+                 source: box ? kept((bad.shadowRoot ?? bad).querySelector('pre')) : 0,
                  column: column.width };
     }""")
     assert at["failed"], "the fixture must fail to render, or this proves nothing"

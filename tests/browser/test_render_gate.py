@@ -1107,13 +1107,17 @@ flowchart TD
     )
     expect(page.locator("#life svg")).to_contain_text("Preparing order")
     expect(page.locator("#exchange svg")).to_contain_text("Order handshake")
-    assert set(page.locator("#life").evaluate("e => [...e.visualParts.keys()]")) == {
+    assert set(
+        page.locator("#life").evaluate("e => e.lfParts.read().map(part => part.id)")
+    ) == {
         "node:A",
         "node:B",
         "node:Fetch",
         "node:Build",
     }
-    assert page.locator("#exchange").evaluate("e => [...e.visualParts.keys()]") == [
+    assert page.locator("#exchange").evaluate(
+        "e => e.lfParts.read().map(part => part.id)"
+    ) == [
         "node:User",
         "node:Server",
     ]
@@ -1155,7 +1159,9 @@ flowchart TD
         assert all(p["contrast"] >= 4.5 for p in paint), (scheme, paint)
         assert svg.evaluate("e => e === document.querySelector('#exchange svg')")
 
-    assert page.locator("#identities").evaluate("e => [...e.visualParts.keys()]") == [
+    assert page.locator("#identities").evaluate(
+        "e => e.lfParts.read().map(part => part.id)"
+    ) == [
         "node:123",
         "node:%CE%A9",
     ]

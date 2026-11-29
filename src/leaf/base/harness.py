@@ -106,8 +106,9 @@ class Harness:
       starts the turn the watch wakes itself.
     - Codex has a detached adapter that outlives the turn and proves itself by
       holding the adapter lease. It queues each delivery with `codex queue`.
-    - An embedded harness drives Codex App Server itself and starts the turns;
-      nothing outside it carries input in.
+    - An embedded harness drives Codex App Server itself and starts each turn with
+      the page's input. Codex's tool and Stop hooks offer the running turn input
+      that arrives while it runs, as in any Codex task.
     """
 
     session: str
@@ -197,9 +198,12 @@ class Harness:
     def turn_takes_input(self) -> bool:
         """Whether an open turn of this session takes new input before it ends: its
         hooks hand pending input into the turn between steps and as it would end.
-        The page's status reads such a turn as listening between two waits
-        (`activity.takes_input`)."""
-        return self.hooks_carry()
+        Every harness's tool hook and Stop hook do, Codex's through its delivery
+        record (`codex.offer_hook_delivery`), so any Leaf hook run in this session's
+        instance, such as the turn's prompt hook, shows its turns take input from
+        their start. The page's status reads such a turn as listening between two
+        waits (`activity.takes_input`)."""
+        return hooks_ran(self.session)
 
     def input_unpicked(self, page_dir: Path, *, listening: bool) -> str:
         """What to do about events past this page's cursor that nothing will
@@ -209,7 +213,8 @@ class Harness:
     def nothing_listening(self, page_dir: Path, *, listening: bool) -> str:
         """What to do about a live page this session owes a watcher. A harness whose
         hooks carry input never owes one inside a hook, since the hook's own run is
-        the watcher's proof (`watcher_live`), so it leaves this unimplemented."""
+        the watcher's proof (`watcher_live`), and neither does a host that starts
+        each turn itself, so each leaves this unimplemented."""
         raise NotImplementedError
 
     def watches_between_turns(self) -> bool:
@@ -678,14 +683,6 @@ class CodexHarness(EnvironmentHarness):
             f"above this one ({chain}); leaf takes the session's lifetime from it"
         )
 
-    def turn_takes_input(self) -> bool:
-        """Codex's tool hook offers input between steps (`codex.offer_hook_delivery`),
-        and its Stop hook keeps the turn going over input nothing else will carry.
-        Any Leaf hook run in this task instance, such as the turn's prompt hook,
-        proves Codex runs them, so a turn takes input from its start; the queue
-        adapter leaves such a turn's input to it (`codex_adapter`)."""
-        return hooks_ran(self.session)
-
     def watcher_live(self, *, listening: bool) -> bool:
         """A wait lease says only that some process can read page events. The
         adapter's second lease is the narrower fact this watcher rests on: that
@@ -797,29 +794,42 @@ class EmbeddedHarness(Harness):
     container.
 
     No environment implies this one: such a harness knows what it is and declares
-    itself, supplying its own display name and the App Server process its
-    session lives and dies with.
+    itself, supplying its own display name and the App Server process its thread
+    runs in. App Server ends an idle thread's Codex session as it unloads it, and
+    the host resumes the thread for the page's next input, so the session lives as
+    long as that process does rather than as long as Codex keeps the thread
+    loaded.
 
-    The host owns turn pickup and observes completion directly. It installs the
-    ordinary Leaf plugin for the agent's skills and tools; its remedies describe
-    host-owned delivery rather than asking the agent to start another watcher."""
+    The host starts each turn with the page's input and observes its completion
+    directly. It installs the ordinary Leaf plugin for the agent's skills, tools
+    and hooks, so Codex's tool and Stop hooks offer input that arrives later to the
+    running turn; its remedies describe host-owned delivery rather than asking the
+    agent to start another watcher."""
 
-    pid: int
+    # None in a harness rebuilt from a claim of a passed generation, which reads
+    # without its lifetime (`service.claim_reading`). Such a harness answers its
+    # readers' questions; only the host's own declaration claims a page.
+    pid: int | None
 
     name = "embedded"
 
     @classmethod
     def from_claim(cls, claim: dict) -> EmbeddedHarness:
-        return cls(session=claim["id"], agent=claim["agent"], pid=claim["pid"])
+        return cls(
+            session=claim["id"], agent=claim["agent"], pid=claim.get("app_server")
+        )
 
     def lifetime(self) -> dict:
-        return {"pid": self.pid}
+        assert self.pid is not None, "only the host's own declaration claims a page"
+        return {"app_server": self.pid}
+
+    def watcher_live(self, *, listening: bool) -> bool:
+        """The host is the watcher: it starts a turn for each new input. A hook
+        asking runs inside a turn the host started, so the host is live."""
+        return True
 
     def input_unpicked(self, page_dir: Path, *, listening: bool) -> str:
         return "The harness holding this page starts its own turn for new input."
-
-    def nothing_listening(self, page_dir: Path, *, listening: bool) -> str:
-        return "no embedded harness is holding this page."
 
 
 # The harnesses an environment can imply, in the order that breaks a tie in

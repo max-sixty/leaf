@@ -67,9 +67,7 @@ export async function settleThread({
   const attempt = randomId();
   const thread = threadNamed(key);
   const named = thread ? quotedWords(threadName(thread), NAMED) : "the thread";
-  const answer = resolved
-    ? actions.reopen(key, { attempt })
-    : actions.resolve(key, { attempt });
+  const answer = actions.setResolved(key, !resolved, { attempt });
   if (!answer) return;
   undo.retainGesture(attempt, { settled: true });
   const said = resolved

@@ -140,7 +140,7 @@ for while it would move what they are reading, so set no height on the frame. Th
 source uses the layer the parent's revision selects and its captured files. Leaf checks it as an ordinary
 page before serving it, and its native controls use an independent, temporary event
 log. The iframe has an opaque origin: it cannot read the surrounding page's DOM or
-credentials. Generation happens in the parent; a sample cannot call `generate()`.
+credentials. Generation happens in the parent; a sample cannot issue `Generate`.
 
 `source` and `template` are alternatives: `{template: "authored-template-id"}` mounts a
 declared template through the same API. `module-authoring.md`, "Contained examples and

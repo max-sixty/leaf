@@ -141,6 +141,15 @@ such as
 `lfPreview` on a row or a child outlet's `lfHold`, the view sets on that node with
 `.prop()`.
 
+A Mount's `changes` hear the args of a draw that differ from the draw before's by the
+args Schema's equivalence. `Schema.Any`, `Schema.Unknown` and `Schema.instanceOf`
+compare with `Equal.equals`, which can walk both values, a DOM node through every
+property it reaches unless `options.inputs` returned that node as one of its values. So an arg that holds a node takes an identity equivalence,
+`Schema.Unknown.pipe(Schema.overrideToEquivalence(() => (a, b) => a === b))`, and a large
+value takes a schema of its fields. Messages from two Mounts' streams reach `update` in
+no fixed order, so messages whose order matters, such as a pointer's moves and its
+release, come from one Mount.
+
 The component's own events, which its `events` schema declares and its `update` emits,
 are for the page around it: each reaches the page as a bubbling, composed `CustomEvent`
 named by its lowercased tag. Some of what Leaf hears or reads off the element has no
@@ -206,7 +215,15 @@ element.dispatchEvent(hold);
   once the server admits the event, with `refused` where the server refuses it and Leaf
   sets the server's state again, and with `unrecorded` where nothing recorded it,
   because the verb is unavailable or the page runs without Leaf. A component that draws
-  from `state` maps each to nothing (`Command.asNoop`).
+  from `state` maps each to nothing (`Command.asNoop`). A component sends the words a
+  draft holds as one action by issuing `SendDraft` with `{draft, verb, detail, says?}`,
+  where `draft` is the draft's `ctx`. Leaf records it as `RecordAction` does, under the
+  attempt of the words the draft holds, and the draft reads empty while the action
+  travels. `SendDraft` succeeds with `admitted` once the server admits the action,
+  which settles those words; with `refused` where the draft holds words to send again
+  afterwards, as the words a refusal gave back, which the draft's `watch` hears, or
+  newer ones; and with `unrecorded` where it holds none, as once another tab sent or
+  discarded them. `lf-draft` saves its editor's words this way.
 - **`lf-undo`.** `TakeBack`, with `{verb}`, or `{verb, unit}` for a verb with a
   per-part unit, where `unit` is the part's id, dispatches `lf-undo` and takes back the
   action in force there while `undoable` says it may. It succeeds as `RecordAction`

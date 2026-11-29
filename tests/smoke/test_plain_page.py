@@ -184,15 +184,18 @@ FACE = (
 # host lacks and the comparison skips by key.
 FACES_BELOW = """([ids, names]) => Object.fromEntries(ids.map(id => {
   const root = document.getElementById(id), faces = {};
+  const refusal = root.matches("lf-chart") && root.querySelector(":scope > .lf-error");
   const visit = (node, path) => {
     const seen = {};
     for (const child of node.children) {
-      const style = getComputedStyle(child);
-      // A chart retains the author's data body alongside its drawing or diagnostic.
-      if (child.matches("lf-chart > pre") && style.display === "none") continue;
+      // An authored chart body takes its host's styles. A failed root leaves an
+      // empty fallback beside the diagnostic, which is the surface we compare.
+      if (child.matches("lf-chart > pre") || (refusal && node === root && child !== refusal))
+        continue;
       const sign = child.localName + [...child.classList].filter(c => c.startsWith("lf-"))
         .sort().map(c => "." + c).join("");
       const key = `${path}/${sign}:${seen[sign] = (seen[sign] ?? 0) + 1}`;
+      const style = getComputedStyle(child);
       faces[key] = Object.fromEntries(names.map(name => [name, style.getPropertyValue(name)]));
       visit(child, key);
     }
@@ -373,13 +376,16 @@ def test_a_display_widget_draws_on_a_page_without_leaf(browser, subtests):
 
         refusal = page.locator("#refused .lf-error")
         expect(refusal).to_contain_text("<lf-chart> failed: Unexpected token")
-        expect(refusal.locator("pre")).to_have_text("{ marks: [ }")
+        expect(page.locator("#refused > pre")).to_have_text("{ marks: [ }")
+        expect(page.locator("#refused > pre")).to_be_visible()
         heard = page.evaluate("heard")
         assert [event["target"] for event in heard] == ["refused"], heard
         assert "Unexpected token" in heard[0]["message"], heard
-        # The refusal is the page's to show, and nothing of it, or of any widget,
-        # reaches the console of a page that runs no Leaf.
-        assert console == [], console
+        # The deliberate refusal also fails its Effect UI root, which logs the cause.
+        assert (
+            len(console) == 1
+            and "failed in mount SyntaxError: Unexpected token" in console[0]
+        ), console
 
         # The stylesheet styles nothing of the host's own markup: read without it, in
         # the same task, so nothing paints between, no element of the host's changes.
@@ -426,7 +432,7 @@ def test_a_host_draws_each_widget_as_a_leaf_page_does(browser, serve):
 
     def settled_faces(page, roots):
         expect(page.locator("#refused .lf-error")).to_be_visible()
-        expect(page.locator("#refused > pre")).to_have_css("display", "none")
+        expect(page.locator("#refused > pre")).to_be_visible()
         return page.evaluate(FACES_BELOW, [list(roots), list(FACE)])
 
     leaf = open_page(

@@ -1,5 +1,5 @@
 # Plain `page check` runs a page in a browser only where `needs_browser`
-# (render_gate/page_code.py) says so, which leaves out widgets that fail on their
+# (source/browser_judged.py) says so, which leaves out widgets that fail on their
 # authored values, such as a playground control whose value is off its step or names
 # no choice, and every widget in a thread's markup, such as a chart whose Plot
 # expression throws. Those report only through `leaf wait` once a browser draws them.

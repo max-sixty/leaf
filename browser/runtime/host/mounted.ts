@@ -10,6 +10,7 @@ import type { showHeldReadings } from "../records/thread/held-news.js";
 import type { readFile, saveFile } from "./file-api.js";
 import type { fetchConnection } from "./http-api.js";
 import type { generate } from "./llm-api.js";
+import type { draft } from "../records/drafts.js";
 
 export type MountedApplication = ServiceRoutes & {
   showHeldReadings: typeof showHeldReadings;
@@ -17,6 +18,7 @@ export type MountedApplication = ServiceRoutes & {
   fetchConnection: typeof fetchConnection;
   readFile: typeof readFile;
   saveFile: typeof saveFile;
+  draft: typeof draft;
 };
 
 let current: MountedApplication | null = null;

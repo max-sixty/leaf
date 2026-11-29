@@ -421,7 +421,8 @@ export function createAnchorPaint({
   // anchor now stands on an element, or on nothing it marks, is painted again whole, and
   // so is one placed where the last paint marked nothing for it and chose not to mark it
   // for nothing, as a resolved thread, since only a paint of the page knows where it
-  // falls among the marks.
+  // falls among the marks. The index drops a passage's old pieces before that paint, so
+  // a press in the same task finds no mark where the passage stood (`markHit`).
   function replace({ threads: ids, pending }) {
     if (pending) {
       const before = outlined();
@@ -461,7 +462,6 @@ export function createAnchorPaint({
       for (const range of ranges) mark?.add(range);
       for (const segment of segments) nodes.add(segment.node);
     }
-    if (whole) return void presentDocument();
     for (const node of nodes) {
       const text = inText.get(node);
       if (!text) continue;
@@ -473,6 +473,7 @@ export function createAnchorPaint({
       const passage = passages.get(id);
       if (passage) indexPassage(id, passage);
     }
+    if (whole) return void presentDocument();
     if (hovering && affected.has(hovering)) paintHover(hovering, hoverFromRow, false);
     paintCurrentLocation(false);
     paintVisualStates();

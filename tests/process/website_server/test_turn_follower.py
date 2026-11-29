@@ -341,6 +341,18 @@ def test_the_follower_records_each_item_of_its_turn_without_its_content(
                 "item": {**command, "status": "completed", "exitCode": 0},
             },
         }
+        yield {
+            "method": "hook/completed",
+            "params": {
+                "threadId": "hosted-thread",
+                "turnId": "initial-turn",
+                "run": {
+                    "eventName": "postToolUse",
+                    "status": "completed",
+                    "durationMs": 412,
+                },
+            },
+        }
         answer_as_the_agent(prepared.payload["id"], "Deployment verified.")
         yield {
             "method": "turn/completed",
@@ -375,6 +387,7 @@ def test_the_follower_records_each_item_of_its_turn_without_its_content(
         "turn_first_notification",
         "turn_item_started",
         "turn_item_completed",
+        "turn_hook_completed",
         "turn_stream_completed",
     ]
     assert logs[3] == {
@@ -389,7 +402,12 @@ def test_the_follower_records_each_item_of_its_turn_without_its_content(
     assert logs[4]["durationMs"] == 80
     assert logs[4]["status"] == "completed"
     assert logs[4]["exitCode"] == 0
-    assert logs[5]["status"] == "completed"
+    assert {key: logs[5][key] for key in ("hookEvent", "status", "durationMs")} == {
+        "hookEvent": "postToolUse",
+        "status": "completed",
+        "durationMs": 412,
+    }
+    assert logs[6]["status"] == "completed"
     assert not any("leaf page check" in json.dumps(record) for record in logs)
     [reply] = [event for event in read_events(page_dir) if event["kind"] == "reply"]
     assert (reply["responds"], reply["text"]) == (comment["id"], "Deployment verified.")

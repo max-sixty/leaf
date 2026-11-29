@@ -22,6 +22,14 @@
      because the verb is unavailable or the page runs without Leaf. Leaf has set the
      new `state` before the Command runs to its end, so a component that draws from
      `state` maps the delivery to nothing.
+   - `SendDraft` records `verb` and `detail` as `RecordAction` does, for the words
+     the draft named `draft` holds (records/drafts.js, `draft`). The action goes under
+     the attempt of the draft's current words, so a resend after a reload is the same
+     gesture, and the draft reads empty while the action travels. It succeeds with
+     `admitted` once the server admits the action, which settles those words; with
+     `refused` where the draft holds words to send again afterwards, as the words a
+     refusal gave back or newer ones; and with `unrecorded` where the draft holds
+     none, as once another tab sent or discarded them, or off Leaf.
    - `TakeBack` is `lf-undo`: it takes back the action in force for `verb`, or for
      one of its units, and succeeds with the delivery as `RecordAction` does.
    - `OpenObligation` takes the user to the obligation whose id is `id` where it is
@@ -112,6 +120,16 @@ export class RecordAction extends Command.Service<RecordAction>()("leaf/RecordAc
     detail: Schema.Record(Schema.String, Schema.Unknown),
     says: Schema.optional(Schema.String),
     attempt: Schema.optional(Schema.String),
+  },
+  success: Delivery,
+}) {}
+
+export class SendDraft extends Command.Service<SendDraft>()("leaf/SendDraft", {
+  args: {
+    draft: Schema.String,
+    verb: Schema.String,
+    detail: Schema.Record(Schema.String, Schema.Unknown),
+    says: Schema.optional(Schema.String),
   },
   success: Delivery,
 }) {}
@@ -266,6 +284,7 @@ const requested = <A>(asked: (application: MountedApplication) => Promise<A>) =>
 /** Every service a widget may ask of Leaf, which `leafServices` provides. */
 export type LeafServices =
   | RecordAction
+  | SendDraft
   | TakeBack
   | OpenObligation
   | NextOnMe
@@ -293,6 +312,19 @@ export const leafServices =
     effect.pipe(
       Effect.provideService(RecordAction, (args) =>
         delivered(() => sendGesture(element, "lf-action", stripUndefined(args))),
+      ),
+      Effect.provideService(SendDraft, ({ draft, ...action }) =>
+        Effect.promise(async () => {
+          const words = mounted()?.draft(draft);
+          if (!words) return "unrecorded" as const;
+          const sent = await words.send(
+            () => true,
+            (attempt) =>
+              sendGesture(element, "lf-action", stripUndefined({ ...action, attempt })),
+          );
+          if (sent) return "admitted" as const;
+          return words.read() ? ("refused" as const) : ("unrecorded" as const);
+        }),
       ),
       Effect.provideService(TakeBack, (args) =>
         delivered(() => sendGesture(element, "lf-undo", stripUndefined(args))),

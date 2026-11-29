@@ -8,7 +8,6 @@ import os
 
 import pytest
 from click.testing import CliRunner
-from conftest import hooks_run_this_tree
 from interact_support import append_carried_log_record, record_claim, serving
 from model_folds import leaf_page
 
@@ -128,7 +127,6 @@ def test_taking_over_a_page_held_at_another_shape_leaves_one_owner(
 
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "taker")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    hooks_run_this_tree("taker")
     assert transaction_model.claim_page(page_dir)
 
     assert state_model.CLAIM.others(payload) == []
@@ -169,7 +167,6 @@ def test_a_rolled_back_takeover_leaves_the_other_shapes_holder_in_place(
     held = other.read_bytes()
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "taker")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    hooks_run_this_tree("taker")
 
     transition = transaction_model.take_page_claim(page_dir)
     assert transition is not None and not other.exists()

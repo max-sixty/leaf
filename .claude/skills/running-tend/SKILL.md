@@ -32,10 +32,14 @@ prose or test polish unless they expose one of those problems. Those findings as
 change to cover more or read better; a finding that it adds more than it buys is
 none of them.
 
-The verdict rests on that weighing. Weigh the change before searching it for
-defects, and revisit the weighing when a defect shows a cost it missed: on Tend's own
-pull request a defect found in an addition gets fixed and the addition lands, so for
-an addition the weighing rejects, the rejection is the finding, not its defect.
+The verdict rests on that weighing. Before searching the change for defects, weigh it
+against the recent history of the files it touches to see whether earlier commits have
+patched the same mechanism, and revisit the weighing when a defect shows a cost it
+missed: on Tend's own pull request a defect found in an addition gets fixed and the
+addition lands, so for an addition the weighing rejects, the rejection is the finding,
+not its defect. When a change adds core complexity whose code cost the maintainer has
+not approved, leave the decision with the maintainer instead of approving. Their
+earlier pick of a look or design, made before they saw that cost, doesn't approve it.
 
 A diff that settles its symptom without reaching the underlying issue is an
 architectural seam: name the issue, and withhold approval unless the change meets the

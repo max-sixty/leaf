@@ -18,7 +18,7 @@ the agent's side of the page, which the panel shows as Page closed.
 
 For finite checks, prefer `leaf-dev probe` or `stills`, which close their servers when
 they finish. Serve a scratch or repro page only with those or a plain `leaf-dev preview
---source`, never the session's own `leaf server start` or `page claim`, which bind the
+--source`, never `leaf server start` or `page claim`, which bind the
 page to the session (a subagent's parent), whose turn-end checks and On me list then
 fill with its asks. Serve the smallest fixture that keeps the journey and its
 surroundings. Separate page directories keep reviewers' comments apart, and fresh
@@ -27,11 +27,13 @@ process. Close a browser session you opened when you finish with it; a custom ru
 closes its servers and browsers on success, failure and cancellation. Previews and
 trace viewers handed to the user keep running for their review.
 
-A preview from this checkout connects to no chat or session (`SKILL.md`, "Run
-`leaf`"), so hear the user's comments on it with `<root>/bin/leaf wait PAGE`. In Codex,
-open the printed URL with the section's fragment through
-`mcp__codex_app__open_in_codex` as a browser target with `placement: "right"`.
-Comments inside a live sample stay in that sample.
+A `--user` preview claims the page for the session that started it, so the user's
+comments reach the session through its normal hooks. To test a change that bumps
+the page protocol ahead of the session's hooks, run `uv run leaf-dev journey
+session` (which runs this checkout's hooks) rather than a hooked session's
+`--user` preview. In Codex, open the printed URL with the section's fragment
+through `mcp__codex_app__open_in_codex` as a browser target with
+`placement: "right"`. Comments inside a live sample stay in that sample.
 
 ## Compare checkout versions
 

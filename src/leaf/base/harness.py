@@ -53,7 +53,6 @@ from leaf.base.state import (
     flocked,
     hold_mode,
     object_schema,
-    runs_session,
     session_file,
     session_live,
     session_lock_path,
@@ -1127,30 +1126,15 @@ def session_harness() -> Harness | None:
     Code shell, or Claude Code from Pi's, states both sessions. The harness running
     the command is the nearest one, so where more than one is implied they are
     ranked by how far above this process each one's `process_pid` runs, and the
-    order below breaks a tie.
-
-    A Leaf that doesn't act for that session (`state.runs_session`), such as a
-    checkout's `bin/leaf` run from the session's shell, finds no harness, and so acts
-    as a command from a bare shell does: it claims nothing, writes none of the
-    session's records, and serves a page unclaimed. The user chose that developing
-    Leaf works as developing any project does, so a checkout's version, page
-    protocol included, never reaches the session. A command whose result the agent
-    would read as the session's says so (`unserved_session`)."""
+    order below breaks a tie."""
     named = _named_session()
-    if named is None or not runs_session(named[1]):
+    if named is None:
         return None
     harness, session = named
     return harness(
         session=session,
         agent=os.environ.get(AGENT_VARIABLE) or harness.default_agent,
     )
-
-
-def unserved_session() -> str | None:
-    """The session the environment names where this Leaf doesn't act for it
-    (`session_harness`), or None."""
-    named = _named_session()
-    return named[1] if named is not None and not runs_session(named[1]) else None
 
 
 def _named_session() -> tuple[type[EnvironmentHarness], str] | None:

@@ -32,16 +32,13 @@ prose or test polish unless they expose one of those problems. Those findings as
 change to cover more or read better; a finding that it adds more than it buys is
 none of them.
 
-The verdict rests on that weighing. Weigh the change before searching it for
-defects, and revisit the weighing when a defect shows a cost it missed: on Tend's own
-pull request a defect found in an addition gets fixed and the addition lands, so for
-an addition the weighing rejects, the rejection is the finding, not its defect.
-Before weighing a change to `browser/runtime/` or `src/leaf/`, read `git log --follow`
-on the files it touches to see whether earlier commits have already patched the same
-mechanism. Submit `COMMENT` rather than `APPROVE` whenever the diff introduces a
-change held by **The maintainer decides** — a symptom report, an earlier pick made
-without seeing this code cost, or a trade-off noted in the pull request description
-leaves that decision open.
+The verdict rests on that weighing. Weigh the change against the mechanism's recent
+history before searching it for defects, and revisit the weighing when a defect shows
+a cost it missed: on Tend's own pull request a defect found in an addition gets fixed
+and the addition lands, so for an addition the weighing rejects, the rejection is the
+finding, not its defect. When a change adds core complexity that the maintainer has
+not approved — for instance, building on an earlier pick of the view or design rather
+than the code cost — leave the decision with the maintainer instead of approving.
 
 A diff that settles its symptom without reaching the underlying issue is an
 architectural seam: name the issue, and withhold approval unless the change meets the

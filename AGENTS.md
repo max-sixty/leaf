@@ -332,9 +332,10 @@ A contract one module owns goes in that module's header, and a helper's contract
 its docstring. A contract several modules share goes in the protocol reference for
 that boundary, which says what each side relies on, not how one side provides it. A
 header also states the product decisions its module embodies, each with its reason,
-whether the user made it, and what an alternative cost when it was tried, for a later
-change to weigh again. A change that reverses a decision rewrites its statement
-and says so in its commit.
+what the user actually approved (the view, the design, or the code cost) where they
+weighed in, and what an alternative cost when it was tried, for a later change to
+weigh again. A change that reverses a decision rewrites its statement and says so in
+its commit.
 
 Text in the tree, comments, tests and eval cases included, says what holds now
 rather than how it came to be. The date of a decision or change, the request or

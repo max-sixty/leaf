@@ -52,6 +52,23 @@
    by its lowercased tag, with the event as `detail`, as `BrowserHost.defineElement`
    dispatches one.
 
+   Types. `defineWidget` takes the component's own types, so the type check holds a
+   widget to the props and calls above. `inputs` returns the props as the `props`
+   Schema types them, and may leave out only optional ones, such as `state` and the
+   `properties`. A prop named in `properties` that the Schema requires still comes
+   from `inputs`. A widget may have no `inputs` where every prop is optional. A
+   member's `get` reads the Model, and its `set` returns a message. Each Command and
+   Mount whose requirement the component's type carries asks only for Leaf's services
+   or `Html.Host`. The check misses a prop `inputs` returns that the component lacks,
+   and it trusts the component's own type for `state`.
+
+   A part of the component typed `any` drops its requirement from the component's
+   type. So `view` infers its `h` from the component, and a separate view function
+   takes its `h` as `Html.H<Msg>`. An update over an empty Model that returns
+   `$.model` in one branch and a step in another drops the step's requirement too: a
+   step is a `{}`, so the union keeps only the Model. Such an update returns `$` where
+   nothing changes.
+
    Effects on its own nodes. The component focuses, scrolls, measures or selects a
    node its view drew with Effect UI's `HtmlCommand`, on an `Html.ref` the view
    attached, which runs once the draw its update caused has committed. The element
@@ -203,7 +220,15 @@ import { share } from "./base/snapshot.js";
  *  sets one and off a Leaf page. A component's own `props` Schema extends it. */
 export const widgetProps = { state: Schema.optional(Schema.Unknown) };
 
-/** A property that reads and writes the component's Model. */
+// What a component's Commands and Mounts may ask for: Leaf's services and the
+// `Html.Host` its mount gives it (host/effect-root.ts).
+
+// The options of a widget whose component takes `Props`, holds `Model` and hears `Msg`.
+// `inputs` returns the props and may leave out optional ones, such as `state`, which
+// Leaf sets, and the `properties`, which the page's code may set.
+
+// A widget leaves its options out, or `inputs` out of them, only where every prop is
+// optional, since nothing else gives a required one.
 
 // Every member Leaf reads off a widget's element (runtime-globals.d.ts), `lfHold`
 // included, which Leaf reads off the outlet a widget returns, the element itself where
@@ -367,7 +392,7 @@ export function declare(node, declarations) {
 export function defineWidget(
   tag,
   component,
-  { shadow = false, statics, inputs, properties = [], members = {} } = {},
+  ...[{ shadow = false, statics, inputs, properties = [], members = {} } = {}]
 ) {
   const Widget = class extends HTMLElement {
     static {
@@ -574,11 +599,8 @@ export function defineWidget(
       // A shadow root is a container as an element is, as `defineElement` mounts one.
       const container = (this.#container = this.shadowRoot ?? this.#box());
       elementOf.set(container, this);
-      const root = (this.#root = mountRoot(
-        component,
-        this.#props(),
-        container,
-        {
+      const root = (this.#root = Effect.runSync(
+        mountRoot(component, this.#props(), container, {
           key: `${tag}:${mounts++}`,
           onEmit: (event) => this.#emit(event),
           fallback: (failure, h) => {
@@ -586,9 +608,7 @@ export function defineWidget(
             queueMicrotask(() => failSoft(this, Cause.squash(failure.cause)));
             return this.shadowRoot ? h.slot : h.span;
           },
-          services: leafServices(this),
-        },
-        scope,
+        }).pipe(Effect.provide(leafServices(this)), Scope.provide(scope)),
       ));
       const held = this.#held.splice(0);
       for (const message of held) root.send(message);

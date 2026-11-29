@@ -10,9 +10,9 @@ import { keepFieldKeys } from "../base/field-keys.js";
 // stop at it (base/field-keys.js). Its prompt is Leaf's words, as an empty comment box's
 // are, so it wears Leaf's face (base/voice.js). `searchFieldMarks` is what makes a
 // `wa-input` Leaf's search field, its attributes and properties: `searchField` writes
-// them on one it makes, and an Effect UI view draws them on its own, as the Page Map
-// does (panel/page-map-dialog.ts), and keeps the keys typed into it with
-// `keepFieldKeys` from a Mount.
+// both on one it makes, and an Effect UI view draws the attributes on its own and
+// hands it to `asSearchField` from a Mount, as the Page Map does
+// (panel/page-map-dialog.ts).
 export const searchFieldMarks = (cls, { name, label, placeholder = label }) => ({
   attributes: {
     ...offerAttributes("wa-input", `lf-search-field lf-label-hidden ${cls}`),
@@ -34,14 +34,19 @@ export const searchFieldMarks = (cls, { name, label, placeholder = label }) => (
   },
 });
 
-export function searchField(cls, options) {
-  const { attributes, properties } = searchFieldMarks(cls, options);
-  const field = document.createElement("wa-input");
-  for (const [name, value] of Object.entries(attributes))
-    field.setAttribute(name, value);
+/** Make `field`, a `wa-input` carrying the marks' attributes, Leaf's search field. */
+export function asSearchField(field, { properties }) {
   Object.assign(field, properties);
   keepFieldKeys(field);
   return field;
+}
+
+export function searchField(cls, options) {
+  const marks = searchFieldMarks(cls, options);
+  const field = document.createElement("wa-input");
+  for (const [name, value] of Object.entries(marks.attributes))
+    field.setAttribute(name, value);
+  return asSearchField(field, marks);
 }
 
 // A label a widget writes, and which kind of word it is. Most are things to do — "Save",

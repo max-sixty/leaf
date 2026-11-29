@@ -23,6 +23,7 @@ import {
   ref,
   render,
 } from "/vendor/lit.js";
+import type { Html } from "/vendor/effect-ui.js";
 import { setRenderedChildren } from "../../dom/dom-children.js";
 import { generatedElement, worksInside } from "../../dom/widget-elements.js";
 import { offeredAction } from "../../lib/controls.js";
@@ -264,16 +265,16 @@ export const threadHeadingWords = (thread: Parameters<typeof titlePending>[0]) =
 });
 
 /** The heading `words` says, drawn by an Effect UI view with its builder `h`. */
-export const threadHeadingNodes = (
-  h: any,
+export const threadHeadingNodes = <Msg>(
+  h: Html.H<Msg>,
   { pending, name }: ReturnType<typeof threadHeadingWords>,
-): unknown =>
+) =>
   pending
     ? [
         h.span.class("lf-thread-name-pending").children("Generating thread name…"),
         h.span.class("lf-quiet").children(` ${name}`),
       ]
-    : name;
+    : [name];
 
 // What the head line over a thread's view reads where no title is on its way, in
 // Leaf's voice, as Deleted is.

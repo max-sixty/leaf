@@ -81,8 +81,7 @@ import { iconAttributes, iconMarkup } from "../lib/icon-paths.js";
 import { keys, paintKeys, paintKeysWithin } from "../dom/keyboard/scopes.js";
 import { coarsePointer } from "../base/pointer.js";
 import { rowWalk } from "../records/walk-position.js";
-import { searchFieldMarks } from "../dom/control-labels.js";
-import { keepFieldKeys } from "../base/field-keys.js";
+import { asSearchField, searchFieldMarks } from "../dom/control-labels.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import {
@@ -98,7 +97,8 @@ import {
   trackContributionControl,
 } from "../features/contribution-controls.js";
 import { railStands } from "../readings/content-layout.js";
-import { afterDraw, mountRoot, type Root } from "../host/effect-root.js";
+import { afterDraw, mountRoot } from "../host/effect-root.js";
+import type { Renderer } from "@effect/ui";
 import { effect as watch } from "/vendor/signals-core.js";
 
 import { contributionItemKey, KINDS } from "../base/contribution-model.js";
@@ -129,17 +129,26 @@ type Headings = ReadonlyMap<string, Heading>;
 // The component
 // ---------------------------------------------------------------------------
 
-// Compared as itself: Effect UI compares Mount args that differ by reference with
-// `Equal.equals`, which would walk an entry's records and the elements they hold.
-const Itself = Schema.Any.annotate({
-  toEquivalence: () => (a: unknown, b: unknown) => a === b,
-});
+// What the owner derives, which no one decodes, so each Schema checks only its shape.
+const GroupsSchema = Schema.declare<readonly Group[]>(
+  (value): value is readonly Group[] => Array.isArray(value),
+);
+const ActionSchema = Schema.declare<Action>(
+  (value): value is Action => typeof value === "object" && value !== null,
+);
+const HeadingsSchema = Schema.declare<Headings>(
+  (value): value is Headings => value instanceof Map,
+);
+// Mount args compared as themselves: Effect UI compares args that differ by reference
+// with `Equal.equals`, which would walk an entry's records and the elements they hold.
+const itself = <T>(schema: Schema.declare<T>) =>
+  schema.annotate({ toEquivalence: () => (a: T, b: T) => a === b });
 
 const PageMapProps = Schema.Struct({
   // The groups `marginMapGroups` derives, compared as themselves, and what each
   // thread's row names it, by the row's key (`deriveSheet`).
-  groups: Schema.Any,
-  headings: Schema.Any,
+  groups: GroupsSchema,
+  headings: HeadingsSchema,
   // Whether the map has entries, open or not, which its search's keys read.
   hasEntries: Schema.Boolean,
 });
@@ -169,10 +178,16 @@ const PageMapEvent = UiSchema.TaggedEnum({
   Closed: {},
 });
 type PageMapEventType = (typeof PageMapEvent)["Type"];
+// The component's message, and the builder a view function draws with.
+type Msg = (typeof PageMapMessage)["Type"];
+type H = Html.H<Msg>;
 
+// A row's ref, a button's or a status's, by its key; both name one ref.
 const RowRef = Html.ref("PageMap.row", "button");
+const StatusRef = Html.ref("PageMap.row", "span");
 const GroupRef = Html.ref("PageMap.group", "section");
 const SearchRef = Html.ref("PageMap.search", "wa-input");
+const WaInput = Html.customElement({ tag: "wa-input" });
 const CloseRef = Html.ref("PageMap.close", "button");
 
 const SEARCH = searchFieldMarks("lf-page-map-search", {
@@ -207,10 +222,14 @@ const noop = () => Component.noop;
 const PresentRow = Mount.make(
   "PageMap.row",
   {
-    args: { action: Itself, related: Schema.Array(Schema.String) },
+    args: { action: itself(ActionSchema), related: Schema.Array(Schema.String) },
     beforeCommit: true,
   },
-  (control: HTMLElement, _args: unknown, changes: Stream.Stream<any>) => {
+  (
+    control: HTMLElement,
+    _args: unknown,
+    changes: Stream.Stream<{ action: Action; related: readonly string[] }>,
+  ) => {
     let stop = () => {};
     return Stream.runForEach(changes, ({ action, related }) =>
       Effect.sync(() => {
@@ -235,22 +254,32 @@ function presentRow(control: HTMLElement, action: Action, related: readonly stri
   presentContributionReceipts(control, action.receipt, action.awaitsUser);
 }
 
-// The search's own keys, declared on the editor inside it so they stand before its
-// typing, which keeps Down and Enter as caret and form keys that do nothing in a
-// one-line box. Escape stays the dialog's. The keys typed into it stop at it. Each key
-// reads the rows the list shows as it is pressed, the list being the search's sibling.
-const SearchKeys = Mount.makeStream(
-  "PageMap.searchKeys",
+// The search: Leaf's search field (`asSearchField`), whose words reach the Model as
+// the user types, and its own keys, declared on the editor inside it so they stand
+// before its typing, which keeps Down and Enter as caret and form keys that do nothing
+// in a one-line box. Escape stays the dialog's. Each key reads the rows the list shows
+// as it is pressed, the list being the search's sibling.
+const SearchField = Mount.makeStream(
+  "PageMap.search",
   { args: { hasEntries: Schema.Boolean } },
   (
-    field: HTMLElement & { updateComplete: Promise<unknown>; input: HTMLInputElement },
+    field: HTMLElementTagNameMap["wa-input"],
     args: { hasEntries: boolean },
     changes: Stream.Stream<{ hasEntries: boolean }>,
   ) =>
-    Stream.callback((queue: any) =>
+    Stream.callback<Msg>((queue) =>
       Effect.gen(function* () {
         let latest = args;
-        keepFieldKeys(field);
+        asSearchField(field, SEARCH);
+        const typed = () =>
+          Queue.offerUnsafe(
+            queue,
+            PageMapMessage.Searched({ query: field.value ?? "" }),
+          );
+        field.addEventListener("input", typed);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => field.removeEventListener("input", typed)),
+        );
         yield* Effect.forkScoped(
           Stream.runForEach(changes, (next) =>
             Effect.sync(() => {
@@ -261,7 +290,7 @@ const SearchKeys = Mount.makeStream(
         yield* Effect.promise(() => field.updateComplete);
         const first = () =>
           shownRows(field.parentElement?.querySelector(".lf-page-map-list"))[0];
-        const onFirst = (message: (fields: { key: string }) => unknown) => () => {
+        const onFirst = (message: (fields: { key: string }) => Msg) => () => {
           const key = first()?.dataset.lfMapKey;
           if (key !== undefined) Queue.offerUnsafe(queue, message({ key }));
         };
@@ -294,7 +323,13 @@ const SearchKeys = Mount.makeStream(
 // each draw marks them to be read again on the next frame.
 const Repaint = Mount.make(
   "PageMap.repaint",
-  { args: { groups: Itself, query: Schema.String, hasEntries: Schema.Boolean } },
+  {
+    args: {
+      groups: itself(GroupsSchema),
+      query: Schema.String,
+      hasEntries: Schema.Boolean,
+    },
+  },
   (body: HTMLElement, _args: unknown, changes: Stream.Stream<unknown>) =>
     Stream.runForEach(changes, () =>
       Effect.sync(() => paintKeysWithin(body.parentNode ?? body)),
@@ -308,7 +343,7 @@ const pressed = (key: string) => (press: { pointerType: string }) =>
 // A row's kind leads it, its name follows, and what it says of its state, such as
 // whose turn a thread is, ends it, where Threads says the same. A thread's row names
 // it as Threads does (`threadHeading`).
-const rowFace = (h: any, action: Action, heading: Heading | undefined) => [
+const rowFace = (h: H, action: Action, heading: Heading | undefined) => [
   h.span
     .class("lf-row-lead")
     .children(
@@ -321,22 +356,22 @@ const rowFace = (h: any, action: Action, heading: Heading | undefined) => [
   h.span
     .class("lf-page-map-action-label-word lf-row-main")
     .children(
-      heading
+      ...(heading
         ? threadHeadingNodes(h, heading)
         : voicedNodes(
             h,
             (action.kind === "item" ? action.visibleWords : undefined) ??
               action.visibleLabel,
-          ),
+          )),
     ),
   action.context
     ? h.span
         .class("lf-page-map-action-context lf-row-end")
-        .children(voicedNodes(h, action.context))
+        .children(...voicedNodes(h, action.context))
     : null,
 ];
 
-const itemRow = (h: any, action: ItemAction, heading: Heading | undefined) =>
+const itemRow = (h: H, action: ItemAction, heading: Heading | undefined) =>
   h.button
     .key(action.key)
     .ref(RowRef.at(action.key))
@@ -364,25 +399,36 @@ const relatedControlIds = (action: ControlAction, actions: readonly Action[]) =>
   );
 };
 
-const controlRow = (h: any, action: ControlAction, actions: readonly Action[]) =>
-  (action.record.behavior === "status"
-    ? h.span.class("lf-page-map-action lf-row-plain")
+const controlRow = (h: H, action: ControlAction, actions: readonly Action[]) => {
+  const marks = {
+    id: action.id,
+    "data-lf-map-key": action.key,
+    "data-lf-map-margin-entry": action.key,
+  };
+  const present = PresentRow({ action, related: relatedControlIds(action, actions) });
+  const face = rowFace(h, action, undefined);
+  return action.record.behavior === "status"
+    ? h.span
+        .key(action.key)
+        .ref(StatusRef.at(action.key))
+        .class("lf-page-map-action lf-row-plain")
+        .attrs(marks)
+        .onMount(present)
+        .children(...face)
     : h.button
+        .key(action.key)
+        .ref(RowRef.at(action.key))
         .attrs(pressAttributes("row", "lf-page-map-action"))
+        .attrs(marks)
         .on("click", pressed(action.key))
-  )
-    .key(action.key)
-    .ref(RowRef.at(action.key))
-    .attr("id", action.id)
-    .attr("data-lf-map-key", action.key)
-    .attr("data-lf-map-margin-entry", action.key)
-    .onMount(PresentRow({ action, related: relatedControlIds(action, actions) }))
-    .children(...rowFace(h, action, undefined));
+        .onMount(present)
+        .children(...face);
+};
 
 // A group's rows depend on the group and the headings alone, which `deriveSheet`
 // replaces only when the entries change, so a search keystroke updates each section's
 // `hidden` and leaves its rows alone.
-const groupRows = (h: any, group: Group, headings: Headings) =>
+const groupRows = (h: H, group: Group, headings: Headings) =>
   h.div
     .class("lf-page-map-actions lf-rows")
     .children(
@@ -396,7 +442,7 @@ const groupRows = (h: any, group: Group, headings: Headings) =>
 // A group's band cuts its location's name where the band ends (controls.css,
 // `.lf-rows-group`), in a part with no space around it, so the heading reads as the
 // name alone.
-const groupView = (h: any, group: Group, headings: Headings, query: string) =>
+const groupView = (h: H, group: Group, headings: Headings, query: string) =>
   h.section
     .key(group.key)
     .ref(GroupRef.at(group.key))
@@ -410,16 +456,12 @@ const groupView = (h: any, group: Group, headings: Headings, query: string) =>
       h.lazy(groupRows, group, headings),
     );
 
-const searchView = (h: any, value: string, hasEntries: boolean) => {
-  let field = h.el("wa-input").ref(SearchRef).attrs(SEARCH.attributes);
-  for (const [name, initial] of Object.entries(SEARCH.properties))
-    field = field.prop(name, name === "value" ? value : initial);
-  return field
-    .on("input", ({ value }: { value: string }) =>
-      PageMapMessage.Searched({ query: value }),
-    )
-    .onMount(SearchKeys({ hasEntries }));
-};
+const searchView = (h: H, value: string, hasEntries: boolean) =>
+  WaInput(h)
+    .ref(SearchRef)
+    .attrs(SEARCH.attributes)
+    .prop("value", value)
+    .onMount(SearchField({ hasEntries }));
 
 export const PageMap = Html.component({
   name: "PageMap",
@@ -430,7 +472,7 @@ export const PageMap = Html.component({
 }).make({
   init: () => ({ query: "" }),
   update: {
-    Opened: ($: any, { fresh, group, row, coarse }: any) => {
+    Opened: ($, { fresh, group, row, coarse }) => {
       let step = fresh ? $.evolve({ query: "" }) : $;
       // A finger's opening, the search emptied, lands on the first row.
       const to = row ?? (coarse && fresh ? firstRow($.props.groups) : null);
@@ -442,23 +484,25 @@ export const PageMap = Html.component({
             behavior: "instant",
           }),
         );
-      const destination: any = to ? RowRef.at(to) : coarse ? CloseRef : SearchRef;
-      return step.run(HtmlCommand.focus(destination, noop));
+      return step.run(
+        to
+          ? HtmlCommand.focus(RowRef.at(to), noop)
+          : coarse
+            ? HtmlCommand.focus(CloseRef, noop)
+            : HtmlCommand.focus(SearchRef, noop),
+      );
     },
-    Searched: ($: any, { query }: { query: string }) => $.evolve({ query }),
-    SteppedIntoRows: ($: any, { key }: { key: string }) =>
+    Searched: ($, { query }) => $.evolve({ query }),
+    SteppedIntoRows: ($, { key }) =>
       $.run(HtmlCommand.focus(RowRef.at(key), noop)).run(
         HtmlCommand.scrollIntoView(RowRef.at(key), noop, { block: "nearest" }),
       ),
-    OpenedFirst: ($: any, { key }: { key: string }) =>
-      $.emit(PageMapEvent.Pressed({ key, keyboard: true })),
-    Pressed: ($: any, { key, keyboard }: { key: string; keyboard: boolean }) =>
-      $.emit(PageMapEvent.Pressed({ key, keyboard })),
-    PressedClose: ($: any) => $.emit(PageMapEvent.Closed()),
+    OpenedFirst: ($, { key }) => $.emit(PageMapEvent.Pressed({ key, keyboard: true })),
+    Pressed: ($, { key, keyboard }) => $.emit(PageMapEvent.Pressed({ key, keyboard })),
+    PressedClose: ($) => $.emit(PageMapEvent.Closed()),
   },
-  view: (h: any, model: typeof PageMapModel.Type) => {
-    const groups = h.props.groups as readonly Group[];
-    const headings = h.props.headings as Headings;
+  view: (h, model) => {
+    const { groups, headings } = h.props;
     const query = needle(model.query);
     const shown = groups.filter((group) => shows(group, query)).length;
     return h.div
@@ -529,7 +573,11 @@ export function createPageMapDialog({
   // The component, and the nodes its first draw made that the owner reads: the list,
   // which scrolls, and the search, where focus goes when a refresh takes the row the
   // user was on.
-  let view: Root | null = null;
+  let view: Renderer.Root<
+    typeof PageMapModel.Type,
+    typeof PageMapMessage.Type,
+    typeof PageMapProps.Type
+  > | null = null;
   let list: HTMLElement = dialog;
   let search: HTMLElement = dialog;
   // The Map is a row of the page's controls while it has entries, which a keyboard
@@ -787,19 +835,16 @@ export function createPageMapDialog({
       paintKeys();
     });
     root.append(dialog);
-    view = mountRoot(
-      PageMap,
-      { groups, headings, hasEntries: false },
-      dialog,
-      {
+    // The dialog stands for the page's life, and its view with it.
+    view = Effect.runSync(
+      mountRoot(PageMap, { groups, headings, hasEntries: false }, dialog, {
         key: "page-map",
         onEmit: heard,
-        fallback: (failure: any, h: any) => {
+        fallback: (failure, h) => {
           queueMicrotask(() => reportError(Cause.squash(failure.cause)));
           return h.span;
         },
-      },
-      Scope.makeUnsafe(),
+      }).pipe(Scope.provide(Scope.makeUnsafe())),
     );
     list = dialog.querySelector<HTMLElement>(".lf-page-map-list") ?? dialog;
     search = dialog.querySelector<HTMLElement>(".lf-page-map-search") ?? dialog;

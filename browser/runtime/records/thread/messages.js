@@ -24,6 +24,7 @@ import {
   ref,
   render,
 } from "/vendor/lit.js";
+
 import { setRenderedChildren } from "../../dom/dom-children.js";
 import { generatedElement, worksInside } from "../../dom/widget-elements.js";
 import { offeredAction } from "../../lib/controls.js";
@@ -222,7 +223,7 @@ export const threadHeadingNodes = (h, { pending, name }) =>
         h.span.class("lf-thread-name-pending").children("Generating thread name…"),
         h.span.class("lf-quiet").children(` ${name}`),
       ]
-    : name;
+    : [name];
 
 // What the head line over a thread's view reads where no title is on its way, in
 // Leaf's voice, as Deleted is.

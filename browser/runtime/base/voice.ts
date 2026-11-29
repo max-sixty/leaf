@@ -18,6 +18,7 @@
    So a seat never decides a voice: each word reaches it with its speaker, or as the
    interface's own. */
 import { html } from "/vendor/lit.js";
+import type { Html } from "/vendor/effect-ui.js";
 
 // What an empty comment box says, in every box, at rest and with the caret in, in
 // Leaf's voice. The user chose these, with the ellipsis a box that prompts for words
@@ -81,7 +82,7 @@ export const voiced = (words: Words) =>
   );
 
 /** The same, drawn by an Effect UI view with its builder `h`. */
-export const voicedNodes = (h: any, words: Words): unknown[] =>
+export const voicedNodes = <Msg>(h: Html.H<Msg>, words: Words) =>
   runOf(words).map((part) =>
     typeof part === "string"
       ? part

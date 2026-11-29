@@ -22,14 +22,14 @@
      because the verb is unavailable or the page runs without Leaf. Leaf has set the
      new `state` before the Command runs to its end, so a component that draws from
      `state` maps the delivery to nothing.
-   - `SendDraft` is `RecordAction` for words the draft named `draft` holds
-     (records/drafts.js, `draft`): the action goes under the attempt of the draft's
-     current generation, so a resend after a reload is the same gesture, and the
-     draft reads empty while it travels. Admission settles that generation, and the
-     service succeeds with `admitted`; `refused` where the words are back in the
-     draft, as after the server refuses the action or Leaf can't send it; and
-     `unrecorded` where the draft holds no words, as once another tab sent or
-     discarded them, or off Leaf.
+   - `SendDraft` records `verb` and `detail` as `RecordAction` does, for the words
+     the draft named `draft` holds (records/drafts.js, `draft`). The action goes under
+     the attempt of the draft's current words, so a resend after a reload is the same
+     gesture, and the draft reads empty while the action travels. It succeeds with
+     `admitted` once the server admits the action, which settles those words; with
+     `refused` where the draft holds words to send again afterwards, as the words a
+     refusal gave back or newer ones; and with `unrecorded` where the draft holds
+     none, as once another tab sent or discarded them, or off Leaf.
    - `TakeBack` is `lf-undo`: it takes back the action in force for `verb`, or for
      one of its units, and succeeds with the delivery as `RecordAction` does.
    - `OpenObligation` takes the user to the obligation whose id is `id` where it is

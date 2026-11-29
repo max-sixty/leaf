@@ -103,7 +103,8 @@
  *   save in flight, whether one was refused, and the typing rest above.
  * - A save is `StartedSave`, whose update records the edit with `SendDraft`
  *   (widget-services.js) under the draft's attempt. A refusal gives the words back to
- *   the draft, and the editor opens on them again once the Model says it failed.
+ *   the draft, where `EditDraft` hears them and opens the editor on them again, and
+ *   the update shows Retry.
  *
  * As the editor the user was in closes, they go back to Edit, so a keyboard user isn't
  * dropped at the page top: the update focuses it once the toolbar draws it
@@ -398,6 +399,7 @@ class DraftEditing {
           return;
         if (!this.#args.available) return;
         event.preventDefault();
+        if (this.#waitsForSave()) return;
         this.#open(undefined, caretAt(this.#body, event.clientX, event.clientY));
       },
       { signal },
@@ -407,14 +409,26 @@ class DraftEditing {
     // behind it and the box would open under whatever the user is doing here; it takes
     // up the words at the next opening either way (`#open` reads the store). A
     // settlement is the case that does move this tab: the words are sent or discarded,
-    // so an open box holding them has nothing left to hold.
+    // so an open box holding them has nothing left to hold. So does a refusal of this
+    // box's own save: its words come back to the draft while the save is in flight, and
+    // the box opens on them again before the refusal's notice looks for them. A press
+    // away may have taken the user on to another place, such as the next draft's
+    // editor, which keeps the focus.
     this.#stops.push(
       this.#edit.watch(
         (text) => {
           if (text === null) this.#close(false);
-          else if (this.#editor && this.#editor.value !== text) {
+          else if (this.#editor) {
+            if (this.#editor.value === text) return;
             this.#editor.value = text;
             this.#restText();
+          } else if (this.#args.submitted !== null) {
+            const here = document.activeElement;
+            this.#open(
+              text,
+              undefined,
+              !here || here === document.body || this.#host.contains(here),
+            );
           }
         },
         {
@@ -424,7 +438,9 @@ class DraftEditing {
               ? {
                   where: host,
                   input: () => this.#editor,
-                  open: () => this.#open(undefined, undefined, false),
+                  open: () => {
+                    if (!this.#waitsForSave()) this.#open(undefined, undefined, false);
+                  },
                 }
               : null,
         },
@@ -434,7 +450,7 @@ class DraftEditing {
     // Discard, so it never reads as saved while it still holds their words.
     this.#stops.push(
       onCurrentLocation((node) => {
-        if (this.#args.typing && node !== this.#editor) this.#keepTools();
+        if (this.#editor && node !== this.#editor) this.#keepTools();
       }),
     );
   }
@@ -442,7 +458,6 @@ class DraftEditing {
   show(args) {
     const drew =
       args.editing !== this.#args.editing || args.failed !== this.#args.failed;
-    const refused = args.failed && !this.#args.failed;
     const busy = args.submitted !== null;
     if (busy && this.#args.submitted === null)
       this.#host.setAttribute("aria-busy", "true");
@@ -450,17 +465,6 @@ class DraftEditing {
       this.#host.removeAttribute("aria-busy");
     this.#args = args;
     if (this.#editor) this.#editor.readOnly = !args.available;
-    // A refused save gave its words back to the draft (`SendDraft`), so the editor opens
-    // on them again. A press away may have taken the user on to another place, such as
-    // the next draft's editor, which keeps the focus.
-    if (refused && !this.#editor) {
-      const here = document.activeElement;
-      this.#open(
-        undefined,
-        undefined,
-        !here || here === document.body || this.#host.contains(here),
-      );
-    }
     if (!this.#rests) this.#holdText();
     // The toolbar has drawn the controls and title the rows name: Leaf reads them again.
     if (drew) this.#sayKeys(this.#host);
@@ -485,24 +489,28 @@ class DraftEditing {
     return this.#tools.querySelector(`[data-lf-draft-action="${key}"]`);
   }
 
-  // The toolbar stands and takes presses as it does before any typing.
+  // The toolbar stands and takes presses as it does before any typing. The update
+  // keeps the Model as it is where typing never put the toolbar away.
   #keepTools() {
     this.#arming.reset();
-    if (this.#args.typing) this.#send(DraftMessage.KeptTools());
+    this.#send(DraftMessage.KeptTools());
+  }
+
+  // Whether a save is in flight, which a gesture that would open the editor waits for.
+  #waitsForSave() {
+    if (this.#args.submitted === null) return false;
+    window.dispatchEvent(
+      new CustomEvent("lf-error", {
+        detail: "Wait for the current edit to finish saving",
+      }),
+    );
+    return true;
   }
 
   #open(seed, at, arrive = true) {
     this.#returnMotion?.cancel();
     this.#returnMotion = null;
     if (this.#editor) return;
-    if (this.#args.submitted !== null) {
-      window.dispatchEvent(
-        new CustomEvent("lf-error", {
-          detail: "Wait for the current edit to finish saving",
-        }),
-      );
-      return;
-    }
     const editor = offer("leaf-text", "lf-draft-edit");
     editor.dataset.lfRuntime = "";
     // It stands where the prose did, so it reads in the prose's faces.

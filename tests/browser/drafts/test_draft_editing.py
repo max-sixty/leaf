@@ -24,6 +24,7 @@ from render_harness import (
     http_error_console,
     leaf_page,
     open_page,
+    panel_says,
     press_draft_control,
     resized,
     round_trip,
@@ -973,7 +974,8 @@ def test_a_refused_save_from_a_press_away_leaves_the_focus_where_it_went(
 ):
     """The user leaves one draft by pressing Edit on the next, which saves the first.
     When that save is refused, the first reopens with Retry, and the user keeps typing
-    in the second rather than having the focus pulled back."""
+    in the second rather than having the focus pulled back. The words stand in the box
+    that reopened, so the refusal says nothing of keeping them out of view."""
     page = open_page(
         browser,
         serve(
@@ -998,6 +1000,7 @@ def test_a_refused_save_from_a_press_away_leaves_the_focus_where_it_went(
         re.compile(r"\bRetry\b")
     )
     expect(second.locator("leaf-text")).to_be_focused()
+    assert "Draft kept" not in panel_says(page)
     consume_browser_errors(page, http_error_console(400))
 
 

@@ -74,15 +74,18 @@ fold again. Leaf reads the key once, as it first sees the disclosure. Leave the 
 where nothing makes it unique, as for a widget with no id. Page markup refuses the
 attribute: it is for disclosures a widget draws.
 
-Leaf restores the kept fold before the disclosure first paints, whether the widget
-draws it in its own box in the light DOM or in its shadow root, which Leaf watches once
-the widget connects (`lf-connect`). Leaf skips a saved close when it would hide focus,
-and keeps the open fold the disclosure then shows. On each `toggle`, after the user's
-press or the widget's own fold through the node, Leaf keeps whether the disclosure is
-open, and removes the key once it is back to the fold it had when Leaf first saw it.
-Leaf keeps no fold for a disclosure in a `name` group. The view writes `open` only as
-the disclosure arrives, as an attribute that never changes, and the Model holds no copy
-of the fold (`effect-widget.js`, "Effect UI's limits", says why).
+Leaf keeps the fold of a disclosure drawn as Leaf starts its widgets or later, which is
+every disclosure a widget draws, and restores it before the disclosure first paints,
+whether the widget draws it in its own box in the light DOM or in its shadow root,
+which Leaf watches once the widget connects (`lf-connect`). It makes no such promise
+for one a page's script draws before then. Leaf skips a saved close when it would hide
+focus, and keeps the open fold the disclosure then shows. On each `toggle`, after the
+user's press or the widget's own fold through the node, Leaf keeps whether the
+disclosure is open, and removes the key once it is back to the fold it had when Leaf
+first saw it. A keyed disclosure stays unnamed: Leaf keeps no fold for a disclosure in
+a `name` group. The view writes `open` only as the disclosure arrives, as an attribute
+that never changes, and the Model holds no copy of the fold (`effect-widget.js`,
+"Effect UI's limits", says why).
 
 A widget that shows one member at a time (`views`, `module-authoring.md`, "First paint")
 keeps the open member in the tab too, through these helpers. A member's native `hidden`

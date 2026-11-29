@@ -155,11 +155,12 @@ function keepFold(tree: HTMLDetailsElement) {
     else keep();
   tree.addEventListener("toggle", keep);
 }
-// Whether closing `tree` would hide focus: it is rendered inside the disclosure and
-// outside its summary.
+// Whether closing `tree` would hide focus: it is rendered inside the disclosure, outside
+// its summary, and not on the disclosure itself, which stays shown as it closes.
 const hidesFocus = (tree: HTMLDetailsElement) => {
   const at = focused();
   return (
+    at !== tree &&
     renderedUnder(at, tree) &&
     !renderedUnder(at, tree.querySelector(":scope > summary"))
   );

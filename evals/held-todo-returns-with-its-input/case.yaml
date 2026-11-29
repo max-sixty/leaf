@@ -5,8 +5,9 @@
 # page lists such to-dos under `held`. Here the user presses Done on the choice the
 # held to-do waits on, in a delivery that carries no thread of the to-do's, so only
 # `held` names it; the control's input is a question elsewhere on the page, which
-# frees nothing. The envelopes are the real delivery's shape at the commit that adds
-# this case; a handling change is scored by regenerating them with each wording.
+# frees nothing. The envelopes are the real delivery's shape with the handling the
+# kernel registry gives at 82b285c96b6b, not yet run on Claude Code; a handling
+# change is scored by regenerating them with each wording.
 description: held-todo-returns-with-its-input
 metadata:
   purpose:
@@ -40,7 +41,7 @@ vars:
        "handling": {
         "h1": "The user already sees the action applied.",
         "h2": "Every later version keeps the action without an edit.",
-        "h3": "If you need clarification, ask in a thread on the picked option. To override the pick in a later version, mark the element `restated` and say why in the version note.",
+        "h3": "If you need clarification, ask in a thread on the picked option. To take the pick back in a later version, mark the picked option `restated` and say why in the version note.",
         "h4": "This action owes no answer of its own.",
         "h5": "It answers the page's obligation, which waits on you until the markup records the answer. Before starting the work it selects or unblocks, name it with `leaf task start <page> <event-id> --text \"<the work, in a line>\"`; then do it and write the answer into the markup. Once the work is done, make the question a record of the decision (`references/authoring-revisions.md`, \"Keep the current page current\"), such as an `lf-options` marked `settled` with what came of it beside it, and stamp a version. An option the user added needs no writing in; the page keeps it where the user put it.",
         "h6": "Your to-dos in the batch's `held` wait on what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that to-do: take its work up now, starting the to-do as well as this input with `leaf task start <page> <id> --text \"<the work, in a line>\"`, which ends its wait, and once the work is done end it with `leaf task end <page> <id> done --text \"<where the result is>\"`. Leave held a to-do this input doesn't free."

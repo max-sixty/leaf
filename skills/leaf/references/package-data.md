@@ -425,9 +425,8 @@ Leaf relies on two things: the property gives the complete value, or `null` whil
 there is none, and the element says `change` after each new value, once it is drawn,
 as a form control does for `value`. A component gives the property as one of its
 `members` (`module-widgets.md`), whose `set` throws where only the widget sets the
-value, and a Mount whose args carry the value says `change` for each value after
-the first, which its `changes` hear once their draw has committed (`module-widgets.md`,
-"Effect lifetimes"):
+value, and a Mount whose args carry the value says `change` for each of its `changes`
+past the initial args (`module-widgets.md`, "Effect lifetimes"):
 
 ```js
 defineWidget("lf-file-list", FileList, {
@@ -441,8 +440,7 @@ defineWidget("lf-file-list", FileList, {
   },
 });
 
-// The body of a Mount whose args carry the widget's element and the files the view
-// drew, compared by identity:
+// The body of a Mount on a node every draw keeps, with the element and files as args:
 (node, { element }, changes) =>
   Stream.runForEach(Stream.drop(changes, 1), () =>
     Effect.sync(() => element.dispatchEvent(new Event("change"))),

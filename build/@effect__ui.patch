@@ -54,7 +54,7 @@ diff --git a/dist/internal/mountRun.js b/dist/internal/mountRun.js
    fiber = undefined;
    cut = undefined;
    ctx = undefined;
-+  /** Whether a publish of new args waits for the commit hook. */
++  /** Whether the commit hook will compare the latest args with those `changes` last gave. */
 +  due = false;
    scope = /*#__PURE__*/Scope.makeUnsafe("sequential");
    constructor(rec, mount) {

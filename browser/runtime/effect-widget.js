@@ -12,8 +12,8 @@
      what it draws comes first in reading and focus order, as a tab strip comes before
      its panels. A widget that draws its authored children in their place hides them
      from its stylesheet while it draws. lf-gloss.js decorates its authored children from
-     here: `inputs` hands it the author's nodes, and a Mount listens to them and keeps
-     them in step with the Model.
+     here: `inputs` hands it the author's nodes, and a Mount listens to them and tells
+     `update` what the user and the browser did to them.
    - With `shadow: true` it draws in an open shadow root of its own, where a `<slot>`
      the view draws shows the authored children in place, and a bare slot shows them
      while a connection waits for its root. A widget that draws on both sides of those

@@ -383,8 +383,13 @@ element.dispatchEvent(hold);
   `options.inputs(element, reread, signal)`. The signal aborts before the next reading
   and when the root closes. Pass it to `addEventListener`, or use it to stop an observer
   or ignore an expired async callback.
-- Use a Subscription for an outside source that sends messages to the component, such
-  as events on `document` or `window`.
+- Use a Subscription for an outside source whose events `update` decides on, such as
+  `keydown` on `document`.
 - Use a Mount for work that needs a node, such as measuring the view, running an editor,
   or listening to an authored child and sending messages to `update`. Attach the Mount
-  to a node the view drew and pass the authored node as an arg.
+  to a node the view drew, and pass an authored node it works on as an arg. Listen in
+  the Mount's scope for an outside event that bears only on the Mount's own work. A
+  `resize` of the window may make the Mount measure its nodes again, and the reader's
+  press, wheel, touch or key in a box the Mount scrolls may make it stop scrolling that
+  box. The Mount sends a message only where `update` needs the result, such as the new
+  measurement.

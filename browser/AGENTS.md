@@ -1023,9 +1023,12 @@ Each port, the change that moves one view to Effect UI, is worth making because 
 brings Leaf closer to drawing everything one way, whatever else it makes easier. It
 leaves the view no harder to work on, and follows this rule:
 
-- **A port deletes the view it replaces and adds no name to the package interface**,
-  which `uv run leaf-dev interface --base` checks. A port that removes the last use of
-  a `widget-api.js` function or protocol event takes it out of the package interface.
+- **A port deletes the view it replaces, and adds to the package interface only a
+  module of Effect or Effect UI that the component needs.** It exports that module from
+  Leaf's Effect UI bundle (`build/entries/effect-ui/entry.mjs`) and names it in its
+  commit. `uv run leaf-dev interface --base` lists the names a change adds and removes.
+  A port that removes the last use of a `widget-api.js` function or protocol event takes
+  it out of the package interface.
 - **A port names in its commit what it made easier** to build, verify or maintain,
   such as logic now under a Story test (`@effect/ui/testing`). The Effect UI form
   costs lines of its own: the Schemas of the props, Model and messages, and the
@@ -1081,6 +1084,15 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   has one, and tells `update` only what `update` decides. It keeps no copy of the
   Model's state, which it reads from its args. It doesn't build or write nodes the view
   could draw.
+- To ask a Mount for an act that needs something only the Mount holds, such as where
+  a library drew a mark or the window of a frame the Mount loaded, name a target in the
+  Mount's args, such as the point a chart's reader crosses from and the series they
+  cross to. `update` keeps the target in the Model, or a page script sets it through one
+  of the widget's `properties`. A newer target replaces one the Mount hasn't reached, and
+  equal targets reach it as one. The component's header says how a caller asks for the
+  same target again, what a newer target does to one the Mount is still acting on, and
+  what a fresh Mount does with a target already standing, as Effect UI's guidance asks
+  (`node_modules/@effect/ui/CLAUDE.md`, "Who owns the state").
 - Until the chrome has ported, a writer Leaf shares with chrome drawn otherwise, such
   as a contributed control's host attributes (`features/contribution-controls.js`),
   runs from a Mount on the node the view drew. Where the writer must set attributes
@@ -1092,9 +1104,9 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   page while a drag lasts, is issued only while that state holds, and its release ends
   the work.
 - Use the view's handler (`on`) on a node it drew when the handler has the payload
-  and timing the event needs. A handler, a declared key row and a Mount's listener
-  each send a message and decide nothing else, apart from filtering the event and
-  cancelling its default, which has to happen while the event is dispatched.
+  and timing the event needs. A handler and a declared key row each send a message and
+  decide nothing else, apart from filtering the event and cancelling its default, which
+  has to happen while the event is dispatched.
 - It focuses or scrolls a node its view drew with Effect UI's `HtmlCommand` on an
   `Html.ref`, which Leaf's placement and reveal carry out
   (`runtime/effect-widget.js`, "Effects on its own nodes"). A reveal `HtmlCommand`'s

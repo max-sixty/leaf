@@ -1819,7 +1819,17 @@
     font: var(--lf-font-small);
     color: var(--lf-muted);
   }
+  /* What an answer said keeps to one line, ending in an ellipsis, so the line stays a
+     button's height (`.lf-fp-answers`, above); Show leads to the whole answer. Its
+     basis is none, so the wrapping line keeps the Undo and Reply after it, and it grows
+     only as far as its words. */
   .lf-fp-said {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: max-content;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--lf-muted);
     font: var(--lf-font-small);
     margin-right: 4px;

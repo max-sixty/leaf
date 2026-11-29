@@ -1869,6 +1869,17 @@ def on_me_choice_answered(page: Page) -> None:
     expect(card.locator(".lf-fp-said")).to_contain_text("Answered:")
 
 
+def on_me_long_answer_held(page: Page) -> None:
+    """A card's answer too long for its line, held to one line beside its Undo."""
+    on_me(page)
+    card = page.locator(
+        '.lf-fp-on-item[data-lf-obligation-id="widget:release-query-playground"]'
+    )
+    card.scroll_into_view_if_needed()
+    card.locator(".lf-fp-commit").click()
+    expect(card.locator(".lf-fp-said")).to_contain_text("Answered:")
+
+
 def on_agent(page: Page) -> None:
     """The On view turned to the agent's tab."""
     on_me(page)
@@ -4689,6 +4700,7 @@ STATES = (
     State("hub-choice", "command-hub", on_me_choice),
     State("hub-choice-answered", "command-hub", on_me_choice_answered),
     State("hub-on-agent", "command-hub", on_agent),
+    State("explorer-answer-held", "data-explorer", on_me_long_answer_held),
     State("hub-workers", "command-hub", hub_workers),
     State("hub-draft-typing", "command-hub", draft_typing),
     State("sort-pane", "rust-sort", pane_focused),

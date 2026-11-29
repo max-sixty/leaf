@@ -631,6 +631,47 @@ def trace_comparisons(n: int) -> str:
     )
 
 
+def traces(n: int) -> str:
+    """`n` recordings of one shared journey, each with its timeline, image and saved
+    tree, and the authored moments its example names. The media they name isn't
+    served, so each image's Viewer stops at its failed load."""
+    moments = "".join(
+        f'<lf-trace-bookmark label="{label}" target="{target}"></lf-trace-bookmark>'
+        for label, target in TRACE_MOMENTS
+    )
+    return page(
+        "Recordings",
+        "".join(
+            f'<section id="s{i}"><h2>Recording {i}</h2>'
+            f'<lf-trace id="trace-{i}" source="journey">{moments}</lf-trace></section>'
+            for i in range(n)
+        ),
+    )
+
+
+# The moments the trace gallery names, for `traces`.
+TRACE_MOMENTS = (
+    (
+        "Documentation reviewed",
+        "trace-11c45d01a23e65dd81f7916bab61ebb198259375367ecc49e5c771a6b42e3965-phase-"
+        "trace-11c45d01a23e65dd81f7916bab61ebb198259375367ecc49e5c771a6b42e3965-stream-"
+        "fb486352db3c8a4a-call-4e380b5061c4982e-after",
+    ),
+    (
+        "API reviewed",
+        "trace-11c45d01a23e65dd81f7916bab61ebb198259375367ecc49e5c771a6b42e3965-phase-"
+        "trace-11c45d01a23e65dd81f7916bab61ebb198259375367ecc49e5c771a6b42e3965-stream-"
+        "fb486352db3c8a4a-call-0684e283ed722175-after",
+    ),
+)
+
+
+def trace_journey() -> object:
+    """The trace gallery's recording, which `traces` binds."""
+    source = named_source("playwright-trace-gallery").with_suffix(".data.json")
+    return json.loads(source.read_text())["release-journey"]
+
+
 def prose_sections(n: int, track: str = "") -> str:
     """`n` sections of headings and paragraphs after one ask: the document grows, and
     the widgets don't. `track` is what a sidebar beside it holds, if anything."""
@@ -1098,6 +1139,7 @@ COLLECTIONS: dict[str, Collection] = {
             }
         },
     ),
+    "traces": Collection(traces, data=lambda _: {"journey": trace_journey()}),
     "options": Collection(
         lambda n: page("Options", ask(1, options=n)),
         lambda n: [pick(1, *range(1, n + 1))],
@@ -1549,6 +1591,32 @@ def focus_film(tab: Tab) -> Goals:
     tab.page.locator(FILM_PLAY).first.focus()
     tab.quiet(600)
     return {}
+
+
+def aim_at_trace(tab: Tab) -> Goals:
+    """Bring the middle recording's timeline into view, where a scrub presses."""
+    timelines = tab.page.locator("lf-trace.lf-rendered .lf-trace-ruler")
+    ruler = timelines.nth(timelines.count() // 2)
+    ruler.scroll_into_view_if_needed()
+    box = ruler.bounding_box()
+    assert box is not None
+    tab.target = {
+        "x": box["x"],
+        "y": box["y"] + box["height"] / 2,
+        "width": box["width"],
+    }
+    tab.quiet(600)
+    return {}
+
+
+def scrub_step(tab: Tab) -> None:
+    """Press the aimed recording's ruler at a time a tenth further along than the last
+    press, or back, and let go: a mouse's scrub, which seeks as it goes down."""
+    at = 0.3 + 0.1 * sum(WAYS[: tab.sample % len(WAYS) + 1])
+    x = tab.target["x"] + tab.target["width"] * min(0.9, max(0.1, at))
+    tab.page.mouse.move(x, tab.target["y"])
+    tab.page.mouse.down()
+    tab.page.mouse.up()
 
 
 def arrow_step(tab: Tab) -> None:
@@ -2057,6 +2125,9 @@ INPUTS: dict[str, Input] = {
     ),
     "film-step": Input(
         arrow_step, 16, focus_film, each=False, after=80, needs=FILM_PLAY
+    ),
+    "scrub": Input(
+        scrub_step, 16, aim_at_trace, each=False, after=80, needs="lf-trace"
     ),
     "hover": Input(hover_step, 32, halfway, each=False, after=50),
     "aim": Input(hold_alt, 8, halfway, each=False, after=100),

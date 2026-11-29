@@ -2293,7 +2293,7 @@ wa-copy-button.lf-icon-action {
   padding: 5px 8px;
   color: var(--lf-muted);
 }
-/* A time axis, drawn by every widget that has one (`timeAxis`, runtime/lib/time-axis.js).
+/* A time axis, drawn by every widget that has one (`axisMarks`, runtime/lib/time-axis.js).
    Each thing placed on it, a ruler's tick (`.lf-axis-tick`) and a gridline
    (`.lf-axis-gridline`), which the library draws, and a widget's own marks, labels and
    playhead (`.lf-on-axis`), states its fraction of the axis, from 0 to 1, as

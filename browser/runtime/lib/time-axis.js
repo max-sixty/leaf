@@ -5,24 +5,37 @@
  * well as after.
  *
  * `axisMarks` returns the ruler's ticks and the gridlines as marks any renderer
- * draws, and `timeAxis` returns them as Lit templates. The widget
- * renders the ticks into its ruler and the gridlines into a layer that spans its
- * lanes, and draws its own marks in the lanes:
+ * draws. The widget draws the ticks into its ruler and the gridlines into a layer that
+ * spans its lanes, and draws its own marks in the lanes, as an Effect UI view does:
  *
  * ```js
  * // `width` is the ruler's, and `span` the part of it the axis is drawn across.
  * const span = width - 2 * AXIS_EDGE;
- * const axis = timeAxis(0, duration, duration, span / duration);
- * html`<div class="my-axis" style="--lf-axis-edge: ${AXIS_EDGE}px">
- *   <div class="my-ruler">${axis.ruler}</div>
- *   <div class="my-grid">${axis.grid}</div>
- *   <div class="my-lane">
- *     <span
- *       class="my-bar lf-on-axis"
- *       style="--lf-axis-at: ${start / duration}; --my-length: ${(end - start) / duration}"
- *     ></span>
- *   </div>
- * </div>`;
+ * const axis = axisMarks(0, duration, duration, span / duration);
+ * const marks = (list) =>
+ *   list.map((mark) =>
+ *     h.span
+ *       .key(mark.key)
+ *       .class(mark.class)
+ *       .attrs({
+ *         "data-lf-major": mark.major ? "" : undefined,
+ *         "data-lf-flip": mark.flip ? "" : undefined,
+ *         style: `--lf-axis-at: ${mark.at}`,
+ *       })
+ *       .children(mark.label ?? ""),
+ *   );
+ * h.div
+ *   .class("my-axis")
+ *   .attr("style", `--lf-axis-edge: ${AXIS_EDGE}px`)
+ *   .children(
+ *     h.div.class("my-ruler").children(...marks(axis.ruler)),
+ *     h.div.class("my-grid").children(...marks(axis.grid)),
+ *     h.div.class("my-lane").children(
+ *       h.span
+ *         .class("my-bar lf-on-axis")
+ *         .attr("style", `--lf-axis-at: ${start / duration}; --my-length: ${(end - start) / duration}`),
+ *     ),
+ *   );
  * ```
  *
  * ```css
@@ -64,8 +77,6 @@
  * start, so overlapping extents never share a row and the row count is the smallest
  * that greedy order allows.
  */
-import { html, nothing, repeat } from "/vendor/lit.js";
-
 /** How far inside the drawing the axis's span starts and ends, in pixels. */
 export const AXIS_EDGE = 12;
 /** The least distance between major ticks, in pixels. */
@@ -281,28 +292,6 @@ export function axisMarks(from, to, duration, pxPerMs, start) {
       .filter((tick) => tick.major)
       .map((tick) => mark(tick, "lf-axis-gridline")),
   };
-}
-
-/** `axisMarks` as Lit templates, for a view that Lit draws. */
-/** @param {number} from @param {number} to @param {number} duration @param {number} pxPerMs
- * @param {string | null} [start] */
-export function timeAxis(from, to, duration, pxPerMs, start) {
-  const marks = axisMarks(from, to, duration, pxPerMs, start);
-  /** @param {(typeof marks.ruler)[number][]} list */
-  const draw = (list) =>
-    repeat(
-      list,
-      (mark) => mark.key,
-      (mark) =>
-        html`<span
-          class=${mark.class}
-          ?data-lf-major=${mark.major}
-          ?data-lf-flip=${mark.flip}
-          style="--lf-axis-at: ${mark.at}"
-          >${mark.label ?? nothing}</span
-        >`,
-    );
-  return { ruler: draw(marks.ruler), grid: draw(marks.grid) };
 }
 
 /** Greedy rows for extents: a Map from each item's `id` to its row, from 0. */

@@ -25,6 +25,7 @@ import { frameFor } from "/runtime/portable-api.js";
 import { bodyText } from "/runtime/lib/data-body.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
+import { labelWords } from "/runtime/lib/words.js";
 
 // Room for a 15px overlay track plus the drawing's stroke. CSS lets a native
 // classic track consume this same padding, retaining 1px around the marks.
@@ -113,7 +114,7 @@ function wordsOf(box: Element) {
       words += run.textContent;
     }
   }
-  return words.replace(/\s+/g, " ").trim();
+  return labelWords(words);
 }
 
 // `accTitle` names the drawing for a reader who can't see it. Pele writes it as the

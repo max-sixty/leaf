@@ -1444,7 +1444,7 @@ def unread_syntax(page):
     ]
 
 
-def axe_findings(page):
+def axe_findings(page, skipped_rules=()):
     """Axe's report of the page's serious WCAG A/AA violations in each colour scheme
     that has any, read with the page's reading scroller at its top.
 
@@ -1457,7 +1457,7 @@ def axe_findings(page):
     rendered(page)
     findings = []
     for scheme in in_each_scheme(page):
-        violations, report = serious_axe_violations(page)
+        violations, report = serious_axe_violations(page, skipped_rules)
         if violations:
             findings.append(f"[{scheme}] {report}")
     return findings

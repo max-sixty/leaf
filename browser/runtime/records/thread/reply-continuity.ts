@@ -19,6 +19,7 @@
    mirrored draft stays in the box of the last native edit, clipped mid-glyph. */
 import { growthIsSeen, whenNone } from "../../dom/geometry.js";
 import { layoutPx } from "../../lib/keeps.js";
+import { OWN_SAY_ROW } from "./selectors.js";
 
 // The room a box takes in its flow, its margins included; none once it has gone.
 const room = (node: Element) => {
@@ -55,7 +56,7 @@ export class ReplyContinuity {
   // `own` are the boxes the presentation opens, closes, changes the words of or removes,
   // whose own height change the extent follows.
   before(own: readonly Element[] = []) {
-    this.#row = this.#owner.querySelector(":scope > .lf-thread-reply");
+    this.#row = this.#owner.querySelector(OWN_SAY_ROW);
     this.#presenting = [];
     if (!this.#visible()) return null;
     this.#presenting = own
@@ -64,7 +65,7 @@ export class ReplyContinuity {
     return { extent: parseFloat(getComputedStyle(this.#owner).blockSize) };
   }
   after(reading: ReturnType<ReplyContinuity["before"]>) {
-    this.#row = this.#owner.querySelector(":scope > .lf-thread-reply");
+    this.#row = this.#owner.querySelector(OWN_SAY_ROW);
     const presenting = this.#presenting;
     this.#presenting = [];
     if (!this.#row?.isConnected) return this.release();

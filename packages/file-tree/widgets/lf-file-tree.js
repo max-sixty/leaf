@@ -28,12 +28,13 @@
  * folders of their own, nor while it folds the model itself for a new file list. A
  * folder a later file list leaves out stays as the reader left it.
  *
- * Search clears on blur or activation. Enter in search chooses a row; Enter on that
- * row opens its file. Upstream reports selection changes rather than activation, and
- * a repeated selection reports nothing, so a row's activation is an ordinary click or
- * the row's declared keys, reading the focused item through Trees' model. Each row is
- * a native button whose own key scope must precede native activation, so the scope
- * stands on the focused row. */
+ * Search is Trees' own: it stays open while the reader activates rows, and closes on
+ * Escape or as the field loses focus. Enter in search selects the focused match and
+ * keeps the field's text and focus; Enter on a row opens its file. Upstream reports
+ * selection changes rather than activation, and a repeated selection reports nothing,
+ * so a row's activation is an ordinary click or the row's declared keys, reading the
+ * focused item through Trees' model. Each row is a native button whose own key scope
+ * must precede native activation, so the scope stands on the focused row. */
 import {
   Effect,
   Html,

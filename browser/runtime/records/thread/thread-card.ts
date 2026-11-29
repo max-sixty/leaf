@@ -140,7 +140,7 @@ import { iconTemplate } from "../../lib/icons.js";
 import { threadNamed } from "./state.js";
 import { settleThread } from "./folding.js";
 import { answeredInWords } from "../obligations/model.js";
-import { SAY_BOX, wholeThread } from "./selectors.js";
+import { OWN_SAY_ROW, SAY_BOX, wholeThread } from "./selectors.js";
 import {
   threadAttention,
   inHand,
@@ -772,7 +772,7 @@ export class ThreadView {
   // resolved card's Reopen stands where Resolve did, so settling grows nothing else.
   get #settlementRow() {
     if (this.#fold) return null;
-    return this.node.querySelector(":scope > .lf-thread-reply");
+    return this.node.querySelector(OWN_SAY_ROW);
   }
 
   ownsMessage(id: string) {

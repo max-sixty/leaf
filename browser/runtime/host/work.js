@@ -7,8 +7,8 @@
 import { declarationFor, registry } from "../state/registry.js";
 import { readPart } from "../state/semantic-state.js";
 import { hasObligationSource } from "../state/obligations/source.js";
-import { obligationsByRegion } from "../records/obligations/place.js";
-import { authoredScope, elementById } from "../readings/passages.js";
+import { obligationSource, obligationsByRegion } from "../records/obligations/place.js";
+import { authoredScope } from "../readings/passages.js";
 import { quietSince } from "../state/presence.js";
 import { quoted } from "../records/widget-descriptors.js";
 import { saidAt, reportSequence } from "./reports.js";
@@ -147,9 +147,7 @@ function interventions(goal, open) {
   return (
     (open.held.get(goal) ?? [])
       // `open.held` holds widgets' obligations, which each name their widget.
-      .map((item) =>
-        item.source.kind === "widget" ? elementById(item.source.id) : null,
-      )
+      .map(obligationSource)
       .filter((item) => item !== null)
       .filter(
         (item) =>

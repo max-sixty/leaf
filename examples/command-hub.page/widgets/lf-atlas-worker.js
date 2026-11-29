@@ -1,7 +1,16 @@
 /* The worker puts its name and remit in a native disclosure. Its shadow view draws
  * the current state beside the authored name and the report before the remit. The
  * browser owns the fold; HeldReading lets the report stay still while it is read. */
-import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Queue,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { HeldReading, readReports, readWork } from "/runtime/widget-api.js";
@@ -13,56 +22,74 @@ const Report = Schema.Struct({
   heard: Schema.NullOr(Schema.String),
 });
 
+const Reading = Schema.NullOr(Report);
 const Status = {
+  host: ElementNode,
   stateWord: Schema.NullOr(Schema.String),
-  pending: Schema.Boolean,
+  report: Reading,
 };
-const Message = UiSchema.TaggedEnum({ ShowLatest: {} });
+const Message = UiSchema.TaggedEnum({
+  ShowLatest: {},
+  ReportRead: { report: Report },
+});
 
-// Publish the host's reading for the lifetime of the disclosure. A refresh
-// request goes to update, which asks Leaf to release the hold.
+// A visible report stays put until the shared control releases it. The latest
+// ready report belongs to this disclosure's Mount, which also tells the plan
+// whether there is anything to release.
 const WorkerDisclosure = Mount.makeStream(
   "AtlasWorkerDisclosure",
-  { args: { host: ElementNode, ...Status } },
-  (_details, { host }, changes) =>
-    Stream.merge(
-      changes.pipe(
-        Stream.tap(({ stateWord, pending }) =>
-          Effect.sync(() => {
+  { args: Status },
+  (/** @type {HTMLElement} */ details, { host }, changes) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const releases = yield* Queue.unbounded();
+        const held = new HeldReading(
+          host,
+          () => [...details.querySelectorAll(".atlas-worker-body")],
+          () => Queue.offerUnsafe(releases, undefined),
+        );
+        yield* Effect.addFinalizer(() => Effect.sync(held.dispose));
+        const reports = Stream.zipLatestWith(
+          changes,
+          Stream.fromQueue(releases).pipe(Stream.prepend([undefined])),
+          ({ report, stateWord }) => {
             if (stateWord !== null) keeps(host, "state", stateWord);
+            if (report === null) return Component.noop;
+            const wanted = JSON.stringify(report);
+            const pending = held.hold(wanted) !== wanted;
             if (host.hasAttribute("data-atlas-pending") !== pending) {
               host.toggleAttribute("data-atlas-pending", pending);
               host.dispatchEvent(new Event("atlas-reading", { bubbles: true }));
             }
-          }),
-        ),
-        Stream.drain,
-      ),
-      Stream.fromEventListener(host, "atlas-show-latest").pipe(
-        Stream.as(Message.ShowLatest()),
-      ),
+            return pending ? Component.noop : Message.ReportRead({ report });
+          },
+        );
+        const requests = Stream.fromEventListener(host, "atlas-show-latest").pipe(
+          Stream.as(Message.ShowLatest()),
+        );
+        return Stream.merge(reports, requests);
+      }),
     ),
 );
 
 export const AtlasWorker = Html.component({
   name: "AtlasWorker",
   props: Schema.Struct({
-    host: ElementNode,
     ...Status,
     quiet: Schema.Boolean,
-    report: Schema.NullOr(Report),
   }),
-  model: Schema.Struct({}),
+  model: Schema.Struct({ report: Reading }),
   message: Message,
 }).make({
-  init: () => ({}),
+  init: ({ props }) => ({ report: props.report }),
   update: {
+    ReportRead: ($, { report }) => $.evolve({ report }),
     ShowLatest: ($) => $.run(ShowHeld.make()),
   },
-  view: (h) => {
-    const { host, stateWord, pending, quiet, report } = h.props;
+  view: (h, { report }) => {
+    const { host, stateWord, quiet } = h.props;
     const disclosure = h.details
-      .onMount(WorkerDisclosure({ host, stateWord, pending }))
+      .onMount(WorkerDisclosure({ host, stateWord, report: h.props.report }))
       .children(
         h.summary.attr("part", "summary").children(
           h.slot.attr("name", "name").children(host.id),
@@ -95,54 +122,23 @@ export const AtlasWorker = Html.component({
   },
 });
 
-/** @typedef {{ held: HeldReading<string>, shown: string | null, pending: boolean }} WorkerReading */
-/** @type {WeakMap<HTMLElement, WorkerReading>} */
-const readings = new WeakMap();
-
-/** @param {HTMLElement} host @param {() => void} reread */
-function readingOf(host, reread) {
-  let reading = readings.get(host);
-  if (!reading) {
-    reading = {
-      held: new HeldReading(
-        host,
-        () => [...(host.shadowRoot?.querySelectorAll(".atlas-worker-body") ?? [])],
-        reread,
-      ),
-      shown: null,
-      pending: false,
-    };
-    readings.set(host, reading);
-  }
-  return reading;
-}
-
 defineWidget("lf-atlas-worker", AtlasWorker, {
   shadow: true,
-  inputs: (host, reread) => {
-    const reading = readingOf(host, reread);
+  inputs: (host) => {
     const worker = readWork(host).workers.find((row) => row.element === host);
     const { phase, reports } = readReports(host);
-    if (phase === "ready") {
-      const report = reports.findLast(
-        (row) => row.source === "report" && row.disposition === "effective",
-      );
-      const wanted = JSON.stringify({
-        text: report?.text ?? "No report yet.",
-        heard: worker?.heard ?? null,
-      });
-      reading.shown = reading.held.hold(wanted);
-      reading.pending = reading.shown !== wanted;
-    }
-    /** @type {typeof Report.Type | null} */
-    const report = reading.shown === null ? null : JSON.parse(reading.shown);
+    const report = reports.findLast(
+      (row) => row.source === "report" && row.disposition === "effective",
+    );
     return {
       host,
       stateWord:
         typeof worker?.state === "string" ? worker.state : host.getAttribute("state"),
       quiet: worker?.quiet ?? false,
-      report,
-      pending: reading.pending,
+      report:
+        phase === "ready"
+          ? { text: report?.text ?? "No report yet.", heard: worker?.heard ?? null }
+          : null,
     };
   },
 });

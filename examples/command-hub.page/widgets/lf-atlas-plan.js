@@ -8,6 +8,7 @@ import {
   Effect,
   Html,
   Mount,
+  Queue,
   Schema,
   Stream,
   UiSchema,
@@ -41,7 +42,6 @@ const Props = Schema.Struct({
       button: ElementNode,
       counts: Counts,
       stopped: Stopped,
-      pending: Schema.Boolean,
     }),
   ),
 });
@@ -61,11 +61,11 @@ export const ShowAtlasChildren = Command.make(
 
 // The list sits inside the authored disclosure, which needs a portal from this
 // component's view. Retain links by destination so they keep focus on reorder.
-/** @param {typeof Props.Type} reading */
-function writeOverview({ host, label, overview }) {
+/** @param {typeof Props.Type} reading @param {HeldReading<string>} held */
+function writeOverview({ host, label, overview }, held) {
   keeps(host, "role", "group");
   keeps(host, "aria-label", label);
-  if (!overview) return;
+  if (!overview) return false;
   const { region, list, counts, stopped } = overview;
   for (const [name, value] of Object.entries(counts)) {
     const count = region.querySelector(`[data-atlas-count="${name}"]`);
@@ -82,9 +82,13 @@ function writeOverview({ host, label, overview }) {
     const href = link?.getAttribute("href");
     if (link && href) existing.set(href, { row, link });
   }
+  const latest = JSON.stringify(stopped);
+  const shown = held.hold(latest);
+  /** @type {typeof Stopped.Type} */
+  const rows = JSON.parse(shown);
   setChildren(
     list,
-    stopped.map(([id, title]) => {
+    rows.map(([id, title]) => {
       const href = `#${id}`;
       const row = existing.get(href);
       if (row) {
@@ -99,45 +103,61 @@ function writeOverview({ host, label, overview }) {
       return li;
     }),
   );
+  return shown !== latest;
 }
 
 const WatchOverview = Mount.makeStream(
   "WatchAtlasOverview",
   { args: Props },
-  (_marker, initial, changes) => {
-    const { host } = initial;
-    let overview = initial.overview;
-    const writes = Stream.merge(
-      changes,
-      Stream.fromEventListener(host, "atlas-reading").pipe(Stream.as(null)),
-    ).pipe(
-      Stream.tap((next) =>
-        Effect.sync(() => {
-          if (next) {
-            overview = next.overview;
-            writeOverview(next);
-          }
-          overview?.button.toggleAttribute(
-            "disabled",
-            !overview.pending && !host.querySelector("[data-atlas-pending]"),
-          );
-        }),
-      ),
-      Stream.drain,
-    );
-    const presses = changes.pipe(
-      Stream.map(({ overview }) => overview?.button),
-      Stream.changesWith((a, b) => a === b),
-      Stream.switchMap((button) =>
-        button
-          ? Stream.fromEventListener(button, "click").pipe(
-              Stream.as(Message.PressedLatest()),
-            )
-          : Stream.empty,
-      ),
-    );
-    return Stream.merge(writes, presses);
-  },
+  (_marker, initial, changes) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const { host } = initial;
+        const releases = yield* Queue.unbounded();
+        /** @type {HTMLElement | null} */
+        let disclosure = null;
+        const held = new HeldReading(
+          host,
+          () => (disclosure ? [disclosure] : []),
+          () => Queue.offerUnsafe(releases, undefined),
+        );
+        yield* Effect.addFinalizer(() => Effect.sync(held.dispose));
+        const overview = Stream.zipLatestWith(
+          changes,
+          Stream.fromQueue(releases).pipe(Stream.prepend([undefined])),
+          (next) => {
+            disclosure = next.overview?.list.parentElement ?? null;
+            return {
+              button: next.overview?.button,
+              pending: writeOverview(next, held),
+            };
+          },
+        );
+        const writes = Stream.zipLatestWith(
+          overview,
+          Stream.fromEventListener(host, "atlas-reading").pipe(
+            Stream.prepend([undefined]),
+          ),
+          ({ button, pending }) =>
+            button?.toggleAttribute(
+              "disabled",
+              !pending && !host.querySelector("[data-atlas-pending]"),
+            ),
+        ).pipe(Stream.drain);
+        const presses = changes.pipe(
+          Stream.map(({ overview }) => overview?.button),
+          Stream.changesWith((a, b) => a === b),
+          Stream.switchMap((button) =>
+            button
+              ? Stream.fromEventListener(button, "click").pipe(
+                  Stream.as(Message.PressedLatest()),
+                )
+              : Stream.empty,
+          ),
+        );
+        return Stream.merge(writes, presses);
+      }),
+    ),
 );
 
 export const AtlasPlan = Html.component({
@@ -154,13 +174,8 @@ export const AtlasPlan = Html.component({
   view: (h) => h.span.attr("hidden", "").onMount(WatchOverview(h.props)),
 });
 
-// HeldReading follows the host across real departures. Keep one per host, like the
-// activity feed, so a reconnection does not register another viewport watch.
-/** @type {WeakMap<HTMLElement, HeldReading<string>>} */
-const heldByPlan = new WeakMap();
-
 defineWidget("lf-atlas-plan", AtlasPlan, {
-  inputs: (host, reread) => {
+  inputs: (host) => {
     const region = elementById(host.getAttribute("overview"), host);
     const list = region?.querySelector(".atlas-stopped > ul");
     const button = region?.querySelector(".atlas-refresh");
@@ -179,27 +194,6 @@ defineWidget("lf-atlas-plan", AtlasPlan, {
       quiet: quiet.length,
       stopped: stopped.length,
     };
-    const latest = JSON.stringify(
-      stopped.map(({ element, title }) => [element.id, title]),
-    );
-    let held = heldByPlan.get(host);
-    if (!held) {
-      held = new HeldReading(
-        host,
-        () => {
-          const stoppedList = elementById(
-            host.getAttribute("overview"),
-            host,
-          )?.querySelector(".atlas-stopped");
-          return stoppedList ? [stoppedList] : [];
-        },
-        reread,
-      );
-      heldByPlan.set(host, held);
-    }
-    const shown = held.hold(latest);
-    /** @type {typeof Stopped.Type} */
-    const shownStopped = JSON.parse(shown);
     return {
       host,
       label,
@@ -208,8 +202,7 @@ defineWidget("lf-atlas-plan", AtlasPlan, {
         list,
         button,
         counts,
-        stopped: shownStopped,
-        pending: latest !== shown,
+        stopped: stopped.map(({ element, title }) => [element.id, title]),
       },
     };
   },

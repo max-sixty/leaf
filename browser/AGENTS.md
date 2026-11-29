@@ -1011,7 +1011,10 @@ has no module: Leaf sets on its element what its declaration states, such as its
 and name. So the package interface holds one way to write a widget, and a new widget
 is written that way. Leaf's chrome,
 the views the runtime draws itself, such as the floating panel and Threads, moves too,
-one component at a time, since each component keeps one renderer (below). Until the
+one component at a time, since each component keeps one renderer (below). A chrome
+component has no element of its own: its owner mounts it into a node the runtime owns
+with `mountRoot` (`host/effect-root.ts`), gives it props, and hears what the user did
+from its events, as the Page Map does (`panel/page-map-dialog.ts`). Until the
 move ends, a widget may still be a `LeafElement` (`runtime/lib/leaf-element.js`),
 which draws with Lit, or a plain custom element, and the chrome still draws with Lit.
 Each module's header gives its contract.
@@ -1058,6 +1061,11 @@ sees every effect it has, as Elm's `Cmd`s follow from `update`:
   a measurement, and `declare`. An effect on a node only the Mount holds, such as an
   editor it built, goes through Leaf's functions, such as `focusDestination`. It keeps
   no copy of the Model's state, which it reads from its args as each draw changes them.
+  Until the chrome has ported, a writer Leaf shares with chrome drawn otherwise, such
+  as a contributed control's host attributes (`features/contribution-controls.js`),
+  runs from a Mount on the node the view drew, with `beforeCommit` where focus the
+  same draw places must find what it writes; once the last such chrome ports, the
+  writer becomes attributes the view draws.
 - It focuses or scrolls a node its view drew with Effect UI's `HtmlCommand` on an
   `Html.ref`, which Leaf's placement and reveal carry out
   (`runtime/effect-widget.js`, "Effects on its own nodes"). A reveal that needs more
@@ -1074,12 +1082,17 @@ implementation. The rendering APIs and retained-node operations are in
 
 ## Working on the runtime
 
-A paint that must land in the current turn uses Lit's `render`. `LitElement` schedules
-updates on a microtask, so code that reads the document right after a paint (a focus
-move onto a control just drawn, a measurement, held news) would have to await `updateComplete` and let other work
-run first. Use it only for runtime views that can wait. A paint reads state
-through `readPart` selectors that return exactly what it draws, so it reruns only when
-that answer changes (`state/semantic-state.js`).
+An Effect UI view draws a change in its flush, a microtask after the call that asked for
+it and before the next frame, and outside the signal tracking of whatever asked
+(`host/effect-root.ts`). So nothing reads the document straight after asking for a
+draw: the component's own effects on what it drew follow from its `update`
+("Renderers"), and an owner that holds the user's place across a draw it starts with
+`setProps` lets go in `afterDraw`. And a view's owner reads state through `readPart`
+selectors that return exactly what the view draws, and gives the view their answers as
+props, so it draws again only when an answer changes (`state/semantic-state.js`): a
+read in the view follows nothing, and a Mount that runs a writer which reads state
+runs it in a signals `effect`. A view still drawn with Lit keeps its synchronous
+`render` until it ports.
 
 Test what one module decides on its own under `tests/runtime/`
 (`pnpm run test:runtime`). A runtime or bundled widget module is TypeScript or

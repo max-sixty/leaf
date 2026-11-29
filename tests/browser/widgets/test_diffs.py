@@ -985,12 +985,11 @@ def test_a_diff_of_a_file_and_its_committed_text_follows_the_typing(
 
 def test_a_closed_diff_file_reads_current_evidence_across_source_forms(browser, serve):
     """File disclosure keeps its owner and loads the current patch in either form: the
-    evidence goes from a raw patch to a manifest while the file is closed, then back."""
+    evidence goes from a raw patch to a manifest while the file is closed, then back.
+    The closed file keeps none of its earlier rows, so they draw afresh as it opens."""
     url = serve(LONG_LINE_DIFF_PAGE)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", MULTI_HUNK_PATCH)
     page = open_page(browser, url)
-    code = page.locator("lf-diff code[data-code]").first
-    code.evaluate("node => { node.scrollLeft = 200; }")
     summary = page.locator("lf-diff summary").first
     row = page.locator('lf-diff [data-lf-datum=\'["app/handlers.py","new",2]\']')
     for words, form in (("new beginning", patch_manifest), ("new start", None)):
@@ -1003,7 +1002,6 @@ def test_a_closed_diff_file_reads_current_evidence_across_source_forms(browser, 
         rendered(page)
         summary.click()
         expect(row).to_contain_text(words)
-        assert code.evaluate("node => node.scrollLeft") == 200, words
 
 
 def test_a_diff_recovers_from_each_failure_on_the_next_good_source(browser, serve):

@@ -65,14 +65,14 @@ test("each open file is rendered as it arrives, and a closed one as it opens", (
   );
 });
 
-test("a file closed across a revision opens with its earlier parse's rows veiled", () =>
+test("a file closed across a revision opens without the rows its earlier parse drew", () =>
   story(
     (s) => {
       // Rows of another parse, as a revision leaves them under a closed file.
       const earlier = { fileKey: "earlier", overflow: "wrap", digits: 1, rows: [] };
       s.send(DiffMessage.RenderedFile({ path: "b.py", rendering: earlier }));
       s.send(DiffMessage.ToggledFile({ path: "b.py", open: true }));
-      assert.deepEqual(s.model.rendered["b.py"], { ...earlier, veiled: true });
+      assert.equal(s.model.rendered["b.py"], undefined);
       assert.deepEqual(rendering(s), ["b.py"]);
     },
     { collapsed: true },
@@ -221,7 +221,9 @@ test("an outlet Leaf asks for is drawn before the call answers, and goes on its 
     assert.equal(outlet?.getAttribute("data-lf-thread-datum"), key);
     // Asked again, it answers at once with the outlet standing.
     assert.deepEqual(el.threadOutlets([target(head)], context), [outlet]);
-    // A placement that seats nothing keeps it until Leaf commits.
+    // A placement that seats nothing keeps it until Leaf commits, and a commit that
+    // keeps what stands draws nothing.
+    commits.at(-1)?.();
     assert.deepEqual(el.threadOutlets([], context), []);
     await settled();
     assert.deepEqual(outlets(), [outlet]);

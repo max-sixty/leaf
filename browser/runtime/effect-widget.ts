@@ -114,14 +114,15 @@
    declares `threadOutlets` answers Leaf's call with outlets the view drew, as a task
    row's Mount answers every target with its one outlet
    (examples/command-hub.page/widgets/lf-atlas-task.js). Where the outlets depend on
-   the targets, as a diff's outlet under each line does, the Mount sends the component
-   the keys the targets name, the update keeps in the Model which outlets to draw, and
-   the view passes the keys it drew back as the Mount's args. The Mount answers Leaf's
-   call from its `changes` once that draw has committed, and answers a call still
-   waiting as it leaves with nulls, so Leaf's placement goes on if the widget fails.
-   Leaf's `onCommit` sends the message on which the update takes away the outlets the
-   placement no longer uses, once Leaf has moved its views out of them; until then the
-   view keeps each where it stood (packages/diff/widgets/lf-diff.ts).
+   the targets, as a diff's outlet under each line does, the Mount sends the keys the
+   targets name that it doesn't draw yet as a message, the Model keeps which outlets to
+   draw, and the Mount answers once that draw commits, or with nulls as it leaves.
+   Leaf's `onCommit` sends the keys its placement kept, and the outlets it no longer
+   uses go then, once Leaf has moved its composer and cards out of them. Releasing
+   from the outlet's own Mount would come in time, since Effect UI closes a node's
+   Mounts before it removes the node, but `threadSurface(…).release` brings the
+   composer back through a hide that blurs it, and moves no card
+   (packages/diff/widgets/lf-diff.ts).
 
    Drawing follows the protocol's "Drawing" rule. The root mounts once the element has
    connected and the host has made its sets for this connection, so its first props

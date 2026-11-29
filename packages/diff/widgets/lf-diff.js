@@ -23,15 +23,14 @@
  * come back as data, each line's attributes and highlighted markup, which the Model
  * keeps by path (`rendered`) and the view draws. A revision keeps a file's rendering
  * where its parse is unchanged. A changed open file shows its previous rows until its
- * current ones arrive, so the reader's place holds. A closed or filtered-out one keeps
- * them, veiled, only to hold its sideways scroll: they answer for no key and show
- * nothing, even once the file comes into view again, until its current rows draw, so
- * neither find in page nor Leaf's travel to a passage reaches a previous revision's
- * words (`veiled`). Until the first source's open files are drawn, the root shows the
- * authored children through a slot, so an inline patch stays readable while Pierre
- * loads, and each wanted file holds Leaf's presentation while it renders, as a
- * preparation of its own (`pending-task`), so a file one cause opens never lands as
- * another's. Rows are keyed by their datum coordinate, so an unchanged line
+ * current ones arrive, so the reader's place holds. A closed or filtered-out one draws
+ * none of them, and drops them as it comes into view (`inView`), so neither find in
+ * page nor Leaf's travel to a passage reaches a previous revision's words. Until the
+ * first source's open files are drawn, the root shows the authored children through a
+ * slot, so an inline patch stays readable while Pierre loads. Leaf's presentation
+ * waits on that first drawing, and later on each file's while it renders, as a
+ * preparation of its own (`Preparing`, `pending-task`), so a file one cause opens never
+ * lands as another's. Rows are keyed by their datum coordinate, so an unchanged line
  * keeps its nodes, and a selection or focus in it, across a revision. Line
  * conversations follow the visible reader width while source lines may scroll
  * sideways. Each source row owns its gutter control; ordinary block flow places
@@ -55,16 +54,17 @@
  * Thread outlets. `threadOutlets` seats each thread on a line or a file in an outlet
  * the view draws after that line, or at the file's foot, an element with no children of
  * the view's own. The Mount that declares it (`Connect`) sends the component the datum
- * keys Leaf's targets name, the update keeps in the Model which outlets to draw, and
- * the view passes the keys it drew back as the Mount's args; the Mount resolves Leaf's
- * call from its `changes` once that draw has committed, answering a target whose datum
- * isn't drawn with null, and resolves any call still waiting with nulls as it leaves,
- * so Leaf's placement goes on if the widget fails. The outlets the placement no longer
- * uses go once it commits (`onCommit`), after Leaf has taken its composer and cards out
- * of them, so the user writing in one keeps their box, words and caret. Until then each
- * stands where it stood: an outlet whose line a revision drops at its rows' foot, and a
- * file whose rows a revision takes away, by turning it to metadata, refusing it or
- * leaving it out, with its last rows (`kept`, `leaving`), where nothing new is seated.
+ * keys Leaf's targets name that it doesn't draw yet, the update keeps in the Model
+ * which outlets to draw, and the Mount answers Leaf's call once that draw has
+ * committed, with null for a target whose datum isn't drawn, and with nulls for a call
+ * still waiting as it leaves. An outlet goes only once Leaf's placement commits
+ * without it (`onCommit`), after Leaf has moved its composer and cards out, so the
+ * user writing in one keeps their focus, words and caret: `threadSurface(…).release`
+ * would bring the composer back through a hide that blurs it in Chromium, and has no
+ * way to move a card. So until then an outlet whose line a revision drops stands at
+ * its rows' foot, and a file whose rows a revision takes away, by turning it to
+ * metadata, refusing it or leaving it out, keeps its last rows (`kept`, `leaving`),
+ * where nothing new is seated.
  *
  * Notes. Each authored lf-diff-note stays where the author wrote it, in the light DOM,
  * and shows through a slot of its own the view draws under its line (`Present` names
@@ -771,11 +771,6 @@ function derive(props, model) {
       drawn !== null &&
       (!textual || error !== null) &&
       (seated.get(path) ?? []).some((key) => readDiffCoordinate(key)?.file !== true);
-    const veiled =
-      drawn !== null &&
-      !current &&
-      !kept &&
-      (!open || filtered || drawn.veiled === true);
     return {
       path,
       index,
@@ -789,9 +784,10 @@ function derive(props, model) {
       openAtFirst,
       open,
       filtered,
-      rendering: drawn,
+      // An earlier parse's rows stand only in an open file the reader can see, or
+      // for the threads a file keeps them for.
+      rendering: current || kept || (open && !filtered) ? drawn : null,
       current,
-      veiled,
       wanted,
     };
   });
@@ -815,7 +811,6 @@ function derive(props, model) {
       filtered: false,
       rendering: model.rendered[path] ?? null,
       current: false,
-      veiled: false,
       wanted: false,
     }));
   return {
@@ -844,11 +839,7 @@ function placeNotes(notes, entries) {
         : null;
     const entry = findDiffFile(entries, coordinate);
     // Rows drawn, current or not, are the file's lines until its next parse is drawn.
-    const loaded =
-      entry?.rendering != null &&
-      !entry.veiled &&
-      entry.error === null &&
-      entry.textual;
+    const loaded = entry?.rendering != null && entry.error === null && entry.textual;
     const lines = (entry?.rendering?.rows ?? []).filter((row) => row.kind === "line");
     const line = loaded
       ? findDiffLine(
@@ -1116,6 +1107,53 @@ const afterCommit = Effect.callback((resume) => {
   queueMicrotask(() => resume(Effect.void));
 });
 
+// A drawing Leaf's presentation waits on (`pending-task`): the first arrival's, while
+// the authored source shows through, and then each file's own, so a file one cause
+// opens lands as that cause's work and not as another's that is still rendering. The
+// view issues it on the authored slot until the files stand drawn, then on a file's
+// fold only while the file renders, and the task settles as the draw that drops it
+// commits.
+const Preparing = Mount.make(
+  "PrepareDiffDrawing",
+  { args: { host: ElementNode } },
+  (_node, { host }) => {
+    const { promise, resolve } = Promise.withResolvers();
+    return Effect.sync(() => host.dispatchEvent(new PendingTaskEvent(promise))).pipe(
+      Effect.andThen(Effect.never),
+      Effect.ensuring(Effect.sync(() => resolve())),
+    );
+  },
+);
+
+// The gesture behind a step waiting on its destination, captured as the step arrives
+// and asked once the destination is drawn, so the step lands only while that gesture
+// still stands. The view issues it on the destination's file while the step waits.
+const StepHold = Mount.makeStream(
+  "HoldDiffStep",
+  { args: { id: Schema.Number, ready: Schema.Boolean } },
+  (_file, _args, changes) =>
+    Stream.callback((queue) =>
+      Stream.runForEach(
+        changes,
+        (() => {
+          let intent = null;
+          let intentFor = null;
+          return ({ id, ready }) =>
+            Effect.sync(() => {
+              if (id !== intentFor) {
+                intentFor = id;
+                intent = retainUserIntent();
+              }
+              if (!ready || !intent) return;
+              const stands = intent();
+              intent = null;
+              Queue.offerUnsafe(queue, DiffMessage.CheckedStep({ id, stands }));
+            });
+        })(),
+      ),
+    ),
+);
+
 /** Each file the element's declarations read, as the view drew it. */
 const ConnectFile = Schema.Struct({
   path: Schema.String,
@@ -1123,18 +1161,15 @@ const ConnectFile = Schema.Struct({
   operation: Schema.NullOr(Schema.String),
   textual: Schema.Boolean,
   kept: Schema.Boolean,
-  failed: Schema.Boolean,
   filtered: Schema.Boolean,
   loaded: Schema.Boolean,
   open: Schema.Boolean,
 });
 
-const PendingStep = Schema.Struct({ id: Schema.Number, ready: Schema.Boolean });
-
-// What Leaf reads off the element and the work around a draw: the thread outlets, the
-// datums a key names and their reveal, each file's fold and find-in-page reveal heard,
-// each rendering file's pending presentation, the gesture behind a step held until
-// its destination is drawn, and `lf-layout` as the shown files or the folds change.
+// What Leaf reads off the element for as long as it stands: the thread outlets, with
+// Leaf's calls for them waiting on a draw, the datums a key names and their reveal,
+// with the reveals waiting on a file's rows, each file's fold and find-in-page reveal
+// heard, and `lf-layout` as the shown files or the folds change.
 const Connect = Mount.makeStream(
   "ConnectDiff",
   {
@@ -1143,8 +1178,6 @@ const Connect = Mount.makeStream(
       files: Schema.Array(ConnectFile),
       outlets: Schema.Array(Schema.String),
       seats: Schema.Number,
-      rendering: Schema.Array(Schema.String),
-      step: Schema.NullOr(PendingStep),
     },
   },
   (body, args, changes) =>
@@ -1237,12 +1270,17 @@ const Connect = Mount.makeStream(
             ? datum
             : null;
         };
+        // A placement that seats what the outlets drawn hold, and commits what they
+        // hold, draws nothing.
+        const holds = (keys) => keys.every((key) => current.outlets.includes(key));
         const threadOutlets = (targets, { onCommit }) => {
           const keys = targets.map(seatOf);
-          const seated = keys.filter((key) => key !== null);
-          onCommit(() => send(DiffMessage.CommittedSeats({ keys: seated })));
-          if (seated.every((key) => current.outlets.includes(key)))
-            return outletsFor(keys);
+          const seated = [...new Set(keys.filter((key) => key !== null))];
+          onCommit(() => {
+            if (seated.length !== current.outlets.length || !holds(seated))
+              send(DiffMessage.CommittedSeats({ keys: seated }));
+          });
+          if (holds(seated)) return outletsFor(keys);
           asked += 1;
           const seats = asked;
           send(DiffMessage.RequestedSeats({ keys: seated }));
@@ -1277,40 +1315,6 @@ const Connect = Mount.makeStream(
           lfRevealDatum: revealDatum,
         });
 
-        // Leaf's presentation waits on each file the user wants while it renders, as a
-        // preparation of its own, so a file a response opens lands as that response's
-        // work rather than as the press that opened another file.
-        const presented = new Map();
-        const present = (rendering) => {
-          for (const [path, done] of presented)
-            if (!rendering.includes(path)) {
-              presented.delete(path);
-              done();
-            }
-          for (const path of rendering)
-            if (!presented.has(path)) {
-              const { promise, resolve } = Promise.withResolvers();
-              presented.set(path, resolve);
-              host.dispatchEvent(new PendingTaskEvent(promise));
-            }
-        };
-
-        // The gesture behind the step waiting on its destination, captured as the
-        // step arrives and asked once the destination is drawn.
-        let intent = null;
-        let intentFor = null;
-        const follow = (step) => {
-          if (step && step.id !== intentFor) {
-            intentFor = step.id;
-            intent = retainUserIntent();
-          }
-          if (step?.ready && intent) {
-            const stands = intent();
-            intent = null;
-            send(DiffMessage.CheckedStep({ id: step.id, stands }));
-          }
-        };
-
         const toggled = (event) => {
           const fold = event.target;
           if (!(fold instanceof HTMLDetailsElement) || !fold.matches(".lf-diff-fold"))
@@ -1336,12 +1340,9 @@ const Connect = Mount.makeStream(
             for (const { keys, resolve } of waiting.splice(0))
               resolve(keys.map(() => null));
             for (const { done } of revealing.splice(0)) done();
-            present([]);
           }),
         );
 
-        present(args.rendering);
-        follow(args.step);
         yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
           Effect.andThen(
             afterCommit,
@@ -1360,8 +1361,6 @@ const Connect = Mount.makeStream(
                 revealing.splice(revealing.indexOf(reveal), 1);
                 reveal.done();
               }
-              present(next.rendering);
-              follow(next.step);
               // The files shown and their folds, which seat threads: a closed file
               // seats none on its lines, so Leaf asks for the seats again. Expand all
               // folds every file in one draw, which asks once.
@@ -1657,7 +1656,7 @@ function gutter(h, row, coordinate, opener) {
 }
 
 // A source line's row: its numbers, and the line Pierre highlighted, which is the datum.
-function lineRow(h, row, path, opener, origin, marked) {
+function lineRow(h, row, path, opener, origin) {
   const coordinate = {
     path,
     side: row.side,
@@ -1675,7 +1674,7 @@ function lineRow(h, row, path, opener, origin, marked) {
         .attrs({
           ...row.attrs,
           "data-lf-line": row.key,
-          ...(marked && marks(row.key, lineLabel(coordinate), origin)),
+          ...marks(row.key, lineLabel(coordinate), origin),
           ...(row.head && { "data-lf-hunk-head": "" }),
         })
         .prop("innerHTML", row.html),
@@ -1710,9 +1709,8 @@ const listed = (text) => (text ? text.split("\n") : []);
 
 // A file's rows: each line, the notes under it (`notes`, each a slot and the line it
 // follows) and its threads' outlet, and at their foot the outlets whose line the rows
-// no longer hold, which stand there until Leaf's placement lets them go. Veiled rows
-// keep their place and the block's width, unmarked and unseen.
-function fileRows(h, rendering, path, opener, origin, veiled, seats, notes) {
+// no longer hold, which stand there until Leaf's placement lets them go.
+function fileRows(h, rendering, path, opener, origin, seats, notes) {
   const seated = new Set(listed(seats));
   const under = Map.groupBy(
     listed(notes).map((note) => note.split("\t")),
@@ -1728,7 +1726,7 @@ function fileRows(h, rendering, path, opener, origin, veiled, seats, notes) {
     const seat = seated.has(row.key);
     if (seat) placed.add(row.key);
     return [
-      h.lazy(lineRow, row, path, opener, origin, !veiled),
+      h.lazy(lineRow, row, path, opener, origin),
       ...(under.get(row.key) ?? []).map(([slot = ""]) => noteSlot(h, slot)),
       seat ? outlet(h, row.key) : null,
     ];
@@ -1740,7 +1738,6 @@ function fileRows(h, rendering, path, opener, origin, veiled, seats, notes) {
     .key("rows")
     .class("lf-ring-frame")
     .attr("data-overflow", rendering.overflow)
-    .attr("data-lf-veiled", veiled ? "" : undefined)
     .children(
       h.code
         .attr("data-code", "")
@@ -1791,12 +1788,14 @@ function fileStat(h, summary) {
 // nothing changed in draws nothing.
 function fileEntry(
   h,
+  host,
   source,
   index,
   rendering,
   error,
   openAtFirst,
-  veiled,
+  preparing,
+  step,
   kept,
   filtered,
   opener,
@@ -1820,11 +1819,9 @@ function fileEntry(
   const counted = verified && !kept;
   const words = counted ? evidenceWords(summary) : "";
   const textual = kept || !verified || "error" in source || summary.hunkCount !== 0;
+  const fold = h.details.key("fold").ref(FoldRef.at(path)).class("lf-diff-fold");
   const body = textual
-    ? h.details
-        .key("fold")
-        .ref(FoldRef.at(path))
-        .class("lf-diff-fold")
+    ? (preparing ? fold.onMount(Preparing({ host })) : fold)
         // Open as it arrives, as its source asks; from then on the fold is the
         // browser's, which no draw writes.
         .attr("open", openAtFirst ? "" : undefined)
@@ -1865,7 +1862,6 @@ function fileEntry(
                   path,
                   opener,
                   manifest ? JSON.stringify(["files", index, "patch"]) : null,
-                  veiled,
                   lineSeats,
                   lineNotes,
                 )
@@ -1881,9 +1877,9 @@ function fileEntry(
           filePath(h, summary),
           h.span.class("lf-diff-stat").children(metadataWords(summary)),
         );
+  const file = h.div.key(`file:${path}`);
   return (
-    h.div
-      .key(`file:${path}`)
+    (step ? file.onMount(StepHold(step)) : file)
       .ref(FileRef.at(path))
       .class(
         ["lf-diff-file", runStart && "lf-diff-run-start", runEnd && "lf-diff-run-end"]
@@ -1991,18 +1987,21 @@ function files(h, props, model, derived, places) {
       entry && seats.get(entry.path)?.some(({ key }) => key === fileKey(entry.path)),
     );
   const { shown } = derived;
+  const step = stepReady(model.step, derived);
   let at = -1;
   return [...derived.entries, ...derived.leaving].map((entry) => {
     if (!entry.filtered && !(entry.kept && entry.index < 0)) at += 1;
     const notes = noted.get(entry.path) ?? [];
     return h.lazy(
       fileEntry,
+      props.host,
       entry.source,
       entry.index,
       entry.rendering,
       entry.error,
       entry.openAtFirst,
-      entry.veiled,
+      entry.wanted && !entry.current,
+      model.step?.path === entry.path ? step : null,
       entry.kept,
       entry.filtered,
       props.commentable,
@@ -2164,17 +2163,12 @@ function view(h, props, model) {
           operation: entry.record.operation ?? null,
           textual: entry.textual,
           kept: entry.kept,
-          failed: entry.failure !== null,
           filtered: entry.filtered,
-          loaded: entry.rendering !== null && !entry.veiled,
+          loaded: entry.rendering !== null,
           open: entry.open,
         })),
         outlets: model.outlets,
         seats: model.seats,
-        rendering: derived.entries.flatMap((entry) =>
-          entry.wanted && !entry.current ? [entry.path] : [],
-        ),
-        step: stepReady(model.step, derived),
       }),
     );
   const drawn = failed
@@ -2192,8 +2186,9 @@ function view(h, props, model) {
         ...files(h, props, model, derived, places),
       )
     : !ready
-      ? // Until the files stand drawn, the authored source shows through.
-        body.children(h.slot.key("authored"))
+      ? // Until the files stand drawn, the authored source shows through, and Leaf's
+        // presentation waits on their drawing as one preparation.
+        body.children(h.slot.key("authored").onMount(Preparing({ host: props.host })))
       : records && derived.entries.length === 0
         ? // Two compared texts that are the same have no files, and say so where
           // the files would stand.
@@ -2277,16 +2272,20 @@ const renderOne = (source, overflow) =>
   );
 
 /** `model.rendered` once `paths` come into view: a file that was closed or filtered
- *  out across a revision keeps its earlier parse's rows veiled until its current rows
- *  draw. */
+ *  out across a revision drops the rows its earlier parse drew, so it shows its
+ *  current rows as they arrive and never a previous revision's. */
 const inView = (props, model, paths) => {
-  const earlier = derive(props, model).entries.flatMap(({ path, rendering, veiled }) =>
-    paths.includes(path) && veiled && rendering && !rendering.veiled
-      ? [[path, { ...rendering, veiled: true }]]
-      : [],
+  const earlier = new Set(
+    derive(props, model).entries.flatMap((entry) =>
+      paths.includes(entry.path) && model.rendered[entry.path] && !entry.current
+        ? [entry.path]
+        : [],
+    ),
   );
-  return earlier.length
-    ? { ...model.rendered, ...Object.fromEntries(earlier) }
+  return earlier.size
+    ? Object.fromEntries(
+        Object.entries(model.rendered).filter(([path]) => !earlier.has(path)),
+      )
     : model.rendered;
 };
 
@@ -2369,7 +2368,7 @@ export const Diff = Html.component({
         outlets: (outlets) => [...new Set([...outlets, ...keys])],
         seats: (seats) => seats + 1,
       }),
-    CommittedSeats: ($, { keys }) => $.evolve({ outlets: [...new Set(keys)] }),
+    CommittedSeats: ($, { keys }) => $.evolve({ outlets: keys }),
     PressedStep: ($, { unit, back }) => {
       const derived = derive($.props, $.model);
       return $.run(

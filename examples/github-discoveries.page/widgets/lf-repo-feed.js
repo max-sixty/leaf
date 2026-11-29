@@ -3,19 +3,19 @@
  * cards keep comments and native disclosures attached by GitHub id.
  *
  * A Mount uses HeldReading against the committed list. It reports bound data and
- * resolves datum navigation once the requested card draws. An admission names one
- * reading by identity. Repeated presses name the same target, and a newer reading
- * still needs its own press. A fresh Mount admits a target that is still current.
- * A collection Command
+ * resolves datum navigation once the requested card draws. A collection Command
  * takes one pass through GitHub with a copy of its retrieval state. Its progress
  * and result return to update, which decides what the feed draws next.
  */
 import {
   Command,
+  Component,
   Effect,
   Html,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -33,7 +33,9 @@ import {
   Generate,
   KeepInTab,
   OpenThread,
+  ShowHeld,
   StartThread,
+  leafServices,
 } from "/runtime/widget-services.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { loadMarkdown, renderMarkdown } from "/runtime/lib/markdown.js";
@@ -111,7 +113,6 @@ const RepoFeedModel = Schema.Struct({
   ...Filters,
   limit: Schema.Number,
   reading: ReadingChoice,
-  admit: Reading,
   live: Reading,
   liveEnabled: Schema.Boolean,
   loading: Schema.Boolean,
@@ -132,10 +133,17 @@ const filtered = (value, { distance, topic }) =>
       (topic === "all" || item.topic === topic),
   ) ?? [];
 
-function newStoryCount(shown, next) {
-  const ids = new Set(shown?.items.map((item) => item.id));
-  return next.items.filter((item) => !ids.has(item.id)).length;
-}
+const FeedRegion = Html.ref("RepoFeed.region", "div");
+
+// The held reading belongs to the drawn region and ends with its Mount.
+export const ShowFeed = Command.make("ShowRepoFeed", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const region = Option.getOrNull(yield* refs.lookup(FeedRegion));
+    if (region) yield* ShowHeld.make().effect.pipe(leafServices(region));
+    return Component.noop;
+  }),
+);
 
 const PresentFeed = Mount.makeStream(
   "PresentFeed",
@@ -145,12 +153,12 @@ const PresentFeed = Mount.makeStream(
       value: Reading,
       live: Reading,
       shown: Reading,
-      admit: Reading,
-      // Deliberately rerun the hold when presentation makes its first reading ready.
       presented: Schema.Boolean,
       ...Filters,
       limit: Schema.Number,
       visible: Schema.Array(Schema.String),
+      opened: Schema.Array(Schema.String),
+      markdown: Schema.Boolean,
     },
   },
   (/** @type {HTMLElement} */ node, initial, changes) =>
@@ -166,12 +174,11 @@ const PresentFeed = Mount.makeStream(
           /** @type {Map<string, PromiseWithResolvers<void>>} */
           const reveals = new Map();
           const read = () => {
-            const { value, shown, admit, limit } = current;
+            const { value, shown, limit } = current;
             const incoming = filtered(value, current);
             const prefix = filtered(shown, current).slice(0, limit);
             if (
               !value ||
-              admit === value ||
               prefix.every((item, index) => item.id === incoming[index]?.id)
             )
               held.release();
@@ -401,7 +408,6 @@ export const RepoFeed = Html.component({
       topic: $.props.initialTopic,
       limit: BATCH,
       reading: { shown: $.props.value ?? null, pending: null },
-      admit: null,
       live: null,
       liveEnabled: false,
       loading: false,
@@ -415,14 +421,10 @@ export const RepoFeed = Html.component({
     }).run(LoadFeedMarkdown.make({ host: $.props.host })),
   update: {
     ReadFeed: ($, { shown, pending }) => {
-      const { reading, admit, limit } = $.model;
-      if (reading.shown === shown && reading.pending === pending) return $;
-      const added = admit && shown === admit ? newStoryCount(reading.shown, shown) : 0;
-      return $.evolve({
-        reading: { shown, pending },
-        admit: admit === pending ? admit : null,
-        limit: limit + added,
-      });
+      const current = $.model.reading;
+      return current.shown === shown && current.pending === pending
+        ? $
+        : $.evolve({ reading: { shown, pending } });
     },
     RequestedReveal: ($, { key }) => {
       const index =
@@ -470,8 +472,11 @@ export const RepoFeed = Html.component({
       return command ? step.evolve(collecting).run(command) : step;
     },
     ClickedNews: ($) => {
-      const { pending } = $.model.reading;
-      return pending && pending !== $.model.admit ? $.evolve({ admit: pending }) : $;
+      const { shown, pending } = $.model.reading;
+      if (!pending) return $;
+      const prior = new Set(shown?.items.map((item) => item.id));
+      const added = pending.items.filter((item) => !prior.has(item.id)).length;
+      return $.evolve({ limit: $.model.limit + added }).run(ShowFeed.make());
     },
     ClickedDiscuss: ($, { id }) => {
       const thread = Object.hasOwn($.props.threads, id) ? $.props.threads[id] : null;
@@ -513,24 +518,28 @@ export const RepoFeed = Html.component({
       }),
   },
   view: (h, model) => {
-    const { distance, topic, limit, live, opened, markdown, reading, admit } = model;
+    const { distance, topic, limit, live, opened, markdown, reading } = model;
     const { shown, pending } = reading;
     const rows = filtered(shown, model);
     const visible = rows.slice(0, limit);
-    const root = h.div.style({ display: "contents" }).onMount(
-      PresentFeed({
-        host: h.props.host,
-        value: live ?? h.props.value ?? null,
-        live,
-        shown,
-        admit,
-        presented: h.props.presented,
-        distance,
-        topic,
-        limit,
-        visible: visible.map((item) => item.id),
-      }),
-    );
+    const root = h.div
+      .style({ display: "contents" })
+      .ref(FeedRegion)
+      .onMount(
+        PresentFeed({
+          host: h.props.host,
+          value: live ?? h.props.value ?? null,
+          live,
+          shown,
+          presented: h.props.presented,
+          distance,
+          topic,
+          limit,
+          visible: visible.map((item) => item.id),
+          opened,
+          markdown,
+        }),
+      );
     if (!shown)
       return root.children(
         h.p
@@ -540,7 +549,9 @@ export const RepoFeed = Html.component({
           ),
       );
     const indices = new Map(shown.items.map((item, index) => [item.id, index]));
-    const freshCount = pending ? newStoryCount(shown, pending) : 0;
+    const freshCount = pending
+      ? pending.items.filter((item) => !indices.has(item.id)).length
+      : 0;
     const expanded = new Set(opened);
     return root.children(
       h.div

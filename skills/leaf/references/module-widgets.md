@@ -136,12 +136,11 @@ again only on `lf-preview`
 `lfPreview` on a row or a child outlet's `lfHold`, the view sets on that node with
 `.prop()`.
 
-Each draw that gives a Mount a new args object compares it with the last by the args
-Schema's equivalence, and the Mount's `changes` hear only args that differ.
-`Schema.Any`, `Schema.Unknown` and `Schema.instanceOf` compare with `Equal.equals`,
-which takes one object as equal to itself and otherwise hashes and walks both values,
-a DOM node through every property it reaches unless `options.inputs` returned that node
-as one of its values. So an arg that holds a node takes an identity equivalence,
+A Mount's `changes` hear the args a later draw gives it where they differ from the
+last it heard by the args Schema's equivalence. `Schema.Any`, `Schema.Unknown` and
+`Schema.instanceOf` compare with `Equal.equals`, which walks both values unless they are
+one object, and walks a DOM node through every property it reaches unless
+`options.inputs` returned that node as one of its values. So an arg that holds a node takes an identity equivalence,
 `Schema.Unknown.pipe(Schema.overrideToEquivalence(() => (a, b) => a === b))`, and a large
 value takes a schema of its fields. Messages from two Mounts' streams reach `update` in
 no fixed order, so messages whose order matters, such as a pointer's moves and its

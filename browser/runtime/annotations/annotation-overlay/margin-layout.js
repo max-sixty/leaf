@@ -856,7 +856,8 @@ function heardPage(records) {
     page.some(
       (record) =>
         record.type === "attributes" ||
-        (record.target instanceof Element && wantedGeometry.has(record.target)),
+        (record.target instanceof Element && wantedGeometry.has(record.target)) ||
+        covered.has(record.target.getRootNode()),
     )
   )
     afterScript(layoutMovedPage);
@@ -883,6 +884,8 @@ function heardPage(records) {
   }
 }
 const pageChanges = new MutationObserver(heardPage);
+// The shadow trees of pins' targets, which `coverIn` reads within.
+const covered = new WeakSet();
 
 // Neither scroll events nor mutation records leave their shadow tree, so a target
 // inside one is heard on each tree holding it as well as on the document.
@@ -2100,9 +2103,12 @@ function layoutMountedRows(layer) {
       if (at.parentNode) around.push(at.parentNode);
     }
     // The walk that keeps a pin off what it covers crosses the target's own shadow tree
-    // (`coverIn`), so a change there is heard as one around the target is.
+    // (`coverIn`), so any change there places the pins again (`heardPage`).
     const own = openRoot(target);
-    if (own) hearTargetChanges(own);
+    if (own) {
+      covered.add(own);
+      hearTargetChanges(own);
+    }
     for (const box of boxes) geometry.add(box);
     for (const parent of around) {
       if (parents.has(parent)) continue;

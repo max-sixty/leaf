@@ -4,7 +4,7 @@ import { Story } from "@effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Dial } from "../../packages/detail/widgets/dial.js";
 
-test("one command carries each depth and distinguishes a turn from refolding Skim", () =>
+test("a new depth turns the page and is kept in the tab, while refolding only turns", () =>
   Effect.gen(function* () {
     const host = document.createElement("lf-dial");
     const scope = document.createElement("section");
@@ -19,29 +19,28 @@ test("one command carries each depth and distinguishes a turn from refolding Ski
     });
     assert.equal(story.model.depth, "skim");
 
-    story.send({ _tag: "Chosen", depth: "read", at: host });
-    const turn = story.pending[0].command;
-    assert.equal(story.model.depth, "read");
-    assert.equal(turn.name, "TurnDialPage");
-    assert.deepEqual(turn.args, {
-      host,
-      scope,
-      depth: "read",
-      refold: false,
-      aimAt: null,
-      storageKey,
-    });
-    story.resolve(turn, Component.noop);
+    for (const depth of ["read", "skim"]) {
+      story.send({ _tag: "Chosen", depth });
+      const [turn, keep] = story.pending.map(({ command }) => command);
+      assert.equal(story.model.depth, depth);
+      assert.equal(turn.name, "TurnDialPage");
+      assert.deepEqual(turn.args, { host, scope, depth, preview: false });
+      assert.equal(keep.name, "leaf/KeepInTab");
+      assert.deepEqual(keep.args, { key: storageKey, value: depth });
+      story.resolve(turn, Component.noop);
+      story.resolve(keep, undefined);
+    }
 
-    story.send({ _tag: "Chosen", depth: "skim", at: host });
-    story.resolve(story.pending[0].command, Component.noop);
-    story.send({ _tag: "OpenGap", target: host, pressed: true });
+    story.send({ _tag: "GapPressed", gap: "report:0" });
     story.resolve(story.pending[0].command, Component.noop);
     assert.equal(story.model.partial, true);
-    story.send({ _tag: "Chosen", depth: "skim", at: host });
+    story.send({ _tag: "Chosen", depth: "skim" });
     assert.equal(story.model.partial, false);
-    assert.equal(story.pending[0].command.args.refold, true);
-    story.resolve(story.pending[0].command, Component.noop);
+    const [refold] = story.pending;
+    assert.equal(refold.command.name, "TurnDialPage");
+    assert.equal(refold.command.args.depth, "skim");
+    story.resolve(refold.command, Component.noop);
+    story.expectNone();
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("the dial holds its preview through the press that aims at a new depth", () =>

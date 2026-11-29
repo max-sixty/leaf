@@ -1698,7 +1698,7 @@ def dial_skim(page, built, target, place):
     gist lands where the block began, above the line read inside it, so the turn back
     to Read, which keeps what then stands at the line, is the `dial` places' to hold."""
     turn(page, "Skim")
-    expect(page.locator(f"#{target}")).to_have_attribute("data-lf-dial-folded", "")
+    expect(page.locator(f"#{target}")).to_have_attribute("hidden", "until-found")
 
 
 LATE_IMAGE = (

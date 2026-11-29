@@ -9,13 +9,10 @@
  */
 import {
   Command,
-  Component,
   Effect,
   Html,
   Mount,
-  Option,
   Queue,
-  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -35,7 +32,6 @@ import {
   OpenThread,
   ShowHeld,
   StartThread,
-  leafServices,
 } from "/runtime/widget-services.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { loadMarkdown, renderMarkdown } from "/runtime/lib/markdown.js";
@@ -133,18 +129,6 @@ const filtered = (value, { distance, topic }) =>
       (topic === "all" || item.topic === topic),
   ) ?? [];
 
-const FeedRegion = Html.ref("RepoFeed.region", "div");
-
-// The held reading belongs to the drawn region and ends with its Mount.
-export const ShowFeed = Command.make("ShowRepoFeed", {}, () =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const region = Option.getOrNull(yield* refs.lookup(FeedRegion));
-    if (region) yield* ShowHeld.make().effect.pipe(leafServices(region));
-    return Component.noop;
-  }),
-);
-
 const PresentFeed = Mount.makeStream(
   "PresentFeed",
   {
@@ -173,27 +157,6 @@ const PresentFeed = Mount.makeStream(
           let output = null;
           /** @type {Map<string, PromiseWithResolvers<void>>} */
           const reveals = new Map();
-          const read = () => {
-            const { value, shown, limit } = current;
-            const incoming = filtered(value, current);
-            const prefix = filtered(shown, current).slice(0, limit);
-            if (
-              !value ||
-              prefix.every((item, index) => item.id === incoming[index]?.id)
-            )
-              held.release();
-            const next = held.hold(value);
-            Queue.offerUnsafe(
-              queue,
-              M.ReadFeed({ shown: next, pending: next === value ? null : value }),
-            );
-          };
-
-          const held = new HeldReading(
-            node,
-            () => Array.from(node.querySelectorAll(".feed-list")),
-            read,
-          );
           yield* Effect.addFinalizer(() =>
             Effect.sync(() => {
               for (const reveal of reveals.values()) reveal.resolve();
@@ -215,33 +178,69 @@ const PresentFeed = Mount.makeStream(
             },
           });
 
-          yield* Stream.runForEach(changes, (args) =>
-            Effect.sync(() => {
-              current = args;
-              const { live, shown, visible } = args;
-              if (live && live !== output) {
-                output = live;
-                Reflect.set(host, "stories", live);
-                host.dispatchEvent(new Event("change"));
-              }
-              if (shown) {
-                host.dispatchEvent(
-                  new CustomEvent("drawn", {
-                    detail: { value: shown === live ? null : shown },
-                  }),
-                );
-              }
-              for (const [key, reveal] of reveals) {
-                if (
-                  visible.includes(key) ||
-                  !shown?.items.some((item) => item.id === key)
-                ) {
-                  reveal.resolve();
-                  reveals.delete(key);
+          const presentations = changes.pipe(
+            Stream.tap((args) =>
+              Effect.sync(() => {
+                current = args;
+                const { live, shown, visible } = args;
+                if (live && live !== output) {
+                  output = live;
+                  Reflect.set(host, "stories", live);
+                  host.dispatchEvent(new Event("change"));
                 }
-              }
-              read();
-            }),
+                if (shown) {
+                  host.dispatchEvent(
+                    new CustomEvent("drawn", {
+                      detail: { value: shown === live ? null : shown },
+                    }),
+                  );
+                }
+                for (const [key, reveal] of reveals) {
+                  if (
+                    visible.includes(key) ||
+                    !shown?.items.some((item) => item.id === key)
+                  ) {
+                    reveal.resolve();
+                    reveals.delete(key);
+                  }
+                }
+              }),
+            ),
+          );
+          const wakes = yield* Queue.sliding(1);
+          /** @type {HeldReading<typeof Reading.Type>} */
+          const held = yield* Effect.acquireRelease(
+            Effect.sync(
+              () =>
+                new HeldReading(
+                  host,
+                  () => [...node.querySelectorAll(".feed-list")],
+                  () => Queue.offerUnsafe(wakes, undefined),
+                ),
+            ),
+            (reading) => Effect.sync(reading.dispose),
+          );
+          const readings = Stream.zipLatestWith(
+            presentations,
+            Stream.fromQueue(wakes).pipe(Stream.prepend([undefined])),
+            (args) => {
+              const { value, shown, limit } = args;
+              const incoming = filtered(value, args);
+              const prefix = filtered(shown, args).slice(0, limit);
+              if (
+                !value ||
+                prefix.every((item, index) => item.id === incoming[index]?.id)
+              )
+                held.release();
+              const next = held.hold(value);
+              return M.ReadFeed({
+                shown: next,
+                pending: next === value ? null : value,
+              });
+            },
+          );
+          yield* Stream.runForEach(readings, (reading) =>
+            Effect.sync(() => Queue.offerUnsafe(queue, reading)),
           );
         }),
     ),
@@ -476,7 +475,7 @@ export const RepoFeed = Html.component({
       if (!pending) return $;
       const prior = new Set(shown?.items.map((item) => item.id));
       const added = pending.items.filter((item) => !prior.has(item.id)).length;
-      return $.evolve({ limit: $.model.limit + added }).run(ShowFeed.make());
+      return $.evolve({ limit: $.model.limit + added }).run(ShowHeld.make());
     },
     ClickedDiscuss: ($, { id }) => {
       const thread = Object.hasOwn($.props.threads, id) ? $.props.threads[id] : null;
@@ -522,24 +521,21 @@ export const RepoFeed = Html.component({
     const { shown, pending } = reading;
     const rows = filtered(shown, model);
     const visible = rows.slice(0, limit);
-    const root = h.div
-      .style({ display: "contents" })
-      .ref(FeedRegion)
-      .onMount(
-        PresentFeed({
-          host: h.props.host,
-          value: live ?? h.props.value ?? null,
-          live,
-          shown,
-          presented: h.props.presented,
-          distance,
-          topic,
-          limit,
-          visible: visible.map((item) => item.id),
-          opened,
-          markdown,
-        }),
-      );
+    const root = h.div.style({ display: "contents" }).onMount(
+      PresentFeed({
+        host: h.props.host,
+        value: live ?? h.props.value ?? null,
+        live,
+        shown,
+        presented: h.props.presented,
+        distance,
+        topic,
+        limit,
+        visible: visible.map((item) => item.id),
+        opened,
+        markdown,
+      }),
+    );
     if (!shown)
       return root.children(
         h.p

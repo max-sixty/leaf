@@ -396,6 +396,26 @@ test("a thread the primary declines and nothing on the page shows is asked of it
   assert.equal(landed, view);
 });
 
+test("showing a widget's held readings reaches only the ones it still owns", async () => {
+  const { HeldReading, showHeldReadings } =
+    await import("/runtime/records/thread/held-news.js");
+  const widget = document.body.appendChild(document.createElement("section"));
+  const shown = [];
+  const reading = (name) =>
+    new HeldReading(
+      widget,
+      () => [widget],
+      () => shown.push(name),
+    );
+  const first = reading("first");
+  const second = reading("second");
+  first.dispose();
+  showHeldReadings(widget);
+  assert.deepEqual(shown, ["second"]);
+  second.dispose();
+  widget.remove();
+});
+
 test("prepared thread readings consume only their own held-news release", async () => {
   const { HeldNews } = await import("/runtime/records/thread/held-news.js");
   for (const earlier of [false, true])

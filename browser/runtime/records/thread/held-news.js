@@ -662,6 +662,12 @@ export class HeldNews {
   }
 }
 
+// A growth change can wait while it would move the reader's place.
+const growthMovesReading = (nodes) =>
+  readingIsContinuous() && nodes.some((node) => growthIsSeen(node));
+
+const watchGrowth = (nodes, show) => whenNone(nodes, growthIsSeen, show);
+
 // Each owner's held readings, for `showHeldReadings`.
 const heldBy = new WeakMap();
 
@@ -671,22 +677,26 @@ export function showHeldReadings(owner) {
   for (const reading of heldBy.get(owner) ?? []) reading.show();
 }
 
-/** One region's reading, held while drawing it would move what the reader sees.
- *  `owner` is the widget, `region()` gives the nodes the reading draws, and `changed()`
- *  draws the widget again.
- *  A reading is a value equal to the one drawn last exactly when it draws at the same
- *  size, such as the keys of its rows. `hold(reading)` returns the reading to draw:
- *  `reading` where it is the first, where it equals the one drawn last, or where growth
- *  anywhere in the region would move nothing the user sees (dom/geometry.js,
- *  `growthIsSeen`), since a row may change anywhere in it; otherwise the reading drawn
- *  last. What it holds shows when the user opens it (`release` or `show`), or once
- *  that growth would move nothing seen. The wait lasts while `owner` stands: a departure
- *  ends it and a return takes it up again, since a return draws nothing again. Current
- *  activation availability is not a retained presentation: callers refresh it
- *  from its current owner even while the reading holds. */
+/** Holds a region's reading while growth would move what the reader sees.
+ *  `region()` gives the nodes the reading draws. Once ready, `hold(current)` remembers
+ *  the returned reading as the next baseline. `hold(current, shown)` uses the caller's
+ *  drawn value for this decision and leaves the remembered baseline alone.
+ *
+ *  During preparation, `hold` returns `current`, and the one-argument form clears
+ *  the remembered baseline. Once ready, `hold` returns `current` after release, if
+ *  the baseline is null or strictly equals `current`, if reading is interrupted,
+ *  or if growth would leave the reader's place alone. Otherwise it returns the
+ *  baseline and watches the region. When growth would no longer move what the
+ *  reader sees, the watch calls `show()` to release and request a redraw through
+ *  `changed()`.
+ *
+ *  The reading registers with `owner` for `ShowHeld`. Disconnecting pauses its
+ *  viewport watch and reconnecting resumes it. `dispose()` stops the watch and
+ *  removes the connection subscription and `ShowHeld` registration. */
 export class HeldReading {
   #region;
   #changed;
+  dispose;
   #shown = null;
   #released = false;
   #watch = null;
@@ -698,46 +708,57 @@ export class HeldReading {
     if (!held) heldBy.set(owner, (held = new Set()));
     held.add(this);
     // A held watch keeps its nodes while the owner is away, with no stop to call.
-    watchOwner(owner, {
+    const unwatch = watchOwner(owner, {
       connect: () => {
         if (this.#watch && !this.#watch.stop)
-          this.#watch.stop = whenNone(this.#watch.nodes, growthIsSeen, this.show);
+          this.#watch.stop = watchGrowth(this.#watch.nodes, this.show);
       },
       disconnect: () => {
         this.#watch?.stop?.();
         if (this.#watch) this.#watch.stop = null;
       },
     });
+    this.dispose = () => {
+      this.#stop();
+      unwatch();
+      held.delete(this);
+    };
   }
 
-  hold(reading) {
-    // Preparation can draw partial authored contributions before the complete log
-    // arrives. That is no baseline for news: the first ready reading stands whole.
+  hold(reading, ...baseline) {
+    // Preparation draws no baseline. The first ready reading stands whole unless
+    // the caller already owns a drawn reading, for instance in a Model.
     if (runtime.statePhase !== "ready") {
-      this.#shown = null;
+      if (!baseline.length) this.#shown = null;
       this.#stop();
       return reading;
     }
+    if (baseline.length) return this.#read(reading, baseline[0]);
+    this.#shown = this.#read(reading, this.#shown);
+    return this.#shown;
+  }
+
+  #read(reading, shown) {
     const nodes = this.#region();
     if (
       this.#released ||
-      this.#shown === null ||
-      this.#shown === reading ||
-      !readingIsContinuous() ||
-      !nodes.some((node) => growthIsSeen(node))
+      shown === null ||
+      shown === reading ||
+      !growthMovesReading(nodes)
     ) {
       this.#released = false;
-      this.#shown = reading;
       this.#stop();
-    } else if (
+      return reading;
+    }
+    if (
       !this.#watch ||
       this.#watch.nodes.length !== nodes.length ||
       this.#watch.nodes.some((node, at) => node !== nodes[at])
     ) {
       this.#stop();
-      this.#watch = { nodes, stop: whenNone(nodes, growthIsSeen, this.show) };
+      this.#watch = { nodes, stop: watchGrowth(nodes, this.show) };
     }
-    return this.#shown;
+    return shown;
   }
 
   // The next reading draws whatever it moves: the user asked, or nobody can see.
@@ -769,7 +790,7 @@ export class HeldReading {
  *  which knows what counts as one, drops the wait and applies the change itself, as a
  *  live sample's host does on a click or key inside its child (host/sample.js). */
 export function heldGrowth(node, change) {
-  if (!pagePresented() || !readingIsContinuous() || !growthIsSeen(node)) {
+  if (!pagePresented() || !growthMovesReading([node])) {
     change();
     return () => {};
   }
@@ -784,7 +805,7 @@ export function heldGrowth(node, change) {
     stop();
     change();
   };
-  const unwatch = whenNone([node], growthIsSeen, show);
+  const unwatch = watchGrowth([node], show);
   const uninterrupt = onReadingInterrupted(show);
   return stop;
 }

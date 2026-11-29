@@ -17,8 +17,12 @@ from render_harness import (
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-def test_the_activity_feed_words_a_pick_in_the_document_it_was_made_in(browser, serve):
-    """A later version rewording or removing an option leaves the feed's row as made."""
+def test_the_activity_feed_words_a_pick_in_the_document_it_was_made_in(
+    browser, serve, monkeypatch
+):
+    """Held words survive beyond the server's history window, without their link."""
+    # The next publication pushes the pick out of the server's reading.
+    monkeypatch.setattr("leaf.log.history.LIMIT", 1)
 
     def page_with(question):
         return leaf_page(
@@ -46,7 +50,9 @@ def test_the_activity_feed_words_a_pick_in_the_document_it_was_made_in(browser, 
     reworded = page_with(item("Quick route", " restated"))
     stamp_page(serve.page_dir, reworded, "reword the option")
     wait_for_revision(page, 2)
+    expect(page.locator("#feed .lf-activity-news")).to_have_text("Show 1 new")
     expect(row).to_contain_text("chose “Fast path” in")
+    expect(row.get_by_role("link")).to_have_count(0)
 
     stamp_page(serve.page_dir, page_with(""), "drop the question")
     wait_for_revision(page, 3)

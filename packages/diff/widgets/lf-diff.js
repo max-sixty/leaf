@@ -102,7 +102,6 @@ import {
   langForPath,
   retainUserIntent,
   scrollIntoView,
-  searchFieldMarks,
   threadSurface,
 } from "/runtime/portable-api.js";
 import { declare, defineWidget, Keys, widgetProps } from "/runtime/effect-widget.js";
@@ -112,6 +111,7 @@ import {
   actionPress,
   offerAttributes,
   pressAttributes,
+  searchFieldMarks,
 } from "/runtime/lib/controls.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";

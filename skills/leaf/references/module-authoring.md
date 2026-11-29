@@ -120,7 +120,7 @@ In [module-previews.md](module-previews.md):
 
 In [module-controls.md](module-controls.md):
 
-- "Generated controls": `searchFieldMarks` and `asSearchField`.
+- "Generated controls": `asSearchField`.
 
 ### Shared web code
 

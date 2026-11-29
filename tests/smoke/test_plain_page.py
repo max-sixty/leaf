@@ -582,7 +582,8 @@ def test_a_host_builds_named_controls_without_leaf(browser):
 </head><body><main></main><pre id="failure"></pre>
 <script type="module">
 try {{
-  const {{asSearchField, searchFieldMarks}} = await import("/runtime/portable-api.js");
+  const {{asSearchField}} = await import("/runtime/portable-api.js");
+  const {{searchFieldMarks}} = await import("/runtime/lib/controls.js");
   const {{offer, nameAction}} = await import("/runtime/lib/controls.js");
   await import("/vendor/webawesome.esm.js");
   const button = offer("button");

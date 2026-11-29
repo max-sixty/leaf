@@ -1,38 +1,16 @@
 // Compiled from control-labels.ts by build/typescript.mjs; edit that file.
 /* Leaf's search field, and which kind of word a label is. Leaf reads their generated
    word markers; an ordinary host needs no page services to build them. */
-import { offerAttributes } from "../lib/controls.js";
+import { searchFieldMarks } from "../lib/controls.js";
 import { keepFieldKeys } from "../base/field-keys.js";
 
 // Runtime searches share the vendor's native editor, frame and focus band. Callers
 // own their query and results; an auxiliary reading, such as a match count, belongs
 // in the control's `end` slot so it stays inside that same frame. Keys typed into it
-// stop at it (base/field-keys.js). Its prompt is Leaf's words, as an empty comment box's
-// are, so it wears Leaf's face (base/voice.js). `searchFieldMarks` is what makes a
-// `wa-input` Leaf's search field, its attributes and properties: `searchField` writes
-// both on one it makes, and an Effect UI view draws the attributes on its own and
-// hands it to `asSearchField` from a Mount, as the Page Map does
-// (panel/page-map-dialog.ts).
-export const searchFieldMarks = (cls, { name, label, placeholder = label }) => ({
-  attributes: {
-    ...offerAttributes("wa-input", `lf-search-field lf-label-hidden ${cls}`),
-    "data-lf-voice": "leaf",
-  },
-  properties: {
-    type: "search",
-    value: "",
-    size: "s",
-    withClear: true,
-    // delegatesFocus keeps one native stop; the host declaration also lets modal
-    // traversal discover that stop without reaching into the component's shadow DOM.
-    tabIndex: 0,
-    name,
-    label,
-    placeholder,
-    autocomplete: "off",
-    spellcheck: false,
-  },
-});
+// stop at it (base/field-keys.js). The marks that make a `wa-input` Leaf's search field
+// are the library's (`searchFieldMarks`, lib/controls.js): `searchField` writes them on
+// one it makes, and an Effect UI view draws the attributes on its own and hands it to
+// `asSearchField` from a Mount, as the Page Map does (panel/page-map-dialog.ts).
 
 /** Make `field`, a `wa-input` carrying the marks' attributes, Leaf's search field. */
 export function asSearchField(field, { properties }) {

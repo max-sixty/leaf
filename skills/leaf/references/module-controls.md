@@ -42,11 +42,11 @@ that rearranges a widget's contents without resizing it, dispatch an `lf-layout`
 on the element (`module-widgets.md`, "`lf-layout`"); a widget that measures
 what it holds listens for the event and reads again.
 
-`searchFieldMarks(className, {name, label, placeholder})` gives the attributes a
-`wa-input` takes to be a search or filter field with Leaf's frame, label, editor and
-Clear button, and `asSearchField(field, marks)` gives the field its properties and keeps
-the keys typed into it with Leaf. A view draws the field with those attributes and
-dresses it from a Mount on it; the widget owns the query and results, and can put a
+A search or filter field is a `wa-input` with Leaf's frame, label, editor and Clear
+button. A view draws it with the attributes of the marks the library's
+`searchFieldMarks` gives (`/runtime/lib/controls.js`), and dresses it from a Mount on
+it with `asSearchField(field, marks)`, which gives the field its properties and keeps
+the keys typed into it with Leaf. The widget owns the query and results, and can put a
 match count in its `end` slot.
 
 On a plain host, load `/vendor/webawesome.esm.js` to upgrade a search field's editor.

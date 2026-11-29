@@ -828,7 +828,7 @@ const TocModel = Schema.Struct({
   offMap: Schema.Array(Schema.Number),
 });
 
-export const TocMessage = UiSchema.TaggedEnum({
+const TocMessage = UiSchema.TaggedEnum({
   Read: { current: Schema.Number },
   Fitted: { offMap: Schema.Array(Schema.Number) },
 });
@@ -933,7 +933,7 @@ function standingMarks(rows: readonly Row[], offMap: ReadonlySet<number>) {
   return marks;
 }
 
-export const Toc = Html.component({
+const Toc = Html.component({
   name: "Toc",
   props: TocProps,
   model: TocModel,

@@ -297,7 +297,7 @@ twelve-author Codex comparison above. The brief written then is
 ## Widgets plain page check doesn't run, 2026-10-24
 
 Plain `page check` runs a page in a browser only where `needs_browser`
-(`render_gate/page_code.py`) finds a script, a page widget, a data widget or a widget
+(`source/browser_judged.py`) finds a script, a page widget, a data widget or a widget
 naming page media. `widgets-draw-as-written` measures the kinds it left out: a tuning
 playground (the case's primary context), a playground of candidates
 (`/playground-candidates`), a text document with a Markdown preview

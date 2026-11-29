@@ -23,9 +23,9 @@ from a Command of its own (`Command.make`) that its `update` returns, so a Story
 sends the message sees the effect. Such a Command takes the nodes it acts on as
 arguments, such as the authored children `inputs` read. The Model holds what the user
 is doing in the widget, such as a drag under way, and closes with the root, as when a
-thread view closes or the page reloads ("Building", below). So the Model starts how the
-user set the widget to look, such as a collapsed group or a step, from the tab
-([module-state.md, "Where a widget keeps its
+thread view closes or the page reloads ("Building", below). So the Model takes how the
+user set the widget to look, such as a collapsed group or a step, from the tab, and
+keeps it there ([module-state.md, "Where a widget keeps its
 state"](module-state.md#where-a-widget-keeps-its-state)). The browser owns a native
 disclosure's `open` state. The view writes its initial value, and a Mount can read or
 change it on the live `<details>` for a control like Expand all. See [Effect lifetimes](#effect-lifetimes)

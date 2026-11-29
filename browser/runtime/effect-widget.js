@@ -41,10 +41,10 @@
    the root, but an element still out of the document a microtask after it left
    closes its root, and its next connection mounts a fresh one from `init` (Lifecycle,
    below), as a reload does, and as a thread view's close and reopen do for the widgets
-   in an agent's message. So how the user set the
-   widget to look, such as a collapsed group, an open panel, a step or a filter's
-   words, the Model starts from the tab and keeps there (module-state.md, "State only
-   this tab keeps"), as lf-code.ts keeps its wrap. What Leaf knows arrives as props:
+   in an agent's message. So the Model takes how the user set the widget to look,
+   such as a collapsed group, an open panel, a step or a filter's words, from the tab,
+   and keeps it there (module-state.md, "State only this tab keeps"), as lf-code.ts
+   keeps its wrap. What Leaf knows arrives as props:
 
    - `state`, the reading Leaf sets on a widget whose tag declares `verbs`, as the
      `state` property every widget gets (`widgetProps`). A new reading reaches the
@@ -87,9 +87,9 @@
    dispatches one.
 
    Types. `defineWidget` takes the component's own types, so the type check holds a
-   widget to the props and calls above. `inputs` returns the props but `state` as the
-   `props` Schema types them, and may leave out only optional ones, such as the
-   `properties`. A prop named in `properties` that the Schema requires still comes
+   widget to the props and calls above. `inputs` returns every prop except `state`,
+   as the `props` Schema types them, and may leave out only optional ones, such as
+   the `properties`. A prop named in `properties` that the Schema requires still comes
    from `inputs`. A widget may have no `inputs` where every prop is optional. A
    member's `get` reads the Model, and its `set` returns a message. Each Command and
    Mount whose requirement the component's type carries asks only for Leaf's services
@@ -282,8 +282,8 @@ export const widgetProps = { state: Schema.optional(Schema.Unknown) };
 // What a component's Commands and Mounts may ask for: Leaf's services and the
 // `Html.Host` its mount gives it (host/effect-root.ts).
 
-// What `inputs` returns: the props but `state`, which Leaf sets, for each member of a
-// union of props.
+// What `inputs` returns: every prop except `state`, which Leaf sets, for each member
+// of a union of props.
 
 // The options of a widget whose component takes `Props`, holds `Model` and hears `Msg`.
 // `inputs` may leave out optional props, such as the `properties`, which the page's

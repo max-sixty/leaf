@@ -1396,8 +1396,9 @@ def test_a_double_click_on_the_rendered_copy_types_at_its_line_in_the_editor(
         expect(editor).to_be_focused()
         expect(editor.locator(".cm-activeLine")).to_have_text(line)
         assert page.evaluate("() => getSelection().toString()") == "", word
-    page.keyboard.insert_text("Z")
-    expect(editor.locator(".cm-activeLine")).to_have_text("Z| x | gamma |")
+    # The caret stands at the line's start: selecting to its end takes the whole line.
+    page.keyboard.press("Shift+End")
+    assert page.evaluate("() => getSelection().toString()") == "| x | gamma |"
 
     # The link's scroll lands before the double-click's second press.
     preview.get_by_text("To the end").scroll_into_view_if_needed()

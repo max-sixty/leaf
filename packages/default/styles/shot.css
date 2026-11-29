@@ -3,7 +3,7 @@
  * pixel/outline renderers reinterpret that geometry. Shared Leaf controls own
  * button faces, targets, focus, disabled and pressed states. */
 /* The screen's height, which bounds a shot in flow, registered so that the module's fit
-   (`shotAllocation`, shot-view.js) reads the length the room below is held by. */
+   (`measureRoom`, shot-component.ts) reads the length the room below is held by. */
 @property --lf-shot-screen {
   syntax: "<length>";
   inherits: true;
@@ -28,7 +28,7 @@ lf-shot {
 }
 /* Until its module draws, a shot holds the room its first drawing takes, so nothing
    below it moves when the drawing lands: the toolbar, and the stage's padding and
-   gutter around the frames its view fits (`fitShotGeometry`, shot-view.js). Delivery
+   gutter around the frames its view fits (`fitShotGeometry`, shot-geometry.js). Delivery
    paints the captures' size on the element (`data-lf-media-width`,
    `data-lf-media-height`), and a frame takes the stage's width at the captures'
    ratio, but never enlarges them past their CSS size (their bitmap's, divided by
@@ -291,7 +291,7 @@ lf-shot {
     gap: 0;
   }
 }
-/* The drawing is the widget's own and not chrome (`shotBox`, shot-view.js), so it
+/* The drawing is the widget's own and not chrome, so it
    states the border-box sizing every frame width here is reckoned in, which `.lf-ui`
    gives the chrome. */
 .lf-shotstage,
@@ -335,7 +335,7 @@ lf-shot {
   gap: var(--lf-shot-gap);
 }
 /* A frame holds its capture's window and, in a stacked Pair, the name above it. The
-   window wears the media frame's face (shot-view.js), so a name stands on the page
+   window wears the media frame's face, so a name stands on the page
    rather than inside the capture's edge. */
 .lf-shotframe {
   inline-size: calc(var(--lf-shot-frame-width) + 2px);
@@ -562,7 +562,7 @@ lf-shot[data-lf-shot-focus="true"][data-lf-shot-crop="false"]
 }
 /* The greyed image fades toward its own paper rather than the page's, so a light
    screenshot on a dark page stays a pale sheet instead of turning a muddy grey. The
-   mask reads the amber of the paper's scheme, which `shot-view.js` states with it. */
+   mask reads the amber of the paper's scheme, which `shot-component.ts` states with it. */
 .lf-shotpixels .lf-shotplane {
   background: var(--lf-shot-paper, transparent);
 }
@@ -590,12 +590,13 @@ lf-shot[data-lf-shot-focus="true"][data-lf-shot-crop="false"]
 /* A shot that holds its height scrolls its drawing down the stage at 100%, and the
    stage holds that height too; the declaration doesn't inherit, so the stage states
    it. */
-@container style(--lf-holds-height:1) {
-  lf-shot > .lf-shotstage {
+@container lf-shot style(--lf-holds-height:1) {
+  lf-shot .lf-shotstage {
     --lf-holds-height: 1;
   }
   @media screen {
     lf-shot[data-lf-shot-scale="actual"]:not([data-lf-shot-mode="pair"])
+      > [data-lf-gen]
       > .lf-shotstage {
       overflow-y: auto;
     }
@@ -607,7 +608,7 @@ lf-shot[data-lf-shot-focus="true"][data-lf-shot-crop="false"]
     overflow: visible;
   }
   /* Paper drops the toolbar and the outlines, which are offers (state.css), and prints
-     the drawing (`shotBox`, shot-view.js): both complete sources, one above the
+     the drawing: both complete sources, one above the
      other at the sheet's width, whichever view the screen shows. */
   .lf-shotstage,
   .lf-shotcanvas,

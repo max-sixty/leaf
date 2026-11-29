@@ -87,19 +87,15 @@ def image_loaded(page, source):
 
 
 def restate(shot, attributes, *, read=True):
-    """Set a live shot's attributes in one task, in the order `attributes` gives, as a
-    containing module does. With `read`, wait for the shot's reading of the pair they
-    ask for (`difference`), which settles once that pair is shown or refused."""
+    """Restate a capture in one task, as a containing module does."""
     shot.evaluate(
         """(node, attributes) => {
           for (const [name, value] of attributes) node.setAttribute(name, value);
-          window.lfShotRead = false;
-          node.difference.then(() => { window.lfShotRead = true; });
         }""",
         list(attributes.items()),
     )
     if read:
-        shot.page.wait_for_function("window.lfShotRead")
+        render_checks_model.rendered(shot.page)
 
 
 def test_a_driver_that_never_starts_is_reported_rather_than_raised(serve, tmp_path):
@@ -653,8 +649,7 @@ def test_a_shot_compares_pixels_inside_an_opaque_live_sample(browser, serve):
     child = sample.locator("iframe").element_handle().content_frame()
     assert child.evaluate("self.origin") == "null"
     shot = child.locator("#sample-shot")
-    reading = shot.evaluate("async shot => await shot.difference")
-    assert reading["regions"]
+    shot.locator(".lf-shotstage[aria-description]").wait_for()
     shot.get_by_role("button", name="Image options").click()
     shot.get_by_role("checkbox", name="Outline changes", exact=True).check()
     expect(shot.locator(".lf-shotdiff > span").first).to_be_visible()
@@ -960,7 +955,7 @@ def test_a_shot_takes_a_view_pressed_as_the_page_shows_and_keeps_its_divider(
           requestAnimationFrame(() => {
             window.lfNextFrame = {
               view: shot.dataset.lfShotMode,
-              mask: shot.querySelector('.lf-shot-pixel-mask').getAttribute('style'),
+              mask: shot.querySelector('.lf-shot-pixel-mask').style.getPropertyValue('--lf-shot-pixels'),
             };
           });
         }).observe(document, {subtree: true, attributeFilter: ['data-lf-presented']});""",
@@ -973,8 +968,8 @@ def test_a_shot_takes_a_view_pressed_as_the_page_shows_and_keeps_its_divider(
         "aria-checked", "true"
     )
     expect(shot.locator(".lf-shotpixels")).to_be_visible()
-    expect(shot.locator(".lf-shot-pixel-mask")).to_have_attribute(
-        "style", re.compile(r"--lf-shot-pixels: url\(")
+    expect(shot.locator(".lf-shot-pixel-mask")).to_have_css(
+        "--lf-shot-pixels", re.compile(r"^url\(")
     )
     views.get_by_role("radio", name="Slider", exact=True).click()
     comparison = shot.locator("wa-comparison")
@@ -1008,8 +1003,8 @@ def test_a_shot_opens_in_the_view_its_author_names(browser, serve):
     expect(pair.locator("wa-comparison")).to_have_count(0)
     for frame in pair.locator(".lf-shotframe img").all():
         expect(frame).to_be_visible()
-    expect(page.locator("#opens-pixels .lf-shot-pixel-mask")).to_have_attribute(
-        "style", re.compile(r"--lf-shot-pixels: url\(")
+    expect(page.locator("#opens-pixels .lf-shot-pixel-mask")).to_have_css(
+        "--lf-shot-pixels", re.compile(r"^url\(")
     )
 
 
@@ -1050,7 +1045,7 @@ def test_a_shot_masks_the_pair_that_replaced_the_one_it_was_masking(browser, ser
     page.wait_for_function("window.lfHeldMasks.length === 1")
     expect(mask).not_to_have_attribute("style", re.compile("--lf-shot-pixels"))
     page.evaluate("window.lfHeldMasks.shift()()")
-    expect(mask).to_have_attribute("style", re.compile(r"--lf-shot-pixels: url\("))
+    expect(mask).to_have_css("--lf-shot-pixels", re.compile(r"^url\("))
 
 
 def test_a_shot_shows_its_images_until_a_new_pair_loads_and_ignores_a_superseded_one(
@@ -1096,7 +1091,9 @@ def test_a_shot_shows_its_images_until_a_new_pair_loads_and_ignores_a_superseded
     render_checks_model.rendered(page, facts=("updatesSettled",))
     assert shown() == first
     # Replaced again, `after` first, so that no capture asks for the held image again.
-    restate(shot, {"after": SHOT_SRC["after"], "before": SHOT_SRC["before"]})
+    restate(
+        shot, {"after": SHOT_SRC["after"], "before": SHOT_SRC["before"]}, read=False
+    )
     render_checks_model.rendered(page, facts=("updatesSettled",))
     box = shot.bounding_box()
     held.pop().continue_()
@@ -1213,9 +1210,8 @@ def test_a_shot_opens_on_its_focus_and_preserves_choices_when_it_changes(
     # which draws before the next frame rather than after another comparison.
     assert (
         shot.evaluate("""async node => {
-      await node.difference;
       node.setAttribute('focus-width', '120');
-      await null;
+      await new Promise(requestAnimationFrame);
       return node.querySelector('.lf-shotframe .lf-shotimage').clientWidth;
     }""")
         == 120
@@ -1432,7 +1428,7 @@ def test_a_shot_outlines_and_explains_its_pixel_difference(browser, serve):
         browser, serve(source, media={source: data for data, source in sources.items()})
     )
     patch = page.locator("#shot-patch")
-    patch.evaluate("async node => await node.difference")
+    patch.locator(".lf-shotstage[aria-description]").wait_for()
     views = patch.locator(".lf-shot-views")
     expect(views.get_by_role("radio")).to_have_text(["Slider", "Pair", "Pixels"])
     pair = views.get_by_role("radio", name="Pair", exact=True)

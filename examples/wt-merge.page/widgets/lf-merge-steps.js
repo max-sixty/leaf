@@ -1,7 +1,7 @@
 // The merge film's frame decorates an authored list whose step descriptions can take
-// comments. The step buttons invoke the film's --seek command. Pressing another part
-// of the row activates the same button. Leaf replaces the widget when a revision edits
-// its list, so the Mount follows the same authored nodes for its lifetime.
+// comments. Pressing a row or its step button sets the film's seekChapter member.
+// Leaf replaces the widget when a revision edits its list, so the Mount follows
+// the same authored nodes for its lifetime.
 
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
@@ -27,8 +27,15 @@ const Frame = Schema.optional(
 
 const FollowFilm = Mount.make(
   "FollowMergeFilm",
-  { args: { list: AuthoredNode, steps: Steps, frame: Frame } },
-  (_anchor, { list, steps }, changes) =>
+  {
+    args: {
+      filmId: Schema.NullOr(Schema.String),
+      list: AuthoredNode,
+      steps: Steps,
+      frame: Frame,
+    },
+  },
+  (_anchor, { filmId, list, steps }, changes) =>
     Effect.gen(function* () {
       yield* Effect.acquireRelease(
         Effect.sync(() => {
@@ -42,10 +49,12 @@ const FollowFilm = Mount.make(
           list.addEventListener(
             "click",
             ({ target }) => {
-              if (!(target instanceof Element) || target.closest("button")) return;
+              if (!filmId || !(target instanceof Element)) return;
               const row = target.closest("li");
               const step = steps.find((step) => step.row === row);
-              step?.button.click();
+              const film = list.ownerDocument.getElementById(filmId);
+              if (step && !step.button.disabled && film?.matches("lf-merge-film"))
+                film.seekChapter = step.button.value;
             },
             { signal: controller.signal },
           );
@@ -80,6 +89,7 @@ const FollowFilm = Mount.make(
 const MergeSteps = Html.component({
   name: "MergeSteps",
   props: Schema.Struct({
+    filmId: Schema.NullOr(Schema.String),
     list: Schema.NullOr(AuthoredNode),
     steps: Steps,
     frame: Frame,
@@ -90,17 +100,18 @@ const MergeSteps = Html.component({
   init: () => ({}),
   update: {},
   view: (h) => {
-    const { list, steps, frame } = h.props;
+    const { filmId, list, steps, frame } = h.props;
     const anchor = h.span.attr("hidden", "");
-    return list ? anchor.onMount(FollowFilm({ list, steps, frame })) : anchor;
+    return list ? anchor.onMount(FollowFilm({ filmId, list, steps, frame })) : anchor;
   },
 });
 
 defineWidget("lf-merge-steps", MergeSteps, {
   properties: ["frame"],
   inputs: (host) => {
+    const filmId = host.getAttribute("for");
     const list = host.querySelector(":scope > ol");
-    if (!(list instanceof HTMLOListElement)) return { list: null, steps: [] };
+    if (!(list instanceof HTMLOListElement)) return { filmId, list: null, steps: [] };
     const steps = [...list.children].flatMap((row) => {
       const button = row.querySelector(":scope > h3 > button");
       const line = row.querySelector(":scope > .this-run");
@@ -110,6 +121,6 @@ defineWidget("lf-merge-steps", MergeSteps, {
         ? [{ row, button, line }]
         : [];
     });
-    return { list, steps };
+    return { filmId, list, steps };
   },
 });

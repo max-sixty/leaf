@@ -1,4 +1,3 @@
-// Compiled from film-view.ts by build/typescript.mjs; edit that file.
 // The desktop composition of one merge frame. SVG groups and terminal controls use
 // the simulation's stable IDs, so a new frame keeps a part's node or a focused line.
 import { Html } from "/vendor/effect-ui.js";
@@ -74,7 +73,7 @@ export function partView(frame, narrow, inspected, actions) {
       attrs: {
         "data-label": part?.label,
         "data-info": part?.info,
-        "data-lf-part": part?.id,
+        "data-film-part": part?.id,
         "aria-label": part?.label,
       },
       picked: inspected === id ? "film-picked" : "",
@@ -85,18 +84,37 @@ export function partView(frame, narrow, inspected, actions) {
   };
 }
 
-export const terminalLine = Html.ref("terminalLine", "button");
+const terminalLine = Html.ref("terminalLine", "button");
 export const lineWords = (line) => `${line.kind === "cmd" ? "$ " : ""}${line.text}`;
 
-export function terminalButton(h, line, className, seek) {
+/**
+ * @param {ReturnType<import("./film.js").frame>} frame
+ * @param {"desktop" | "phone"} layout
+ */
+export function terminalLines(frame, layout) {
+  return layout === "desktop" ? frame.lines.slice(-TERM.rows) : frame.lines;
+}
+
+export const terminalLineRef = (layout, at) => terminalLine.at(`${layout}:${at}`);
+
+export function terminalButton(h, line, className, layout, actions) {
   return h.button
     .key(String(line.at))
-    .ref(terminalLine.at(String(line.at)))
+    .ref(terminalLineRef(layout, line.at))
     .attrs(offerAttributes("button", className))
     .attr("data-line", String(line.at))
     .attr("data-at", String(line.seekAt))
     .attr("aria-label", lineWords(line))
-    .on("click", () => seek(line.seekAt));
+    .on("click", () => actions.seek(line.seekAt))
+    .on(
+      "keydown",
+      ({ key, ctrl, alt, meta, shift, composing }) => {
+        if (ctrl || alt || meta || shift || composing) return;
+        if (key === "ArrowLeft") return actions.step(-1, line.at, layout);
+        if (key === "ArrowRight") return actions.step(1, line.at, layout);
+      },
+      { preventDefault: true },
+    );
 }
 
 // A commit and its ancestors along edges visible in this frame.
@@ -403,7 +421,7 @@ export function desktopFilm(h, film, frame, inspected, id, actions) {
       );
   });
 
-  const terminal = frame.lines.slice(-TERM.rows).map((line, i) => {
+  const terminal = terminalLines(frame, "desktop").map((line, i) => {
     const command = fit(line.text, 46);
     const text =
       line.kind === "cmd"
@@ -418,13 +436,14 @@ export function desktopFilm(h, film, frame, inspected, id, actions) {
         height: String(TERM.line),
       })
       .children(
-        terminalButton(h, line, "film-terminal-line", actions.seek)
+        terminalButton(h, line, "film-terminal-line", "desktop", actions)
           .attr("style", `color: ${T[line.tone] ?? T.ink}`)
           .children(text),
       );
   });
 
   return h.svg
+    .class("film-desktop")
     .attrs({
       role: "group",
       "aria-label": "wt merge, animated",

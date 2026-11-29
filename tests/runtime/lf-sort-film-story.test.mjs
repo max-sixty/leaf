@@ -16,9 +16,15 @@ test("the sort clock uses the chosen speed, stops at the end and replays from th
   story((s) => {
     s.send(SortMessage.ToggledPlay());
     s.send(SortMessage.ChangedSpeed());
-    s.send(SortMessage.Ticked({ delta: 250 }));
-    assert.deepEqual([s.model.time, s.model.speed, s.model.playing], [1, 4, true]);
+    s.send(SortMessage.Ticked({ delta: 50 }));
+    assert.deepEqual([s.model.time, s.model.speed, s.model.playing], [0.2, 4, true]);
 
+    s.send(SortMessage.Ticked({ delta: s.model.film.total * 1000 }));
+    assert.equal(s.model.time.toFixed(2), "0.60");
+    assert.equal(s.model.playing, true);
+
+    s.send(SortMessage.Scrubbed({ time: s.model.film.total - 0.02 }));
+    s.send(SortMessage.ToggledPlay());
     s.send(SortMessage.Ticked({ delta: s.model.film.total * 1000 }));
     assert.deepEqual([s.model.time, s.model.playing], [s.model.film.total, false]);
     s.send(SortMessage.ToggledPlay());

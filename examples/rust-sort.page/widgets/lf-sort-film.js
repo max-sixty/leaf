@@ -1,4 +1,3 @@
-// Compiled from lf-sort-film.ts by build/typescript.mjs; edit that file.
 // The player for the Rust sort trace. Its Model owns the playback clock and trace.
 // The view draws the whole frame, with each slice slot, scratch lane, run stack,
 // collapse clause and moment marked as a Leaf visual part.
@@ -9,7 +8,6 @@
 // already on screen can be held as Leaf reads it; a moment in another frame travels
 // through lfRevealDatum, which lets Leaf wait for the new drawing.
 import {
-  Component,
   Effect,
   Html,
   HtmlSubscription,
@@ -27,7 +25,6 @@ import {
   INPUTS,
   LINES,
   frame,
-  isInput,
   makeInput,
   plainMergeComparisons,
   stepAt,
@@ -53,8 +50,9 @@ const PHASE_COLOR = {
 const SPEEDS = [1, 2, 4, 0.5];
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 const AUTO_PLAY_DELAY = 1800;
+const MAX_FRAME_DELTA = 100;
 
-const inputNames = Object.keys(INPUTS).filter(isInput);
+const inputNames = Object.keys(INPUTS);
 const InputName = Schema.Literals(inputNames);
 const Moment = Schema.Struct({
   input: InputName,
@@ -100,7 +98,7 @@ const SortModel = Schema.Struct({
 
 function moment(id) {
   const [, input, seedText, indexText] = /^moment:([a-z]+):(\d+):(\d+)$/.exec(id) ?? [];
-  if (!input || !isInput(input)) return null;
+  if (!Object.hasOwn(INPUTS, input)) return null;
   const seed = Number(seedText);
   const index = Number(indexText);
   return Number.isSafeInteger(seed) && Number.isSafeInteger(index)
@@ -130,77 +128,30 @@ const load = (input, seed) => ({
 });
 const stepEnd = (step) => step.start + step.dur - 0.01;
 
+const arrowStep = ({ key, alt, ctrl, meta }) => {
+  if (alt || ctrl || meta) return undefined;
+  if (key === "ArrowLeft") return SortMessage.Stepped({ by: -1 });
+  if (key === "ArrowRight") return SortMessage.Stepped({ by: 1 });
+};
+
 const WatchStage = Mount.makeStream(
   "WatchStage",
   { args: { autoplay: Schema.Boolean } },
-  (stage, _initial, changes) =>
+  (/** @type {HTMLDivElement} */ stage, _initial, changes) =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
-        const element = stage.closest("lf-sort-film");
-        if (!(element instanceof HTMLElement)) return;
         const send = (message) => Queue.offerUnsafe(queue, message);
-        const reveal = (id) => {
-          const target = moment(id);
-          if (target) send(SortMessage.RevealedMoment(target));
-          return target;
-        };
-        declare(stage, {
-          lfParts: {
-            label: (id) => {
-              const target = moment(id);
-              return target ? momentLabel(target) : null;
-            },
-            reveal: (id) => {
-              if (
-                element.querySelector(".sort-moment")?.getAttribute("data-lf-part") ===
-                id
-              )
-                reveal(id);
-            },
-          },
-          lfRevealDatum: (id) =>
-            reveal(id) ? new Promise((resolve) => nextRender(() => resolve())) : null,
-        });
-
         let timer;
-        const controller = new AbortController();
-        const measure = frameFor(stage, () =>
-          send(SortMessage.Resized({ width: stage.clientWidth })),
-        );
-        const sizing = sizeObserver(measure);
+        const measure = () => send(SortMessage.Resized({ width: stage.clientWidth }));
+        const sizing = sizeObserver(frameFor(stage, measure));
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             clearTimeout(timer);
-            controller.abort();
             sizing.disconnect();
           }),
         );
         sizing.observe(stage);
-
-        // The native radio group owns its arrows. Listeners on the generated controls
-        // don't see the raw key target, so the scope's two arrows are read at the host.
-        element.addEventListener(
-          "keydown",
-          (event) => {
-            if (
-              event.defaultPrevented ||
-              event.metaKey ||
-              event.ctrlKey ||
-              event.altKey
-            )
-              return;
-            if (
-              event.target instanceof HTMLInputElement &&
-              event.target.type === "radio"
-            )
-              return;
-            if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-            event.preventDefault();
-            event.stopPropagation();
-            send(SortMessage.Stepped({ by: event.key === "ArrowLeft" ? -1 : 1 }));
-          },
-          { signal: controller.signal },
-        );
+        measure();
 
         yield* Stream.runForEach(changes, ({ autoplay }) =>
           Effect.sync(() => {
@@ -211,8 +162,8 @@ const WatchStage = Mount.makeStream(
                   send(
                     SortMessage.AutoplayDue({
                       shown:
-                        element.checkVisibility() &&
-                        document.visibilityState === "visible",
+                        stage.checkVisibility() &&
+                        stage.ownerDocument.visibilityState === "visible",
                     }),
                   ),
                 AUTO_PLAY_DELAY,
@@ -249,8 +200,12 @@ const SeekStrip = Mount.makeStream("SeekStrip", {}, (strip) =>
   ),
 );
 
-const PublishStep = Mount.make(
-  "PublishStep",
+const afterCommit = Effect.callback((resume) => {
+  queueMicrotask(() => resume(Effect.void));
+});
+
+const PublishFrame = Mount.makeStream(
+  "PublishSortFrame",
   {
     args: {
       lines: Schema.NullOr(Schema.String),
@@ -258,40 +213,49 @@ const PublishStep = Mount.make(
       width: Schema.Number,
     },
   },
-  (node, _initial, changes) =>
-    Stream.runForEach(changes, ({ lines }) =>
-      Effect.callback((resume) => {
-        // The change belongs to the committed frame, including the part the moment now names.
-        queueMicrotask(() =>
-          resume(
-            Effect.sync(() => {
-              const element = node.closest("lf-sort-film");
-              if (!element) return;
-              if (Reflect.get(element, "playhead") !== lines) {
-                Reflect.set(element, "playhead", lines);
-                element.dispatchEvent(new Event("change"));
-              }
-              element.dispatchEvent(
-                new CustomEvent("lf-layout", { bubbles: true, composed: true }),
-              );
-            }),
-          ),
-        );
-      }),
-    ).pipe(Effect.as(Component.noop)),
+  (/** @type {SVGSVGElement} */ drawing, _initial, changes) =>
+    Stream.callback(
+      (
+        /** @type {Queue.Queue<typeof SortMessage.Type, import("effect/Cause").Done>} */ queue,
+      ) =>
+        Effect.gen(function* () {
+          const film = drawing.closest("lf-sort-film");
+          let published;
+          const reveal = (id) => {
+            const target = moment(id);
+            if (target) Queue.offerUnsafe(queue, SortMessage.RevealedMoment(target));
+            return target;
+          };
+          yield* Stream.runForEach(changes, ({ lines, moment: shown }) =>
+            Effect.andThen(
+              afterCommit,
+              Effect.sync(() => {
+                // Declaring the committed part also announces its layout to Leaf.
+                declare(drawing, {
+                  lfParts: {
+                    label: (id) => {
+                      const target = moment(id);
+                      return target ? momentLabel(target) : null;
+                    },
+                    reveal: (id) => {
+                      if (id === shown) reveal(id);
+                    },
+                  },
+                  lfRevealDatum: (id) =>
+                    reveal(id) ? new Promise((resolve) => nextRender(resolve)) : null,
+                });
+                if (published !== lines) {
+                  published = lines;
+                  film?.dispatchEvent(new Event("change"));
+                }
+              }),
+            ),
+          );
+        }),
+    ),
 );
 
-// The strip shows spans of one phase, with the time head over them.
-function phaseSpans(steps) {
-  const spans = [];
-  for (const step of steps) {
-    const last = spans.at(-1);
-    if (last?.phase === step.phase) last.end = step.start + step.dur;
-    else
-      spans.push({ start: step.start, end: step.start + step.dur, phase: step.phase });
-  }
-  return spans;
-}
+const playhead = ({ film, time }) => LINES[film.steps[stepAt(film, time)].line] ?? null;
 
 export const SortFilm = Html.component({
   name: "SortFilm",
@@ -344,7 +308,8 @@ export const SortFilm = Html.component({
           : { ...model, width: message.width };
       case "Ticked": {
         if (!model.playing) return model;
-        const time = model.time + (message.delta / 1000) * model.speed;
+        const time =
+          model.time + (Math.min(message.delta, MAX_FRAME_DELTA) / 1000) * model.speed;
         return time >= model.film.total
           ? seek(model, model.film.total)
           : { ...model, time };
@@ -398,7 +363,7 @@ export const SortFilm = Html.component({
               {
                 id: "sort.previous",
                 title: "Previous step",
-                keys: [","],
+                keys: [",", "ArrowLeft"],
                 repeat: true,
                 control: ".sort-previous",
                 message: SortMessage.Stepped({ by: -1 }),
@@ -406,7 +371,7 @@ export const SortFilm = Html.component({
               {
                 id: "sort.next",
                 title: "Next step",
-                keys: ["."],
+                keys: [".", "ArrowRight"],
                 repeat: true,
                 control: ".sort-next",
                 message: SortMessage.Stepped({ by: 1 }),
@@ -425,7 +390,11 @@ export const SortFilm = Html.component({
         h.div
           .attrs({ class: "sort-stage", "data-lf-said": "" })
           .onMount(WatchStage({ autoplay: model.autoplay }))
-          .children(drawSort(h, fr, film.n, model.width, SortMessage.Paused())),
+          .children(
+            drawSort(h, fr, film.n, model.width, SortMessage.Paused()).onMount(
+              PublishFrame({ lines: playhead(model), moment: id, width: model.width }),
+            ),
+          ),
         h.div.class("sort-controls").children(
           h.div
             .attrs({
@@ -434,13 +403,6 @@ export const SortFilm = Html.component({
               "data-phase": step.phase,
               "data-lf-said": "",
             })
-            .onMount(
-              PublishStep({
-                lines: step.line === null ? null : LINES[step.line],
-                moment: id,
-                width: model.width,
-              }),
-            )
             .children(
               h.strong(PHASE_NAME[step.phase]),
               h.span
@@ -483,10 +445,10 @@ export const SortFilm = Html.component({
             })
             .onMount(SeekStrip())
             .children(
-              phaseSpans(film.steps).map(({ start, end, phase }) =>
+              film.steps.map(({ start, dur, phase }) =>
                 h.rect.key(String(start)).attrs({
                   x: String((1000 * start) / film.total),
-                  width: String(Math.max(0.6, (1000 * (end - start)) / film.total)),
+                  width: String(Math.max(0.6, (1000 * dur) / film.total)),
                   height: "10",
                   fill: PHASE_COLOR[phase],
                 }),
@@ -528,6 +490,7 @@ export const SortFilm = Html.component({
                 max: String(film.total),
               })
               .value(String(time))
+              .on("keydown", arrowStep, { preventDefault: true })
               .on("input", ({ value }) =>
                 SortMessage.Scrubbed({ time: Number(value) }),
               ),
@@ -576,4 +539,11 @@ export const SortFilm = Html.component({
   },
 });
 
-defineWidget("lf-sort-film", SortFilm, { inputs: (element) => ({ id: element.id }) });
+const readOnly = () => {
+  throw new TypeError("playhead is read-only");
+};
+
+defineWidget("lf-sort-film", SortFilm, {
+  inputs: (element) => ({ id: element.id }),
+  members: { playhead: { get: playhead, set: readOnly } },
+});

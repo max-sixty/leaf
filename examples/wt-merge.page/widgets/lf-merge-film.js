@@ -1,11 +1,9 @@
-// Compiled from lf-merge-film.ts by build/typescript.mjs; edit that file.
-// The merge film's Model holds the run and its position. The active composition
-// draws its own visual parts and terminal lines from that position. Drawing either
-// composition keeps the run, and a reflow carries focus by terminal line identity.
+// The merge film's Model holds the run and its playback position. Both compositions
+// draw the same frame. CSS picks the one that fits, keeping the phone's terminal nodes
+// and its native disclosure in place when the film crosses that boundary.
 //
-// The film opens paused on the complete setup. Each step route holds the result
-// before Play continues. The page's step list asks with the --seek invoker command
-// and reads the film's frame property when the component emits change.
+// The film opens on the complete setup. Steps sets seekChapter to hold a step's
+// outcome, then reads frame after change says the new drawing has committed.
 
 import {
   Command,
@@ -22,22 +20,18 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, Keys } from "/runtime/effect-widget.js";
+import { declare, defineWidget, Keys } from "/runtime/effect-widget.js";
 
-import {
-  preserveReadingRegions,
-  scrollIntoView,
-  shownWindow,
-} from "/runtime/widget-api.js";
+import { frameFor, scrollIntoView, shownWindow } from "/runtime/widget-api.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
-import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
+import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { computePosition, offset, shift } from "/vendor/floating-ui.esm.js";
 import { DEFAULT_FLAGS, compile, frame, sceneAt } from "../film.js";
 
-import { desktopFilm, parts, terminalLine } from "../film-view.js";
-import { phoneFilm, TerminalLog } from "../phone.js";
+import { desktopFilm, parts, terminalLines, terminalLineRef } from "../film-view.js";
+import { phoneFilm } from "../phone.js";
 
 const Flag = Schema.Literals([
   "moved",
@@ -60,12 +54,7 @@ const FLAG_LABELS = {
 };
 const SPEEDS = [1, 2, 0.5];
 const HOLD_END = 0.01;
-const NARROW = 560;
-const narrow = (width) => width > 0 && width < NARROW;
 
-const Host = Schema.instanceOf(HTMLElement).pipe(
-  Schema.overrideToEquivalence(() => (a, b) => a === b),
-);
 const RunData = Schema.declare(
   (value) =>
     typeof value === "object" &&
@@ -73,7 +62,6 @@ const RunData = Schema.declare(
     "scenes" in value &&
     Array.isArray(value.scenes),
 );
-const TerminalReading = Schema.Struct({ open: Schema.Boolean, top: Schema.Number });
 const Model = Schema.Struct({
   flags: Schema.Record(Flag, Schema.Boolean),
   run: RunData,
@@ -82,40 +70,31 @@ const Model = Schema.Struct({
   playing: Schema.Boolean,
   width: Schema.Number,
   inspected: Schema.NullOr(Schema.String),
-  terminal: TerminalReading,
 });
 
-const ReflowFocus = UiSchema.TaggedEnum({
-  Line: { at: Schema.String },
-  Settings: {},
-  Flag: { key: Flag },
-  PhoneControl: {},
-  Outside: {},
+const TerminalPosition = Schema.Struct({
+  at: Schema.Number,
+  layout: Schema.Literals(["desktop", "phone"]),
 });
+
 export const MergeMessage = UiSchema.TaggedEnum({
-  Measured: { width: Schema.Number },
-  ReflowReady: {
-    width: Schema.Number,
-    focused: ReflowFocus,
-    terminal: Schema.optional(TerminalReading),
-  },
-  Reflowed: { focused: ReflowFocus },
-  LostLine: {},
+  Sized: { width: Schema.Number },
   PressedPlay: {},
   ChangedSpeed: {},
-  Sought: { time: Schema.Number, reveal: Schema.Boolean },
+  Sought: { time: Schema.Number },
   HeldChapter: { chapter: Schema.String },
-  Stepped: { direction: Schema.Number },
+  Stepped: { direction: Schema.Number, line: Schema.optional(TerminalPosition) },
   WentToStart: {},
   Skipped: { seconds: Schema.Number },
   Ticked: { delta: Schema.Number },
   ChangedFlag: { key: Flag, enabled: Schema.Boolean },
   Aimed: { id: Schema.NullOr(Schema.String) },
   Inspected: { id: Schema.NullOr(Schema.String), alt: Schema.Boolean },
-  CycledInspection: {},
-  Ignored: {},
+  PressedInspect: {},
+  CycledInspection: { ids: Schema.Array(Schema.String) },
 });
 
+/** @param {ReturnType<typeof compile>} run @param {string} chapter */
 const chapterEnd = (run, chapter) => {
   const last = run.scenes.findLast((scene) => scene.chapter === chapter);
   return last ? last.start + last.dur : run.total;
@@ -123,197 +102,121 @@ const chapterEnd = (run, chapter) => {
 
 const heldTime = (run, chapter) => chapterEnd(run, chapter) - HOLD_END;
 
+/** @param {{run: ReturnType<typeof compile>, time: number}} model */
 const reading = ({ run, time }) => {
   const { chapter, caption, captionTone } = sceneAt(run, time);
-  return { chapter, caption, captionTone, status: run.status };
+  return { chapter, caption, captionTone, status: { ...run.status } };
 };
 
 const Playing = Html.ref("merge-film.play", "button");
 const Controls = Html.ref("merge-film.controls", "div");
 const Settings = Html.ref("merge-film.settings", "details");
-const FlagControl = Html.ref("merge-film.flag", "input");
-
+const Stage = Html.ref("merge-film.stage", "div");
 const noop = () => Component.noop;
-const nearest = { block: "nearest", behavior: "instant" };
 
-const FoldSettings = Command.make(
-  "FoldMergeSettings",
-  { args: { open: Schema.Boolean } },
-  ({ open }) =>
+/** @param {Element} stage */
+const phoneLayout = (stage) => stage.querySelector(".film-phone")?.checkVisibility();
+
+// Both drawings use the same part IDs. Leaf's inventory follows the one CSS shows.
+/** @param {Element} stage */
+function shownParts(stage) {
+  if (!stage.checkVisibility()) return [];
+  const selector = phoneLayout(stage) ? ".film-phone" : ".film-desktop";
+  return [...stage.querySelectorAll(`${selector} [data-film-part]`)].map((element) => ({
+    id: element.getAttribute("data-film-part"),
+    label: element.getAttribute("data-label"),
+    element,
+  }));
+}
+
+const ReadInspectionOrder = Command.make("ReadMergeInspectionOrder", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const stage = Option.getOrNull(yield* refs.lookup(Stage));
+    return MergeMessage.CycledInspection({
+      ids: stage ? shownParts(stage).map(({ id }) => id) : [],
+    });
+  }),
+);
+
+export const RevealOnPhone = Command.make(
+  "RevealMergeOnPhone",
+  { args: { target: Schema.Literals(["film", "controls"]) } },
+  ({ target }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
+      const stage = Option.getOrNull(yield* refs.lookup(Stage));
+      if (!stage || !phoneLayout(stage)) return Component.noop;
       const settings = Option.getOrNull(yield* refs.lookup(Settings));
-      if (settings && settings.open !== open) settings.open = open;
+      if (settings?.open) settings.open = false;
+      if (target === "film") {
+        scrollIntoView(stage.closest("lf-merge-film"), {
+          block: "start",
+          behavior: "smooth",
+        });
+      } else {
+        const controls = Option.getOrNull(yield* refs.lookup(Controls));
+        if (controls)
+          scrollIntoView(controls, { block: "nearest", behavior: "instant" });
+      }
       return Component.noop;
     }),
 );
 
-const Reflow = Command.make(
-  "ReflowMergeFilm",
-  {
-    args: {
-      host: Host,
-      phone: Schema.Boolean,
-      focused: ReflowFocus,
-      top: Schema.Number,
-    },
-  },
-  ({ host, phone, focused, top }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const settings = Option.getOrNull(yield* refs.lookup(Settings));
-      host.toggleAttribute("data-phone", phone);
-      const open = !phone || focused._tag === "Flag";
-      if (settings && settings.open !== open) settings.open = open;
-      if (phone && focused._tag === "Line") {
-        const line = Option.getOrNull(yield* refs.lookup(terminalLine.at(focused.at)));
-        const terminal = line?.closest("details");
-        if (terminal && !terminal.open) terminal.open = true;
-      }
-      if (phone && top > 0) {
-        const log = Option.getOrNull(yield* refs.lookup(TerminalLog));
-        if (log && log.scrollTop !== top) log.scrollTo({ top, behavior: "instant" });
-      }
-      layoutChanged(host);
-      return MergeMessage.Reflowed({ focused });
-    }),
+// Width is a diagram coordinate. The container query selects the composition.
+const WatchStage = Mount.makeStream("WatchMergeStage", {}, (stage) =>
+  Stream.callback((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        declare(stage, { lfParts: { read: () => shownParts(stage) } });
+        const controller = new AbortController();
+        const send = (message) => Queue.offerUnsafe(queue, message);
+        let width = 0;
+        const measure = () => {
+          const next = stage.clientWidth;
+          if (!next || next === width) return;
+          width = next;
+          send(MergeMessage.Sized({ width }));
+        };
+        const observer = sizeObserver(frameFor(stage, measure));
+        observer.observe(stage);
+        measure();
+        // Touch leaves the stage immediately after a tap, which keeps its details open.
+        stage.addEventListener(
+          "pointerleave",
+          ({ pointerType }) => {
+            if (pointerType !== "touch") send(MergeMessage.Aimed({ id: null }));
+          },
+          { signal: controller.signal },
+        );
+        return () => {
+          controller.abort();
+          observer.disconnect();
+        };
+      }),
+      (clean) => Effect.sync(clean),
+    ),
+  ),
 );
 
-const Reveal = Command.make("RevealMergeFilm", { args: { host: Host } }, ({ host }) =>
-  Effect.sync(() => {
-    scrollIntoView(host, { block: "start", behavior: "smooth" });
-    return Component.noop;
-  }),
+const afterCommit = Effect.callback((resume) =>
+  queueMicrotask(() => resume(Effect.void)),
 );
 
-function reflowFocus(host) {
-  const node = host.ownerDocument.activeElement;
-  if (!node || !host.contains(node)) return ReflowFocus.Outside();
-  const at = node.getAttribute("data-line");
-  if (at !== null) return ReflowFocus.Line({ at });
-  if (node.matches(".film-settings summary")) return ReflowFocus.Settings();
-  const key = Flag.literals.find((key) => node.getAttribute("name") === flagName(key));
-  if (key) return ReflowFocus.Flag({ key });
-  if (node.matches(".film-previous, .film-next, .film-phone-terminal summary"))
-    return ReflowFocus.PhoneControl();
-  return ReflowFocus.Outside();
-}
-
-// A width crossing replaces the stage's composition. Hold the old reading before
-// sending the new width to the view, and release after its microtask draw.
-const PrepareReflow = Command.make(
-  "PrepareMergeReflow",
-  { args: { host: Host, width: Schema.Number } },
-  ({ host, width }) =>
-    Effect.sync(() => {
-      const terminal = host.querySelector(".film-phone-terminal");
-      const log = terminal?.querySelector("[data-lf-scroll=terminal]");
-      const focused = reflowFocus(host);
-      void preserveReadingRegions(
-        host,
-        () =>
-          new Promise((resolve) => {
-            nextFrame(() => resolve());
-          }),
-      );
-      return MergeMessage.ReflowReady({
-        width,
-        focused,
-        ...(terminal && {
-          terminal: { open: terminal.open, top: log?.scrollTop ?? 0 },
-        }),
-      });
-    }),
-);
-
-// The surrounding page invokes seek or sends a native command to the film itself.
-// Resize observation reports the stage's width, independent of its content height.
-const ReadStage = Mount.makeStream(
-  "ReadMergeStage",
-  { args: { host: Host } },
-  (stage, { host }) =>
-    Stream.callback((queue) =>
-      Effect.acquireRelease(
+const PublishFrame = Mount.make(
+  "PublishMergeFrame",
+  { args: { time: Schema.Number, width: Schema.Number, flags: Model.fields.flags } },
+  (drawing, _, changes) =>
+    Stream.runForEach(changes, () =>
+      Effect.andThen(
+        afterCommit,
         Effect.sync(() => {
-          const send = (message) => Queue.offerUnsafe(queue, message);
-          const controller = new AbortController();
-          const { signal } = controller;
-          let width;
-          const measure = () => {
-            const next = stage.clientWidth;
-            if (next === 0 || next === width) return;
-            width = next;
-            send(MergeMessage.Measured({ width }));
-          };
-          const observer = sizeObserver(measure);
-          observer.observe(stage);
-          measure();
-          const seek = (time) => {
-            send(MergeMessage.Sought({ time, reveal: true }));
-          };
-          Object.assign(host, { seek });
-          host.addEventListener(
-            "command",
-            (event) => {
-              if (
-                "command" in event &&
-                event.command === "--seek" &&
-                "source" in event &&
-                event.source instanceof HTMLButtonElement
-              )
-                send(MergeMessage.HeldChapter({ chapter: event.source.value }));
-            },
-            { signal },
-          );
-          // Effect UI's HTML events do not expose pointerleave. A touch's pointer
-          // leaves immediately after its tap, which should leave the details open.
-          stage.addEventListener(
-            "pointerleave",
-            ({ pointerType }) => {
-              if (pointerType !== "touch") send(MergeMessage.Aimed({ id: null }));
-            },
-            { signal },
-          );
-          return () => {
-            controller.abort();
-            observer.disconnect();
-            Reflect.deleteProperty(host, "seek");
-          };
+          if (!drawing.isConnected) return;
+          layoutChanged(drawing);
+          drawing.closest("lf-merge-film")?.dispatchEvent(new Event("change"));
         }),
-        (clean) => Effect.sync(clean),
       ),
-    ),
-);
-
-const afterCommit = Effect.callback((resume) => {
-  queueMicrotask(() => resume(Effect.void));
-});
-
-const WatchParts = Mount.make(
-  "WatchMergeParts",
-  {
-    args: {
-      host: Host,
-      time: Schema.Number,
-      width: Schema.Number,
-      flags: Model.fields.flags,
-      playing: Schema.Boolean,
-      inspected: Model.fields.inspected,
-    },
-  },
-  (_bar, { host }, changes) =>
-    changes.pipe(
-      Stream.runForEach(() =>
-        Effect.andThen(
-          afterCommit,
-          Effect.sync(() => {
-            layoutChanged(host);
-            host.dispatchEvent(new Event("change"));
-          }),
-        ),
-      ),
-      Effect.as(Component.noop),
-    ),
+    ).pipe(Effect.as(Component.noop)),
 );
 
 // The inspector's content and selected part are drawn by the view. Only its measured
@@ -336,9 +239,8 @@ const PlaceInspector = Mount.make(
           Effect.gen(function* () {
             yield* afterCommit;
             const stage = inspector.parentElement;
-            const part = stage?.querySelector(
-              `[data-lf-part="${CSS.escape(args.id)}"]`,
-            );
+            const part =
+              stage && shownParts(stage).find(({ id }) => id === args.id)?.element;
             if (!stage || !part) return;
             const { x, y } = yield* Effect.promise(() =>
               computePosition(part, inspector, {
@@ -347,7 +249,7 @@ const PlaceInspector = Mount.make(
                   offset(10),
                   shift({
                     boundary: stage,
-                    rootBoundary: narrow(args.width) ? shownWindow() : "document",
+                    rootBoundary: phoneLayout(stage) ? shownWindow() : "document",
                     padding: 10,
                     crossAxis: true,
                   }),
@@ -368,7 +270,9 @@ const PlaceInspector = Mount.make(
 const ended = ({ time, run }) => time >= run.total - HOLD_END;
 
 const actions = {
-  seek: (time) => MergeMessage.Sought({ time, reveal: false }),
+  seek: (time) => MergeMessage.Sought({ time }),
+  step: (direction, at, layout) =>
+    MergeMessage.Stepped({ direction, line: { at, layout } }),
   aim: (id) => MergeMessage.Aimed({ id }),
   inspect: (id, alt) => MergeMessage.Inspected({ id, alt }),
 };
@@ -433,7 +337,7 @@ const flagsView = (h, flags) =>
   h.details
     .class("film-settings")
     .ref(Settings)
-    .attrs({ open: "", "data-lf-gen": "1" })
+    .attr("data-lf-gen", "1")
     .children(
       h.summary.children("Change the run"),
       h.fieldset.attrs(offer("fieldset", "film-flags")).children(
@@ -444,7 +348,6 @@ const flagsView = (h, flags) =>
           const box = h.input
             .attrs(offer("input", "", { type: "checkbox" }))
             .attrs({ type: "checkbox", name: flagName(key) })
-            .ref(FlagControl.at(key))
             .checked(inverted ? !flags[key] : flags[key])
             .on("change", ({ checked }) =>
               MergeMessage.ChangedFlag({
@@ -461,7 +364,7 @@ const flagsView = (h, flags) =>
 
 export const MergeFilm = Html.component({
   name: "MergeFilm",
-  props: Schema.Struct({ host: Host, id: Schema.String }),
+  props: Schema.Struct({ id: Schema.String }),
   model: Model,
   message: MergeMessage,
 }).make({
@@ -473,80 +376,21 @@ export const MergeFilm = Html.component({
       time: (run.starts.commit ?? 0) - HOLD_END,
       speed: 1,
       playing: false,
-      width: 0,
+      width: 390,
       inspected: null,
-      terminal: { open: false, top: 0 },
     };
   },
   update: ($, message) => {
-    const { model, props } = $;
-    const { run, time, width, inspected } = model;
+    const { model } = $;
+    const { run, time, inspected } = model;
     const { chapter } = sceneAt(run, time);
-    const phone = narrow(width);
     const seek = (at, hold = true) => {
       const time = Math.max(0, Math.min(run.total, at));
       return $.evolve({ time, inspected: null, playing: !hold && model.playing });
     };
-    const reveal = (step) =>
-      phone
-        ? step.run(
-            FoldSettings.make({ open: false }),
-            Reveal.make({ host: props.host }),
-          )
-        : step;
-
     switch (message._tag) {
-      case "Measured": {
-        const width = message.width;
-        return phone === narrow(width)
-          ? $.evolve({ width })
-          : $.run(PrepareReflow.make({ host: props.host, width }));
-      }
-      case "ReflowReady": {
-        const { width, focused } = message;
-        const terminal = message.terminal ?? model.terminal;
-        return $.evolve({
-          width,
-          terminal,
-        }).run(
-          Reflow.make({
-            host: props.host,
-            phone: narrow(width),
-            focused,
-            top: terminal.top,
-          }),
-        );
-      }
-      case "Reflowed": {
-        const { focused } = message;
-        const refocus = (destination) =>
-          $.run(
-            HtmlCommand.focus(destination, noop),
-            HtmlCommand.scrollIntoView(destination, noop, nearest),
-          );
-        if (focused._tag === "Line") {
-          const line = terminalLine.at(focused.at);
-          return $.run(
-            HtmlCommand.focus(line, ({ found }) =>
-              found ? Component.noop : MergeMessage.LostLine(),
-            ),
-            HtmlCommand.scrollIntoView(line, noop, nearest),
-          );
-        }
-        if (!phone && focused._tag === "Settings")
-          return refocus(FlagControl.at("moved"));
-        if (!phone && focused._tag === "PhoneControl") return refocus(Playing);
-        if (focused._tag === "Flag")
-          return $.run(
-            HtmlCommand.scrollIntoView(FlagControl.at(focused.key), noop, nearest),
-          );
-        return $;
-      }
-      case "LostLine":
-        return $.run(
-          HtmlCommand.focus(Playing, noop),
-          HtmlCommand.scrollIntoView(Playing, noop, nearest),
-        );
+      case "Sized":
+        return $.evolve({ width: message.width });
       case "PressedPlay":
         return model.playing
           ? $.evolve({ playing: false })
@@ -557,19 +401,37 @@ export const MergeFilm = Html.component({
         return $.evolve({
           speed: SPEEDS[(SPEEDS.indexOf(model.speed) + 1) % SPEEDS.length] ?? 1,
         });
-      case "Sought": {
-        const step = seek(message.time);
-        return message.reveal ? reveal(step) : step;
-      }
+      case "Sought":
+        return seek(message.time);
       case "HeldChapter":
         return run.starts[message.chapter] === undefined
           ? $
-          : reveal(seek(heldTime(run, message.chapter)));
+          : seek(heldTime(run, message.chapter)).run(
+              RevealOnPhone.make({ target: "film" }),
+            );
       case "Stepped": {
         const chapters = Object.keys(run.starts);
         const index = chapters.indexOf(chapter) + message.direction;
         const target = chapters[Math.max(0, Math.min(chapters.length - 1, index))];
-        return target === undefined ? $ : seek(heldTime(run, target));
+        const nextTime = heldTime(run, target);
+        const step = seek(nextTime);
+        const line = message.line;
+        if (!line) return step;
+        const rows = terminalLines(frame(run, nextTime), line.layout);
+        if (rows.some(({ at }) => at === line.at)) return step;
+        const nearest = rows.reduce(
+          (best, row) =>
+            !best || Math.abs(row.at - line.at) < Math.abs(best.at - line.at)
+              ? row
+              : best,
+          null,
+        );
+        return step.run(
+          HtmlCommand.focus(
+            nearest ? terminalLineRef(line.layout, nearest.at) : Playing,
+            noop,
+          ),
+        );
       }
       case "Skipped":
         return seek(time + message.seconds, false);
@@ -577,10 +439,13 @@ export const MergeFilm = Html.component({
         return seek(0, false);
       case "Ticked": {
         if (!model.playing) return $;
-        const next = Math.min(run.total, time + (message.delta / 1000) * model.speed);
+        const next = Math.min(
+          run.total,
+          time + (Math.min(message.delta, 100) / 1000) * model.speed,
+        );
         const stillVisible =
           inspected === null ||
-          parts(frame(run, next), phone).some(({ id }) => id === inspected);
+          parts(frame(run, next), true).some(({ id }) => id === inspected);
         return $.evolve({
           time: next,
           playing: next < run.total,
@@ -606,22 +471,16 @@ export const MergeFilm = Html.component({
           inspected: message.alt ? inspected : message.id,
           playing: message.id === null && model.playing,
         });
+      case "PressedInspect":
+        return $.run(ReadInspectionOrder.make());
       case "CycledInspection": {
-        const visible = parts(frame(run, time), phone);
-        const current = visible.findIndex(({ id }) => id === inspected);
-        const step = $.evolve({
+        const { ids } = message;
+        const current = ids.indexOf(inspected);
+        return $.evolve({
           playing: false,
-          inspected: visible[(current + 1) % visible.length]?.id ?? null,
-        });
-        return phone
-          ? step.run(
-              FoldSettings.make({ open: false }),
-              HtmlCommand.scrollIntoView(Controls, noop, nearest),
-            )
-          : step;
+          inspected: ids[(current + 1) % ids.length] ?? null,
+        }).run(RevealOnPhone.make({ target: "controls" }));
       }
-      case "Ignored":
-        return $;
     }
   },
   subscriptions: ({ model }) => [
@@ -629,11 +488,14 @@ export const MergeFilm = Html.component({
       HtmlSubscription.onAnimationFrame((delta) => MergeMessage.Ticked({ delta })),
   ],
   view: (h, model) => {
-    const { host, id } = h.props;
+    const { id } = h.props;
     const { run, time, width, inspected, flags } = model;
-    const phone = narrow(width);
     const current = frame(run, time);
-    const part = inspected && parts(current, phone).find(({ id }) => id === inspected);
+    const phonePart =
+      inspected && parts(current, true).find(({ id }) => id === inspected);
+    const desktopPart =
+      inspected && parts(current, false).find(({ id }) => id === inspected);
+    const part = desktopPart || phonePart;
     const word = model.playing ? "Pause" : ended(model) ? "Replay" : "Play";
     return h.div
       .style({ display: "contents" })
@@ -655,7 +517,8 @@ export const MergeFilm = Html.component({
         h.div
           .class("film-stage")
           .attrs(words)
-          .onMount(ReadStage({ host }))
+          .ref(Stage)
+          .onMount(WatchStage())
           .on("click", ({ alt }) =>
             alt ? undefined : MergeMessage.Inspected({ id: null, alt }),
           )
@@ -663,23 +526,23 @@ export const MergeFilm = Html.component({
             pointerType === "touch" ? undefined : MergeMessage.Aimed({ id: null }),
           )
           .children(
-            phone
-              ? phoneFilm(
-                  h,
-                  run,
-                  current,
-                  inspected,
-                  width,
-                  actions,
-                  model.terminal.open,
-                )
-              : desktopFilm(h, run, current, inspected, id, actions),
+            h.div
+              .style({ display: "contents" })
+              .onMount(PublishFrame({ time, width, flags }))
+              .children(
+                desktopFilm(h, run, current, inspected, id, actions),
+                phoneFilm(h, run, current, inspected, width, actions),
+              ),
             (part
               ? h.div.onMount(PlaceInspector({ id: part.id, time, width, flags }))
               : h.div
             )
               .class("film-inspect")
-              .attrs({ role: "status", hidden: part ? undefined : "" })
+              .attrs({
+                role: "status",
+                hidden: part ? undefined : "",
+                "data-phone-only": phonePart && !desktopPart ? "" : undefined,
+              })
               .children(
                 h.strong.children(part ? part.label : ""),
                 h.span.children(part ? part.info : ""),
@@ -688,9 +551,6 @@ export const MergeFilm = Html.component({
         h.div
           .attrs(offer("div", "film-bar"))
           .ref(Controls)
-          .onMount(
-            WatchParts({ host, time, width, flags, playing: model.playing, inspected }),
-          )
           .children(
             h.button
               .attrs(offer("button", "film-play"))
@@ -724,9 +584,7 @@ export const MergeFilm = Html.component({
               })
               .attr("aria-label", "Film position")
               .value(String(time))
-              .on("input", ({ value }) =>
-                MergeMessage.Sought({ time: Number(value), reveal: false }),
-              ),
+              .on("input", ({ value }) => MergeMessage.Sought({ time: Number(value) })),
             h.button
               .attrs(offer("button", "film-speed"))
               .attr("aria-label", `Playback speed, ${model.speed}×`)
@@ -735,7 +593,7 @@ export const MergeFilm = Html.component({
             h.button
               .attrs(offer("button", "film-inspect-next"))
               .attr("aria-label", "Inspect next element")
-              .on("click", MergeMessage.CycledInspection())
+              .on("click", MergeMessage.PressedInspect())
               .children("Inspect"),
           ),
         flagsView(h, flags),
@@ -743,9 +601,17 @@ export const MergeFilm = Html.component({
   },
 });
 
+const readOnly = () => {
+  throw new TypeError("Film frame is read-only");
+};
+
 defineWidget("lf-merge-film", MergeFilm, {
-  inputs: (host) => ({ host, id: host.id }),
+  inputs: (host) => ({ id: host.id }),
   members: {
-    frame: { get: reading, set: () => MergeMessage.Ignored() },
+    frame: { get: reading, set: readOnly },
+    seekChapter: {
+      get: ({ run, time }) => sceneAt(run, time).chapter,
+      set: (chapter) => MergeMessage.HeldChapter({ chapter }),
+    },
   },
 });

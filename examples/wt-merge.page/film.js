@@ -1,4 +1,3 @@
-// Compiled from film.ts by build/typescript.mjs; edit that file.
 // The wt merge film's simulation. A frame is a pure function of the run and time.
 //
 // compile(flags, scenario) walks worktrunk's merge pipeline once and emits scenes. Each
@@ -36,7 +35,7 @@ export const DEFAULT_FLAGS = {
 const clone = (v) => structuredClone(v);
 const easeInOut = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
 const easeOut = (p) => 1 - (1 - p) ** 3;
-export const lerp = (a, b, p) => a + (b - a) * p;
+const lerp = (a, b, p) => a + (b - a) * p;
 const clamp01 = (p) => Math.max(0, Math.min(1, p));
 const x = (i) => GRAPH_X + i * STEP_X;
 
@@ -136,7 +135,6 @@ export function compile(f, sc = EXAMPLE) {
     scenes.push({
       chapter,
       dur,
-      start: 0,
       from,
       to: clone(world),
       lines,
@@ -158,11 +156,7 @@ export function compile(f, sc = EXAMPLE) {
   const edge = (a, b, props = {}) =>
     (world.edges[`${a}>${b}`] = { a, b, o: 1, dash: 0, ...props });
   const ref = (id, props) => (world.refs[id] = { o: 1, ...props });
-  const out = (text, tone = "ink", kind = "line") => ({
-    text,
-    tone,
-    kind,
-  });
+  const out = (text, tone = "ink", kind = "line") => ({ text, tone, kind });
   const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
   const ahead = f.moved ? sc.ahead : [];
@@ -256,7 +250,7 @@ export function compile(f, sc = EXAMPLE) {
       tone: "feat",
     });
     ref("feature", {
-      at: required(featIds.at(-1), "feature tip"),
+      at: featIds.at(-1),
       tone: "feat",
       side: 1,
       label: B,
@@ -273,7 +267,7 @@ export function compile(f, sc = EXAMPLE) {
     };
   });
   if (moved) {
-    const last = required(ahead.at(-1), "new main tip");
+    const last = ahead.at(-1);
     scene(1.3, (w) => {
       node("m3", {
         x: x(2),
@@ -286,7 +280,7 @@ export function compile(f, sc = EXAMPLE) {
             : `"${last.subject}" — landed on ${T} after ${B} forked.`,
       });
       edge(forkId, "m3", { tone: "main" });
-      existing(w.refs, "main").at = "m3";
+      w.refs.main.at = "m3";
       note("ahead", {
         at: "m3",
         text:
@@ -322,13 +316,13 @@ export function compile(f, sc = EXAMPLE) {
     scene(
       2.2,
       (w) => {
-        Object.assign(existing(w.nodes, "wt"), {
+        Object.assign(w.nodes.wt, {
           wip: 0,
           hash,
           info: "The uncommitted edits, committed by step 1.",
         });
-        existing(w.edges, `${featIds.at(-2) ?? forkId}>wt`).dash = 0;
-        existing(w.trees, "feature").dirty = 0;
+        w.edges[`${featIds.at(-2) ?? forkId}>wt`].dash = 0;
+        w.trees.feature.dirty = 0;
       },
       [out("◎ Committing changes...", "muted"), out(`✓ Committed @ ${hash}`, "ok")],
     );
@@ -351,16 +345,16 @@ export function compile(f, sc = EXAMPLE) {
       (w) => {
         if (sc.dirty) {
           ref("backup", {
-            at: required(featIds.at(-1), "feature tip"),
+            at: featIds.at(-1),
             tone: "warn",
             side: 2,
             label: `refs/wt-backup/${B}`,
             info: "The pre-squash tip plus the uncommitted edits, saved so the squash can be undone.",
           });
         }
-        existing(w.refs, "feature").o = 0;
+        w.refs.feature.o = 0;
         note("sweep", {
-          at: required(featIds.at(-1), "feature tip"),
+          at: featIds.at(-1),
           text: "all of this becomes one commit",
           side: "right",
           tone: "squash",
@@ -381,11 +375,10 @@ export function compile(f, sc = EXAMPLE) {
     scene(
       2.2,
       (w) => {
-        for (const id of featIds)
-          Object.assign(existing(w.nodes, id), { x: x(2), o: 0 });
+        for (const id of featIds) Object.assign(w.nodes[id], { x: x(2), o: 0 });
         let prev = forkId;
         for (const id of featIds) {
-          existing(w.edges, `${prev}>${id}`).o = 0;
+          w.edges[`${prev}>${id}`].o = 0;
           prev = id;
         }
         node("sq", {
@@ -408,8 +401,8 @@ export function compile(f, sc = EXAMPLE) {
           tone: "squash",
         });
         if (w.refs.backup) w.refs.backup.o = 0;
-        Object.assign(existing(w.refs, "feature"), { at: "sq", o: 1 });
-        existing(w.trees, "feature").dirty = 0;
+        Object.assign(w.refs.feature, { at: "sq", o: 1 });
+        w.trees.feature.dirty = 0;
       },
       [out(`  ${sc.message}`, "ink"), out(`✓ Squashed @ ${hash}`, "ok")],
     );
@@ -426,8 +419,8 @@ export function compile(f, sc = EXAMPLE) {
   }
 
   // 3 · Rebase onto the target. Nothing to replay when it hasn't moved.
-  const first = required(lane[0], "branch tip");
-  const hashOf = (w, id) => existing(w.nodes, id).hash;
+  const first = lane[0];
+  const hashOf = (w, id) => w.nodes[id].hash;
   let failed = null;
   if (!moved) {
     begin("rebase", "skip", `3 · Rebase — skipped: ${B} already sits on ${T}'s tip.`);
@@ -442,7 +435,7 @@ export function compile(f, sc = EXAMPLE) {
     scene(
       2.8,
       (w) => {
-        const n = existing(w.nodes, first);
+        const n = w.nodes[first];
         node(`${first}~`, {
           ...n,
           tone: "ghost",
@@ -458,12 +451,10 @@ export function compile(f, sc = EXAMPLE) {
         });
         lane
           .slice(1)
-          .forEach((id, i) =>
-            Object.assign(existing(w.nodes, id), { o: 0.35, x: x(4 + i) }),
-          );
-        existing(w.edges, `${forkId}>${first}`).o = 0;
+          .forEach((id, i) => Object.assign(w.nodes[id], { o: 0.35, x: x(4 + i) }));
+        w.edges[`${forkId}>${first}`].o = 0;
         edge("m3", first, { tone: "bad", dash: 1 });
-        existing(w.trees, "feature").note = "rebase in progress";
+        w.trees.feature.note = "rebase in progress";
         note("stop", {
           at: first,
           text: "✗ stops here: conflict",
@@ -493,7 +484,7 @@ export function compile(f, sc = EXAMPLE) {
         // Rebased commits are new commits: fresh hashes, one step right of the target's
         // tip, with a fading ghost left where the originals stood.
         lane.forEach((id, i) => {
-          const n = existing(w.nodes, id);
+          const n = w.nodes[id];
           node(`${id}~`, {
             ...n,
             tone: "ghost",
@@ -507,11 +498,11 @@ export function compile(f, sc = EXAMPLE) {
             info: `${n.hash} replayed onto ${hashOf(w, "m3")}: same change, new parent, so a new hash.`,
           });
         });
-        existing(w.edges, `${forkId}>${first}`).o = 0;
+        w.edges[`${forkId}>${first}`].o = 0;
         edge("m3", first, { tone: lane.length > 1 ? "feat" : "squash" });
         note("replay", {
           from: `${lane.at(-1)}~`,
-          at: required(lane.at(-1), "feature tip"),
+          at: lane.at(-1),
           text: "replayed on the new tip: new hash",
           tone: "ink",
         });
@@ -519,7 +510,7 @@ export function compile(f, sc = EXAMPLE) {
       [out(`✓ Rebased onto ${T}`, "ok")],
     );
     scene(0.9, (w) => {
-      for (const id of lane) existing(w.nodes, `${id}~`).o = 0;
+      for (const id of lane) w.nodes[`${id}~`].o = 0;
     });
   } else {
     begin(
@@ -531,7 +522,7 @@ export function compile(f, sc = EXAMPLE) {
       2.6,
       (w) => {
         w.flash.o = 1;
-        Object.assign(existing(w.refs, "main"), { tone: "bad" });
+        Object.assign(w.refs.main, { tone: "bad" });
         note("stop", {
           at: first,
           text: `✗ stops here: not on top of ${T}`,
@@ -557,7 +548,7 @@ export function compile(f, sc = EXAMPLE) {
   } else if (!failed) {
     const chipAt = { x: GRAPH_X - 20, y: 420 };
     const names = pre.map((h) => h.name).join(", ");
-    const label = `pre-merge · ${(pre.length === 1 && pre[0]?.command) || names}`;
+    const label = `pre-merge · ${pre.length === 1 && pre[0].command ? pre[0].command : names}`;
     begin(
       "premerge",
       f.hookFails ? "fail" : "run",
@@ -569,7 +560,7 @@ export function compile(f, sc = EXAMPLE) {
       0.6,
       (w) => {
         note("tested", {
-          at: required(lane.at(-1), "feature tip"),
+          at: lane.at(-1),
           text: "this exact commit is what gets tested",
           side: "right",
           tone: "warn",
@@ -589,15 +580,13 @@ export function compile(f, sc = EXAMPLE) {
       ]),
     );
     if (f.hookFails) {
-      const h = required(pre[0], "pre-merge hook");
-      scene(1.8, (w) => (existing(w.chips, "pre").p = 0.72), [
-        out("  ... FAILED", "bad"),
-      ]);
+      const h = pre[0];
+      scene(1.8, (w) => (w.chips.pre.p = 0.72), [out("  ... FAILED", "bad")]);
       scene(
         2.4,
         (w) => {
-          existing(w.chips, "pre").state = "fail";
-          existing(w.chips, "pre").label = `${label} failed`;
+          w.chips.pre.state = "fail";
+          w.chips.pre.label = `${label} failed`;
           note("stop", {
             at: "ref:main",
             text: `✗ stops here: ${T} never moves`,
@@ -618,19 +607,19 @@ export function compile(f, sc = EXAMPLE) {
     } else {
       scene(
         1.9,
-        (w) => (existing(w.chips, "pre").p = 1),
+        (w) => (w.chips.pre.p = 1),
         pre.filter((h) => h.output).map((h) => out(`  ${h.output}`, "ok")),
       );
       scene(0.6, (w) => {
-        existing(w.chips, "pre").state = "ok";
-        existing(w.chips, "pre").label = `${label} ✓`;
+        w.chips.pre.state = "ok";
+        w.chips.pre.label = `${label} ✓`;
       });
     }
   }
 
   // 5 · Merge: move the target to the branch tip, or record a merge commit with --no-ff.
   if (!failed) {
-    const tipId = required(lane.at(-1), "feature tip");
+    const tipId = lane.at(-1);
     const count = lane.length;
     begin(
       "merge",
@@ -657,8 +646,8 @@ export function compile(f, sc = EXAMPLE) {
         2.4,
         (w) => {
           for (const id of lane)
-            Object.assign(existing(w.nodes, id), { y: MAIN_Y, tone: "main" });
-          existing(w.refs, "main").at = tipId;
+            Object.assign(w.nodes[id], { y: MAIN_Y, tone: "main" });
+          w.refs.main.at = tipId;
           note("ff", { from: mainTip, at: tipId, text: "", tone: "main" });
           note("ffto", {
             at: tipId,
@@ -677,7 +666,7 @@ export function compile(f, sc = EXAMPLE) {
         (w) => {
           const hash = fakeHash(`merge ${hashOf(w, tipId)}`);
           node("mm", {
-            x: existing(w.nodes, tipId).x + STEP_X,
+            x: w.nodes[tipId].x + STEP_X,
             y: MAIN_Y,
             tone: "main",
             hash,
@@ -687,7 +676,7 @@ export function compile(f, sc = EXAMPLE) {
           });
           edge(mainTip, "mm", { tone: "main" });
           edge(tipId, "mm", { tone: "main" });
-          existing(w.refs, "main").at = "mm";
+          w.refs.main.at = "mm";
           note("mm", {
             at: "mm",
             text: "merge commit: two parents",
@@ -742,9 +731,9 @@ export function compile(f, sc = EXAMPLE) {
         2.2,
         (w) => {
           if (w.chips.rm) w.chips.rm.o = 0;
-          Object.assign(existing(w.trees, "feature"), { o: 0, gone: 1 });
-          existing(w.refs, "feature").o = 0;
-          existing(w.trees, "repo").here = 1;
+          Object.assign(w.trees.feature, { o: 0, gone: 1 });
+          w.refs.feature.o = 0;
+          w.trees.repo.here = 1;
           note("gone", {
             at: "tree:feature",
             text: "worktree and branch removed",
@@ -821,24 +810,23 @@ export function compile(f, sc = EXAMPLE) {
     merge: "merged",
     cleanup: "cleaned up",
   };
-  const ran = Object.entries(verbs)
-    .filter(([k]) => status[k] === "run")
-    .map(([, verb]) => verb);
+  const ran = Object.keys(verbs)
+    .filter((k) => status[k] === "run")
+    .map((k) => verbs[k]);
   const kept = ran.filter((v) => v === "squashed" || v === "rebased");
-  const endTitle = failed
-    ? {
-        rebase: "Rebase refused.",
-        conflict: "Stopped mid-rebase.",
-        premerge: `A hook failed. ${T} never moved.`,
-      }[failed]
-    : "Landed.";
-  const endSub = failed
-    ? {
-        rebase: `--no-rebase requires ${T} to be an ancestor of the resulting branch.`,
-        conflict: `Resolve the conflict in ${sc.worktree}, then run wt merge again. ${T} is untouched.`,
-        premerge: `Fix it and run wt merge again${kept.length ? ` — it's already ${kept.join(" and ")}` : ""}.`,
-      }[failed]
-    : `One command: ${ran.join(", ")}.` + (f.remove ? "" : " The worktree stays.");
+  const endTitle =
+    {
+      rebase: "Rebase refused.",
+      conflict: "Stopped mid-rebase.",
+      premerge: `A hook failed. ${T} never moved.`,
+    }[failed] ?? "Landed.";
+  const endSub =
+    {
+      rebase: `--no-rebase requires ${T} to be an ancestor of the resulting branch.`,
+      conflict: `Resolve the conflict in ${sc.worktree}, then run wt merge again. ${T} is untouched.`,
+      premerge: `Fix it and run wt merge again${kept.length ? ` — it's already ${kept.join(" and ")}` : ""}.`,
+    }[failed] ??
+    `One command: ${ran.join(", ")}.` + (f.remove ? "" : " The worktree stays.");
   caption = `${endTitle} ${endSub}`;
   captionTone = failed ? "bad" : "ok";
   scene(
@@ -875,93 +863,79 @@ export function compile(f, sc = EXAMPLE) {
 // ---------------------------------------------------------------------------------
 // Frame: (film, t) → an eased world plus the terminal and caption at that moment
 
-function required(value, name) {
-  if (value === undefined) throw new Error(`Merge film has no ${name}`);
-  return value;
-}
-
-const existing = (group, id) => required(group[id], id);
-
-function mixGroup(from, to, progress, geometry = () => ({})) {
-  const out = {};
-  for (const id of new Set([...Object.keys(from), ...Object.keys(to)])) {
-    const left = from[id] ?? { ...existing(to, id), o: 0 };
-    const right = to[id] ?? { ...left, o: 0 };
-    out[id] = {
-      ...left,
-      ...right,
-      ...(progress < 0.5 ? left : right),
-      ...geometry(left, right, progress),
-      o: lerp(left.o, right.o, progress),
-    };
+function mix(a, b, p) {
+  const keys = new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]);
+  const outv = {};
+  for (const k of keys) {
+    const va = a?.[k];
+    const vb = b?.[k];
+    if (typeof va === "number" && typeof vb === "number") outv[k] = lerp(va, vb, p);
+    else if (va === undefined)
+      outv[k] = typeof vb === "number" && k === "o" ? vb * p : vb;
+    else if (vb === undefined)
+      outv[k] = typeof va === "number" && k === "o" ? va * (1 - p) : va;
+    else outv[k] = p < 0.5 ? va : vb;
   }
-  return out;
+  return outv;
 }
 
-const between = (a, b, p) =>
-  a === undefined || b === undefined ? (a ?? b) : lerp(a, b, p);
+function mixGroup(a, b, p) {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  const outv = {};
+  for (const k of keys) {
+    const va = a[k] ?? (b[k] && { ...b[k], o: 0 });
+    const vb = b[k] ?? (a[k] && { ...a[k], o: 0 });
+    outv[k] = mix(va, vb, p);
+  }
+  return outv;
+}
 
 const filmTime = (film, t) => Math.max(0, Math.min(film.total - 1e-6, t));
 
-export function sceneAt(film, t) {
-  const time = filmTime(film, t);
-  return required(
-    film.scenes.findLast((scene) => scene.start <= time),
-    "scene",
-  );
+function sceneIndex(film, t) {
+  let i = 0;
+  while (i < film.scenes.length - 1 && film.scenes[i + 1].start <= t) i++;
+  return i;
 }
+
+export const sceneAt = (film, t) => film.scenes[sceneIndex(film, filmTime(film, t))];
 
 export function frame(film, t) {
   t = filmTime(film, t);
-  const s = sceneAt(film, t);
+  const i = sceneIndex(film, t);
+  const s = film.scenes[i];
   const raw = clamp01((t - s.start) / s.dur);
   const p = s.ease === "out" ? easeOut(raw) : easeInOut(raw);
-  const { from, to } = s;
-  const nodes = mixGroup(from.nodes, to.nodes, p, (a, b) => ({
-    x: lerp(a.x, b.x, p),
-    y: lerp(a.y, b.y, p),
-    r: lerp(a.r, b.r, p),
-    wip: between(a.wip, b.wip, p),
-    merge: between(a.merge, b.merge, p),
-  }));
-  const edges = mixGroup(from.edges, to.edges, p, (a, b) => ({
-    dash: lerp(a.dash, b.dash, p),
-  }));
-  // Refs travel between nodes: interpolate between where each end node is now.
-  const refs = {};
-  for (const [id, ref] of Object.entries(mixGroup(from.refs, to.refs, p))) {
-    const n0 = existing(nodes, from.refs[id]?.at ?? ref.at);
-    const n1 = existing(nodes, to.refs[id]?.at ?? ref.at);
-    refs[id] = { ...ref, x: lerp(n0.x, n1.x, p), y: lerp(n0.y, n1.y, p) };
+  const world = {};
+  for (const k of ["nodes", "edges", "refs", "trees", "chips", "notes"]) {
+    world[k] = mixGroup(s.from[k], s.to[k], p);
   }
-  const trees = mixGroup(from.trees, to.trees, p, (a, b) => ({
-    dirty: lerp(a.dirty, b.dirty, p),
-    here: between(a.here, b.here, p),
-    gone: between(a.gone, b.gone, p),
-  }));
-  const chips = mixGroup(from.chips, to.chips, p, (a, b) => ({
-    p: lerp(a.p, b.p, p),
-  }));
-  const notes = mixGroup(from.notes, to.notes, p);
+  // Refs travel between nodes: interpolate between where each end node is now.
+  for (const [id, r] of Object.entries(world.refs)) {
+    const n0 = world.nodes[s.from.refs[id]?.at ?? s.to.refs[id]?.at];
+    const n1 = world.nodes[s.to.refs[id]?.at ?? s.from.refs[id]?.at];
+    r.x = lerp(n0.x, n1.x, p);
+    r.y = lerp(n0.y, n1.y, p);
+  }
   // A flash is an impulse: it peaks mid-scene and settles.
-  const flash = to.flash.o > from.flash.o ? Math.sin(Math.PI * raw) : 0;
+  const flash = s.to.flash.o > s.from.flash.o ? Math.sin(Math.PI * raw) : 0;
   const lines = [];
-  for (const sc of film.scenes) {
-    if (sc.start > t) break;
+  for (let j = 0; j <= i; j++) {
+    const sc = film.scenes[j];
     const n = sc.lines.length;
     sc.lines.forEach((l, k) => {
       const lead = n === 1 ? 0 : (k / n) * 0.7;
       const at = sc.start + lead * sc.dur;
       if (t < at) return;
       const shown =
-        sc !== s ? 1 : clamp01((t - at) / (sc.dur * (l.kind === "cmd" ? 0.8 : 0.12)));
+        j < i ? 1 : clamp01((t - at) / (sc.dur * (l.kind === "cmd" ? 0.8 : 0.12)));
       // Appearance and seeking have different meanings: a line can enter during
       // motion, but selecting it holds the complete result of its scene.
       lines.push({ ...l, shown, at, seekAt: sc.start + sc.dur - 0.01 });
     });
   }
   return {
-    world: { nodes, edges, refs, trees, chips, notes },
+    world,
     lines,
     flash,
     caption: s.caption,

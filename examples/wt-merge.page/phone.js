@@ -1,11 +1,15 @@
-// Compiled from phone.ts by build/typescript.mjs; edit that file.
 // The narrow composition of the same merge frame. History runs down two lanes,
 // followed by worktrees and the terminal. The same transform serves commits,
 // edges and refs, and the history height stays fixed throughout a run.
-import { Html } from "/vendor/effect-ui.js";
 import { FEAT_Y, GRAPH_X, MAIN_Y, STEP_X } from "./film.js";
 
-import { lineWords, partView, shownPhoneTree, terminalButton } from "./film-view.js";
+import {
+  lineWords,
+  partView,
+  shownPhoneTree,
+  terminalButton,
+  terminalLines,
+} from "./film-view.js";
 
 const colors = {
   main: "--lf-accent",
@@ -18,17 +22,7 @@ const colors = {
   muted: "--lf-muted",
 };
 const color = (role = "") => `var(${colors[role] ?? "--lf-ink"})`;
-export const TerminalLog = Html.ref("merge-film.terminal-log", "div");
-
-export function phoneFilm(
-  h,
-  film,
-  frame,
-  inspected,
-  width,
-  actions,
-  terminalOpen = false,
-) {
+export function phoneFilm(h, film, frame, inspected, width, actions) {
   const { world } = frame;
   const part = partView(frame, true, inspected, actions);
   const lane = width / 2;
@@ -211,15 +205,14 @@ export function phoneFilm(
     h.p.class("film-phone-latest").children(last ? lineWords(last) : ""),
     h.details
       .class("film-phone-terminal")
-      .attrs({ "data-lf-scroll-host": "terminal", open: terminalOpen ? "" : undefined })
+      .attr("data-lf-scroll-host", "terminal")
       .children(
         h.summary.children("Terminal output"),
         h.div
-          .ref(TerminalLog)
           .attr("data-lf-scroll", "terminal")
           .children(
-            ...frame.lines.map((line) =>
-              terminalButton(h, line, "film-phone-line", actions.seek).children(
+            ...terminalLines(frame, "phone").map((line) =>
+              terminalButton(h, line, "film-phone-line", "phone", actions).children(
                 lineWords(line),
               ),
             ),

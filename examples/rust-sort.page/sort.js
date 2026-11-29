@@ -1,9 +1,8 @@
-// Compiled from sort.ts by build/typescript.mjs; edit that file.
 // The sort film's engine: a faithful JavaScript port of the merge sort that shipped in
 // Rust 1.15 (rust-lang/rust#38192, src/libcollections/slice.rs), instrumented so every
 // comparison and every element move becomes a step. trace() runs the port once and
 // records each step's whole state; frame(film, t) finds the step at time t and eases
-// every element from where the previous step left it. The painter draws a frame, so
+// every element from where the previous step left it. The view draws a frame, so
 // playing, scrubbing and stepping are all just a new t.
 //
 // The port keeps the Rust code's shape: the same backwards scan for natural runs, the
@@ -26,10 +25,6 @@ export const INPUTS = {
   reversed: "Reversed",
   sawtooth: "Sawtooth",
 };
-
-export function isInput(value) {
-  return Object.hasOwn(INPUTS, value);
-}
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -145,11 +140,11 @@ export function trace(values) {
   let phase = "scan";
   let cmp = 0;
   let moves = 0;
-  const readings = [];
+  const steps = [];
 
   const emit = (kind, line, note, extra = {}) => {
-    phase = PHASE[kind] ?? phase;
-    readings.push({
+    if (PHASE[kind]) phase = PHASE[kind];
+    steps.push({
       kind,
       line,
       note,
@@ -168,12 +163,9 @@ export function trace(values) {
     });
   };
   // compare(a, b) == Greater, counted.
-  // A comparison only reads occupied slots. A hole is moved or filled before
-  // the port advances a pointer to its next operand.
-  const value = (id) => val[id];
   const gt = (a, b) => {
     cmp++;
-    return value(a) > value(b);
+    return val[a] > val[b];
   };
   const at = (lane, idx) => ({ lane, idx });
 
@@ -186,13 +178,13 @@ export function trace(values) {
       g
         ? [
             code(`v[${s}]`),
-            ` = ${value(v[s])} is greater than `,
+            ` = ${val[v[s]]} is greater than `,
             code(`v[${s + 1}]`),
-            ` = ${value(v[s + 1])}, so it has to move right.`,
+            ` = ${val[v[s + 1]]}, so it has to move right.`,
           ]
         : [
             code(`v[${s}]`),
-            ` = ${value(v[s])} is not greater than `,
+            ` = ${val[v[s]]} is not greater than `,
             code(`v[${s + 1}]`),
             ": already in place.",
           ],
@@ -203,7 +195,7 @@ export function trace(values) {
     v[s] = null;
     moves++;
     emit("lift", "ih-tmp", [
-      `Copy ${value(tmp.id)} out into `,
+      `Copy ${val[tmp.id]} out into `,
       code("tmp"),
       ". Its slot is now the hole.",
     ]);
@@ -223,8 +215,8 @@ export function trace(values) {
         "compare",
         "ih-cmp",
         g2
-          ? [code("tmp"), ` ${value(tmp.id)} > ${value(v[i])}: keep sliding.`]
-          : [code("tmp"), ` ${value(tmp.id)} ≤ ${value(v[i])}: stop here.`],
+          ? [code("tmp"), ` ${val[tmp.id]} > ${val[v[i]]}: keep sliding.`]
+          : [code("tmp"), ` ${val[tmp.id]} ≤ ${val[v[i]]}: stop here.`],
         { pair: [at("tmp", 0), at("v", i)] },
       );
       if (!g2) break;
@@ -232,7 +224,7 @@ export function trace(values) {
       v[i] = null;
       tmp.at = i;
       moves++;
-      emit("shift", "ih-shift", `Slide ${value(v[i - 1])} left; the hole follows.`, {
+      emit("shift", "ih-shift", `Slide ${val[v[i - 1]]} left; the hole follows.`, {
         wrote: at("v", i - 1),
       });
     }
@@ -302,11 +294,11 @@ export function trace(values) {
           "m-fwd-cmp",
           g
             ? [
-                strong(`${value(buf[left])} > ${value(v[right])}`),
+                strong(`${val[buf[left]]} > ${val[v[right]]}`),
                 ": take from the right run.",
               ]
             : [
-                strong(`${value(buf[left])} ≤ ${value(v[right])}`),
+                strong(`${val[buf[left]]} ≤ ${val[v[right]]}`),
                 ": take from ",
                 code("buf"),
                 " (ties go left, so the sort is stable).",
@@ -329,7 +321,7 @@ export function trace(values) {
         emit(
           "copy",
           "m-fwd-copy",
-          [`Copy ${value(id)} to `, code("out"), ", and advance."],
+          [`Copy ${val[id]} to `, code("out"), ", and advance."],
           {
             ptr: ptr(),
             wrote: at("v", out - 1),
@@ -379,11 +371,11 @@ export function trace(values) {
           "m-bwd-cmp",
           g
             ? [
-                strong(`${value(v[left - 1])} > ${value(buf[right - 1])}`),
+                strong(`${val[v[left - 1]]} > ${val[buf[right - 1]]}`),
                 ": take from the left run.",
               ]
             : [
-                strong(`${value(v[left - 1])} ≤ ${value(buf[right - 1])}`),
+                strong(`${val[v[left - 1]]} ≤ ${val[buf[right - 1]]}`),
                 ": take from ",
                 code("buf"),
                 " (ties go right, so the sort is stable).",
@@ -406,7 +398,7 @@ export function trace(values) {
         emit(
           "copy",
           "m-bwd-copy",
-          [`Copy ${value(id)} to `, code("out"), ", and step back."],
+          [`Copy ${val[id]} to `, code("out"), ", and step back."],
           {
             ptr: ptr(),
             wrote: at("v", out),
@@ -485,8 +477,8 @@ export function trace(values) {
         "compare",
         "desc-test",
         desc
-          ? `${value(v[start])} > ${value(v[start + 1])}: this run is strictly descending.`
-          : `${value(v[start])} ≤ ${value(v[start + 1])}: this run is ascending.`,
+          ? `${val[v[start]]} > ${val[v[start + 1]]}: this run is strictly descending.`
+          : `${val[v[start]]} ≤ ${val[v[start + 1]]}: this run is ascending.`,
         { pair: [at("v", start), at("v", start + 1)] },
       );
       if (desc) {
@@ -496,8 +488,8 @@ export function trace(values) {
             "compare",
             "desc-scan",
             g
-              ? `${value(v[start - 1])} > ${value(v[start])}: still descending.`
-              : `${value(v[start - 1])} ≤ ${value(v[start])}: the descending run ends.`,
+              ? `${val[v[start - 1]]} > ${val[v[start]]}: still descending.`
+              : `${val[v[start - 1]]} ≤ ${val[v[start]]}: the descending run ends.`,
             {
               pair: [at("v", start - 1), at("v", start)],
             },
@@ -521,8 +513,8 @@ export function trace(values) {
             "compare",
             "asc-scan",
             !g
-              ? `${value(v[start - 1])} ≤ ${value(v[start])}: still ascending.`
-              : `${value(v[start - 1])} > ${value(v[start])}: the ascending run ends.`,
+              ? `${val[v[start - 1]]} ≤ ${val[v[start]]}: still ascending.`
+              : `${val[v[start - 1]]} > ${val[v[start]]}: the ascending run ends.`,
             {
               pair: [at("v", start - 1), at("v", start)],
             },
@@ -611,11 +603,11 @@ export function trace(values) {
   emit("done", null, `Sorted, with ${cmp} comparisons.`);
 
   let t = 0;
-  const steps = readings.map((reading) => {
-    const step = { ...reading, start: t, dur: DUR[reading.kind] };
+  for (const step of steps) {
+    step.start = t;
+    step.dur = DUR[step.kind];
     t += step.dur;
-    return step;
-  });
+  }
   return { steps, total: t, val, n, comparisons: cmp, moves };
 }
 

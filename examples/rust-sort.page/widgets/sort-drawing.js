@@ -1,4 +1,3 @@
-// Compiled from sort-drawing.ts by build/typescript.mjs; edit that file.
 // The sort frame's drawing, in the stage's own pixels. The lanes stretch with the
 // pane while labels keep their size. The clauses sit beside the run stack where
 // their verdicts fit and below it in a narrower stage.

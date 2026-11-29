@@ -62,13 +62,9 @@ test("each module's output stands beside it, and is stale once its module is gon
   };
   await put("browser/runtime/one.ts", "export const one: number = 1;\n");
   await put("browser/types/declared.d.ts", "export type Declared = 1;\n");
-  await put("examples/demo.page/widgets/lf-demo.ts", "export const demo = true;\n");
   await put("packages/demo/widgets/lf-demo.js", "export const handWritten = 1;\n");
   const outputs = await typescriptOutputs(scratch);
-  assert.deepEqual([...outputs.keys()], [
-    "browser/runtime/one.js",
-    "examples/demo.page/widgets/lf-demo.js",
-  ]);
+  assert.deepEqual([...outputs.keys()], ["browser/runtime/one.js"]);
   for (const [name, bytes] of outputs) await put(name, bytes);
   assert.deepEqual(await staleCompiledModules(outputs, scratch), []);
   await rm(path.join(scratch, "browser/runtime/one.ts"));

@@ -1,0 +1,21 @@
+{
+  "name": "leaf",
+  "version": "0.1.0",
+  "displayName": "Leaf",
+  "description": "Generative UI for your agent: build interactive pages, inspect live revisions, and collaborate over comments, choices, and threads.",
+  "author": {
+    "name": "Maximilian Roos",
+    "url": "https://github.com/max-sixty"
+  },
+  "homepage": "https://github.com/max-sixty/leaf",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/max-sixty/leaf"
+  },
+  "logo": "browser/icon.svg",
+  "suggestedPrompts": [
+    "Present this work as a Leaf page.",
+    "Build an interactive Leaf page comparing these design options.",
+    "Summarize our findings on a Leaf page with choices for open decisions."
+  ]
+}

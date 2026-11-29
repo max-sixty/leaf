@@ -264,6 +264,8 @@ and the page's packages into the page's layer.
 - `hooks/`: each harness's registration of `leaf hook` (`hooks.json` for Claude
   Code, `codex.json` for Codex), the scripts they run, Claude Code's hooks
   module `claude-code.ts`, and the Pi extension `pi.ts`.
+- `sidecars/`: Antigravity Desktop App auxiliary-pane sidecar (`sidecars/leaf/`)
+  that publishes the app's language server endpoint and embeds live Leaf pages.
 - `evals/`: cases that score the shipped instructions by what a headless agent does
   with them, and experiments with their own Promptfoo configs (`dev/AGENTS.md`,
   "Experiments").

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Leaf</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <span class="dot" id="dot" aria-hidden="true"></span>
+      <span class="brand">Leaf</span>
+      <select class="picker" id="picker" hidden aria-label="Select Leaf page"></select>
+      <span class="title" id="title"></span>
+      <span class="pill warn" id="on-me-pill" hidden></span>
+      <span class="pill accent" id="unread-pill" hidden></span>
+      <span class="spacer"></span>
+      <button class="action" id="list-btn" type="button" hidden>Pages</button>
+      <button
+        class="action"
+        id="reload-btn"
+        type="button"
+        hidden
+        title="Reload embedded page"
+      >
+        Reload
+      </button>
+      <button class="action" id="copy-btn" type="button" hidden title="Copy page URL">
+        Copy
+      </button>
+      <a
+        class="action"
+        id="open-link"
+        hidden
+        target="_blank"
+        rel="noopener noreferrer"
+        title="Open in browser"
+      >
+        Open
+      </a>
+    </header>
+
+    <main class="stage">
+      <iframe class="frame" id="frame" title="Leaf page" hidden></iframe>
+
+      <div class="content" id="list-view">
+        <section>
+          <h2 class="section-heading">This conversation</h2>
+          <p class="empty" id="empty-session">
+            No live Leaf page in this conversation. Ask the agent to present work on a
+            Leaf page.
+          </p>
+          <ul class="page-list" id="session-list" hidden></ul>
+        </section>
+
+        <section id="other-section" hidden>
+          <h2 class="section-heading">Other live pages</h2>
+          <ul class="page-list" id="other-list"></ul>
+        </section>
+      </div>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>

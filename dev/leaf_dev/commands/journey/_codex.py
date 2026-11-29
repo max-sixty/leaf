@@ -20,7 +20,7 @@ as what listens for the task between turns:
   With `--sandbox`, the task's shell commands run in Codex's `workspace-write`
   sandbox, which may write the task's directory but not the state home, and nothing
   approves an escalation, so the task must serve through the plugin's MCP server
-  (`leaf.agents.codex_tool`);
+  (`leaf.agents.mcp_tool`);
 - `release`, which a turn Leaf starts answers while the task is idle;
 - `rich-choice` and `rich-question`: comments asking, in the author's own words, for
   clickable choices in the thread and for a question awaiting the user's answer, each

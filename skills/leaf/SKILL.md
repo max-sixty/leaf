@@ -150,6 +150,7 @@ Pick the contract for the session that owns the page:
 | Claude Code | `references/harness-claude-code.md` |
 | Pi          | `references/harness-pi.md`          |
 | Codex       | `references/harness-codex.md`       |
+| Antigravity | `references/harness-antigravity.md` |
 
 ## Follow the user's preferences
 

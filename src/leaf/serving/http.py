@@ -46,6 +46,7 @@ from leaf.base.files import (
     version_revisions,
 )
 from leaf.base.findings import Rejected
+from leaf.base.harness import antigravity_app_endpoint
 from leaf.base.locations import path_is_within
 from leaf.base.page_memory import memo, once
 from leaf.base.refusals import Refused
@@ -116,6 +117,19 @@ from leaf.source.structure import FRAME_ANCESTORS_CSP
 # tab. Leaf's own events nest a handful of levels.
 MAX_POSTED_DEPTH = 64
 TOO_DEEP = f"event nests deeper than {MAX_POSTED_DEPTH} levels"
+# Valid exact CSP `frame-ancestors` source published by a local sidecar: an exact
+# origin (`scheme://host[:port]`), never a wildcard (`*`), a bare scheme source
+# (`http:`, `https:`, `file:`), or a bare IPv6 literal.
+_CSP_ANCESTOR_ORIGIN = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://[^\s;,*[\]]+$")
+
+
+def _csp_frame_ancestor(origin: str) -> str | None:
+    if not isinstance(origin, str):
+        return None
+    normalized = origin.strip()
+    if _CSP_ANCESTOR_ORIGIN.fullmatch(normalized):
+        return normalized
+    return None
 
 
 def reject_json_constant(value: str) -> None:
@@ -719,6 +733,15 @@ class PageEndpoint:
             for candidate, _row, service in live_servers()
             if candidate != page and ":" not in service["host"]
         }
+        # Antigravity Desktop App embeds live Leaf pages inside its auxiliary
+        # sidecar pane; admit only the exact webview and host origins the live
+        # sidecar published in `antigravity-app@65.json`, never a wildcard.
+        if app := antigravity_app_endpoint():
+            origins.update(
+                valid
+                for raw in app.get("frame_ancestors") or ()
+                if (valid := _csp_frame_ancestor(raw)) is not None
+            )
         return " ".join([FRAME_ANCESTORS_CSP, *sorted(origins)])
 
     def _delivery_headers(self) -> dict[str, str]:
@@ -737,9 +760,22 @@ class PageEndpoint:
             if self.release is None:
                 headers["Leaf-Runtime"] = serving_runtime().identity
         if self.set_cookie:
+            host_header = (self.headers.get("Host") or "").split(":", 1)[0].lower()
+            app = antigravity_app_endpoint()
+            framed_sidecar = (
+                app is not None
+                and bool(app.get("frame_ancestors"))
+                and self.headers.get("Sec-Fetch-Dest") in {"iframe", "frame"}
+                and host_header in {"127.0.0.1", "localhost"}
+            )
+            cookie_policy = (
+                "HttpOnly; SameSite=None; Secure; Partitioned"
+                if framed_sidecar
+                else "HttpOnly; SameSite=Strict"
+            )
             headers["Set-Cookie"] = (
                 f"{self.key_cookie}={self.token}; Path=/; Max-Age={KEY_COOKIE_MAX_AGE}; "
-                "HttpOnly; SameSite=Strict"
+                f"{cookie_policy}"
             )
         if self.body_unread:
             headers["Connection"] = "close"

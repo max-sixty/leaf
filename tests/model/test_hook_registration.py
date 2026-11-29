@@ -38,7 +38,11 @@ from leaf.records import transaction as transaction_model
 
 # Each harness's own registrations of Leaf's hooks (`harness.hook_harness`); Pi's
 # are its extension's calls (`test_interact_pi.py`).
-REGISTRATIONS = {"claude-code": "hooks.json", "codex": "codex.json"}
+REGISTRATIONS = {
+    "claude-code": "hooks/hooks.json",
+    "codex": "hooks/codex.json",
+    "antigravity": "hooks.json",
+}
 
 
 def _installed_since(plugins):
@@ -76,8 +80,18 @@ def test_a_copy_that_lost_its_project_refuses_naming_the_reload(tmp_path):
 
 
 def _registrations(harness):
-    path = PLUGIN_ROOT / "hooks" / REGISTRATIONS[harness]
-    return json.loads(path.read_text())["hooks"]
+    path = PLUGIN_ROOT / REGISTRATIONS[harness]
+    raw = json.loads(path.read_text())
+    if harness == "antigravity":
+        # Antigravity groups hooks under a named key (`{"leaf": {...}}`) and accepts
+        # either flat command entries or `{matcher, hooks}` groups.
+        normalized = {}
+        for event, entries in raw["leaf"].items():
+            normalized[event] = [
+                entry if "hooks" in entry else {"hooks": [entry]} for entry in entries
+            ]
+        return normalized
+    return raw["hooks"]
 
 
 def _registered_hook_command(harness, event):
@@ -130,6 +144,10 @@ def test_each_harness_registration_names_its_harness():
     assert set(REGISTRATIONS) | {"pi"} == set(harness_model.HOOK_HARNESSES)
     codex_manifest = json.loads((PLUGIN_ROOT / ".codex-plugin/plugin.json").read_text())
     assert codex_manifest["hooks"] == "./hooks/codex.json"
+    agy_manifest = json.loads(
+        (PLUGIN_ROOT / ".antigravity-plugin/plugin.json").read_text()
+    )
+    assert agy_manifest["name"] == "leaf"
     for harness in REGISTRATIONS:
         hooks = [
             hook
@@ -154,11 +172,16 @@ def test_every_carrying_hook_has_the_timeout_leaf_counts_on():
     only within half of it (CONFIRM_WITHIN), and a turn-end watch gives the Stop
     hook all of it to close the turn before waking for pending input."""
     for harness in REGISTRATIONS:
-        for event in (
-            "UserPromptSubmit",
-            "Stop",
-            *(["PostToolBatch"] if harness == "claude-code" else []),
-        ):
+        events = (
+            ("PreInvocation", "Stop")
+            if harness == "antigravity"
+            else (
+                "UserPromptSubmit",
+                "Stop",
+                *(["PostToolBatch"] if harness == "claude-code" else []),
+            )
+        )
+        for event in events:
             [hook] = [
                 hook
                 for registration in _registrations(harness)[event]
@@ -277,6 +300,7 @@ def test_registered_hook_failures_remain_nonblocking_and_visible(harness, tmp_pa
         return subprocess.run(
             ["/bin/sh", "-c", _registered_hook_command(harness, "Stop")],
             input=payload,
+            cwd=PLUGIN_ROOT,
             env=(env or os.environ)
             | {"CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT), "PLUGIN_ROOT": str(PLUGIN_ROOT)},
             capture_output=True,
@@ -309,6 +333,8 @@ def test_registered_hook_failures_remain_nonblocking_and_visible(harness, tmp_pa
         ("codex", "UserPromptSubmit"),
         ("codex", "PostToolUse"),
         ("codex", "Interrupt"),
+        ("antigravity", "PreInvocation"),
+        ("antigravity", "Stop"),
     ],
 )
 def test_the_registered_hook_leaves_library_execution_to_uv(harness, event, tmp_path):
@@ -339,6 +365,7 @@ def test_the_registered_hook_leaves_library_execution_to_uv(harness, event, tmp_
     done = subprocess.run(
         ["/bin/sh", "-c", _registered_hook_command(harness, event)],
         input=payload,
+        cwd=project,
         env=os.environ
         | {
             "PATH": f"{tools}:/usr/bin:/bin",

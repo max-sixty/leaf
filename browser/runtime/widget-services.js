@@ -140,17 +140,15 @@ const sampleFrame = {
   window: Schema.Boolean,
 };
 
-/** Wait for the frame to near the reader, or start a visible block in this task. */
-export class WhenSampleNear extends Command.Service()("leaf/WhenSampleNear", {
-  args: sampleFrame,
-}) {}
-
-/** Mount the same isolated child as widget-api's mountSample, for this frame's lifetime. */
+/** Mount a sample immediately or when its frame comes near. The mount starts in the
+ *  near callback so its fit belongs to the gesture that brought the frame into view. */
 export class MountSample extends Command.Service()("leaf/MountSample", {
   args: {
     ...sampleFrame,
     template: Schema.String,
     lifetime: Schema.instanceOf(AbortSignal),
+    near: Schema.Boolean,
+    starting: Schema.declare((value) => typeof value === "function"),
   },
   success: HostedSample,
   error: Schema.Unknown,
@@ -237,34 +235,50 @@ export const leafServices = (element) => (effect) =>
         return (await started.delivery) ? "admitted" : "refused";
       }),
     ),
-    Effect.provideService(WhenSampleNear, ({ frame, window }) =>
-      Effect.callback((resume) => {
-        const app = mounted();
-        if (!app) return resume(Effect.void);
-        const stop = app.whenSampleNear(frame, window, () => resume(Effect.void));
-        return Effect.sync(() => stop?.());
-      }),
-    ),
-    Effect.provideService(MountSample, ({ frame, template, window, lifetime }) =>
-      Effect.tryPromise({
-        try: async () => {
-          const app = mounted();
-          if (!app) throw new Error("No Leaf page to host this sample");
-          lifetime.throwIfAborted();
-          const host = await app.mountSample(frame, { template, window });
-          const destroy = () => {
-            void host.ready.catch(() => {});
-            void host.destroy().catch(() => {});
-          };
-          if (lifetime.aborted) {
-            destroy();
+    Effect.provideService(
+      MountSample,
+      ({ frame, template, window, lifetime, near, starting }) =>
+        Effect.tryPromise({
+          try: async (signal) => {
+            const app = mounted();
+            if (!app) throw new Error("No Leaf page to host this sample");
+            const start = async () => {
+              signal.throwIfAborted();
+              lifetime.throwIfAborted();
+              const expanded = starting();
+              const host = await app.mountSample(frame, {
+                template,
+                window: window || expanded,
+              });
+              const destroy = () => {
+                void host.ready.catch(() => {});
+                void host.destroy().catch(() => {});
+              };
+              if (lifetime.aborted || signal.aborted) {
+                destroy();
+                throw (lifetime.aborted ? lifetime : signal).reason;
+              }
+              lifetime.addEventListener("abort", destroy, { once: true });
+              return host;
+            };
+            if (!near) return start();
+            signal.throwIfAborted();
             lifetime.throwIfAborted();
-          }
-          lifetime.addEventListener("abort", destroy, { once: true });
-          return host;
-        },
-        catch: (error) => error,
-      }),
+            return new Promise((resolve, reject) => {
+              let stop;
+              const cancel = () => {
+                stop?.();
+                reject(signal.reason);
+              };
+              stop = app.whenSampleNear(frame, window, () => {
+                signal.removeEventListener("abort", cancel);
+                resolve(start());
+              });
+              if (stop) signal.addEventListener("abort", cancel, { once: true });
+            });
+          },
+          catch: (error) => error,
+        }),
     ),
     Effect.provideService(ReturnFocus, ({ at }) => {
       if (typeof at !== "string") return Effect.sync(() => returnFocus(at));

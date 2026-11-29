@@ -32,7 +32,6 @@ import { defineWidget } from "/runtime/effect-widget.js";
 import {
   MountSample,
   ReturnFocus,
-  WhenSampleNear,
   type HostedSample,
 } from "/runtime/widget-services.js";
 import { actionPress } from "/runtime/lib/controls.js";
@@ -103,6 +102,10 @@ class SampleSession {
   #post(message: SampleMessage) {
     if (this.#send) this.#send(message);
     else this.#waiting.push(message);
+  }
+
+  starting() {
+    this.#post(Message.Mounting());
   }
 
   begin(reply: ResetReply | null) {
@@ -313,7 +316,7 @@ const Callback = Schema.declare(
 
 const Message = UiSchema.TaggedEnum({
   Attached: { view: View },
-  Near: {},
+  Mounting: {},
   Reset: { reply: Reply },
   Status: { status: Status },
   Mounted: { connect: Callback },
@@ -485,13 +488,15 @@ export const SampleComponent = Html.component({
   }),
   update: {
     Attached: ($, { view }) =>
-      $.set({ ...$.model, view }).run(
-        Command.map(
-          WhenSampleNear.make({ frame: view.frame, window: $.props.window }),
-          () => Message.Near(),
-        ),
-      ),
-    Near: ($) => ($.model.phase === "waiting" ? startSample($, null) : $),
+      $.model.session
+        ? $.evolve({ view }).run(
+            mountSample($.model.session, view, $.props.window, true),
+          )
+        : $,
+    Mounting: ($) =>
+      $.model.phase === "mounting"
+        ? $
+        : $.evolve({ phase: "mounting", status: "loading", failure: null }),
     Reset: ($, { reply }) => {
       if (!reply && $.model.status === "loading") return $;
       return $.model.phase === "mounted" || $.model.phase === "mounting"
@@ -602,24 +607,38 @@ type Update = Component.Update<
   typeof Props.Type
 >;
 
+function mountSample(
+  session: SampleSession,
+  view: SampleView,
+  window: boolean,
+  near: boolean,
+) {
+  return Command.match(
+    MountSample.make({
+      frame: view.frame,
+      template: session.template,
+      window,
+      near,
+      lifetime: session.lifetime.signal,
+      starting: () => {
+        session.starting();
+        return view.dialog.matches(":modal");
+      },
+    }),
+    {
+      onSuccess: (host) => Message.Mounted({ connect: () => session.connect(host) }),
+      onFailure: (error) => Message.MountFailed({ error }),
+    },
+  );
+}
+
 function startSample($: Update, reply: ResetReply | null) {
   const { session, view } = $.model;
   if (!session || !view) return $;
-  return $.set({ ...$.model, phase: "mounting", status: "loading", failure: null }).run(
-    Command.interrupt(WhenSampleNear),
+  return $.evolve({ phase: "mounting", status: "loading", failure: null }).run(
+    Command.interrupt(MountSample),
     Begin.make({ session, reply }),
-    Command.match(
-      MountSample.make({
-        frame: view.frame,
-        template: session.template,
-        window: $.props.window || $.model.expanded,
-        lifetime: session.lifetime.signal,
-      }),
-      {
-        onSuccess: (host) => Message.Mounted({ connect: () => session.connect(host) }),
-        onFailure: (error) => Message.MountFailed({ error }),
-      },
-    ),
+    mountSample(session, view, $.props.window, false),
   );
 }
 

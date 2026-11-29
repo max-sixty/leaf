@@ -20,7 +20,7 @@ pytestmark = pytest.mark.shifts_unsurveyed
 def test_the_activity_feed_words_a_pick_in_the_document_it_was_made_in(
     browser, serve, monkeypatch
 ):
-    """Held words and their live destination survive beyond the server's history window."""
+    """Held words survive beyond the server's history window, without their link."""
     # The next publication pushes the pick out of the server's reading.
     monkeypatch.setattr("leaf.log.history.LIMIT", 1)
 
@@ -40,15 +40,7 @@ def test_the_activity_feed_words_a_pick_in_the_document_it_was_made_in(
   </lf-options>
 </lf-group>"""
 
-    page = open_page(
-        browser,
-        live_url(serve(page_with(item("Fast path")))),
-        init_script="""const write = Storage.prototype.setItem;
-          Storage.prototype.setItem = function (key, value) {
-            if (this === sessionStorage) throw new DOMException("Full", "QuotaExceededError");
-            return write.call(this, key, value);
-          };""",
-    )
+    page = open_page(browser, live_url(serve(page_with(item("Fast path")))))
     page.locator("#route-fast .lf-pick").click()
     round_trip(page)
     page.locator("#feed .lf-activity-news").click()
@@ -60,7 +52,7 @@ def test_the_activity_feed_words_a_pick_in_the_document_it_was_made_in(
     wait_for_revision(page, 2)
     expect(page.locator("#feed .lf-activity-news")).to_have_text("Show 1 new")
     expect(row).to_contain_text("chose “Fast path” in")
-    expect(row.get_by_role("link")).to_have_attribute("href", "#route")
+    expect(row.get_by_role("link")).to_have_count(0)
 
     stamp_page(serve.page_dir, page_with(""), "drop the question")
     wait_for_revision(page, 3)

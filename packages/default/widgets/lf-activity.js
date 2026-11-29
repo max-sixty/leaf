@@ -35,7 +35,8 @@
  * Targets stay live: a held row keeps its historical words, but its fragment link
  * follows only a destination in the current document, and a departed destination
  * leaves historical text in the same node, without an active link. Paper shows the
- * complete current history, open or not.
+ * complete current history, open or not. A held row the server's history no longer
+ * holds keeps its words without a link until the reader shows the latest.
  *
  * Tab memory keeps the drawn presentation through a fresh document: the feed draws it
  * until the first ready reading, which `HeldReading` then compares with it. This never
@@ -429,7 +430,7 @@ export const Activity = Html.component({
 });
 
 defineWidget("lf-activity", Activity, {
-  inputs: (element, reread, signal, model) => {
+  inputs: (element, reread, signal) => {
     // What the tab kept last: a feed drawn again after it left the page opens as the
     // reader left it.
     const stored = tabStore.get(STORED + element.id);
@@ -462,7 +463,8 @@ defineWidget("lf-activity", Activity, {
         undone: served.undone,
       };
     });
-    const targets = [...current, ...(model?.shown ?? kept?.shown ?? [])]
+    const rows = ready || printing ? current : (kept?.shown ?? []);
+    const targets = rows
       .map(({ widget }) => (widget ? `#${encodeURIComponent(widget)}` : null))
       .filter((fragment) => fragment !== null)
       .filter((fragment) => elementById(fragment));
@@ -471,7 +473,7 @@ defineWidget("lf-activity", Activity, {
       ready,
       printing,
       host: element,
-      current: ready || printing ? current : (kept?.shown ?? []),
+      current: rows,
       initialRows: kept?.shown ?? null,
       targets: [...new Set(targets)],
       initialOpen: kept?.open ?? false,

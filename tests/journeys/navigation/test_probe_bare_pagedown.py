@@ -5,7 +5,9 @@ The page glides the window by instant writes in frame callbacks, as Leaf's `t` g
 does. PageDown is pressed two frames into the glide. The handler then does what
 Leaf's `landForKey` did in the failing copies: `probe` makes three write-and-restore
 pairs and lands the glide, `land` only lands it, `none` only stops it, and `idle`
-presses PageDown with no glide at all. The key is never prevented, so the browser's
+presses PageDown with no glide at all. The `anchor-` variants also hold
+`overflow-anchor: none` on the scroller with an infinite animation from the glide's
+start, cancelled in the handler after the landing write, as Leaf's `holdBox` does. The key is never prevented, so the browser's
 page step should carry the window on past where the handler left it."""
 
 import pytest
@@ -30,31 +32,39 @@ SCRIPT = """mode => {
       const tick = (now) => {
         const k = Math.min(1, (now - t0) / 140);
         scrollTo({top: from + (goal - from) * k, behavior: "instant"});
-        glide = k < 1 ? {goal, raf: requestAnimationFrame(tick)} : null;
+        if (k < 1) glide.raf = requestAnimationFrame(tick);
+        else { glide.anchoring?.cancel(); glide = null; }
       };
-      glide = {goal, raf: requestAnimationFrame(tick)};
+      const anchoring = mode.startsWith("anchor")
+        ? document.scrollingElement.animate(
+            [{overflowAnchor: "none"}, {overflowAnchor: "none"}],
+            {duration: 140, iterations: Infinity})
+        : null;
+      anchoring?.finished.catch(() => {});
+      glide = {goal, raf: requestAnimationFrame(tick), anchoring};
       return;
     }
     if (event.key !== "PageDown") return;
     globalThis.__goal = scrollY;
     if (!glide) return;
     cancelAnimationFrame(glide.raf);
-    const goal = glide.goal;
+    const {goal, anchoring} = glide;
     glide = null;
-    if (mode === "probe") {
+    if (mode === "probe" || mode === "anchor-probe") {
       for (const top of [goal, goal - 1457, goal]) {
         const stood = scrollY;
         scrollTo({top, behavior: "instant"});
         scrollTo({top: stood, behavior: "instant"});
       }
     }
-    if (mode === "probe" || mode === "land") scrollTo({top: goal, behavior: "instant"});
+    if (mode !== "none") scrollTo({top: goal, behavior: "instant"});
+    anchoring?.cancel();
     globalThis.__goal = scrollY;
   }, {capture: true});
 }"""
 
 
-@pytest.mark.parametrize("mode", ["probe", "land", "none", "idle"])
+@pytest.mark.parametrize("mode", ["probe", "land", "none", "idle", "anchor-probe", "anchor-land"])
 def test_bare_pagedown_steps_after_a_handler_scrolls(mode, browser):
     page = browser.new_page(viewport={"width": 1000, "height": 900})
     page.set_content(PAGE)

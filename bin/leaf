@@ -66,7 +66,16 @@ python="$root/.venv/bin/python"
 if [ "$#" -eq 1 ] && [ "$1" = session-end ]; then
     exec python3 -S "$state"
 fi
-[ -n "${CODEX_SANDBOX:-}${CODEX_SANDBOX_NETWORK_DISABLED:-}" ] && export UV_CACHE_DIR="${TMPDIR:-/tmp}/leaf-uv-cache"
+if [ -z "${UV_CACHE_DIR:-}" ]; then
+    if [ -n "${CODEX_SANDBOX:-}${CODEX_SANDBOX_NETWORK_DISABLED:-}" ]; then
+        export UV_CACHE_DIR="${TMPDIR:-/tmp}/leaf-uv-cache"
+    elif [ -n "${ANTIGRAVITY_AGENT:-}" ]; then
+        uv_cache="${HOME:-/nonexistent}/.cache/uv"
+        if { [ -e "$uv_cache" ] && [ ! -w "$uv_cache" ]; } || { [ ! -e "$uv_cache" ] && [ ! -w "${HOME:-/nonexistent}/.cache" ]; }; then
+            export UV_CACHE_DIR="${TMPDIR:-/tmp}/leaf-uv-cache"
+        fi
+    fi
+fi
 # Once Claude Code installs a newer copy, it marks the one a running session loaded
 # orphaned and may delete its files while the session still runs this launcher.
 # Without the project, uv runs whatever `python` the caller has, which has no

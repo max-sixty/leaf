@@ -4,9 +4,9 @@
 
 > **Experimental software; not ready for general use.**
 
-Leaf is generative UI for Claude Code and Codex. Review a plan, make a decision,
-or follow live work in a page you can comment on and change. The agent responds by
-revising the page.
+Leaf is generative UI for Claude Code, Codex, and Antigravity. Review a plan, make a
+decision, or follow live work in a page you can comment on and change. The agent
+responds by revising the page.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/max-sixty/leaf-assets/e90c4e9edd21ae691861a6a53d418a7d2eea9625/demo/session-dark.png">
@@ -55,8 +55,14 @@ Pi (a highly experimental trial, which the rest of these docs don't cover yet):
 pi install git:github.com/max-sixty/leaf
 ```
 
+Antigravity (desktop app and `agy` CLI):
+
+```
+agy plugin install https://github.com/max-sixty/leaf
+```
+
 Then ask: “Use Leaf to write up the options for this change.” The explicit skill is
-`/leaf [topic]` in Claude Code, `$leaf [topic]` in Codex, and
+`/leaf [topic]` in Claude Code and Antigravity, `$leaf [topic]` in Codex, and
 `/skill:leaf [topic]` in Pi; without a topic, it
 presents the work already under discussion.
 The result opens in a browser page; its comments return to the same agent task.
@@ -152,6 +158,11 @@ If you set `XDG_STATE_HOME`, the directory is `$XDG_STATE_HOME/leaf/pages`. Ever
 command the sandbox runs can then write every page's files, as it can the task's
 directory. Where a task's sandbox lacks the line, the MCP server's first answer in
 that task gives it to the agent to pass on.
+
+Antigravity's terminal sandbox also blocks writes to `~/.local/state/leaf` and localhost
+connections. Leaf's Antigravity plugin declares the same `leaf` MCP server in
+`mcp_config.json`, which Antigravity runs outside the sandbox, so sandboxed sessions run
+`leaf` commands through its `run` tool.
 
 </details>
 

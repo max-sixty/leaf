@@ -101,6 +101,11 @@ def target_session(
             from leaf_dev.commands.journey._pi import answering
 
             answered = answering(browser)
+        elif harness == "antigravity":
+            from leaf_dev.commands.journey._antigravity import answering
+
+            answered = answering(browser, sandbox=sandbox)
+            named |= {"sandbox": True} if sandbox else {}
         else:
             from leaf_dev.commands.journey._codex import answering
 
@@ -188,8 +193,10 @@ def journey(
     `--browser` puts them in Chrome.
     """
     harness = HARNESS_TARGETS[target].harness if target in HARNESS_TARGETS else None
-    if sandbox and harness not in ("claude-code", "codex"):
-        raise click.UsageError("--sandbox is an option of claude-code and codex")
+    if sandbox and harness not in ("claude-code", "codex", "antigravity"):
+        raise click.UsageError(
+            "--sandbox is an option of claude-code, codex and antigravity"
+        )
     website = harness is None
     if website and case == "working":
         raise click.UsageError("a website's journey has no terminal to start a turn")

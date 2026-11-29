@@ -37,6 +37,14 @@
       "since": 13,
       "schema": {"description":"The key every page this machine serves is read with (`host_key`), in the state home's `access.json`.","type":"object","properties":{"token":{"type":"string"}},"required":["token"]}
     },
+    "antigravity": {
+      "since": 65,
+      "schema": {"description":"The Antigravity language server endpoint a session's commands ran under, in the state home's `sessions/<digest>.antigravity` (mode 0600), used to query live status and wake an idle conversation through `agentapi`.","type":"object","properties":{"address":{"description":"The language server host:port.","type":"string"},"token":{"description":"The CSRF token authenticating local calls (empty string on agy CLI).","type":"string"},"pid":{"description":"The Antigravity language server or CLI process.","type":"integer"},"exe":{"description":"The binary carrying `agentapi` (ANTIGRAVITY_AGENTAPI_EXE).","type":"string"},"app_data":{"description":"Antigravity's product data directory (ANTIGRAVITY_APP_DATA_DIR).","type":"string"}},"required":["address","token","pid"]}
+    },
+    "antigravity-app": {
+      "since": 65,
+      "schema": {"description":"The Antigravity Desktop App's live language server endpoint, written by Leaf's sidecar (`sidecars/leaf/state.mjs`) in the state home's `antigravity-app.json` (mode 0600), so sandboxed Desktop App MCP tool calls inherit the matching language server's address and CSRF token, and running page servers admit only the sidecar's exact framing origins.","type":"object","properties":{"address":{"description":"The language server host:port.","type":"string"},"token":{"description":"The CSRF token authenticating local calls (empty string on agy CLI).","type":"string"},"pid":{"description":"The Antigravity language server or CLI process.","type":"integer"},"exe":{"description":"The binary carrying `agentapi` (ANTIGRAVITY_AGENTAPI_EXE).","type":"string"},"app_data":{"description":"Antigravity's product data directory (ANTIGRAVITY_APP_DATA_DIR).","type":"string"},"frame_ancestors":{"description":"Exact CSP frame-ancestor origins reported by the Desktop App sidecar webview and its host shell (`sidecars/leaf/state.mjs`), admitted in `Content-Security-Policy: frame-ancestors` without a wildcard.","type":"array","items":{"type":"string"}}},"required":["address","token","pid"]}
+    },
     "bridge": {
       "since": 13,
       "schema": {"description":"Where the running bridge of one version of `bridge.py` listens, in the state home's `bridge/<key>.json`.","type":"object","properties":{"port":{"description":"The loopback port it listens on.","type":"integer"},"token":{"description":"The token a request carries.","type":"string"},"pid":{"description":"The bridge's process.","type":"integer"}},"required":["port","token","pid"]}

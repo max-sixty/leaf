@@ -1,0 +1,321 @@
+(() => {
+  const POLL_MS = 2000;
+  const HIDDEN_POLL_MS = 15000;
+  const $ = (id) => document.getElementById(id);
+
+  const params = new URLSearchParams(location.search);
+  const currentConv = () =>
+    window.sidecar?.conversationId || params.get("conversationId") || "";
+
+  const state = {
+    etag: "",
+    pages: [],
+    otherPages: [],
+    selectedPath: "",
+    showList: false,
+    loadedEmbedUrl: "",
+    pickerSig: "",
+    originsRegistered: false,
+    timer: null,
+  };
+
+  function frameOrigins() {
+    const out = [];
+    const candidates = [location.origin, ...Array.from(location.ancestorOrigins || [])];
+    for (const raw of candidates) {
+      if (raw && raw !== "null" && !out.includes(raw)) out.push(raw);
+    }
+    return out;
+  }
+
+  async function registerOrigins() {
+    const origins = frameOrigins();
+    if (origins.length === 0) {
+      state.originsRegistered = true;
+      return;
+    }
+    const f = window.sidecar?.fetch ? window.sidecar.fetch.bind(window.sidecar) : fetch;
+    const res = await f("/api/origins", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ origins }),
+    });
+    if (res.ok) state.originsRegistered = true;
+  }
+
+  async function fetchSnap(force = false) {
+    const conv = currentConv();
+    const q = new URLSearchParams();
+    if (conv) q.set("conversationId", conv);
+    if (!force && state.etag) q.set("etag", state.etag);
+    const f = window.sidecar?.fetch ? window.sidecar.fetch.bind(window.sidecar) : fetch;
+    const res = await f(`/api/pages?${q.toString()}`, { method: "GET" });
+    if (!res.ok) throw new Error(`/api/pages: ${res.status}`);
+    return res.json();
+  }
+
+  function allPages() {
+    return [...state.pages, ...state.otherPages];
+  }
+
+  function selectedPage() {
+    if (state.showList) return null;
+    if (state.selectedPath) {
+      const found = allPages().find((p) => p.page === state.selectedPath);
+      if (found) return found;
+      state.selectedPath = "";
+    }
+    return state.pages[0] || null;
+  }
+
+  function syncPicker(picker, pages, active) {
+    const sig = pages.map((p) => `${p.page}\0${p.title}`).join("\n");
+    if (sig !== state.pickerSig) {
+      picker.innerHTML = "";
+      for (const page of pages) {
+        const opt = document.createElement("option");
+        opt.value = page.page;
+        opt.textContent = page.title;
+        picker.appendChild(opt);
+      }
+      state.pickerSig = sig;
+    }
+    if (active && picker.value !== active.page) {
+      picker.value = active.page;
+    }
+  }
+
+  function buildCard(page, showOwner) {
+    const li = document.createElement("li");
+    li.className = "page-card";
+
+    const top = document.createElement("div");
+    top.className = "page-row";
+
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    dot.dataset.live = page.session_alive ? "true" : "false";
+
+    const title = document.createElement("span");
+    title.className = "page-title";
+    title.textContent = page.title;
+    title.title = page.title;
+
+    const actions = document.createElement("div");
+    actions.className = "actions";
+
+    const viewBtn = document.createElement("button");
+    viewBtn.type = "button";
+    viewBtn.className = "action";
+    viewBtn.textContent = "View";
+    viewBtn.onclick = () => {
+      state.selectedPath = page.page;
+      state.showList = false;
+      render();
+    };
+
+    const openLink = document.createElement("a");
+    openLink.className = "action";
+    openLink.href = page.url;
+    openLink.target = "_blank";
+    openLink.rel = "noopener noreferrer";
+    openLink.textContent = "Open";
+
+    actions.append(viewBtn, openLink);
+    top.append(dot, title, actions);
+
+    const meta = document.createElement("div");
+    meta.className = "meta";
+
+    if (page.on_user > 0) {
+      const pill = document.createElement("span");
+      pill.className = "pill warn";
+      pill.textContent = `On Me: ${page.on_user}`;
+      meta.appendChild(pill);
+    }
+    if (page.threads.unread > 0) {
+      const pill = document.createElement("span");
+      pill.className = "pill accent";
+      pill.textContent = `${page.threads.unread} unread`;
+      meta.appendChild(pill);
+    } else if (page.threads.open > 0) {
+      const pill = document.createElement("span");
+      pill.className = "pill";
+      pill.textContent = `${page.threads.open} open`;
+      meta.appendChild(pill);
+    }
+    if (showOwner) {
+      const label = document.createElement("span");
+      label.textContent = page.session_name || page.harness || "unclaimed";
+      meta.appendChild(label);
+    }
+
+    li.appendChild(top);
+    if (meta.childNodes.length > 0) li.appendChild(meta);
+    return li;
+  }
+
+  function render() {
+    const active = selectedPage();
+    const dot = $("dot");
+    const picker = $("picker");
+    const title = $("title");
+    const onMePill = $("on-me-pill");
+    const unreadPill = $("unread-pill");
+    const listBtn = $("list-btn");
+    const reloadBtn = $("reload-btn");
+    const copyBtn = $("copy-btn");
+    const openLink = $("open-link");
+    const frame = $("frame");
+    const listView = $("list-view");
+    const sessionList = $("session-list");
+    const emptySession = $("empty-session");
+    const otherSection = $("other-section");
+    const otherList = $("other-list");
+
+    const totalPages = allPages().length;
+    if (active) {
+      dot.dataset.live = active.session_alive ? "true" : "false";
+      if (state.pages.length > 1 && state.pages.some((p) => p.page === active.page)) {
+        picker.hidden = false;
+        title.hidden = true;
+        syncPicker(picker, state.pages, active);
+      } else {
+        picker.hidden = true;
+        title.hidden = false;
+        title.textContent = active.title;
+      }
+
+      if (active.on_user > 0) {
+        onMePill.hidden = false;
+        onMePill.textContent = `On Me: ${active.on_user}`;
+      } else {
+        onMePill.hidden = true;
+      }
+
+      if (active.threads.unread > 0) {
+        unreadPill.hidden = false;
+        unreadPill.textContent = `${active.threads.unread} unread`;
+      } else {
+        unreadPill.hidden = true;
+      }
+
+      listBtn.hidden = totalPages === 0;
+      listBtn.textContent = "Pages";
+      reloadBtn.hidden = false;
+      copyBtn.hidden = false;
+      openLink.hidden = false;
+      openLink.href = active.url;
+
+      listView.hidden = true;
+      frame.hidden = false;
+      const targetUrl = active.embed_url || active.url;
+      if (state.loadedEmbedUrl !== targetUrl) {
+        frame.src = targetUrl;
+        state.loadedEmbedUrl = targetUrl;
+      }
+      return;
+    }
+
+    dot.dataset.live = "false";
+    picker.hidden = true;
+    title.hidden = true;
+    onMePill.hidden = true;
+    unreadPill.hidden = true;
+    listBtn.hidden = !state.showList || totalPages === 0;
+    listBtn.textContent = "Back";
+    reloadBtn.hidden = true;
+    copyBtn.hidden = true;
+    openLink.hidden = true;
+    frame.hidden = true;
+    listView.hidden = false;
+
+    sessionList.innerHTML = "";
+    for (const page of state.pages) {
+      sessionList.appendChild(buildCard(page, false));
+    }
+    sessionList.hidden = state.pages.length === 0;
+    emptySession.hidden = state.pages.length > 0;
+
+    otherList.innerHTML = "";
+    for (const page of state.otherPages) {
+      otherList.appendChild(buildCard(page, true));
+    }
+    otherSection.hidden = state.otherPages.length === 0;
+  }
+
+  $("picker").addEventListener("change", (event) => {
+    state.selectedPath = event.target.value;
+    state.showList = false;
+    render();
+  });
+
+  $("list-btn").addEventListener("click", () => {
+    state.showList = !state.showList;
+    render();
+  });
+
+  $("reload-btn").addEventListener("click", () => {
+    const active = selectedPage();
+    if (!active) return;
+    const targetUrl = active.embed_url || active.url;
+    $("frame").src = targetUrl;
+    state.loadedEmbedUrl = targetUrl;
+  });
+
+  $("copy-btn").addEventListener("click", async () => {
+    const active = selectedPage();
+    if (!active) return;
+    const btn = $("copy-btn");
+    try {
+      await navigator.clipboard.writeText(active.url);
+      btn.textContent = "Copied";
+      setTimeout(() => {
+        btn.textContent = "Copy";
+      }, 1200);
+    } catch {
+      // Clipboard unavailable in this context.
+    }
+  });
+
+  const isHidden = () =>
+    document.hidden || window.innerWidth === 0 || window.innerHeight === 0;
+
+  function schedule() {
+    if (state.timer) clearTimeout(state.timer);
+    state.timer = setTimeout(
+      () => void poll(false),
+      isHidden() ? HIDDEN_POLL_MS : POLL_MS,
+    );
+  }
+
+  async function poll(force = false) {
+    if (state.timer) {
+      clearTimeout(state.timer);
+      state.timer = null;
+    }
+    try {
+      if (!state.originsRegistered) {
+        await registerOrigins();
+      }
+      const snap = await fetchSnap(force);
+      if (!snap.unchanged) {
+        state.etag = snap.etag || "";
+        state.pages = snap.pages || [];
+        state.otherPages = snap.otherPages || [];
+        render();
+      }
+    } catch {
+      // Transient sidecar restart; preserve last good UI state.
+    } finally {
+      schedule();
+    }
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) void poll(false);
+  });
+
+  render();
+  void poll(true);
+})();

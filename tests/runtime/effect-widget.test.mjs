@@ -568,6 +568,87 @@ test("a first change waits for every Mount the first draw started, and says the 
   }
 });
 
+// Marks the node it stands on as painted a microtask after it starts, as a Mount that
+// waits on its node before painting does.
+const PaintLater = Mount.make(
+  "PaintLater",
+  { args: {} },
+  (/** @type {Element} */ node) =>
+    Effect.sync(() => {
+      queueMicrotask(() => node.toggleAttribute("data-painted", true));
+      return Component.noop;
+    }),
+);
+// A widget that states the number its Model holds after a node `PaintLater` paints,
+// and whose view fails on a reading marked `bad`.
+const Fragile = Html.component({
+  name: "Fragile",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({ at: Schema.Number }),
+  message: DialMessage,
+}).make({
+  init: () => ({ at: 0 }),
+  update: (_$, /** @type {{at: number}} */ message) => ({ at: message.at }),
+  view: (h, /** @type {{at: number}} */ model) => {
+    if (/** @type {any} */ (h.props.state)?.bad) throw new Error("cannot draw");
+    return h.div.children(
+      h.span.onMount(PaintLater({})),
+      h.span.attr("hidden", "").onMount(Outputs({ count: model.at })),
+    );
+  },
+});
+
+/** An element of a new tag drawing `Fragile`, and what it held, and whether it was
+ *  painted, at each `change` it said. */
+function fragile() {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Fragile, { members: dialMembers });
+  const el = /** @type {HTMLElement & {state: unknown, at: number, count: unknown}} */ (
+    document.createElement(tag)
+  );
+  /** @type {unknown[][]} */
+  const said = [];
+  el.addEventListener("change", () =>
+    said.push([el.count, Boolean(el.querySelector("[data-painted]"))]),
+  );
+  el.addEventListener("error", () => {});
+  return { el, said };
+}
+
+test("a widget back in the same task says its new root's outputs once that root has painted", async () => {
+  const { el, said } = fragile();
+  document.body.append(el);
+  try {
+    await settled();
+    el.at = 2;
+    el.remove();
+    queueMicrotask(() => document.body.append(el));
+    await settled();
+    assert.deepEqual(said.at(-1), [0, true]);
+    assert.ok(!said.some(([count, painted]) => count === 0 && !painted));
+  } finally {
+    el.remove();
+  }
+});
+
+test("a root that fails holds no output, and says so", async () => {
+  const { el, said } = fragile();
+  document.body.append(el);
+  try {
+    el.at = 3;
+    await settled();
+    assert.equal(el.count, 3);
+    const heard = said.length;
+    el.state = { bad: true };
+    await settled();
+    assert.equal(el.count, null);
+    assert.equal(said.length, heard + 1);
+    assert.ok(el.querySelector(".lf-error"));
+  } finally {
+    el.remove();
+  }
+});
+
 // A widget whose view throws, so its root fails as it mounts.
 const Broken = Html.component({
   name: "Broken",

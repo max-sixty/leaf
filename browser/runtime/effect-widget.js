@@ -208,7 +208,7 @@
    stay visible: a shadow root that failed shows them through a bare slot. A later
    successful reading of the inputs removes the box, and mounts the root where no
    reading had succeeded yet; a failed root stands failed until
-   the element connects again. A failure the widget's own drawing reports, as a Mount
+   the element connects again, and its outputs read null. A failure the widget's own drawing reports, as a Mount
    does with `failSoft`, stands until the adapter starts the next draw, from a set of
    `state`, a property, an input or a member, which is the widget's next attempt: the
    box goes as that draw starts, and comes back if it fails too.
@@ -580,20 +580,35 @@ export const Margin = MarginMount;
 
 // What a widget's element holds of its outputs: each output by name, which the
 // element's property of that name gives, the root that stated it closed or not; the
-// values the latest draw stated, while they wait for their microtask; and whether the
-// element's connection has said its outputs.
+// values the latest draw stated, while they wait for their microtask; whether the
+// element's connection has said its outputs; and the view's turn, which ends as a new
+// connection finds no root or the root fails, so that no microtask of an earlier
+// view stands.
 
 const outputsOf = new WeakMap();
 
+// End the current view's turn: what it stated that waits for its microtask never
+// stands, and every output reads null. Whether an output had a value.
+function endOutputs(element) {
+  const held = outputsOf.get(element);
+  if (!held) return false;
+  held.turn += 1;
+  held.pending = null;
+  let had = false;
+  for (const [name, value] of held.outputs) {
+    had ||= value !== null;
+    held.outputs.set(name, null);
+  }
+  return had;
+}
+
 // A connection that finds no root standing holds no output until its root's first
 // draw stands, and says that draw's values whatever an earlier root said, as a reload
-// does. What the closed root's last draw stated never stands.
+// does.
 const restartOutputs = (element) => {
+  endOutputs(element);
   const held = outputsOf.get(element);
-  if (!held) return;
-  held.pending = null;
-  held.said = false;
-  for (const name of held.outputs.keys()) held.outputs.set(name, null);
+  if (held) held.said = false;
 };
 
 // Give `values` as the element's outputs, saying `change` where one moved.
@@ -628,7 +643,7 @@ const OutputsMount = Mount.make(
       if (!held)
         outputsOf.set(
           element,
-          (held = { outputs: new Map(), pending: null, said: false }),
+          (held = { outputs: new Map(), pending: null, said: false, turn: 0 }),
         );
       const outputs = held;
       // A draw's values stand a microtask after it commits, once every Mount it
@@ -639,12 +654,14 @@ const OutputsMount = Mount.make(
         Effect.sync(() => {
           const queued = outputs.pending !== null;
           outputs.pending = values;
-          if (!queued)
-            queueMicrotask(() => {
-              const latest = outputs.pending;
-              outputs.pending = null;
-              if (latest) stand(element, outputs, latest);
-            });
+          if (queued) return;
+          const { turn } = outputs;
+          queueMicrotask(() => {
+            const latest = outputs.pending;
+            if (outputs.turn !== turn || latest === null) return;
+            outputs.pending = null;
+            stand(element, outputs, latest);
+          });
         }),
       );
       return Component.noop;
@@ -664,7 +681,8 @@ const OutputsMount = Mount.make(
  *  value differs from the one its property gave, compared by identity and then by
  *  value as `share` compares. Before the element's first draw stands it has no such
  *  property, and a later connection's properties read null until its root's first
- *  draw stands. Out of the document, each keeps the value the closed root ended with.
+ *  draw stands, as they do once a root fails. Out of the document, each keeps the
+ *  value the closed root ended with.
  *
  *  A node takes one Mount, so where `Keys` or another Mount stands on a node,
  *  `Outputs` stands on another. */
@@ -1024,7 +1042,12 @@ export function defineWidget(
           onEmit: (event) => this.#emit(event),
           fallback: (failure, h) => {
             this.#failed = true;
-            queueMicrotask(() => failSoft(this, Cause.squash(failure.cause)));
+            // A failed root draws no outputs, so the ones it drew read null.
+            const had = endOutputs(this);
+            queueMicrotask(() => {
+              failSoft(this, Cause.squash(failure.cause));
+              if (had) this.dispatchEvent(new Event("change"));
+            });
             return this.shadowRoot ? h.slot : h.span;
           },
         }).pipe(Scope.provide(scope), leafServices(this)),

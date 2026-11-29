@@ -556,7 +556,9 @@ class Publications:
 
     The server opens each page a request binds before the request reads or writes it
     (`open`), and settles it before answering (`settle`), so a write is answered only
-    once the store holds it, and failing to publish fails the request. An opened page
+    once the store holds it, and failing to publish fails the request. A read waits
+    for no publication already under way, since the page's follower publishes what
+    the read shows. An opened page
     is followed: a thread waits on changes to the files its record carries and to the
     files it binds from elsewhere, and settles the page after each, so what the agent
     writes between requests reaches the store as it lands, as a development server
@@ -606,29 +608,38 @@ class Publications:
             daemon=True,
         ).start()
 
-    def settle(self, page_dir: Path) -> None:
+    def settle(self, page_dir: Path, *, wait: bool = True) -> None:
         """Publish `page_dir` where it moved from what the store holds, and return
-        once the store holds it. A page the site doesn't serve is left alone."""
+        once the store holds it. Without `wait`, return at once where a publication of
+        the page is under way, whose follower publishes what moved since. A page the
+        site doesn't serve is left alone."""
         page_dir = page_dir.resolve()
         if (root := self.roots.get(page_dir)) is None:
             return
         page = self._page(page_dir)
-        with page.lock:
-            if page.published == _current(page_dir):
-                return
-            page.published = None
-            with TemporaryFile() as buffer:
-                blobs = _BlobSet(buffer)
-                with PageTransaction(page_dir) as transaction:
-                    publication, reading = _capture(
-                        transaction, self.site_root, self.manifest, root, blobs
-                    )
-                    # Asked under the lease, where no other read of the page can
-                    # activate it again and replace the answer the capture used.
-                    covered = held_activation(page_dir, *source_readings(page_dir))
-                _store(self.manifest["release"], publication, blobs)
-            if covered is not None:
-                page.published = reading
+        if not page.lock.acquire(blocking=wait):
+            return
+        try:
+            self._publish(page_dir, root, page)
+        finally:
+            page.lock.release()
+
+    def _publish(self, page_dir: Path, root: str, page: _Page) -> None:
+        if page.published == _current(page_dir):
+            return
+        page.published = None
+        with TemporaryFile() as buffer:
+            blobs = _BlobSet(buffer)
+            with PageTransaction(page_dir) as transaction:
+                publication, reading = _capture(
+                    transaction, self.site_root, self.manifest, root, blobs
+                )
+                # Asked under the lease, where no other read of the page can activate
+                # it again and replace the answer the capture used.
+                covered = held_activation(page_dir, *source_readings(page_dir))
+            _store(self.manifest["release"], publication, blobs)
+        if covered is not None:
+            page.published = reading
 
     def hold_drafts(
         self, page_dir: Path, drafts: dict, replaces: dict | None

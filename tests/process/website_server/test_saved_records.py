@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from interact_support import (
     PAGE,
+    STATED_TIMEOUT,
     append_command,
     fresh_imports,
     publish,
@@ -626,7 +627,7 @@ print(json.dumps(sorted(sys.modules)))
         def published(count, text):
             with stored["published"]:
                 assert stored["published"].wait_for(
-                    lambda: len(stored["publications"]) == count, timeout=120
+                    lambda: len(stored["publications"]) == count, timeout=STATED_TIMEOUT
                 )
             [digest] = stored["records"]["/example"]["notes/research/final.txt"][
                 "chunks"
@@ -674,6 +675,51 @@ def test_a_page_a_visitor_only_opened_keeps_no_record(page_dir, tmp_path, monkey
         assert (
             stored["drafts"]["/example"]["drafts"]["general"]["text"] == draft["text"]
         )
+
+
+def test_a_read_while_the_agents_edit_uploads_answers_at_once(
+    page_dir, tmp_path, monkeypatch
+):
+    """A tab reads the page while its follower uploads the agent's last edit, as when
+    it fetches the revision the agent's stream announced. A read changes nothing of
+    the visitor's, so it is answered without waiting for that upload."""
+    from leaf_website import storage
+    from leaf_website.storage import restore
+
+    site = tmp_path / "site"
+    private = site / "page"
+    shutil.copytree(page_dir, private)
+    write_manifest(site, {"/example": ("page", "example")})
+    uploading, uploaded = threading.Event(), threading.Event()
+    store = storage._store
+
+    def held(*arguments):
+        uploading.set()
+        assert uploaded.wait(timeout=STATED_TIMEOUT)
+        return store(*arguments)
+
+    with durable_page_store() as (store_url, stored):
+        monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
+        publications = serving(restore(site), monkeypatch)
+        httpd = LeafHTTPServer(
+            ("127.0.0.1", 0),
+            website_server.site_endpoint(site, FakeCodexHarness(), publications),
+        )
+        state = f"http://127.0.0.1:{httpd.server_address[1]}/example/api/state"
+        with running_http_server(httpd):
+            get(state)
+            monkeypatch.setattr(storage, "_store", held)
+            (private / "notes.md").write_text("The agent's notes")
+            assert uploading.wait(timeout=STATED_TIMEOUT)
+            try:
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    executor.submit(get, state).result(timeout=STATED_TIMEOUT)
+            finally:
+                uploaded.set()
+            with stored["published"]:
+                assert stored["published"].wait_for(
+                    lambda: len(stored["publications"]) == 1, timeout=STATED_TIMEOUT
+                )
 
 
 def test_a_settle_after_one_whose_source_moved_as_it_was_checked_publishes(

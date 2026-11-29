@@ -12,7 +12,6 @@
  * target. The surface also owns the parts and preview that Leaf reads from its SVG.
  * A failed drawing shows its diagnostic over its source. */
 import {
-  Component,
   Effect,
   Html,
   Mount,
@@ -22,6 +21,7 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
+
 import { declare, defineWidget, Keys } from "/runtime/effect-widget.js";
 import { Announce } from "/runtime/widget-services.js";
 import { bodyText } from "/runtime/lib/data-body.js";

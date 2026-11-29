@@ -524,7 +524,9 @@ def test_response_refuses_stale_replaced_and_foreign_inputs(page_dir, monkeypatc
     # A new owned delivery cannot be answered by another session, even if the id fits.
     event = events_model.read_events(page_dir)[0]
     reference = response_reference(page_dir, event)
-    record_claim(page_dir, id="owner", harness="embedded", agent="Owner")
+    record_claim(
+        page_dir, id="owner", harness="embedded", app_server=os.getpid(), agent="Owner"
+    )
     with pytest.raises(
         delivery_model.ReceiptRefused, match="claim no longer matches its delivery"
     ):
@@ -584,7 +586,13 @@ def test_delegated_response_survives_its_coordinators_end_without_a_competing_cl
     page_dir, monkeypatch
 ):
     revisioning_model.activate_source(page_dir)
-    record_claim(page_dir, id="coordinator", harness="embedded", agent="Coordinator")
+    record_claim(
+        page_dir,
+        id="coordinator",
+        harness="embedded",
+        app_server=os.getpid(),
+        agent="Coordinator",
+    )
     comment = append_command(
         page_dir,
         {

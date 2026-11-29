@@ -1071,17 +1071,15 @@ def record_claim(page, /, harness="claude-code", **fields):
         "turn_closed": observed["turn_closed"] if observed else None,
         **fields,
     }
-    lifetime = {key: record[key] for key in ("job", "chat") if key in record}
+    lifetimes = ("job", "chat", "app_server")
+    lifetime = {key: record[key] for key in lifetimes if key in record}
     if not lifetime:
         lifetime = {"pid": record["pid"]}
+    session_fields = (*lifetimes, "pid", "turn", "turn_opened", "turn_closed")
     turn = {key: record[key] for key in ("turn", "turn_opened", "turn_closed")}
     session = cleanup_model.ensure_session(record["id"], lifetime)
     session = cleanup_model.write_session({**session, **turn})
-    record = {
-        key: value
-        for key, value in record.items()
-        if key not in {"job", "chat", "pid", "turn", "turn_opened", "turn_closed"}
-    }
+    record = {key: value for key, value in record.items() if key not in session_fields}
     record["generation"] = session["generation"]
     record["acquisition"] = fields.get("acquisition", secrets.token_hex(16))
     service_model.publish_claim(page, record)

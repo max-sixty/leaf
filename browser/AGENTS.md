@@ -1030,8 +1030,8 @@ leaves the view no harder to work on, and follows this rule:
   such as logic now under a Story test (`@effect/ui/testing`). The Effect UI form
   costs lines of its own: the Schemas of the props, Model and messages, and the
   Command, Subscription or Mount that each effect's lifetime gives it (below). A port
-  pays that cost rather than working against it. Where an effect takes a form its
-  lifetime doesn't give it, the extra lines are the port's, not the form's. How simply
+  pays that cost rather than working against it, counting only the scaffolding each
+  effect's lifetime requires. How simply
   the form can be written is a convention every port shares, settled once in
   `defineWidget` and this guidance. Beyond the form, a port adds no state, branch or
   mechanism the old view lacked unless its commit names what that gives the user.
@@ -1062,9 +1062,9 @@ where it reads them, and a message carries only what `update` decides. Each effe
 the form its lifetime gives it:
 
 - An act done once, such as saving a draft or moving focus, is a Command that `init`
-  or `update` returns. An act on starting, such as reading the page around the widget,
-  is one `init` returns, since `init` already has the props, the author's children
-  among them. An act beyond the component's own nodes, such as recording an action,
+  or `update` returns. An act on starting whose inputs are ready in the props, the
+  author's children among them, such as reading the page around the widget, is one
+  `init` returns. An act beyond the component's own nodes, such as recording an action,
   opening a thread, keeping a value for the tab or announcing words, is one of Leaf's
   services (`runtime/widget-services.js`). An act on the nodes its view drew, or on the
   author's children it reaches through `inputs`, is Effect UI's `HtmlCommand` where
@@ -1080,16 +1080,17 @@ the form its lifetime gives it:
   author's children in step with the Model, as whether a popover the author wrote is
   open. A node the Mount can't reach from its own, such as an author's child that
   `inputs` handed the component, comes as an arg. The Mount acquires what it needs,
-  follows its args as each draw changes them (`changes`), and releases what it holds
-  when the view stops issuing it. It keeps all of that in its own scope, never in a
+  follows its args as each draw changes them (`changes`, which starts with the current
+  args and may skip intermediate ones), and releases what it holds when the view stops
+  issuing it. It keeps all of that in its own scope, never in a
   table keyed by node. It acts on its nodes itself, through Leaf's functions where Leaf
   has one, and tells `update` only what `update` decides. It keeps no copy of the
   Model's state, which it reads from its args. It doesn't build or write nodes the view
   could draw.
 - Until the chrome has ported, a writer Leaf shares with chrome drawn otherwise, such
   as a contributed control's host attributes (`features/contribution-controls.js`),
-  runs from a Mount on the node the view drew. Where focus the same draw places must
-  find what the writer writes, the Mount starts before the draw commits
+  runs from a Mount on the node the view drew. Where the writer must set attributes
+  before the same draw places focus, the Mount starts before the draw commits
   (`beforeCommit`). Once the last such chrome ports, the writer becomes attributes the
   view draws.
 - A Subscription lasts while `subscriptions` returns it, and a Mount while the view
@@ -1098,7 +1099,8 @@ the form its lifetime gives it:
   the work.
 - An event reaches the component through the view's handler (`on`) on a node the view
   drew, through a Subscription where the document or window fires it, and through a
-  Mount's listener only where neither can hear it, as on a node the view doesn't draw.
+  Mount's listener only where those lack the payload or timing the listener needs, as
+  on a node the view doesn't draw.
   A handler, a key row it
   declares and a Mount's listener each send a message and decide nothing else, apart
   from filtering the event and cancelling its default, which has to happen while the

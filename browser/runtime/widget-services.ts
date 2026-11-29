@@ -43,9 +43,8 @@
      `success` or `missing`. Focus stays where the user is, unless `focus` takes it to the datum,
      as a followed link takes it to its destination.
    - `Announce` is `lf-announce`: words a listener should hear now.
-   - `KeepInTab` writes a string through `tabStore.set` and drops its result: how the
-     user looks at the widget, kept for this tab, which the widget's inputs read back
-     with `tabStore.get`.
+   - `KeepInTab` writes a string or clears the key with null through `tabStore.set`.
+     The widget's inputs read it with `tabStore.get`.
    - `OpenThread` opens the thread `thread` names, by its id or its `key`, where Leaf
      opens it, as a margin mark does: inline, in the page's primary reader or in
      Threads. `part` puts the user on the thread (`"thread"`) or in its reply box
@@ -166,7 +165,7 @@ export class Announce extends Command.Service<Announce>()("leaf/Announce", {
 }) {}
 
 export class KeepInTab extends Command.Service<KeepInTab>()("leaf/KeepInTab", {
-  args: { key: Schema.String, value: Schema.String },
+  args: { key: Schema.String, value: Schema.NullOr(Schema.String) },
 }) {}
 
 export class OpenThread extends Command.Service<OpenThread>()("leaf/OpenThread", {

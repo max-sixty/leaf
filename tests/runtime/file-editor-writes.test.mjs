@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { EditorView, historyKeymap } from "/vendor/file-editor.esm.js";
-import { createEditor, followKept, mergeKept } from "/widgets/editor.js";
+import { createEditor, followKept, mergeFileText } from "/widgets/editor.js";
 
 /** An editor showing `text`, with its view for typing as the reader would. */
 function editorOf(text) {
@@ -59,15 +59,18 @@ const draft = (view) => {
 test("Undo after a write merged into a kept file never corrupts a line the reader saved", () => {
   const { editor, view } = editorOf("one\n\nthree\n");
   draft(view);
-  const kept = mergeKept(editor.suspend(), saved, "agent\n\nthree\n");
-  assert.ok(kept);
+  const text = mergeFileText(saved, view.state.doc.toString(), "agent\n\nthree\n");
+  assert.ok(text);
+  const kept = followKept(editor.suspend(), text);
   assert.deepEqual(undone(kept.state), ["agent\n\nthree!\n"]);
 });
 
 test("Undo after a write merged into the open file never corrupts a line the reader saved", () => {
   const { editor, view } = editorOf("one\n\nthree\n");
   draft(view);
-  assert.ok(editor.merge(saved, "agent\n\nthree\n"));
+  const text = mergeFileText(saved, view.state.doc.toString(), "agent\n\nthree\n");
+  assert.ok(text);
+  editor.follow(text);
   assert.deepEqual(undone(view.state), ["agent\n\nthree!\n"]);
 });
 

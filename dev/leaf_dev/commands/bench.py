@@ -155,11 +155,10 @@ from leaf_dev.browser import (
     tab,
 )
 from leaf_dev.example_data import (
-    bindings_file,
-    bound_files,
     data_file,
+    file_bindings,
+    file_companions,
     named_source,
-    page_files,
 )
 from leaf_dev.main_thread import SCRIPT as MAIN_THREAD
 from leaf_dev.main_thread import main_thread
@@ -927,13 +926,14 @@ class Collection(NamedTuple):
     """A page that holds `n` of one collection and a fixed amount of the rest: its
     authored markup, the events its log holds after it, how many versions of the
     page are saved before the log, and the value of each source it binds. Its
-    optional example companion supplies page-owned modules and bound files from the measured arm."""
+    optional file builder supplies page-owned modules and bound files from the
+    measured arm."""
 
     authored: Callable[[int], str]
     log: Callable[[int], list[dict]] = lambda _: []
     versions: Callable[[int], int] = lambda _: 1
     data: Callable[[int], Mapping[str, object]] = lambda _: {}
-    companion: str | None = None
+    files: Callable[[Path, int, Path], None] | None = None
 
     def sources(self, n: int) -> list[str]:
         """Each saved version's markup, oldest first: the authored page, its heading
@@ -945,6 +945,47 @@ class Collection(NamedTuple):
             authored.replace("</h1>", f", version {version}</h1>", 1)
             for version in range(1, versions + 1)
         ]
+
+
+def atlas_files(source: Path, _n: int, arm: Path) -> None:
+    original = named_source("command-hub", root=arm)
+    for parent, copy in zip(
+        file_companions(original), file_companions(source), strict=True
+    ):
+        if parent.is_dir():
+            shutil.copytree(parent, copy)
+        elif parent.is_file():
+            shutil.copyfile(parent, copy)
+
+
+def editor_bindings(n: int) -> dict[str, str]:
+    bindings = (f"notes-{i}" for i in range(n))
+    return {binding: f"{binding}.md" for binding in bindings}
+
+
+def file_editor_sections(n: int) -> str:
+    return page(
+        "File editors",
+        "".join(
+            f'<lf-file-editor id="editor-{binding}" binding="{binding}"></lf-file-editor>'
+            for binding in editor_bindings(n)
+        ),
+    )
+
+
+def file_editor_files(source: Path, n: int, arm: Path) -> None:
+    """Every editor starts with the example's words in its own file, so one save
+    does not wake the other editors' file watches."""
+    example = named_source("file-editor", root=arm)
+    sample = (
+        file_companions(example).editable / file_bindings(example)["research-notes"]
+    )
+    files = file_companions(source)
+    files.editable.mkdir()
+    bindings = editor_bindings(n)
+    for path in bindings.values():
+        shutil.copyfile(sample, files.editable / path)
+    files.bindings.write_text(json.dumps(bindings))
 
 
 # Every page `leaf-dev bench` generates, by the collection that grows with `n`.
@@ -979,18 +1020,9 @@ COLLECTIONS: dict[str, Collection] = {
     ),
     "drafts": Collection(draft_sections),
     "decks": Collection(decks),
-    "file-editors": Collection(
-        lambda n: page(
-            "File editors",
-            "".join(
-                f'<lf-file-editor id="editor-{i}" binding="research-notes"></lf-file-editor>'
-                for i in range(n)
-            ),
-        ),
-        companion="file-editor",
-    ),
+    "file-editors": Collection(file_editor_sections, files=file_editor_files),
     "glosses": Collection(gloss_paragraphs),
-    "atlas": Collection(atlas_sections, data=atlas_data, companion="command-hub"),
+    "atlas": Collection(atlas_sections, data=atlas_data, files=atlas_files),
     "charts": Collection(
         lambda n: page(
             "Charts",
@@ -2916,13 +2948,8 @@ def serving(name: str, n: int | None, arm_dir: Path, scratch: Path):
         source.write_text(authored)
         for version, markup in enumerate(earlier, 1):
             (source.parent / "versions" / f"page.v{version}.html").write_text(markup)
-        if companion := collection.companion:
-            example = named_source(companion, root=arm_dir)
-            for folder in (page_files, bound_files):
-                if folder(example).is_dir():
-                    shutil.copytree(folder(example), folder(source))
-            if bindings_file(example).is_file():
-                shutil.copyfile(bindings_file(example), bindings_file(source))
+        if collection.files:
+            collection.files(source, n, arm_dir)
         if values := collection.data(n):
             data_file(source).write_text(json.dumps(values))
         if events := collection.log(n):
@@ -3168,7 +3195,8 @@ def server_pages(
     from leaf.pages.vendoring import cmd_init
     from leaf.records.page_data import cmd_data_set
     from leaf.records.revisioning import activate_source
-    from leaf_dev.page_fixtures import DEFAULT_PACKAGES
+    from leaf.source.file_bindings import bind_file
+    from leaf_dev.page_fixtures import DEFAULT_PACKAGES, PAGE_FILES_DIR
 
     # The packages the browser's bench builds the same pages with
     # (`page_fixtures.source_packages`), so a collection may use any of their widgets.
@@ -3177,6 +3205,10 @@ def server_pages(
     pages = {}
     versions, built = directory, []
     for n in sorted(sizes):
+        authored = directory / f"{n}.html"
+        companions = file_companions(authored)
+        if collection.files:
+            collection.files(authored, n, ROOT)
         sources = collection.sources(n)
         if not built or sources[: len(built)] != built:
             versions, built = directory / f"{n}-versions", []
@@ -3185,14 +3217,17 @@ def server_pages(
             (versions / "index.html").write_text(source)
             if not built:
                 cmd_init(versions, packages)
-                if companion := collection.companion:
-                    shutil.copytree(
-                        ROOT / "examples" / f"{companion}.page", versions / "page"
-                    )
+                if companions.page.is_dir():
+                    shutil.copytree(companions.page, versions / "page")
             activation = activate_source(versions)
             assert activation.error is None, activation.error
             built.append(source)
         pages[n] = shutil.copytree(versions, directory / str(n), symlinks=True)
+        if companions.editable.is_dir():
+            files = pages[n] / PAGE_FILES_DIR
+            shutil.copytree(companions.editable, files)
+            for binding, path in file_bindings(authored).items():
+                bind_file(pages[n], binding, files / path)
         for source, value in collection.data(n).items():
             cmd_data_set(pages[n], source, value)
         write_log(pages[n], collection.log(n))

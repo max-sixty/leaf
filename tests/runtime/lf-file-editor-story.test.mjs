@@ -6,7 +6,6 @@ import { Announce, KeepInTab, ReadFile, SaveFile } from "/runtime/widget-service
 import {
   FileEditor,
   FileEditorMessage as Msg,
-  ClearDraft,
   SayPreview,
   WaitForFile,
 } from "../../packages/file-editor/widgets/lf-file-editor.js";
@@ -60,6 +59,9 @@ test("a lost receipt is settled by a read before sending later typing", () =>
       SaveFile.make({ binding, revision: written.revision, text: later }),
     );
     story.resolve(SaveFile, { ...written, revision: "later", text: later });
-    story.resolve(ClearDraft, Component.noop).expectNone();
+    story
+      .expectExact(KeepInTab.make({ key: "file:editor:notes", value: null }))
+      .resolve(KeepInTab, Component.noop)
+      .expectNone();
     assert.equal(story.model.open.sent, null);
   }).pipe(Effect.scoped, Effect.runSync));

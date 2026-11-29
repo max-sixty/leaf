@@ -17,10 +17,13 @@
  * reader hears on focus, bound directly to the authored node. An auto popover owns
  * the card's top-layer lifecycle and light dismissal; scoped CSS anchors keep the
  * card with its own phrase. Leaf replaces the widget when an authored revision
- * changes its markup, so the listeners belong to one mount's authored card. */
+ * changes its markup, so the listeners belong to one mount's authored card.
+ *
+ * The Model holds whether the card is open, which the proxy says (`aria-expanded`). A
+ * press asks for the other state, and the card's Mount keeps the card in step with the
+ * Model; the browser opening the card, as a comment's link does, or dismissing it says
+ * what it now is. */
 import {
-  Command,
-  Component,
   Effect,
   Html,
   Mount,
@@ -29,157 +32,114 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { declare, defineWidget } from "/runtime/effect-widget.js";
 import { aimedAt, named, says } from "/runtime/widget-api.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { keeps } from "/runtime/lib/keeps.js";
 
 const ElementNode = Schema.instanceOf(HTMLElement);
-const glossNodes = { host: ElementNode, card: ElementNode };
 const Message = UiSchema.TaggedEnum({
-  Attached: { open: Schema.Boolean },
   Pressed: {},
   CardChanged: { open: Schema.Boolean },
 });
 
-const PrepareCard = Command.make(
-  "PrepareGlossCard",
-  { args: { card: ElementNode } },
-  ({ card }) =>
-    Effect.sync(() => {
-      const classes = ["lf-gloss-popover", "lf-popover"];
-      if (!classes.every((name) => card.classList.contains(name)))
-        card.classList.add(...classes);
-      keeps(card, "role", "note");
-      return Component.noop;
-    }),
-);
-
-const SetCard = Command.make(
-  "SetGlossCard",
-  { args: { card: ElementNode, open: Schema.Boolean } },
-  ({ card, open }) =>
-    Effect.sync(() => {
-      if (card.isConnected) card.togglePopover(open);
-      return Component.noop;
-    }),
-);
-
-const RefreshPreview = Command.make(
-  "RefreshGlossPreview",
-  { args: { host: ElementNode } },
-  ({ host }) =>
-    Effect.sync(() => {
-      host.dispatchEvent(
-        new CustomEvent("lf-preview", { bubbles: true, composed: true }),
-      );
-      return Component.noop;
-    }),
-);
-
 const openCard = (card: HTMLElement) => card.matches(":popover-open");
 
-// The phrase's click can follow native light dismissal of its own card. Hear the
-// opening before it shows, but hear the dismissal at toggle, after that click.
-const Listen = Mount.makeStream(
-  "ListenToGloss",
-  { args: glossNodes },
-  (mark: HTMLButtonElement, { host, card }) =>
+// The authored card, dressed as the gloss's and kept open while the Model says so. The
+// phrase's click can follow native light dismissal of its own card, so the Mount hears
+// the opening before it shows, but the dismissal at toggle, after that click: the click
+// then asks to close a card already closed, rather than to open it again.
+const Card = Mount.makeStream(
+  "GlossCard",
+  { args: { host: ElementNode, card: ElementNode, open: Schema.Boolean } },
+  (mark: HTMLButtonElement, { host, card }, changes) =>
     Stream.callback<typeof Message.Type>((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const controller = new AbortController();
-          const { signal } = controller;
-          declare(mark, {
-            lfPreview: () =>
-              openCard(card) ? false : { name: named(host), detail: [says(card)] },
-          });
-          host.addEventListener(
-            "click",
-            (event) => {
-              if (event.defaultPrevented) return;
-              const at = aimedAt(event, host);
-              if ((at !== host && at !== mark) || event.composedPath().includes(card))
-                return;
-              event.preventDefault();
-              Queue.offerUnsafe(queue, Message.Pressed());
-            },
-            { signal },
-          );
-          card.addEventListener(
-            "beforetoggle",
-            (event) => {
-              if (event.newState === "open")
-                Queue.offerUnsafe(queue, Message.CardChanged({ open: true }));
-            },
-            { signal },
-          );
-          card.addEventListener(
-            "toggle",
-            (event) => {
-              if (event.newState === "closed" && !openCard(card))
-                Queue.offerUnsafe(queue, Message.CardChanged({ open: false }));
-            },
-            { signal },
-          );
-          Queue.offerUnsafe(queue, Message.Attached({ open: openCard(card) }));
-          return controller;
-        }),
-        (controller) => Effect.sync(() => controller.abort()),
-      ),
+      Effect.gen(function* () {
+        card.classList.add("lf-gloss-popover", "lf-popover");
+        keeps(card, "role", "note");
+        const controller = new AbortController();
+        yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
+        const { signal } = controller;
+        declare(mark, {
+          lfPreview: () =>
+            openCard(card) ? false : { name: named(host), detail: [says(card)] },
+        });
+        host.addEventListener(
+          "click",
+          (event) => {
+            if (event.defaultPrevented) return;
+            const at = aimedAt(event, host);
+            if ((at !== host && at !== mark) || event.composedPath().includes(card))
+              return;
+            event.preventDefault();
+            Queue.offerUnsafe(queue, Message.Pressed());
+          },
+          { signal },
+        );
+        card.addEventListener(
+          "beforetoggle",
+          (event) => {
+            if (event.newState === "open")
+              Queue.offerUnsafe(queue, Message.CardChanged({ open: true }));
+          },
+          { signal },
+        );
+        card.addEventListener(
+          "toggle",
+          (event) => {
+            if (event.newState === "closed" && !openCard(card))
+              Queue.offerUnsafe(queue, Message.CardChanged({ open: false }));
+          },
+          { signal },
+        );
+        // A card already open as the widget mounts is the Model's to hold.
+        if (openCard(card))
+          Queue.offerUnsafe(queue, Message.CardChanged({ open: true }));
+        yield* Stream.runForEach(Stream.drop(changes, 1), ({ open }) =>
+          Effect.sync(() => {
+            if (card.isConnected) card.togglePopover(open);
+            // Opening ends a standing preview. Closing waits for the user's next aim.
+            if (open)
+              host.dispatchEvent(
+                new CustomEvent("lf-preview", { bubbles: true, composed: true }),
+              );
+          }),
+        );
+      }),
     ),
 );
 
 export const Gloss = Html.component({
   name: "Gloss",
   props: Schema.Struct({
-    ...widgetProps,
     host: ElementNode,
     card: Schema.NullOr(ElementNode),
     phrase: Schema.String,
-    cardRef: Schema.Array(ElementNode),
   }),
   model: Schema.Struct({ open: Schema.Boolean }),
   message: Message,
 }).make({
   init: () => ({ open: false }),
   update: {
-    Attached: ($, { open }) =>
-      $.props.card
-        ? (open ? $.set({ open }) : $).run(PrepareCard.make({ card: $.props.card }))
-        : $.model,
-    Pressed: ($) =>
-      $.props.card
-        ? $.run(SetCard.make({ card: $.props.card, open: !$.model.open }))
-        : $.model,
-    CardChanged: ($, { open }) => {
-      if ($.model.open === open) return $.model;
-      const next = $.set({ open });
-      // Opening ends a standing preview. Closing waits for the user's next aim.
-      return open ? next.run(RefreshPreview.make({ host: $.props.host })) : next;
-    },
+    Pressed: ($) => $.set({ open: !$.model.open }),
+    CardChanged: ($, { open }) => $.set({ open }),
   },
-  view: (h, model) => {
-    const { host, card, phrase, cardRef } = h.props;
+  view: (h, { open }) => {
+    const { host, card, phrase } = h.props;
     if (!card) return h.span.attr("hidden", "");
     return h.button
       .attrs(pressAttributes("proxy", "lf-gloss-mark"))
       .attr("aria-label", `Explain “${phrase}”`)
-      .prop("ariaControlsElements", cardRef)
-      .prop("ariaDescribedByElements", cardRef)
-      .attr("aria-expanded", String(model.open))
-      .onMount(Listen({ host, card }));
+      .prop("ariaControlsElements", [card])
+      .prop("ariaDescribedByElements", [card])
+      .attr("aria-expanded", String(open))
+      .onMount(Card({ host, card, open }));
   },
 });
 
 defineWidget("lf-gloss", Gloss, {
   inputs: (host) => {
     const card = host.querySelector<HTMLElement>(":scope > [popover]");
-    return {
-      host,
-      card,
-      phrase: card ? named(host) : "",
-      cardRef: card ? [card] : [],
-    };
+    return { host, card, phrase: card ? named(host) : "" };
   },
 });

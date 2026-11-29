@@ -21,94 +21,25 @@
          full-height pane would shrink the clipping stage until the phone film lost
          its foot. */
       lf-merge-film {
+        container: merge-film / inline-size;
         display: grid;
         grid-auto-rows: max-content;
         gap: 10px;
         align-content: start;
       }
-      lf-merge-film .film-phone,
       lf-merge-film .film-caption,
       lf-merge-film .film-previous,
-      lf-merge-film .film-next {
+      lf-merge-film .film-next,
+      lf-merge-film .film-phone,
+      lf-merge-film .film-inspect[data-phone-only] {
         display: none;
       }
-      lf-merge-film[data-phone] .film-caption {
-        display: block;
-        margin: 0;
-        min-height: 4.5em;
-        font: 16px / 1.5 var(--lf-sans);
-        order: -2;
-      }
-      lf-merge-film[data-phone] .film-caption[data-tone="bad"] {
-        color: var(--lf-danger-ink);
-      }
-      lf-merge-film[data-phone] .film-bar {
-        order: -1;
+      /* Keep the native disclosure's open state for the narrow composition. */
+      lf-merge-film .film-settings::details-content {
+        content-visibility: visible;
       }
       lf-merge-film .film-settings summary {
         display: none;
-      }
-      lf-merge-film[data-phone] .film-settings {
-        order: 0;
-      }
-      lf-merge-film[data-phone] .film-settings summary {
-        display: list-item;
-        min-height: 44px;
-        padding: 10px 12px;
-        font: 14px / 1.5 var(--lf-sans);
-        cursor: pointer;
-        border-block: 1px solid var(--lf-rule);
-      }
-      lf-merge-film[data-phone] .film-stage {
-        order: 1;
-      }
-      lf-merge-film[data-phone] .film-previous,
-      lf-merge-film[data-phone] .film-next {
-        display: block;
-      }
-      lf-merge-film[data-phone] .film-bar {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-      }
-      lf-merge-film[data-phone] .film-scrub {
-        order: 1;
-        flex: 0 0 100%;
-        min-height: 32px;
-      }
-      lf-merge-film[data-phone] .film-inspect-next {
-        order: 2;
-      }
-      lf-merge-film[data-phone] .film-bar .film-speed {
-        order: 2;
-        flex: 0 0 auto;
-        min-width: 44px;
-      }
-      lf-merge-film[data-phone] .film-bar button {
-        flex: 1 0 auto;
-        min-height: 44px;
-        min-width: 0;
-        white-space: nowrap;
-        padding: 6px;
-        font: 14px var(--lf-sans);
-        color: var(--lf-ink);
-        background: var(--lf-card);
-        border: 1px solid var(--lf-border);
-        border-radius: var(--lf-r);
-        cursor: pointer;
-      }
-      lf-merge-film[data-phone] .film-bar button:disabled {
-        color: var(--lf-muted);
-        cursor: default;
-      }
-      lf-merge-film .film-stage[data-phone] {
-        line-height: 1.5;
-      }
-      lf-merge-film .film-stage[data-phone] > svg {
-        display: none;
-      }
-      lf-merge-film .film-stage[data-phone] .film-phone {
-        display: block;
       }
       lf-merge-film .film-phone-context {
         padding: 0 16px;
@@ -196,10 +127,6 @@
         overflow-wrap: anywhere;
         cursor: pointer;
       }
-      lf-merge-film[data-phone] .film-flags label {
-        min-height: 44px;
-        font-size: 14px;
-      }
       #lede code {
         white-space: nowrap;
       }
@@ -209,9 +136,6 @@
         border: 1px solid var(--lf-rule);
         border-radius: var(--lf-r);
         overflow: clip;
-      }
-      lf-merge-film .film-stage.film-seekable {
-        cursor: pointer;
       }
       lf-merge-film .film-stage svg {
         width: 100%;
@@ -305,6 +229,94 @@
         min-height: 24px;
         cursor: pointer;
         font-size: var(--lf-t-6);
+      }
+
+      @container merge-film (width < 560px) {
+        lf-merge-film .film-stage .film-desktop {
+          display: none;
+        }
+        lf-merge-film .film-phone {
+          display: block;
+        }
+        lf-merge-film .film-inspect[data-phone-only]:not([hidden]) {
+          display: grid;
+        }
+        lf-merge-film .film-settings::details-content {
+          content-visibility: revert;
+        }
+        lf-merge-film .film-caption {
+          display: block;
+          margin: 0;
+          min-height: 4.5em;
+          font: 16px / 1.5 var(--lf-sans);
+          order: -2;
+        }
+        lf-merge-film .film-caption[data-tone="bad"] {
+          color: var(--lf-danger-ink);
+        }
+        lf-merge-film .film-bar {
+          order: -1;
+        }
+        lf-merge-film .film-settings {
+          order: 0;
+        }
+        lf-merge-film .film-settings summary {
+          display: list-item;
+          min-height: 44px;
+          padding: 10px 12px;
+          font: 14px / 1.5 var(--lf-sans);
+          cursor: pointer;
+          border-block: 1px solid var(--lf-rule);
+        }
+        lf-merge-film .film-stage {
+          order: 1;
+        }
+        lf-merge-film .film-previous,
+        lf-merge-film .film-next {
+          display: block;
+        }
+        lf-merge-film .film-bar {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+        lf-merge-film .film-scrub {
+          order: 1;
+          flex: 0 0 100%;
+          min-height: 32px;
+        }
+        lf-merge-film .film-inspect-next {
+          order: 2;
+        }
+        lf-merge-film .film-bar .film-speed {
+          order: 2;
+          flex: 0 0 auto;
+          min-width: 44px;
+        }
+        lf-merge-film .film-bar button {
+          flex: 1 0 auto;
+          min-height: 44px;
+          min-width: 0;
+          white-space: nowrap;
+          padding: 6px;
+          font: 14px var(--lf-sans);
+          color: var(--lf-ink);
+          background: var(--lf-card);
+          border: 1px solid var(--lf-border);
+          border-radius: var(--lf-r);
+          cursor: pointer;
+        }
+        lf-merge-film .film-bar button:disabled {
+          color: var(--lf-muted);
+          cursor: default;
+        }
+        lf-merge-film .film-stage {
+          line-height: 1.5;
+        }
+        lf-merge-film .film-flags label {
+          min-height: 44px;
+          font-size: 14px;
+        }
       }
 
       /* The step list: every step's title and outcome, the one playing open. */

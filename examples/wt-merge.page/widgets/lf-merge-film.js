@@ -1,487 +1,634 @@
-// <lf-merge-film>: the player around film.js. It owns playback and the flag controls.
+// The merge film's Model holds the run and its playback position. Both compositions
+// draw the same frame. CSS picks the one that fits, keeping the phone's terminal nodes
+// and its native disclosure in place when the film crosses that boundary.
 //
-// The stage is a Leaf visual with parts, not a control, so it is neither an offer nor a
-// tab stop. Hovering a commit, ref, worktree or hook shows what it is and lights a
-// commit's ancestry. A click or tap on a part pauses the film and reads its details;
-// Inspect and `i` cycle through parts when the drawing is too small to aim at. A tap
-// on empty stage or Escape closes inspection. Leaf's own target gestures (Alt-click,
-// or `s` after pointing) comment on a part. Terminal lines hold the result of the scene they report.
-// A narrow stage reads the same frame as vertical history, worktree rows and a
-// terminal disclosure, with step buttons holding each outcome.
-//
-// The film opens paused on its poster, the fully drawn branch just before `wt merge`
-// runs, so a first look (or a capture) reads the setup at once. Play continues from
-// the displayed moment; Replay restarts a finished film.
-//
-// Every paint holds the moment it shows in `frame`, the film's declared output (the
-// chapter, its caption and the run's status per step), and says `change`, so the page
-// can tell the current step beside the film; Leaf passes it on only where it differs.
-// A `--seek` command, such as a step button's `commandfor` press, holds the result of
-// the step its button's value names.
+// The film opens on the complete setup. Step buttons invoke --seek to hold a step's
+// outcome. Steps reads frame after change says the new drawing has committed.
 
 import {
-  holdFocus,
-  preserveReadingRegions,
-  scrollIntoView,
-  shownWindow,
-  whileConnected,
-} from "/runtime/widget-api.js";
-import { offer } from "/runtime/lib/controls.js";
-import { once } from "/runtime/lib/once.js";
+  Command,
+  Component,
+  Effect,
+  Html,
+  HtmlCommand,
+  HtmlSubscription,
+  Mount,
+  Option,
+  Queue,
+  Renderer,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { declare, defineWidget, Keys } from "/runtime/effect-widget.js";
+
+import { frameFor, scrollIntoView, shownWindow } from "/runtime/widget-api.js";
+import { offerAttributes } from "/runtime/lib/controls.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { keeps, keepsText, layoutPx } from "/runtime/lib/keeps.js";
+import { layoutPx } from "/runtime/lib/keeps.js";
+import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { computePosition, offset, shift } from "/vendor/floating-ui.esm.js";
-import { DEFAULT_FLAGS, EXAMPLE, Painter, compile, frame } from "../film.js";
+import { DEFAULT_FLAGS, compile, frame, sceneAt } from "../film.js";
 
-import { PhonePainter } from "../phone.js";
+import { desktopFilm, parts, terminalLines, terminalLineRef } from "../film-view.js";
+import { phoneFilm } from "../phone.js";
 
-const SVG = "http://www.w3.org/2000/svg";
-const chapterEnd = (film, key) => {
-  const last = film.scenes.findLast((scene) => scene.chapter === key);
-  return last.start + last.dur;
+const Flag = Schema.Literals([
+  "moved",
+  "conflict",
+  "hookFails",
+  "squash",
+  "rebase",
+  "ff",
+  "remove",
+]);
+
+const FLAG_LABELS = {
+  moved: "main moved on",
+  conflict: "main touched the same lines",
+  hookFails: "a pre-merge test fails",
+  squash: "--no-squash",
+  rebase: "--no-rebase",
+  ff: "--no-ff",
+  remove: "--no-remove",
+};
+const SPEEDS = [1, 2, 0.5];
+const HOLD_END = 0.01;
+
+const RunData = Schema.declare(
+  (value) =>
+    typeof value === "object" &&
+    value !== null &&
+    "scenes" in value &&
+    Array.isArray(value.scenes),
+);
+const Model = Schema.Struct({
+  flags: Schema.Record(Flag, Schema.Boolean),
+  run: RunData,
+  time: Schema.Number,
+  speed: Schema.Number,
+  playing: Schema.Boolean,
+  width: Schema.Number,
+  inspected: Schema.NullOr(Schema.String),
+});
+
+const TerminalPosition = Schema.Struct({
+  at: Schema.Number,
+  layout: Schema.Literals(["desktop", "phone"]),
+});
+
+export const MergeMessage = UiSchema.TaggedEnum({
+  Sized: { width: Schema.Number },
+  PressedPlay: {},
+  ChangedSpeed: {},
+  Sought: { time: Schema.Number },
+  HeldChapter: { chapter: Schema.String },
+  Stepped: { direction: Schema.Number, line: Schema.optional(TerminalPosition) },
+  WentToStart: {},
+  Skipped: { seconds: Schema.Number },
+  Ticked: { delta: Schema.Number },
+  ChangedFlag: { key: Flag, enabled: Schema.Boolean },
+  Aimed: { id: Schema.NullOr(Schema.String) },
+  Inspected: { id: Schema.NullOr(Schema.String), alt: Schema.Boolean },
+  PressedInspect: {},
+  CycledInspection: { ids: Schema.Array(Schema.String) },
+});
+
+/** @param {ReturnType<typeof compile>} run @param {string} chapter */
+const chapterEnd = (run, chapter) => {
+  const last = run.scenes.findLast((scene) => scene.chapter === chapter);
+  return last ? last.start + last.dur : run.total;
 };
 
-const FLAG_CONTROLS = [
-  ["moved", "main moved on", false],
-  ["conflict", "main touched the same lines", false],
-  ["hookFails", "a pre-merge test fails", false],
-  ["squash", "--no-squash", true],
-  ["rebase", "--no-rebase", true],
-  ["ff", "--no-ff", true],
-  ["remove", "--no-remove", true],
-];
+const heldTime = (run, chapter) => chapterEnd(run, chapter) - HOLD_END;
 
-customElements.define(
-  "lf-merge-film",
-  class extends HTMLElement {
-    #flags = { ...DEFAULT_FLAGS };
-    #film = compile(this.#flags, EXAMPLE);
-    #t = this.#poster();
-    #playing = false;
-    #speed = 1;
-    #last = 0;
-    #raf = 0;
-    #focus = null;
-    #inspected = null;
-    #inspectorPaint = 0;
+/** @param {{run: ReturnType<typeof compile>, time: number}} model */
+const reading = ({ run, time }) => {
+  const { chapter, caption, captionTone } = sceneAt(run, time);
+  return { chapter, caption, captionTone, status: { ...run.status } };
+};
 
-    connectedCallback() {
-      if (!once(this)) return;
-      this.#build();
-      whileConnected(this, () => {
-        const sizing = sizeObserver(() => this.#paint());
-        sizing.observe(this.stage);
-        this.#paint();
-        return () => {
-          sizing.disconnect();
-          this.#pause();
-        };
-      });
-    }
+const Playing = Html.ref("merge-film.play", "button");
+const Controls = Html.ref("merge-film.controls", "div");
+const Settings = Html.ref("merge-film.settings", "details");
+const Stage = Html.ref("merge-film.stage", "div");
+const noop = () => Component.noop;
 
-    #build() {
-      const stage = document.createElement("div");
-      stage.className = "film-stage";
-      this.svg = document.createElementNS(SVG, "svg");
-      this.svg.setAttribute("role", "group");
-      this.svg.setAttribute("aria-label", "wt merge, animated");
-      stage.append(this.svg);
-      this.desktopPainter = new Painter(this.svg);
-      this.phonePainter = new PhonePainter(stage);
-      this.painter = this.desktopPainter;
-      this.inspector = document.createElement("div");
-      this.inspector.className = "film-inspect";
-      this.inspector.hidden = true;
-      this.inspector.setAttribute("role", "status");
-      this.inspectorTitle = document.createElement("strong");
-      this.inspectorBody = document.createElement("span");
-      this.inspector.append(this.inspectorTitle, this.inspectorBody);
-      stage.append(this.inspector);
-      stage.addEventListener("click", (e) => this.#click(e));
-      stage.addEventListener("pointermove", (e) => this.#hover(e));
-      stage.addEventListener("pointerleave", (e) => {
-        if (e.pointerType !== "touch") this.#inspect(null);
-      });
-      this.addEventListener("keydown", (e) => this.#key(e));
-      this.addEventListener("command", (e) => {
-        const key = e.source?.value;
-        if (e.command !== "--seek" || this.#film.starts[key] === undefined) return;
-        this.#hold(key);
-        this.#paint();
-        this.#reveal();
-      });
+/** @param {Element} stage */
+const phoneLayout = (stage) => stage.querySelector(".film-phone")?.checkVisibility();
 
-      this.lfParts = {
-        read: () =>
-          this.painter
-            .parts()
-            .map(({ id, element, label }) => ({ id, element, label })),
-      };
+// Both drawings use the same part IDs. Leaf's inventory follows the one CSS shows.
+/** @param {Element} stage */
+function shownParts(stage) {
+  if (!stage.checkVisibility()) return [];
+  const selector = phoneLayout(stage) ? ".film-phone" : ".film-desktop";
+  return [...stage.querySelectorAll(`${selector} [data-film-part]`)].map((element) => ({
+    id: element.getAttribute("data-film-part"),
+    label: element.getAttribute("data-label"),
+    element,
+  }));
+}
 
-      const bar = offer("div", "film-bar");
-      this.playBtn = offer("button", "film-play", "Play");
-      this.playBtn.setAttribute(
-        "aria-keyshortcuts",
-        "k ArrowLeft ArrowRight j l i Escape",
-      );
-      this.playBtn.title =
-        "k play/pause · ←/→ steps · j/l ±2s · i inspect the next element · Esc close";
-      this.playBtn.addEventListener("click", () => {
-        this.#toggle();
-        this.#paint();
-      });
-      this.scrub = offer("input", "film-scrub", "", "range");
-      this.scrub.name = "film-position";
-      this.scrub.setAttribute("aria-label", "Film position");
-      this.scrub.min = 0;
-      this.scrub.step = 0.01;
-      this.scrub.addEventListener("input", () => {
-        this.#pauseAt(Number(this.scrub.value));
-        this.#paint();
-      });
-      this.speedBtn = offer("button", "film-speed", "1×");
-      // Named with the speed it shows, so saying what it shows reaches it.
-      const showSpeed = () => {
-        this.speedBtn.textContent = `${this.#speed}×`;
-        this.speedBtn.setAttribute("aria-label", `Playback speed, ${this.#speed}×`);
-      };
-      showSpeed();
-      this.speedBtn.addEventListener("click", () => {
-        this.#speed = this.#speed === 1 ? 2 : this.#speed === 2 ? 0.5 : 1;
-        showSpeed();
-      });
-      this.previous = offer("button", "film-previous", "Previous");
-      this.next = offer("button", "film-next", "Next");
-      this.previous.setAttribute("aria-label", "Previous step");
-      this.next.setAttribute("aria-label", "Next step");
-      for (const [button, direction] of [
-        [this.previous, -1],
-        [this.next, 1],
-      ])
-        button.addEventListener("click", () => {
-          this.#holdChapter(direction);
-          this.#paint();
+const ReadInspectionOrder = Command.make("ReadMergeInspectionOrder", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const stage = Option.getOrNull(yield* refs.lookup(Stage));
+    return MergeMessage.CycledInspection({
+      ids: stage ? shownParts(stage).map(({ id }) => id) : [],
+    });
+  }),
+);
+
+export const RevealOnPhone = Command.make(
+  "RevealMergeOnPhone",
+  { args: { target: Schema.Literals(["film", "controls"]) } },
+  ({ target }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const stage = Option.getOrNull(yield* refs.lookup(Stage));
+      if (!stage || !phoneLayout(stage)) return Component.noop;
+      const settings = Option.getOrNull(yield* refs.lookup(Settings));
+      if (settings?.open) settings.open = false;
+      if (target === "film") {
+        scrollIntoView(stage.closest("lf-merge-film"), {
+          block: "start",
+          behavior: "smooth",
         });
-      const inspectBtn = offer("button", "film-inspect-next", "Inspect");
-      inspectBtn.setAttribute("aria-label", "Inspect next element");
-      inspectBtn.setAttribute("aria-keyshortcuts", "i");
-      inspectBtn.addEventListener("click", () => {
-        this.#cycle();
-        this.#paint();
-      });
-      bar.append(
-        this.playBtn,
-        this.previous,
-        this.next,
-        this.scrub,
-        this.speedBtn,
-        inspectBtn,
-      );
-      this.caption = document.createElement("p");
-      this.caption.className = "film-caption";
-
-      const flags = offer("fieldset", "film-flags");
-      const legend = document.createElement("legend");
-      legend.textContent = "Change the run";
-      flags.append(legend);
-      for (const [key, label, inverted] of FLAG_CONTROLS) {
-        const wrap = document.createElement("label");
-        const box = offer("input", "", "", "checkbox");
-        box.name = `film-flag-${key}`;
-        box.checked = inverted ? !this.#flags[key] : this.#flags[key];
-        box.addEventListener("change", () => {
-          this.#flags[key] = inverted ? !box.checked : box.checked;
-          this.#recompile();
-        });
-        const text = document.createElement(inverted ? "code" : "span");
-        text.textContent = label;
-        wrap.append(box, text);
-        flags.append(wrap);
-      }
-
-      this.settings = document.createElement("details");
-      this.settings.className = "film-settings";
-      const settingsTitle = document.createElement("summary");
-      settingsTitle.textContent = "Change the run";
-      this.settings.append(settingsTitle, flags);
-      // The caption and the drawing are the film's words, which a reader can point
-      // at; the settings label the run's controls.
-      for (const words of [this.caption, stage]) {
-        keeps(words, "data-lf-gen", "1");
-        words.toggleAttribute("data-lf-said", true);
-      }
-      keeps(this.settings, "data-lf-gen", "1");
-      this.append(this.caption, stage, bar, this.settings);
-      this.stage = stage;
-      this.scrub.max = this.#film.total;
-    }
-
-    seek(t) {
-      this.#pauseAt(Math.max(0, Math.min(this.#film.total, t)));
-      this.#paint();
-      this.#reveal();
-    }
-
-    // Selecting a step holds its result for reading; Play resumes the timeline.
-    #hold(key) {
-      this.#pauseAt(chapterEnd(this.#film, key) - 0.01);
-    }
-
-    #pauseAt(t) {
-      this.#t = t;
-      this.#pause();
-      this.#inspect(null);
-    }
-
-    // Narrow, the film stands above its steps, so holding a moment brings it into view.
-    #reveal() {
-      if (!this.hasAttribute("data-phone")) return;
-      if (this.settings.open) this.settings.open = false;
-      scrollIntoView(this, { block: "start", behavior: "smooth" });
-    }
-
-    // The last moment before the first step: every commit, ref and worktree drawn.
-    #poster() {
-      return this.#film.starts.commit - 0.01;
-    }
-
-    #recompile() {
-      const chapter = frame(this.#film, this.#t).chapter;
-      const start = this.#film.starts[chapter];
-      const progress = (this.#t - start) / (chapterEnd(this.#film, chapter) - start);
-      this.#film = compile(this.#flags, EXAMPLE);
-      this.#t =
-        this.#film.starts[chapter] !== undefined
-          ? this.#film.starts[chapter] +
-            progress * (chapterEnd(this.#film, chapter) - this.#film.starts[chapter])
-          : Math.min(this.#t, this.#film.total);
-      keeps(this.scrub, "max", this.#film.total);
-      this.#inspect(null);
-      this.#paint();
-    }
-
-    #partAt(target) {
-      const g = target.closest?.("[data-label]");
-      if (!g) return null;
-      return this.painter.parts().find((p) => p.element === g) ?? null;
-    }
-
-    #click(e) {
-      const line = e.target.closest?.("[data-at]");
-      if (line) {
-        this.#pauseAt(Number(line.dataset.at));
       } else {
-        const part = this.#partAt(e.target);
-        if (part) this.#pause();
-        // Alt-click belongs to Leaf's visual comment route.
-        if (!e.altKey) this.#inspect(part?.id ?? null);
+        const controls = Option.getOrNull(yield* refs.lookup(Controls));
+        if (controls)
+          scrollIntoView(controls, { block: "nearest", behavior: "instant" });
       }
-      this.#paint();
-    }
+      return Component.noop;
+    }),
+);
 
-    #hover(e) {
-      if (e.pointerType === "touch") return;
-      const part = this.#partAt(e.target);
-      this.stage.classList.toggle("film-seekable", !!e.target.closest?.("[data-at]"));
-      this.#inspect(part?.id ?? null);
-    }
-
-    #inspect(id) {
-      this.#inspected = id;
-      const focus = id?.startsWith("commit:") ? id.slice(7) : null;
-      if (focus !== this.#focus) {
-        this.#focus = focus;
-        this.#paint();
-      } else this.#placeInspector();
-    }
-
-    // The film's existing paint loop follows the part; Floating UI owns its offset
-    // and stage/viewport bounds, including SVG parts that cannot be CSS anchors.
-    async #placeInspector() {
-      const paint = ++this.#inspectorPaint;
-      const parts = this.painter.parts();
-      const part = this.#inspected && parts.find((p) => p.id === this.#inspected);
-      for (const p of parts)
-        p.element.classList.toggle("film-picked", p.id === this.#inspected);
-      if (!part) {
-        this.inspector.toggleAttribute("hidden", true);
-        if (this.#inspected) this.#inspect(null);
-        return;
-      }
-      keepsText(this.inspectorTitle, part.label);
-      keepsText(this.inspectorBody, part.info);
-      this.inspector.toggleAttribute("hidden", false);
-      const { x, y } = await computePosition(part.element, this.inspector, {
-        placement: "right-start",
-        middleware: [
-          offset(10),
-          shift({
-            boundary: this.stage,
-            rootBoundary: this.hasAttribute("data-phone") ? shownWindow() : "document",
-            padding: 10,
-            crossAxis: true,
+// Width is a diagram coordinate. The container query selects the composition.
+const WatchStage = Mount.makeStream(
+  "WatchMergeStage",
+  { args: { chapters: Schema.Array(Schema.String) } },
+  (stage, initial, changes) =>
+    Stream.callback((queue) =>
+      Effect.gen(function* () {
+        let chapters = initial.chapters;
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            declare(stage, { lfParts: { read: () => shownParts(stage) } });
+            const controller = new AbortController();
+            const { signal } = controller;
+            const send = (message) => Queue.offerUnsafe(queue, message);
+            let width = 0;
+            const measure = () => {
+              const next = stage.clientWidth;
+              if (!next || next === width) return;
+              width = next;
+              send(MergeMessage.Sized({ width }));
+            };
+            const observer = sizeObserver(frameFor(stage, measure));
+            observer.observe(stage);
+            measure();
+            // Touch leaves after a tap. Keep the inspection open in that case.
+            stage.addEventListener(
+              "pointerleave",
+              ({ pointerType }) => {
+                if (pointerType !== "touch") send(MergeMessage.Aimed({ id: null }));
+              },
+              { signal },
+            );
+            stage.closest("lf-merge-film")?.addEventListener(
+              "command",
+              (event) => {
+                if (event.command !== "--seek") return;
+                const chapter = event.source?.value;
+                if (chapters.includes(chapter))
+                  send(MergeMessage.HeldChapter({ chapter }));
+                else event.preventDefault();
+              },
+              { signal },
+            );
+            return () => {
+              controller.abort();
+              observer.disconnect();
+            };
           }),
-        ],
-      });
-      // A later frame, inspection or disconnection retires this pending placement.
-      if (paint !== this.#inspectorPaint || !this.isConnected) return;
-      this.inspector.style.left = layoutPx(x);
-      this.inspector.style.top = layoutPx(y);
-    }
+          (clean) => Effect.sync(clean),
+        );
+        yield* Stream.runForEach(changes, ({ chapters: next }) =>
+          Effect.sync(() => {
+            chapters = next;
+          }),
+        );
+      }),
+    ),
+);
 
-    // Film keys work from any of the film's controls. Keys a focused control already
-    // uses for itself (arrows on the scrubber, Space on a button) stay the control's.
-    #key(e) {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (
-        e.target === this.scrub &&
-        (e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End")
-      )
-        return;
-      const handled = {
-        k: () => this.#toggle(),
-        Escape: () => (this.#inspected ? this.#inspect(null) : null),
-        i: () => this.#cycle(),
-        Home: () => (this.#t = 0),
-        j: () => (this.#t = Math.max(0, this.#t - 2)),
-        l: () => (this.#t = Math.min(this.#film.total, this.#t + 2)),
-        ArrowRight: () => this.#holdChapter(1),
-        ArrowLeft: () => this.#holdChapter(-1),
-      }[e.key];
-      if (!handled) return;
-      // Escape with nothing open belongs to Leaf, which returns focus to the page.
-      if (e.key === "Escape" && !this.#inspected) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (["Home", "j", "l"].includes(e.key)) this.#inspect(null);
-      handled();
-      this.#paint();
-    }
+const afterCommit = Effect.callback((resume) =>
+  queueMicrotask(() => resume(Effect.void)),
+);
 
-    #cycle() {
-      this.#pause();
-      if (this.hasAttribute("data-phone")) {
-        this.settings.open = false;
-        scrollIntoView(this.playBtn.parentElement, {
-          block: "nearest",
-          behavior: "instant",
+const PublishFrame = Mount.make(
+  "PublishMergeFrame",
+  { args: { time: Schema.Number, width: Schema.Number, flags: Model.fields.flags } },
+  (drawing, _, changes) =>
+    Stream.runForEach(changes, () =>
+      Effect.andThen(
+        afterCommit,
+        Effect.sync(() => {
+          if (!drawing.isConnected) return;
+          layoutChanged(drawing);
+          drawing.closest("lf-merge-film")?.dispatchEvent(new Event("change"));
+        }),
+      ),
+    ).pipe(Effect.as(Component.noop)),
+);
+
+// The inspector's content and selected part are drawn by the view. Only its measured
+// position is a DOM effect: Floating UI places it against a rendered SVG or HTML part
+// and within the part of the stage the reader can see.
+const PlaceInspector = Mount.make(
+  "PlaceMergeInspector",
+  {
+    args: {
+      id: Schema.String,
+      time: Schema.Number,
+      width: Schema.Number,
+      flags: Model.fields.flags,
+    },
+  },
+  (inspector, _, changes) =>
+    changes.pipe(
+      Stream.switchMap((args) =>
+        Stream.fromEffect(
+          Effect.gen(function* () {
+            yield* afterCommit;
+            const stage = inspector.parentElement;
+            const part =
+              stage && shownParts(stage).find(({ id }) => id === args.id)?.element;
+            if (!stage || !part) return;
+            const { x, y } = yield* Effect.promise(() =>
+              computePosition(part, inspector, {
+                placement: "right-start",
+                middleware: [
+                  offset(10),
+                  shift({
+                    boundary: stage,
+                    rootBoundary: phoneLayout(stage) ? shownWindow() : "document",
+                    padding: 10,
+                    crossAxis: true,
+                  }),
+                ],
+              }),
+            );
+            if (!inspector.isConnected || inspector.hidden) return;
+            inspector.style.left = layoutPx(x);
+            inspector.style.top = layoutPx(y);
+          }),
+        ),
+      ),
+      Stream.runDrain,
+      Effect.as(Component.noop),
+    ),
+);
+
+const ended = ({ time, run }) => time >= run.total - HOLD_END;
+
+const actions = {
+  seek: (time) => MergeMessage.Sought({ time }),
+  step: (direction, at, layout) =>
+    MergeMessage.Stepped({ direction, line: { at, layout } }),
+  aim: (id) => MergeMessage.Aimed({ id }),
+  inspect: (id, alt) => MergeMessage.Inspected({ id, alt }),
+};
+
+function filmKeys(word, inspected) {
+  return [
+    { id: "merge.play", title: word, keys: ["k"], control: ".film-play" },
+    {
+      id: "merge.previous",
+      title: "Previous step",
+      keys: ["ArrowLeft"],
+      repeat: true,
+      message: MergeMessage.Stepped({ direction: -1 }),
+    },
+    {
+      id: "merge.next",
+      title: "Next step",
+      keys: ["ArrowRight"],
+      repeat: true,
+      message: MergeMessage.Stepped({ direction: 1 }),
+    },
+    {
+      id: "merge.start",
+      title: "Start of film",
+      keys: ["Home"],
+      message: MergeMessage.WentToStart(),
+    },
+    {
+      id: "merge.back",
+      title: "Back two seconds",
+      keys: ["j"],
+      repeat: true,
+      message: MergeMessage.Skipped({ seconds: -2 }),
+    },
+    {
+      id: "merge.forward",
+      title: "Forward two seconds",
+      keys: ["l"],
+      repeat: true,
+      message: MergeMessage.Skipped({ seconds: 2 }),
+    },
+    {
+      id: "merge.inspect",
+      title: "Inspect next element",
+      keys: ["i"],
+      control: ".film-inspect-next",
+    },
+    {
+      id: "merge.close-inspector",
+      title: "Close inspection",
+      keys: ["Escape"],
+      when: inspected,
+      message: MergeMessage.Aimed({ id: null }),
+    },
+  ];
+}
+
+const offer = offerAttributes;
+const words = { "data-lf-gen": "1", "data-lf-said": "" };
+const flagName = (key) => `film-flag-${key}`;
+const flagsView = (h, flags) =>
+  h.details
+    .class("film-settings")
+    .ref(Settings)
+    .attr("data-lf-gen", "1")
+    .children(
+      h.summary.children("Change the run"),
+      h.fieldset.attrs(offer("fieldset", "film-flags")).children(
+        h.legend.children("Change the run"),
+        Flag.literals.map((key) => {
+          const text = FLAG_LABELS[key];
+          const inverted = text.startsWith("--");
+          const box = h.input
+            .attrs(offer("input", "", { type: "checkbox" }))
+            .attrs({ type: "checkbox", name: flagName(key) })
+            .checked(inverted ? !flags[key] : flags[key])
+            .on("change", ({ checked }) =>
+              MergeMessage.ChangedFlag({
+                key,
+                enabled: inverted ? !checked : Boolean(checked),
+              }),
+            );
+          return h.label
+            .key(key)
+            .children(box, (inverted ? h.code : h.span).children(text));
+        }),
+      ),
+    );
+
+export const MergeFilm = Html.component({
+  name: "MergeFilm",
+  props: Schema.Struct({ id: Schema.String }),
+  model: Model,
+  message: MergeMessage,
+}).make({
+  init: () => {
+    const run = compile(DEFAULT_FLAGS);
+    return {
+      flags: DEFAULT_FLAGS,
+      run,
+      time: (run.starts.commit ?? 0) - HOLD_END,
+      speed: 1,
+      playing: false,
+      width: 390,
+      inspected: null,
+    };
+  },
+  update: ($, message) => {
+    const { model } = $;
+    const { run, time, inspected } = model;
+    const { chapter } = sceneAt(run, time);
+    const seek = (at, hold = true) => {
+      const time = Math.max(0, Math.min(run.total, at));
+      return $.evolve({ time, inspected: null, playing: !hold && model.playing });
+    };
+    switch (message._tag) {
+      case "Sized":
+        return $.evolve({ width: message.width });
+      case "PressedPlay":
+        return model.playing
+          ? $.evolve({ playing: false })
+          : ended(model)
+            ? seek(0).evolve({ playing: true })
+            : $.evolve({ playing: true });
+      case "ChangedSpeed":
+        return $.evolve({
+          speed: SPEEDS[(SPEEDS.indexOf(model.speed) + 1) % SPEEDS.length] ?? 1,
+        });
+      case "Sought":
+        return seek(message.time);
+      case "HeldChapter":
+        return Object.hasOwn(run.starts, message.chapter)
+          ? seek(heldTime(run, message.chapter)).run(
+              RevealOnPhone.make({ target: "film" }),
+            )
+          : $;
+      case "Stepped": {
+        const chapters = Object.keys(run.starts);
+        const index = chapters.indexOf(chapter) + message.direction;
+        const target = chapters[Math.max(0, Math.min(chapters.length - 1, index))];
+        const nextTime = heldTime(run, target);
+        const step = seek(nextTime);
+        const line = message.line;
+        if (!line) return step;
+        const rows = terminalLines(frame(run, nextTime), line.layout);
+        if (rows.some(({ at }) => at === line.at)) return step;
+        const nearest = rows.reduce(
+          (best, row) =>
+            !best || Math.abs(row.at - line.at) < Math.abs(best.at - line.at)
+              ? row
+              : best,
+          null,
+        );
+        return step.run(
+          HtmlCommand.focus(
+            nearest ? terminalLineRef(line.layout, nearest.at) : Playing,
+            noop,
+          ),
+        );
+      }
+      case "Skipped":
+        return seek(time + message.seconds, false);
+      case "WentToStart":
+        return seek(0, false);
+      case "Ticked": {
+        if (!model.playing) return $;
+        const next = Math.min(
+          run.total,
+          time + (Math.min(message.delta, 100) / 1000) * model.speed,
+        );
+        const stillVisible =
+          inspected === null ||
+          parts(frame(run, next), true).some(({ id }) => id === inspected);
+        return $.evolve({
+          time: next,
+          playing: next < run.total,
+          inspected: stillVisible ? inspected : null,
         });
       }
-      const parts = this.painter.parts();
-      if (!parts.length) return;
-      const at = parts.findIndex((p) => p.id === this.#inspected);
-      const next = parts[(at + 1) % parts.length];
-      this.#inspect(next.id);
-    }
-
-    // Every step route holds the result; j/l and the scrubber seek exact time.
-    #holdChapter(direction) {
-      const keys = Object.keys(this.#film.starts);
-      const current = keys.indexOf(frame(this.#film, this.#t).chapter);
-      const chapter = keys[Math.max(0, Math.min(keys.length - 1, current + direction))];
-      this.#hold(chapter);
-    }
-
-    #toggle() {
-      this.#playing ? this.#pause() : this.#play();
-    }
-
-    #play() {
-      if (this.#t >= this.#film.total - 0.01) this.#t = 0;
-      this.#playing = true;
-      this.#last = performance.now();
-      const tick = (now) => {
-        if (!this.#playing) return;
-        this.#t += ((now - this.#last) / 1000) * this.#speed;
-        this.#last = now;
-        if (this.#t >= this.#film.total) {
-          this.#t = this.#film.total;
-          this.#pause();
-        }
-        this.#paint();
-        if (this.#playing) this.#raf = requestAnimationFrame(tick);
-      };
-      this.#raf = requestAnimationFrame(tick);
-    }
-
-    #pause() {
-      this.#playing = false;
-      cancelAnimationFrame(this.#raf);
-    }
-
-    #paint() {
-      const narrow = this.stage.clientWidth < 560;
-      const painter = narrow ? this.phonePainter : this.desktopPainter;
-      if (painter !== this.painter)
-        void preserveReadingRegions(this, () => {
-          this.#draw(narrow, painter);
-          this.dispatchEvent(
-            new CustomEvent("lf-layout", { bubbles: true, composed: true }),
-          );
+      case "ChangedFlag": {
+        const flags = { ...model.flags, [message.key]: message.enabled };
+        const next = compile(flags);
+        const start = run.starts[chapter] ?? 0;
+        const progress = (time - start) / (chapterEnd(run, chapter) - start);
+        const nextStart = next.starts[chapter];
+        const timeInRun =
+          nextStart === undefined
+            ? Math.min(time, next.total)
+            : nextStart + progress * (chapterEnd(next, chapter) - nextStart);
+        return $.evolve({ flags, run: next, time: timeInRun, inspected: null });
+      }
+      case "Aimed":
+        return inspected === message.id ? $ : $.evolve({ inspected: message.id });
+      case "Inspected":
+        return $.evolve({
+          inspected: message.alt ? inspected : message.id,
+          playing: message.id === null && model.playing,
         });
-      else this.#draw(narrow, painter);
-    }
-
-    #draw(narrow, painter) {
-      const fr = frame(this.#film, this.#t);
-      keepsText(
-        this.playBtn,
-        this.#playing
-          ? "Pause"
-          : this.#t >= this.#film.total - 0.01
-            ? "Replay"
-            : "Play",
-      );
-      const width = this.stage.clientWidth;
-      const changing = painter !== this.painter;
-      const active = document.activeElement;
-      const line = active?.closest("[data-line]")?.dataset.line;
-      const disclosure = active?.closest("details");
-      const restoreFocus = changing ? holdFocus(this) : null;
-      if (this.hasAttribute("data-phone") !== narrow)
-        this.settings.toggleAttribute(
-          "open",
-          !narrow ||
-            (disclosure === this.settings &&
-              active !== this.settings.firstElementChild),
-        );
-      else if (!narrow && !this.settings.open) this.settings.open = true;
-      this.stage.toggleAttribute("data-phone", narrow);
-      this.toggleAttribute("data-phone", narrow);
-      this.painter = painter;
-      if (narrow) this.painter.paint(this.#film, fr, width);
-      else this.painter.paint(this.#film, fr, this.#focus);
-      keepsText(this.caption, fr.caption);
-      keeps(this.caption, "data-tone", fr.captionTone);
-      const first = fr.chapter === "setup";
-      const last = fr.chapter === "end";
-      if (this.previous.disabled !== first) this.previous.disabled = first;
-      if (this.next.disabled !== last) this.next.disabled = last;
-      this.scrub.value = this.#t;
-      this.#placeInspector();
-      // Every paint can move a part, so Leaf re-reads the inventory and its geometry.
-      this.dispatchEvent(
-        new CustomEvent("lf-layout", { bubbles: true, composed: true }),
-      );
-      this.frame = {
-        chapter: fr.chapter,
-        caption: fr.caption,
-        captionTone: fr.captionTone,
-        status: this.#film.status,
-      };
-      this.dispatchEvent(new Event("change"));
-      // The composition replaces controls, so hand the user's place across under
-      // the same line identity; the focus owner handles an already-moved user.
-      if (
-        restoreFocus?.(
-          () => this.painter.terminalLine(Number(line)),
-          () => disclosure?.querySelector('[data-lf-offer]:not([data-lf-offer=""])'),
-          this.playBtn,
-        )
-      ) {
-        const destination = document.activeElement;
-        scrollIntoView(destination, { block: "nearest", behavior: "instant" });
+      case "PressedInspect":
+        return $.run(ReadInspectionOrder.make());
+      case "CycledInspection": {
+        const { ids } = message;
+        const current = ids.indexOf(inspected);
+        return $.evolve({
+          playing: false,
+          inspected: ids[(current + 1) % ids.length] ?? null,
+        }).run(RevealOnPhone.make({ target: "controls" }));
       }
     }
   },
-);
+  subscriptions: ({ model }) => [
+    model.playing &&
+      HtmlSubscription.onAnimationFrame((delta) => MergeMessage.Ticked({ delta })),
+  ],
+  view: (h, model) => {
+    const { id } = h.props;
+    const { run, time, width, inspected, flags } = model;
+    const current = frame(run, time);
+    const phonePart =
+      inspected && parts(current, true).find(({ id }) => id === inspected);
+    const desktopPart =
+      inspected && parts(current, false).find(({ id }) => id === inspected);
+    const part = desktopPart || phonePart;
+    const word = model.playing ? "Pause" : ended(model) ? "Replay" : "Play";
+    return h.div
+      .style({ display: "contents" })
+      .onMount(
+        Keys({
+          scope: {
+            title: "In the merge film",
+            escape: "inner",
+            rows: filmKeys(word, Boolean(part)),
+          },
+        }),
+      )
+      .children(
+        h.p
+          .class("film-caption")
+          .attrs(words)
+          .attr("data-tone", current.captionTone)
+          .children(current.caption),
+        h.div
+          .class("film-stage")
+          .attrs(words)
+          .ref(Stage)
+          .onMount(WatchStage({ chapters: Object.keys(run.starts) }))
+          .on("click", ({ alt }) =>
+            alt ? undefined : MergeMessage.Inspected({ id: null, alt }),
+          )
+          .on("pointermove", ({ pointerType }) =>
+            pointerType === "touch" ? undefined : MergeMessage.Aimed({ id: null }),
+          )
+          .children(
+            h.div
+              .style({ display: "contents" })
+              .onMount(PublishFrame({ time, width, flags }))
+              .children(
+                desktopFilm(h, run, current, inspected, id, actions),
+                phoneFilm(h, run, current, inspected, width, actions),
+              ),
+            (part
+              ? h.div.onMount(PlaceInspector({ id: part.id, time, width, flags }))
+              : h.div
+            )
+              .class("film-inspect")
+              .attrs({
+                role: "status",
+                hidden: part ? undefined : "",
+                "data-phone-only": phonePart && !desktopPart ? "" : undefined,
+              })
+              .children(
+                h.strong.children(part ? part.label : ""),
+                h.span.children(part ? part.info : ""),
+              ),
+          ),
+        h.div
+          .attrs(offer("div", "film-bar"))
+          .ref(Controls)
+          .children(
+            h.button
+              .attrs(offer("button", "film-play"))
+              .ref(Playing)
+              .attr(
+                "title",
+                "k play/pause · ←/→ steps · j/l ±2s · i inspect the next element · Esc close",
+              )
+              .on("click", MergeMessage.PressedPlay())
+              .children(word),
+            h.button
+              .attrs(offer("button", "film-previous"))
+              .attr("aria-label", "Previous step")
+              .disabled(current.chapter === "setup")
+              .on("click", MergeMessage.Stepped({ direction: -1 }))
+              .children("Previous"),
+            h.button
+              .attrs(offer("button", "film-next"))
+              .attr("aria-label", "Next step")
+              .disabled(current.chapter === "end")
+              .on("click", MergeMessage.Stepped({ direction: 1 }))
+              .children("Next"),
+            h.input
+              .attrs(offer("input", "film-scrub", { type: "range" }))
+              .attrs({
+                type: "range",
+                name: "film-position",
+                min: "0",
+                step: "0.01",
+                max: String(run.total),
+              })
+              .attr("aria-label", "Film position")
+              .value(String(time))
+              .on("input", ({ value }) => MergeMessage.Sought({ time: Number(value) })),
+            h.button
+              .attrs(offer("button", "film-speed"))
+              .attr("aria-label", `Playback speed, ${model.speed}×`)
+              .on("click", MergeMessage.ChangedSpeed())
+              .children(`${model.speed}×`),
+            h.button
+              .attrs(offer("button", "film-inspect-next"))
+              .attr("aria-label", "Inspect next element")
+              .on("click", MergeMessage.PressedInspect())
+              .children("Inspect"),
+          ),
+        flagsView(h, flags),
+      );
+  },
+});
+
+const readOnly = () => {
+  throw new TypeError("Film frame is read-only");
+};
+
+defineWidget("lf-merge-film", MergeFilm, {
+  inputs: (host) => ({ id: host.id }),
+  members: { frame: { get: reading, set: readOnly } },
+});

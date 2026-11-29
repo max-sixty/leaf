@@ -58,8 +58,9 @@ edited in place goes unchecked; give a new object to change them.
 One object is one scope wherever it is given. Where the same commands apply in several
 elements, such as a widget and the editor it opens, set the one object as the
 `lfCommands` of each and dispatch the event on each, and Leaf lists and runs the
-commands once. Each `Keys` states a scope of its own. For a control Leaf draws, such as a margin entry, put the same object on
-the entry's `scope` (`module-annotations.md`, "Margin contributions"):
+commands once. Each `Keys` states a scope of its own. A margin entry that a key also
+reaches sends the message the key's row sends (`module-annotations.md`, "Margin
+contributions"). An element's own code states its scope as this classifier does:
 
 ```javascript
 const actions = {

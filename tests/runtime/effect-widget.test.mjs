@@ -13,12 +13,17 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
-import { Keys, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { Keys, Margin, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { RecordAction } from "/runtime/widget-services.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
 import { SourcePairs, patchTree } from "/runtime/dom/dom-children.js";
 import { authored } from "/runtime/readings/passages.js";
 import { under } from "/runtime/lib/shadow-tree.js";
+import { setMounted } from "/runtime/host/mounted.js";
+import {
+  contributionEntries,
+  registerContribution,
+} from "/runtime/features/contributions.js";
 
 let tags = 0;
 
@@ -727,6 +732,133 @@ test("a view's keys stand on its element, stated again when a draw changes them,
   el.remove();
   await drawn();
   assert.equal(el.lfCommands, null);
+});
+
+const Shown = UiSchema.TaggedEnum({ PressedShow: {} });
+
+// A widget whose margin offers Show while its note is hidden and Hide once it shows,
+// both pressing PressedShow, which the drawn note answers.
+const Noting = Html.component({
+  name: "Noting",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({ shown: Schema.Boolean }),
+  message: Shown,
+}).make({
+  init: () => ({ shown: false }),
+  update: { PressedShow: ($) => ({ shown: !$.model.shown }) },
+  view: (h, /** @type {{shown: boolean}} */ model) =>
+    h.div
+      .onMount(
+        Margin({
+          contribution: {
+            subject: "Note",
+            entries: [
+              {
+                key: "show",
+                icon: "question",
+                label: model.shown ? "Hide" : "Show",
+                behavior: "disclosure",
+                message: Shown.PressedShow(),
+              },
+            ],
+          },
+        }),
+      )
+      .children(h.output.children(model.shown ? "shown" : "hidden")),
+});
+
+test("a view's margin entries stand beside its element, a press sends their message, and they leave with its root", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Noting);
+  setMounted(
+    /** @type {import("/runtime/host/mounted.js").MountedApplication} */ (
+      /** @type {unknown} */ ({ registerContribution })
+    ),
+  );
+  const el = document.createElement(tag);
+  el.id = "noted";
+  const offered = () =>
+    [...contributionEntries()].filter((source) => source.target() === el);
+  const label = () => offered()[0]?.reading.entries[0]?.label;
+  const drawn = () => new Promise((resolve) => setTimeout(resolve));
+  try {
+    document.body.append(el);
+    await drawn();
+    assert.equal(offered().length, 1);
+    assert.equal(label(), "Show");
+    // A press reaches the update of the instance that drew the entry, and its draw
+    // states the entry again.
+    assert.equal(offered()[0]?.registration.activate("show"), true);
+    await drawn();
+    assert.equal(el.querySelector("output")?.textContent, "shown");
+    assert.equal(label(), "Hide");
+    el.remove();
+    await drawn();
+    assert.deepEqual(offered(), []);
+  } finally {
+    el.remove();
+    setMounted(/** @type {any} */ (null));
+  }
+});
+
+// A widget that states a second contribution beside its first, and once pressed draws
+// an entry whose press would do nothing.
+const Twice = Html.component({
+  name: "Twice",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({ shown: Schema.Boolean }),
+  message: Shown,
+}).make({
+  init: () => ({ shown: false }),
+  update: { PressedShow: ($) => ({ shown: true }) },
+  view: (h, /** @type {{shown: boolean}} */ model) => {
+    const entry = { key: "show", icon: "question", label: "Show" };
+    return h.div.children(
+      h.span.onMount(
+        Margin({
+          contribution: {
+            entries: [model.shown ? entry : { ...entry, message: Shown.PressedShow() }],
+          },
+        }),
+      ),
+      h.span.onMount(Margin({ contribution: {} })),
+    );
+  },
+});
+
+test("a widget's second Margin and an entry that sends nothing are refused on its element, and its first contribution stands", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Twice);
+  setMounted(
+    /** @type {import("/runtime/host/mounted.js").MountedApplication} */ (
+      /** @type {unknown} */ ({ registerContribution })
+    ),
+  );
+  const el = document.createElement(tag);
+  el.id = "twice";
+  /** @type {string[]} */
+  const refused = [];
+  el.addEventListener("error", (event) => {
+    refused.push(/** @type {ErrorEvent} */ (event).message);
+    event.stopPropagation();
+  });
+  const offered = () =>
+    [...contributionEntries()].filter((source) => source.target() === el);
+  const drawn = () => new Promise((resolve) => setTimeout(resolve));
+  try {
+    document.body.append(el);
+    await drawn();
+    assert.equal(offered().length, 1);
+    assert.match(refused.join("\n"), /one Margin/);
+    offered()[0]?.registration.activate("show");
+    await drawn();
+    assert.match(refused.join("\n"), /sends no message/);
+    assert.equal(offered().length, 1);
+    assert.equal(offered()[0]?.reading.entries[0]?.key, "show");
+  } finally {
+    el.remove();
+    setMounted(/** @type {any} */ (null));
+  }
 });
 
 const Picked = UiSchema.TaggedEnum({

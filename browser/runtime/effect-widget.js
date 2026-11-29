@@ -81,7 +81,9 @@
    `scrollIntoView` does, within this document. Effect UI's own host does the rest.
 
    Declarations. A widget's keys are a scope its view states with `Keys` (below), from
-   its Model. It sets each other member Leaf reads off its element, such as its thread
+   its Model, and its margin entries are a contribution its view states with `Margin`
+   (below), whose entries Leaf draws beside its element (module-annotations.md, "Margin
+   contributions"). It sets each other member Leaf reads off its element, such as its thread
    outlets (`threadOutlets`), with `declare(node, declarations)` from a Mount, where
    `node` is one its view drew. `DECLARED` lists those members, and `declare` refuses
    any other key. Each stands on the element until the root closes. A Mount on a node
@@ -226,6 +228,7 @@ import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import { leafServices } from "./widget-services.js";
+import { mounted } from "./host/mounted.js";
 import { share } from "./base/snapshot.js";
 
 /** The props every widget component gets: Leaf's reading of it, undefined until Leaf
@@ -400,6 +403,110 @@ const KeysMount = Mount.makeStream(
  *  every draw. On the view's own node it stands for the widget, its element included;
  *  on any other node, for that node. It leaves with the Mount. */
 export const Keys = KeysMount;
+
+/** A margin contribution a view draws with `Margin`: what module-annotations.md,
+ *  "Margin contributions", says a contribution reads, whose presses the view names as
+ *  data. An entry's or a reading's `message` is a message of the component's own, which
+ *  a press of it sends to the instance whose view drew it. */
+
+// Names a contribution whose widget has no id, which no other names.
+let unnamed = 0;
+// The widgets a `Margin` stands for. Leaf names a widget's contribution, so it states
+// one; a second would share the first's name.
+const margined = new WeakSet();
+
+const MarginMount = Mount.makeStream(
+  "Margin",
+  {
+    args: { contribution: Schema.Any.annotate({ toEquivalence: () => sameDrawn }) },
+  },
+  (node, args, changes) =>
+    Stream.callback((queue) =>
+      Effect.gen(function* () {
+        const element = drawerOf(node.parentNode);
+        // Off Leaf no application stands, and nothing draws a margin; a widget
+        // quoted in an exhibit offers nothing to act on.
+        const register = mounted()?.registerContribution;
+        if (!element || !register || element.matches("[data-lf-exhibit] *")) return;
+        if (margined.has(element)) {
+          reportFailure(element, new TypeError("leaf: a widget states one Margin"));
+          return;
+        }
+        margined.add(element);
+        const send = (message) => Queue.offerUnsafe(queue, message);
+        let drawn = args.contribution;
+        // What Leaf reads of the contribution: the drawn one, with each press its
+        // message.
+        const read = () => {
+          const { entries = [], readings = [], ...fields } = drawn;
+          return {
+            ...fields,
+            entries: entries.map(({ message, ...entry }) => {
+              // A press of an entry with no message would do nothing.
+              if (message === undefined && entry.behavior !== "status")
+                throw new TypeError(`leaf: margin entry ${entry.key} sends no message`);
+              return entry;
+            }),
+            readings: readings.map(({ message, ...reading }) =>
+              message === undefined
+                ? reading
+                : { ...reading, activate: () => send(message) },
+            ),
+          };
+        };
+        let registration = null;
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            margined.delete(element);
+            registration?.unregister();
+          }),
+        );
+        const state = (contribution) => {
+          const standing = drawn;
+          drawn = contribution;
+          try {
+            if (registration) registration.update();
+            else
+              registration = register({
+                key: `${element.localName}#${element.id || `unnamed-${++unnamed}`}`,
+                target: element,
+                read,
+                activate: (_, { entry }) => {
+                  const message = drawn.entries?.find(
+                    ({ key }) => key === entry.key,
+                  )?.message;
+                  if (message !== undefined) send(message);
+                },
+              });
+          } catch (error) {
+            // Refused, the contribution standing stays, and the next draw is read again.
+            drawn = standing;
+            reportFailure(element, error);
+          }
+        };
+        // As `Keys` does, the first draw's contribution stands at once, and a later
+        // draw's once it has committed.
+        state(args.contribution);
+        yield* Stream.runForEach(Stream.drop(changes, 1), ({ contribution }) =>
+          Effect.andThen(
+            afterCommit,
+            Effect.sync(() => state(contribution)),
+          ),
+        ).pipe(Effect.forkScoped);
+      }),
+    ),
+);
+
+/** The widget's margin entries: `h.div.onMount(Margin({ contribution }))`, where
+ *  `contribution` is a `DrawnContribution` the view builds from its Model on each draw,
+ *  whose entries Leaf draws beside the widget's element, in its margin cluster and in
+ *  Page Map, wherever the Mount stands. `Margin` states it once the draw has committed,
+ *  and again on each draw whose contribution differs (`sameDrawn`). It leaves with the
+ *  Mount. A widget states one, named by its element's tag and id, so an element with
+ *  that id that replaces it, as a revision's may, names the same entries. A widget
+ *  quoted in an exhibit states none. A node takes one Mount, so where `Keys` stands on
+ *  a node, `Margin` stands on another. */
+export const Margin = MarginMount;
 
 /** State `declarations` on the widget whose root drew `node`, until that root closes,
  *  and say them, so Leaf reads them again. */

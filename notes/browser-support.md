@@ -1041,10 +1041,10 @@ dropped the step in 3 of 432 copies:
 - PageDown, pressed two frames into the glide, cancels the glide, makes three
   instant write-and-restore pairs and writes the goal.
 
-The variants that moved no focus passed all 378 copies. That includes the same
+The variants that moved no focus passed all 594 copies. That includes the same
 handler and an `overflow-anchor: none` animation cancelled in it, as Leaf's
-`holdBox` does. PageDown with no glide passed too. Linux passed every copy, even
-under `--cpu-throttle 8`.
+`holdBox` does. PageDown with no glide passed too. On Linux the bare page passed every copy, and
+Leaf's cases passed 48 of 48 even under `--cpu-throttle 8`.
 
 In Leaf, PageDown pressed while `t`'s walk glides to a thread card lands the glide
 (dom/scrolling.js, `landForKey`) and leaves the key to the browser. On that runner

@@ -98,7 +98,7 @@ import {
   titledElement,
   whileConnected,
 } from "/runtime/widget-api.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { atLayoutPrecision, keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { closestAcross } from "/runtime/lib/shadow-tree.js";
@@ -782,9 +782,14 @@ const MarksSchema = Schema.Struct({
   onMe: Schema.Number,
   changes: Schema.Number,
 });
+// The nodes `inputs` reads, which compare as themselves (effect-widget.js), in the
+// props and in the Mounts' args alike.
+const Main = Schema.NullOr(Schema.instanceOf(Element));
+const Heading = Schema.NullOr(Schema.instanceOf(Element));
+const Destination = Schema.instanceOf(Element);
+
 const TocProps = Schema.Struct({
-  ...widgetProps,
-  main: Schema.NullOr(Schema.instanceOf(Element)),
+  main: Main,
   open: Schema.Boolean,
   sections: Schema.Array(
     Schema.Struct({
@@ -792,8 +797,8 @@ const TocProps = Schema.Struct({
       label: Schema.String,
       href: Schema.String,
       depth: Schema.Number,
-      heading: Schema.NullOr(Schema.instanceOf(Element)),
-      destination: Schema.instanceOf(Element),
+      heading: Heading,
+      destination: Destination,
       marks: MarksSchema,
     }),
   ),
@@ -862,8 +867,8 @@ const FitMap = Mount.makeStream(
   "FitMap",
   {
     args: {
-      main: Schema.Unknown,
-      destinations: Schema.Unknown,
+      main: Main,
+      destinations: Schema.Array(Destination),
       depths: Schema.Array(Schema.Number),
     },
   },
@@ -872,8 +877,8 @@ const FitMap = Mount.makeStream(
       Effect.gen(function* () {
         const map = new MapFit(rows, (offMap) => Queue.offerUnsafe(queue, offMap));
         yield* Effect.addFinalizer(() => Effect.sync(() => map.close()));
-        yield* Effect.forkScoped(
-          Stream.runForEach(changes, (args) => Effect.sync(() => map.follow(args))),
+        yield* Stream.runForEach(changes, (args) =>
+          Effect.sync(() => map.follow(args)),
         );
       }),
     ),
@@ -881,14 +886,14 @@ const FitMap = Mount.makeStream(
 
 const FollowReading = Mount.makeStream(
   "FollowReading",
-  { args: { main: Schema.Unknown, headings: Schema.Unknown } },
+  { args: { main: Main, headings: Schema.Array(Heading) } },
   (_nav, _args, changes) =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
         const reading = new Reading((current) => Queue.offerUnsafe(queue, current));
         yield* Effect.addFinalizer(() => Effect.sync(() => reading.close()));
-        yield* Effect.forkScoped(
-          Stream.runForEach(changes, (args) => Effect.sync(() => reading.follow(args))),
+        yield* Stream.runForEach(changes, (args) =>
+          Effect.sync(() => reading.follow(args)),
         );
       }),
     ),

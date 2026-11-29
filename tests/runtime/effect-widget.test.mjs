@@ -383,8 +383,7 @@ test("a member the page set before the tag was defined reaches the Model once it
 // A widget whose view states, as its outputs, the decision Leaf's reading holds and
 // the number its Model holds, and draws both in an `<output>` after the node that
 // states them, so each `change` can be checked against what the element shows. A
-// negative number states no `count`, and a reading marked `swapped` states the outputs
-// from another node.
+// reading marked `swapped` states the outputs from another node.
 const Held = Html.component({
   name: "Held",
   props: Schema.Struct({ ...widgetProps }),
@@ -398,9 +397,7 @@ const Held = Html.component({
     const decision = state?.decide ?? null;
     const carrier = state?.swapped ? h.b : h.span;
     return h.div.children(
-      carrier
-        .attr("hidden", "")
-        .onMount(Outputs(model.at < 0 ? { decision } : { decision, count: model.at })),
+      carrier.attr("hidden", "").onMount(Outputs({ decision, count: model.at })),
       h.output.children(`${decision?.value ?? "none"}@${model.at}`),
     );
   },
@@ -441,10 +438,6 @@ test("a view's outputs are its element's properties once each draw commits, said
     await settled();
     assert.deepEqual(said.at(-1), ["ship@2", { value: "ship" }, 2]);
     assert.equal(said.length, 3);
-    // A draw that leaves `count` out holds none.
-    el.at = -1;
-    await settled();
-    assert.deepEqual(said.at(-1), ["ship@-1", { value: "ship" }, null]);
     assert.throws(() => {
       el.decision = null;
     }, TypeError);
@@ -453,7 +446,7 @@ test("a view's outputs are its element's properties once each draw commits, said
   }
 });
 
-test("a redraw whose outputs read the same says nothing and keeps each object, which stands after the root closes until a new root draws", async () => {
+test("a redraw whose outputs read the same says nothing and keeps each object, which stands after the root closes", async () => {
   const { el, said } = held();
   document.body.append(el);
   try {
@@ -474,42 +467,7 @@ test("a redraw whose outputs read the same says nothing and keeps each object, w
     el.remove();
     await settled();
     assert.equal(el.decision, decision);
-    // A new root holds no output until its first draw, which says its values, as
-    // after a reload.
-    document.body.append(el);
-    assert.equal(el.decision, null);
-    await settled();
-    assert.equal(said.length, heard + 1);
-    assert.deepEqual(el.decision, decision);
   } finally {
-    el.remove();
-  }
-});
-
-test("a reconnected widget holds no output until its new root draws, and no draw of its old root stands there", async () => {
-  const { el, said } = held();
-  const answer = (/** @type {Event} */ event) => event.preventDefault();
-  document.body.append(el);
-  try {
-    el.state = { decide: { value: "ship" } };
-    await settled();
-    // It leaves with a draw of its old root still to stand, and comes back within the
-    // same task where a host answers its connection, so its new root waits for the
-    // host's `state`.
-    el.at = 2;
-    el.remove();
-    queueMicrotask(() => {
-      document.addEventListener("lf-connect", answer);
-      document.body.append(el);
-    });
-    await settled();
-    assert.equal(el.decision, null);
-    assert.ok(!said.some(([, , count]) => count === 2));
-    el.state = { decide: { value: "hold" } };
-    await settled();
-    assert.deepEqual(said.at(-1), ["hold@0", { value: "hold" }, 0]);
-  } finally {
-    document.removeEventListener("lf-connect", answer);
     el.remove();
   }
 });
@@ -565,117 +523,6 @@ test("a first change waits for every Mount the first draw started, and says the 
     assert.deepEqual(said, [[1, "1", true]]);
   } finally {
     el.remove();
-  }
-});
-
-// Marks the node it stands on as painted a microtask after it starts, as a Mount that
-// waits on its node before painting does.
-const PaintLater = Mount.make(
-  "PaintLater",
-  { args: {} },
-  (/** @type {Element} */ node) =>
-    Effect.sync(() => {
-      queueMicrotask(() => node.toggleAttribute("data-painted", true));
-      return Component.noop;
-    }),
-);
-// A widget that states the number its Model holds after a node `PaintLater` paints,
-// and whose view fails on a reading marked `bad`.
-const Fragile = Html.component({
-  name: "Fragile",
-  props: Schema.Struct({ ...widgetProps }),
-  model: Schema.Struct({ at: Schema.Number }),
-  message: DialMessage,
-}).make({
-  init: () => ({ at: 0 }),
-  update: (_$, /** @type {{at: number}} */ message) => ({ at: message.at }),
-  view: (h, /** @type {{at: number}} */ model) => {
-    if (/** @type {any} */ (h.props.state)?.bad) throw new Error("cannot draw");
-    return h.div.children(
-      h.span.onMount(PaintLater({})),
-      h.span.attr("hidden", "").onMount(Outputs({ count: model.at })),
-    );
-  },
-});
-
-/** An element of a new tag drawing `Fragile`, and what it held, and whether it was
- *  painted, at each `change` it said. */
-function fragile() {
-  const tag = `lf-effect-${++tags}`;
-  defineWidget(tag, Fragile, { members: dialMembers });
-  const el = /** @type {HTMLElement & {state: unknown, at: number, count: unknown}} */ (
-    document.createElement(tag)
-  );
-  /** @type {unknown[][]} */
-  const said = [];
-  el.addEventListener("change", () =>
-    said.push([el.count, Boolean(el.querySelector("[data-painted]"))]),
-  );
-  el.addEventListener("error", () => {});
-  return { el, said };
-}
-
-test("a widget back in the same task says its new root's outputs once that root has painted", async () => {
-  const { el, said } = fragile();
-  document.body.append(el);
-  try {
-    await settled();
-    el.at = 2;
-    el.remove();
-    queueMicrotask(() => document.body.append(el));
-    await settled();
-    assert.deepEqual(said.at(-1), [0, true]);
-    assert.ok(!said.some(([count, painted]) => count === 0 && !painted));
-  } finally {
-    el.remove();
-  }
-});
-
-test("a root that fails holds no output, and says so", async () => {
-  const { el, said } = fragile();
-  document.body.append(el);
-  try {
-    el.at = 3;
-    await settled();
-    assert.equal(el.count, 3);
-    const heard = said.length;
-    el.state = { bad: true };
-    await settled();
-    assert.equal(el.count, null);
-    assert.equal(said.length, heard + 1);
-    assert.ok(el.querySelector(".lf-error"));
-  } finally {
-    el.remove();
-  }
-  // One that fails as it leaves the document says so too.
-  const leaving = fragile();
-  document.body.append(leaving.el);
-  leaving.el.at = 3;
-  await settled();
-  const heard = leaving.said.length;
-  leaving.el.state = { bad: true };
-  leaving.el.remove();
-  await settled();
-  assert.equal(leaving.el.count, null);
-  assert.equal(leaving.said.length, heard + 1);
-  // One that comes back within the same task, under a root that draws, says only that
-  // root's outputs.
-  const back = fragile();
-  document.body.append(back.el);
-  try {
-    back.el.at = 3;
-    await settled();
-    const before = back.said.length;
-    back.el.state = { bad: true };
-    back.el.remove();
-    queueMicrotask(() => {
-      back.el.state = {};
-      document.body.append(back.el);
-    });
-    await settled();
-    assert.deepEqual(back.said.slice(before), [[0, true]]);
-  } finally {
-    back.el.remove();
   }
 });
 

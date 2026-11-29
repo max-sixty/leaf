@@ -211,7 +211,7 @@
    stay visible: a shadow root that failed shows them through a bare slot. A later
    successful reading of the inputs removes the box, and mounts the root where no
    reading had succeeded yet; a failed root stands failed until
-   the element connects again, and its outputs read null. A failure the widget's own drawing reports, as a Mount
+   the element connects again. A failure the widget's own drawing reports, as a Mount
    does with `failSoft`, stands until the adapter starts the next draw, from a set of
    `state`, a property, an input or a member, which is the widget's next attempt: the
    box goes as that draw starts, and comes back if it fails too.
@@ -581,74 +581,9 @@ const MarginMount = Mount.makeStream(
  *  a node, `Margin` stands on another. */
 export const Margin = MarginMount;
 
-// What a widget's element holds of its outputs: each output by name, which the
-// element's property of that name gives, the root that stated it closed or not; the
-// values the latest draw stated, while they wait for their microtask; whether the
-// element's connection has said its outputs; and the view's turn, which ends as a new
-// connection finds no root or the root fails, so that no microtask of an earlier
-// view stands.
-
+// Each widget's outputs by name, which its element's properties of those names give,
+// and the values its latest draw stated, while they wait for their microtask.
 const outputsOf = new WeakMap();
-// The widgets whose root stands. One in the document with none holds no output, even
-// before its connection begins, as a subtree's callbacks run after it is inserted.
-const rooted = new WeakSet();
-
-// End the current view's turn: what it stated that waits for its microtask never
-// stands, and every output reads null. Whether an output had a value.
-function endOutputs(element) {
-  const held = outputsOf.get(element);
-  if (!held) return false;
-  held.turn += 1;
-  held.pending = null;
-  let had = false;
-  for (const [name, value] of held.outputs) {
-    had ||= value !== null;
-    held.outputs.set(name, null);
-  }
-  return had;
-}
-
-// A root that failed draws no outputs, so the ones it drew read null. The returned
-// function says so, unless a new connection has begun since.
-function failOutputs(element) {
-  const had = endOutputs(element);
-  const turn = outputsOf.get(element)?.turn;
-  return () => {
-    if (had && outputsOf.get(element)?.turn === turn)
-      element.dispatchEvent(new Event("change"));
-  };
-}
-
-// A connection that finds no root standing holds no output until its root's first
-// draw stands, and says that draw's values whatever an earlier root said, as a reload
-// does.
-const restartOutputs = (element) => {
-  endOutputs(element);
-  const held = outputsOf.get(element);
-  if (held) held.said = false;
-};
-
-// Give `values` as the element's outputs, saying `change` where one moved.
-function stand(element, held, values) {
-  let moved = !held.said;
-  held.said = true;
-  // An output these values leave out holds no value.
-  for (const name of new Set([...held.outputs.keys(), ...Object.keys(values)])) {
-    if (!held.outputs.has(name))
-      Object.defineProperty(element, name, {
-        configurable: true,
-        enumerable: true,
-        get: () =>
-          element.isConnected && !rooted.has(element) ? null : held.outputs.get(name),
-      });
-    const was = held.outputs.get(name);
-    // An equal value keeps the object readers hold, so they read nothing into it.
-    const now = share(was, Object.hasOwn(values, name) ? values[name] : null);
-    if (now !== was) moved = true;
-    held.outputs.set(name, now);
-  }
-  if (moved) element.dispatchEvent(new Event("change"));
-}
 
 const OutputsMount = Mount.make(
   "Outputs",
@@ -657,28 +592,37 @@ const OutputsMount = Mount.make(
     Effect.gen(function* () {
       const element = drawerOf(node.parentNode);
       if (!element) return Component.noop;
-      let held = outputsOf.get(element);
-      if (!held)
-        outputsOf.set(
-          element,
-          (held = { outputs: new Map(), pending: null, said: false, turn: 0 }),
-        );
-      const outputs = held;
+      const held = outputsOf.get(element) ?? { outputs: new Map(), pending: null };
+      outputsOf.set(element, held);
+      const stand = (values) => {
+        let moved = false;
+        for (const [name, value] of Object.entries(values)) {
+          if (!held.outputs.has(name))
+            Object.defineProperty(element, name, {
+              configurable: true,
+              enumerable: true,
+              get: () => held.outputs.get(name),
+            });
+          const was = held.outputs.get(name);
+          // An equal value keeps the object readers hold, so they read nothing into it.
+          const now = share(was, value);
+          moved ||= now !== was;
+          held.outputs.set(name, now);
+        }
+        if (moved) element.dispatchEvent(new Event("change"));
+      };
       // A draw's values stand a microtask after it commits, once every Mount it
-      // started has run. Values a later draw states before then, from this node or
-      // the one that replaced it, stand in their place. The microtask runs though the
-      // root closes first, so the element keeps what its last draw showed.
+      // started has run, and a later draw's values stated before then stand in their
+      // place.
       yield* Stream.runForEach(changes, ({ values }) =>
         Effect.sync(() => {
-          const queued = outputs.pending !== null;
-          outputs.pending = values;
+          const queued = held.pending !== null;
+          held.pending = values;
           if (queued) return;
-          const { turn } = outputs;
           queueMicrotask(() => {
-            const latest = outputs.pending;
-            if (outputs.turn !== turn || latest === null) return;
-            outputs.pending = null;
-            stand(element, outputs, latest);
+            const latest = held.pending;
+            held.pending = null;
+            if (latest) stand(latest);
           });
         }),
       );
@@ -690,17 +634,16 @@ const OutputsMount = Mount.make(
  *  `h.div.onMount(Outputs({ files }))`. Each key names an output the tag's registry
  *  entry declares, and its value is the output's complete value, or null, which the
  *  view derives from its Model and props. A widget states every output in one
- *  `Outputs` on every draw, and an output a draw leaves out reads null.
+ *  `Outputs` on every draw. Each named property of the element is read-only, and a
+ *  microtask after a draw commits it gives that draw's value, or a later draw's that
+ *  has committed meanwhile. The element then says `change` where a value differs from
+ *  the one its property gave, compared by identity and then by value as `share`
+ *  compares. Before the first draw has stood, the element has no such property.
  *
- *  Each named property of the element is read-only. A microtask after a draw
- *  commits, the property gives that draw's value, or the value of a later draw that
- *  has committed meanwhile, which replaces it unsaid. The element then says `change`
- *  for the first values each connection's root states, and after that only where a
- *  value differs from the one its property gave, compared by identity and then by
- *  value as `share` compares. Before the element's first draw stands it has no such
- *  property, and a later connection's properties read null until its root's first
- *  draw stands, as they do once a root fails. Out of the document, each keeps the
- *  value the closed root ended with.
+ *  Leaf promises no more than that. An output a draw leaves out keeps its last value,
+ *  a root that fails leaves its outputs as its last draw stated them, and a widget back
+ *  in the document gives its closed root's outputs until its new root's first draw
+ *  stands.
  *
  *  A node takes one Mount, so where `Keys` or another Mount stands on a node,
  *  `Outputs` stands on another. */
@@ -944,7 +887,6 @@ export function defineWidget(
     connectedCallback() {
       this.#connected = true;
       if (this.#root) return;
-      restartOutputs(this);
       untracked(() => {
         this.#connecting = true;
         try {
@@ -978,7 +920,6 @@ export function defineWidget(
         this.#ended = this.#root?.model();
         this.#unwatch?.();
         if (this.#container) elementOf.delete(this.#container);
-        rooted.delete(this);
         if (!this.shadowRoot) this.#container?.remove();
         const own = this;
         for (const key of declaredOn.get(this) ?? []) own[key] = undefined;
@@ -1051,7 +992,6 @@ export function defineWidget(
       this.#failed = false;
       this.#mended();
       const scope = (this.#scope = Scope.makeUnsafe());
-      rooted.add(this);
       // A shadow root is a container as an element is, as `defineElement` mounts one.
       const container = (this.#container = this.shadowRoot ?? this.#box());
       this.shadowRoot?.replaceChildren();
@@ -1062,11 +1002,7 @@ export function defineWidget(
           onEmit: (event) => this.#emit(event),
           fallback: (failure, h) => {
             this.#failed = true;
-            const sayFailed = failOutputs(this);
-            queueMicrotask(() => {
-              failSoft(this, Cause.squash(failure.cause));
-              sayFailed();
-            });
+            queueMicrotask(() => failSoft(this, Cause.squash(failure.cause)));
             return this.shadowRoot ? h.slot : h.span;
           },
         }).pipe(Scope.provide(scope), leafServices(this)),

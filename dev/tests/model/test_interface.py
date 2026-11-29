@@ -38,8 +38,11 @@ def test_each_part_reads_its_list_and_its_users():
     for (part, name), group in used.items():
         assert parts[part][name]["users"][group], f"{part} {name} has no {group} use"
     assert parts["protocol"]["lf-action"]["form"] == "event"
-    assert parts["protocol"]["lf-sample-failed"]["form"] == "event"
-    assert parts["protocol"]["threadTarget"]["form"] == "member"
+    assert parts["widgets"]["lf-sample-failed"]["form"] == "event"
+    target = parts["widgets"]["lf-sample.threadTarget"]
+    assert target["form"] == "member"
+    assert target["users"]["examples"]
+    assert {"lf-sample-failed", "threadTarget"}.isdisjoint(parts["protocol"])
     assert parts["functions"]["defineWidget"]["form"] == "effect-widget.js"
     assert parts["parts"]["card"]["form"] == "Leaf's chrome"
     assert parts["styling"]["--lf-ink"]["form"] == "the theme sets it"
@@ -48,15 +51,17 @@ def test_each_part_reads_its_list_and_its_users():
     )
 
 
-def test_the_protocol_index_lists_each_protocol_name_a_reference_gives():
+def test_the_census_lists_protocol_and_widget_names_in_references():
     """The census reads the widget protocol's members and events from its index in
     `module-widgets.md`, so a name another reference describes and the index
     leaves out is one the census misses. A reference gives such a name in code, by a
     shape that says what it is: a member Leaf reads off an element, `lf` then a
     capital, or an event Leaf's runtime makes or hears whose name holds a hyphen, as
-    Leaf's own events' names do and the platform's never do."""
+    Leaf's own events' names do and the platform's never do. A bundled widget's own
+    events come from its reference."""
     tree = Tree.working()
-    indexed = census(tree)["protocol"]
+    parts = census(tree)
+    indexed = parts["protocol"].keys() | parts["widgets"].keys()
     missing = sorted(
         f"{path.name}: {name}"
         for path in (ROOT / REFERENCES).glob("*.md")
@@ -70,9 +75,9 @@ def test_the_protocol_index_lists_each_protocol_name_a_reference_gives():
         if name not in indexed
     )
     assert not missing, (
-        "these references give a protocol name the index in module-widgets.md "
-        "leaves out; list each there, pointing at the section that describes it:\n  "
-        + "\n  ".join(missing)
+        "these reference names are missing from the census. The index in "
+        "module-widgets.md lists the shared protocol. Each widget's own reference "
+        "supplies its page-script names:\n  " + "\n  ".join(missing)
     )
 
 

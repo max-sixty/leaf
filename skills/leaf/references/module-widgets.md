@@ -200,12 +200,6 @@ element.dispatchEvent(hold);
   sets no property, `state` included, until the widget's state and the data a bound
   source names have both arrived. A data body the markup binds to nothing arrives with
   those first sets, and its `<pre>` stays in place among the authored children.
-- **`threadTarget`.** A live sample's requested thread or panel view.
-- **`restoreLocation`.** The focus return request for a live sample.
-- **`loadState`.** A live sample's current loading state.
-- **`lf-sample-ready`.** A live sample completed a load.
-- **`lf-sample-failed`.** A live sample's load failed. [Page-script controls](live-samples.md#page-script-controls)
-  describes the sample's properties and both events.
 - **`lf-action`.** The component records a gesture by issuing `RecordAction`, which
   dispatches `lf-action` on the element, with `{verb, detail, says?, attempt?}`, where
   `verb` names the verb it records and `says` names the gesture in the widget's words

@@ -321,7 +321,8 @@ lf-shot {
 }
 /* Each view is the screen's: paper prints every source whole (print, below). */
 @media screen {
-  lf-shot[data-lf-shot-scale="actual"]:not([data-lf-shot-mode="pair"]) .lf-shotstage {
+  .lf-shotview[data-lf-shot-scale="actual"]:not([data-lf-shot-mode="pair"])
+    .lf-shotstage {
     overflow-x: auto;
   }
 }
@@ -342,7 +343,7 @@ lf-shot {
   border: 1px solid transparent;
 }
 @media screen {
-  lf-shot[data-lf-shot-mode="pair"] .lf-shotframe {
+  .lf-shotview[data-lf-shot-mode="pair"] .lf-shotframe {
     inline-size: calc(var(--lf-shot-viewport-width) + 2px);
   }
 }
@@ -355,14 +356,14 @@ lf-shot {
 /* Each capture's window keeps the height the fit gave it, and at actual size the reader
    scrolls the capture inside it, so both frames keep one size. */
 @media screen {
-  lf-shot[data-lf-shot-mode="pair"] .lf-shotviewport {
+  .lf-shotview[data-lf-shot-mode="pair"] .lf-shotviewport {
     --lf-holds-height: 1;
     inline-size: var(--lf-shot-viewport-width);
     block-size: var(--lf-shot-viewport-height);
     overflow: hidden;
     overscroll-behavior: auto;
   }
-  lf-shot[data-lf-shot-mode="pair"][data-lf-shot-scale="actual"] .lf-shotviewport {
+  .lf-shotview[data-lf-shot-mode="pair"][data-lf-shot-scale="actual"] .lf-shotviewport {
     overflow: auto;
   }
 }
@@ -381,11 +382,12 @@ lf-shot {
   block-size: calc(var(--lf-shot-label-height) + var(--lf-shot-gap));
   padding-block-end: var(--lf-sp-1);
 }
-lf-shot[data-lf-shot-mode="pair"][data-lf-shot-layout="stack"] .lf-shot-frame-label {
+.lf-shotview[data-lf-shot-mode="pair"][data-lf-shot-layout="stack"]
+  .lf-shot-frame-label {
   display: flex;
 }
 /* Stacked frames carry their own labels; the toolbar only holds controls. */
-lf-shot[data-lf-shot-mode="pair"][data-lf-shot-layout="stack"]
+.lf-shotview[data-lf-shot-mode="pair"][data-lf-shot-layout="stack"]
   .lf-shot-toolbar
   > .lf-shotcap {
   display: none;
@@ -444,18 +446,18 @@ lf-shot[data-lf-shot-mode="pair"][data-lf-shot-layout="stack"]
   padding: 0;
   margin: 0;
 }
-lf-shot[data-lf-shot-mode="pair"][data-lf-shot-layout="side"] .lf-shotcanvas {
+.lf-shotview[data-lf-shot-mode="pair"][data-lf-shot-layout="side"] .lf-shotcanvas {
   grid-template-columns: repeat(2, calc(var(--lf-shot-viewport-width) + 2px));
 }
-lf-shot[data-lf-shot-mode="pair"][data-lf-shot-layout="stack"] .lf-shotcanvas {
+.lf-shotview[data-lf-shot-mode="pair"][data-lf-shot-layout="stack"] .lf-shotcanvas {
   grid-template-columns: calc(var(--lf-shot-viewport-width) + 2px);
 }
-lf-shot:not([data-lf-shot-mode="pair"]) .lf-shotcanvas {
+.lf-shotview:not([data-lf-shot-mode="pair"]) .lf-shotcanvas {
   grid-template-columns: calc(var(--lf-shot-frame-width) + 2px);
   gap: 0;
 }
 @media screen {
-  lf-shot[data-lf-shot-mode="pixels"] .lf-shotframe {
+  .lf-shotview[data-lf-shot-mode="pixels"] .lf-shotframe {
     display: none;
   }
 }
@@ -535,10 +537,10 @@ lf-shot:not([data-lf-shot-mode="pair"]) .lf-shotcanvas {
 .lf-shotdiff > span[data-lf-shot-mark="moved"] {
   border-color: var(--lf-accent);
 }
-lf-shot:not([data-lf-shot-outlines="true"]) .lf-shotdiff {
+.lf-shotview:not([data-lf-shot-outlines="true"]) .lf-shotdiff {
   display: none;
 }
-lf-shot[data-lf-shot-focus="true"][data-lf-shot-crop="false"]
+.lf-shotview[data-lf-shot-focus="true"][data-lf-shot-crop="false"]
   .lf-shotframe
   .lf-shotplane::after {
   content: "";
@@ -556,7 +558,7 @@ lf-shot[data-lf-shot-focus="true"][data-lf-shot-crop="false"]
   grid-area: 1 / 1;
 }
 @media screen {
-  lf-shot[data-lf-shot-mode="pixels"] .lf-shotpixels {
+  .lf-shotview[data-lf-shot-mode="pixels"] .lf-shotpixels {
     display: block;
   }
 }
@@ -595,9 +597,8 @@ lf-shot[data-lf-shot-focus="true"][data-lf-shot-crop="false"]
     --lf-holds-height: 1;
   }
   @media screen {
-    lf-shot[data-lf-shot-scale="actual"]:not([data-lf-shot-mode="pair"])
-      > [data-lf-gen]
-      > .lf-shotstage {
+    .lf-shotview[data-lf-shot-scale="actual"]:not([data-lf-shot-mode="pair"])
+      .lf-shotstage {
       overflow-y: auto;
     }
   }

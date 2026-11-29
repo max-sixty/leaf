@@ -296,7 +296,9 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
             assert label["said"] == label["text"]
 
     assert_source_words()
-    expect(shot).to_have_attribute("data-lf-shot-mode", "slider")
+    expect(shot.locator(".lf-shotview")).to_have_attribute(
+        "data-lf-shot-mode", "slider"
+    )
     assert_source_words()
     # The classic track is on: its stable gutter takes both edges.
     assert (
@@ -444,7 +446,9 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
         (390, 844, "stack"),
     ):
         page.set_viewport_size({"width": width, "height": height})
-        expect(shot).to_have_attribute("data-lf-shot-layout", layout)
+        expect(shot.locator(".lf-shotview")).to_have_attribute(
+            "data-lf-shot-layout", layout
+        )
         assert_source_words()
     # Slider's single frame fits the screen too, so the reader sees all of it while
     # sliding.
@@ -488,7 +492,9 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
     )
     shot = page.locator("lf-shot")
     shot.scroll_into_view_if_needed()
-    expect(shot).to_have_attribute("data-lf-shot-mode", "slider")
+    expect(shot.locator(".lf-shotview")).to_have_attribute(
+        "data-lf-shot-mode", "slider"
+    )
     comparison = shot.locator("wa-comparison")
     expect(comparison).to_have_attribute("position", "50")
     viewer = page.get_by_role("dialog", name="Image preview")
@@ -709,8 +715,9 @@ def test_a_tall_shot_drags_where_it_was_grabbed_without_moving_the_page(browser,
 
 
 @pytest.mark.parametrize("holder", ["tabs", "pane"])
+@pytest.mark.parametrize("view", ["Pair", "Slider"])
 def test_a_tall_shot_scrolls_its_images_then_chains_to_its_container(
-    browser, serve, holder
+    browser, serve, holder, view
 ):
     """Captured pixels scroll under stable controls; an edge releases the outer page."""
     before = solid_png(390, 1200, (232, 226, 213))
@@ -736,19 +743,22 @@ def test_a_tall_shot_scrolls_its_images_then_chains_to_its_container(
         ),
     )
     shot = page.locator("#scroll-shot")
-    shot.get_by_role("radio", name="Pair", exact=True).click()
-    allocation = shot.locator(".lf-shotstage").bounding_box()
-    fitted = [frame.bounding_box() for frame in shot.locator(".lf-shotframe").all()]
-    assert len(fitted) == 2
-    assert fitted[0]["y"] == pytest.approx(fitted[1]["y"], abs=1)
-    for frame in fitted:
-        assert frame["y"] >= allocation["y"] - 1
-        assert (
-            frame["y"] + frame["height"] <= allocation["y"] + allocation["height"] + 1
-        )
+    shot.get_by_role("radio", name=view, exact=True).click()
+    if view == "Pair":
+        allocation = shot.locator(".lf-shotstage").bounding_box()
+        fitted = [frame.bounding_box() for frame in shot.locator(".lf-shotframe").all()]
+        assert len(fitted) == 2
+        assert fitted[0]["y"] == pytest.approx(fitted[1]["y"], abs=1)
+        for frame in fitted:
+            assert frame["y"] >= allocation["y"] - 1
+            assert (
+                frame["y"] + frame["height"]
+                <= allocation["y"] + allocation["height"] + 1
+            )
     shot.get_by_role("button", name="Image options").click()
     shot.get_by_role("button", name="100%", exact=True).click()
-    stage = shot.locator(".lf-shotviewport").first
+    scroller = ".lf-shotviewport" if view == "Pair" else ".lf-shotstage"
+    stage = shot.locator(scroller).first
     stage.scroll_into_view_if_needed()
     assert stage.evaluate("node => node.scrollHeight > node.clientHeight")
     rail = shot.locator(".lf-shot-toolbar")
@@ -762,16 +772,18 @@ def test_a_tall_shot_scrolls_its_images_then_chains_to_its_container(
     stage.hover()
     page.mouse.wheel(0, 150)
     page.wait_for_function(
-        "document.querySelector('#scroll-shot .lf-shotviewport').scrollTop > 0"
+        "selector => document.querySelector(selector).scrollTop > 0",
+        arg=f"#scroll-shot {scroller}",
     )
     scroll_settled(page)
     assert outer.evaluate("node => node.scrollTop") == pytest.approx(
         outer_before, abs=1
     )
     assert rail.bounding_box() == pytest.approx(rail_before, abs=1)
-    expect(shot.locator(".lf-shotviewport").last).to_have_js_property(
-        "scrollTop", stage.evaluate("node => node.scrollTop")
-    )
+    if view == "Pair":
+        expect(shot.locator(".lf-shotviewport").last).to_have_js_property(
+            "scrollTop", stage.evaluate("node => node.scrollTop")
+        )
     stage.evaluate("node => { node.scrollTop = node.scrollHeight; }")
     scroll_settled(page)
     stage.hover()
@@ -853,7 +865,9 @@ def test_a_shot_keeps_its_reserved_frame_while_images_load(browser, serve):
     expect(refusal).to_contain_text("focus needs two decoded images")
     consume_browser_errors(page, "focus needs two decoded images")
     failed.get_by_role("radio", name="Pair", exact=True).click()
-    expect(failed).to_have_attribute("data-lf-shot-mode", "pair")
+    expect(failed.locator(".lf-shotview")).to_have_attribute(
+        "data-lf-shot-mode", "pair"
+    )
     expect(refusal).to_contain_text("focus needs two decoded images")
     for route in images:
         if not route.request.url.endswith((peer, failing)):
@@ -920,7 +934,7 @@ def test_a_shot_holds_its_drawn_height_before_its_module_draws(browser, serve):
         dict(zip(shots, drawn, strict=True)), abs=1
     )
     layouts = page.locator("#stacked, #stacked-focus, #side").evaluate_all(
-        "shots => shots.map(shot => shot.dataset.lfShotLayout)"
+        "shots => shots.map(shot => shot.querySelector('.lf-shotview').dataset.lfShotLayout)"
     )
     assert layouts == ["stack", "stack", "side"]
     # The 600 × 300 captures at 2×: the focus's 80 px and the frame's 150, which the
@@ -954,7 +968,7 @@ def test_a_shot_takes_a_view_pressed_as_the_page_shows_and_keeps_its_divider(
           shot.querySelector('.lf-shot-views [value="pixels"]').click();
           requestAnimationFrame(() => {
             window.lfNextFrame = {
-              view: shot.dataset.lfShotMode,
+              view: shot.querySelector('.lf-shotview').dataset.lfShotMode,
               mask: shot.querySelector('.lf-shot-pixel-mask').style.getPropertyValue('--lf-shot-pixels'),
             };
           });
@@ -995,7 +1009,9 @@ def test_a_shot_opens_in_the_view_its_author_names(browser, serve):
     page = open_page(browser, url)
     for view, name in (("pair", "Pair"), ("pixels", "Pixels")):
         shot = page.locator(f"#opens-{view}")
-        expect(shot).to_have_attribute("data-lf-shot-mode", view)
+        expect(shot.locator(".lf-shotview")).to_have_attribute(
+            "data-lf-shot-mode", view
+        )
         expect(
             shot.locator(".lf-shot-views").get_by_role("radio", name=name, exact=True)
         ).to_have_attribute("aria-checked", "true")
@@ -1364,7 +1380,7 @@ def test_a_shot_fits_both_wide_captures_and_retains_actual_scale_across_views(
     assert stage.evaluate("node => node.scrollTop === 0 && node.scrollLeft === 0")
     for view in ("Slider", "Pixels", "Pair"):
         shot.get_by_role("radio", name=view, exact=True).click()
-        expect(shot).to_have_attribute(
+        expect(shot.locator(".lf-shotview")).to_have_attribute(
             "data-lf-shot-mode",
             {"Slider": "slider", "Pixels": "pixels", "Pair": "pair"}[view],
         )
@@ -1386,7 +1402,7 @@ def test_a_shot_fits_both_wide_captures_and_retains_actual_scale_across_views(
     shot.get_by_role("button", name="Fit", exact=True).click()
     for mode in ("Slider", "Pixels"):
         shot.get_by_role("radio", name=mode, exact=True).click()
-        expect(shot).to_have_attribute(
+        expect(shot.locator(".lf-shotview")).to_have_attribute(
             "data-lf-shot-mode", {"Slider": "slider", "Pixels": "pixels"}[mode]
         )
         assert [control.bounding_box() for control in controls] == control_boxes

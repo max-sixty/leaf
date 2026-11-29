@@ -89,6 +89,7 @@ import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { plainPress } from "/runtime/lib/keys.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
+import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   compareImagePixels,
   compareImages,
@@ -124,9 +125,10 @@ const ShotAttributes = Schema.Struct({
   sources: Sources,
   metadata: Metadata,
 });
+const Pair = Schema.Struct({ number: Schema.Number, sources: Sources });
 const Request = Schema.Struct({
   revision: Schema.Number,
-  sources: Sources,
+  pair: Pair,
   metadata: Metadata,
 });
 const Capture = Schema.Struct({
@@ -187,7 +189,7 @@ const Message = UiSchema.TaggedEnum({
   DividerRead: { position: Schema.Number },
   DividerPressed: { handle: Schema.NullOr(NodeRef) },
   SliderClicked: {},
-  DividerDrawn: { handle: NodeRef, alt: Schema.String, position: Schema.Number },
+  LayoutDrawn: {},
   PaneScrolled: {
     peer: NodeRef,
     left: Schema.Number,
@@ -196,7 +198,7 @@ const Message = UiSchema.TaggedEnum({
 });
 type Msg = typeof Message.Type;
 type Capture = typeof Capture.Type;
-type Sources = typeof Sources.Type;
+type Pair = typeof Pair.Type;
 type Request = typeof Request.Type;
 type Evidence = typeof Evidence.Type;
 
@@ -254,10 +256,10 @@ function inTurn<T>(work: () => T | PromiseLike<T>, pressed = false) {
   });
 }
 
-// The Commands own decoded images. A metadata revision shares the same sources
-// object and load, while the Model can keep the displayed and requested pairs apart.
+// A metadata revision keeps the capture pair and its decoded images. The cache
+// lets both the requested and displayed pairs go when nothing uses them.
 type Images = [HTMLImageElement, HTMLImageElement];
-const loads = new WeakMap<Sources, Promise<Images>>();
+const loads = new WeakMap<Pair, Promise<Images>>();
 function loadImage(source: string) {
   const image = document.createElement("img");
   image.crossOrigin = "anonymous";
@@ -269,11 +271,12 @@ function loadImage(source: string) {
     else reject(new Error("Missing capture"));
   });
 }
-function loadPair(sources: Sources) {
-  let loaded = loads.get(sources);
+function loadPair(pair: Pair) {
+  let loaded = loads.get(pair);
   if (!loaded) {
-    loaded = Promise.all([loadImage(sources.before), loadImage(sources.after)]);
-    loads.set(sources, loaded);
+    const { before, after } = pair.sources;
+    loaded = Promise.all([loadImage(before), loadImage(after)]);
+    loads.set(pair, loaded);
   }
   return loaded;
 }
@@ -322,7 +325,7 @@ const LoadCapture = Command.make(
   { args: { host: NodeRef, request: Request } },
   ({ host, request }) =>
     Effect.promise(() => {
-      const work = loadPair(request.sources)
+      const work = loadPair(request.pair)
         .catch(() => {
           throw new Error(
             request.metadata.focus
@@ -347,7 +350,7 @@ const CompareCapture = Command.make(
         inTurn(async () => {
           if (signal.aborted) return Component.noop;
           const reading = await compareImages(
-            ...(await loadPair(capture.request.sources)),
+            ...(await loadPair(capture.request.pair)),
           );
           return Message.CaptureRead({
             capture,
@@ -358,10 +361,18 @@ const CompareCapture = Command.make(
     ),
 );
 
-const maskUrls = new WeakMap<HTMLElement, Set<string>>();
-function releaseMask(host: HTMLElement, url: string) {
-  maskUrls.get(host)?.delete(url);
-  URL.revokeObjectURL(url);
+// A data URL travels with the mask as ordinary Model data. There is no object URL
+// to revoke if a replacement overtakes the command or the widget leaves the page.
+function maskDataUrl(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("Could not read the pixel mask"));
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
 }
 
 const DrawMask = Command.make(
@@ -371,43 +382,27 @@ const DrawMask = Command.make(
     Effect.promise((signal) => {
       const work = inTurn(async () => {
         if (signal.aborted) return Component.noop;
-        const images = await loadPair(capture.request.sources);
+        const images = await loadPair(capture.request.pair);
         const { width, height, data } = compareImagePixels(...images);
         const canvas = new OffscreenCanvas(width, height);
         canvas2D(canvas).putImageData(new ImageData(data, width, height), 0, 0);
-        const url = URL.createObjectURL(
+        const url = await maskDataUrl(
           await canvas.convertToBlob({ type: "image/png" }),
         );
-        try {
-          const image = document.createElement("img");
-          image.src = url;
-          await image.decode();
-          if (!signal.aborted && host.isConnected) {
-            const paper = paperOf(images[1]);
-            if (!maskUrls.has(host)) maskUrls.set(host, new Set());
-            maskUrls.get(host)?.add(url);
-            return Message.MaskReady({ capture, evidence, mask: { url, paper } });
-          }
-        } catch (reason) {
-          URL.revokeObjectURL(url);
-          throw reason;
-        }
-        URL.revokeObjectURL(url);
-        return Component.noop;
+        const image = document.createElement("img");
+        image.src = url;
+        await image.decode();
+        if (signal.aborted || !host.isConnected) return Component.noop;
+        return Message.MaskReady({
+          capture,
+          evidence,
+          mask: { url, paper: paperOf(images[1]) },
+        });
       }, true).catch((reason: unknown) =>
         Message.MaskFailed({ capture, evidence, reason: reasonOf(reason) }),
       );
       pending(host, work);
       return work;
-    }),
-);
-const ReleaseMask = Command.make(
-  "ReleaseShotMask",
-  { args: { host: NodeRef, url: Schema.String } },
-  ({ host, url }) =>
-    Effect.sync(() => {
-      releaseMask(host, url);
-      return Component.noop;
     }),
 );
 const ReportRefusal = Command.make(
@@ -448,36 +443,21 @@ function measureRoom(
     gap: parseFloat(hostStyle.getPropertyValue("--lf-shot-gap")),
   };
 }
-function layoutEvent(node: HTMLElement) {
-  node.dispatchEvent(new CustomEvent("lf-layout", { bubbles: true, composed: true }));
-}
-const PublishLayout = Command.make(
-  "PublishShotLayout",
-  {
-    args: {
-      host: NodeRef,
-      view: View,
-      scale: Scale,
-      geometry: Schema.NullOr(Geometry),
-      outlines: Schema.Boolean,
-    },
-  },
-  ({ host, view, scale, geometry, outlines }) =>
+const AnnounceLayout = Command.make(
+  "AnnounceShotLayout",
+  { args: { host: NodeRef } },
+  ({ host }) =>
     Effect.sync(() => {
-      keeps(host, "data-lf-scroll-host", "capture");
-      keeps(host, "data-lf-shot-mode", view);
-      keeps(host, "data-lf-shot-scale", scale);
-      keeps(host, "data-lf-shot-outlines", outlines);
-      if (geometry) {
-        for (const [name, value] of Object.entries(geometry.vars))
-          host.style.setProperty(`--lf-shot-${name}`, layoutPx(value));
-        keeps(host, "data-lf-shot-layout", geometry.layout);
-        keeps(host, "data-lf-shot-crop", geometry.crop);
-        keeps(host, "data-lf-shot-focus", geometry.focus);
-      }
-      layoutEvent(host);
+      layoutChanged(host);
       return Component.noop;
     }),
+);
+
+const WatchLayout = Mount.makeStream(
+  "WatchShotLayout",
+  { args: { view: View, scale: Scale, geometry: Schema.NullOr(Geometry) } },
+  (_root: HTMLElement, _args, changes) =>
+    changes.pipe(Stream.map((): Msg => Message.LayoutDrawn())),
 );
 
 const ShotSurface = Mount.makeStream(
@@ -488,6 +468,9 @@ const ShotSurface = Mount.makeStream(
       Effect.acquireRelease(
         Effect.sync(() => {
           const send = (message: Msg) => Queue.offerUnsafe(queue, message);
+          // Leaf measures the authored scroll host's box. The generated wrappers
+          // are display: contents and have no box to measure.
+          keeps(host, "data-lf-scroll-host", "capture");
           const toolbar = host.querySelector<HTMLElement>(".lf-shot-toolbar");
           const caption =
             stage.querySelector<HTMLElement>(".lf-shot-frame-label") ??
@@ -525,6 +508,8 @@ const ShotSurface = Mount.makeStream(
                   ? '.lf-shotviewport[data-lf-scroll="after"]'
                   : '.lf-shotviewport[data-lf-scroll="before"]',
               );
+              // A keep-alive child owns each viewport. The parent's refs cannot
+              // address the peer, so send the node for the coordinate pan.
               if (peer)
                 send(
                   Message.PaneScrolled({
@@ -545,7 +530,6 @@ const ShotSurface = Mount.makeStream(
             size.disconnect();
             attributes.disconnect();
             listeners.abort();
-            for (const url of maskUrls.get(host) ?? []) releaseMask(host, url);
           }),
       ),
     ),
@@ -561,16 +545,6 @@ const PanPeer = Command.make(
     }),
 );
 
-const CloseOptions = Command.make(
-  "CloseShotOptions",
-  { args: { host: NodeRef } },
-  ({ host }) =>
-    Effect.sync(() => {
-      host.querySelector<HTMLElement>(".lf-shotoptions")?.hidePopover();
-      return Component.noop;
-    }),
-);
-
 const RadioGroup = Html.customElement({
   tag: "wa-radio-group",
   properties: { value: View },
@@ -580,6 +554,7 @@ const Comparison = Html.customElement({
   tag: "wa-comparison",
   properties: { position: Schema.Number },
 });
+// Effect UI types standard change payloads for built-in form tags only.
 const ListenViews = Mount.makeStream(
   "WatchShotViews",
   { args: {} },
@@ -653,31 +628,26 @@ const ListenDivider = Mount.makeStream(
         (listeners) => Effect.sync(() => listeners.abort()),
       ),
     );
-    // Web Awesome owns the handle. Only its default update gives us the node to name.
+    // Web Awesome owns this shadow node. Set its name after the library has drawn
+    // the position, which also gives its own ARIA update time to finish.
     const naming = changes.pipe(
       Stream.mapEffect(({ alt, position }) =>
-        Effect.promise(async () => {
+        Effect.promise(async (signal) => {
           await comparison.updateComplete;
-          const handle =
-            comparison.shadowRoot?.querySelector<HTMLElement>('[role="scrollbar"]');
-          return handle ? Message.DividerDrawn({ handle, alt, position }) : null;
+          if (signal.aborted || !comparison.handle) return;
+          const { handle } = comparison;
+          keeps(handle, "aria-label", `Before and after — ${alt}`);
+          keeps(
+            handle,
+            "aria-valuetext",
+            `Before ${position}%, after ${100 - position}%`,
+          );
+          handle.lfPreview = () => ({ name: "Before and after" });
         }),
       ),
-      Stream.filter((message) => message !== null),
     );
-    return Stream.merge(gestures, naming);
+    return gestures.pipe(Stream.drainFork(naming));
   },
-);
-const NameDivider = Command.make(
-  "NameShotDivider",
-  { args: { handle: NodeRef, alt: Schema.String, position: Schema.Number } },
-  ({ handle, alt, position }) =>
-    Effect.sync(() => {
-      keeps(handle, "aria-label", `Before and after — ${alt}`);
-      keeps(handle, "aria-valuetext", `Before ${position}%, after ${100 - position}%`);
-      handle.lfPreview = () => ({ name: "Before and after" });
-      return Component.noop;
-    }),
 );
 const FocusDivider = Command.make(
   "FocusShotDivider",
@@ -717,17 +687,10 @@ const ShotModel = Schema.Struct({
 });
 type Model = typeof ShotModel.Type;
 type Props = typeof ShotProps.Type;
-function sameSources(left: Sources, right: Sources) {
-  return left.before === right.before && left.after === right.after;
-}
-function sameMetadata(left: typeof Metadata.Type, right: typeof Metadata.Type) {
-  if (left.pixelRatio !== right.pixelRatio) return false;
-  const a = left.focus,
-    b = right.focus;
-  return a && b
-    ? a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
-    : a === b;
-}
+const sameSources = Schema.toEquivalence(Sources);
+const sameMetadata = Schema.toEquivalence(Metadata);
+const sameRoom = Schema.toEquivalence(Room);
+
 function metadataOf(model: Model) {
   return model.capture?.request.metadata ?? model.attributes.metadata;
 }
@@ -744,21 +707,11 @@ function geometryOf(model: Model, props: Props) {
     view: model.view,
   });
 }
-function publish(props: Props, model: Model) {
-  const { view, scale, outlines } = model;
-  return PublishLayout.make({
-    host: props.host,
-    view,
-    scale,
-    outlines,
-    geometry: geometryOf(model, props),
-  });
-}
 const Trigger = Html.ref("shot-options", "button");
 const ScaleButton = Html.ref("shot-scale", "button");
 
 function replaces(model: Model, capture: Capture) {
-  return model.capture?.request.sources !== capture.request.sources;
+  return model.capture?.request.pair.number !== capture.request.pair.number;
 }
 function shows(model: Model, capture: Capture) {
   return !replaces(model, capture);
@@ -794,20 +747,21 @@ export const Shot = Html.component({
     AttributesRead: ($, { attributes }) => {
       const { model, props } = $;
       const previous = model.request;
-      const samePair = previous && sameSources(previous.sources, attributes.sources);
+      const samePair =
+        previous && sameSources(previous.pair.sources, attributes.sources);
       if (samePair && sameMetadata(previous.metadata, attributes.metadata)) {
         return model.attributes.alt === attributes.alt ? $ : $.evolve({ attributes });
       }
-      const sources = samePair ? previous.sources : attributes.sources;
       const request = {
         revision: (previous?.revision ?? 0) + 1,
-        sources,
+        pair: samePair
+          ? previous.pair
+          : { number: (previous?.pair.number ?? 0) + 1, sources: attributes.sources },
         metadata: attributes.metadata,
       };
       const next = { ...model, request, attributes };
       return $.set(next).run(
         Command.interrupt(CompareCapture),
-        publish(props, next),
         LoadCapture.make({ host: props.host, request }),
       );
     },
@@ -828,10 +782,6 @@ export const Shot = Html.component({
           }
         : { ...model, capture, error: null };
       return $.set(next).run(
-        publish(props, next),
-        ...(changed && model.mask
-          ? [ReleaseMask.make({ host: props.host, url: model.mask.url })]
-          : []),
         ...(changed && next.masking
           ? [DrawMask.make({ host: props.host, capture, evidence: null })]
           : []),
@@ -855,10 +805,7 @@ export const Shot = Html.component({
         mask: null,
         masking: false,
       };
-      const drawn = $.set(next).run(publish(props, next));
-      return model.mask
-        ? drawn.run(ReleaseMask.make({ host: props.host, url: model.mask.url }))
-        : drawn;
+      return $.set(next);
     },
     CaptureRefused: ($, { revision, reason }) =>
       $.model.request?.revision === revision
@@ -867,21 +814,11 @@ export const Shot = Html.component({
           )
         : $,
     MaskReady: ($, { capture, evidence, mask }) => {
-      const { model, props } = $;
-      if (evidence ? !current(model, capture) : !shows(model, capture))
-        return $.run(ReleaseMask.make({ host: props.host, url: mask.url }));
-      const next = evidence
-        ? { ...model, ...evidence, mask, masking: false, error: null }
-        : { ...model, mask, masking: false };
-      const drawn = $.set(next);
-      return evidence && model.mask
-        ? drawn.run(
-            publish(props, next),
-            ReleaseMask.make({ host: props.host, url: model.mask.url }),
-          )
-        : evidence
-          ? drawn.run(publish(props, next))
-          : drawn;
+      const { model } = $;
+      if (evidence ? !current(model, capture) : !shows(model, capture)) return $;
+      return evidence
+        ? $.evolve({ ...evidence, mask, masking: false, error: null })
+        : $.evolve({ mask, masking: false });
     },
     MaskFailed: ($, { capture, evidence, reason }) => {
       if (evidence ? !current($.model, capture) : !shows($.model, capture)) return $;
@@ -889,21 +826,10 @@ export const Shot = Html.component({
         ReportRefusal.make({ host: $.props.host, reason }),
       );
     },
-    RoomMeasured: ($, { room }) => {
-      const old = $.model.room;
-      if (
-        room.available <= 0 ||
-        (old &&
-          old.available === room.available &&
-          old.availableHeight === room.availableHeight &&
-          old.screenHeight === room.screenHeight &&
-          old.labelHeight === room.labelHeight &&
-          old.gap === room.gap)
-      )
-        return $;
-      const next = { ...$.model, room };
-      return $.set(next).run(publish($.props, next));
-    },
+    RoomMeasured: ($, { room }) =>
+      room.available <= 0 || ($.model.room && sameRoom(room, $.model.room))
+        ? $
+        : $.evolve({ room }),
     ViewChosen: ($, { view }) => {
       const { model, props } = $;
       if (view === model.view) return $;
@@ -915,31 +841,19 @@ export const Shot = Html.component({
         pixelsVisited: model.pixelsVisited || view === "pixels",
         masking: Boolean(needsMask) || model.masking,
       };
-      const drawn = $.set(next).run(publish(props, next));
+      const drawn = $.set(next);
       return needsMask && model.capture
         ? drawn.run(
             DrawMask.make({ host: props.host, capture: model.capture, evidence: null }),
           )
         : drawn;
     },
-    ScaleChosen: ($, { scale }) => {
-      const next = { ...$.model, scale };
-      return $.set(next).run(
-        publish($.props, next),
-        CloseOptions.make({ host: $.props.host }),
-        HtmlCommand.focus(Trigger, () => Component.noop),
-      );
-    },
+    ScaleChosen: ($, { scale }) =>
+      $.evolve({ scale }).run(HtmlCommand.focus(Trigger, () => Component.noop)),
     OptionsOpened: ($) =>
       $.run(HtmlCommand.focus(ScaleButton.at($.model.scale), () => Component.noop)),
-    FullFrameChanged: ($, { full }) => {
-      const next = { ...$.model, full };
-      return $.set(next).run(publish($.props, next));
-    },
-    OutlinesChanged: ($, { outlines }) => {
-      const next = { ...$.model, outlines };
-      return $.set(next).run(publish($.props, next));
-    },
+    FullFrameChanged: ($, { full }) => $.evolve({ full }),
+    OutlinesChanged: ($, { outlines }) => $.evolve({ outlines }),
     DividerPressed: ($, { handle }) => {
       const next = $.evolve({ dragged: false });
       return handle ? next.run(FocusDivider.make({ handle })) : next;
@@ -947,8 +861,7 @@ export const Shot = Html.component({
     DividerRead: ($, { position }) => $.evolve({ position, dragged: true }),
     SliderClicked: ($) =>
       $.model.dragged ? $ : $.evolve({ position: $.model.position > 50 ? 0 : 100 }),
-    DividerDrawn: ($, { handle, alt, position }) =>
-      $.run(NameDivider.make({ handle, alt, position })),
+    LayoutDrawn: ($) => $.run(AnnounceLayout.make({ host: $.props.host })),
     PaneScrolled: ($, { peer, left, top }) =>
       $.model.view === "pair" && $.model.scale === "actual"
         ? $.run(PanPeer.make({ peer, left, top }))
@@ -982,14 +895,28 @@ export const Shot = Html.component({
               .onMount(ListenDivider({ alt, position: model.position }))
               .children(
                 h.span
-                  .class("lf-shot-handle")
+                  .attrs(offerAttributes("span", "lf-shot-handle"))
                   .attr("slot", "handle")
                   .attr("aria-hidden", "true"),
                 frames,
               )
           : frames;
+      const lengths = Object.entries(geometry?.vars ?? {}).map(([name, value]) => [
+        `--lf-shot-${name}`,
+        layoutPx(value),
+      ]);
       return h.div
-        .style({ display: "contents" })
+        .class("lf-shotview")
+        .attrs({
+          "data-lf-shot-mode": model.view,
+          "data-lf-shot-scale": model.scale,
+          "data-lf-shot-outlines": String(model.outlines),
+          "data-lf-shot-layout": geometry?.layout,
+          "data-lf-shot-crop": geometry ? String(geometry.crop) : undefined,
+          "data-lf-shot-focus": geometry ? String(geometry.focus) : undefined,
+        })
+        .style({ display: "contents", ...Object.fromEntries(lengths) })
+        .onMount(WatchLayout({ view: model.view, scale: model.scale, geometry }))
         .children(
           toolbar(h, model, optionsId, geometry),
           h.div
@@ -1174,7 +1101,11 @@ function toolbar(
             h.button
               .attrs(pressAttributes("word"))
               .ref(ScaleButton.at(scale))
-              .attr("aria-pressed", String(scale === model.scale))
+              .attrs({
+                "aria-pressed": String(scale === model.scale),
+                popovertarget: optionsId,
+                popovertargetaction: "hide",
+              })
               .prop("lfPreview", () => {
                 const detail =
                   scale === "actual"

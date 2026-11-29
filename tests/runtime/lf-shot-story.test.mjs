@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
-import { Component, Effect } from "/vendor/effect-ui.js";
+import { Effect } from "/vendor/effect-ui.js";
 import { Shot } from "../../packages/default/widgets/shot-component.js";
 
 const metadata = { pixelRatio: 2, focus: undefined };
@@ -20,14 +20,10 @@ const props = () => ({
 });
 const captureOf = (request) => ({
   request,
-  urls: request.sources,
+  urls: request.pair.sources,
   width: 600,
   height: 300,
 });
-const settleLayout = (story) => {
-  for (const { command } of story.pending)
-    if (command.name === "PublishShotLayout") story.resolve(command, Component.noop);
-};
 const reading = { width: 600, height: 300, regions: [], description: "Changed" };
 
 test("a screenshot keeps its current reading until the replacement's mask is ready", () =>
@@ -43,7 +39,6 @@ test("a screenshot keeps its current reading until the replacement's mask is rea
       const load = command("LoadShotCapture");
       const capture = captureOf(load.args.request);
       story.resolve(load, { _tag: "CaptureLoaded", capture });
-      settleLayout(story);
       return capture;
     };
     const outgoing = request(attrs());
@@ -52,10 +47,12 @@ test("a screenshot keeps its current reading until the replacement's mask is rea
       capture: outgoing,
       reading,
     });
-    settleLayout(story);
 
     story.send({ _tag: "ViewChosen", view: "pixels" });
-    const oldMask = { url: "blob:old", paper: { color: "#fff", scheme: "light" } };
+    const oldMask = {
+      url: "data:image/png;base64,b2xk",
+      paper: { color: "#fff", scheme: "light" },
+    };
     story.resolve(command("DrawShotMask"), {
       _tag: "MaskReady",
       capture: outgoing,
@@ -63,7 +60,6 @@ test("a screenshot keeps its current reading until the replacement's mask is rea
       mask: oldMask,
     });
 
-    settleLayout(story);
     const incoming = request(attrs("/revised.png"));
     story.resolve(command("CompareShotCapture"), {
       _tag: "CaptureRead",
@@ -74,7 +70,7 @@ test("a screenshot keeps its current reading until the replacement's mask is rea
     assert.equal(story.model.capture.urls.after, "/after.png");
     assert.equal(story.model.mask.url, oldMask.url);
 
-    const replacement = { ...oldMask, url: "blob:new" };
+    const replacement = { ...oldMask, url: "data:image/png;base64,bmV3" };
     story.resolve(encode, {
       _tag: "MaskReady",
       capture: incoming,
@@ -83,10 +79,6 @@ test("a screenshot keeps its current reading until the replacement's mask is rea
     });
     assert.equal(story.model.capture.urls.after, "/revised.png");
     assert.equal(story.model.mask.url, replacement.url);
-    const release = command("ReleaseShotMask");
-    assert.equal(release.args.url, oldMask.url);
-    story.resolve(release, Component.noop);
-    settleLayout(story);
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("the slider toggles its endpoints without undoing a drag or forgetting its position", () =>
@@ -104,8 +96,6 @@ test("the slider toggles its endpoints without undoing a drag or forgetting its 
     story.send({ _tag: "DividerRead", position: 23 });
     click();
     story.send({ _tag: "ViewChosen", view: "pair" });
-    settleLayout(story);
     story.send({ _tag: "ViewChosen", view: "slider" });
     assert.equal(story.model.position, 23);
-    settleLayout(story);
   }).pipe(Effect.scoped, Effect.runSync));

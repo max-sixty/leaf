@@ -19,11 +19,12 @@
  * reads rendered descendants when a project makes the target `display: contents`. A suggestion never creates a second RHS surface or
  * geometry model of its own. */
 import { nothing } from "/vendor/lit.js";
-import { registerContribution, says } from "/runtime/widget-api.js";
+import { says } from "/runtime/widget-api.js";
 import { LeafElement } from "/runtime/lib/leaf-element.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { foldBlock } from "../runtime/dom/motion.js";
+import { registerContribution } from "../runtime/features/contributions.js";
 import { renderRetired, textNodesUnder } from "../runtime/readings/passages.js";
 import { alignText } from "/runtime/lib/text-alignment.js";
 import { shownParts } from "../runtime/dom/geometry.js";

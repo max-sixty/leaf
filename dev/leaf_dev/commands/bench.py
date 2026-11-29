@@ -244,6 +244,7 @@ WORD = "value"
 # tabs and documents by.
 DOCUMENTS = "#docs #d0[source]"
 BENCH_GLOSS = "#bench-gloss"
+BENCH_DIAL = "#bench-dial"
 
 # Leave nothing focused, put the scroller under the window's centre halfway down, less
 # half of `band`: the page, then any scroller inside it there, as a text document's
@@ -497,6 +498,24 @@ def gloss_paragraphs(n: int) -> str:
             "walking skeleton"
             "<span popover>A narrow end-to-end path through the real system.</span>"
             "</lf-gloss> before the full rollout.</p>"
+            for g in range(1, n + 1)
+        ),
+    )
+
+
+def dial_sections(n: int) -> str:
+    """One dial governs all n sections, each with a gist and a foldable gap."""
+    return page(
+        "Reading depths",
+        '<p class="lf-lede">One dial governs the findings below.</p>'
+        '<lf-dial id="bench-dial"></lf-dial>'
+        + "".join(
+            f'<section id="dial-section-{g}"><h2>Finding {g}</h2>'
+            f'<p class="gist">Cache misses explain slowdown {g}.</p>'
+            f'<p class="detail">The cache key changed in release {g}, so every read went to the database.</p>'
+            "<p>Rolling back the key restored the hit rate within minutes.</p>"
+            "<details><summary>Method</summary><p>Compare the hit rates before and after.</p></details>"
+            "</section>"
             for g in range(1, n + 1)
         ),
     )
@@ -850,6 +869,7 @@ COLLECTIONS: dict[str, Collection] = {
     "drafts": Collection(draft_sections),
     "decks": Collection(decks),
     "glosses": Collection(gloss_paragraphs),
+    "dials": Collection(dial_sections),
     "diagrams": Collection(
         lambda n: page(
             "Diagrams",
@@ -1214,6 +1234,15 @@ def aim_at_press(tab: Tab, selector: str) -> Goals:
     tab.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     tab.quiet(600)
     return {}
+
+
+def aim_at_depth(tab: Tab) -> Goals:
+    """Alternate Skim and Read on the page's dial."""
+    skim = tab.sample % 2 == 0
+    depth = "skim" if skim else "read"
+    aim_at_press(tab, f'{BENCH_DIAL} .lf-dial-depth[value="{depth}"]')
+    shown = ".lf-dial-more" if skim else ".detail"
+    return {"painted": ("shows", (f"#dial-section-1 {shown}", ""))}
 
 
 def focus_option(tab: Tab) -> Goals:
@@ -1679,6 +1708,31 @@ def search_word(tab: Tab) -> None:
     tab.page.keyboard.insert_text(WORD)
 
 
+# A row of the margin, which a page whose Page Map lists anything holds.
+MARGIN_ROW = "[data-lf-margin-for]"
+
+
+def aim_at_map(tab: Tab) -> Goals:
+    """Put away the Page Map an earlier sample opened, and leave nothing focused, so
+    `g` starts the go-to sequence."""
+    put_away_map(tab)
+    tab.page.evaluate("() => document.activeElement?.blur()")
+    tab.quiet(400)
+    return {}
+
+
+def open_map(tab: Tab) -> None:
+    """`g` `P`, which opens the Page Map, every group and row of it drawn, on its
+    search."""
+    tab.page.keyboard.press("g")
+    tab.page.keyboard.press("Shift+P")
+
+
+def put_away_map(tab: Tab) -> None:
+    if tab.page.evaluate("() => !!document.querySelector('.lf-page-map-dialog[open]')"):
+        tab.page.keyboard.press("Escape")
+
+
 # Every input, in the order a pass takes them. Those that open the panel's views or
 # add threads and to-dos to the page come after those on the page's own content, and
 # a selection after any revision, which the runtime holds back while the user's
@@ -1767,6 +1821,15 @@ INPUTS: dict[str, Input] = {
         whole=True,
     ),
     "select": Input(triple_click, 4, aim_at_title, each=False, after=400, needs="h1"),
+    "map": Input(
+        open_map,
+        4,
+        aim_at_map,
+        leave=put_away_map,
+        after=400,
+        needs=MARGIN_ROW,
+        whole=True,
+    ),
     "draft": Input(
         type_letter, 20, open_draft, leave=drop_draft, each=False, after=60, needs="h1"
     ),
@@ -1786,6 +1849,9 @@ INPUTS: dict[str, Input] = {
         each=False,
         after=100,
         needs=BENCH_GLOSS,
+    ),
+    "dial": Input(
+        press, 4, aim_at_depth, paints=True, after=400, needs=BENCH_DIAL, whole=True
     ),
     "comment": Input(send, ready=write_comment, paints=True, after=400, needs="h1"),
     "resolve": Input(press, ready=aim_at_resolve, paints=True, after=400, needs="h1"),

@@ -966,7 +966,7 @@ def test_a_row_follows_its_target_through_a_scroller_inside_a_shadow_tree(
     page.evaluate(
         """async (tree) => {
           const { registerContribution } =
-            await window.__lfWidgetApi();
+            await window.__lfCheckApi();
           const host = document.createElement('div');
           const root = host.attachShadow({mode: 'open'});
           root.innerHTML = '<div id="inner" style="height: 100px; overflow: auto">'
@@ -1488,7 +1488,7 @@ def test_a_constrained_target_carries_its_row_through_scroll(
             page.evaluate(
                 """async (position) => {
                   const {registerContribution} =
-                    await window.__lfWidgetApi();
+                    await window.__lfCheckApi();
                   if (window.__nonlinear) {
                     // The case before leaves its host, or its fixed target, and its row.
                     const {host, target, contribution} = window.__nonlinear;
@@ -1589,7 +1589,7 @@ def test_distant_margin_coordinates_follow_small_moves_without_restatement(
     page.evaluate(
         """async () => {
           const {registerContribution} =
-            await window.__lfWidgetApi();
+            await window.__lfCheckApi();
           const main = document.querySelector('main');
           const space = document.createElement('div');
           space.style.cssText = 'position: relative; height: 140000px';

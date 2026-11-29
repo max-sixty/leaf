@@ -2,7 +2,10 @@
    The registration owns data and commands; shared control views retain browser
    capabilities, and each subscribed renderer owns its own paint and geometry.
    Changes in one script publish once. Immediate updates settle subscribed renderers
-   synchronously before focus or control lookup, without selecting a layout here. */
+   synchronously before focus or control lookup, without selecting a layout here. A
+   renderer that draws with Effect UI, as the Page Map does, draws what a settle gives it
+   a microtask later, before the next frame, so a lookup on its surface in the same
+   script finds the controls it already drew and none it is about to. */
 import { commandRun } from "../dom/keyboard/bindings.js";
 import { afterScript } from "../base/rendering.js";
 import { watchCommandAvailability } from "../dom/keyboard/scopes.js";

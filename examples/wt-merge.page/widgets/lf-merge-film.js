@@ -404,11 +404,11 @@ export const MergeFilm = Html.component({
       case "Sought":
         return seek(message.time);
       case "HeldChapter":
-        return run.starts[message.chapter] === undefined
-          ? $
-          : seek(heldTime(run, message.chapter)).run(
+        return Object.hasOwn(run.starts, message.chapter)
+          ? seek(heldTime(run, message.chapter)).run(
               RevealOnPhone.make({ target: "film" }),
-            );
+            )
+          : $;
       case "Stepped": {
         const chapters = Object.keys(run.starts);
         const index = chapters.indexOf(chapter) + message.direction;

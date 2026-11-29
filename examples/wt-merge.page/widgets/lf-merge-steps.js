@@ -5,6 +5,7 @@
 
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
+import { elementById } from "/runtime/widget-api.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 
 const AuthoredNode = Schema.instanceOf(HTMLElement);
@@ -52,7 +53,7 @@ const FollowFilm = Mount.make(
               if (!filmId || !(target instanceof Element)) return;
               const row = target.closest("li");
               const step = steps.find((step) => step.row === row);
-              const film = list.ownerDocument.getElementById(filmId);
+              const film = elementById(filmId, list);
               if (step && !step.button.disabled && film?.matches("lf-merge-film"))
                 film.seekChapter = step.button.value;
             },

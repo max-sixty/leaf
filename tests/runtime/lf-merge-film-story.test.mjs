@@ -21,6 +21,8 @@ const story = (steps) =>
 test("a held chapter pauses the clock and play continues from that outcome", () =>
   story((s) => {
     assert.equal(chapter(s.model), "setup");
+    s.send(MergeMessage.HeldChapter({ chapter: "constructor" }));
+    assert.equal(chapter(s.model), "setup");
     s.send(MergeMessage.PressedPlay());
     s.send(MergeMessage.HeldChapter({ chapter: "rebase" }))
       .expectExact(RevealOnPhone.make({ target: "film" }))

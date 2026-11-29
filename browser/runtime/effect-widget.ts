@@ -9,7 +9,8 @@
    - By default it draws in a box of its own before the authored children: a
      `display: contents` `div` marked as words the source lacks (`data-lf-gen`), so
      what it draws comes first in reading and focus order, as a tab strip comes before
-     its panels. A widget that draws its authored children in their place hides them
+     its panels. The box passes on the height the widget is told to fill
+     (`--lf-full-height`), so what the view draws fills it as the widget would. A widget that draws its authored children in their place hides them
      from its stylesheet while it draws. lf-gloss.js decorates its authored children from
      here: `inputs` hands it the author's nodes, and a Mount listens to them and tells
      `update` what the user and the browser did to them.
@@ -169,7 +170,10 @@
    element's `error` and show Leaf's failure box beside the authored children, which
    stay visible: a shadow root that failed shows them through a bare slot. A later
    successful reading of the inputs removes the box; a failed root stands failed until
-   the element connects again.
+   the element connects again. A failure the widget's own drawing reports, as a Mount
+   does with `failSoft`, stands until the adapter starts the next draw, from a set of
+   `state`, a property, an input or a member, which is the widget's next attempt: the
+   box goes as that draw starts, and comes back if it fails too.
 
    Lifecycle. The element dispatches `lf-connect` each time it connects, so Leaf
    dresses its shadow root and makes its sets first; where Leaf cancels the event, the
@@ -674,10 +678,12 @@ export function defineWidget<Props extends object, Model, Msg>(
     #scope: Scope.Closeable | undefined = undefined;
     #container: Node | undefined = undefined;
     #unwatch: (() => void) | undefined = undefined;
-    // The failure box standing beside the authored children, and whether the root
-    // failed, which only connecting again mends.
+    // The failure box standing beside the authored children, whether the root failed,
+    // which only connecting again mends, and whether the inputs last failed to read,
+    // which only reading them again mends.
     #failure: HTMLElement | undefined = undefined;
     #failed = false;
+    #unread = false;
     // Whether the element stands in the document, whether it is dispatching
     // `lf-connect`, whether Leaf answered this connection's, and whether Leaf has set
     // `state` while it stands: nothing mounts before Leaf's sets for the connection. A
@@ -785,9 +791,11 @@ export function defineWidget<Props extends object, Model, Msg>(
         void this.#asked.value;
         const next = inputs?.(this, this.#reread, signal);
         markInputNodes(next);
+        this.#unread = false;
         if (!this.#failed) untracked(() => this.#mended());
         return next;
       } catch (error) {
+        this.#unread = true;
         untracked(() => failSoft(this, error));
       }
     }
@@ -876,11 +884,14 @@ export function defineWidget<Props extends object, Model, Msg>(
 
     // The box a light widget draws in, since Effect UI empties the container it mounts
     // into. It stands first, where a revision's patch keeps the runtime's nodes as it
-    // places the authored ones after them (dom/dom-children.js, `order`).
+    // places the authored ones after them (dom/dom-children.js, `order`). It lays
+    // nothing out, so it passes on the height its widget is told to fill, which doesn't
+    // inherit (`--lf-full-height`, layouts.css): the view's queries ask the widget.
     #box() {
       const box = document.createElement("div");
       box.setAttribute("data-lf-gen", "1");
       box.style.display = "contents";
+      box.style.setProperty("--lf-full-height", "inherit");
       this.prepend(box);
       return box;
     }
@@ -897,6 +908,9 @@ export function defineWidget<Props extends object, Model, Msg>(
     // node the user is on, they land on the datum now carrying its key, or the nearest
     // one still drawn (Focus, typed words and moves, above).
     #redraws() {
+      // A draw the adapter starts is the widget's next attempt, so a failure its drawing
+      // reported goes, and one this draw meets stands again (Failure, above).
+      if (!this.#failed && !this.#unread) this.#mended();
       const restore = holdFocus(this, {
         key: "data-lf-datum",
         alike: false,

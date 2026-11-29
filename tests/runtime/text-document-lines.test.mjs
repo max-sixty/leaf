@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { changes } from "../../packages/default/widgets/lf-text-document.js";
+import { changes, lineCount } from "../../packages/default/widgets/lf-text-document.js";
 
 /** Lines ending in a newline each, as a text ending in one is read. */
 const lines = (/** @type {string[]} */ text) => ({
@@ -54,4 +54,13 @@ test("a rewrite past the walk's cap gives up rather than walk every line", () =>
     changes(before, lines(edited)),
     [0, 500, 1_000, 1_500].map((at) => ({ at, removed: 1, to: at, added: 1 })),
   );
+});
+
+test("the press under a document counts the rows its listing draws", () => {
+  for (const text of ["", "one", "one\n", "a\r\nb\rc\n\nd", "\r\r\n\n"])
+    assert.equal(
+      lineCount(text),
+      text.split(/\r\n|\r|\n/).length,
+      JSON.stringify(text),
+    );
 });

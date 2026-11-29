@@ -312,7 +312,6 @@ const ChartSurface = Mount.makeStream(
         const send = (message: Msg) => Queue.offerUnsafe(queue, message);
         let shown = initial;
         let firstFrame = 0;
-        let measureFrame = 0;
         if (initial.failed) keeps(host, "data-lf-failed", "");
 
         const room = sizeObserver(([entry]) => {
@@ -355,7 +354,6 @@ const ChartSurface = Mount.makeStream(
             room.disconnect();
             legend.disconnect();
             cancelRender(firstFrame);
-            cancelRender(measureFrame);
             surface.first.resolve();
             if (surfaces.get(host) !== surface) return;
             surfaces.delete(host);
@@ -526,14 +524,15 @@ const ChartSurface = Mount.makeStream(
           }),
         ).pipe(Effect.forkScoped);
 
-        // Let light-DOM roots commit before the first geometry read. Measuring
-        // in each mount would lay out the page after each root inserts its box.
+        // Start the chart's pending work after the roots commit, even in a sample
+        // that cannot run an animation frame until the reader scrolls to it.
         if (!initial.failed)
-          measureFrame = nextRender(() =>
+          queueMicrotask(() => {
+            if (signal.aborted) return;
             measure(host, () => {
               if (!signal.aborted) send(Message.Shown());
-            }),
-          );
+            });
+          });
       }),
     ),
 );

@@ -130,9 +130,9 @@ def test_a_detached_board_lets_go_of_a_held_card_and_drags_again_once_back(
     expect(page.locator("#col-todo > #card-heater")).to_have_count(1)
     expect(page.locator(".lf-lift")).to_have_count(0)
 
-    grip = page.locator("#card-heater .lf-grip").bounding_box()
+    # The card glides home as the board draws again; the hover waits for it to rest.
+    page.locator("#card-heater .lf-grip").hover()
     dest = page.locator("#col-done").bounding_box()
-    page.mouse.move(grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2)
     page.mouse.down()
     page.mouse.move(
         dest["x"] + dest["width"] / 2,

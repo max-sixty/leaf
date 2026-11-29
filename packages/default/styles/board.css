@@ -303,7 +303,7 @@ lf-card.lf-lift {
  * controls. The board sets its place and its card's size; this face stays bounded. */
 lf-board .lf-motion-preview {
   position: fixed;
-  z-index: var(--lf-z-page-paint);
+  z-index: 1;
   box-sizing: border-box;
   max-width: 24rem;
   max-height: 3.5rem;

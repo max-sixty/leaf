@@ -34,8 +34,10 @@
     }
   },
   "lf-merge-film": {
-    "description": "An animated, scrubbable film of worktrunk's wt merge, drawn as one SVG in the page's colours, with flags that re-plot the run. Its commits, refs, worktrees and hook chips are commentable visual parts while they are on screen. It holds the moment it shows as its `frame` output.",
-    "attributes": { "required": ["id"] },
+    "description": "An animated, scrubbable film of worktrunk's wt merge, with flags that re-plot the run. Its commits, refs, worktrees and hook chips are commentable while shown. It holds the displayed outcome as its frame output.",
+    "attributes": {
+      "required": ["id"]
+    },
     "content": "empty",
     "outputs": {
       "frame": {

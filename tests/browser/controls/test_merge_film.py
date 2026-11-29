@@ -46,7 +46,7 @@ def test_merge_film_inspection_and_step_availability_follow_the_run(
     resized(page, width, 900)
     inspect = page.get_by_role("button", name="Inspect next element")
     inspect.click()
-    expect(page.locator(".film-picked")).to_have_count(1)
+    expect(page.locator(".film-picked:visible")).to_have_count(1)
     if width < 560:
         page.locator(".film-settings summary").click()
     page.get_by_label("--no-remove", exact=True).check()
@@ -88,41 +88,56 @@ def test_merge_film_terminal_seeks_to_the_result_it_reports(browser, serve, widt
     expect(page.locator('[data-label="commit cb12e61"]:visible')).to_be_visible()
     expect(page.locator(".film-play")).to_have_text("Play")
 
-    # Replacing the composition preserves the user's place, not only film time.
-    position = page.locator(".film-scrub").input_value()
-    for target in (1440 if width == 390 else 390, width):
-        resized(page, target, 900)
-        expect(line).to_be_focused()
-        box = line.bounding_box()
-        assert box["y"] >= 0 and box["y"] + box["height"] <= 900
-        assert line.evaluate("""element => {
-            const box = element.getBoundingClientRect();
-            return element.contains(document.elementFromPoint(
-                box.x + box.width / 2, box.y + box.height / 2));
-        }""")
-        line.press("Space")
-        expect(line).to_be_focused()
-        assert page.locator(".film-scrub").input_value() == position
+    # CSS hides the same terminal. The browser holds its open state and scroll.
+    terminal = page.locator(".film-phone-terminal")
+    log = terminal.locator("[data-lf-scroll]")
+    offset = log.evaluate(
+        """log => {
+          window.phoneTerminalLog = log;
+          log.scrollTop = log.scrollHeight;
+          return log.scrollTop;
+        }"""
+    )
+    assert offset > 0
+    resized(page, 1440, 900)
+    expect(terminal).to_be_hidden()
+    resized(page, width, 900)
+    expect(terminal).to_have_attribute("open", "")
+    assert log.evaluate("log => log === window.phoneTerminalLog")
+    assert log.evaluate("log => log.scrollTop") == offset
+    line.press("Space")
+    expect(line).to_be_focused()
 
-    resized(page, 390, 900)
-    page.locator(".film-settings summary").focus()
-    resized(page, 1440, 900)
-    flag = page.locator("input[name=film-flag-moved]")
-    expect(flag).to_be_focused()
-    resized(page, 390, 900)
-    expect(flag).to_be_focused()
-    box = flag.bounding_box()
-    assert box["y"] >= 0 and box["y"] + box["height"] <= 900
-    expect(page.locator(".film-settings")).to_have_attribute("open", "")
-    page.locator(".film-next").focus()
-    resized(page, 1440, 900)
-    expect(page.locator(".film-play")).to_be_focused()
+
+def test_merge_film_steps_from_a_terminal_line_keep_focus_on_the_nearest_line(
+    browser, serve
+):
+    page = open_page(browser, serve(named_source("wt-merge")))
+    resized(page, 1280, 900)
+    play = page.locator(".film-play")
+    play.focus()
+    for _ in range(3):
+        page.keyboard.press("ArrowRight")
+    expect(page.locator("#step-rebase")).to_have_attribute("data-now", "")
+    lines = page.locator(".film-terminal-line")
+    original = lines.last.get_attribute("data-line")
+    lines.last.focus()
+
+    page.keyboard.press("ArrowLeft")
+    expect(page.locator("#step-squash")).to_have_attribute("data-now", "")
+    expect(page.locator(f'.film-terminal-line[data-line="{original}"]')).to_have_count(
+        0
+    )
+    expect(lines.last).to_be_focused()
+    page.keyboard.press("ArrowRight")
+    expect(page.locator("#step-rebase")).to_have_attribute("data-now", "")
 
 
 def test_merge_film_steps_have_a_keyboard_route(browser, serve):
     source = named_source("wt-merge")
     page = open_page(browser, serve(source))
-    page.locator("#merge-film").evaluate("film => film.seek(1e9)")
+    end = page.locator("#step-end button")
+    end.evaluate("button => button.click()")
 
     for _ in range(100):
         page.keyboard.press("Tab")
@@ -133,12 +148,12 @@ def test_merge_film_steps_have_a_keyboard_route(browser, serve):
     expect(page.locator("#step-setup button:focus-visible")).to_have_count(1)
 
     for key in ("Space", "Enter"):
-        page.locator("#merge-film").evaluate("film => film.seek(1e9)")
+        end.evaluate("button => button.click()")
         page.keyboard.press(key)
         expect(page.locator("#step-setup")).to_have_attribute("data-now", "")
         expect(page.locator(".film-play")).to_have_text("Play")
         expect(
-            page.locator('.film-stage > svg [data-label="commit b72c9e4"]')
+            page.locator('.film-desktop [data-label="commit b72c9e4"]')
         ).to_be_visible()
 
     # A step selected during playback holds its outcome so the explanation stays open.
@@ -148,9 +163,21 @@ def test_merge_film_steps_have_a_keyboard_route(browser, serve):
     page.keyboard.press("Enter")
     expect(page.locator("#step-rebase")).to_have_attribute("data-now", "")
     expect(page.locator(".film-play")).to_have_text("Play")
-    expect(
-        page.locator('.film-stage > svg [data-label="commit f62bab1"]')
-    ).to_be_visible()
+    expect(page.locator('.film-desktop [data-label="commit f62bab1"]')).to_be_visible()
+
+
+def test_merge_film_refuses_unknown_seek_chapters(browser, serve):
+    page = open_page(browser, serve(named_source("wt-merge")))
+    film = page.locator("#merge-film")
+    accepted = film.evaluate("""film => {
+        const source = document.createElement("button");
+        source.value = "constructor";
+        return film.dispatchEvent(new CommandEvent("command", {
+            command: "--seek", source, cancelable: true
+        }));
+    }""")
+    assert accepted is False
+    expect(page.locator("#step-setup")).to_have_attribute("data-now", "")
 
 
 def test_a_step_pressed_on_a_phone_brings_the_film_into_view(browser, serve):
@@ -182,7 +209,7 @@ def test_merge_film_shows_its_whole_phone_stage_in_a_laptop_height_pane(browser,
     page = open_page(browser, serve(source))
     resized(page, 800, 720)
     film = page.locator("#merge-film")
-    expect(film).to_have_attribute("data-phone", "")
+    expect(film.locator(".film-phone")).to_be_visible()
     geometry = film.evaluate(
         """film => {
           film.scrollTop = film.scrollHeight;

@@ -2207,7 +2207,8 @@ def test_sample_reset_keeps_the_keyboard_position_while_loading(browser, serve):
     expect(reset).to_be_focused()
     reset.press("Space")
     reset.press("Enter")
-    rendered(page)
+    # The held navigation keeps the sample's load a pending preparation.
+    rendered(page, facts=("updatesSettled",))
     assert len(held) == 1
     expect(reset).to_be_focused()
     assert page.evaluate("scrollY") == scroll_before

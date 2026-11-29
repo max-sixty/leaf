@@ -396,10 +396,9 @@ authored members it orders, from a Mount, on each change of the args that order 
 
 These helpers keep the user's focus in a moved node, so a reorder needs no
 `holdFocus`; a plain `append` or `insertBefore` of a node already in the page blurs it.
-A moved editable loses its selection even under `moveBefore`. A Leaf editor view
-(`leafEditorView()`) puts it back when its `placeSelection()` is called after the move,
-and the element `defineWidget` defines gives its component no hook on a move, so a
-widget that holds one loses the user's selection when a revision moves it.
+A moved editable loses its native selection even under `moveBefore`. The
+[`defineWidget` adapter](../../../browser/runtime/effect-widget.ts) restores the
+selection of a focused Leaf editor when the widget moves.
 
 ### Shadow stages and styles
 

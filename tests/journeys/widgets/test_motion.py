@@ -81,14 +81,18 @@ def test_motion_recordings_share_native_playback_and_a_sticky_transport(browser,
     videos.last.evaluate("trailing => trailing.pause()")
     # Pause and resume the leading recording natively until it stops on such a
     # position; without one the step cannot tell the fix from the old seek loop, so
-    # the wait's deadline fails the test rather than letting it pass.
+    # the wait's deadline fails the test rather than letting it pass. Such positions
+    # can be rare (macOS's media clock steps by 100 microseconds), so the search
+    # starts over just ahead of the trailing recording long before the leader's end,
+    # which would end the study's playback and leave the next press to replay it.
     page.wait_for_function(
         """() => {
           if (window.resumingLeader) return false;
-          const leading = document.querySelector('video');
+          const [leading, trailing] = document.querySelectorAll('video');
           leading.pause();
           const time = leading.currentTime;
           if (Math.trunc(time * 1e6) !== Math.round(time * 1e6)) return true;
+          if (time > leading.duration / 2) leading.currentTime = trailing.currentTime + 0.1;
           window.resumingLeader = leading.play().finally(() => {
             window.resumingLeader = null;
           });

@@ -37,11 +37,10 @@ from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT, docs
 from leaf_dev.example_data import (
     DEVELOPER_GALLERIES,
-    bound_files,
     data_operations,
     example_versions,
     file_bindings,
-    page_files,
+    file_companions,
     seed_log,
 )
 from leaf_dev.leaf_assets import assets_checkout, pinned_assets, pinned_copy
@@ -217,8 +216,7 @@ def read_fixture(
     arm's launcher from this checkout's root.
     """
     seed = seed_log(source)
-    files = page_files(source)
-    bound = bound_files(source)
+    files, bound, _ = file_companions(source)
     return PageFixture(
         source=source,
         page_files=files if files.is_dir() else None,

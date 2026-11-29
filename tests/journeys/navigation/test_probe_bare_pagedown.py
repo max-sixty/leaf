@@ -7,15 +7,23 @@ Leaf's `landForKey` did in the failing copies: `probe` makes three write-and-res
 pairs and lands the glide, `land` only lands it, `none` only stops it, and `idle`
 presses PageDown with no glide at all. The `anchor-` variants also hold
 `overflow-anchor: none` on the scroller with an infinite animation from the glide's
-start, cancelled in the handler after the landing write, as Leaf's `holdBox` does. The key is never prevented, so the browser's
+start, cancelled in the handler after the landing write, as Leaf's `holdBox` does.
+The `focus-` variants do that too, and `t` first moves focus without scrolling, as
+Leaf's `t` focuses its destination thread card: to a `tabindex=-1` div in flow, or to
+one inside a `position: fixed` carrier anchored to the destination paragraph, as the
+margin's carrier is. The key is never prevented, so the browser's
 page step should carry the window on past where the handler left it."""
 
 import pytest
 from render_harness import held_frames, scroll_settled
 
 PAGE = (
-    "<!doctype html><meta charset=utf-8><style>p{height:60px;margin:0}</style>"
+    "<!doctype html><meta charset=utf-8><style>p{height:60px;margin:0}"
+    "#p63{anchor-name:--dest}"
+    "#carrier{position:fixed;position-anchor:--dest;top:anchor(top);left:700px;width:200px}"
+    "</style>"
     + "".join(f"<p id=p{i}><a href='#p{i}'>Paragraph {i}.</a></p>" for i in range(200))
+    + "<div id=carrier><div id=card tabindex=-1>A card.</div></div>"
 )
 
 SCRIPT = """mode => {
@@ -28,6 +36,14 @@ SCRIPT = """mode => {
     note("key", event.key);
     if (event.key === "t") {
       event.preventDefault();
+      if (mode.startsWith("focus-flow")) {
+        const own = document.createElement("div");
+        own.tabIndex = -1;
+        own.textContent = "In flow.";
+        document.getElementById("p63").append(own);
+        own.focus({preventScroll: true});
+      }
+      if (mode.startsWith("focus-anchored")) document.getElementById("card").focus({preventScroll: true});
       const from = scrollY, goal = from + 1400, t0 = performance.now();
       const tick = (now) => {
         const k = Math.min(1, (now - t0) / 140);
@@ -35,7 +51,7 @@ SCRIPT = """mode => {
         if (k < 1) glide.raf = requestAnimationFrame(tick);
         else { glide.anchoring?.cancel(); glide = null; }
       };
-      const anchoring = mode.startsWith("anchor")
+      const anchoring = mode.startsWith("anchor") || mode.startsWith("focus")
         ? document.scrollingElement.animate(
             [{overflowAnchor: "none"}, {overflowAnchor: "none"}],
             {duration: 140, iterations: Infinity})
@@ -50,7 +66,7 @@ SCRIPT = """mode => {
     cancelAnimationFrame(glide.raf);
     const {goal, anchoring} = glide;
     glide = null;
-    if (mode === "probe" || mode === "anchor-probe") {
+    if (mode.endsWith("probe")) {
       for (const top of [goal, goal - 1457, goal]) {
         const stood = scrollY;
         scrollTo({top, behavior: "instant"});
@@ -64,7 +80,7 @@ SCRIPT = """mode => {
 }"""
 
 
-@pytest.mark.parametrize("mode", ["probe", "land", "none", "idle", "anchor-probe", "anchor-land"])
+@pytest.mark.parametrize("mode", ["probe", "land", "none", "idle", "anchor-probe", "anchor-land", "focus-flow-probe", "focus-anchored-probe"])
 def test_bare_pagedown_steps_after_a_handler_scrolls(mode, browser):
     page = browser.new_page(viewport={"width": 1000, "height": 900})
     page.set_content(PAGE)

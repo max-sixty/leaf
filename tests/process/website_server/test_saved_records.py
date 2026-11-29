@@ -722,8 +722,11 @@ def test_a_settle_after_one_whose_source_moved_as_it_was_checked_publishes(
         assert len(stored["publications"]) == 3
 
 
+# A directory whose names can't be listed, and one whose names can be listed but whose
+# files can't be looked at.
+@pytest.mark.parametrize("mode", [0, 0o400])
 def test_a_page_whose_directory_cant_be_read_whole_is_not_published(
-    page_dir, tmp_path, monkeypatch
+    page_dir, tmp_path, monkeypatch, mode
 ):
     """A record replaces the page whole when it is restored, so a page holding a
     directory the server can't read fails to publish, and the store keeps the page as
@@ -741,7 +744,7 @@ def test_a_page_whose_directory_cant_be_read_whole_is_not_published(
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
         assert restore(site)
         publications = serving(Publications(site, RESTORED), monkeypatch)
-        notes.chmod(0)
+        notes.chmod(mode)
         try:
             with pytest.raises(PermissionError):
                 settle(publications, private)

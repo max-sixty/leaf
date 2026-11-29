@@ -719,9 +719,10 @@ cli_model.cli()
     assert declared(page_dir)["state"] == "waiting"
 
 
-def test_a_reaction_holds_the_turn_as_words_do(claimed, printing, capsys):
-    """A reaction is the user speaking: a 👍 they put on the agent's answer, once
-    acknowledged and unanswered, holds the turn as words under the answer do."""
+def test_a_reaction_lets_the_turn_end_unanswered(claimed, printing, capsys):
+    """A 👍 the user puts on the agent's answer reaches the agent but owes no answer,
+    so once delivered it lets the turn end with no reply, where words under the answer
+    would hold it."""
     session_model.cmd_waiting(claimed)
     session = service_model.page_claim(claimed)
     assert session is not None
@@ -746,7 +747,7 @@ def test_a_reaction_holds_the_turn_as_words_do(claimed, printing, capsys):
     cleanup_model.prompt_turn("s1")
     receive_through(claimed, last_deliverable_seq(claimed))
     hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
-    continued(capsys.readouterr().out)
+    assert capsys.readouterr().out == ""
 
 
 def _stop(capsys):

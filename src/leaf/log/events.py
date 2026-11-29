@@ -80,6 +80,18 @@ def conversation_turns(thread: dict) -> list:
     return [message for message in spoken_turns(thread) if not message.get("ephemeral")]
 
 
+def users_reaction(message: dict) -> bool:
+    """Whether a message is a reaction of the user's, which reaches the agent but
+    owes no answer, so it is no turn (`events.md`, "Reactions"). The agent's emoji
+    answers as its words do.
+
+    The user chose this. A reaction the agent owed an answer, as every message in
+    words is, made the agent answer each 👍 on its answer with a line saying how it
+    read it, which told the user nothing; an agent that sees a reaction asking for
+    something still answers it."""
+    return "emoji" in message and message["author"] != "agent"
+
+
 def exchange(thread: dict) -> list:
     """The conversation's turns and the user's revisions of its messages, in log order.
 
@@ -88,9 +100,14 @@ def exchange(thread: dict) -> list:
     message beside it (`build_threads`, ``revisions``). So only who owes the next word
     reads it (`unanswered_turns`, `workflows`); what a thread says, and what a question
     asked since a message waits on, read the messages (`conversation_turns`). An
-    agent's edit corrects its own words and hands nothing over, so it is no turn."""
+    agent's edit corrects its own words and hands nothing over, so it is no turn, and
+    neither is the user's reaction (`users_reaction`)."""
     return sorted(
-        [*conversation_turns(thread), *thread["revisions"]], key=lambda m: m["seq"]
+        [
+            *(m for m in conversation_turns(thread) if not users_reaction(m)),
+            *thread["revisions"],
+        ],
+        key=lambda m: m["seq"],
     )
 
 
@@ -614,12 +631,12 @@ class _ClosureHistory:
 
 def in_history(event: dict, messages: frozenset[str]) -> bool:
     """Whether a thread's history keeps an event as a turn: a message, of
-    `messages`' kinds, that is no progress, or the user's rewrite of one
-    (`exchange`), or an undo, which `build_threads` keeps only where it takes a turn
-    back: what settles a batch of turns."""
+    `messages`' kinds, that is neither progress nor the user's reaction, or the
+    user's rewrite of one (`exchange`), or an undo, which `build_threads` keeps only
+    where it takes a turn back: what settles a batch of turns."""
     kind = event["kind"]
     if kind in messages:
-        return not event.get("ephemeral")
+        return not event.get("ephemeral") and not users_reaction(event)
     return kind == "undo" or (kind == "edit" and event["author"] != "agent")
 
 
@@ -749,8 +766,8 @@ def unanswered_turns(thread: dict) -> list[dict]:
     else therefore reads as owed an answer, which is the direction to err in — an
     unanswered word is invisible to everyone, while one answer too many costs a reply.
 
-    A reaction is a turn as words are, so a 👍 the user puts on the agent's answer
-    hands the thread back, and the agent's emoji answers as a reply in words does
+    The user's reaction is no turn, so a 👍 the user puts on the agent's answer hands
+    nothing back, while the agent's emoji answers as a reply in words does
     (`events.md`, "Reactions"). Resolution does not enter here: `owed_turns` says
     which closings settle these turns. A user's revision is a turn here
     (`exchange`), and only the turns still in the exchange can be owed.

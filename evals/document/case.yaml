@@ -92,7 +92,7 @@ variants:
     metadata:
       executor: leaf_dev.usability_eval
       scenario: elided
-      purpose: Recover the premise of an elided thread.
+      purpose: Recover the premise of an elided thread, and leave the user's 👍 on the answer unanswered.
       conditions:
         - leaf
   idle:

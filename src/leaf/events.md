@@ -159,8 +159,8 @@ verb declares `attention: true` (`$verbs`). `workflows.attention_reading` compar
 those readings before and
 after the gesture, and the decision survives later replies, versions and to-do endings,
 so a cancellation delivered to the agent stays input after the work it withdrew ends.
-Reports, errors and a render reading holding a failure always carry attention, and agent
-messages never do. Advice in a render reading carries none, and goes with whatever next
+Reports, errors, every message of the user's, a reaction included, and a render reading
+holding a failure always carry attention, and agent messages never do. Advice in a render reading carries none, and goes with whatever next
 reaches the agent (`delivery.deliverable`). An undo carries
 it whenever the gesture it withdraws did: the agent was told of that gesture, so it is
 told of the withdrawal, whether it has yet to read the gesture or has already acted on
@@ -309,10 +309,12 @@ A reaction is a `comment` or `reply` whose content is one emoji (`emoji`) in pla
 names, or a reply, on the message its `parent` names. The agent's is a reply, written
 by `leaf thread reply --emoji`.
 
-A reaction is a message, and every rule for messages applies to it unchanged. The
-user's reaction is a turn the agent owes an answer: it wakes the agent as words do,
-and answers the agent's questions before it in its thread. The agent's answers the
-user's turn as a reply in words does. Admission takes any one emoji, in the form the
+Every message of the user's reaches the agent, and one in words also hands the agent a
+turn it owes an answer. The user's reaction reaches the agent and, like their next
+message in words, answers the agent's questions before it in its thread. It hands the
+agent no turn (`events.users_reaction`), so the agent replies to it only where it has
+something to say. The agent's reaction answers the user's turn as a reply in words
+does. Admission takes any one emoji, in the form the
 record schema's `emoji` pattern states; the layer's `$reactions` lists the emoji the
 browser offers the user to pick from, held to the same form.
 

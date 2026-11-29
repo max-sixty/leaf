@@ -650,12 +650,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
         "comment a newer message answers through": {"kind": "comment"},
         "suggestion": {"kind": "comment", "suggestion": True, **owes("reply")},
         "design comment": {"kind": "comment", "about": "design", **owes("reply")},
-        "reaction on the page": {
-            "kind": "comment",
-            "emoji": "👍",
-            **untitled,
-            **owes("reply"),
-        },
+        "reaction on the page": {"kind": "comment", "emoji": "👍", **untitled},
         "reply": {"kind": "reply", **titled, **owes("reply")},
         "reply in an untitled thread": {
             "kind": "reply",
@@ -687,12 +682,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
             "settled": [{"id": "message:m1", "text": "Can you try the build?"}],
             **owes("reply"),
         },
-        "reaction on a message": {
-            "kind": "reply",
-            "emoji": "👍",
-            **titled,
-            **owes("reply"),
-        },
+        "reaction on a message": {"kind": "reply", "emoji": "👍", **titled},
         "rewritten message": {
             "kind": "edit",
             "text": "Tuesdays, after the report run",

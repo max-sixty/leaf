@@ -454,7 +454,8 @@ const WatchLayout = Mount.make(
       Stream.drop(1),
       Stream.runForEach(() =>
         Effect.callback<void>((resume) => {
-          // Later args arrive during the patch. Say it after the draw commits.
+          // Effect UI publishes new args inline during the patch
+          // (@effect/ui/src/internal/mountRun.ts:118). Wait for the draw to commit.
           queueMicrotask(() => resume(Effect.sync(() => layoutChanged(host))));
         }),
       ),
@@ -488,10 +489,6 @@ const ShotSurface = Mount.makeStream(
           const size = sizeObserver(measure);
           size.observe(stage);
           if (toolbar) size.observe(toolbar);
-          // A new screen height can change Fit even if the stage still has its
-          // previous fitted height. Observe the length CSS uses to bound it.
-          const screen = stage.querySelector(".lf-shot-screen-meter");
-          if (screen) size.observe(screen);
           const read = () =>
             send(Message.AttributesRead({ attributes: readAttributes(host) }));
           const attributes = new MutationObserver(read);
@@ -499,11 +496,15 @@ const ShotSurface = Mount.makeStream(
             attributes: true,
             attributeFilter: watchedAttributes,
           });
+          const listeners = new AbortController();
+          const { signal } = listeners;
+          window.addEventListener("resize", measure, { passive: true, signal });
           measure();
-          return { size, attributes };
+          return { size, attributes, listeners };
         }),
-        ({ size, attributes }) =>
+        ({ size, attributes, listeners }) =>
           Effect.sync(() => {
+            listeners.abort();
             size.disconnect();
             attributes.disconnect();
           }),
@@ -939,9 +940,6 @@ export const Shot = Html.component({
             })
             .onMount(ShotSurface({ host }))
             .children(
-              h.span
-                .class("lf-shot-screen-meter")
-                .attrs({ ...generated, "aria-hidden": "true" }),
               h.div
                 .class("lf-shotcanvas")
                 .attrs(generated)

@@ -1,7 +1,9 @@
 /* The `shared-contribution-actions` eval fails an answer that uses an entry option or
    enum value the runtime refuses, so its rubric spells out the accepted ones. This
    holds that prose to `CONTRIBUTION_ENTRY_SCHEMA`, so a change to the grammar fails
-   here until the rubric scores answers against the same lists. */
+   here until the rubric scores answers against the same lists. The answer draws its
+   entries with `Margin`, whose entries name a `message` in place of a command's
+   `scope` and `activation` (effect-widget.js, `DrawnContribution`). */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -34,10 +36,15 @@ test("the contribution eval's rubric lists exactly the entry grammar", () => {
     ranks: listed(text, /; ranks ([^;]+);/),
     states: listed(text, /; states ([^.]+)\./),
   };
+  const drawn = {
+    ...CONTRIBUTION_ENTRY_SCHEMA,
+    options: [
+      ...CONTRIBUTION_ENTRY_SCHEMA.options.filter(
+        (name) => name !== "scope" && name !== "activation",
+      ),
+      "message",
+    ],
+  };
   for (const [field, words] of Object.entries(lists))
-    assert.deepEqual(
-      [...words].sort(),
-      [...CONTRIBUTION_ENTRY_SCHEMA[field]].sort(),
-      field,
-    );
+    assert.deepEqual([...words].sort(), [...drawn[field]].sort(), field);
 });

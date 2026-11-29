@@ -191,7 +191,7 @@ def test_open_page_map_uses_the_canonical_margin_entry_record_and_live_state(
     page.evaluate(
         """async () => {
           const {registerContribution} =
-            await window.__lfWidgetApi();
+            await window.__lfCheckApi();
           let state = {state: 'engaged', expanded: true, popup: 'dialog',
             pressed: true, disabled: false, behavior: 'disclosure'};
           const read = () => ({entries: [{
@@ -349,7 +349,7 @@ def test_opaque_contribution_identity_holds_in_the_margin_and_the_page_map(
     readings = page.evaluate(
         """async () => {
           const {registerContribution} =
-            await window.__lfWidgetApi();
+            await window.__lfCheckApi();
           const target = document.querySelector('#how-cap');
           window.lfIdentityActivations = [];
           const register = (owner, key, label) => registerContribution({
@@ -374,7 +374,7 @@ def test_opaque_contribution_identity_holds_in_the_margin_and_the_page_map(
     page.evaluate(
         """async () => {
           const {registerContribution} =
-            await window.__lfWidgetApi();
+            await window.__lfCheckApi();
           const target = document.querySelector('#how-cap');
           window.lfIdentityMargins.related = registerContribution({
             key: 'relations', target,
@@ -444,7 +444,7 @@ def test_page_map_keyed_reconciliation_preserves_user_current_location(browser, 
     page = open_page(browser, serve(fixture))
     page.evaluate(
         """async () => {
-          const {registerContribution} = await window.__lfWidgetApi();
+          const {registerContribution} = await window.__lfCheckApi();
           let swapped = false;
           window.lfKeyedCommandRuns = 0;
           const scope = {title: 'On the retained Page Map action', rows: [{
@@ -753,7 +753,7 @@ def test_g_hints_reach_a_late_visible_action_only_location(browser, serve):
     resized(page, 1440, 900)
     page.evaluate("""async () => {
       const {registerContribution} =
-        await window.__lfWidgetApi();
+        await window.__lfCheckApi();
       for (let index = 0; index < 30; index++) {
         registerContribution({key: `capture-${index}`,
           target: document.querySelector(`#action-${index}`),
@@ -1334,7 +1334,7 @@ def test_page_map_disclosure_arrival_yields_to_newer_search(
     page.evaluate(
         """async () => {
           const {registerContribution} =
-            await window.__lfWidgetApi();
+            await window.__lfCheckApi();
           let expanded = false;
           const registration = registerContribution({
             key: 'disclosure', target: document.querySelector('#target'),

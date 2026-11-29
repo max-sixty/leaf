@@ -7,8 +7,16 @@
  * takes one pass through GitHub with a copy of its retrieval state. Its progress
  * and result return to update, which decides what the feed draws next.
  */
-import * as Fx from "/vendor/effect-ui.js";
-import { withCallbackResource } from "/runtime/lib/callback-resource.js";
+import {
+  Command,
+  Effect,
+  Html,
+  Mount,
+  Queue,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import {
   clockValue,
@@ -31,18 +39,6 @@ import { loadMarkdown, renderMarkdown } from "/runtime/lib/markdown.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 
 import { GitHubFeed, Scan, hasMore, initialScan } from "../github-feed.js";
-
-const {
-  Command,
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Queue,
-  Schema,
-  Stream,
-  UiSchema,
-} = Fx;
 
 const DISTANCES = new Map([
   ["all", "For you"],
@@ -238,18 +234,23 @@ const PresentFeed = Mount.makeStream(
               }),
             ),
           );
-          const readings = withCallbackResource(
-            Fx,
-            presentations,
-            (wake) =>
-              /** @type {HeldReading<typeof Reading.Type>} */ (
+          const wakes = yield* Queue.sliding(1);
+          /** @type {HeldReading<typeof Reading.Type>} */
+          const held = yield* Effect.acquireRelease(
+            Effect.sync(
+              () =>
                 new HeldReading(
                   host,
                   () => [...node.querySelectorAll(".feed-list")],
-                  wake,
-                )
-              ),
-            (args, held) => {
+                  () => Queue.offerUnsafe(wakes, undefined),
+                ),
+            ),
+            (reading) => Effect.sync(reading.dispose),
+          );
+          const readings = Stream.zipLatestWith(
+            presentations,
+            Stream.fromQueue(wakes).pipe(Stream.prepend([undefined])),
+            (args) => {
               const { value, shown, limit } = args;
               const incoming = filtered(value, args);
               const prefix = filtered(shown, args).slice(0, limit);

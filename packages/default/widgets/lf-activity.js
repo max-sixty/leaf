@@ -41,8 +41,16 @@
  * Tab memory keeps the drawn presentation through a fresh document: the feed draws it
  * until the first ready reading, which `HeldReading` then compares with it. This never
  * folds events or records a decision. */
-import * as Fx from "/vendor/effect-ui.js";
-import { withCallbackResource } from "/runtime/lib/callback-resource.js";
+import {
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Queue,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import {
   HeldReading,
   tabStore,
@@ -62,8 +70,6 @@ import {
   markdownWords,
 } from "/runtime/lib/markdown.js";
 import { excerptWords } from "/runtime/lib/words.js";
-
-const { Component, Effect, Html, Mount, Schema, Stream, UiSchema } = Fx;
 
 const NAME = 60;
 const STORED = "activity-reading:";
@@ -250,21 +256,30 @@ const HoldRows = Mount.makeStream(
   "HoldActivityRows",
   { args: { host: ActivityProps.fields.host, current: Rows, shown: Rows } },
   (/** @type {HTMLElement} */ node, { host }, changes) =>
-    withCallbackResource(
-      Fx,
-      changes,
-      (wake) =>
-        /** @type {HeldReading<readonly ActivityRowType[]>} */ (
-          new HeldReading(
-            host,
-            () => [
-              ...node.querySelectorAll(".lf-activity-list, .lf-activity-empty"),
-            ],
-            wake,
-          )
-        ),
-      ({ current, shown }, held) => held.hold(current, shown) === current,
-    ).pipe(Stream.filter(Boolean), Stream.as(ActivityMessage.ShowCurrent())),
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const wakes = yield* Queue.sliding(1);
+        /** @type {HeldReading<readonly ActivityRowType[]>} */
+        const held = yield* Effect.acquireRelease(
+          Effect.sync(
+            () =>
+              new HeldReading(
+                host,
+                () => [
+                  ...node.querySelectorAll(".lf-activity-list, .lf-activity-empty"),
+                ],
+                () => Queue.offerUnsafe(wakes, undefined),
+              ),
+          ),
+          (reading) => Effect.sync(reading.dispose),
+        );
+        return Stream.zipLatestWith(
+          changes,
+          Stream.fromQueue(wakes).pipe(Stream.prepend([undefined])),
+          ({ current, shown }) => held.hold(current, shown) === current,
+        ).pipe(Stream.filter(Boolean), Stream.as(ActivityMessage.ShowCurrent()));
+      }),
+    ),
 );
 
 // Keep the drawn presentation in the tab (`KeepInTab`), for the fresh document that

@@ -36,7 +36,7 @@ variants:
     metadata:
       executor: leaf_dev.usability_eval
       scenario: clarification-reply
-      purpose: Ask back in a live thread and clear the obligation when the user replies there.
+      purpose: Ask back in a live thread, clear the obligation when the user replies there, and leave the user's 👍 on the result unanswered.
       conditions:
         - leaf
   resume:

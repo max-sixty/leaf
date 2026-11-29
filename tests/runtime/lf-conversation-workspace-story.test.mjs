@@ -2,11 +2,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
-import { Component, Effect } from "/vendor/effect-ui.js";
+import { Effect } from "/vendor/effect-ui.js";
 import { ShowHeld, StartThread } from "/runtime/widget-services.js";
 import {
+  ConversationComposer,
   ConversationWorkspace,
-  WriteConversation,
 } from "../../examples/developer/feature-gallery.page/widgets/lf-conversation-workspace.js";
 
 const props = () => ({
@@ -44,26 +44,35 @@ test("Feed stays selected for a reveal of a message or reply", () =>
 
 test("a refused conversation restores its text unless the user wrote a new draft", () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ConversationWorkspace, props());
+    const story = yield* Story.make(ConversationComposer, {});
     const send = () => {
-      story.send({ _tag: "TypedConversation" });
+      story.send({ _tag: "TypedConversation", text: "My comment" });
       story
         .send({ _tag: "SubmittedConversation", text: "My comment" })
-        .expectExact(
-          WriteConversation.make({ previous: "My comment", text: "" }),
-          ShowHeld.make(),
-          StartThread.make({ text: "My comment" }),
-        )
-        .resolve(WriteConversation, Component.noop)
-        .resolve(ShowHeld, Component.noop);
+        .expectExact(ShowHeld.make(), StartThread.make({ text: "My comment" }))
+        .resolve(ShowHeld, undefined);
+      assert.equal(story.model.draft, "");
     };
     send();
-    story
-      .resolve(StartThread, "refused")
-      .expectExact(WriteConversation.make({ previous: "", text: "My comment" }))
-      .resolve(WriteConversation, Component.noop);
+    story.resolve(StartThread, "refused").expectNone();
+    assert.equal(story.model.draft, "My comment");
 
     send();
-    story.keepPending(StartThread).send({ _tag: "TypedConversation" });
-    story.resolve(StartThread, "refused").expectExact();
+    story
+      .keepPending(StartThread)
+      .send({ _tag: "TypedConversation", text: "New draft" });
+    story.resolve(StartThread, "refused").expectNone();
+    assert.equal(story.model.draft, "New draft");
+
+    send();
+    story
+      .keepPending(StartThread)
+      .send({ _tag: "TypedConversation", text: "New draft" });
+    story.send({ _tag: "TypedConversation", text: "" });
+    story.resolve(StartThread, "refused").expectNone();
+    assert.equal(story.model.draft, "");
+
+    send();
+    story.resolve(StartThread, "admitted").expectNone();
+    assert.equal(story.model.draft, "");
   }).pipe(Effect.scoped, Effect.runSync));

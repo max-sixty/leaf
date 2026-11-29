@@ -8,16 +8,15 @@
  * Each layout press advances the layout target, including a press on the selected mode.
  * The reader Mount releases held news when it sees a new target. The latest target wins
  * if draws coalesce. A fresh Mount takes the current target as its baseline and lets
- * registration request the initial reading. */
+ * registration request the initial reading. The composer keeps its draft in a child
+ * so typing leaves the index and reader alone. */
 import {
   Command,
   Component,
   Effect,
   Html,
   Mount,
-  Option,
   Queue,
-  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -109,99 +108,65 @@ const WorkspaceMessage = UiSchema.TaggedEnum({
   ClickedShowLists: {},
   ClickedThread: { key: Schema.String },
   ClickedObligation: { id: Schema.String },
-  TypedConversation: {},
-  SubmittedConversation: { text: Schema.String },
-  RefusedConversation: { text: Schema.String, edit: Schema.Number },
   RequestedThread: { key: Schema.String, part: Part },
   PreparedReading: { threads: Schema.Array(Thread), reading: Schema.Number },
 });
 
-const ConversationInput = Html.ref("ConversationInput", "input");
-export const WriteConversation = Command.make(
-  "WriteConversation",
-  { args: { previous: Schema.String, text: Schema.String } },
-  ({ previous, text }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const input = Option.getOrUndefined(yield* refs.lookup(ConversationInput));
-      if (input?.value === previous) input.value = text;
-      return Component.noop;
-    }),
-);
+const ComposerMessage = UiSchema.TaggedEnum({
+  TypedConversation: { text: Schema.String },
+  SubmittedConversation: { text: Schema.String },
+  RefusedConversation: { text: Schema.String, edit: Schema.Number },
+});
 
-// Effect UI's delegated listeners also dispatch to controls in nested roots.
-// Read events within each of the workspace's own control regions so a press or
-// edit in a slotted thread reaches only that thread's widget.
-const ReadControls = Mount.makeStream(
-  "ReadControls",
-  {},
-  (/** @type {HTMLElement} */ workspace) =>
-    Stream.callback(
-      (
-        /** @type {Queue.Queue<typeof WorkspaceMessage.Type, import("effect/Cause").Done>} */ queue,
-      ) =>
-        Effect.gen(function* () {
-          const controller = new AbortController();
-          const options = { signal: controller.signal };
-          yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
-          const send = (/** @type {typeof WorkspaceMessage.Type} */ message) =>
-            Queue.offerUnsafe(queue, message);
-          const compose = workspace.querySelector(":scope > .compose");
-          const input = compose?.querySelector("input");
-          if (!input) return;
-
-          for (const selector of [
-            ":scope > .toolbar",
-            ":scope > .body > .index",
-            ":scope > .compose",
-          ]) {
-            workspace.querySelector(selector)?.addEventListener(
-              "click",
-              (event) => {
-                const button =
-                  event.target instanceof Element && event.target.closest("button");
-                if (!(button instanceof HTMLButtonElement)) return;
-                switch (button.name) {
-                  case "layout": {
-                    const mode = Mode.literals.find((mode) => mode === button.value);
-                    if (mode) send(WorkspaceMessage.ClickedLayout({ mode }));
-                    break;
-                  }
-                  case "show-lists":
-                    send(WorkspaceMessage.ClickedShowLists());
-                    break;
-                  case "thread":
-                    send(WorkspaceMessage.ClickedThread({ key: button.value }));
-                    break;
-                  case "obligation":
-                    send(WorkspaceMessage.ClickedObligation({ id: button.value }));
-                    break;
-                  case "start":
-                    send(WorkspaceMessage.SubmittedConversation({ text: input.value }));
-                    break;
-                }
-              },
-              options,
-            );
-          }
-          input.addEventListener(
-            "input",
-            () => send(WorkspaceMessage.TypedConversation()),
-            options,
-          );
-          input.addEventListener(
-            "keydown",
-            (event) => {
-              // A rendered form would install another delegated submit listener.
-              if (event.key !== "Enter" || event.isComposing) return;
-              event.preventDefault();
-              send(WorkspaceMessage.SubmittedConversation({ text: input.value }));
-            },
-            options,
-          );
-        }),
-    ),
-);
+export const ConversationComposer = Html.component({
+  name: "ConversationComposer",
+  model: Schema.Struct({ draft: Schema.String, edit: Schema.Number }),
+  message: ComposerMessage,
+}).make({
+  init: () => ({ draft: "", edit: 0 }),
+  update: {
+    TypedConversation: ($, { text }) =>
+      $.evolve({ draft: text, edit: $.model.edit + 1 }),
+    SubmittedConversation: ($, { text }) => {
+      if (!text) return $.run(ShowHeld.make());
+      const { edit } = $.model;
+      return $.evolve({ draft: "" }).run(
+        ShowHeld.make(),
+        StartThread.make({ text }).pipe(
+          Command.map((delivery) =>
+            delivery === "admitted"
+              ? Component.noop
+              : ComposerMessage.RefusedConversation({ text, edit }),
+          ),
+        ),
+      );
+    },
+    RefusedConversation: ($, { text, edit }) =>
+      $.model.edit === edit && !$.model.draft ? $.evolve({ draft: text }) : $,
+  },
+  view: (h, { draft }) =>
+    h.form
+      .attrs(offerAttributes("form", "compose"))
+      .on("submit", ({ fields }) =>
+        ComposerMessage.SubmittedConversation({ text: fields.comment ?? "" }),
+      )
+      .children(
+        h.input
+          .attrs(offerAttributes("input"))
+          .attr("name", "comment")
+          .attr("autocomplete", "off")
+          .attr("aria-label", "New conversation")
+          .value(draft)
+          .on("input", ({ value }) =>
+            ComposerMessage.TypedConversation({ text: value }),
+          ),
+        h.button
+          .attrs(pressAttributes("word", "", "Start conversation"))
+          .attr("type", "submit")
+          .attr("data-lf-offer", "submit")
+          .children("Start conversation"),
+      ),
+});
 
 const RegisterReader = Mount.makeStream(
   "RegisterReader",
@@ -337,7 +302,6 @@ const WorkspaceModel = Schema.Struct({
   selected: Schema.NullOr(Schema.String),
   outlets: Schema.Array(Outlet),
   reading: Schema.Number,
-  edit: Schema.Number,
 });
 
 export const ConversationWorkspace = Html.component({
@@ -352,7 +316,6 @@ export const ConversationWorkspace = Html.component({
     selected: null,
     outlets: [],
     reading: 0,
-    edit: 0,
   }),
   update: {
     ClickedLayout: ($, { mode }) => $.evolve({ mode, layout: $.model.layout + 1 }),
@@ -360,24 +323,6 @@ export const ConversationWorkspace = Html.component({
     ClickedThread: ($, { key }) =>
       $.run(OpenThread.make({ thread: key, part: "thread" })),
     ClickedObligation: ($, { id }) => $.run(OpenObligation.make({ id })),
-    TypedConversation: ($) => $.evolve({ edit: $.model.edit + 1 }),
-    SubmittedConversation: ($, { text }) => {
-      if (!text) return $.run(ShowHeld.make());
-      const { edit } = $.model;
-      return $.run(
-        WriteConversation.make({ previous: text, text: "" }),
-        ShowHeld.make(),
-        StartThread.make({ text }).pipe(
-          Command.map((delivery) =>
-            delivery === "admitted"
-              ? Component.noop
-              : WorkspaceMessage.RefusedConversation({ text, edit }),
-          ),
-        ),
-      );
-    },
-    RefusedConversation: ($, { text, edit }) =>
-      $.model.edit === edit ? $.run(WriteConversation.make({ previous: "", text })) : $,
     RequestedThread: ($, { key, part }) => {
       // Shelf already shows every conversation. Feed shows every message and the
       // selected conversation's reply box.
@@ -418,7 +363,6 @@ export const ConversationWorkspace = Html.component({
     return h.div
       .key("workspace")
       .attrs(offerAttributes("div", "workspace"))
-      .onMount(ReadControls())
       .children(
         h.div
           .attrs(offerAttributes("div", "toolbar"))
@@ -431,15 +375,14 @@ export const ConversationWorkspace = Html.component({
                 .key(mode)
                 .attrs(pressAttributes("word", "", mode))
                 .attr("aria-pressed", String(model.mode === mode))
-                .attr("name", "layout")
-                .attr("value", mode)
+                .on("click", WorkspaceMessage.ClickedLayout({ mode }))
                 .children(mode),
             ),
             h.button
               .key("show")
               .attrs(pressAttributes("word", "", "Show updated lists"))
               .attr("disabled", holding ? undefined : "")
-              .attr("name", "show-lists")
+              .on("click", WorkspaceMessage.ClickedShowLists())
               .children("Show updated lists"),
           ),
         h.div.attrs(offerAttributes("div", "body")).children(
@@ -469,8 +412,7 @@ export const ConversationWorkspace = Html.component({
                                 "aria-current",
                                 key === model.selected ? "true" : undefined,
                               )
-                              .attr("name", "thread")
-                              .attr("value", key)
+                              .on("click", WorkspaceMessage.ClickedThread({ key }))
                               .children(label ?? ""),
                           ),
                       ),
@@ -495,8 +437,10 @@ export const ConversationWorkspace = Html.component({
                                 ? null
                                 : h.button
                                     .attrs(pressAttributes("word", "", label))
-                                    .attr("name", "obligation")
-                                    .attr("value", key)
+                                    .on(
+                                      "click",
+                                      WorkspaceMessage.ClickedObligation({ id: key }),
+                                    )
                                     .children(label),
                             ),
                         ),
@@ -506,18 +450,7 @@ export const ConversationWorkspace = Html.component({
             ),
           reader,
         ),
-        h.div.attrs(offerAttributes("div", "compose")).children(
-          h.input
-            .ref(ConversationInput)
-            .attrs(offerAttributes("input"))
-            .attr("name", "comment")
-            .attr("autocomplete", "off")
-            .attr("aria-label", "New conversation"),
-          h.button
-            .attrs(pressAttributes("word", "", "Start conversation"))
-            .attr("name", "start")
-            .children("Start conversation"),
-        ),
+        ConversationComposer(h, {}),
       );
   },
 });

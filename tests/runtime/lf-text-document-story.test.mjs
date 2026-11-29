@@ -1,21 +1,29 @@
 /* A text document's update as stories (`Story`, @effect/ui/testing): what the press
    under its readings does, what the measures its drawing reports change, and what a
    double-click in the preview of an editor's file asks of Leaf, with no page behind
-   it. The drawing itself, its rows, colour and measures, is the browser suite's
+   it; and, as a scene, what its view names while a new value is still drawing. The
+   drawing itself, its rows, colour and measures, is the browser suite's
    (tests/browser/widgets/test_code_and_documents.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Locator, Scene, Story } from "@effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { NavigateToDatum } from "/runtime/widget-services.js";
 import {
+  ReadingsMount,
   ShowWhole,
   TextDocument,
   TextDocumentMessage,
 } from "../../packages/default/widgets/lf-text-document.js";
 
+const readme = { key: "readme", name: "README.md", text: "# Title\n\nWords.\n" };
+const config = {
+  key: "config",
+  name: "config.toml",
+  text: "a = 1\nb = 2\nc = 3\nd = 4\n",
+};
 const props = {
-  value: { key: "readme", name: "README.md", text: "# Title\n\nWords.\n" },
+  value: readme,
   id: "readme-view",
   label: null,
   source: null,
@@ -24,7 +32,7 @@ const props = {
   language: "markdown",
   bound: "start",
 };
-const rest = { all: false, overflows: false, previewBlock: null };
+const rest = { drawn: undefined, all: false, overflows: false, previewBlock: null };
 
 /** @param {(s: any) => void} steps */
 const story = (steps) =>
@@ -67,3 +75,41 @@ test("a double-click in an editor's preview puts the editor's caret on its line"
       .resolve(NavigateToDatum, Component.noop);
     assert.deepEqual(s.model, rest);
   }));
+
+// The args the view hands its readings for `value`, while it names `drawn`.
+const readings = (/** @type {object} */ value, /** @type {unknown} */ drawn) =>
+  ReadingsMount({
+    value,
+    drawn,
+    preview: "markdown",
+    language: "markdown",
+    id: "readme-view",
+    follows: true,
+  });
+
+test("a new file still drawing leaves the caption, count and marks on the words shown", () =>
+  Effect.gen(function* () {
+    const s = yield* Scene.make(TextDocument, props);
+    const named = (/** @type {object} */ file, /** @type {string} */ count) =>
+      s
+        .expect(Locator.tag("figcaption"))
+        .toHaveText(/** @type {any} */ (file).name)
+        .expect(Locator.tag("pre"))
+        .toHaveAttribute("data-lf-identity", `source:${/** @type {any} */ (file).key}`)
+        .expect(Locator.attr("data-lf-datum", "preview"))
+        .toHaveAttribute("data-lf-identity", `preview:${/** @type {any} */ (file).key}`)
+        .expect(Locator.tag("button"))
+        .toHaveText(`Show all ${count} lines`);
+    s.expectMount(readings(readme, undefined));
+    s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: readme }));
+    s.expectMount(readings(readme, readme));
+    named(readme, "4");
+    // The editor opens another file: the readings start drawing it, and until its rows
+    // stand, what the view says is of the file on screen.
+    s.props({ ...props, value: config });
+    s.expectMount(readings(config, readme));
+    named(readme, "4");
+    s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: config }));
+    s.expectMount(readings(config, config));
+    named(config, "5");
+  }).pipe(Effect.scoped, Effect.runSync));

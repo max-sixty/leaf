@@ -48,12 +48,17 @@
  * defineWidget's box, before the `<pre>` the page wrote, which the stylesheet hides
  * once the document has drawn: the figure and its caption, the lf-tabs set and its two
  * panels, the listing's `pre` and `code`, an HTML preview's frame and the text it
- * loads, and the press under the readings with its count, from the value and the
- * Model. The Model holds what the reader did and what the page measured of what they
- * see: whether they asked for the whole document (`all`), whether the reading shown
- * runs past its bound (`overflows`), and the height the Source tab keeps
- * (`previewBlock`). One Mount on the figure (`Readings`) does the rest, since what it
- * writes the renderer can't draw:
+ * loads, and the press under the readings with its count, from the Model. The Model
+ * holds the value the readings last drew (`drawn`), what the reader did and what the
+ * page measured of what they see: whether they asked for the whole document (`all`),
+ * whether the reading shown runs past its bound (`overflows`), and the height the
+ * Source tab keeps (`previewBlock`). Leaf requires the words a widget shows and the
+ * marks naming their value to change together (records/projection/data.js), and a new
+ * value's rows are ready only once the readings have loaded its grammar and rendered
+ * its preview. So the caption, the count, the marks and the frame's text are the drawn
+ * value's: once its rows are ready, the readings say the value (`Drew`), and write the
+ * rows in the draw that names it (`follow`), before the browser paints. One Mount on
+ * the figure (`Readings`) does the rest, since what it writes the renderer can't draw:
  *
  * - The listing's rows, in `code`, which the view gives no children. A new text keeps
  *   the row of each line it leaves, with the selection and colour on it, and rewrites
@@ -68,8 +73,8 @@
  *   measures it tells `update`, which the view draws.
  *
  * It also marks the element `lf-rendered` once the first drawing stands, says each
- * drawing it finishes (`drawn`), waits for the frame to load each text
- * (`followFrame`), and declares the parts a link reaches (`lfElementsFor`). */
+ * drawing once the view names it (`drawn`, `settle`), waits for the frame to load each
+ * text (`followFrame`), and declares the parts a link reaches (`lfElementsFor`). */
 import {
   Command,
   Component,
@@ -943,24 +948,30 @@ function drawLater(readings: Readings, args: ReadingArgs, rendering: number) {
   });
 }
 
-// What the drawing reads: the value, compared as itself, since Leaf names the snapshot
-// that supplied a drawing by the value it set (`drawn`); the preview's kind; the
-// language the source is coloured in; the element's id, which the preview's links to
-// its places name; and whether `for` names a widget whose file the preview may edit.
+// What the drawing reads: the value to draw, compared as itself, since Leaf names the
+// snapshot that supplied a drawing by the value it set (`drawn`); the value the view
+// names now, which the Model holds, undefined until the first draw (`Drew`); the
+// preview's kind; the language the source is coloured in; the element's id, which the
+// preview's links to its places name; and whether `for` names a widget whose file the
+// preview may edit.
 const Value = Schema.declare(
   (value: unknown): value is DocumentValue =>
     typeof value === "string" || (typeof value === "object" && value !== null),
 );
+const Drawn = Schema.UndefinedOr(Schema.NullOr(Value));
 const ReadingArgs = Schema.Struct({
   value: Schema.NullOr(Value),
+  drawn: Drawn,
   preview: Schema.NullOr(Schema.String),
   language: Schema.NullOr(Schema.String),
   id: Schema.String,
   follows: Schema.Boolean,
 });
 type ReadingArgs = typeof ReadingArgs.Type;
+type DrawnValue = typeof Drawn.Type;
 
 export const TextDocumentMessage = UiSchema.TaggedEnum({
+  Drew: { value: Schema.NullOr(Value) },
   PressedMore: {},
   HeldSource: { block: Schema.String },
   Overflowed: { overflows: Schema.Boolean },
@@ -1008,6 +1019,18 @@ class Readings {
   // Whether the latest first click on the Markdown preview went to a link or control in
   // it, which a double-click there must not begin with (`editAtLine`).
   clickedControl = false;
+  // The value the view names, from the Model (`Drew`), and the `show` whose value it is
+  // to name next: its writing of the rows, which `follow` runs in the draw that names
+  // it, and its wait, which `settle` ends once that draw has committed.
+  named: DrawnValue = undefined;
+  #waiting: {
+    value: DocumentValue | null;
+    write: () => void;
+    done: () => void;
+  } | null = null;
+  // The box the page first painted, which the first drawing's measure reads
+  // (`holdSource`).
+  firstBox: number | null = null;
   // The wait for the HTML preview's frame to load the text it was last given
   // (`followFrame`).
   frameText: string | null = null;
@@ -1129,6 +1152,8 @@ class Readings {
   close() {
     this.rendering++;
     this.#controller.abort();
+    this.#waiting?.done();
+    this.#waiting = null;
     this.finishFrame?.();
     this.sizes.disconnect();
     this.sight.disconnect();
@@ -1409,12 +1434,71 @@ class Readings {
     return rendering === this.rendering ? { nodes, markups } : null;
   }
 
+  // Each draw of the root hands the Mount its args. A new value to draw starts `show`.
+  // A new value the view names, which `show` sent (`Drew`), is being drawn in the draw
+  // that hands it over, so the rows `show` prepared for it are written here, beside its
+  // marks, the frame's wait for the text it now holds starts here (`followFrame`), and
+  // `settle` runs once the draw has committed.
+  follow(args: ReadingArgs) {
+    const first = this.seen === null;
+    const { value, drawn } = args;
+    if (first || drawn !== this.named) {
+      this.named = drawn;
+      if (this.#waiting && this.#waiting.value === drawn)
+        try {
+          this.#waiting.write();
+        } catch (error) {
+          failSoft(this.host, error, textOf(drawn ?? null));
+        }
+      this.followFrame(drawn);
+      if (!first) queueMicrotask(() => this.settle(drawn));
+    }
+    if (first || value !== this.seen?.value)
+      this.host.dispatchEvent(new PendingTaskEvent(this.show(args)));
+    this.seen = args;
+  }
+  seen: ReadingArgs | null = null;
+
+  // The view names the value `show` drew, in the task that drew it: Leaf stamps its
+  // marks with that value's revision (`drawn`), in the turn its marks name it, and the
+  // drawing is measured with its caption and count in place (`measure`). The `show`
+  // waiting for that value is done.
+  settle(value: DrawnValue) {
+    if (value === undefined || this.signal.aborted) return;
+    this.host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
+    this.stand();
+    this.measure();
+    if (this.#waiting?.value === value) {
+      this.#waiting.done();
+      this.#waiting = null;
+    }
+  }
+
+  // The drawing stands in place of the written source once its rows do
+  // (text-document.css), and the box the page first painted, the written source's,
+  // which a document drawn on its Source tab keeps (`holdSource`), is read before it.
+  stand() {
+    const { host } = this;
+    if (!this.built || host.classList.contains("lf-rendered")) return;
+    if (this.panels) this.firstBox = host.getBoundingClientRect().height;
+    host.classList.toggle("lf-rendered", true);
+  }
+
+  // Measured once drawn, since until then the host wears the source face
+  // (reading.css), and before the dressing lands, in the task that drew the document,
+  // so a reload on the Source tab moves nothing.
+  measure() {
+    if (this.listed) this.refit();
+    this.holdSource(this.firstBox);
+    this.firstBox = null;
+    this.measureMore();
+  }
+
   // The HTML preview's frame loads each text the view writes in its `srcdoc`, in a task
-  // after the draw that wrote it, so the wait for that load starts in the draw's task,
-  // before the awaits that start `show`.
-  followFrame({ value }: ReadingArgs) {
+  // after the draw that wrote it, so the wait for that load starts in the draw's task.
+  followFrame(value: DrawnValue) {
     const frame = this.preview;
-    const source = textOf(value);
+    const source = textOf(value ?? null);
     if (!(frame instanceof HTMLIFrameElement) || source === this.frameText) return;
     this.frameText = source;
     this.finishFrame?.();
@@ -1461,109 +1545,125 @@ class Readings {
         if (!this.listed && !presented) return drawLater(this, args, rendering);
       }
       // The Markdown preview's next children, prepared before this draw writes
-      // anything, so the source rows and the preview change together in one task
-      // (`preparePreview`).
+      // anything, so the source rows, the preview and the marks naming their revision
+      // change together in one draw (`preparePreview`, `write`).
       const blocks =
         preview === "markdown"
           ? await this.preparePreview(source, file, binding, rendering)
           : null;
       if (rendering !== this.rendering) return;
-      const next = lines(source);
-      const { text } = next;
-      if (this.colours?.lang !== language) {
-        this.colours?.clear();
-        this.colours = language
-          ? new RunColours(language, (error) => {
-              if (host.isConnected)
-                host.dispatchEvent(
-                  new ErrorEvent("error", { error, bubbles: true, composed: true }),
-                );
-            })
-          : null;
-      }
-      const previous = this.lines;
-      this.lines = next;
-      // The first line the new text changes, past the end where it changes none.
-      let from = 0;
-      if (!this.built) {
-        this.starts = fill(this.code, next);
-        this.built = true;
-        this.sight.observe(this.code);
-        this.sizes.observe(this.listing);
-        this.sizes.observe(this.code);
-        if (this.panels && this.preview) {
-          this.sizes.observe(this.panels.preview);
-          this.sizes.observe(this.panels.source);
-          this.sizes.observe(this.preview);
-        }
+      // The rows, the preview and the marks naming their value commit together, in the
+      // draw `Drew` starts, which hands the value back to the readings (`follow`), so
+      // nothing that reads the page between them sees words under another value's
+      // marks. Where the view names this value already, as after a newer value gave way
+      // to this one before it drew, no draw follows, and the rows are written at once.
+      let dressed: Promise<void> | null = null;
+      const write = () => {
+        dressed = this.write(value, blocks, language);
+      };
+      if (value === this.named) {
+        write();
+        this.stand();
+        this.measure();
       } else {
-        // The pre owns provenance and scroll; the code owns its native reach stop.
-        // Rewrite only their source rows, leaving those independent owners in place
-        // while unchanged lines keep their text nodes and selection.
-        const found = changes(previous, next);
-        if (found) from = found[0]?.to ?? Infinity;
-        else
-          while (
-            from < text.length &&
-            previous.text[from] === text[from] &&
-            previous.endings[from] === next.endings[from]
-          )
-            from++;
-        const { touched, starts } = found
-          ? rewrite(this.code, found, next, this.shown, this.starts)
-          : refill(this.code, next, this.shown, this.starts);
-        this.starts = starts;
-        if (this.lineLength)
-          sizeRuns(this.code, text, starts, this.lineLength, this.drawn, touched);
+        const named = new Promise<void>((done) => {
+          this.#waiting?.done();
+          this.#waiting = { value, write, done };
+        });
+        this.send(TextDocumentMessage.Drew({ value }));
+        await named;
       }
-      for (const run of [...this.shown])
-        if (run.parentElement !== this.code) this.shown.delete(run);
-      if (this.colours) {
-        this.colours.changed(text, this.code, from, this.starts);
-        this.colourShown();
-      }
-      const loaded = this.frameLoaded;
-      const shown = this.preview;
-      if (shown instanceof HTMLDivElement && blocks) {
-        setRenderedChildren(shown, blocks.nodes);
-        shown.childNodes.forEach((node, at) =>
-          this.drawnFrom.set(node, blocks.markups[at] ?? ""),
-        );
-        this.previewed = value;
-      }
-      // The box the page first painted, the written source's, which a document drawn
-      // on its Source tab keeps (`holdSource`), read before the drawing replaces it.
-      const first = !host.classList.contains("lf-rendered");
-      const firstBox =
-        this.panels && first ? host.getBoundingClientRect().height : null;
-      // The drawing stands in place of the written source (text-document.css).
-      host.classList.toggle("lf-rendered", true);
-      // The preview's code is coloured and its formulas typeset, as a Markdown body's
-      // are, once it stands in the page, whose face decides its colour.
-      const dressed = shown instanceof HTMLDivElement ? dressCode(shown) : null;
-      this.showLone();
-      if (this.listed) this.refit();
-      // Reports the draw, in the turn its marks name the value (`marks`), so on a Leaf
-      // page comments on its text anchor to the document's data.
-      host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
-      // Measured once drawn, since until then the host wears the source face
-      // (reading.css), and before the dressing lands, in the task that drew the
-      // document, so a reload on the Source tab moves nothing.
-      this.holdSource(firstBox);
-      this.measureMore();
-      if (loaded) await loaded;
+      if (rendering !== this.rendering) return;
+      await this.frameLoaded;
       await dressed;
     } catch (error) {
       if (rendering !== this.rendering) return;
       failSoft(host, error, source);
     }
   }
+
+  // Writes `value`'s rows and its preview's `blocks`, which `show` prepared, and returns
+  // the dressing of the preview's code.
+  write(
+    value: DocumentValue | null,
+    blocks: Awaited<ReturnType<Readings["preparePreview"]>>,
+    language: string | null,
+  ) {
+    const { host } = this;
+    const next = lines(textOf(value));
+    const { text } = next;
+    if (this.colours?.lang !== language) {
+      this.colours?.clear();
+      this.colours = language
+        ? new RunColours(language, (error) => {
+            if (host.isConnected)
+              host.dispatchEvent(
+                new ErrorEvent("error", { error, bubbles: true, composed: true }),
+              );
+          })
+        : null;
+    }
+    const previous = this.lines;
+    this.lines = next;
+    // The first line the new text changes, past the end where it changes none.
+    let from = 0;
+    if (!this.built) {
+      this.starts = fill(this.code, next);
+      this.built = true;
+      this.sight.observe(this.code);
+      this.sizes.observe(this.listing);
+      this.sizes.observe(this.code);
+      if (this.panels && this.preview) {
+        this.sizes.observe(this.panels.preview);
+        this.sizes.observe(this.panels.source);
+        this.sizes.observe(this.preview);
+      }
+    } else {
+      // The pre owns provenance and scroll; the code owns its native reach stop.
+      // Rewrite only their source rows, leaving those independent owners in place
+      // while unchanged lines keep their text nodes and selection.
+      const found = changes(previous, next);
+      if (found) from = found[0]?.to ?? Infinity;
+      else
+        while (
+          from < text.length &&
+          previous.text[from] === text[from] &&
+          previous.endings[from] === next.endings[from]
+        )
+          from++;
+      const { touched, starts } = found
+        ? rewrite(this.code, found, next, this.shown, this.starts)
+        : refill(this.code, next, this.shown, this.starts);
+      this.starts = starts;
+      if (this.lineLength)
+        sizeRuns(this.code, text, starts, this.lineLength, this.drawn, touched);
+    }
+    for (const run of [...this.shown])
+      if (run.parentElement !== this.code) this.shown.delete(run);
+    if (this.colours) {
+      this.colours.changed(text, this.code, from, this.starts);
+      this.colourShown();
+    }
+    const shown = this.preview;
+    if (shown instanceof HTMLDivElement && blocks) {
+      setRenderedChildren(shown, blocks.nodes);
+      shown.childNodes.forEach((node, at) =>
+        this.drawnFrom.set(node, blocks.markups[at] ?? ""),
+      );
+      this.previewed = value;
+    }
+    // The preview's code is coloured and its formulas typeset, as a Markdown body's
+    // are, once it stands in the page, whose face decides its colour.
+    const dressed = shown instanceof HTMLDivElement ? dressCode(shown) : null;
+    this.showLone();
+    return dressed;
+  }
 }
 
 // The drawing on the figure (`Readings`), which draws each change of its args and tells
 // `update` what it measured and what the reader asked of the preview. Each draw it
 // starts is said with a `pending-task`, which settles once that drawing stands.
-const ReadingsMount = Mount.makeStream(
+export const ReadingsMount = Mount.makeStream(
   "Readings",
   { args: ReadingArgs.fields },
   (figure: HTMLElement, initial, changes) =>
@@ -1576,10 +1676,7 @@ const ReadingsMount = Mount.makeStream(
         );
         yield* Effect.addFinalizer(() => Effect.sync(() => readings.close()));
         yield* Stream.runForEach(changes, (args) =>
-          Effect.sync(() => {
-            readings.followFrame(args);
-            readings.host.dispatchEvent(new PendingTaskEvent(readings.show(args)));
-          }),
+          Effect.sync(() => readings.follow(args)),
         );
       }),
     ),
@@ -1624,14 +1721,16 @@ export const TextDocument = Html.component({
     bound: Schema.String,
   }),
   model: Schema.Struct({
+    drawn: Drawn,
     all: Schema.Boolean,
     overflows: Schema.Boolean,
     previewBlock: Schema.NullOr(Schema.String),
   }),
   message: TextDocumentMessage,
 }).make({
-  init: () => ({ all: false, overflows: false, previewBlock: null }),
+  init: () => ({ drawn: undefined, all: false, overflows: false, previewBlock: null }),
   update: {
+    Drew: ($, { value }) => (value === $.model.drawn ? $ : $.evolve({ drawn: value })),
     PressedMore: ($) => $.evolve({ all: true }).run(ShowWhole.make()),
     HeldSource: ($, { block }) =>
       block === $.model.previewBlock ? $ : $.evolve({ previewBlock: block }),
@@ -1648,12 +1747,16 @@ export const TextDocument = Html.component({
         }).pipe(Command.asNoop),
       ),
   },
-  view: (h, { all, overflows, previewBlock }) => {
+  // What the view says of the text, its caption, count, marks and frame, is of the
+  // value the readings last drew (`drawn`), so it changes with the words it names; the
+  // value to draw next goes to the readings.
+  view: (h, { drawn, all, overflows, previewBlock }) => {
     const { id, label, reference, preview, language, bound } = h.props;
     const value = h.props.value ?? null;
-    const source = textOf(value);
-    const file = fileOf(value);
-    const named = label ?? nameOf(value) ?? h.props.source ?? reference ?? "";
+    const shownValue = drawn ?? null;
+    const source = textOf(shownValue);
+    const file = fileOf(shownValue);
+    const named = label ?? nameOf(shownValue) ?? h.props.source ?? reference ?? "";
     const count = lineCount(source);
     const listing = h.div
       .class("lf-text-document-listing lf-ring-frame")
@@ -1712,10 +1815,17 @@ export const TextDocument = Html.component({
       .attrs(preview ? {} : marks("document", file))
       .ref(View)
       .onMount(
-        ReadingsMount({ value, preview, language, id, follows: reference !== null }),
+        ReadingsMount({
+          value,
+          drawn,
+          preview,
+          language,
+          id,
+          follows: reference !== null,
+        }),
       )
       .children(
-        h.figcaption.children(value === null ? `${named} · no data` : named),
+        h.figcaption.children(shownValue === null ? `${named} · no data` : named),
         ...readings,
         more,
       );

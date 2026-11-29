@@ -553,7 +553,8 @@ def test_a_text_document_is_never_drawn_before_its_text_arrives(browser, serve):
               caption: view.querySelector('figcaption').textContent,
               text: view.querySelector('code')?.textContent ?? '',
             });
-        }).observe(document, {subtree: true, childList: true, characterData: true});
+        }).observe(document, {subtree: true, childList: true, characterData: true,
+                              attributes: true, attributeFilter: ['class']});
         """
     )
     page.goto(url, wait_until="load")

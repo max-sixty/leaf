@@ -134,10 +134,15 @@ COLOURED = """(d) => {
 # How tall the run of a text document's lines at a point stands.
 RUN_HEIGHT = """([x, y]) => document.elementFromPoint(x, y)
   .closest(".lf-text-document-run").getBoundingClientRect().height"""
+# Once Go-to's map has drawn, the first letter of a two-letter code a chip shows, or
+# "" where every code is one letter; null before the map draws.
+PREFIX = """() => {
+  const codes = [...document.querySelectorAll('.lf-go-to-hint')]
+    .filter((chip) => chip.checkVisibility({ visibilityProperty: true }))
+    .map((chip) => chip.dataset.lfHintCode ?? '');
+  return codes.length ? { prefix: codes.find((code) => code.length > 1)?.[0] ?? '' } : null;
+}"""
 # The target of the margin row whose thread card is open.
-# The Go-to chips on screen.
-CHIPS = """[...document.querySelectorAll('.lf-go-to-hint')]
-  .filter((chip) => chip.checkVisibility({ visibilityProperty: true }))"""
 OPEN_ROW = """() => document
   .querySelector('[aria-controls="lf-margin-preview"][aria-expanded="true"]')
   ?.closest("[data-lf-margin-for]")?.dataset.lfMarginFor"""
@@ -564,18 +569,19 @@ def leave_picker(tab: Tab) -> None:
 
 def open_go_to(tab: Tab) -> Goals:
     """Leave nothing focused, arm Go-to (`g`), and note the first letter of a
-    two-letter code its map shows, which `hint_letter` types: on the
-    `contents` page, the contents' rows give the map more targets than letters."""
+    two-letter code its map shows (`PREFIX`), which `hint_letter` types: on the
+    `contents` page, the contents' rows give the map more targets than letters, except
+    at the few sizes whose window shows fewer, where no letter narrows the map."""
     tab.page.evaluate("() => document.activeElement?.blur()")
     tab.page.keyboard.press("g")
-    tab.quiet(600)
-    prefix = tab.page.evaluate(
-        f"() => {CHIPS}.map((chip) => chip.dataset.lfHintCode ?? '')"
-        ".find((code) => code.length > 1)?.[0] ?? null"
-    )
-    if prefix is None:
-        raise click.ClickException("Go-to's map on this page holds no two-letter code")
+    prefix = until(tab.page, PREFIX, "Go-to never drew its map")["prefix"]
+    if not prefix:
+        raise click.ClickException(
+            f"{tab.page.url}: every Go-to code is one letter, so the hint input has no "
+            "letter that narrows the map; measure it on a larger `contents` page"
+        )
     tab.target = {"prefix": prefix}
+    tab.quiet(600)
     return {}
 
 
@@ -1086,7 +1092,7 @@ INPUTS: dict[str, Input] = {
         leave=leave_go_to,
         each=False,
         after=100,
-        needs="lf-toc",
+        needs="lf-toc#contents",
     ),
     "arm": Input(arm_go_to, 8, unfocus, each=False, after=400, needs="lf-toc"),
     "draw": Input(draw_key, 2, halfway, each=False, after=400),

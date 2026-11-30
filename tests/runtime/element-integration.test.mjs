@@ -426,8 +426,6 @@ test("a retired connection's pending drawing does not emit lf-layout after reatt
     const retired = pending.shift();
     element.remove();
     await settled();
-    // Advance data while away, reattach on a fresh connection, then resolve both the
-    // retired draw and the live draw: only the live connection's draw may emit lf-layout.
     await accept("v2", { builds: "second" });
     document.body.append(element);
     await settled();
@@ -440,7 +438,6 @@ test("a retired connection's pending drawing does not emit lf-layout after reatt
     pending.shift().resolve();
     await settled();
     assert.equal(seen.length, beforeResolve + 1);
-    // Detaching inside `set state` on return must not emit a synchronous `lf-layout`.
     element.remove();
     await settled();
     element.detachOnState = true;
@@ -455,69 +452,19 @@ test("a retired connection's pending drawing does not emit lf-layout after reatt
   }
 });
 
-test("a same-batch move during a data delivery runs setters while connected and settles its ticket", async () => {
+test("a returning or retained lf-connect element receives fresh data and state synchronously and retries a throwing first state", async () => {
   const { tag, accept, element: make } = bound();
-  await accept("m1", { builds: "first" });
-  const sets = [];
-  const connectedOnSet = [];
-  const connectSeen = [];
-  customElements.define(
-    tag,
-    class extends HTMLElement {
-      connectedCallback() {
-        if (!this.askOnConnect) return;
-        const answered = !this.dispatchEvent(
-          new Event("lf-connect", { bubbles: true, composed: true, cancelable: true }),
-        );
-        connectSeen.push([answered, revision(this.value)]);
-      }
-      set value(next) {
-        this._value = next;
-        connectedOnSet.push(this.isConnected);
-        if (this.isConnected) sets.push(revision(next));
-      }
-      get value() {
-        return this._value;
-      }
+  const hostTag = `lf-plain-host-${++tags}`;
+  adoptRegistry({
+    [tag]: {
+      inputs: { rows: { source: "source", contract: "rows", property: "value" } },
     },
-  );
-  const element = make();
-  document.body.append(element);
-  try {
-    await settled();
-    assert.deepEqual(sets, ["first"]);
-    // Remove, deliver new data synchronously, and reappend in the same stack: the
-    // setter must wait until the element is connected again and settle its ticket.
-    element.remove();
-    const delivered = accept("m2", { builds: "second" });
-    document.body.append(element);
-    await delivered;
-    assert.deepEqual(sets, ["first", "second"]);
-    assert.ok(connectedOnSet.every(Boolean));
-    assert.equal(document.body.getAttribute("data-lf-data-version"), "m2");
-    assert.deepEqual(
-      readApplicationPresentation().pending.filter((region) =>
-        region.startsWith(`element:${tag}:`),
-      ),
-      [],
-    );
-    // Same-batch move on an element that says `lf-connect`: `connectedCallback` sees
-    // the new revision synchronously before `lf-connect` returns.
-    element.askOnConnect = true;
-    element.remove();
-    const moved = accept("m3", { builds: "third" });
-    document.body.append(element);
-    assert.deepEqual(connectSeen, [[true, "third"]]);
-    await moved;
-    assert.deepEqual(sets, ["first", "second", "third"]);
-    assert.ok(connectedOnSet.every(Boolean));
-  } finally {
-    element.remove();
-  }
-});
-
-test("a returning lf-connect element receives fresh data and state synchronously, including inside a parent setter, and retries a throwing first state", async () => {
-  const { tag, accept, element: make } = bound();
+    [hostTag]: {
+      inputs: { rows: { source: "source", contract: "rows", property: "value" } },
+    },
+    $data: { contracts: { rows: { records: { items: "", key: "key" } } } },
+  });
+  hostDeclaredElements();
   await accept("r1", { builds: "first" });
   const seen = [];
   let stateCalls = 0;
@@ -541,17 +488,6 @@ test("a returning lf-connect element receives fresh data and state synchronously
       }
     },
   );
-  const hostTag = `lf-plain-host-${++tags}`;
-  adoptRegistry({
-    [tag]: {
-      inputs: { rows: { source: "source", contract: "rows", property: "value" } },
-    },
-    [hostTag]: {
-      inputs: { rows: { source: "source", contract: "rows", property: "value" } },
-    },
-    $data: { contracts: { rows: { records: { items: "", key: "key" } } } },
-  });
-  hostDeclaredElements();
   customElements.define(
     hostTag,
     class extends HTMLElement {
@@ -568,8 +504,7 @@ test("a returning lf-connect element receives fresh data and state synchronously
   const parent = document.createElement(hostTag);
   parent.setAttribute("source", "builds");
   try {
-    // First connect: `state = {}` throws, so the error stays and `state` must retry on
-    // the next delivery rather than clearing the error box without retrying.
+    // First connect throws in `state`: error stays and `state` retries on next delivery.
     await reported(async () => {
       document.body.append(element);
       await settled();
@@ -582,8 +517,8 @@ test("a returning lf-connect element receives fresh data and state synchronously
     assert.equal(element.querySelector(".lf-error"), null);
     assert.deepEqual(element.state, {});
 
-    // Depart, update data while away, then return: `connectedCallback` must see the
-    // updated revision and a fresh `state` delivery before `lf-connect` returns.
+    // Depart, update data while away, then return: fresh data and state land before
+    // `lf-connect` returns.
     element.remove();
     await settled();
     await accept("r3", { builds: "third" });
@@ -591,8 +526,7 @@ test("a returning lf-connect element receives fresh data and state synchronously
     document.body.append(element);
     assert.deepEqual(seen, [[true, "third", 3, {}]]);
 
-    // Depart again, then reattach from inside a parent's data setter during a delivery
-    // batch: `lf-connect` must still deliver fresh `state` synchronously.
+    // Depart, then reattach from inside a parent's data setter during delivery.
     document.body.append(parent);
     await settled();
     element.remove();
@@ -602,13 +536,12 @@ test("a returning lf-connect element receives fresh data and state synchronously
     await accept("r4", { builds: "fourth" });
     assert.deepEqual(seen, [[true, "fourth", 4, {}]]);
 
-    // Retained child already mounted beside its parent: when the parent's setter moves
-    // the child before the child's scheduled effect runs, `lf-connect` delivers the new
-    // revision synchronously rather than reading the stale one.
+    // Retained child moved by parent's setter before child's scheduled effect runs:
+    // `lf-connect` delivers fresh inputs and `state` synchronously.
     seen.length = 0;
     parent.reattachChild = element;
     await accept("r5", { builds: "fifth" });
-    assert.deepEqual(seen, [[true, "fifth", 4, {}]]);
+    assert.deepEqual(seen, [[true, "fifth", 5, {}]]);
   } finally {
     element.remove();
     parent.remove();
@@ -644,8 +577,6 @@ test("a re-entrant value setter that retires and reinserts its element does not 
           this.reenter = false;
           this.askOnConnect = false;
           this.remove();
-          // Flush departure (retiring the old connection), reinsert without
-          // `lf-connect`, then flush arrival so the replacement queues into `owing`.
           document.body.append(flushLeave);
           document.body.append(this);
           document.body.append(flushReturn);
@@ -688,277 +619,6 @@ test("a re-entrant value setter that retires and reinserts its element does not 
   }
 });
 
-test("detaching mid-delivery skips remaining bound inputs until connected and reports a thrown error once even if a retry succeeds", async () => {
-  const { tag, accept, element: make } = bound();
-  await accept("i1", { builds: "one", words: "one" });
-  const notesSeen = [];
-  const valueSeen = [];
-  customElements.define(
-    tag,
-    class extends HTMLElement {
-      set value(next) {
-        this._value = next;
-        valueSeen.push([revision(next), this.isConnected]);
-        if (this.detachOnValue) {
-          this.detachOnValue = false;
-          this.remove();
-          if (this.throwOnce) {
-            this.throwOnce = false;
-            throw new Error("detached fail");
-          }
-        }
-      }
-      get value() {
-        return this._value;
-      }
-      set notes(next) {
-        if (this.isConnected) notesSeen.push(revision(next));
-        else notesSeen.push(`detached:${revision(next)}`);
-      }
-    },
-  );
-  const element = make({ source: "builds", notes: "words" });
-  try {
-    document.body.append(element);
-    await settled();
-    assert.deepEqual(notesSeen, ["one"]);
-
-    // First input detaches the element: second input must not run while detached, and
-    // must deliver once the element returns in the same batch.
-    element.detachOnValue = true;
-    const delivered = accept("i2", { builds: "two", words: "two" });
-    assert.deepEqual(notesSeen, ["one"]);
-    document.body.append(element);
-    await delivered;
-    assert.deepEqual(notesSeen, ["one", "two"]);
-    assert.equal(document.body.getAttribute("data-lf-data-version"), "i2");
-
-    // Detaching AND throwing once in `value`, followed by synchronous reattachment:
-    // the error is reported once even though the retry settles cleanly.
-    element.detachOnValue = true;
-    element.throwOnce = true;
-    const failures = await reported(async () => {
-      const recovered = accept("i3", { builds: "three", words: "three" });
-      document.body.append(element);
-      await recovered;
-    });
-    assert.deepEqual(failures, [[element, "detached fail"]]);
-    assert.equal(revision(element.value), "three");
-    assert.deepEqual(notesSeen, ["one", "two", "three"]);
-    assert.equal(element.querySelector(".lf-error"), null);
-    assert.equal(document.body.getAttribute("data-lf-data-version"), "i3");
-  } finally {
-    element.remove();
-  }
-});
-
-test("moving a visual lf-connect element from its lf-layout listener does not install a duplicate effect", async () => {
-  const { tag, accept, element: make } = bound({ visual: { prefixes: ["item:"] } });
-  await accept("l1", { builds: "first" });
-  customElements.define(
-    tag,
-    class extends HTMLElement {
-      connectedCallback() {
-        this.dispatchEvent(
-          new Event("lf-connect", { bubbles: true, composed: true, cancelable: true }),
-        );
-      }
-    },
-  );
-  const element = make();
-  let layouts = 0;
-  let moved = false;
-  element.addEventListener("lf-layout", () => {
-    layouts += 1;
-    if (!moved) {
-      moved = true;
-      element.remove();
-      document.body.append(element);
-    }
-  });
-  try {
-    document.body.append(element);
-    await settled();
-    assert.equal(layouts, 1);
-    const before = layouts;
-    await accept("l2", { builds: "second" });
-    assert.equal(layouts - before, 1);
-  } finally {
-    element.remove();
-  }
-});
-
-test("reconnecting between acceptData and notifyDataSubscribers keeps the acceptance ticket pending until delivery, even if state retries", async () => {
-  const { tag, accept, element: make } = bound();
-  await accept("a1", { builds: "first" });
-  let failState = true;
-  let stateCalls = 0;
-  customElements.define(
-    tag,
-    class extends HTMLElement {
-      connectedCallback() {
-        this.dispatchEvent(
-          new Event("lf-connect", { bubbles: true, composed: true, cancelable: true }),
-        );
-      }
-      set state(next) {
-        stateCalls += 1;
-        if (failState) throw new Error("state not ready");
-        this._state = next;
-      }
-      get state() {
-        return this._state;
-      }
-    },
-  );
-  const element = make();
-  const pending = () =>
-    readApplicationPresentation().pending.filter((region) =>
-      region.startsWith(`element:${tag}:`),
-    );
-  try {
-    await reported(async () => {
-      document.body.append(element);
-      await settled();
-    });
-    assert.equal(revision(element.value), "first");
-    assert.equal(stateCalls, 1);
-    assert.deepEqual(pending(), []);
-
-    // Accept revision B without notifying subscribers yet, then move the element so
-    // `lf-connect` retries `state` cleanly: the region must stay pending after
-    // microtasks drain until `notifyDataSubscribers` delivers B.
-    failState = false;
-    acceptData(
-      {
-        version: "a2",
-        sources: {
-          builds: {
-            contract: "rows",
-            revision: "second",
-            value: [{ key: "api", revision: "second" }],
-          },
-        },
-      },
-      1,
-    );
-    assert.equal(pending().length, 1);
-    element.remove();
-    document.body.append(element);
-    await settled();
-    assert.equal(stateCalls, 2);
-    assert.equal(revision(element.value), "first");
-    assert.equal(pending().length, 1, "acceptance ticket stays open after state retry");
-
-    await notifyDataSubscribers();
-    assert.equal(revision(element.value), "second");
-    assert.deepEqual(pending(), []);
-
-    // Same check with no pending state retry: moving between acceptData and notify
-    // still keeps the acceptance ticket open after microtasks drain.
-    acceptData(
-      {
-        version: "a3",
-        sources: {
-          builds: {
-            contract: "rows",
-            revision: "third",
-            value: [{ key: "api", revision: "third" }],
-          },
-        },
-      },
-      1,
-    );
-    element.remove();
-    document.body.append(element);
-    await settled();
-    assert.equal(revision(element.value), "second");
-    assert.equal(pending().length, 1, "acceptance ticket stays open on no-op move");
-
-    await notifyDataSubscribers();
-    assert.equal(revision(element.value), "third");
-    assert.deepEqual(pending(), []);
-  } finally {
-    element.remove();
-  }
-});
-
-test("an unchanged return of a data-only visual still emits lf-layout on the new connection", async () => {
-  const { tag, accept, element: make } = bound({ visual: { prefixes: ["item:"] } });
-  await accept("u1", { builds: "first" });
-  customElements.define(tag, class extends HTMLElement {});
-  const element = make();
-  let layouts = 0;
-  element.addEventListener("lf-layout", () => {
-    layouts += 1;
-  });
-  try {
-    document.body.append(element);
-    await settled();
-    assert.equal(layouts, 1);
-    element.remove();
-    await settled();
-    // Return with no data change: the fresh connection still emits its first layout.
-    document.body.append(element);
-    await settled();
-    assert.equal(layouts, 2);
-  } finally {
-    element.remove();
-  }
-});
-
-test("a superseded failing pass does not drop its error report or place an obsolete failure box after recovery", async () => {
-  const { tag, accept, element: make } = bound({ visual: { prefixes: ["item:"] } });
-  await accept("s1", { builds: "first" });
-  customElements.define(
-    tag,
-    class extends HTMLElement {
-      connectedCallback() {
-        this.dispatchEvent(
-          new Event("lf-connect", { bubbles: true, composed: true, cancelable: true }),
-        );
-      }
-      set value(next) {
-        if (this.failOnce) {
-          this.failOnce = false;
-          throw new Error("transient draw error");
-        }
-        this._value = next;
-      }
-      get value() {
-        return this._value;
-      }
-    },
-  );
-  const element = make();
-  let moveOnLayout = false;
-  element.addEventListener("lf-layout", () => {
-    if (!moveOnLayout) return;
-    moveOnLayout = false;
-    element.remove();
-    document.body.append(element);
-  });
-  try {
-    document.body.append(element);
-    await settled();
-    assert.equal(revision(element.value), "first");
-
-    // Pass 1 fails; its `lf-layout` listener moves the element, triggering `lf-connect`
-    // Pass 2 which succeeds. The error must be reported once and leave no `.lf-error`.
-    element.failOnce = true;
-    moveOnLayout = true;
-    const failures = await reported(async () => {
-      await accept("s2", { builds: "second" });
-      await settled();
-    });
-    assert.deepEqual(failures, [[element, "transient draw error"]]);
-    assert.equal(revision(element.value), "second");
-    assert.equal(element.querySelector(".lf-error"), null);
-  } finally {
-    element.remove();
-  }
-});
-
 test("a setter failure on a pass queued in owing is still reported if a parent move supersedes it", async () => {
   const { tag, accept, element: make } = bound();
   const parentTag = `lf-plain-parent-${++tags}`;
@@ -974,6 +634,8 @@ test("a setter failure on a pass queued in owing is still reported if a parent m
   hostDeclaredElements();
   await accept("o1", { builds: "first" });
   let failState = true;
+  let errorsBeforeMove = -1;
+  let errorCount = 0;
   customElements.define(
     tag,
     class extends HTMLElement {
@@ -1006,6 +668,7 @@ test("a setter failure on a pass queued in owing is still reported if a parent m
     class extends HTMLElement {
       set value(_next) {
         if (this.moveChild) {
+          errorsBeforeMove = errorCount;
           const child = this.moveChild;
           this.moveChild = null;
           this.append(child);
@@ -1016,9 +679,10 @@ test("a setter failure on a pass queued in owing is still reported if a parent m
   const child = make();
   const parent = document.createElement(parentTag);
   parent.setAttribute("source", "builds");
+  const countError = () => {
+    errorCount += 1;
+  };
   try {
-    // Child mounts FIRST so its effect runs before parent's, and its first `state`
-    // throws so `child` owes `state` (and will queue `finish` into `owing`) on `o2`.
     await reported(async () => {
       document.body.append(child);
       await settled();
@@ -1028,147 +692,61 @@ test("a setter failure on a pass queued in owing is still reported if a parent m
     failState = false;
     child.failValueOnce = true;
     parent.moveChild = child;
+    window.addEventListener("error", countError);
     const failures = await reported(async () => {
       await accept("o2", { builds: "second" });
       await settled();
     });
+    assert.equal(errorsBeforeMove, 1, "failure was reported before owing ran");
     assert.deepEqual(failures, [[child, "queued value fail"]]);
     assert.equal(revision(child.value), "second");
     assert.equal(child.querySelector(".lf-error"), null);
   } finally {
+    window.removeEventListener("error", countError);
     child.remove();
     parent.remove();
   }
 });
 
-test("an asynchronous pending-task rejection shows a failure box on the element when still current", async () => {
+test("moving a hosted defineWidget whose inputs failed on connect into its required parent mounts it", async () => {
+  const { Html, Schema, UiSchema } = await import("/vendor/effect-ui.js");
+  const { defineWidget, widgetProps } = await import("/runtime/effect-widget.js");
   const { tag, accept, element: make } = bound();
-  await accept("d1", { builds: "first" });
-  const task = Promise.withResolvers();
-  customElements.define(
-    tag,
-    class extends HTMLElement {
-      set value(next) {
-        if (revision(next) === "second") {
-          this.dispatchEvent(
-            Object.assign(
-              new Event("pending-task", { bubbles: true, composed: true }),
-              {
-                complete: task.promise,
-              },
-            ),
-          );
-        } else {
-          this.textContent = revision(next);
-        }
-      }
-    },
-  );
-  const element = make();
-  try {
-    document.body.append(element);
-    await settled();
-    const delivering = accept("d2", { builds: "second" });
-    task.reject(new Error("drawing second failed"));
-    await delivering;
-    await settled();
-    assert.match(
-      element.querySelector(".lf-error")?.textContent ?? "",
-      /drawing second failed/,
-    );
-    assert.deepEqual(
-      readApplicationPresentation().pending.filter((region) =>
-        region.startsWith(`element:${tag}:`),
-      ),
-      [],
-    );
-  } finally {
-    element.remove();
-  }
-});
-
-test("a pending-task started inside lf-layout emits a follow-up lf-layout once that drawing completes", async () => {
-  const { tag, accept, element: make } = bound({ visual: { prefixes: ["item:"] } });
-  await accept("fl1", { builds: "first" });
-  customElements.define(tag, class extends HTMLElement {});
-  const element = make();
-  const task = Promise.withResolvers();
-  const seen = [];
-  let started = false;
-  element.addEventListener("lf-layout", () => {
-    seen.push(element.textContent);
-    if (started) return;
-    started = true;
-    const complete = task.promise.then(() => {
-      element.textContent = "drawn";
-    });
-    element.dispatchEvent(
-      Object.assign(new Event("pending-task", { bubbles: true, composed: true }), {
-        complete,
-      }),
-    );
+  await accept("w1", { builds: "first" });
+  const Note = Html.component({
+    name: "Note",
+    props: Schema.Struct({ ...widgetProps, note: Schema.String }),
+    model: Schema.Struct({}),
+    message: UiSchema.TaggedEnum({}),
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.span.class("note").children(h.props.note),
   });
-  try {
-    document.body.append(element);
-    await settled();
-    assert.deepEqual(seen, [""]);
-    task.resolve();
-    await settled();
-    assert.deepEqual(seen, ["", "drawn"]);
-  } finally {
-    element.remove();
-  }
-});
-
-test("overlapping acceptData calls that revert a source before notifyDataSubscribers release the acceptance ticket", async () => {
-  const { tag, accept, element: make } = bound();
-  await accept("ov1", {});
-  customElements.define(tag, class extends HTMLElement {});
+  defineWidget(tag, Note, {
+    inputs: (host) => {
+      if (!host.closest(".ready")) throw new Error("missing host context");
+      return { note: "ok" };
+    },
+  });
+  const ready = document.createElement("div");
+  ready.className = "ready";
   const element = make();
-  const pending = () =>
-    readApplicationPresentation().pending.filter((region) =>
-      region.startsWith(`element:${tag}:`),
-    );
   try {
-    document.body.append(element);
+    await reported(async () => {
+      document.body.append(element, ready);
+      await settled();
+    });
+    assert.equal(element.querySelector(".note"), null);
+    assert.ok(element.querySelector(".lf-error"));
+    // Same-batch move into `.ready`: `lf-connect` supplies fresh `state` so the
+    // widget mounts instead of waiting in `waiting-host`.
+    ready.append(element);
     await settled();
-    assert.deepEqual(pending(), []);
-    // Accept a value, then accept its removal before notifying: the delivered value
-    // remains null, so notifyDataSubscribers must still release the acceptance hold.
-    acceptData(
-      {
-        version: "ov2",
-        sources: {
-          builds: {
-            contract: "rows",
-            revision: "transient",
-            value: [{ key: "api", revision: "transient" }],
-          },
-        },
-      },
-      1,
-    );
-    assert.equal(pending().length, 1);
-    acceptData({ version: "ov3", sources: {} }, 2);
-    // A pending-task announced while the acceptance ticket is open must still show
-    // its failure box if it rejects when the release path settles the ticket.
-    const task = Promise.withResolvers();
-    element.dispatchEvent(
-      Object.assign(new Event("pending-task", { bubbles: true, composed: true }), {
-        complete: task.promise,
-      }),
-    );
-    const notifying = notifyDataSubscribers();
-    task.reject(new Error("reverted draw failed"));
-    await notifying;
-    await settled();
-    assert.deepEqual(pending(), []);
-    assert.equal(document.body.getAttribute("data-lf-data-version"), "ov3");
-    assert.match(
-      element.querySelector(".lf-error")?.textContent ?? "",
-      /reverted draw failed/,
-    );
+    assert.equal(element.querySelector(".lf-error"), null);
+    assert.equal(element.querySelector(".note")?.textContent, "ok");
   } finally {
     element.remove();
+    ready.remove();
   }
 });

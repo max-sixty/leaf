@@ -107,7 +107,7 @@ import {
 } from "./widget-controller.js";
 import { widgetState } from "./widget-state.js";
 import { ElementData } from "./element-data.js";
-import { afterDataDelivery, deliveryGeneration, heldMoved } from "./data.js";
+import { heldMoved } from "./data.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import {
   connectOwner,
@@ -162,7 +162,7 @@ effect(() => {
   });
 });
 
-function host(element, sync = false) {
+function host(element) {
   if (hosted.has(element)) return;
   const descriptor = widgetDescriptor(element);
   const verbs = Object.keys(descriptor?.declaration.verbs ?? {});
@@ -186,44 +186,23 @@ function host(element, sync = false) {
     ? `widget:${descriptor.id}:render`
     : `element:${element.localName}:${++regions}`;
   // Per-connection resources owned from `watchOwner`'s `connect` to its `disconnect`.
-  // Async callbacks and deferred `owing` passes compare `connection` by identity so
+  // Queued `owing` passes and async callbacks compare `connection` by identity so
   // work from a retired connection cannot act after departure or on a later arrival.
 
   let connection = null;
+  // Stays across arrivals so a recorded property whose value stands keeps what the
+  // user changed it to while the element was away.
   let shown = null;
   let written = false;
-  // Whether the element has had a pass of sets.
-  let passed = false;
-  // Whether an explicit `lf-connect` is driving this element synchronously right now.
-  let immediate = false;
   let box = null;
-  const present = (current) => {
-    const ticket = current.region.present((reason) => {
-      if (
-        connection === current &&
-        current.latestTicket === ticket &&
-        element.isConnected
-      )
-        showFailure(element, reason);
-    });
-    return ticket;
-  };
   const claim = (current = connection) => {
-    if (current) current.ticket ??= present(current);
+    if (current)
+      current.ticket ??= current.region.present((reason) => {
+        if (connection === current) showFailure(element, reason);
+      });
   };
-  // A source's accepted reading claims the region until `notifyDataSubscribers` delivers it.
-  const data = new ElementData(element, () => {
-    const current = connection;
-    if (!current) return;
-    const gen = deliveryGeneration();
-    current.acceptedAt = gen;
-    claim(current);
-    afterDataDelivery(() => {
-      if (connection !== current || current.acceptedAt !== gen) return;
-      current.acceptedAt = null;
-      if (!current.deferred) resolveTicket(current, holdsOn(element));
-    });
-  });
+  // A source's accepted reading claims the region, and its delivery draws.
+  const data = new ElementData(element, () => claim());
   // The element may hold nodes no later set makes again, so its failure stands after
   // them, in the tree that shows them.
   if (!failurePlaced(element))
@@ -233,17 +212,6 @@ function host(element, sync = false) {
       (element.shadowRoot ?? element).append(placed);
       return true;
     });
-  // Whether a pass is making its sets, whose claim it settles itself.
-  let passing = false;
-  const whilePassing = (run) => {
-    const previous = passing;
-    passing = true;
-    try {
-      run();
-    } finally {
-      passing = previous;
-    }
-  };
   // A listener on a shadow host sees itself as the target of an event from inside its
   // root, so the element that dispatched is read off the path.
   element.addEventListener(PENDING_TASK, (event) => {
@@ -252,99 +220,86 @@ function host(element, sync = false) {
     announceDrawing(element, event.complete);
     // A draw the element started by itself claims its region, unless a claim already
     // stands open for a pass still to settle. Away, it waits for the return's pass.
-    if (!passing && connection && !connection.ticket) {
-      const ticket = present(connection);
-      connection.latestTicket = ticket;
-      ticket.resolve(Promise.all([drawingOf(element), ...holdsOn(element)]));
+    if (connection && !connection.ticket) {
+      const current = connection;
+      current.region
+        .present((reason) => {
+          if (connection === current) showFailure(element, reason);
+        })
+        .resolve(Promise.all([drawingOf(element), ...holdsOn(element)]));
     }
   });
-  // One set the element is owed, made whether or not another threw.
+  // One set the element is owed, made whether or not another threw. Report the pass's
+  // first failure immediately so a retired or superseded `owing` pass cannot drop it.
   const attempt = (failures, owed) => {
     try {
       owed();
     } catch (error) {
+      if (!failures.length) untracked(() => reportFailure(element, error));
       failures.push(error);
     }
   };
   // The data body and each bound input, which the element's own effect follows.
-  const setInputs = (current, failures) => {
-    const live = () => connection === current && element.isConnected;
-    let wrote = false;
+  const setInputs = (failures) => {
     // What a setter reads is the element's own to follow, never the pass's.
-    if (!written && live())
+    if (!written)
       attempt(failures, () => {
         untracked(() => data.initialize());
         written = true;
-        wrote = true;
       });
-    attempt(failures, () => {
-      if (data.deliver(live)) wrote = true;
-    });
-    return wrote;
+    attempt(failures, () => data.deliver());
   };
-  // How many times `state` was asked for again though the reading stands
-  // (`stateAgain`), and how many of those the last set that returned had heard: a
-  // request made from inside a set is owed another, and so is a set that threw. The
-  // signal has the element's effect make the pass at once. An element out of the page
-  // is set as it returns. Its effect may outlive its leaving by a moment and is told
-  // nothing meanwhile: a set made on an element out of the page asks again from
-  // inside the set, so each telling would make another set, without end.
-  let asks = 0;
-  let answered = 0;
+  // The signal wakes the element's effect (`stateAgain`) and report readers
+  // (`followStateAgain`). An element out of the page is set as it returns; its effect
+  // may outlive its leaving by a moment and is told nothing meanwhile, since a set made
+  // while away can ask again from inside the set without end.
   const askedAgain = signal(0);
   if (controller)
     againBy.set(element, {
       ask: () => {
-        asks += 1;
+        if (connection) connection.needsState = true;
         if (element.isConnected) tick(askedAgain);
       },
       asked: askedAgain,
     });
-  // Whether a pass owes `state`: a reading that moved or is asked for again, or this
-  // arrival has not yet received `state` without throwing (a widget's reading, or the
-  // empty state on a data-only element that said `lf-connect`). `shown` stays across
-  // arrivals so a recorded property whose value stands keeps what the user changed it
-  // to while the element was away.
+  // Whether a pass owes `state`: a reading that moved, a fresh or requested connection,
+  // or, on an element with no verbs that said `lf-connect`, the empty state that says
+  // its inputs are set.
   const owesState = (current, reading) =>
     reading
-      ? !current.stated || reading !== shown || asks !== answered
-      : !current.stated && asked.has(element) && !records;
+      ? current.needsState || reading !== shown
+      : current.needsState && asked.has(element) && !records;
   // `state` comes first, so a recorded property's setter reads the state it belongs to,
   // and each set has its own attempt, so one that throws keeps no other from the
   // element. A pass any of them threw in is owed again whole.
   const setState = (current, reading, failures) => {
     const state = reading ? widgetState(reading) : NO_VERBS;
-    const heard = asks;
     const before = failures.length;
-    attempt(failures, () => untracked(() => Object.assign(element, { state })));
-    for (const { verb, property } of properties) {
-      if (connection !== current || !element.isConnected) return;
-      attempt(failures, () =>
-        untracked(() => {
-          const value = valueOf(reading, verb);
-          if (shown && valueOf(shown, verb) === value) return;
-          if (text(Reflect.get(element, property)) !== value)
-            setProperty(property, value);
-        }),
-      );
-    }
-    if (failures.length > before || connection !== current || !element.isConnected)
+    current.needsState = false;
+    attempt(failures, () => Object.assign(element, { state }));
+    for (const { verb, property } of properties)
+      attempt(failures, () => {
+        const value = valueOf(reading, verb);
+        if (shown && valueOf(shown, verb) === value) return;
+        if (text(Reflect.get(element, property)) !== value)
+          setProperty(property, value);
+      });
+    if (failures.length > before) {
+      current.needsState = true;
       return;
+    }
     shown = reading;
-    answered = heard;
-    current.stated = true;
   };
   // Whether Leaf is setting a recorded property, when an event the element dispatches
   // is its answer to that set. The element may dispatch no `change` for the set, so
   // Leaf tells the property's readers (data.js) as the set returns.
   let setting = false;
   const setProperty = (property, value) => {
-    const previous = setting;
     setting = true;
     try {
       Reflect.set(element, property, value);
     } finally {
-      setting = previous;
+      setting = false;
     }
     heldMoved(element);
   };
@@ -364,40 +319,26 @@ function host(element, sync = false) {
       }
       heldMoved(element);
     });
-  // What a pass's sets came to, said to whoever hears it: the claim, the fail-soft
-  // box, and the readers of a visual's layout. Failures are reported via `reportFailure`
-  // once as each setter phase finishes so superseding or detaching never drops them.
-  const settle = (current, pass, drawing, failures, held) => {
-    const owns = connection === current && current.pass === pass;
+  // What a pass's sets came to, said to whoever hears it: the claim, the fail-soft box,
+  // and the readers of a visual's layout.
+  const settle = (current, drawing, failures, held) => {
+    if (visual && connection === current && element.isConnected) layoutChanged(element);
     if (failures.length) {
-      if (drawing && owns) {
-        current.latestTicket = drawing;
-        drawing.reject(failures[0]);
-      } else {
-        drawing?.resolve(undefined);
-      }
-      if (visual && owns && element.isConnected) layoutChanged(element);
+      drawing?.reject(failures[0]);
       return;
     }
-    if (owns) {
-      current.latestTicket = drawing;
-      box?.remove();
-      box = null;
-    }
+    box?.remove();
+    box = null;
     const drawn = drawingOf(element);
     drawing?.resolve(Promise.all([drawn, ...held]));
-    if (visual && owns && element.isConnected) {
-      layoutChanged(element);
-      // The drawing under way (including one started by `lf-layout`) may redraw the
-      // marks as it lands.
-      if (isDrawing(element))
-        void drawingOf(element).then(
-          () => {
-            if (connection === current && element.isConnected) layoutChanged(element);
-          },
-          () => {},
-        );
-    }
+    // The drawing under way may redraw the marks as it lands.
+    if (visual && isDrawing(element))
+      void drawn.then(
+        () => {
+          if (connection === current && element.isConnected) layoutChanged(element);
+        },
+        () => {},
+      );
   };
   // The pass's claim stands until the pass settles it, so a drawing the element
   // announces before a deferred `state` set waits for that set's drawing too.
@@ -406,29 +347,11 @@ function host(element, sync = false) {
     current.ticket = null;
     return drawing;
   };
-  const resolveTicket = (current, held) => {
-    const drawing = take(current);
-    if (!drawing) return;
-    current.latestTicket = drawing;
-    drawing.resolve(Promise.all([drawingOf(element), ...held]));
-  };
-  const defer = (current, pass) => {
-    current.deferred = true;
-    queueMicrotask(() => {
-      if (connection === current && current.pass === pass && element.isConnected)
-        untracked(() => draw(current));
-    });
-  };
-  const draw = (current, fromConnect = false) => {
+  const draw = (current, reconnecting = false) => {
     askedAgain.value;
     if (connection !== current) return;
-    const pass = ++current.pass;
-    const hadTicket = current.ticket !== null;
-    const wasDeferred = current.deferred;
-    current.deferred = false;
-    if (current.acceptedAt !== null && current.acceptedAt !== deliveryGeneration())
-      current.acceptedAt = null;
-    if (!fromConnect) claim(current);
+    if (reconnecting) current.needsState = true;
+    claim(current);
     const reading = controller?.read() ?? null;
     // A hold the element has on its drawing now leaves this pass's sets undrawn until
     // it ends; one that begins in the draw a set starts does not hold that draw.
@@ -438,146 +361,71 @@ function host(element, sync = false) {
       (reading && !verbs.every((verb) => verb in reading.state)) ||
       data.awaitsDelivery()
     ) {
-      if ((!fromConnect || wasDeferred) && current.acceptedAt !== deliveryGeneration())
-        resolveTicket(current, held);
+      take(current)?.resolve(Promise.all([drawingOf(element), ...held]));
       return;
     }
     const failures = [];
-    let reported = false;
-    const reportOnce = () => {
-      if (reported || !failures.length) return;
-      reported = true;
-      reportFailure(element, failures[0]);
-    };
-    // Always run `data.deliver` with a liveness check so the effect stays subscribed
-    // to every bound input even when the element is mid-move, while skipping setters
-    // and `#sent` writes once detached.
-    let wroteInputs = false;
-    whilePassing(() => {
-      wroteInputs = setInputs(current, failures);
-    });
-    reportOnce();
-    // A setter (or error listener) may have retired this connection or started a newer pass.
-    if (connection !== current || current.pass !== pass) return;
-    // Mid-stack removal (before or during `setInputs`) may be a same-batch move rather
-    // than a departure: keep the ticket open and retry once connected while a departure
-    // retires the connection first.
-    if (!element.isConnected) {
-      claim(current);
-      defer(current, pass);
-      return;
-    }
-    const owes = owesState(current, reading);
-    // A retained `lf-connect` with nothing to deliver leaves any acceptance ticket open
-    // until `notifyDataSubscribers` delivers it; a redundant scheduled effect after an
-    // eager `lf-connect` skips emitting a second `lf-layout`.
-    if (current.settled && !wroteInputs && !owes && !failures.length) {
-      if (fromConnect) {
-        if (!wasDeferred) return;
-      } else if (!hadTicket) {
-        resolveTicket(current, held);
-        return;
-      }
-    }
-    claim(current);
+    setInputs(failures);
+    if (connection !== current) return;
     const finish = () => {
-      if (connection !== current || current.pass !== pass) return;
-      if (!element.isConnected) {
-        defer(current, pass);
-        return;
-      }
-      if (owesState(current, reading)) {
-        whilePassing(() => setState(current, reading, failures));
-        reportOnce();
-      }
-      if (connection !== current || current.pass !== pass) return;
-      if (!element.isConnected) {
-        defer(current, pass);
-        return;
-      }
-      passed = true;
-      current.settled = true;
-      untracked(() => settle(current, pass, take(current), failures, held));
-      // Keep the region pending if `acceptData` has staged a delivery that
-      // `notifyDataSubscribers` has not yet published.
-      if (connection === current && current.acceptedAt === deliveryGeneration())
-        claim(current);
-      if (
-        current.mounted ||
-        !descriptor ||
-        connection !== current ||
-        !element.isConnected
-      )
-        return;
-      current.mounted = true;
+      if (connection !== current) return;
+      if (owesState(current, reading)) setState(current, reading, failures);
+      if (connection !== current) return;
+      const first = current.firstPass;
+      current.firstPass = false;
+      settle(current, take(current), failures, held);
+      if (!first || !descriptor) return;
       const read = () =>
         void (connection === current && element.isConnected && widgetMounted());
       void drawingOf(element).then(read, read);
     };
-    // The first pass, or one an explicit `lf-connect` asked for, is made at once so
+    // The first pass of each connection, or an explicit `lf-connect`, runs at once so
     // the element reads it as it builds. A later `state` waits its turn among the
     // readings its publication moved.
-    if (immediate || !passed || !owes) return finish();
+    if (current.firstPass || reconnecting || !owesState(current, reading))
+      return untracked(finish);
     owing.set(element, finish);
     tick(owed);
   };
-  const connectNow = () => {
-    const previous = immediate;
-    immediate = true;
-    try {
-      const before = connection;
-      connectOwner(element);
-      if (!passing && before && connection === before && element.isConnected)
-        untracked(() => draw(before, true));
-    } finally {
-      immediate = previous;
-    }
-  };
-  hosted.set(element, connectNow);
-  const previous = immediate;
-  if (sync) immediate = true;
-  try {
-    watchOwner(element, {
-      // A paint that mounts the element connects it inside that paint, and what the
-      // connection reads is its own to follow, never that paint's.
-      connect: () =>
-        untracked(() => {
-          const region = descriptor
-            ? attachWidgetPresentation(descriptor.id, "render")
-            : attachApplicationPresentation(name);
-          const leaveData = data.connect(name);
-          let stop = null;
-          const current = {
-            region,
-            ticket: null,
-            latestTicket: null,
-            acceptedAt: null,
-            mounted: false,
-            stated: false,
-            settled: false,
-            deferred: false,
-            pass: 0,
-            leave: () => {
-              stop?.();
-              leaveData?.();
-              region.disconnect();
-            },
-          };
-          connection = current;
-          const dispose = effect(() => draw(current));
-          if (connection !== current) dispose();
-          else stop = dispose;
-        }),
-      disconnect() {
-        const previous = connection;
-        connection = null;
-        owing.delete(element);
-        previous?.leave();
-      },
-    });
-  } finally {
-    immediate = previous;
-  }
+  hosted.set(element, () => {
+    const before = connection;
+    connectOwner(element);
+    if (before && connection === before && element.isConnected)
+      untracked(() => draw(before, true));
+  });
+  watchOwner(element, {
+    // A paint that mounts the element connects it inside that paint, and what the
+    // connection reads is its own to follow, never that paint's.
+    connect: () =>
+      untracked(() => {
+        const region = descriptor
+          ? attachWidgetPresentation(descriptor.id, "render")
+          : attachApplicationPresentation(name);
+        const leaveData = data.connect(name);
+        let stop = null;
+        const current = {
+          region,
+          ticket: null,
+          firstPass: true,
+          needsState: true,
+          leave: () => {
+            stop?.();
+            leaveData?.();
+            region.disconnect();
+          },
+        };
+        connection = current;
+        const dispose = effect(() => draw(current));
+        if (connection !== current) dispose();
+        else stop = dispose;
+      }),
+    disconnect() {
+      const previous = connection;
+      connection = null;
+      owing.delete(element);
+      previous?.leave();
+    },
+  });
 }
 
 // An element that asks is driven before its `lf-connect` returns, and hears, by the
@@ -597,7 +445,7 @@ document.addEventListener(CONNECT, (event) => {
     asked.add(element);
     const connectNow = hosted.get(element);
     if (connectNow) connectNow();
-    else host(element, true);
+    else host(element);
     if (!entry.verbs || widgetDescriptor(element)) event.preventDefault();
   });
 });

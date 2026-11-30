@@ -134,7 +134,7 @@ const ownerWatch = () =>
     leave: (element) => notifyOwners(element, "disconnect"),
   }));
 
-/** Synchronously flush pending arrivals and connect `owner` if it stands. */
+/** Synchronously flush pending owner mutations and connect `owner` if it stands. */
 export const connectOwner = (owner) => {
   if (owners.has(owner)) offerOwner?.(owner);
 };

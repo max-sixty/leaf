@@ -1064,6 +1064,7 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     # Off the field, it says the thread's word before Reply, which isn't Resolved yet.
     page.locator(panel_view("thread")).focus()
     expect(lead(page)).not_to_contain_text("Resolved")
+    expect(page.locator(".lf-fp-opened")).not_to_have_attribute("data-lf-resolved", "")
     expect(page.locator(".lf-fp-messages > .lf-page-thread")).not_to_have_attribute(
         "data-lf-resolved", ""
     )
@@ -1075,16 +1076,32 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     assert page.evaluate(SEATS) == seats
     notice.click()
     expect(page.locator(".lf-fp-head .lf-reopen")).to_be_visible()
+    expect(page.locator(".lf-fp-opened")).to_have_attribute("data-lf-resolved", "")
+    expect(page.locator(".lf-floating-panel")).not_to_have_attribute(
+        "data-lf-resolved", ""
+    )
     expect(page.locator(".lf-fp-messages > .lf-page-thread")).to_have_attribute(
         "data-lf-resolved", ""
     )
-    # Who resolved it, which Reopen's name says only to a pointer resting on it.
+    # Who resolved it, which Reopen's name says only to a pointer resting on it, and
+    # the field's end offers Reopen R at rest while typing still says Reply to reopen….
     expect(lead(page)).to_contain_text(re.compile(r"Resolved by \w+"))
-    expect(page.locator(".lf-fp-field .lf-compose-placeholder-enters")).to_have_text(
-        "Reply to reopen…"
-    )
+    reopen_press = page.locator(".lf-fp-field .lf-compose-press")
+    expect(reopen_press.locator(".lf-compose-press-word")).to_have_text("Reopen")
+    expect(reopen_press.locator("kbd")).to_have_text("R")
     box.focus()
     expect(words).to_have_text("Reply to reopen…")
+    settled(page)
+    assert page.evaluate(SEATS) == seats
+    page.locator(panel_view("thread")).focus()
+    expect(reopen_press).to_be_visible()
+    with sending(page, "reopening via the field's end press"):
+        reopen_press.click()
+    expect(page.locator(".lf-fp-head .lf-resolve")).to_be_visible()
+    expect(page.locator(".lf-fp-opened")).not_to_have_attribute("data-lf-resolved", "")
+    expect(page.locator(".lf-fp-messages > .lf-page-thread")).not_to_have_attribute(
+        "data-lf-resolved", ""
+    )
     settled(page)
     assert page.evaluate(SEATS) == seats
 

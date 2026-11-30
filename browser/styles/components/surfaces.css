@@ -635,18 +635,16 @@ summary {
   --lf-msg-user-ink: var(--lf-ok-ink);
   --lf-msg-agent-ink: var(--lf-accent);
 }
-/* An open resolved thread drops active emphasis instead of recoloring the chrome: user
-   messages step down from lifted --lf-card onto flat --lf-paper, and party names and
-   message prose quiet into neutral settled ink (--lf-muted / --lf-ink-2), matching
-   resolved rows in Threads while keeping WCAG AA contrast in both schemes. */
+/* An open resolved thread recesses onto the settled surface while preserving
+   user-vs-agent formatting as an orthogonal axis: both message bands step below paper
+   with user staying one notch lighter than agent, party names keep their green/blue
+   hues, and prose steps down to --lf-ink-2. */
 .lf-page-thread[data-lf-resolved] {
-  --lf-ground: var(--lf-paper);
-  --lf-msg-user-ground: var(--lf-paper);
-  --lf-msg-agent-ground: var(--lf-paper);
-  --lf-msg-user-ink: var(--lf-muted);
-  --lf-msg-agent-ink: var(--lf-muted);
-  --lf-msg-ink: var(--lf-muted);
-  color: var(--lf-muted);
+  --lf-ground: var(--lf-settled-ground);
+  --lf-msg-user-ground: var(--lf-settled-user-ground);
+  --lf-msg-agent-ground: var(--lf-settled-ground);
+  --lf-msg-ink: var(--lf-ink-2);
+  color: var(--lf-ink-2);
 }
 .lf-thread-transcript > :is(.lf-msg:not([data-lf-summarized]), .lf-thread-working) {
   --lf-msg-rest-ground: var(--lf-msg-agent-ground);

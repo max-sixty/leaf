@@ -59,14 +59,8 @@ from leaf.source.render_checks import (
     wait_until_ready,
 )
 from leaf_dev import ROOT
-from leaf_dev.arms import (
-    codex_home,
-    codex_program,
-    copy_working,
-    environment,
-    install_codex_plugin,
-    run_directory,
-)
+from leaf_dev.arms import copy_working, environment, run_directory
+from leaf_dev.sandbox import codex_home, codex_program, install_codex_plugin
 from leaf_dev.startup import observe_startup as record_startup
 from leaf_website import SITE_MANIFEST
 

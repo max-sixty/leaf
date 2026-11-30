@@ -10,7 +10,7 @@ from contextlib import contextmanager, nullcontext
 from functools import partial
 from pathlib import Path
 
-from leaf_dev.arms import Arm, own_source, served_page, serving_source
+from leaf_dev.arms import Arm, own_source
 from leaf_dev.browser import load, tab
 from leaf_dev.commands._bench.clock import ContentClock, main_thread_clock
 from leaf_dev.commands._bench.inputs import (
@@ -31,6 +31,7 @@ from leaf_dev.example_data import data_file, named_source
 from leaf_dev.main_thread import SCRIPT as MAIN_THREAD
 from leaf_dev.main_thread import main_thread
 from leaf_dev.painted import SCRIPT as PAINTED
+from leaf_dev.serving import served_page, serving_source
 
 # A half second in which the page's main thread spends under this is quiet; two in a
 # row end the load (`cpu_pass`), or QUIET_TRIES half seconds on a host too busy for

@@ -1045,8 +1045,9 @@ def test_the_release_ask_over_http_is_the_shared_check(tmp_path, monkeypatch):
     is posted on its section."""
     from leaf.agents.thread import post_reply, title_event
     from leaf.log.event_log import append_event, read_events
-    from leaf_dev.arms import run_leaf, serving
+    from leaf_dev.arms import run_leaf
     from leaf_dev.review_scenario import post, prepare
+    from leaf_dev.serving import serving
 
     state, page = tmp_path / "state", tmp_path / "page"
     prepare(ROOT, state, page)

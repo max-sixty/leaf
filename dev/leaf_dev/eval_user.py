@@ -37,16 +37,12 @@ import click
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 
-from leaf_dev.arms import (
-    MODELS,
-    environment,
-    run_agent,
-    scratch,
-    trace_result,
-    trace_summary,
-)
+from leaf_dev.arms import MODELS, environment
 from leaf_dev.browser import Window, headless_shell, load, settle, tab
 from leaf_dev.eval_cases import definition
+from leaf_dev.sandbox import scratch
+from leaf_dev.sessions import run_agent
+from leaf_dev.traces import trace_result, trace_summary
 
 # A decision can leave the page through Copy. User and judge browsers accept that
 # permission alike; the headless shell otherwise refuses a normal clicked write.

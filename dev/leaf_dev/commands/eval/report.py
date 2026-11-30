@@ -40,9 +40,10 @@ from PIL import Image
 from leaf.base.schema import MEDIA_TYPES
 from leaf.source.registry.storage import layer_packages
 from leaf_dev import LEAF_COMMAND, gallery
-from leaf_dev.arms import arm_python, observed_sum
+from leaf_dev.arms import arm_python
 from leaf_dev.eval_records import judgments, run_samples
 from leaf_dev.regrade import ASPECTS, saved_comparison
+from leaf_dev.traces import observed_sum
 
 # Run against the retained payload's Python APIs as well as its browser layer.
 # Exporting an old capture with today's composer can silently change its runtime.

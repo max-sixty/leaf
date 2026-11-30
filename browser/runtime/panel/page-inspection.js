@@ -767,9 +767,11 @@ dialog.addEventListener("cancel", (event) => {
   event.preventDefault();
   dismiss();
 });
+// The capture goes with the view, the report made from it with it.
 function putAway() {
   shown?.close();
   shown = null;
+  props = null;
 }
 // A closing from elsewhere puts the view away too. One a reopening overtook leaves the
 // new opening's view.

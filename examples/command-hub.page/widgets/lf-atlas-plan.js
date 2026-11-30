@@ -13,7 +13,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
-import { withHeldReading } from "../held-reading.js";
+import { withHeldReading } from "./held-reading.js";
 import { ShowHeld } from "/runtime/widget-services.js";
 import { elementById, readWork, setChildren } from "/runtime/widget-api.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";

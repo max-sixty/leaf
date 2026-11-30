@@ -356,6 +356,21 @@ def aim_at_accept(tab: Tab) -> Goals:
     }
 
 
+def aim_at_undo(tab: Tab) -> Goals:
+    """Decide the first undecided suggestion as `decide` does, wait for the page to
+    take in the server's reading of it, and rest the mouse over its Undo. The press
+    shows Accept again."""
+    owner = tab.page.locator(ACCEPT).first.get_attribute("data-lf-margin-entry-owner")
+    tab.page.locator(ACCEPT).first.click()
+    ended(tab.page)
+    entry = f'[data-lf-margin-entry-owner="{owner}"][data-lf-margin-entry-key='
+    aim_at_press(tab, f"{entry}undo]")
+    return {
+        "painted": ("shows", [f"{entry}accept]", ""]),
+        "shown": ("delivered", {"kind": "undo"}),
+    }
+
+
 def press(tab: Tab) -> None:
     tab.page.mouse.down()
     tab.page.mouse.up()
@@ -1209,6 +1224,7 @@ INPUTS: dict[str, Input] = {
         needs=BENCH_GLOSS,
     ),
     "decide": Input(press, 4, aim_at_accept, paints=True, after=400, needs=ACCEPT),
+    "undo": Input(press, 4, aim_at_undo, paints=True, after=400, needs=ACCEPT),
     "dial": Input(
         press, 4, aim_at_depth, paints=True, after=400, needs=BENCH_DIAL, whole=True
     ),

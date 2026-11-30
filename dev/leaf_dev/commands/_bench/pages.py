@@ -170,17 +170,29 @@ def playground_sections(n: int) -> str:
 
 
 def suggestion_sections(n: int) -> str:
-    """`n` sections, each a heading and a paragraph that a suggestion rewrites a few
-    words of, so each paints the words that moved and offers Accept and Reject in the
-    margin."""
+    """`n` sections, each a heading and a suggestion that rewrites a few words, so each
+    paints the words that moved and offers Accept and Reject in the margin. Odd
+    sections rewrite words inside a paragraph, and even ones a whole paragraph, whose
+    retired slot folds away."""
+
+    def suggestion(g: int) -> str:
+        old, new = "runs the migration every night", "runs the migration once a week"
+        if g % 2:
+            return (
+                f'<p>Step {g} <lf-suggestion id="sug-{g}"><lf-old>{old}</lf-old>'
+                f"<lf-new>{new}</lf-new></lf-suggestion> before the release, with"
+                " enough words for a line or two of reading.</p>"
+            )
+        return (
+            f'<lf-suggestion id="sug-{g}"><lf-old><p>Step {g} {old} before the'
+            f" release.</p></lf-old><lf-new><p>Step {g} {new} before the"
+            " release.</p></lf-new></lf-suggestion>"
+        )
+
     return page(
         "Suggestions",
         "".join(
-            f'<section id="s{g}"><h2>Section {g}</h2><p>Step {g} '
-            f'<lf-suggestion id="sug-{g}"><lf-old>runs the migration every night</lf-old>'
-            "<lf-new>runs the migration once a week</lf-new></lf-suggestion>"
-            " before the release, with enough words for a line or two of reading.</p>"
-            "</section>"
+            f'<section id="s{g}"><h2>Section {g}</h2>{suggestion(g)}</section>'
             for g in range(1, n + 1)
         ),
     )

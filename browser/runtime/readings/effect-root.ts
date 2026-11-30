@@ -1,4 +1,3 @@
-// Compiled from effect-root.ts by build/typescript.mjs; edit that file.
 /* The mount every Effect UI view Leaf draws stands on: a widget's, which its element
    mounts (effect-widget.ts), and a surface of the runtime's own chrome, which mounts
    into a node the runtime made, as the Page Map mounts into its dialog
@@ -54,7 +53,7 @@ import {
   Scheduler,
 } from "/vendor/effect-ui.js";
 import { focusDestination } from "../dom/focus.js";
-import { scrollIntoView } from "../readings/landing-scroll.js";
+import { scrollIntoView } from "./landing-scroll.js";
 
 const microtasks = new Scheduler.MixedScheduler("sync");
 
@@ -73,12 +72,34 @@ const leafHost = Layer.succeed(Html.Host, {
  *  with `props`. `key` tells repeated mounts of one component apart; `onEmit` hears the
  *  root's events and `fallback` draws in the root's place where it fails, as
  *  `BrowserHost.mountEffect` takes them. */
-export const mountRoot = (component, props, container, options) =>
-  BrowserHost.mountEffect(Component.provide(component, leafHost), props, container, {
-    head: false,
-    ...options,
-  }).pipe(Effect.provideService(Scheduler.Scheduler, microtasks));
+export const mountRoot = <Props, Model, Msg, Events, R>(
+  component: Component.Component<
+    string,
+    Props,
+    Model,
+    Msg,
+    Events,
+    R,
+    Html.Elements,
+    unknown
+  >,
+  props: Props,
+  container: Element,
+  options: { key: string } & Pick<
+    BrowserHost.MountOptions<Html.Elements, never, Events>,
+    "onEmit" | "fallback"
+  >,
+) =>
+  BrowserHost.mountEffect<string, Props, Model, Msg, Events, R, Html.Elements>(
+    Component.provide(component, leafHost),
+    props,
+    container,
+    {
+      head: false,
+      ...options,
+    },
+  ).pipe(Effect.provideService(Scheduler.Scheduler, microtasks));
 
 /** Run `then` once the draw a `setProps` or `send` just started has committed, where
  *  no view transition holds the commit back (above). */
-export const afterDraw = (then) => Promise.resolve().then(then);
+export const afterDraw = (then: () => void) => Promise.resolve().then(then);

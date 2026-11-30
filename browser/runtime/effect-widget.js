@@ -111,12 +111,12 @@
    Effects on its own nodes. The component focuses, scrolls, measures or selects a
    node its view drew with Effect UI's `HtmlCommand`, on an `Html.ref` the view
    attached, which runs once the draw its update caused has committed. The element
-   mounts the component as every Effect UI view in Leaf is mounted (host/effect-root.ts),
-   with Leaf's `Html.Host`, so `HtmlCommand.focus` puts the user there as
-   `focusDestination(node, "move")` does, which never scrolls the page, lends a stop to
-   a node that takes none and tells every reader of where the user is, and
-   `HtmlCommand.scrollIntoView` brings the node into view as Leaf's `scrollIntoView`
-   does, within this document. Effect UI's own host does the rest.
+   mounts the component as every Effect UI view in Leaf is mounted
+   (readings/effect-root.ts), with Leaf's `Html.Host`, so `HtmlCommand.focus` puts the
+   user there as `focusDestination(node, "move")` does, which never scrolls the page,
+   lends a stop to a node that takes none and tells every reader of where the user is,
+   and `HtmlCommand.scrollIntoView` brings the node into view as Leaf's
+   `scrollIntoView` does, within this document. Effect UI's own host does the rest.
 
    Declarations. A widget's keys are a scope its view states with `Keys` (below), from
    its Model, its margin entries are a contribution its view states with `Margin`
@@ -296,7 +296,7 @@ import { holdFocus } from "./dom/focus.js";
 import { AUTHORED } from "./base/ui-marks.js";
 import { setChildren } from "./dom/dom-children.js";
 import { move } from "./dom/dom-move.js";
-import { afterDraw, mountRoot } from "./host/effect-root.js";
+import { afterDraw, mountRoot } from "./readings/effect-root.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
@@ -309,7 +309,7 @@ import { share } from "./base/snapshot.js";
 export const widgetProps = { state: Schema.optional(Schema.Unknown) };
 
 // What a component's Commands and Mounts may ask for: Leaf's services and the
-// `Html.Host` its mount gives it (host/effect-root.ts).
+// `Html.Host` its mount gives it (readings/effect-root.ts).
 
 // What `inputs` returns: every prop except `state`, which Leaf sets, for each member
 // of a union of props.

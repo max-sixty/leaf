@@ -125,8 +125,7 @@ function editorViewOver({
   ) {
     const port = view.scrollDOM;
     // Only an editor box that scrolls takes a share. A text field's scrolls nothing,
-    // its host scrolling instead (composing/text-field.js), though the lines a motion
-    // draws off their place run past it (`--lf-field-after`).
+    // its host scrolling instead (composing/text-field.js).
     if (!scrollContainer(port)) return;
     const rectangle = union(
       selection.empty ? [head] : [head, caretAt(view, selection.anchor).rectangle],

@@ -256,8 +256,8 @@ sheet.replaceSync(`
      reaches 2px past that box, the caret's width at a line's end: Firefox paints the
      caret from its offset onward and pulls it inside only a scroll container, so a
      caret after a line that fills the box, as a trailing space can, would be
-     cut away whole. Words an owner carries down from above the box, as a line removed
-     carries them, need more: it sets --lf-field-reach as far as they travel, and
+     cut away whole. Words an owner carries past the box's edge, as a field stopping its
+     scroll carries them, need more: it sets --lf-field-reach as far as they travel, and
      stops the host scrolling meanwhile. Chrome refuses calc() here, so the reach
      replaces the caret's margin rather than adding to it, so the owner keeps at
      least 2px there and at the moving content's inline clip edges. */
@@ -265,13 +265,6 @@ sheet.replaceSync(`
   .lf-field > * {
     translate: var(--lf-field-carry);
     clip-path: inset(var(--lf-field-cut));
-  }
-  /* The words after a change (data-lf-after, field-editor.js) keep their place from the
-     field's end edge, as layout keeps them, so an owner carrying the words by the start
-     edge draws these farther by --lf-field-after. */
-  .cm-content > [data-lf-after],
-  .cm-content > [data-lf-after] ~ * {
-    translate: var(--lf-field-after);
   }
   /* The placeholder is one line that never widens the box — a response bar sizes to the
      words — and shortens with an ellipsis where the box is narrow, so it reads the same
@@ -606,13 +599,11 @@ class LeafText extends HTMLElement {
   // is taller than a row, so a row above that ran to the edge hid it beside a short
   // last row, and a new empty line brought it back.
   //
-  // The reading answers for the words where layout puts them. An edit that adds or
-  // removes a line sets an owner's tween carrying them there from where they were drawn
-  // (`--lf-field-carry`), and the reading the edit takes falls inside it, so the square
-  // is read where the carry draws it, beside the words it carries. Rejected: reading
-  // the words as drawn, which nothing reads again when the tween ends: a line removed
-  // left Send over the words the carry brought down to it, and a line added left the
-  // corner free with Send hidden.
+  // The reading answers for the words where layout puts them. A box resize that carries
+  // the words (`--lf-field-carry`), such as More room opening over a draft, runs during
+  // the field's measure pass, so the square is read where the carry draws it, beside the
+  // words it carries. Rejected: reading the words as drawn, which nothing reads again
+  // when the tween ends.
   //
   // The key a box stands before its action is read on the same row, across the wider
   // `--lf-field-key-corner`, which holds the square.
@@ -650,24 +641,11 @@ class LeafText extends HTMLElement {
       if (overlapsAcross(rect, withKey)) reading.keyCorner = true;
     };
     for (const line of view.contentDOM.children) {
-      // A line after the change carries farther than the words' carry
-      // (`--lf-field-after`), so it is read back by that much.
-      const lineStyle = getComputedStyle(line);
-      const [ox = 0, oy = 0] =
-        lineStyle.translate === "none"
-          ? []
-          : lineStyle.translate.split(/\s+/).map(Number.parseFloat);
-      const back = (rect) => ({
-        left: rect.left - ox * scaleX,
-        right: rect.right - ox * scaleX,
-        top: rect.top - oy * scaleY,
-        bottom: rect.bottom - oy * scaleY,
-      });
-      const block = back(line.getBoundingClientRect());
+      const block = line.getBoundingClientRect();
       if (block.bottom <= top || block.top >= box.bottom) continue;
-      const height = Number.parseFloat(lineStyle.lineHeight) * scaleY;
+      const height = Number.parseFloat(getComputedStyle(line).lineHeight) * scaleY;
       for (const rect of contentsRects(line)) {
-        reach(back(rect), Math.max(0, (height - rect.height) / 2) || 0);
+        reach(rect, Math.max(0, (height - rect.height) / 2) || 0);
         if (reading.corner) return reading;
       }
     }

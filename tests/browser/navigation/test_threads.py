@@ -1217,9 +1217,9 @@ def test_inline_thread_surface_has_room_without_focus_reflow(browser, serve):
     clearances = thread.evaluate(
         """el => {
           const root = el.getBoundingClientRect();
-          return [...el.children]
+          return [...el.querySelector(':scope > .lf-thread-view').children]
             .filter(child => child.getClientRects().length && getComputedStyle(child).display !== 'none'
-              && !child.matches('.lf-thread-reply'))
+              && !child.matches('.lf-thread-reply-box'))
             .flatMap(child => {
               const box = child.getBoundingClientRect();
               return [box.left - root.left, root.right - box.right,

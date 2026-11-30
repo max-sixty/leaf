@@ -17,12 +17,13 @@ export const drawnThreadsWithId = (root, id) =>
 // (messages.js).
 export const messageWithId = (id) => `.lf-msg[data-lf-event="${CSS.escape(id)}"]`;
 // The row a reply is written in; the row a node holding it holds itself, as a reply
-// part does (primary-reader.js); the row a drawn thread holds in its view, where the
-// view keeps it in a box of its own (thread-view.js); and the box in that row.
+// part does (primary-reader.js); the row a drawn thread holds, in the box its view keeps
+// the row in (thread-view.js) or as a reply part holds it; and the box in that row.
 export const SAY_ROW = ".lf-thread-reply";
 export const OWN_SAY_ROW = `:scope > ${SAY_ROW}`;
-export const THREAD_SAY_ROW = `:scope > .lf-thread-view > .lf-thread-reply-box > ${SAY_ROW}`;
-export const SAY_BOX = `${THREAD_SAY_ROW} ${TEXT_FIELD}`;
+const VIEW_SAY_ROW = `:scope > .lf-thread-view > .lf-thread-reply-box > ${SAY_ROW}`;
+export const THREAD_SAY_ROW = `${VIEW_SAY_ROW}, ${OWN_SAY_ROW}`;
+export const SAY_BOX = `${VIEW_SAY_ROW} ${TEXT_FIELD}, ${OWN_SAY_ROW} ${TEXT_FIELD}`;
 
 // A drawn thread's own parts: the box its reply is written in, the control that settles
 // it, whose `lf-resolve` or `lf-reopen` says which way, and the press that moves it to

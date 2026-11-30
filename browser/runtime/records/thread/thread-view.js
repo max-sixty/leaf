@@ -12,7 +12,7 @@
    notice of held news and the settlement after them; then the room the reply keeps
    (reply-continuity.js) and the reply box. The head line and the reply box are nodes
    their owners keep, the container's and the composer's (replies.js), so each stands in
-   a box drawn for it alone (`Holds`).
+   a box drawn for it alone (readings/effect-root.js, `Adopt`).
 
    A part a container may stand apart, on a head line outside the thread, is a component
    of its own, which this view draws as a child and the owner mounts as a root in the
@@ -35,13 +35,12 @@ import {
 } from "/vendor/effect-ui.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { iconAttributes, iconMarkup } from "../../lib/icon-paths.js";
-import { keys } from "../../dom/keyboard/scopes.js";
-import { PRESS } from "../../lib/keys.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
 import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
-import { itself } from "../../readings/effect-root.js";
-import { Holds, ThreadMessages } from "./transcript.js";
+import { Adopt, itself } from "../../readings/effect-root.js";
+import { DeclareKeys, DeclaredKeysSchema } from "../../dom/keyboard/scopes.js";
+import { ThreadMessages } from "./transcript.js";
 import { NewsNotice } from "./held-news.js";
 
 const isFunction = (value) => typeof value === "function";
@@ -56,56 +55,31 @@ const isObject = (value) => typeof value === "object" && value !== null;
 // corner: settling moves nothing beside it. Rejected: a margin card saying Reopen as a
 // word. It is one element whichever it says, so the press that settles the thread keeps
 // the user on it.
-const SettlementProps = Schema.Struct({ reopen: Schema.Boolean, label: Schema.String });
-
-const SettlementMessage = UiSchema.TaggedEnum({ PressedSettlement: {} });
-const SettlementEvent = UiSchema.TaggedEnum({ Toggled: { resolved: Schema.Boolean } });
-
-// The press's keys stand on it, as a press by pointer does, and each sends the toggle.
-const SettlementKeys = Mount.makeStream(
-  "ThreadSettlement.keys",
-  { args: { reopen: Schema.Boolean } },
-  (button, _args, changes) =>
-    Stream.callback((queue) =>
-      Stream.runForEach(changes, ({ reopen }) =>
-        Effect.sync(() => {
-          const word = reopen ? "Reopen" : "Resolve";
-          keys(button, `On a thread's ${word} button`, [
-            {
-              id: reopen ? "thread.reopen" : "thread.resolve",
-              keys: PRESS,
-              title: word.toLowerCase(),
-              control: button,
-              run: () =>
-                Queue.offerUnsafe(queue, SettlementMessage.PressedSettlement()),
-            },
-          ]);
-        }),
-      ).pipe(Effect.forkScoped),
-    ),
-);
+// Its press, by pointer or key, is the keys its owner declares on it (`keys`, as
+// `DeclareKeys` stands them), which settle the thread.
+const SettlementProps = Schema.Struct({
+  reopen: Schema.Boolean,
+  label: Schema.String,
+  keys: DeclaredKeysSchema,
+});
 
 export const ThreadSettlement = Html.component({
   name: "ThreadSettlement",
   props: SettlementProps,
   model: Schema.Struct({}),
-  message: SettlementMessage,
-  events: SettlementEvent,
+  message: Schema.Never,
 }).make({
   init: () => ({}),
-  update: {
-    PressedSettlement: ($) =>
-      $.emit(SettlementEvent.Toggled({ resolved: !$.props.reopen })),
-  },
+  update: {},
   view: (h) => {
-    const { reopen, label } = h.props;
+    const { reopen, label, keys } = h.props;
     return actionPress(h, "symbol", reopen ? "lf-reopen" : "lf-resolve", label, {
       action: reopen ? "reopen" : "resolve",
     })
       .attr("data-lf-carry", "settlement")
       .attr("data-lf-disc", "")
       .attr("data-lf-tone", reopen ? "positive" : "ink")
-      .onMount(SettlementKeys({ reopen }));
+      .onMount(DeclareKeys({ declared: keys }));
   },
 });
 
@@ -180,7 +154,6 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
   FoldedTranscript: { key: Schema.String },
   ToggledFoldTranscript: { id: Schema.String, open: Schema.Boolean },
   MatchedFoldTranscript: { id: Schema.String },
-  ToggledSettlement: { resolved: Schema.Boolean },
   ClickedJump: { to: Schema.Literals(["start", "end"]) },
   ClickedQuoteLabel: {},
   // Whether three lines cut the shut quote, as the quote's size says.
@@ -194,7 +167,6 @@ export const ThreadCardEvent = UiSchema.TaggedEnum({
   Folded: { key: Schema.String },
   ToggledFold: { id: Schema.String, open: Schema.Boolean },
   MatchedFold: { id: Schema.String },
-  ToggledSettlement: { resolved: Schema.Boolean },
   RequestedJump: { to: Schema.Literals(["start", "end"]) },
 });
 
@@ -357,8 +329,6 @@ export const ThreadCardView = Html.component({
     ToggledFoldTranscript: ($, { id, open }) =>
       $.emit(ThreadCardEvent.ToggledFold({ id, open })),
     MatchedFoldTranscript: ($, { id }) => $.emit(ThreadCardEvent.MatchedFold({ id })),
-    ToggledSettlement: ($, { resolved }) =>
-      $.emit(ThreadCardEvent.ToggledSettlement({ resolved })),
     ClickedJump: ($, { to }) => $.emit(ThreadCardEvent.RequestedJump({ to })),
     ClickedQuoteLabel: ($) => $.evolve({ quoteOpen: (open) => !open }),
     MeasuredQuote: ($, { cut }) => $.evolve({ quoteCut: () => cut }),
@@ -398,17 +368,11 @@ export const ThreadCardView = Html.component({
             .class("lf-thread-controls")
             .attr("data-lf-reflow", "text")
             .children(
-              h.span.class("lf-thread-meta-actions").children(
-                settlement
-                  ? ThreadSettlement(h, {
-                      props: settlement,
-                      onEmit: {
-                        Toggled: ({ resolved }) =>
-                          ThreadCardMessage.ToggledSettlement({ resolved }),
-                      },
-                    })
-                  : null,
-              ),
+              h.span
+                .class("lf-thread-meta-actions")
+                .children(
+                  settlement ? ThreadSettlement(h, { props: settlement }) : null,
+                ),
             )
         : null,
     ];
@@ -421,7 +385,7 @@ export const ThreadCardView = Html.component({
             h.div
               .key("line")
               .class("lf-thread-line")
-              .onMount(Holds({ nodes: [props.line] })),
+              .onMount(Adopt({ nodes: [props.line] })),
             ...body,
           ]
         : [
@@ -439,7 +403,7 @@ export const ThreadCardView = Html.component({
         ? h.div
             .key("reply")
             .class("lf-thread-reply-box")
-            .onMount(Holds({ nodes: [props.reply] }))
+            .onMount(Adopt({ nodes: [props.reply] }))
         : null,
     );
   },

@@ -102,7 +102,7 @@ import {
 import { counted } from "../../lib/words.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { worksInside } from "../../dom/widget-elements.js";
-import { itself, mountChrome } from "../../readings/effect-root.js";
+import { Adopt, itself, mountChrome } from "../../readings/effect-root.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { iconAttributes, iconMarkup } from "../../lib/icon-paths.js";
 import { setChildren } from "../../dom/dom-children.js";
@@ -391,17 +391,6 @@ const Words = Mount.make(
     ).pipe(Effect.as(Component.noop)),
 );
 
-// Retained nodes the view stands in a box it draws for them and nothing else, as an
-// open rewrite's Discard and Save are among its message's controls (message-edit.js).
-export const Holds = Mount.make(
-  "ThreadMessages.holds",
-  { args: { nodes: NodesSchema } },
-  (box, _args, changes) =>
-    Stream.runForEach(changes, ({ nodes }) =>
-      Effect.sync(() => setChildren(box, nodes)),
-    ).pipe(Effect.as(Component.noop)),
-);
-
 // A message's Copy and Copy link, Leaf's copy control (transport/copy-control.js), which
 // its writer dresses as the control arrives, before the draw that made it commits, so
 // focus that draw places finds it standing. Copy copies the message's Markdown, which
@@ -553,7 +542,7 @@ function controlsView(h, row) {
     return h.span
       .key("editing")
       .class("lf-msg-controls")
-      .onMount(Holds({ nodes: [row.editor.actions] }));
+      .onMount(Adopt({ nodes: [row.editor.actions] }));
   return h.span
     .key("controls")
     .class("lf-msg-controls")

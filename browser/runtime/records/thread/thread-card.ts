@@ -120,6 +120,9 @@ import { generatedElement } from "../../dom/widget-elements.js";
 import { measure } from "../../lib/shown-box.js";
 import { keeps, layoutPx } from "../../lib/keeps.js";
 import { setChildren } from "../../dom/dom-children.js";
+import { move } from "../../dom/dom-move.js";
+import { PRESS } from "../../lib/keys.js";
+import type { DeclaredKeys } from "../../dom/keyboard/scopes.js";
 import {
   createReplyView,
   replyIsEditing,
@@ -613,6 +616,8 @@ const apartBox = () => {
 
 // The thread's content region, in its view, where no head line stands in the thread.
 const CONTENT = ":scope > .lf-thread-view > .lf-thread-content";
+// The box the view keeps the reply row in, where the row stands in the thread.
+const REPLY_BOX = ".lf-thread-reply-box";
 
 // A node the view's props hold, which compares as itself: Effect UI compares a prop that
 // changed reference by `Equal.equals`, which would walk the node's fields.
@@ -637,18 +642,39 @@ function standApart<P>(
 }
 
 // The settlement as the view draws it: Reopen on a resolved thread, naming who resolved
-// it, and Resolve on an open one.
+// it, and Resolve on an open one; `settle` is what its press does, by pointer or key.
 const settlementProps = (
   model: ThreadViewModel,
   state: NonNullable<ThreadViewModel["settlement"]>,
+  settle: Record<"resolve" | "reopen", DeclaredKeys>,
 ): SettlementProps => {
   const reopen = state.kind === "unresolve";
   return {
     reopen,
     label:
       reopen && model.resolvedBy ? `✓ ${model.resolvedBy} · ${state.label}` : state.label,
+    keys: reopen ? settle.reopen : settle.resolve,
   };
 };
+// The settlement's keys on its press, which settle the thread (`run`).
+const settlementKeys =
+  (reopen: boolean, run: () => void): DeclaredKeys =>
+  (button) => {
+    const word = reopen ? "Reopen" : "Resolve";
+    return {
+      at: button,
+      title: `On a thread's ${word} button`,
+      rows: [
+        {
+          id: reopen ? "thread.reopen" : "thread.resolve",
+          keys: PRESS,
+          title: word.toLowerCase(),
+          control: button,
+          run,
+        },
+      ],
+    };
+  };
 
 // How many views this document has drawn, which names each view's quote for its Full
 // quote press (`#quoteId`). One thread can stand in two views at once, a margin card and
@@ -726,6 +752,11 @@ export class ThreadView {
   // Whether this opening offers Next unread, and whether that has been asked (header).
   #unreadSeat = false;
   #unreadAsked = false;
+  // The keys on the settlement's press, one declaration for each way it settles.
+  #settleKeys = {
+    resolve: settlementKeys(false, () => this.#settle()),
+    reopen: settlementKeys(true, () => this.#settle()),
+  };
 
   constructor(commands: ThreadCommands, model: ThreadViewModel) {
     this.#shown = signal(model);
@@ -999,7 +1030,7 @@ export class ThreadView {
     // (tests/shift_watch.js).
     keeps(this.node, "data-lf-append-tail", replyApart ? "" : null);
     const settlement = model.settlement
-      ? settlementProps(model, model.settlement)
+      ? settlementProps(model, model.settlement, this.#settleKeys)
       : null;
     this.#reply ??= this.#createReply(model);
     // The words the thread is about follow the page as well as the thread
@@ -1021,6 +1052,14 @@ export class ThreadView {
     this.#drawView();
     this.#drawApart(lined ? settlement : null);
     setChildren(this.#apart.reply, replyApart ? [this.#reply.node] : []);
+    // The reply row lands in the view that takes it within the task, ahead of the draw
+    // that keeps it there (thread-view.js, `Adopt`): its editor keeps its state across a
+    // move only within one (annotations/composing/text-field.js, `disconnectedCallback`),
+    // and the view the row comes from, as a margin card that closes, takes its nodes away
+    // at once.
+    const replyBox = this.node.querySelector(`:scope > .lf-thread-view > ${REPLY_BOX}`);
+    if (!replyApart && replyBox && this.#reply.node.parentNode !== replyBox)
+      move(replyBox, this.#reply.node, replyBox.firstChild);
     // What reads the transcript this paint changes waits for its draw, a microtask later
     // (transcript.js): the room the first header leaves held news, the reply's room and
     // the user's place. Only the latest paint's reading runs, since each reads the
@@ -1135,9 +1174,7 @@ export class ThreadView {
       (props) => mountChrome(NewsNotice, props, this.#apart.news),
     );
     roots.controls = standApart(roots.controls, settlement, (props) =>
-      mountChrome(ThreadSettlement, props, this.#apart.controls, {
-        onEmit: () => this.#settle(),
-      }),
+      mountChrome(ThreadSettlement, props, this.#apart.controls),
     );
     roots.unread = standApart(
       roots.unread,
@@ -1154,9 +1191,6 @@ export class ThreadView {
   // What the view tells this one: a press on its parts, and its transcript's events.
   #heard(event: ThreadCardEvent) {
     switch (event._tag) {
-      case "ToggledSettlement":
-        this.#settle();
-        return;
       case "RequestedJump":
         this.#jump(event.to);
         return;

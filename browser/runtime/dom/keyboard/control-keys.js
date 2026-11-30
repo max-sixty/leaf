@@ -1,5 +1,4 @@
-// Compiled from control-keys.ts by build/typescript.mjs; edit that file.
-/* What a visible control says about the keys that reach it.
+/* Compiled from control-keys.ts by build/typescript.mjs; edit that file. */ /* What a visible control says about the keys that reach it.
 
    A control the keyboard reaches names its shortcut from the row, never from a sentence
    written beside it: `control` is where a row, or one route of it, says which control it
@@ -62,11 +61,12 @@ import { nativeActivationAt } from "./text-entry.js";
 import { focused, focusRevision } from "../focus.js";
 import { untracked } from "/vendor/signals-core.js";
 
+
 /** The page's commands that open a scope (`opens`, bindings.js), each with that scope:
  * `g` with Go-to's, `g V` with Versions'. Each is listed once by its id, though a Go-to
  * destination stands in two scopes, keyless among the page's commands. */
 function doors() {
-  const found = new Map();
+  const found                                                = new Map();
   for (const scope of pageScopes())
     if (scope !== ELEMENTS)
       for (const door of scope.rows) {
@@ -77,15 +77,16 @@ function doors() {
 }
 /** The presses that open a scope, each spelled as a key chip spells it: the steps of
  * the command whose press enters it (`opens`), or null where no command opens it. */
-export function doorSteps(scope) {
+export function doorSteps(scope       )                  {
   const entry = doors().find(({ opened }) => opened === scope);
   return entry ? commandSteps(entry.door.id) : null;
 }
-const stepsBefore = (scope) =>
+const stepsBefore = (scope                          )                    =>
   (scope && doorSteps(scope)) ?? word(scope?.sequence) ?? [];
 // The presses that reach a row, each spelled as a key chip spells it: a step is one
 // press, so a label's own words never split into steps.
-const stepsIn = (scope, row) => [...stepsBefore(scope), labelOf(row)].filter(Boolean);
+const stepsIn = (scope       , row         )           =>
+  [...stepsBefore(scope), labelOf(row)].filter(Boolean);
 
 /** The complete shortcut one command advertises, each press a step as a key chip
  * spells it, for a presentation that draws a command as words with its keys
@@ -93,7 +94,7 @@ const stepsIn = (scope, row) => [...stepsBefore(scope), labelOf(row)].filter(Boo
  * command id rather than by row identity: a scope may carry another owner's command as a
  * row of its own — a `g` destination wraps the declaration it stands for — and the
  * shortcut the user presses is the one that scope prefixes. */
-export function commandSteps(id) {
+export function commandSteps(id        )           {
   for (const scope of pageScopes().filter((scope) => scope !== ELEMENTS))
     for (const row of scope.rows)
       if (row.id === id && bindings(row).length) return stepsIn(scope, row);
@@ -109,7 +110,7 @@ export function commandSteps(id) {
  * a door is available by what it declares, since its control is drawn only once the
  * door opens. Null where no key would make it, as with the caret in a box, where each
  * is a letter typed. */
-function pressNow(id) {
+function pressNow(id        )                  {
   const own = activeCommandBinding([id]);
   if (own !== null) return [own];
   for (const { door, opened } of doors()) {
@@ -127,11 +128,11 @@ function pressNow(id) {
 /** The bindings that would make a command's press now (`pressNow`), for a surface that
  * hands them on to be spelled, as a preview's `keys` (annotations/preview.js), or none, as on a
  * page that shows no keys, a touchscreen's. */
-export function commandBindingsNow(id) {
+export function commandBindingsNow(id        ) {
   return (advertisesKeys() && pressNow(id)) || [];
 }
 /** Those bindings, each spelled as a key chip spells it. */
-export const commandKeysNow = (id) => commandBindingsNow(id).map(spell);
+export const commandKeysNow = (id        ) => commandBindingsNow(id).map(spell);
 
 /** The dispatcher's reachable bindings from where the user is now, each control they
  * press and the bindings that run each command, by its id, read afresh and kept by no
@@ -146,9 +147,9 @@ export function readReaching() {
     // control of its kind takes, and no shortcut of its own.
     const on = focused();
     const activation = on && nativeActivationAt(on);
-    const controls = new Map();
-    const commands = new Map();
-    const add = (map, key, binding) => {
+    const controls = new Map                   ();
+    const commands = new Map                  ();
+    const add =    (map                  , key   , binding        ) => {
       const keys = map.get(key) ?? [];
       if (!keys.includes(binding)) keys.push(binding);
       map.set(key, keys);
@@ -168,7 +169,7 @@ export function readReaching() {
   });
 }
 
-let reading = null;
+let reading                  = null;
 /** That reading, made once per task and place unless `fresh`. Read untracked: a
  * reflection that asks it subscribes to none of the page's rows, and
  * `paintCoreControls` reflects what moved. */
@@ -183,12 +184,12 @@ export function reachingNow({ fresh = false } = {}) {
   return made;
 }
 
-export const controlKeys = (control) =>
+export const controlKeys = (control         )             =>
   (reachingNow().controls.get(control) ?? []).map((binding) => [spell(binding)]);
 // Each control's keys as `aria-keyshortcuts` spells them, as of the frame's reading:
 // a control's reflection reads them here rather than asking the dispatcher, which may
 // be reading the register as it reflects.
-let painted = new Map();
+let painted = new Map                 ();
 projectControlShortcuts((control) => painted.get(control) ?? "");
 
 export function paintCoreControls() {
@@ -212,9 +213,9 @@ export function paintCoreControls() {
  * mode's own key and the Escape that leaves it, are said once ("w or Escape exit Draw
  * mode"). A touchscreen hears no keys, as it is shown none (`advertisesKeys`); a finger
  * uses the controls on screen. */
-export const saying = (rows) => {
+export const saying = (rows                    ) => {
   if (!advertisesKeys()) return "";
-  const said = new Map();
+  const said = new Map                  ();
   for (const row of rows) {
     if (!live(row)) continue;
     const reached = bindings(row).filter((binding) => pressRuns(binding, row));
@@ -230,7 +231,7 @@ export const saying = (rows) => {
 // announce two ways by accident: an option group's digits are spelled "1–3" because its label
 // happens to be a string, while the sequence's were read out as "1 or 2 or 3" because its label
 // counts what the page holds and so has to be a function.
-const spoken = (row, reached) => {
+const spoken = (row         , reached          ) => {
   if (reached.some((binding) => parsed(binding).mods.length))
     return reached.map(spokenBinding).join(" or ");
   return word(row.label) ?? reached.map(spokenBinding).join(" or ");

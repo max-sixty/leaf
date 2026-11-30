@@ -1,5 +1,4 @@
-// Compiled from editor-view.ts by build/typescript.mjs; edit that file.
-/* Leaf's CodeMirror adapter owns focus admission and document-local reveals.
+/* Compiled from editor-view.ts by build/typescript.mjs; edit that file. */ /* Leaf's CodeMirror adapter owns focus admission and document-local reveals.
  *
  * Runtime composers and package file editors share this view. Native focus never
  * reveals an enclosing frame, and editor reveal requests use Leaf's scroll owner
@@ -23,10 +22,24 @@ import { scrollContainer } from "../dom/geometry.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { clamp, union } from "../dom/rect.js";
 
+
+
+
+
+
+
 // CodeMirror exposes its scroll request and margin providers through this hook,
 // but does not expose a native-free version of its default reveal. Translate that
 // request only for the editor's own scrollport; Leaf owns the enclosing placement.
-function travel(start, end, low, high, alignment, margin, side) {
+function travel(
+  start        ,
+  end        ,
+  low        ,
+  high        ,
+  alignment                    ,
+  margin        ,
+  side        ,
+) {
   if (alignment === "nearest") {
     if (start < low + margin) {
       const movement = start - low - margin;
@@ -48,9 +61,16 @@ function travel(start, end, low, high, alignment, margin, side) {
 /** What the view is built from: these exports of a CodeMirror 6 bundle, the runtime's
  * `/vendor/codemirror.esm.js` or one a package ships. */
 
-const classes = new WeakMap();
+
+
+
+
+const classes
+
+
+  = new WeakMap();
 /** The view class over `codemirror`, a CodeMirror 6 bundle's namespace. */
-export function leafEditorView(codemirror) {
+export function leafEditorView(codemirror                ) {
   let made = classes.get(codemirror);
   if (!made) classes.set(codemirror, (made = editorViewOver(codemirror)));
   return made;
@@ -58,10 +78,10 @@ export function leafEditorView(codemirror) {
 
 // Each CodeMirror bundle builds its own LeafEditorView class. Its content node
 // identifies the view independently of the bundle that made it.
-const selections = new WeakMap();
+const selections = new WeakMap                     ();
 
 /** Restore the focused editor's selection after a retained move of its widget. */
-export function placeFocusedEditorSelection(widget) {
+export function placeFocusedEditorSelection(widget             ) {
   const focused = deepFocus();
   const place = focused && selections.get(focused);
   if (focused && place && under(focused, widget)) place();
@@ -73,10 +93,10 @@ function editorViewOver({
   EditorState,
   EditorView,
   StateEffect,
-}) {
+}                ) {
   // The caret at `at`, as a node a reveal can land and its rectangle, read from the DOM
   // so a scroll handler may call it while the view updates (`LeafEditorView.caretAt`).
-  function caretAt(view, at) {
+  function caretAt(view            , at        ) {
     const position = view.domAtPos(at);
     const caret = document.createRange();
     caret.setStart(position.node, position.offset);
@@ -97,7 +117,12 @@ function editorViewOver({
     };
   }
 
-  function placeWithinEditor(view, selection, options, head) {
+  function placeWithinEditor(
+    view            ,
+    selection                ,
+    options               ,
+    head     ,
+  ) {
     const port = view.scrollDOM;
     // Only an editor box that scrolls takes a share. A text field's scrolls nothing,
     // its host scrolling instead (composing/text-field.js).
@@ -105,7 +130,7 @@ function editorViewOver({
     const rectangle = union(
       selection.empty ? [head] : [head, caretAt(view, selection.anchor).rectangle],
     );
-    const margins = {
+    const margins                                                      = {
       top: 0,
       bottom: 0,
       left: 0,
@@ -168,7 +193,7 @@ function editorViewOver({
     });
   }
 
-  const EDGES = ["top", "bottom", "left", "right"];
+  const EDGES                = ["top", "bottom", "left", "right"];
   const navigation = new Compartment();
   const reveal = EditorView.scrollHandler.of((view, selection, options) => {
     const { destination, rectangle } = caretAt(view, selection.head);
@@ -176,7 +201,7 @@ function editorViewOver({
     scrollIntoView(destination, { block: "nearest", behavior: "instant" });
     return true;
   });
-  const withNavigation = (state) =>
+  const withNavigation = (state             ) =>
     navigation.get(state) === undefined
       ? state.update({ effects: StateEffect.appendConfig.of(navigation.of(reveal)) })
           .state
@@ -187,7 +212,7 @@ function editorViewOver({
     // focus has landed.
     #focusing = false;
 
-    constructor(config = {}) {
+    constructor(config                   = {}) {
       super({
         ...config,
         state: withNavigation(config.state ?? EditorState.create(config)),
@@ -213,11 +238,11 @@ function editorViewOver({
     }
 
     /** The caret at `at`: a node a reveal can land, and its rectangle. */
-    static caretAt(view, at) {
+    static caretAt(view            , at        ) {
       return caretAt(view, at);
     }
 
-    setState(state) {
+    setState(state             ) {
       super.setState(withNavigation(state));
     }
 

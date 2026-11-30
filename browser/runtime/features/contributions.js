@@ -1,5 +1,4 @@
-// Compiled from contributions.ts by build/typescript.mjs; edit that file.
-/* One current reading and activation capability for every contributed page action.
+/* Compiled from contributions.ts by build/typescript.mjs; edit that file. */ /* One current reading and activation capability for every contributed page action.
    The registration owns data and commands; shared control views retain browser
    capabilities, and each subscribed renderer owns its own paint and geometry.
    Changes in one script publish once. Immediate updates settle subscribed renderers
@@ -22,15 +21,76 @@ import {
 } from "./contribution-controls.js";
 import { focusDestination, focused } from "../dom/focus.js";
 
-const text = (value) => String(value ?? "").trim();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const text = (value         ) => String(value ?? "").trim();
 let publishing = 0;
-function readPublication(offered, previous, source) {
+function readPublication(
+  offered                                                                             ,
+  previous                            ,
+  source                          ,
+) {
   // A command's control lookup cannot settle an older update during normalization.
   publishing++;
   try {
     const declared = offered.read();
     const reading = normalizeReading(declared, offered.key, previous);
-    const unscoped = [];
+    const unscoped                   = [];
     for (const entry of reading.entries) {
       if (entry.behavior === "status" || contributionOwnsCommand(entry)) continue;
       const activate = offered.activate;
@@ -54,15 +114,15 @@ function readPublication(offered, previous, source) {
     publishing--;
   }
 }
-function publishReading(offered) {
+function publishReading(offered                    ) {
   Object.assign(
     offered,
     readPublication(offered, offered.reading, offered.model.source),
   );
 }
 
-const contributions = new Set();
-const listeners = new Set();
+const contributions = new Set                    ();
+const listeners                                                 = new Set();
 let owed = false;
 const changed = () => {
   owed = true;
@@ -92,12 +152,27 @@ watchCommandAvailability(() => {
 export function presentingContributions() {
   owed = false;
 }
-export function watchContributions(listener) {
+export function watchContributions(
+  listener                                           ,
+) {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
-export function registerContribution({ key, target, source = target, read, activate }) {
+
+export function registerContribution({
+  key,
+  target,
+  source = target,
+  read,
+  activate,
+}
+
+
+
+
+
+ )                           {
   const owner = text(key);
   if (!owner) throw new TypeError("A contribution needs a key");
   // A target is an element or a function returning the one that anchors the action
@@ -112,13 +187,17 @@ export function registerContribution({ key, target, source = target, read, activ
     sourceCapability,
   );
 
-  const entry = (entryKey) =>
+  const entry = (entryKey        ) =>
     offered.reading.entries.find((candidate) => candidate.key === entryKey) ?? null;
-  const control = (entryKey, surface = null, visible = false) => {
+  const control = (
+    entryKey        ,
+    surface                             = null,
+    visible          = false,
+  ) => {
     settle();
     return contributionControl(offered, entryKey, surface, visible);
   };
-  let owedFocus = null;
+  let owedFocus                = null;
   const landFocus = () => {
     const key = owedFocus;
     owedFocus = null;
@@ -137,7 +216,11 @@ export function registerContribution({ key, target, source = target, read, activ
   };
   // An explicit arrival materializes the current surface before its retained control
   // is read. The request is mechanical and never enters the immutable contribution.
-  const arrive = (entryKey, surface, move) => {
+  const arrive = (
+    entryKey        ,
+    surface                            ,
+    move                                   ,
+  ) => {
     const request = { key: text(entryKey), surface };
     const previous = offered.focusRequest;
     offered.focusRequest = request;
@@ -151,7 +234,7 @@ export function registerContribution({ key, target, source = target, read, activ
       if (offered.focusRequest === request) offered.focusRequest = previous;
     }
   };
-  const registration = Object.freeze({
+  const registration                           = Object.freeze({
     entry(entryKey) {
       return entry(text(entryKey));
     },
@@ -175,7 +258,7 @@ export function registerContribution({ key, target, source = target, read, activ
       )
         return false;
       const originOwnsFocus = context.origin == null || context.origin === focused();
-      const focusCurrentSurface = (key) =>
+      const focusCurrentSurface = (key        ) =>
         arrive(key, context.surface ?? null, (destination) => {
           if (context.focus) return context.focus(key);
           focusDestination(destination, "return");
@@ -237,7 +320,7 @@ export function registerContribution({ key, target, source = target, read, activ
       changed();
     },
   });
-  const offered = {
+  const offered                     = {
     key: owner,
     target: targetOf,
     source: sourceOf,

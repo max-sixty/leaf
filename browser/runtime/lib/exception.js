@@ -1,12 +1,11 @@
-// Compiled from exception.ts by build/typescript.mjs; edit that file.
-/** Exception summaries, diagnostic traces, and records crossing sample ports.
+/* Compiled from exception.ts by build/typescript.mjs; edit that file. */ /** Exception summaries, diagnostic traces, and records crossing sample ports.
  * Each public reader protects its complete operation: a thrown value can itself
  * throw while read, converted to text, or inspected through native operations.
  * Error events keep native Error identity and never invent a failure stack.
  */
 const UNREADABLE = "Could not read the error";
 
-function readException(read, unreadable) {
+function readException   (read         , unreadable   )    {
   try {
     return read();
   } catch {
@@ -14,7 +13,7 @@ function readException(read, unreadable) {
   }
 }
 
-function exceptionFields(reason) {
+function exceptionFields(reason         ) {
   if (reason === null || (typeof reason !== "object" && typeof reason !== "function"))
     return {
       name: undefined,
@@ -38,7 +37,7 @@ function exceptionFields(reason) {
 
 /** A thrown value in one line, for a failure the page shows: its message, or its name
  * where it has no message, with the members of an `AggregateError` listed after it. */
-export function describeFailure(reason) {
+export function describeFailure(reason         )         {
   return readException(() => {
     const fields = exceptionFields(reason);
     const message = fields.message || fields.name || "Error";
@@ -50,7 +49,7 @@ export function describeFailure(reason) {
 
 /** A thrown value's `{name, message, stack}` as plain data, which a message port
  * carries where it would refuse the value itself. */
-export function exceptionRecord(reason) {
+export function exceptionRecord(reason         ) {
   return readException(
     () => {
       const fields = exceptionFields(reason);
@@ -66,7 +65,7 @@ export function exceptionRecord(reason) {
 
 /** A thrown value as an `Error`: itself where it is one, else an object that is one
  * and carries the value's record, with no stack the value didn't have. */
-export function exceptionError(reason) {
+export function exceptionError(reason         )        {
   return readException(
     () =>
       reason instanceof Error
@@ -79,7 +78,7 @@ export function exceptionError(reason) {
 /** A thrown value's whole evidence, for a log or a report: its name and message, its
  * stack, each member of an `AggregateError` and each cause behind it, under a first
  * line of `context` and its one-line description where `context` is given. */
-export function exceptionText(reason, context = "") {
+export function exceptionText(reason         , context         = "")         {
   return readException(
     () => {
       const fields = exceptionFields(reason);

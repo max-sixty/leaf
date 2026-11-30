@@ -1,5 +1,4 @@
-// Compiled from model.ts by build/typescript.mjs; edit that file.
-/* Pure projection folding.
+/* Compiled from model.ts by build/typescript.mjs; edit that file. */ /* Pure projection folding.
 
    Callers normalize server records and pending browser values at their boundaries.
    This module combines those values without consulting the DOM, registry, runtime
@@ -9,13 +8,28 @@
 import { keptEach } from "../kept.js";
 import { byRank } from "../../lib/rank.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
 // A state coordinate, `[owner, unit, verb]`, as the key the folds index it by. The
 // server sends the tuple (`projection.py`); the browser keys and reads it back here.
-export const stateCoordinate = (owner, unit, verb) =>
+export const stateCoordinate = (owner        , unit        , verb        ) =>
   JSON.stringify([owner, unit, verb]);
-export const coordinateOf = (key) => JSON.parse(key);
+export const coordinateOf = (key        )                           => JSON.parse(key);
 
-export function foldedValue(event, record) {
+export function foldedValue(
+  event                                     ,
+  record             ,
+) {
   const value = event.detail.value;
   // An attribute record is a set, which the server's value lists sorted
   // (`projection.folded_value`); a pending action's value takes the same shape.
@@ -27,9 +41,9 @@ export function foldedValue(event, record) {
 
 // Whether one value says the same as another: values are JSON, and an
 // attribute record's is a sorted list.
-const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const sameValue = (a         , b         ) => JSON.stringify(a) === JSON.stringify(b);
 
-const compareProjected = (a, b) => {
+const compareProjected = (a                 , b                 ) => {
   const aLogged = Number.isInteger(a.e.seq);
   const bLogged = Number.isInteger(b.e.seq);
   if (aLogged && bLogged) return (a.e.seq ?? 0) - (b.e.seq ?? 0);
@@ -53,12 +67,12 @@ export function foldProjection({
   desiredIds = [],
   coverage = [],
   pendingEntries = [],
-} = {}) {
-  const actions = new Map();
-  const classified = new Map();
-  const desired = new Map();
-  const byId = new Map();
-  const pendingWithdrawals = new Map();
+}                  = {})             {
+  const actions                               = new Map();
+  const classified                               = new Map();
+  const desired                               = new Map();
+  const byId                               = new Map();
+  const pendingWithdrawals                               = new Map();
 
   for (const entry of entries) {
     classified.set(entry.e.id, entry);
@@ -86,14 +100,14 @@ export function foldProjection({
     classified.set(e.id, { e, terminal: record.coordinate === null });
   }
 
-  const pendingActions = [];
-  const withdrawn = new Set();
-  const recompute = (coordinate) => {
+  const pendingActions                    = [];
+  const withdrawn              = new Set();
+  const recompute = (coordinate        ) => {
     const local = pendingActions
       .filter((entry) => entry.coordinate === coordinate && !withdrawn.has(entry.e.id))
       .at(-1);
     const durable = [...classified.values()]
-      .filter((entry) =>
+      .filter((entry)                           =>
         Boolean(
           entry.stands && entry.coordinate === coordinate && !withdrawn.has(entry.e.id),
         ),
@@ -123,8 +137,8 @@ export function foldProjection({
 }
 
 const authoredValue = (
-  authoredSnapshots,
-  { unit, e: { widget: owner, action: verb } },
+  authoredSnapshots             ,
+  { unit, e: { widget: owner, action: verb } }                 ,
 ) => {
   const authored = authoredSnapshots.get(owner);
   if (!authored) return undefined;
@@ -144,9 +158,15 @@ const authoredValue = (
 
 // Derive the durable provenance attached to each unit in force from the same values
 // that render widget state. One unit has at most one reading for each origin.
-export function projectionOrigins(authoredSnapshots, projection) {
-  const origins = new Map();
-  const add = (origin, unit) => {
+export function projectionOrigins(
+  authoredSnapshots             ,
+  projection            ,
+) {
+  const origins
+
+
+    = new Map();
+  const add = (origin                                  , unit        ) => {
     const key = `${origin}:${unit}`;
     if (!origins.has(key)) origins.set(key, { origin, unit });
   };
@@ -165,6 +185,12 @@ export function projectionOrigins(authoredSnapshots, projection) {
   return [...origins.values()];
 }
 
+
+
+
+
+
+
 // Compose complete verb values in memory. A position record the document has not
 // absorbed places its unit at the rank it names, a coordinate of that unit's own
 // (lib/rank.js), so each container lists its units by rank once every placement in force is
@@ -173,31 +199,44 @@ export function projectionOrigins(authoredSnapshots, projection) {
 // Each widget's folded state is kept (`state/kept.js`) by its authored state and the entries
 // in force on it, so every widget nothing touched keeps the very state it had, and a
 // reader of one, such as a thread holding a widget, can tell it unchanged by identity.
-export function foldWidgetStates(authoredSnapshots, projection) {
-  const inForce = new Map();
+export function foldWidgetStates(
+  authoredSnapshots             ,
+  projection            ,
+) {
+  const inForce                                 = new Map();
   for (const entry of [...projection.desired.values()].sort(compareProjected)) {
     const entries = inForce.get(entry.e.widget);
     if (entries) entries.push(entry);
     else inForce.set(entry.e.widget, [entry]);
   }
-  const states = new Map();
+  const states                            = new Map();
   for (const [id, authored] of authoredSnapshots)
     states.set(id, foldedWidget(authored, inForce.get(id) ?? NO_ENTRIES));
   return states;
 }
-const NO_ENTRIES = Object.freeze([]);
+const NO_ENTRIES                             = Object.freeze([]);
 
 // One widget's state: its authored state with each entry in force on it applied, in
 // the order the projection ranks them.
-const foldedWidget = keptEach((authored, entries) =>
-  foldWidget(authored, [...entries]),
+const foldedWidget = keptEach(
+  (
+    authored                                                              ,
+    entries                            ,
+  ) => foldWidget(authored, [...entries]),
 );
-function foldWidget(authored, entries) {
+function foldWidget(
+  authored                                                              ,
+  entries                   ,
+)               {
   // structuredClone creates a mutable owned graph. Its library type preserves the
   // source's readonly modifiers, so remove them only at this native-copy boundary.
-  const state = structuredClone(authored.state);
-  const place = ({ value: containers, ranks }, unit, detail) => {
-    const { value, rank } = detail;
+  const state = structuredClone(authored.state)                           ;
+  const place = (
+    { value: containers, ranks }               ,
+    unit        ,
+    detail                         ,
+  ) => {
+    const { value, rank } = detail                                   ;
     const destination = containers[value];
     // A later revision may remove a moved unit or its destination.
     if (!destination || !Object.values(containers).some((ids) => ids.includes(unit)))
@@ -240,12 +279,16 @@ function foldWidget(authored, entries) {
    can make an empty recorded value an answer, but cannot invent custom state after
    undo removes its action. Python's projection.obligation_value owns the same reading;
    the shared obligation-value cases exercise both runtimes. */
-export function obligationValue(widget, verb, answered) {
+export function obligationValue(
+  widget                                                    ,
+  verb        ,
+  answered         ,
+) {
   const state = widget.state[verb];
   const spec = widget.specs.get(verb);
   if (!state || !spec)
     throw new Error(`Missing obligation value definition for ${verb}`);
-  const recorded = (value) =>
+  const recorded = (value         ) =>
     spec.record?.kind === "attribute" && Array.isArray(value)
       ? value.toSorted()
       : value;
@@ -276,7 +319,7 @@ export function obligationValue(widget, verb, answered) {
 
 // Whether an obligation's value says something: neither absent, empty words nor an
 // empty list or map.
-const populated = (value) =>
+const populated = (value         ) =>
   value !== null &&
   value !== "" &&
   (typeof value !== "object" || Object.keys(value).length > 0);
@@ -286,7 +329,10 @@ const populated = (value) =>
    members. What the markup holds counts for nothing, since only a gesture says a
    question is answered. It is what a widget that asks says of its obligation where its
    class says nothing of its own (`awaits`). */
-export function holdsState(widget, verb) {
+export function holdsState(
+  widget                                       ,
+  verb        ,
+) {
   const state = widget.state[verb];
   if (!state) return false;
   if ("units" in state) return Object.values(state.units).some((at) => at.action);
@@ -294,4 +340,5 @@ export function holdsState(widget, verb) {
   return !widget.specs.get(verb)?.record || populated(state.value);
 }
 
-export const isProjectionEntry = (entry) => entry.coordinate !== undefined;
+export const isProjectionEntry = (entry                 )                           =>
+  entry.coordinate !== undefined;

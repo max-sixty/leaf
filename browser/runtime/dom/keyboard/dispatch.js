@@ -1,5 +1,4 @@
-// Compiled from dispatch.ts by build/typescript.mjs; edit that file.
-/* The dispatcher: which scope answers a press, what it owes the platform, and the one
+/* Compiled from dispatch.ts by build/typescript.mjs; edit that file. */ /* The dispatcher: which scope answers a press, what it owes the platform, and the one
    unwind step Escape takes.
 
    Scopes nest by focus. `scopesFor` produces the active stack and element scopes are
@@ -121,16 +120,39 @@ import {
   excludedByInert,
 } from "../../lib/shadow-tree.js";
 
+
+
+
+
+
 // `binding` is the key that resolved the invocation, where one did. A press of that key
 // passes it to `run` as the key the record names (scopes.js, `invoke`); the run keeps
 // the binding its result takes, as a route's own does.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // The two questions a scope answers, named apart because the surfaces ask them apart: the
 // reference lists a scope the page *has* and filters its rows by liveness only where the user
 // is in it, while the dispatcher wants both at once. Spelled `!x || x()`
 // in three places before, which is a rule written three times and named nowhere.
 const pageHas = scopeAvailable;
-export const userIn = (scope) => {
+export const userIn = (scope
+
+
+
+ ) => {
   // Native modality excludes everything below its layer floor. An explicitly inert
   // subtree can also stand inside that floor,
   // and none of its latent scopes may answer a key or advertise a live command.
@@ -146,11 +168,11 @@ export const userIn = (scope) => {
 // was the one place it was not true. The sequence is what made it bite: its `when` reaches the
 // decisions fold and then every link on the page, once per keydown, from the first keystroke of
 // the first comment.
-const currentLocation = (scope) => userIn(scope) && pageHas(scope);
+const currentLocation = (scope       ) => userIn(scope) && pageHas(scope);
 /** The stance the user is in, innermost, with its way out, or null. */
 export const innermostStance = () =>
   stances().find(({ scope }) => currentLocation(scope)) ?? null;
-const nativeBoundary = (claims) => ({
+const nativeBoundary = (claims                              )        => ({
   get rows() {
     const reference = universalCommandReference();
     return reference ? [reference] : [];
@@ -159,12 +181,13 @@ const nativeBoundary = (claims) => ({
   escapeBoundary: true,
 });
 const MODAL_BOUNDARY = nativeBoundary(EVERYTHING);
-const POPOVER_BOUNDARY = nativeBoundary((binding) => binding === "Escape");
-const scopeRoot = (scope) => {
+const POPOVER_BOUNDARY = nativeBoundary((binding        ) => binding === "Escape");
+const scopeRoot = (scope                                        ) => {
   const declared = scope.root ?? scope.el ?? document;
   return typeof declared === "function" ? declared() : declared;
 };
-const innerEscape = (scope, active) => scope.escape === "inner" || scope.el === active;
+const innerEscape = (scope       , active                ) =>
+  scope.escape === "inner" || scope.el === active;
 // Every scope the user is in, innermost first. The whole list: what a nearer
 // scope takes out of reach is the walk's own business, and both walkers say it the same
 // way — a binding some nearer row has already named, or one a nearer scope claims. Cutting
@@ -173,9 +196,9 @@ const innerEscape = (scope, active) => scope.escape === "inner" || scope.el === 
 //
 // How far a node sits above the user, or -1 where it is not above them at all. The
 // document is above every user, at the top of the walk.
-const above = (node, active) => {
+const above = (node                         , active                ) => {
   let depth = 0;
-  let up = active;
+  let up              = active;
   for (; up; up = composedParentNode(up)) {
     if (up === node) return depth;
     depth += 1;
@@ -191,7 +214,7 @@ const above = (node, active) => {
 // — and the steps rooted outside that surface keep the register's order behind them.
 //
 // One reading of each root, because a root may be a thunk over the whole ladder.
-const escapeOrder = (scopes, active) => {
+const escapeOrder = (scopes         , active                ) => {
   const boundaryAt = scopes.findIndex((scope) => scope.escapeBoundary);
   const end = boundaryAt < 0 ? scopes.length : boundaryAt;
   const layer = scopes.slice(0, end);
@@ -203,7 +226,7 @@ const escapeOrder = (scopes, active) => {
       return { scope, root, depth: above(root, active) };
     });
   // Keep each root with the scope whose thunk produced it.
-  let surface = null;
+  let surface              = null;
   for (const { root, depth } of outer) {
     if (depth < 1 || root === document) continue;
     if (!surface || renderedUnder(root, surface)) surface = root;
@@ -221,7 +244,7 @@ const escapeOrder = (scopes, active) => {
   ];
 };
 
-export function stack(binding = null) {
+export function stack(binding                = null)          {
   const active = focused();
   const elementStack = scopesFor(active);
   const typing = takesLetters(active);
@@ -255,7 +278,7 @@ export function stack(binding = null) {
     if (typing && TYPING.includes(scope)) return [];
     return scope;
   });
-  const ordered = (scopes) => {
+  const ordered = (scopes         ) => {
     const activeScopes = scopes.filter(currentLocation);
     return binding === "Escape" ? escapeOrder(activeScopes, active) : activeScopes;
   };
@@ -266,18 +289,18 @@ export function stack(binding = null) {
   const visible = modal ? layers.slice(layers.indexOf(modal)) : layers;
   // The newest native modal is the one boundary the browser makes inert behind it.
   const floor = modal?.root ?? null;
-  const aboveFloor = (scope) => !floor || renderedUnder(scopeRoot(scope), floor);
+  const aboveFloor = (scope       ) => !floor || renderedUnder(scopeRoot(scope), floor);
   const top = visible.at(-1) ?? null;
   // The topmost layer also holds the focused control and explicitly inner modes: they
   // stand above the browser's light-dismiss boundary whatever their own root is.
-  const foreground = (scope) =>
+  const foreground = (scope       ) =>
     elementStack.includes(scope) ||
     scopeRoot(scope) === active ||
     innerEscape(scope, active);
-  const parts = [];
+  const parts          = [];
   let pool = expanded;
-  const take = (keep) => {
-    const rest = [];
+  const take = (keep                           ) => {
+    const rest          = [];
     for (const scope of pool) (keep(scope) ? parts : rest).push(scope);
     pool = rest;
   };
@@ -316,21 +339,30 @@ export function stack(binding = null) {
 // asks about the row and its scope where it has them, and an ancestor's implemented
 // binding that activation took owns nothing further out: a link's Follow still names the
 // press under a container's Enter.
-const ownsLeafInvocation = (row) =>
+const ownsLeafInvocation = (row         ) =>
   Boolean(row.run || row.runKey) ||
   [row, ...commandRoutes(row)].some((part) => part.control != null) ||
   commandRoutes(row).some((route) => routedCommand(route));
-const runsElsewhere = (row, scope, control) => {
+const runsElsewhere = (
+  row         ,
+  scope       ,
+  control                           ,
+) => {
   if (!scope.contextual && scopeRoot(scope) === control) return false;
   const controls = [row, ...commandRoutes(row)].map((part) => word(part.control));
   if (controls.some((each) => each === control)) return false;
   return ownsLeafInvocation(row) || controls.some((each) => each != null);
 };
-const shadow = (quick = quickShortcuts()) => {
-  const claims = [];
-  let activation = null;
+const shadow = (quick          = quickShortcuts()) => {
+  const claims                                   = [];
+  let activation
+
+
+           = null;
   return {
-    takes: (...request) => {
+    takes: (
+      ...request
+    ) => {
       const binding = request[0];
       return (
         claims.some((claim) => claim(binding)) ||
@@ -340,7 +372,7 @@ const shadow = (quick = quickShortcuts()) => {
           runsElsewhere(request[1], request[2], activation.control))
       );
     },
-    past: (scope) => {
+    past: (scope       ) => {
       if (scope.claims) claims.push(scope.claims);
       if (scope.activation)
         activation = { claims: scope.activation, control: scopeRoot(scope) };
@@ -366,15 +398,18 @@ const shadow = (quick = quickShortcuts()) => {
 // point of an ancestor projection such as an obligation.
 // An invocation whose run says it ran (`invoke`), the press coming from where the user
 // stands as it runs.
-const invocation = (fields, run) => {
-  const made = {
+const invocation = (fields                         , run               ) => {
+  const made             = {
     ...fields,
     run: (key) => invoke(made, run, focused(), { key }),
   };
   return made;
 };
 
-function referencedInvocation(reference, binding) {
+function referencedInvocation(
+  reference                         ,
+  binding                    ,
+)                    {
   if (!reference) return null;
   const current = referencedCommandEntry(reference);
   if (!current || !scopesAt(reference.source).includes(reference.scope)) return null;
@@ -394,7 +429,12 @@ function referencedInvocation(reference, binding) {
     : null;
 }
 
-function invocationFor(row, binding, command, recovered = null) {
+function invocationFor(
+  row         ,
+  binding                    ,
+  command                                             ,
+  recovered                 = null,
+)                    {
   if (!command || !live(row)) return null;
   const current = commandEntries(row, binding === undefined ? [] : [binding]).find(
     ({ id }) => id === command.id,
@@ -418,7 +458,7 @@ function invocationFor(row, binding, command, recovered = null) {
     : null;
 }
 
-function invokeCommand(command) {
+function invokeCommand(command                ) {
   const found = invocationFor(command.row, command.binding, command.entry);
   if (!found) return false;
   found.run();
@@ -428,8 +468,8 @@ function invokeCommand(command) {
 // Reference invocation names a command directly, so another row on the same key does not
 // hide it; a nearer claim still does. Resolve Escape claims once through its semantic
 // scope order, then let every row in the outer walk read the same result.
-function unclaimedScopes(binding) {
-  const unclaimed = new Set();
+function unclaimedScopes(binding        ) {
+  const unclaimed = new Set        ();
   const nearer = shadow();
   for (const scope of stack(binding)) {
     if (!nearer.takes(binding)) unclaimed.add(scopeIdentity(scope));
@@ -443,7 +483,7 @@ function unclaimedScopes(binding) {
 // an ordinary declined key. Startup capture and real dispatch share every scope,
 // claim, contribution, and native-control check.
 const INPUT_PENDING = Symbol("command input pending");
-function resolveKey(ev) {
+function resolveKey(ev               )                                           {
   const recovered = recoveredLabelFocus(ev);
   const nearer = shadow();
   for (const scope of stack(answers("Escape", ev) ? "Escape" : null)) {
@@ -472,12 +512,13 @@ function resolveKey(ev) {
   }
   return null;
 }
-export const keyReady = (ev) => placeHandedBack() && resolveKey(ev) !== INPUT_PENDING;
+export const keyReady = (ev               ) =>
+  placeHandedBack() && resolveKey(ev) !== INPUT_PENDING;
 // What a press of `binding` would do now, resolved as the press itself would be with no
 // key behind it, or null: the one reading of whether a key works where the user is.
 // Escape's is what the platform's close request asks for (close-requests.js), and
 // taking it goes through the row's `keep` where it declares one (bindings.js).
-const invocationNow = (binding) => {
+const invocationNow = (binding        )                    => {
   const { key, mods } = parsed(binding);
   const matched = resolveKey(
     new window.KeyboardEvent("keydown", {
@@ -496,7 +537,8 @@ export const escapeInvocation = () => invocationNow("Escape");
 export const escapeTakesAStep = () => Boolean(escapeInvocation());
 /** Whether pressing `binding` now would run `row`: what an announcement asks of each key
  * it names (control-keys.js, `saying`). */
-export const pressRuns = (binding, row) => invocationNow(binding)?.row === row;
+export const pressRuns = (binding        , row         ) =>
+  invocationNow(binding)?.row === row;
 export function answerCloseRequest() {
   const matched = escapeInvocation();
   if (!matched) return;
@@ -512,7 +554,7 @@ export function answerCloseRequest() {
 // `waits`, and once after them with `waiting`, for that row alone (panel/page-keys/controller.js).
 // The stack answers with the same row both times, so the read that is not the row's own
 // runs nothing, and no row further out takes its place.
-export function dispatchKey(ev, waiting = false) {
+export function dispatchKey(ev               , waiting          = false) {
   const matched = resolveKey(ev);
   if (!matched || matched === INPUT_PENDING) return false;
   if (Boolean(word(matched.row.waits)) !== waiting) return false;
@@ -530,12 +572,12 @@ export function dispatchKey(ev, waiting = false) {
 // A deliberately disabled shortcut leaves its command unbound and executable;
 // nearer key claims still constrain every shortcut that remains enabled.
 const reachableBindings = (
-  row,
-  scope,
-  nearer,
-  unclaimedEscape,
-  commands,
-  quick = quickShortcuts(),
+  row         ,
+  scope       ,
+  nearer        ,
+  unclaimedEscape             ,
+  commands         ,
+  quick          = quickShortcuts(),
 ) =>
   (commands ? declaredBindings(row) : bindings(row)).filter((binding) =>
     commands && !bindingEnabledFor(binding, quick)
@@ -545,7 +587,7 @@ const reachableBindings = (
         : !nearer.takes(binding, row, scope),
   );
 // The command the reference runs for `id` (`executeCommand`).
-function commandFor(id) {
+function commandFor(id        )                        {
   const unclaimedEscape = unclaimedScopes("Escape");
   const nearer = shadow();
   for (const scope of stack()) {
@@ -566,7 +608,7 @@ function commandFor(id) {
 // a binding of a row in the user's scopes that declares one of `ids`, pressed as
 // `pressRuns` presses it. Asked by command id rather than by row, so the asking surface
 // holds no reference into another scope's declaration.
-export function activeCommandBinding(ids) {
+export function activeCommandBinding(ids                  ) {
   const wanted = new Set(ids);
   for (const scope of stack())
     for (const row of scope.rows)
@@ -587,8 +629,8 @@ export function activeCommandBinding(ids) {
 export function availableCommandRoutes({
   commands = false,
   quick = quickShortcuts(),
-} = {}) {
-  const routes = new Map();
+}                                          = {}) {
+  const routes = new Map                                  ();
   const unclaimedEscape = unclaimedScopes("Escape");
   const nearer = shadow(quick);
   for (const scope of stack()) {
@@ -608,7 +650,7 @@ export function availableCommandRoutes({
           binding === undefined ? [] : [binding],
         )) {
           if (!invocationFor(row, binding, command)) continue;
-          const reachable = routes.get(row) ?? new Set();
+          const reachable = routes.get(row) ?? new Set                    ();
           reachable.add(binding);
           routes.set(row, reachable);
         }
@@ -621,7 +663,15 @@ export function availableCommandRoutes({
 // A control standing in for a press (panel/page-keys/touch-controls.js) makes that press itself: the
 // binding names which of a routed row's results it is, and a nearer claim on the key is
 // about the key, not the command.
-export function invokePress({ id, row, binding }) {
+export function invokePress({
+  id,
+  row,
+  binding,
+}
+
+
+
+ ) {
   const found = invocationFor(row, binding, { id });
   if (!found) return false;
   found.run();
@@ -631,7 +681,7 @@ export function invokePress({ id, row, binding }) {
 // presses do (panel/floating-panel.js, `pressReading`): the command's row by its id or by one
 // of its routes', made as a press of that route's key, so it acts wherever the caret
 // stands, as a menu row or a touch control does, where the key would be a letter typed.
-export function pressCommand(id) {
+export function pressCommand(id        ) {
   for (const scope of pageScopes())
     if (typeof scope !== "symbol")
       for (const row of scope.rows) {
@@ -641,7 +691,7 @@ export function pressCommand(id) {
       }
   return false;
 }
-export function executeCommand(id) {
+export function executeCommand(id        ) {
   const command = commandFor(id);
   if (!command) return false;
   return invokeCommand(command);

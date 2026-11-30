@@ -1,5 +1,4 @@
-// Compiled from capture.ts by build/typescript.mjs; edit that file.
-/* Selection capture, snapping and the last passage the user selected.
+/* Compiled from capture.ts by build/typescript.mjs; edit that file. */ /* Selection capture, snapping and the last passage the user selected.
  *
  * The response surface calls `remember` only at genuine selection gestures, refining
  * a completed pointer selection after snapping. One semantic anchor and direction survive same-page revisions;
@@ -28,8 +27,11 @@ import { retainUserIntent } from "../../dom/user-intent.js";
 import { raiseError } from "../../transport/errors.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 
+
+
+
 // Selection and control-context capture use the same durable passage producer.
-export const selectionAnchor = (sel) => anchorForRange(pageRange(sel));
+export const selectionAnchor = (sel           ) => anchorForRange(pageRange(sel));
 
 // A selection of the page's own words, as against none, a bare caret, or one made inside
 // the runtime's own layer. That is the line between a user reaching for a passage and
@@ -42,14 +44,25 @@ export const selectionAnchor = (sel) => anchorForRange(pageRange(sel));
 // a rendered diff raised no Comment field, and `c` opened a comment on the page with no
 // passage at all. The anchor's side is still read off the clamped node, which is the
 // host's place, and so answers for the widget the words are in.
-const drawn = (sel) => sel !== null && sel.rangeCount > 0 && !pageRange(sel).collapsed;
+const drawn = (sel                  )                   =>
+  sel !== null && sel.rangeCount > 0 && !pageRange(sel).collapsed;
 export const pageSelection = () => {
   const sel = getSelection();
   return drawn(sel) && pageWords(sel.anchorNode) ? sel : null;
 };
 
-export function createPassageSelection({ restore }) {
-  let previous = null;
+export function createPassageSelection({
+  restore,
+}
+
+
+
+
+ ) {
+  let previous
+
+
+           = null;
   return {
     remember(selection = pageSelection()) {
       if (!anchoringIsReady() || !selection || takesLetters(focused())) return;
@@ -74,7 +87,7 @@ export function createPassageSelection({ restore }) {
         if (!restored && intent())
           raiseError("That selected passage is unavailable on this version");
       },
-    },
+    }           ,
   };
 }
 // Where a selection ends, as against where it began: the near end is what `pageSelection`
@@ -110,32 +123,32 @@ export const leftThePage = (sel = getSelection()) =>
 //
 // Asked of two points of the page reading (`pointAt`), by the block and the generated
 // element (`gen`) their segments carry.
-const sameRun = (left, right) =>
+const sameRun = (left                            , right                            ) =>
   left !== null &&
   right !== null &&
   segmentBlock(left.segment) === segmentBlock(right.segment) &&
   left.segment.gen === right.segment.gen;
 
 // An EDGE in the reading: a position inside it that holds no character.
-const edgeAt = (reading, i) =>
+const edgeAt = (reading             , i        ) =>
   i >= 0 && i < reading.raw.length && pointAt(reading, i) === null;
 
 /** A segmentation result must map to the exact reading it was segmented from. */
-function rawOffset(positions, at) {
+function rawOffset(positions                   , at        ) {
   const offset = positions[at];
   if (offset === undefined)
     throw new Error("A snapped passage boundary left its source reading");
   return offset;
 }
 
-function snapOut(reading, at, back) {
+function snapOut(reading             , at        , back         ) {
   const { raw, fences } = reading;
   const behind = fences.filter((f) => f <= at).at(-1) ?? 0;
   const ahead = fences.find((f) => f >= at) ?? raw.length;
   // An EDGE's neighbours are the nearest characters, not the nearest cells: an empty
   // text node is an empty segment, which puts two EDGEs flush, and every reader of the
   // reading's points steps over its edges.
-  const joined = (i) => {
+  const joined = (i        ) => {
     if (!edgeAt(reading, i)) return true;
     let a = i - 1;
     while (edgeAt(reading, a)) a--;
@@ -143,7 +156,7 @@ function snapOut(reading, at, back) {
     while (edgeAt(reading, b)) b++;
     return sameRun(pointAt(reading, a), pointAt(reading, b));
   };
-  const inRun = (i) => !/\s/.test(raw.charAt(i)) && joined(i);
+  const inRun = (i        ) => !/\s/.test(raw.charAt(i)) && joined(i);
   let lo = at;
   while (lo > behind && inRun(lo - 1)) lo--;
   let hi = at;
@@ -168,9 +181,9 @@ function snapOut(reading, at, back) {
 // wraps collapse to spaces, and edges between inline text nodes disappear. `from` keeps
 // the path back to the DOM reading. A declared generated label is a separate speaking run
 // even when it sits flush inside the same block.
-function snapSentence(reading, lo, hi) {
+function snapSentence(reading             , lo        , hi        )                   {
   const { raw, fences } = reading;
-  const point = (i) => pointAt(reading, i);
+  const point = (i        ) => pointAt(reading, i);
   const first = point(lo);
   const last = point(hi - 1);
   if (!first || !last) return [lo, hi];
@@ -181,7 +194,7 @@ function snapSentence(reading, lo, hi) {
   // is the same for plain and highlighted code.
   if (closestAcross(first.node, "pre,code")) return [lo, hi];
 
-  const belongs = (part) => sameRun(first, part);
+  const belongs = (part                            ) => sameRun(first, part);
   if (!belongs(last) || fences.some((f) => f > lo && f < hi)) return [lo, hi];
   for (let at = lo; at < hi; at++) {
     const part = point(at);
@@ -190,7 +203,7 @@ function snapSentence(reading, lo, hi) {
 
   const behind = fences.filter((f) => f <= lo).at(-1) ?? 0;
   const ahead = fences.find((f) => f >= hi) ?? raw.length;
-  const inScope = (at) => {
+  const inScope = (at        ) => {
     const part = point(at);
     if (part) return belongs(part);
     let before = at - 1;
@@ -233,7 +246,7 @@ function snapSentence(reading, lo, hi) {
       sentence.index < selectedStop &&
       selectedStop <= sentence.index + sentence.segment.length,
   );
-  const edges = (sentence) => {
+  const edges = (sentence                              ) => {
     if (!sentence) return null;
     const words = [...textUnits.segment(sentence.segment)].filter(
       (part) => part.isWordLike,
@@ -300,16 +313,20 @@ export function snapSelection() {
   let hi = snapOut(tail, stop, false);
   if (head === tail) [lo, hi] = snapSentence(head, lo, hi);
   if (lo === start && hi === stop) return;
-  const boundary = (reading, offset, end) => {
+  const boundary = (
+    reading             ,
+    offset        ,
+    end         ,
+  )                 => {
     const point = pointAt(reading, offset);
     if (!point) throw new Error("A snapped passage boundary no longer names page text");
     return [point.node, point.offset + Number(end)];
   };
-  const from =
+  const from                 =
     lo === start
       ? [range.startContainer, range.startOffset]
       : boundary(head, lo, false);
-  const to =
+  const to                 =
     hi === stop ? [range.endContainer, range.endOffset] : boundary(tail, hi - 1, true);
   if (selectionBackward(sel, range)) selectEnds(to, from);
   else selectEnds(from, to);

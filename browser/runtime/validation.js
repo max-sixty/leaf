@@ -1,5 +1,4 @@
-// Compiled from validation.ts by build/typescript.mjs; edit that file.
-/* Internal render-check adaptation over the semantic publisher.
+/* Compiled from validation.ts by build/typescript.mjs; edit that file. */ /* Internal render-check adaptation over the semantic publisher.
 
    The replay render check reads each widget's current state from the publisher
    with a reader of the values its body records hold in the DOM. Package modules do
@@ -15,7 +14,7 @@ export function validationWidgetStates() {
       return elementById(id);
     },
     state,
-    read: (widget) =>
+    read: (widget         ) =>
       [...specs].flatMap(([verb, spec]) =>
         spec.record?.kind === "body" ? [[verb, domValue(widget, spec.record)]] : [],
       ),

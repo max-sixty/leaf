@@ -1,5 +1,4 @@
-// Compiled from presentation.ts by build/typescript.mjs; edit that file.
-/** Presentation completion has one record per connected region. A publication seals
+/* Compiled from presentation.ts by build/typescript.mjs; edit that file. */ /** Presentation completion has one record per connected region. A publication seals
  * the set of synchronous claims; later descendants and replacement renderers can
  * reopen it. Unchanged regions carry their completion into the next publication.
  * Scoped readers wait only for the regions they need. Renderer/ticket identity
@@ -12,13 +11,35 @@
  */
 import { signal, untracked } from "/vendor/signals-core.js";
 
-export function createPresentationCoordinator({ reportFailure }) {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+export function createPresentationCoordinator({
+  reportFailure,
+}
+
+ ) {
   const changes = signal(0);
-  let wake = Promise.withResolvers();
-  let publication = null;
+  let wake                             = Promise.withResolvers();
+  let publication                                 = null;
   let sealed = false;
-  const regions = new Map();
-  const pending = (wanted = regions.keys()) =>
+  const regions                            = new Map();
+  const pending = (wanted                   = regions.keys()) =>
     [...wanted].filter((key) => {
       const record = regions.get(key);
       return record && !record.complete;
@@ -36,16 +57,16 @@ export function createPresentationCoordinator({ reportFailure }) {
     changed();
     return publication;
   }
-  function seal(value) {
+  function seal(value                         ) {
     if (value !== publication) return false;
     sealed = true;
     changed();
     return true;
   }
-  function attach(region) {
+  function attach(region        )                     {
     if (!publication)
       throw new Error("begin a presentation publication before attaching a renderer");
-    const record = {
+    const record               = {
       complete: false,
       active: true,
       latest: null,
@@ -54,8 +75,8 @@ export function createPresentationCoordinator({ reportFailure }) {
     regions.set(region, record);
     const active = () => record.active && regions.get(region) === record;
     changed();
-    function present(failSoft) {
-      const completion = Promise.withResolvers();
+    function present(failSoft                               ) {
+      const completion                                = Promise.withResolvers();
       const previous = record.release;
       record.release = () => queueMicrotask(() => completion.resolve(undefined));
       const ticket = {};
@@ -117,10 +138,14 @@ export function createPresentationCoordinator({ reportFailure }) {
     }
     return Object.freeze({ present, disconnect });
   }
-  const currentRegionsPresented = (wanted) => sealed && !pending(wanted).length;
+  const currentRegionsPresented = (wanted                    ) =>
+    sealed && !pending(wanted).length;
   const currentPresented = () => currentRegionsPresented();
   const whenCurrentPresented = () => whenCurrentRegionsPresented();
-  async function whenCurrentRegionsPresented(wanted, current = () => true) {
+  async function whenCurrentRegionsPresented(
+    wanted                    ,
+    current                = () => true,
+  )                               {
     // Connection observers must register already-inserted owners before readiness is read.
     await Promise.resolve();
     for (;;) {
@@ -145,7 +170,7 @@ export function createPresentationCoordinator({ reportFailure }) {
     whenCurrentRegionsPresented,
     currentRegionsPresented,
     read,
-    subscribe: (callback) =>
+    subscribe: (callback            ) =>
       changes.subscribe(() =>
         untracked(() => {
           try {
@@ -179,14 +204,27 @@ export function createPresentationCoordinator({ reportFailure }) {
  * held semantic completion. `disconnect` retires the renderer: it releases what it holds
  * and leaves the region to its successor. */
 
+
+
+
+
+
 /** One value a presenter claimed, awaiting its paint. */
 
-export function createPresentationSchedule(bindJob) {
-  let queued = [];
-  let running = [];
+
+
+
+
+
+
+export function createPresentationSchedule(
+  bindJob                                                              ,
+) {
+  let queued                          = [];
+  let running                  = [];
   let scheduled = false;
   let settling = false;
-  let pass = null;
+  let pass                                    = null;
 
   function open() {
     if (pass) return;
@@ -196,7 +234,11 @@ export function createPresentationSchedule(bindJob) {
     void pass.promise.catch(() => undefined);
   }
 
-  function collect(after, run, retired) {
+  function collect(
+    after                                                     ,
+    run                     ,
+    retired                                                   ,
+  ) {
     open();
     // Bind the actual synchronous paint, not the wait preceding it.
     const paint = bindJob(run);
@@ -233,7 +275,7 @@ export function createPresentationSchedule(bindJob) {
   async function drain() {
     if (settling) return;
     settling = true;
-    let failure = null;
+    let failure          = null;
     let failed = false;
     while (running.length || queued.length || scheduled) {
       const started = running;
@@ -245,7 +287,7 @@ export function createPresentationSchedule(bindJob) {
         }
     }
     settling = false;
-    const finished = pass;
+    const finished = pass                              ;
     pass = null;
     if (failed) finished.reject(failure);
     else finished.resolve();
@@ -254,13 +296,23 @@ export function createPresentationSchedule(bindJob) {
   /** The page has caught up with the root it is reading. */
   const passed = () => pass?.promise ?? Promise.resolve();
 
-  function presenter({ attach, paint, failSoft, after }) {
-    let handle = null;
+  function presenter       ({
+    attach,
+    paint,
+    failSoft,
+    after,
+  }
+
+
+
+
+   )                            {
+    let handle                            = null;
     let generation = 0;
-    let dom = Promise.withResolvers();
+    let dom                             = Promise.withResolvers();
     dom.resolve();
 
-    function claim(value) {
+    function claim(value       )               {
       const claimed = ++generation;
       handle ??= attach();
       const previous = dom;
@@ -269,10 +321,10 @@ export function createPresentationSchedule(bindJob) {
       return { claimed, value, dom, presentation: handle.present(failSoft) };
     }
 
-    async function run({ claimed, value, presentation, dom }) {
+    async function run({ claimed, value, presentation, dom }              ) {
       // Superseded before it painted: the newer claim's ticket already released this one.
       if (claimed !== generation) return;
-      let painted;
+      let painted         ;
       try {
         painted = paint(value, () => claimed === generation);
       } catch (error) {
@@ -288,7 +340,7 @@ export function createPresentationSchedule(bindJob) {
       await presentation.ready;
     }
 
-    function sync(value) {
+    function sync(value       )                {
       // The claim is synchronous, inside the publication that opened the epoch. Only
       // the paint waits for the pass.
       const ticket = claim(value);

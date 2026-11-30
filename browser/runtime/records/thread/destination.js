@@ -1,5 +1,4 @@
-// Compiled from destination.ts by build/typescript.mjs; edit that file.
-/* Core Thread destinations and held identity.
+/* Compiled from destination.ts by build/typescript.mjs; edit that file. */ /* Core Thread destinations and held identity.
 
    Where a thread about a passage opens is the user's choice (threads-in-panel.js):
    beside its passage, as a card, until they choose the floating panel with a card's
@@ -134,6 +133,13 @@ import { drawnThreadId, THREAD } from "./selectors.js";
 import { threadPlace as placementOf } from "./placement.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 
+
+
+
+
+
+
+
 /** Where the comment box stood as Send was pressed, which the card Send opens grows from
  * (annotations/annotation-overlay/composing/floating-response.js, `frame`): its box, its
  * placement as the comment box's placement captured it, which the card's adopts
@@ -141,8 +147,50 @@ import { awaitsDrawing } from "../../readings/anchor-resolution.js";
  * card starts at, the field it grows out of, and how far the words stood above their end.
  * A route carries it from the composer to the card. */
 
+
+
+
+
+
+
+
+
+
+
+
+
 /** The margin's thread card, where the overlay draws one
  * (annotations/annotation-overlay/margin-projection.js, `threadPreview`). */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 export function createThreadDestinations({
   placedAt,
@@ -152,13 +200,32 @@ export function createThreadDestinations({
   arrive,
   prepareNavigationStep,
   preview = null,
-}) {
-  let presentation = null;
-  let opening = null;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ) {
+  let presentation                      = null;
+  let opening                         = null;
   // The keys of the threads the primary was handed as the last resort (`request.last`),
   // which nothing on the page drew when they were asked for.
-  const lastResort = new Set();
-  function register(owner, open, reader) {
+  const lastResort = new Set        ();
+  function register(owner         , open             , reader                        ) {
     if (presentation) throw new Error("The page already has a Thread presentation");
     const registration = { owner, open, reader };
     presentation = registration;
@@ -169,15 +236,15 @@ export function createThreadDestinations({
       }
     };
   }
-  const threadTarget = (id) => placedAt(id)?.place ?? null;
+  const threadTarget = (id        ) => placedAt(id)?.place ?? null;
   // Whether the page draws the place a thread is about.
-  const placeDrawn = (id) => {
+  const placeDrawn = (id        ) => {
     const place = threadTarget(id);
     return place !== null && visibleTargetParts(place).length > 0;
   };
   // Where the thread stands in the page's order, as the walks sort it: its target, or
   // the section its anchor names where the passage no longer resolves.
-  const threadPlace = (id) => {
+  const threadPlace = (id        ) => {
     const thread = threadNamed(id);
     return thread ? placementOf(thread, placedAt) : null;
   };
@@ -206,7 +273,7 @@ export function createThreadDestinations({
   // Discussion identity precedes the view that realizes it: where no thread is shown,
   // the thread at the place the user was last in, else the first there, so a walk back
   // to a place they let go of returns to the thread they left.
-  let lastIn = null;
+  let lastIn                = null;
   onCurrentLocation((node) => {
     lastIn = drawnThreadId(threadIn(node)) ?? lastIn;
   });
@@ -216,7 +283,7 @@ export function createThreadDestinations({
     const ids = active ? threadIdsAt(active) : [];
     return (ids.some((id) => id === lastIn) ? lastIn : ids[0]) ?? null;
   };
-  const addressedPart = (thread, id, part) => ({
+  const addressedPart = (thread              , id        , part            ) => ({
     part,
     message:
       part === "message"
@@ -230,7 +297,10 @@ export function createThreadDestinations({
   // primary declined the thread or is about to put its view away, and its view can
   // still draw the message, as On Me's card does, closing as the user arrives, which
   // would leave them on nothing.
-  const threadFocusTarget = (id, { part = null, page = false } = {}) => {
+  const threadFocusTarget = (
+    id        ,
+    { part = null, page = false }                                        = {},
+  ) => {
     const thread = threadNamed(id);
     const primary =
       !page && thread && presentation?.owner.isConnected
@@ -250,8 +320,18 @@ export function createThreadDestinations({
   const DECLINED = Symbol("declined");
   const UNDRAWN = Symbol("undrawn");
 
+
+
+
+
+
+
+
+
+
+
   async function openPageThread(
-    id,
+    id        ,
     {
       part = null,
       focus = true,
@@ -261,7 +341,7 @@ export function createThreadDestinations({
       intent = retainUserIntent(),
       origin = null,
       reader = null,
-    } = {},
+    }                    = {},
   ) {
     if (!intent()) return null;
     part ??= openingPart();
@@ -303,12 +383,17 @@ export function createThreadDestinations({
     // The registered primary reader, asked to show the thread: `last` says nothing on the
     // page will show it if the reader declines, and `resort` that the page could not,
     // so the thread goes back to the page once it can (`returnToPage`).
-    function inPrimary({ selected, thread }, last, resort = last) {
+    function inPrimary(
+      { selected, thread }                             ,
+      last         ,
+      resort = last,
+    ) {
       opening?.abort();
       const abort = new AbortController();
       opening = abort;
       const cancelled = aborted(abort.signal);
-      const whileCurrent = (work) => Promise.race([work, cancelled]);
+      const whileCurrent =    (work                    ) =>
+        Promise.race([work, cancelled]);
       const request = {
         ...addressedPart(thread, id, part),
         focus,
@@ -358,7 +443,7 @@ export function createThreadDestinations({
         void revealThread(id, intent);
       return taken(result);
       // The reader takes the thread: its layout, then its drawing of it.
-      async function taken(result) {
+      async function taken(result                         ) {
         const selectedLayout =
           result instanceof Promise ? await whileCurrent(result) : result;
         if (!mayPresent()) return null;
@@ -486,7 +571,11 @@ export function createThreadDestinations({
         await reveal(place, intent).ready;
         if (!mayPresent()) return null;
       }
-      const invocation = { opened: null };
+      const invocation
+
+
+
+        = { opened: null };
       if (preview && (!place || placeDrawn(id)))
         intent.handoff(() => {
           invocation.opened = preview.open(id, { origin, card });
@@ -629,7 +718,12 @@ export function createThreadDestinations({
   // thread opens there without moving focus, as a thread ask's does (records/obligations/view.js), and
   // the user lands on the element in it. A thread whose subject stands on the page goes
   // there by opening itself, beside its words.
-  async function openThreadSubject(id, { intent = retainUserIntent() } = {}) {
+  async function openThreadSubject(
+    id        ,
+    {
+      intent = retainUserIntent(),
+    }                                                   = {},
+  ) {
     const held = placedAt(id)?.messageTarget;
     if (!held) return null;
     const { message, element } = held;
@@ -659,7 +753,11 @@ export function createThreadDestinations({
   // message where a message part lands (`message-edit.js`).
   // Landed on the thread instead, a long one's landing on its latest turn took the view
   // away from a rewrite it had just opened higher up.
-  async function openThreadDraft(context, intent, { travel = true } = {}) {
+  async function openThreadDraft(
+    context        ,
+    intent                                     ,
+    { travel = true }                       = {},
+  ) {
     const route = threadDraft(context);
     if (!route) return null;
     const { part, name } = route;
@@ -685,7 +783,7 @@ export function createThreadDestinations({
   // the one holding the message a rewrite is of; none once it has left the log's
   // reading, and none for a rewrite of a message the user may no longer rewrite, as one
   // taken back while an answer stands on it, which opens no editor.
-  function threadHolding(context) {
+  function threadHolding(context        ) {
     const route = threadDraft(context);
     const thread = route ? threadNamed(route.name) : null;
     if (!thread || route?.part !== "rewrite") return thread;
@@ -703,14 +801,14 @@ export function createThreadDestinations({
     // to the page alone has somewhere to go: false for a thread whose passage no longer
     // resolves, and for one the primary holds as the last resort while the page draws
     // its place nowhere.
-    showsOnPage: (key) => {
+    showsOnPage: (key        ) => {
       const thread = threadNamed(key);
       if (!thread) return true;
       return lastResort.has(key)
         ? placeDrawn(thread.id)
         : threadTarget(thread.id) !== null;
     },
-    holdsThreadDraft: (context) => Boolean(threadHolding(context)),
+    holdsThreadDraft: (context        ) => Boolean(threadHolding(context)),
     threadFocusTarget,
     threadHere,
     threadAtCurrentLocation,

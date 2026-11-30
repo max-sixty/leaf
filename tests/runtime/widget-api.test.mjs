@@ -10,27 +10,41 @@
    the directory. */
 
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse } from "acorn";
+import { compile } from "../../build/typescript.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SKILL = join(ROOT, "skills/leaf");
 const API = "/runtime/widget-api.js";
 
 const read = (path) => readFileSync(path, "utf8");
+// Read a runtime module's JavaScript from its `.ts` source when one exists, so
+// `test:runtime` sees edits before `build/typescript.mjs` writes sibling `.js` files.
+const readModule = (path) => {
+  const source = path.endsWith(".js") ? `${path.slice(0, -3)}.ts` : path;
+  if (source.endsWith(".ts") && existsSync(source))
+    return compile(read(source), relative(ROOT, source).replaceAll("\\", "/"));
+  return read(path);
+};
 const parseModule = (code, onComment) =>
   parse(code, { ecmaVersion: "latest", sourceType: "module", onComment });
-const scripts = (dir) =>
-  readdirSync(dir, { recursive: true })
-    .filter((name) => name.endsWith(".js") && !name.split("/").includes("vendor"))
-    .map((name) => join(dir, name));
+const scripts = (dir) => {
+  const seen = new Set();
+  for (const name of readdirSync(dir, { recursive: true })) {
+    if (name.split("/").includes("vendor") || name.endsWith(".d.ts")) continue;
+    if (name.endsWith(".js") || name.endsWith(".ts"))
+      seen.add(join(dir, name.replace(/\.ts$/, ".js")));
+  }
+  return [...seen].sort();
+};
 
 // widget-api.js's exports, the portable ones it re-exports whole included.
 function surface(module = "widget-api.js") {
-  const program = parseModule(read(join(ROOT, "browser/runtime", module)));
+  const program = parseModule(readModule(join(ROOT, "browser/runtime", module)));
   const exports = new Set();
   for (const node of program.body) {
     if (node.type === "ExportAllDeclaration")
@@ -150,7 +164,7 @@ function runtimeNames() {
   };
   for (const path of scripts(join(ROOT, "browser/runtime"))) {
     if (path.endsWith("/widget-api.js")) continue;
-    const program = parseModule(read(path));
+    const program = parseModule(readModule(path));
     for (const node of program.body) {
       if (node.type !== "ExportNamedDeclaration") continue;
       for (const spec of node.specifiers) exports.add(spec.exported.name);
@@ -170,10 +184,16 @@ test("a page or package may import every module of the library", () => {
     kernel["$public-modules"].paths
       .filter((path) => path.startsWith(library))
       .toSorted(),
-    readdirSync(join(ROOT, "browser/runtime/lib"))
-      .filter((name) => name.endsWith(".js"))
-      .map((name) => library + name)
-      .toSorted(),
+    [
+      ...new Set(
+        readdirSync(join(ROOT, "browser/runtime/lib"))
+          .filter(
+            (name) =>
+              (name.endsWith(".js") || name.endsWith(".ts")) && !name.endsWith(".d.ts"),
+          )
+          .map((name) => library + name.replace(/\.ts$/, ".js")),
+      ),
+    ].toSorted(),
     "`$public-modules` in kernel-registry.json lists exactly the modules of browser/runtime/lib/",
   );
 });

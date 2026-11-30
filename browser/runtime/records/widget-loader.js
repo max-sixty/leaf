@@ -1,5 +1,4 @@
-// Compiled from widget-loader.ts by build/typescript.mjs; edit that file.
-/* This module owns registry loading, pre-upgrade passage fences, dynamic widget
+/* Compiled from widget-loader.ts by build/typescript.mjs; edit that file. */ /* This module owns registry loading, pre-upgrade passage fences, dynamic widget
  * imports, and initial presentation. */
 import { elementsIn } from "../base/elements-in.js";
 
@@ -60,7 +59,12 @@ import { widgetImports } from "../state/widget-imports.js";
 // before upgrades move or replace nodes.
 const rememberedPassageRoots = new WeakSet();
 
-export function rememberPassageParts(scope = document, original = (node) => node) {
+
+
+export function rememberPassageParts(
+  scope        = document,
+  original                             = (node) => node,
+) {
   for (const tag of tagsDeclaring((entry, tag) => upgrades(tag) && !entry.verbatim))
     for (const root of elementsIn(scope, tag)) {
       const live = original(root);
@@ -84,12 +88,12 @@ export function rememberPassageParts(scope = document, original = (node) => node
 // Rejections reach startup and activation, which must not present markup whose
 // required module is absent.
 const registryUrl = () => runtimeResource("/registry.json");
-const widgetUrl = (tag) =>
+const widgetUrl = (tag        ) =>
   offlineInteractive
     ? runtimeModule(`/widgets/${tag}.js`)
     : runtimeResource(`/widgets/${tag}.js`);
 
-async function loadWidgetDependencies(scope) {
+async function loadWidgetDependencies(scope       ) {
   // Before the modules import, because a widget's first render asks for these rules and
   // an async stage would put every `shadow` widget's look a fetch behind its own
   // nodes. The creating module imports its child's constructor; its declaration brings
@@ -101,21 +105,21 @@ async function loadWidgetDependencies(scope) {
   ]);
 }
 
-async function importWidgetModules(scope) {
+async function importWidgetModules(scope       ) {
   const required = widgetImports(scope, registry);
   await Promise.all(required.modules.map((tag) => import(widgetUrl(tag))));
 }
 
 // Source-only preparation must not consume authored body records. Live revisions
 // import ahead of activation, then format their copied arrivals after typed capture.
-export async function preloadWidgets(scope) {
+export async function preloadWidgets(scope       ) {
   await loadWidgetDependencies(scope);
   await importWidgetModules(scope);
 }
 
 // Startup and thread-message presentation may consume their captured markup. Format
 // before module imports can synchronously connect an already-present custom element.
-export async function importWidgets(scope) {
+export async function importWidgets(scope       ) {
   await loadWidgetDependencies(scope);
   formatDeclaredMarkdown(scope);
   await importWidgetModules(scope);
@@ -123,7 +127,7 @@ export async function importWidgets(scope) {
 
 // The upgrade lifecycle for the whole authored body, at startup: read it while it is
 // still what its author wrote, import what its tags declare, and paint its declared words.
-async function installDocument(scope) {
+async function installDocument(scope         ) {
   const presentation = attachApplicationPresentation("document:installation");
   try {
     watchNativeContent();
@@ -154,7 +158,10 @@ async function installDocument(scope) {
 // waits for the widgets it brought and for its own dressing, never for the whole
 // application — that wait would be on a renderer whose turn cannot come until this one
 // returns, and a page that stops there has stopped answering with nothing said.
-export async function patchDocument(scope, patch) {
+export async function patchDocument                                                   (
+  scope         ,
+  patch         ,
+) {
   const presentation = attachApplicationPresentation("document:patch");
   try {
     const { roots, widgets, ...result } = patch();
@@ -170,7 +177,12 @@ export async function patchDocument(scope, patch) {
 // the keyboard can reach. Authored state was already captured from source markup
 // before any module could turn that input into presentation. `presented` is the wait
 // each caller owes: the whole application at startup, the widgets it brought for a patch.
-async function settle(presentation, scope, arrived, presented) {
+async function settle(
+  presentation                                                  ,
+  scope         ,
+  arrived           ,
+  presented                        ,
+) {
   const painted = Promise.all(arrived.map(paintDeclaredWords));
   const presenting = presentation.present();
   presenting.resolve(painted);
@@ -181,7 +193,10 @@ async function settle(presentation, scope, arrived, presented) {
 
 /** The authored document as the page first stood, and the live node each of its
  * nodes became (features/version.js, `InitialDocument`). */
-export async function prepareDocument(captured) {
+export async function prepareDocument(captured
+
+
+ ) {
   // A revision asset, whose headers may be cached from an earlier release
   // (`admitResponse`). The initial state read answers for the server, and the
   // registry's own `$layer` for its layer.
@@ -192,7 +207,7 @@ export async function prepareDocument(captured) {
   if (!sameLayer(registry.$layer.generation)) return false;
   const scope = captured.source;
   if (!scope) throw new Error("The initial document has no authored root");
-  const original = (node) => captured.pairs.require(node);
+  const original = (node         ) => captured.pairs.require(node);
   rememberPassageParts(scope, original);
   rememberAuthoredParents(scope, null, original);
   const descriptors = stageWidgetDescriptors(scope);
@@ -213,7 +228,11 @@ export async function prepareDocument(captured) {
   return true;
 }
 
-export async function upgradeWidgets({ buildReactionBar }) {
+export async function upgradeWidgets({
+  buildReactionBar,
+}
+
+ ) {
   revealLayer();
   buildReactionBar();
   await installDocument(document.body);

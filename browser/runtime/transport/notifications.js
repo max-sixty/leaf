@@ -1,5 +1,4 @@
-// Compiled from notifications.ts by build/typescript.mjs; edit that file.
-/* Notices and announcements.
+/* Compiled from notifications.ts by build/typescript.mjs; edit that file. */ /* Notices and announcements.
 
    News arriving without the user's send gesture may show a notice but does not move
    focus or scroll the panel. `notice` is the one visible surface for a moment's news,
@@ -58,6 +57,42 @@ import { leafSays, wordsText } from "../base/voice.js";
 import { onUserInput } from "../dom/focus.js";
 import { saying } from "../dom/keyboard/control-keys.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 export const liveEl = el("div", "lf-ui lf-live");
 liveEl.setAttribute("aria-live", "polite");
 
@@ -72,15 +107,23 @@ let noticeTimer = 0;
 let holding = false;
 // Ends the watch on what the standing notice says (`showNotice`).
 let stopWatching = () => {};
-let showingBackground = null;
-const waitingBackground = [];
+let showingBackground                    = null;
+const waitingBackground               = [];
 let userContext = false;
 // What the seat says, whether it shows, the press it offers, or null: the action it
 // is, the keys that would make the same press now, what it does, and whether it still
 // can, as `{action, keys, run, stands}`; and whether it is news, which answers
 // no gesture of the user's. Errors are no notices: they go through errors.js, which
 // keeps them until they are dealt with.
-const noticePresentation = signal(
+const noticePresentation
+
+
+
+
+
+
+
+  = signal(
   Object.freeze({
     message: "",
     visible: false,
@@ -93,9 +136,11 @@ const noticePresentation = signal(
 export const noticeReading = () => noticePresentation.value;
 
 // The latest moment the leaf answers, with its ordinal among them (`beat`).
-const gestures = signal(Object.freeze({ moment: null, beat: 0 }));
+const gestures                                                            = signal(
+  Object.freeze({ moment: null, beat: 0 }),
+);
 export const gestureReading = () => gestures.value;
-export function gesture(moment) {
+export function gesture(moment        ) {
   gestures.value = Object.freeze({ moment, beat: gestures.peek().beat + 1 });
 }
 const noticeVisible = () => noticePresentation.peek().visible;
@@ -104,16 +149,22 @@ const noticeVisible = () => noticePresentation.peek().visible;
 // relays the agent's words too is given as parts, each said by whoever says it
 // (host/semantic-news.js), which the seat draws apart and the live region hears as one line
 // (base/voice.js).
-export const noticeWords = (message) =>
+export const noticeWords = (message       ) =>
   typeof message === "string" ? [leafSays(message)] : message;
 
 // The reading changes in the gesture's task. Its seat paints visible news immediately
 // and coalesces a withdrawal until the script ends, so replacing a notice paints once.
-const presentNotice = (message, visible, press = null, about = null, news = false) => {
+const presentNotice = (
+  message       ,
+  visible         ,
+  press                     = null,
+  about                = null,
+  news          = false,
+) => {
   noticePresentation.value = Object.freeze({ message, visible, press, about, news });
 };
 
-export function announce(msg) {
+export function announce(msg                       ) {
   // Removing and restoring the text node makes repeated identical announcements a
   // fresh live-region change, including when two arrivals' delays overlap. Words read
   // off the page, as the keys an announcement names (`saying`), come as a function,
@@ -144,12 +195,12 @@ addEventListener(ANNOUNCE, ({ detail }) =>
 // `named`). A notice offering a press (`press`) has the field's end say that press's
 // word and key, where the page's own press stands at rest.
 function showNotice(
-  msg,
-  background = null,
-  press = null,
-  stands = null,
-  about = null,
-  holds = false,
+  msg       ,
+  background                    = null,
+  press                     = null,
+  stands                         = null,
+  about                = null,
+  holds          = false,
 ) {
   presentNotice(msg, true, press, about, Boolean(background));
   if (!background) gesture("notice");
@@ -208,7 +259,7 @@ onUserInput((event) => {
 // A producer may retire a deferred assertion before it reaches the seat, as news whose
 // words no longer hold has. Skip it without spending a visible interval, then take the
 // next queued group.
-function showBackground(entry) {
+function showBackground(entry                        ) {
   while (entry) {
     const message = entry.key === "text" ? entry.value : entry.format(entry.value);
     const stands = entry.key === "text" ? entry.stands : null;
@@ -222,7 +273,11 @@ function showBackground(entry) {
   return false;
 }
 
-const textBackground = (message, stands, press) => ({
+const textBackground = (
+  message       ,
+  stands                        ,
+  press                    ,
+)             => ({
   key: "text",
   value: message,
   stands,
@@ -232,7 +287,7 @@ const textBackground = (message, stands, press) => ({
 // The producer supplies what makes two deferred notices one piece of news. An
 // interrupted displayed entry is older than anything already waiting under its key;
 // ordinary new arrivals are newer. One pending entry per key bounds the backlog.
-function queueBackground(entry, front = false) {
+function queueBackground(entry            , front = false) {
   const waiting = waitingBackground.find((waiting) => waiting.key === entry.key);
   if (waiting) {
     waitingBackground.splice(waitingBackground.indexOf(waiting), 1);
@@ -257,7 +312,7 @@ function queueBackground(entry, front = false) {
 // user stands that the notice reports a change to (the header). `holds` keeps a notice
 // past its time until the user's next input, as one with a press stays (above).
 export function notice(
-  msg,
+  msg       ,
   {
     background = false,
     announce: speak = true,
@@ -266,7 +321,15 @@ export function notice(
     stands = null,
     about = null,
     holds = false,
-  } = {},
+  }
+
+
+
+
+
+
+
+    = {},
 ) {
   // The live region is not the contended surface. Announce at arrival even when the
   // visual line has to wait, and never announce again when a waiting notice is shown.
@@ -316,7 +379,7 @@ export function answerStep() {
 
 // Persistent command context outranks background news and pauses its visible interval.
 // A foreground notice may still replace the context briefly, then the context returns.
-export function setNoticeContext(active) {
+export function setNoticeContext(active         ) {
   userContext = active;
   if (active && showingBackground) yieldNotice();
   else if (

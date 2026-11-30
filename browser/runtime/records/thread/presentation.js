@@ -1,5 +1,4 @@
-// Compiled from presentation.ts by build/typescript.mjs; edit that file.
-/* Thread presentation across widget outlets, the primary reader and the margin.
+/* Compiled from presentation.ts by build/typescript.mjs; edit that file. */ /* Thread presentation across widget outlets, the primary reader and the margin.
 
    This owner receives records and narrow view capabilities. It never reads delivery,
    assembles protocol events, or imports state application. It reads the published fold
@@ -28,6 +27,21 @@ import { applicationPresenter, PRESENTATION_DOM } from "../../state/semantic-sta
 import { runtime } from "../../state/context.js";
 import { draftAnchor, draftsReading } from "../drafts.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 export function createThreadPresentation({
   surfaceView,
   anchorPlacement,
@@ -45,8 +59,39 @@ export function createThreadPresentation({
   travellingTo,
   marginCommitted,
   read,
-}) {
-  let primary = null;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ) {
+  let primary                       = null;
 
   // The paint follows what it reads, before it waits for preparation and in the
   // continuations it resumes after (`renderReading`).
@@ -75,15 +120,20 @@ export function createThreadPresentation({
 
   let surfaceGeneration = 0;
   let cancelCurrentRender = () => {};
-  const startRender = (presenting, resume = (run) => run) => {
+  const startRender = (presenting               , resume         = (run) => run) => {
     cancelCurrentRender();
-    const { promise: cancelled, resolve } = Promise.withResolvers();
+    const { promise: cancelled, resolve }                             =
+      Promise.withResolvers();
     cancelCurrentRender = resolve;
     return renderReading(cancelled, presenting, resume);
   };
 
   // A continuation the pass resumes joins its reads, of the publication and the clock.
-  async function renderReading(cancelled, presenting, resume) {
+  async function renderReading(
+    cancelled               ,
+    presenting               ,
+    resume        ,
+  ) {
     const generation = ++surfaceGeneration;
     read.begin();
     const current = () => generation === surfaceGeneration && presenting();
@@ -95,7 +145,7 @@ export function createThreadPresentation({
       seated: (id) => Boolean(surfaceFocusTarget(id, { part: "thread" })),
       travellingTo,
     });
-    let surfaces = null;
+    let surfaces                                           = null;
     try {
       const collection = readThreads();
       const { threads } = collection;
@@ -123,7 +173,9 @@ export function createThreadPresentation({
       const primaryPreparation = primary?.owner.isConnected
         ? primary.prepare(collection, cancelled)
         : null;
-      const paintPrepared = (primaryCandidate) => {
+      const paintPrepared = (
+        primaryCandidate                                               ,
+      ) => {
         if (!current()) return;
         // Capture every core message age before yielding to a package.
         // Their shared clock refreshes this whole presentation, including its outlets.
@@ -188,7 +240,7 @@ export function createThreadPresentation({
     }
   }
 
-  function registerPrimary(reader) {
+  function registerPrimary(reader               ) {
     if (primary) throw new Error("The page already has a primary Thread presentation");
     primary = reader;
     void present();

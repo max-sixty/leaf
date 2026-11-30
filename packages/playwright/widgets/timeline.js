@@ -1,5 +1,4 @@
-// Compiled from timeline.ts by build/typescript.mjs; edit that file.
-/* A recording's time axis: one horizontal scale shared by a ruler, labeled lanes
+/* Compiled from timeline.ts by build/typescript.mjs; edit that file. */ /* A recording's time axis: one horizontal scale shared by a ruler, labeled lanes
  * and a playhead. Every mark's left edge is its recorded time. An interval is a bar
  * from its recorded start to its recorded end; an instant is a hairline. Labels
  * annotate marks and never stand for time: an input label starts at its first
@@ -23,7 +22,15 @@
  * `TimelineEvent`, and holds the page still (`lf-hold`) while a scrub lasts. The
  * owner owns which capture is shown; this module owns only geometry, labels and
  * gestures. Times are milliseconds from the recording's origin. */
-import { Effect, Mount, Queue, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Effect,
+  Equivalence,
+  Mount,
+  Queue,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
@@ -37,13 +44,65 @@ import {
   AXIS_TICK_SPACING as TICK_SPACING,
 } from "/runtime/lib/time-axis.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /** Every mark of one scope at its own recorded time. The owner builds it once per
  *  scope of a recording, so a draw that changes only the selection or the playhead
  *  keeps its labels. */
 
+
+
+
+
+
+
+
 /** The window the timeline shows: its zoom, the time at its left edge, and the width
  *  and label type its Mount measured, zero and empty until then. Width changes rescale
  *  the track; the left time, not the pixel offset, is the reader's place. */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /** What `FollowTimeline` tells its owner: what a gesture asked, the size it measured,
  *  and where the reader panned. */
@@ -61,34 +120,43 @@ export const TIMELINE_EVENTS = {
 };
 const TimelineEvent = UiSchema.TaggedEnum(TIMELINE_EVENTS);
 
+
 const CLUSTER_WIDTH = 168;
 
 // Geometry -----------------------------------------------------------------------
 
-const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
-const trackWidth = (scale) => scale.width * scale.zoom;
-const span = (scale) => Math.max(1, trackWidth(scale) - 2 * EDGE);
-const fraction = (duration, time) => clamp(time / Math.max(1, duration), 0, 1);
-const timeToPx = (scale, time) => EDGE + fraction(scale.duration, time) * span(scale);
-const pxToTime = (scale, px) =>
+
+
+
+
+
+const clamp = (value        , low        , high        ) =>
+  Math.max(low, Math.min(high, value));
+const trackWidth = (scale       ) => scale.width * scale.zoom;
+const span = (scale       ) => Math.max(1, trackWidth(scale) - 2 * EDGE);
+const fraction = (duration        , time        ) =>
+  clamp(time / Math.max(1, duration), 0, 1);
+const timeToPx = (scale       , time        ) =>
+  EDGE + fraction(scale.duration, time) * span(scale);
+const pxToTime = (scale       , px        ) =>
   clamp(((px - EDGE) / span(scale)) * scale.duration, 0, scale.duration);
-const pxPerMs = (scale) => span(scale) / Math.max(1, scale.duration);
+const pxPerMs = (scale       ) => span(scale) / Math.max(1, scale.duration);
 // The window's left time for a scroll to `left`, a pixel offset on the track, as the
 // scroller clamps and rounds it.
 // The window's left edge as a time and back, the one exact inverse of the other: the
 // edge's time is negative while the scroller shows the axis's start inset, so a left
 // time names one scroll offset.
-const leftTime = (scale, px) =>
+const leftTime = (scale       , px        ) =>
   ((px - EDGE) / span(scale)) * Math.max(1, scale.duration);
-const leftPx = (scale, time) =>
+const leftPx = (scale       , time        ) =>
   EDGE + (time / Math.max(1, scale.duration)) * span(scale);
-const startAt = (scale, left) =>
+const startAt = (scale       , left        ) =>
   leftTime(scale, Math.round(clamp(left, 0, trackWidth(scale) - scale.width)));
 // The scroll offset a left time stands at, as the scroller clamps it: none at the
 // whole recording.
-const leftOf = (scale, time) =>
+const leftOf = (scale       , time        ) =>
   clamp(leftPx(scale, time), 0, Math.max(0, trackWidth(scale) - scale.width));
-const scaleOf = (duration, { zoom, width }) => ({
+const scaleOf = (duration        , { zoom, width }               ) => ({
   duration,
   zoom,
   width,
@@ -98,12 +166,18 @@ const scaleOf = (duration, { zoom, width }) => ({
  *  box Chrome lays out (33.5M px). A timeline not yet measured, such as one in a closed
  *  disclosure, is bounded by its recording alone until its first measure clamps the
  *  zoom to its box. */
-export const maxZoom = (duration, width) =>
+export const maxZoom = (duration        , width        ) =>
   Math.max(1, Math.min(duration / 10, 16e6 / Math.max(1, width)));
 
 /** The frame zoomed by `factor` about `anchor`, or else about the playhead `time`
  *  where the window shows it, or else the window's middle. */
-export function zoomed(duration, frame, time, factor, anchor = null) {
+export function zoomed(
+  duration        ,
+  frame               ,
+  time        ,
+  factor        ,
+  anchor                = null,
+)                {
   const scale = scaleOf(duration, frame);
   const left = leftOf(scale, frame.start);
   const shown = timeToPx(scale, time) - left;
@@ -119,14 +193,19 @@ export function zoomed(duration, frame, time, factor, anchor = null) {
 }
 
 /** The whole recording. */
-export const fitted = (frame) => ({
+export const fitted = (frame               )                => ({
   ...frame,
   zoom: 1,
   start: 0,
 });
 
 /** The frame keeping `time` in view: `center` for navigation, `page` for playback. */
-export function revealed(duration, frame, time, mode) {
+export function revealed(
+  duration        ,
+  frame               ,
+  time        ,
+  mode                   ,
+)                {
   if (frame.zoom === 1 || !frame.width) return frame;
   const scale = scaleOf(duration, frame);
   const x = timeToPx(scale, time);
@@ -143,7 +222,13 @@ export function revealed(duration, frame, time, mode) {
 /** Zoomed until neighbouring marks `gap` apart stand at least a label apart, but
  *  never so far that the marks from `from` to `to` no longer fit the window, with
  *  them in its middle; a second press zooms further. */
-export function separated(duration, frame, from, to, gap) {
+export function separated(
+  duration        ,
+  frame               ,
+  from        ,
+  to        ,
+  gap        ,
+)                {
   const scale = scaleOf(duration, frame);
   const perMs = span(scale) / frame.zoom / Math.max(1, duration);
   const range = Math.max(1, to - from);
@@ -166,7 +251,12 @@ export function separated(duration, frame, from, to, gap) {
 
 /** The frame at a new measured `width`, which keeps the window's left time and
  *  clamps the zoom to the box. */
-export const measured = (duration, frame, width, font) => ({
+export const measured = (
+  duration        ,
+  frame               ,
+  width        ,
+  font        ,
+)                => ({
   ...frame,
   width,
   font,
@@ -181,17 +271,17 @@ export const measured = (duration, frame, width, font) => ({
 // stands in, which the user reads along, so the preview keeps clear of the whole lane.
 // The lane's marks are thinner than the preview owner's hit tests are apart, so naming
 // the lane is what keeps the preview off the mark's neighbours.
-const kept = (text) => text.replace(/(\d) s\b/g, "$1 s");
-const laneOf = (mark) => mark.closest(".lf-trace-lane");
-const said = (tip) =>
-  function () {
+const kept = (text        ) => text.replace(/(\d) s\b/g, "$1 s");
+const laneOf = (mark         ) => mark.closest(".lf-trace-lane");
+const said = (tip     ) =>
+  function (             )           {
     return { name: kept(tip.name), detail: tip.detail.map(kept), about: laneOf(this) };
   };
 // The marks one label holds: how many, then each one's words on a line of its own.
-const saidOfAll = (items, kind) =>
+const saidOfAll = (items                                  , kind        ) =>
   items.length === 1 && items[0]
     ? said(items[0].tip)
-    : function () {
+    : function (             )           {
         return {
           name: `${items.length} ${kind}`,
           detail: items.map(({ tip }) => kept([tip.name, ...tip.detail].join(" · "))),
@@ -199,17 +289,18 @@ const saidOfAll = (items, kind) =>
         };
       };
 
-const NO_LABELS = { input: [], moments: [] };
+
+const NO_LABELS         = { input: [], moments: [] };
 
 // Labels are laid out in pixels, so they follow zoom and width. Every lane but the
 // calls' keeps one row, so a label never changes a lane's height. Marks too close to
 // label separately share one label, which starts at the first and lists them in time
 // order; each keeps its own mark.
-function layoutLabels(marks, scale, font) {
+function layoutLabels(marks               , scale       , font        )         {
   const perMs = pxPerMs(scale);
   const end = span(scale);
   // A crowded label lists its first mark and a count of the rest.
-  const fit = (current, compact = false) => {
+  const fit = (current              , compact = false) => {
     const full = current.items.map((item) => item.label).join(" ");
     current.compact =
       current.items.length > 1 && (compact || measure(full, font) > CLUSTER_WIDTH);
@@ -220,8 +311,8 @@ function layoutLabels(marks, scale, font) {
     current.flip = current.x + current.width > end;
     current.spread = current.to > current.from;
   };
-  const cluster = (items) => {
-    const clusters = [];
+  const cluster = (items                      ) => {
+    const clusters                 = [];
     for (const item of items) {
       const x = item.at * perMs;
       let current = clusters.at(-1);
@@ -279,8 +370,8 @@ function layoutLabels(marks, scale, font) {
 
 // The labels and call rows of the last frame each recording scope drew at, so a draw
 // that changes only the playhead or the selection lays out nothing.
-const laidOut = new WeakMap();
-const labelsOf = (marks, scale, font) => {
+const laidOut = new WeakMap                                                ();
+const labelsOf = (marks               , scale       , font        ) => {
   if (!scale.width || !font) return NO_LABELS;
   const key = `${scale.zoom}:${scale.width}:${font}`;
   const hit = laidOut.get(marks);
@@ -290,8 +381,8 @@ const labelsOf = (marks, scale, font) => {
   return labels;
 };
 // Rows depend only on the recording, so they are shared by every draw of its marks.
-const rowsOf = new WeakMap();
-const callRows = (marks) => {
+const rowsOf = new WeakMap                                    ();
+const callRows = (marks               ) => {
   let rows = rowsOf.get(marks);
   if (!rows) {
     rows = assignRows(
@@ -305,7 +396,11 @@ const callRows = (marks) => {
 };
 
 // A label may run until the next label in its lane begins.
-function labelRoom(clusters, index, cluster) {
+function labelRoom(
+  clusters                         ,
+  index        ,
+  cluster              ,
+) {
   if (cluster.flip) {
     const previous = clusters[index - 1];
     if (!previous) return "none";
@@ -325,13 +420,29 @@ function labelRoom(clusters, index, cluster) {
  *  calls under way there, the numbers of the moments it stands on, comma-joined, and
  *  whether the timeline is quoted, which takes no input. */
 
-const fractionOf = (marks) => (value) => String(fraction(marks.duration, value));
-const lengthOf = (marks) => (start, end) =>
+
+
+
+
+
+
+
+
+
+
+const fractionOf = (marks               ) => (value        ) =>
+  String(fraction(marks.duration, value));
+const lengthOf = (marks               ) => (start        , end        ) =>
   String(Math.max(0, fraction(marks.duration, end) - fraction(marks.duration, start)));
 
 // Each name in a label is its own mark's target; a count zooms to its marks.
-function labelWords(h, cluster, lane, current) {
-  const word = (item) =>
+function labelWords     (
+  h             ,
+  cluster              ,
+  lane                     ,
+  current                         ,
+) {
+  const word = (item           ) =>
     h.span
       .class("lf-trace-word")
       .attr("data-lf-word", item.id)
@@ -377,9 +488,9 @@ function labelWords(h, cluster, lane, current) {
 }
 
 // The lane names, which only the recording's lanes change.
-function LaneNames(h, marks) {
+function LaneNames     (h             , marks               ) {
   const callRowCount = 1 + Math.max(0, ...callRows(marks).values());
-  const lanes = [];
+  const lanes                                                = [];
   if (marks.moments.length)
     lanes.push(["moments", "Moments", "Authored results, at their capture times"]);
   if (marks.inputs.length)
@@ -413,7 +524,14 @@ function LaneNames(h, marks) {
 
 // The ruler's ticks or the gridlines, near the window the timeline shows, so deep zoom
 // stays cheap.
-function AxisMarks(h, part, duration, zoom, start, width) {
+function AxisMarks     (
+  h             ,
+  part                  ,
+  duration        ,
+  zoom        ,
+  start        ,
+  width        ,
+) {
   const scale = { duration, zoom, width };
   const left = leftOf(scale, start);
   const axis = width
@@ -442,7 +560,15 @@ function AxisMarks(h, part, duration, zoom, start, width) {
     );
 }
 
-function MomentsLane(h, _moments, marks, zoom, width, font, current) {
+function MomentsLane     (
+  h             ,
+  _moments                          ,
+  marks               ,
+  zoom        ,
+  width        ,
+  font        ,
+  current        ,
+) {
   const labels = labelsOf(marks, { duration: marks.duration, zoom, width }, font);
   const shown = new Set(current ? current.split(",") : []);
   const at = fractionOf(marks);
@@ -471,9 +597,18 @@ function MomentsLane(h, _moments, marks, zoom, width, font, current) {
 }
 
 // The calls under way at the capture's own time stand out.
-const under = (bar, time) => bar.start <= time && time <= bar.end;
+const under = (bar     , time        ) => bar.start <= time && time <= bar.end;
 
-function InputLane(h, inputs, marks, zoom, width, font, action, time) {
+function InputLane     (
+  h             ,
+  inputs                         ,
+  marks               ,
+  zoom        ,
+  width        ,
+  font        ,
+  action               ,
+  time        ,
+) {
   const labels = labelsOf(marks, { duration: marks.duration, zoom, width }, font);
   const at = fractionOf(marks);
   const length = lengthOf(marks);
@@ -523,7 +658,13 @@ function InputLane(h, inputs, marks, zoom, width, font, action, time) {
   );
 }
 
-function CallsLane(h, calls, marks, action, time) {
+function CallsLane     (
+  h             ,
+  calls                        ,
+  marks               ,
+  action               ,
+  time        ,
+) {
   const rows = callRows(marks);
   const at = fractionOf(marks);
   const length = lengthOf(marks);
@@ -549,7 +690,12 @@ function CallsLane(h, calls, marks, action, time) {
     );
 }
 
-function CapturesLane(h, captures, marks, capture) {
+function CapturesLane     (
+  h             ,
+  captures                           ,
+  marks               ,
+  capture               ,
+) {
   const at = fractionOf(marks);
   return h.div.class("lf-trace-lane lf-trace-lane-captures").children(
     ...captures.map((mark) =>
@@ -570,7 +716,7 @@ function CapturesLane(h, captures, marks, capture) {
  *  they show changes, so a playhead moving between captures redraws the playhead
  *  alone. `h.lazy` tells its calls apart by their first argument, so each lane's
  *  comes first: the marks it draws. */
-export function Timeline(h, props) {
+export function Timeline     (h             , props               ) {
   const { marks, time, frame, quoted, action, capture, moments } = props;
   const { zoom, start, width, font } = frame;
   const at = fractionOf(marks);
@@ -645,13 +791,13 @@ export function Timeline(h, props) {
  *  effect-widget.ts: Effect UI starts a Mount once its first draw has committed, but
  *  hands it a later draw's args while it is still patching the nodes. The timeline's
  *  scroll waits for it, since the track's width follows the zoom the draw writes. */
-export const afterCommit = Effect.callback((resume) => {
+export const afterCommit = Effect.callback      ((resume) => {
   queueMicrotask(() => resume(Effect.void));
 });
 
-const Itself = Schema.Unknown.annotate({
-  toEquivalence: () => (a, b) => a === b,
-});
+const Itself = Schema.Unknown.pipe(
+  Schema.overrideToEquivalence(Equivalence.strictEqual),
+);
 
 /** The timeline's Mount, on the box `Timeline` draws: it scrolls the track to the
  *  window's left time once each draw commits, and says what the reader did. `host` is
@@ -667,25 +813,26 @@ export const FollowTimeline = Mount.makeStream(
       quoted: Schema.Boolean,
     },
   },
-  (node, initial, changes) =>
-    Stream.callback((queue) =>
+  (node             , initial, changes) =>
+    Stream.callback               ((queue) =>
       Effect.gen(function* () {
-        const send = (event) => Queue.offerUnsafe(queue, event);
+        const send = (event               ) => Queue.offerUnsafe(queue, event);
         let args = initial;
         // The width last reported, the offset a scroll of ours goes to, the pointer a
         // scrub follows, and where a finger landed.
         let width = 0;
-        let expected = null;
-        let scrubbing = null;
-        let release = null;
-        let touched = null;
-        const scroller = () => node.querySelector(":scope > .lf-trace-scroller");
+        let expected                = null;
+        let scrubbing                = null;
+        let release                      = null;
+        let touched                                              = null;
+        const scroller = () =>
+          node.querySelector             (":scope > .lf-trace-scroller");
         const scale = () => ({
           duration: args.duration,
           zoom: args.zoom,
           width: scroller()?.clientWidth ?? 0,
         });
-        const eventTime = (clientX) => {
+        const eventTime = (clientX        ) => {
           const box = scroller();
           if (!box) return 0;
           return pxToTime(
@@ -718,7 +865,7 @@ export const FollowTimeline = Mount.makeStream(
           box.scrollTo({ left, behavior: "instant" });
         };
 
-        const scrolled = (event) => {
+        const scrolled = (event       ) => {
           const box = scroller();
           if (!box || event.target !== box) return;
           // A clamp from a width change waits for the resize to restore the place.
@@ -731,7 +878,7 @@ export const FollowTimeline = Mount.makeStream(
             TimelineEvent.PannedTimeline({ start: leftTime(scale(), box.scrollLeft) }),
           );
         };
-        const wheel = (event) => {
+        const wheel = (event            ) => {
           // Pinch arrives as Ctrl+wheel; Cmd+wheel is the macOS mouse equivalent.
           if (!(event.ctrlKey || event.metaKey) || args.quoted) return;
           const box = scroller();
@@ -746,10 +893,10 @@ export const FollowTimeline = Mount.makeStream(
           );
         };
         // A press beside a thin mark in its lane still takes that mark.
-        const nearMark = (target, clientX) => {
+        const nearMark = (target         , clientX        ) => {
           const lane = target.closest(".lf-trace-lane-input, .lf-trace-lane-calls");
           if (!lane) return null;
-          let best = null;
+          let best                 = null;
           let distance = 8;
           for (const mark of lane.querySelectorAll(".lf-trace-bar")) {
             const box = mark.getBoundingClientRect();
@@ -761,7 +908,7 @@ export const FollowTimeline = Mount.makeStream(
         // Chrome adjusts a tap's target, and its pointer and click events, toward a
         // nearby larger target such as the label above a thin bar. The touch point is
         // where the finger landed, so the tap acts on the element under it.
-        const landed = (event) => {
+        const landed = (event            ) => {
           const touch = event.touches[0];
           if (!touch || event.touches.length > 1) {
             touched = null;
@@ -776,13 +923,13 @@ export const FollowTimeline = Mount.makeStream(
           release?.();
           release = null;
         };
-        const pressed = (event) => {
+        const pressed = (event              ) => {
           if (args.quoted || event.button !== 0) return;
           const target = event.target;
           if (!(target instanceof Element)) return;
-          const overview = target.closest(".lf-trace-overview");
+          const overview = target.closest             (".lf-trace-overview");
           if (overview) return panOverview(event, overview);
-          const track = target.closest(".lf-trace-track");
+          const track = target.closest             (".lf-trace-track");
           if (!track) return;
           const handle = target.closest(".lf-trace-playhead-handle");
           // A finger pans the track natively; only the handle scrubs under touch.
@@ -797,7 +944,7 @@ export const FollowTimeline = Mount.makeStream(
           scrubbing = event.pointerId;
           // The user holds the recording until the pointer lets go, so no revision or
           // undo replaces it under a scrub.
-          const hold = Promise.withResolvers();
+          const hold = Promise.withResolvers      ();
           release = hold.resolve;
           const host = args.host;
           if (host instanceof Element)
@@ -808,13 +955,13 @@ export const FollowTimeline = Mount.makeStream(
             );
           // Each position the pointer reaches seeks once.
           let at = event.clientX;
-          const seek = (x) =>
+          const seek = (x        ) =>
             send(TimelineEvent.SeekedTimeline({ time: eventTime((at = x)) }));
           seek(at);
-          const moved = (move) => {
+          const moved = (move              ) => {
             if (move.pointerId === scrubbing) seek(move.clientX);
           };
-          const ended = (end) => {
+          const ended = (end              ) => {
             if (end.pointerId !== scrubbing) return;
             track.removeEventListener("pointermove", moved);
             track.removeEventListener("pointerup", ended);
@@ -826,11 +973,11 @@ export const FollowTimeline = Mount.makeStream(
           track.addEventListener("pointerup", ended);
           track.addEventListener("pointercancel", ended);
         };
-        const panOverview = (event, overview) => {
+        const panOverview = (event              , overview             ) => {
           if (args.zoom === 1) return;
           event.preventDefault();
           overview.setPointerCapture(event.pointerId);
-          const pan = (moved) => {
+          const pan = (moved              ) => {
             const box = overview.getBoundingClientRect();
             const track = scroller();
             if (!track) return;
@@ -850,7 +997,7 @@ export const FollowTimeline = Mount.makeStream(
           overview.addEventListener("pointerup", end);
           overview.addEventListener("pointercancel", end);
         };
-        const tapped = (event) => {
+        const tapped = (event            ) => {
           if (args.quoted) return;
           if (
             !(event.target instanceof Element) ||
@@ -870,7 +1017,7 @@ export const FollowTimeline = Mount.makeStream(
           if (pick) {
             const lane = pick.getAttribute("data-lf-pick");
             if (lane !== "input" && lane !== "moments" && lane !== "calls") return;
-            const more = target.closest("[data-lf-more]");
+            const more = target.closest             ("[data-lf-more]");
             const { lfFrom, lfTo, lfGap } = more?.dataset ?? {};
             if (lfFrom !== undefined && lfTo !== undefined && lfGap !== undefined) {
               send(

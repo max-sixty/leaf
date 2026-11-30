@@ -53,6 +53,7 @@ import {
   Component,
   Effect,
   Equal,
+  Equivalence,
   Html,
   HtmlCommand,
   Mount,
@@ -97,7 +98,7 @@ import {
   trackContributionControl,
 } from "../features/contribution-controls.js";
 import { railStands } from "../readings/content-layout.js";
-import { afterDraw, itself, mountChrome } from "../readings/effect-root.js";
+import { afterDraw, mountChrome } from "../readings/effect-root.js";
 import type { Renderer } from "@effect/ui";
 import { effect as watch } from "/vendor/signals-core.js";
 
@@ -130,8 +131,8 @@ type Headings = ReadonlyMap<string, Heading>;
 // ---------------------------------------------------------------------------
 
 // What the owner derives, which no one decodes, so each Schema checks only its shape.
-// A Mount's args compare as themselves (`itself`), since comparing them by value would
-// walk an entry's records and the elements they hold.
+// A Mount's args compare as themselves (`Equivalence.strictEqual`), since comparing
+// them by value would walk an entry's records and the elements they hold.
 const isGroups = (value: unknown): value is readonly Group[] => Array.isArray(value);
 const isAction = (value: unknown): value is Action =>
   typeof value === "object" && value !== null;
@@ -217,7 +218,12 @@ const noop = () => Component.noop;
 const PresentRow = Mount.make(
   "PageMap.row",
   {
-    args: { action: itself(isAction), related: Schema.Array(Schema.String) },
+    args: {
+      action: Schema.declare(isAction).pipe(
+        Schema.overrideToEquivalence(Equivalence.strictEqual),
+      ),
+      related: Schema.Array(Schema.String),
+    },
     beforeCommit: true,
   },
   (
@@ -322,7 +328,9 @@ const Repaint = Mount.make(
   "PageMap.repaint",
   {
     args: {
-      groups: itself(isGroups),
+      groups: Schema.declare(isGroups).pipe(
+        Schema.overrideToEquivalence(Equivalence.strictEqual),
+      ),
       query: Schema.String,
       hasEntries: Schema.Boolean,
     },

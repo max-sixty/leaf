@@ -1,5 +1,4 @@
-// Compiled from page-inspection.ts by build/typescript.mjs; edit that file.
-/* About this page brings page identity and on-demand diagnostics together. The server
+/* Compiled from page-inspection.ts by build/typescript.mjs; edit that file. */ /* About this page brings page identity and on-demand diagnostics together. The server
    owns exact source attribution; user-view.js owns passive browser observations.
    Capture the tab before opening the modal, keep that revision throughout the request,
    and label the captured reading rather than pretending it follows later edits or
@@ -36,7 +35,6 @@ import {
   Effect,
   Html,
   HtmlCommand,
-  Mount,
   Option,
   Query,
   Renderer,
@@ -47,7 +45,7 @@ import { capitalized } from "../lib/words.js";
 import { describeFailure } from "../lib/exception.js";
 import { chromeForeground } from "../base/chrome.js";
 import { offlineInteractive, pageUrl, runtime } from "../state/context.js";
-import { copyControl } from "../transport/copy-control.js";
+import { PresentCopy, WaCopyButton } from "../transport/copy-control.js";
 import { pageControls } from "../base/page-controls.js";
 import {
   closeLayer,
@@ -70,31 +68,71 @@ import { afterDraw, mountChrome } from "../readings/effect-root.js";
 
 /** Source diagnostics as `page_inspection.inspect_artifact` serves them. */
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // What the owner captured, which no one decodes, so each Schema checks only its shape.
-const ViewSchema = Schema.declare(
-  (value) => typeof value === "object" && value !== null,
+const ViewSchema = Schema.declare             (
+  (value)                       => typeof value === "object" && value !== null,
 );
-const ObservationSchema = Schema.declare(
-  (value) => typeof value === "object" && value !== null,
+const ObservationSchema = Schema.declare             (
+  (value)                       => typeof value === "object" && value !== null,
 );
-const LocatedSchema = Schema.declare((value) => value instanceof Set);
-const SourceSchema = Schema.declare(
-  (value) => typeof value === "object" && value !== null,
+const LocatedSchema = Schema.declare                          (
+  (value)                                    => value instanceof Set,
+);
+const SourceSchema = Schema.declare              (
+  (value)                        => typeof value === "object" && value !== null,
 );
 
 /** The page's source as its server reads it at `revision`, the one the opening
  *  captured. Each opening mounts a root of its own, whose cache fetches it afresh. */
-class InspectSource extends Query.Service()("lf-page-inspection/InspectSource", {
-  args: { revision: Schema.Number },
-  success: SourceSchema,
-  error: Schema.String,
-  staleTime: "Infinity",
-}) {}
+class InspectSource extends Query.Service               ()(
+  "lf-page-inspection/InspectSource",
+  {
+    args: { revision: Schema.Number },
+    success: SourceSchema,
+    error: Schema.String,
+    staleTime: "Infinity",
+  },
+) {}
 
 const inspectSource = InspectSource.toLayer(({ revision }) =>
   Effect.tryPromise({
     try: (signal) =>
-      requestJson(
+      requestJson              (
         pageUrl(`api/inspect?revision=${revision}`),
         { signal },
         "Page diagnostics",
@@ -129,6 +167,7 @@ const PageInspectionProps = Schema.Struct({
   moved: Schema.Boolean,
 });
 
+
 const PageInspectionModel = Schema.Struct({
   // How the head's copy of the whole report went, once pressed.
   copied: Schema.NullOr(Schema.Literals(["success", "error"])),
@@ -145,10 +184,13 @@ const PageInspectionMessage = UiSchema.TaggedEnum({
   FailedCopyingReport: {},
 });
 
+
+
 const PageInspectionEvents = UiSchema.TaggedEnum({
   RequestedClose: {},
   RequestedShow: { observation: ObservationSchema },
 });
+
 
 const CloseRef = Html.ref("PageInspection.close", "button");
 const ReportRef = Html.ref("PageInspection.report", "pre");
@@ -156,32 +198,6 @@ const ReportRef = Html.ref("PageInspection.report", "pre");
 const REPORT = "lf-inspection-report";
 
 const noop = () => Component.noop;
-
-// Web Awesome's copy button, whose value and outcome the view owns.
-export const WaCopyButton = Html.customElement({
-  tag: "wa-copy-button",
-  events: { "wa-copy": Schema.Struct({}), "wa-error": Schema.Struct({}) },
-});
-
-// Leaf's copy control on a copy button the view drew: its name, what it says once
-// pressed, and its face, Leaf's copy symbol or the press the view drew inside it.
-export const PresentCopy = Mount.make(
-  "PresentCopy",
-  {
-    args: {
-      label: Schema.String,
-      success: Schema.String,
-      error: Schema.String,
-      trigger: Schema.Boolean,
-    },
-  },
-  (copy, { trigger, ...words }) =>
-    Effect.sync(() => {
-      if (trigger) copyControl("", { ...words, trigger }, copy);
-      else copyControl("", { ...words, role: "symbol" }, copy);
-      return Component.noop;
-    }),
-);
 
 // Selecting the report's text, for a user whose clipboard refused it: the report comes
 // into view, its disclosure opened, with focus on it.
@@ -208,9 +224,9 @@ export const RefetchSource = Command.make("RefetchSource", {}, () =>
   InspectSource.invalidate().pipe(Effect.as(Component.noop)),
 );
 
-const number = (value) => value.toLocaleString();
+const number = (value        ) => value.toLocaleString();
 
-const Counts = (h, values) =>
+const Counts = (h   , values                        ) =>
   h.dl
     .class("lf-facts")
     .children(
@@ -219,7 +235,7 @@ const Counts = (h, values) =>
       ),
     );
 
-const Metrics = (h, values) =>
+const Metrics = (h   , values           ) =>
   Counts(h, {
     "UTF-8 bytes": values.bytes,
     "CSS rules": values.rules,
@@ -228,10 +244,10 @@ const Metrics = (h, values) =>
     "!important": values.important,
   });
 
-const sourcesOf = (css, owner) =>
+const sourcesOf = (css           , owner        ) =>
   css.sources.filter((source) => source.owner === owner);
 
-const SourceRows = (h, css, owner) =>
+const SourceRows = (h   , css           , owner        ) =>
   h.dl.children(
     sourcesOf(css, owner).flatMap((source) => [
       h.dt.children(h.code.children(`${source.path}:${source.line}`)),
@@ -248,7 +264,12 @@ const SourceRows = (h, css, owner) =>
 
 // A text the user reads and copies: its name, Leaf's copy control beside it, and the
 // text, one box to a line, which `ref` names where a Command acts on it.
-const CopyableText = (h, label, value, ref = null) =>
+const CopyableText = (
+  h   ,
+  label        ,
+  value        ,
+  ref                          = null,
+) =>
   h.div
     .key(label)
     .class("lf-copyable-text")
@@ -280,7 +301,13 @@ const CopyableText = (h, label, value, ref = null) =>
         ),
     );
 
-const Observations = (h, located, label, rows, describe) => [
+const Observations =                        (
+  h   ,
+  located                          ,
+  label        ,
+  rows              ,
+  describe                    ,
+) => [
   h.dt.children(label),
   h.dd.children(
     rows.length
@@ -302,7 +329,7 @@ const Observations = (h, located, label, rows, describe) => [
   ),
 ];
 
-const BrowserReading = (h, view, located) => {
+const BrowserReading = (h   , view             , located                          ) => {
   if (!("viewport" in view)) return [h.p.children(view.unavailable)];
   const checks = view.checks?.reading.checks;
   return [
@@ -370,7 +397,12 @@ const BrowserReading = (h, view, located) => {
 
 // The source's sections, read for the revision the opening captured, and what went
 // wrong where the server could not read it.
-const SourceSections = (h, source, failure, retries) => [
+const SourceSections = (
+  h   ,
+  source                     ,
+  failure               ,
+  retries         ,
+) => [
   h.section.attr("aria-label", "Authored CSS").children(
     h.h2.class("lf-label").children("Authored CSS"),
     failure ? h.p.attr("role", "status").children(failure) : null,
@@ -444,7 +476,13 @@ const SourceSections = (h, source, failure, retries) => [
 // the source is still being read. It is drawn again only when what it reads changes,
 // not for a copy's outcome, and the report, the capture with the source in it, is made
 // here, where it is drawn.
-const SourceView = (h, source, failure, loading, { view, revision, located, moved }) =>
+const SourceView = (
+  h   ,
+  source                     ,
+  failure               ,
+  loading         ,
+  { view, revision, located, moved }                     ,
+) =>
   h.div.attr("aria-busy", loading ? "true" : "false").children(
     ...(loading
       ? [h.p.attr("role", "status").children("Reading source…")]
@@ -603,24 +641,31 @@ const dialog = el("dialog", "lf-ui lf-inspection-dialog");
 dialog.setAttribute("aria-label", "About this page");
 chromeForeground.append(dialog);
 
-let shown = null;
-let props = null;
+let shown
+
+
+
+
+
+
+         = null;
+let props                             = null;
 // Where each located observation was found as About opened. The captured node itself,
 // so a later redraw can't retarget an old observation.
-let destinations = new WeakMap();
+let destinations = new WeakMap                               ();
 
-function heard(event) {
+function heard(event                      ) {
   if (event._tag === "RequestedClose") dismiss();
   else void showOnPage(event.observation);
 }
 
-async function showOnPage(observation) {
+async function showOnPage(observation             ) {
   const target = destinations.get(observation)?.deref();
   const captured = props;
   if (!captured) return;
   // Whether the place still stands in the version the report read, before the reveal
   // and after it.
-  const stands = (place) =>
+  const stands = (place         ) =>
     place.isConnected && runtime.currentRevision === captured.view.revision;
   if (!target || !stands(target)) {
     props = { ...captured, moved: true };
@@ -636,14 +681,14 @@ async function showOnPage(observation) {
   scrollIntoView(target, { block: "center", behavior: scrollBehavior() });
 }
 
-export async function openPageInspection(intent) {
+export async function openPageInspection(intent                                     ) {
   const resolver = offlineInteractive
     ? null
     : await import("/checks/locate.js").catch(() => null);
   const view = await readCurrentUserView();
   if (!intent()) return;
   destinations = new WeakMap();
-  const located = new Set();
+  const located = new Set             ();
   if (resolver && "checks" in view && view.checks) {
     const { checks, layout } = view.checks.reading;
     for (const observation of [

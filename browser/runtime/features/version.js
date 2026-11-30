@@ -1,5 +1,4 @@
-// Compiled from version.ts by build/typescript.mjs; edit that file.
-/* Version travel, comparison, and user continuity.
+/* Compiled from version.ts by build/typescript.mjs; edit that file. */ /* Version travel, comparison, and user continuity.
  *
  * The picker paints its immutable reading from what it reads of the application's
  * publication and comparison signals.
@@ -264,6 +263,26 @@ import { holdingError, raiseError } from "../transport/errors.js";
 import { tick } from "../state/version-signal.js";
 import { inChrome } from "../base/ui-marks.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 const PRIVATE_REVISION_PARAM = "_leaf-revision";
 
 // The document roots may carry authored classes, data attributes, and inline custom
@@ -275,8 +294,8 @@ const PRIVATE_REVISION_PARAM = "_leaf-revision";
 // a root, so that boundary identifies the authored share without mistaking
 // early runtime state for page source. An activation can then replace exactly that share
 // without erasing the presentation, layout, and mode facts the surviving runtime owns.
-function authoredAttributes(root) {
-  const attributes = new Map();
+function authoredAttributes(root         ) {
+  const attributes = new Map                ();
   for (const { name, value } of root.attributes) {
     if (name.startsWith("data-lf-")) continue;
     if (name === "class") {
@@ -292,7 +311,7 @@ function authoredAttributes(root) {
 // what it inserts — the identity markers, the page's canonical address, a
 // publication's card — and that share belongs to the document the user was
 // served rather than to the revision arriving inside it.
-const versionedHeadNode = (node) =>
+const versionedHeadNode = (node         ) =>
   !node.hasAttribute("data-lf-runtime") &&
   (node.localName === "title" ||
     node.localName === "style" ||
@@ -303,7 +322,9 @@ const versionedHeadNode = (node) =>
 // Keep one inert authored baseline before Leaf mounts or upgrades anything. Live
 // revisions compare against it and pair retained source nodes with their live peers.
 // Delivery's Markdown preview is presentation, so neither baseline includes it.
-const authoredMarkup = (root) => {
+const authoredMarkup =                                                  (
+  root   ,
+)    => {
   // Prepaint can already have painted the first document. Both source snapshots
   // exclude runtime-owned attributes; their live values stay with their writers.
   for (const member of root.querySelectorAll(`[${RUNTIME_PAINT_ATTRIBUTE.viewMember}]`))
@@ -326,7 +347,7 @@ const authoredMarkup = (root) => {
   }
   return root;
 };
-const pairSources = (source, live, pairs) => {
+const pairSources = (source      , live      , pairs             )              => {
   pairs.pair(source, live);
   const held = source instanceof HTMLTemplateElement ? source.content : source;
   const shown = live instanceof HTMLTemplateElement ? live.content : live;
@@ -342,6 +363,7 @@ const pairSources = (source, live, pairs) => {
   }
   return pairs;
 };
+
 
 // Only the version controller keeps this baseline; replacing a revision releases
 // its source and the source/live node pairs together.
@@ -377,7 +399,7 @@ function captureInitialDocument() {
     pairs,
   };
 }
-let initialDocument = captureInitialDocument();
+let initialDocument                         = captureInitialDocument();
 
 // Boot lends this same captured source and its original node pairs to typed
 // capture, then transfers ownership to the version controller.
@@ -391,11 +413,15 @@ export function takeInitialDocument() {
 
 // ---------- the version picker ----------
 // Version facts are selectors of the accepted application reading.
-const stamped = (version) =>
+const stamped = (version        ) =>
   runtime.versions.find((candidate) => candidate.version === version);
 // A comparison's base, built from a stamped version's entry: the revision the page is
 // compared with, its document's address, and its name in what the comparison says.
-export const revisionBase = ({ revision, version, url }) =>
+export const revisionBase = ({
+  revision,
+  version,
+  url,
+}                                   ) =>
   Object.freeze({ revision, url, name: `v${version}` });
 // The version picker: a press that says which version this is, and a menu that says
 // what each one was and what it changed. Rejected: a <select>, whose two costs are
@@ -427,7 +453,7 @@ const currentVersionToken = () =>
 // dismissal; Leaf enables its version-walk bindings only when a neighbouring destination
 // exists.
 const draftRevisions = () => {
-  const revisions = new Set();
+  const revisions = new Set        ();
   if (runtime.currentStamp === null && runtime.currentRevision !== null)
     revisions.add(runtime.currentRevision);
   if (runtime.active?.version === null) revisions.add(runtime.active.revision);
@@ -440,16 +466,17 @@ const behindCurrent = () =>
 // Which version a page behind the latest shows, in the few words the floating panel's
 // field says before the status: the version and the latest one's number, as in
 // "v2 of 3", or a draft the agent has since revised.
-const shownBehind = (active) =>
+const shownBehind = (active                                    ) =>
   runtime.currentStamp === null
     ? "An older draft"
     : active.version === null
       ? `v${runtime.currentStamp}`
       : `v${runtime.currentStamp} of ${active.version}`;
 
+
 // The version the user last saw, as their arrival found it (host/since-seen.js, `sawLast`).
-const lastSeen = signal(null);
-export const sawLast = (version) => {
+const lastSeen = signal                       (null);
+export const sawLast = (version                       ) => {
   lastSeen.value = version;
 };
 // The version the user last saw while the page being read is newer than it, which
@@ -460,15 +487,28 @@ const seenBase = () => {
 };
 // What a version's name says it is after its number, as in "v3 (latest version, last
 // seen)".
-const parenthesized = (roles) => {
+const parenthesized = (roles                    ) => {
   const said = roles.filter(Boolean);
   return said.length ? ` (${said.join(", ")})` : "";
 };
 
-function menuRows(state, notes, active) {
+
+
+
+
+
+
+
+
+
+function menuRows(
+  state             ,
+  notes                                  ,
+  active                                    ,
+) {
   const latest = state.versions.at(-1)?.version;
   const seen = seenBase()?.revision;
-  const entries = state.versions.map((entry) => ({
+  const entries               = state.versions.map((entry) => ({
     revision: entry.revision,
     version: entry.version,
     name: `v${entry.version}${parenthesized([
@@ -507,7 +547,7 @@ function menuRows(state, notes, active) {
 // view deliberately retains the rows it is already showing while its popover stands;
 // the candidate rows below keep advancing, so dismissal can commit them without
 // replaying an accepted state or consulting the rendered DOM as authority.
-function pickerModel(state) {
+function pickerModel(state                    ) {
   const active = runtime.active;
   const offered = state !== null && versionsOffered();
   const behind = active !== null && behindCurrent();
@@ -639,7 +679,7 @@ const diffOpaqueSel = () =>
     // External data is absent from both authored documents. Its seat is opaque, and
     // the authored binding and immutable selector below are the comparison key.
     ...tagsDeclaring((e, tag) => upgrades(tag) && !e.verbatim && e.inputs),
-    ...Object.entries(registry.$decisions)
+    ...Object.entries          (registry.$decisions)
       .filter(([, { retires }]) => Object.keys(retires).length)
       .map(([owner]) => owner),
     "svg",
@@ -650,30 +690,40 @@ const diffOpaqueSel = () =>
 // owns the marked identities; the CSS marks are only their rendering.
 const diffOn = signal(false);
 
-const diffBase = signal(null);
+const diffBase = signal                       (null);
 // Advanced after the marked DOM changes, so tracked readers see its new contents.
 const comparisonGeneration = signal(0);
-const diffPendingBase = signal(null);
-const diffMarked = new Set();
+const diffPendingBase = signal                       (null);
+const diffMarked = new Set         ();
 // The marked blocks grouped into changes (`changeRuns`), in the page's rendered order.
 /** A block a hunk took out of the base: the words it said, its element's name and its
  * word for the reader (lib/element-word.js), and the id it had, which pairs it with the
  * block that kept that id. */
+
+
+
+
+
 
 /** A change: one hunk of the block diff as the page shows it. `blocks` are its changed
  * blocks in page order, none where it only took blocks out; `removed` the base blocks it
  * took out; `at` where it stands, its first block, or for one that only took blocks out,
  * the element its gap stands before, after or in, as `gap` says (`changedSince`). */
 
-let diffChanges = [];
+
+
+
+
+
+let diffChanges                    = [];
 // Where each block a change took out stood among the base version's blocks, so its card
 // reads it in its place (`changeRedline`).
-const stoodAt = new WeakMap();
+const stoodAt = new WeakMap                 ();
 // The change whose card stands open (margin-bars.js), one at a time.
-let cardOpen = null;
+let cardOpen                = null;
 // The marked blocks the base held an element of the same id for, each with where that
 // element stood among the base's blocks, or null where it is not one of them.
-const diffPaired = new Map();
+const diffPaired = new Map                        ();
 // What each marked block said in the base version and says in this version's source.
 // The marks say a block changed; these say what it changed from, on its change's card,
 // so learning it costs no travel to the other version and back.
@@ -684,7 +734,7 @@ const diffPaired = new Map();
 // words for it, and the block it replaced reads as taken out. An opaque widget holds
 // nothing either: what the user reads there is its module's rendering, not the source
 // words the two versions hold.
-const diffWordsOf = new Map();
+const diffWordsOf                                                          = new Map();
 // The comparison request that owns the page. Every request takes the next number and every
 // stop takes one too, so a base whose document lands after the user has moved on is
 // dropped rather than painted over the base they are on now. Reachable because each
@@ -693,18 +743,19 @@ let diffRequest = 0;
 // A containing prose block owns its words, not an opaque child's rendered data.
 // Use the same boundary for comparison keys, stored words and inline ranges.
 // The child has its own identity and binding key in diffBlocks below.
-const comparisonTextNodes = (root, opaque = diffOpaqueSel()) =>
+const comparisonTextNodes = (root         , opaque         = diffOpaqueSel()) =>
   textNodesUnder(root, "wrote", (child) => child.matches(opaque));
-const comparisonWords = (root, opaque) => quoteFrom(comparisonTextNodes(root, opaque));
+const comparisonWords = (root         , opaque         ) =>
+  quoteFrom(comparisonTextNodes(root, opaque));
 
 // The blocks of a painted source (`paintedSource`), each keyed by its authored text
 // (`wrote`), which leaves out what formatting generated, such as Markdown's media button.
-function diffBlocks(root) {
-  const pairs = [];
+function diffBlocks(root         )                      {
+  const pairs                      = [];
   const [blocks, opaque] = [diffBlockSel(), diffOpaqueSel()];
   // A data body is one source value. Its formatted paragraphs are its reading,
   // not independent source units; comparing the source also detects changed emphasis.
-  const bodies = root.querySelectorAll(".lf-markdown-body");
+  const bodies                          = root.querySelectorAll(".lf-markdown-body");
   for (const body of bodies) {
     const owner = body.parentElement;
     if (!owner) throw new Error("A Markdown body must retain its containing owner");
@@ -727,7 +778,9 @@ function diffBlocks(root) {
     // A data binding is authored semantics even though the body it fills is
     // opaque to comparison.
     const binding = [
-      ...new Set(Object.values(entry.inputs ?? {}).flatMap(bindingAttributes)),
+      ...new Set(
+        Object.values                  (entry.inputs ?? {}).flatMap(bindingAttributes),
+      ),
     ]
       .sort()
       .map((attr) => [attr, w.getAttribute(attr)]);
@@ -740,7 +793,10 @@ function diffBlocks(root) {
 }
 /** What a comparison folds of one revision at a log boundary, as `/api/view` answers it:
  * its document projection. */
-async function baseReading(baseRevision, throughSeq) {
+async function baseReading(
+  baseRevision        ,
+  throughSeq        ,
+)                            {
   const params = new URLSearchParams({
     revision: String(baseRevision),
     through_seq: String(throughSeq),
@@ -753,10 +809,10 @@ async function baseReading(baseRevision, throughSeq) {
 }
 // The longest run of `after` that keeps the order `before` gave the same units:
 // the units that did not move.
-function inOrder(before, after) {
+function inOrder(before                   , after                   ) {
   const width = after.length;
   const lengths = new Uint32Array(before.length * width);
-  const at = (i, j) => (j >= width ? 0 : (lengths[i * width + j] ?? 0));
+  const at = (i        , j        ) => (j >= width ? 0 : (lengths[i * width + j] ?? 0));
   for (let i = before.length - 1; i >= 0; i--)
     for (let j = after.length - 1; j >= 0; j--)
       lengths[i * width + j] =
@@ -775,13 +831,18 @@ function inOrder(before, after) {
 }
 // A painted source holds the same accepted body projection as its version would
 // show: the event's exact source, never a collapsed comparison value.
-function paintBodies(doc, widgets) {
+function paintBodies(
+  doc          ,
+  widgets                                                            ,
+) {
   for (const [id, { state, specs }] of widgets)
     for (const [verb, value] of Object.entries(state)) {
       const spec = specs.get(verb);
       if (spec?.record?.kind !== "body" || !("action" in value) || !value.action)
         continue;
-      const body = doc.getElementById(id)?.querySelector(":scope > .lf-markdown-body");
+      const body                                 = doc
+        .getElementById(id)
+        ?.querySelector(":scope > .lf-markdown-body");
       if (body) {
         if (typeof value.value !== "string")
           throw new Error("A body record requires Markdown text");
@@ -793,7 +854,10 @@ function paintBodies(doc, widgets) {
 // showed, so its painted source holds it too, as passages.py adds it to the file's
 // reading: at its owner's end, marked `data-lf-added`, its words the user's inline
 // Markdown. Without it, an option the user added before the base reads as changed since.
-function placeCreated(doc, widgets) {
+function placeCreated(
+  doc          ,
+  widgets                                                            ,
+) {
   for (const [id, { state, specs }] of widgets)
     for (const [verb, value] of Object.entries(state)) {
       const creates = specs.get(verb)?.creates;
@@ -823,7 +887,10 @@ function placeCreated(doc, widgets) {
 // created child's words read as their source until the renderer loads, which the page
 // asks for once it has presented (text-field.js); both sources a comparison reads are
 // painted in one task, so they agree either way.
-function paintedSource(source, widgets) {
+function paintedSource(
+  source         ,
+  widgets                                                            ,
+) {
   const doc = document.implementation.createHTMLDocument("");
   const root = doc.importNode(source, true);
   const sourceOf = pairSources(root, source, new SourcePairs());
@@ -835,7 +902,8 @@ function paintedSource(source, widgets) {
 }
 // This version's source and the live node each of its nodes stands for, as the
 // controller holds them.
-let versionSource = () => null;
+let versionSource                                                              = () =>
+  null;
 // This version's source painted with the state the page shows now.
 const currentVersionSource = () => {
   const version = versionSource();
@@ -850,9 +918,9 @@ const currentSource = () =>
 // painting created or an element a script replaced with a copy. Where a module took
 // that node off the page, as a widget that redraws its words does, the nearest ancestor
 // still on it stands for the block.
-function standingFor(block, current) {
+function standingFor(block         , current                                  ) {
   const { pairs } = currentVersionSource();
-  let at = block;
+  let at                 = block;
   for (; at && at !== current.root; at = at.parentElement) {
     const original = current.sourceOf.get(at);
     const paired = original && pairs.get(original);
@@ -866,8 +934,8 @@ function standingFor(block, current) {
 // thread, so past this many edits, such as a long page rewritten whole, the comparison
 // reads a block as unchanged wherever the base holds its words, in one pass.
 const MAX_BLOCK_EDITS = 1_000;
-const heldAnywhere = (before, after) => {
-  const held = new Map();
+const heldAnywhere = (before          , after                     ) => {
+  const held = new Map                ();
   for (const key of before) held.set(key, (held.get(key) ?? 0) + 1);
   return after.map(([, key]) => {
     const left = held.get(key) ?? 0;
@@ -876,7 +944,7 @@ const heldAnywhere = (before, after) => {
   });
 };
 // The nearest element holding both of two elements of one document.
-const around = (one, other) => {
+const around = (one         , other         ) => {
   let at = one.parentElement;
   while (at && !at.contains(other)) at = at.parentElement;
   return at;
@@ -906,7 +974,10 @@ const around = (one, other) => {
 // before a `details` stands before the `details` rather than before its summary (`at`).
 // A revision landing asks this of the source it replaced, to tint the blocks the
 // revision changed.
-function changedSince(base, current = currentSource()) {
+function changedSince(
+  base                                  ,
+  current                                   = currentSource(),
+) {
   const baseBlocks = diffBlocks(base.root);
   const before = baseBlocks.map(([, key]) => key);
   const after = diffBlocks(current.root);
@@ -916,23 +987,23 @@ function changedSince(base, current = currentSource()) {
       after.map(([, key]) => key),
       { maxEditLength: MAX_BLOCK_EDITS },
     ) ?? heldAnywhere(before, after);
-  const removed = new Map();
+  const removed = new Map                ();
   for (const part of parts)
     if (part.removed)
       for (const key of part.value) removed.set(key, (removed.get(key) ?? 0) + 1);
-  const changed = new Set();
-  const kept = new Set();
-  const moved = new Map();
-  const gapBefore = new Map();
-  const gapAfter = new Map();
-  const gapIn = new Map();
+  const changed = new Set         ();
+  const kept = new Set         ();
+  const moved = new Map                ();
+  const gapBefore = new Map              ();
+  const gapAfter = new Map              ();
+  const gapIn = new Map              ();
   /** A live block, the current source's block it stands for, and the base block it
    * kept, null where it is new. */
 
   // The live element `taken` stands in where it was the last block of it: the nearest
   // element that held it and neither block beside its gap, with an id the live page
   // still has, holding neither block there either.
-  const emptied = (taken, beside) => {
+  const emptied = (taken         , beside          ) => {
     for (let at = taken.parentElement; at; at = at.parentElement) {
       if (beside.some(({ was }) => was && at.contains(was))) return null;
       const same = at.id ? current.doc.getElementById(at.id) : null;
@@ -944,7 +1015,7 @@ function changedSince(base, current = currentSource()) {
   // The element the taken block `near` shared with the base block `by` kept, found in
   // this version's source as many elements up from `by` as it was in the base, and its
   // child holding `by`, beside which a gap between them stands.
-  const sharedWith = (by, near) => {
+  const sharedWith = (by        , near         ) => {
     let child = by.source;
     const shared = by.was && around(near, by.was);
     if (shared)
@@ -954,16 +1025,25 @@ function changedSince(base, current = currentSource()) {
       }
     return { holder: child.parentElement, child };
   };
-  const stand = (gaps, key, at, gone) => {
+  const stand = (
+    gaps                   ,
+    key         ,
+    at         ,
+    gone                     ,
+  ) => {
     const gap = gaps.get(key);
     if (gap) gap.gone.push(...gone);
     else gaps.set(key, { gone, at });
   };
-  let pending = [];
+  let pending                      = [];
   // Stand the blocks taken out since `last` in their gap, before `next`.
-  const flush = (last, next) => {
+  const flush = (last               , next               ) => {
     const flanks = [last, next].filter((each) => each !== null);
-    const groups = [];
+    const groups
+
+
+
+        = [];
     for (const entry of pending) {
       const [taken] = entry;
       const inside = emptied(taken, flanks);
@@ -989,7 +1069,7 @@ function changedSince(base, current = currentSource()) {
       }
     pending = [];
   };
-  let last = null;
+  let last                = null;
   let next = 0;
   let gone = 0;
   for (const part of parts) {
@@ -1018,14 +1098,14 @@ function changedSince(base, current = currentSource()) {
   }
   flush(last, null);
   // A moved block's base copy was not taken out.
-  const takenOut = (list) =>
+  const takenOut = (list                     ) =>
     list.flatMap(([block, key]) => {
       const left = moved.get(key) ?? 0;
       if (!left) return [block];
       moved.set(key, left - 1);
       return [];
     });
-  const taken = (gaps) =>
+  const taken = (gaps                   ) =>
     new Map(
       [...gaps].map(([block, gap]) => [
         block,
@@ -1049,8 +1129,8 @@ function changedSince(base, current = currentSource()) {
 // shadow root, as that group's row does. Each is structure, so a change's extent
 // doesn't depend on which views were open when the comparison ran. A fold whose control
 // names nothing is no view.
-function viewOf(block, controls) {
-  for (let at = block; at; at = at.parentElement) {
+function viewOf(block         , controls                       ) {
+  for (let at = block                  ; at; at = at.parentElement) {
     if (at.localName === "details") return at;
     const members = registry[at.parentElement?.localName ?? ""]?.views?.members;
     if (members && at.matches(members)) return at;
@@ -1059,6 +1139,7 @@ function viewOf(block, controls) {
   }
   return null;
 }
+
 
 // A change is a run of marked blocks in one view with no unchanged block between them
 // in rendered order, as a diff's hunk is a run of changed lines, holding the base blocks
@@ -1074,17 +1155,29 @@ function viewOf(block, controls) {
 // margin entry of one the reader can see. A base block that kept its id in a run's
 // blocks is that block edited, and reads there (`changeRedline`) rather than as taken
 // out.
-function changeRuns(marked, kept, { gapBefore, gapAfter, gapIn }) {
-  const runs = [];
-  let run = null;
+function changeRuns(
+  marked              ,
+  kept              ,
+  { gapBefore, gapAfter, gapIn }                                                  ,
+) {
+  const runs
+
+
+
+
+      = [];
+  let run                               = null;
   // The view the run stands in.
-  let view = null;
-  const controls = new Map();
+  let view                 = null;
+  const controls = new Map                  ();
   for (const control of queryAllUnder(document, "[aria-expanded]"))
     for (const controlled of control.ariaControlsElements ?? [])
       controls.set(controlled, control);
   // A gap's blocks join the run where it stands in the run's view, else stand alone.
-  const place = (found, gap) => {
+  const place = (
+    found                                              ,
+    gap                           ,
+  ) => {
     if (!found?.gone.length) return;
     const { at, gone } = found;
     if (run && view === viewOf(gapHolder({ at, gap }), controls))
@@ -1126,7 +1219,7 @@ function changeRuns(marked, kept, { gapBefore, gapAfter, gapIn }) {
 // The live elements this version's source wrote: whether the page or Leaf put an
 // element there is this, not whether a module marked the words it fills it with.
 export function servedElements() {
-  const served = new Set();
+  const served = new Set         ();
   const version = versionSource();
   if (!version?.source) return served;
   const { source, pairs } = version;
@@ -1140,7 +1233,11 @@ export function servedElements() {
 // (`loadBase`) without touching the page: the blocks a comparison marks, the earlier
 // readings its cards show, and its changes (`commitDiff` puts them on the page). A
 // count of the changes reads the same answer and marks nothing (`changesSince`).
-function diffWith(doc, baseAuthored, baseDocument) {
+function diffWith(
+  doc          ,
+  baseAuthored                                        ,
+  baseDocument                              ,
+) {
   // The base version's widget state, folded as the publisher folds the current one:
   // its authored values, staged before its Markdown was formatted, under the
   // projection the server read for it. A report in force at the base painted there
@@ -1149,7 +1246,7 @@ function diffWith(doc, baseAuthored, baseDocument) {
   // are decoded under this document's; an entry whose verb was declared otherwise
   // then has no value here to compare, so the fold leaves it out.
   const baseProjection = projectDocument(baseDocument.projection);
-  const declaredAlike = ({ e, spec }) => {
+  const declaredAlike = ({ e, spec }                 ) => {
     const current = baseAuthored.get(e.widget)?.specs.get(e.action);
     return current?.unit === spec.unit && sameRecord(current.record, spec.record);
   };
@@ -1159,8 +1256,8 @@ function diffWith(doc, baseAuthored, baseDocument) {
       [...baseProjection.desired].filter(([, entry]) => declaredAlike(entry)),
     ),
   });
-  const marked = new Set();
-  const mark = (target) => marked.add(target);
+  const marked = new Set         ();
+  const mark = (target         ) => marked.add(target);
   const base = paintedSource(pageDocument(doc), baseWidgets);
   const current = currentSource();
   const { changed, kept, gapBefore, gapAfter, gapIn, order } = changedSince(
@@ -1219,7 +1316,7 @@ function diffWith(doc, baseAuthored, baseDocument) {
       // The option now picked is where a pick reads; anything else reads on its
       // widget.
       // An attribute record's value is the ids it picks.
-      const ids = value;
+      const ids = value            ;
       const picked =
         spec.record.kind === "attribute" && ids.length === 1
           ? elementById(ids[0])
@@ -1233,8 +1330,8 @@ function diffWith(doc, baseAuthored, baseDocument) {
   // the two sources are in hand, and holding them open for a press that may never come
   // would keep two more documents alive for the life of the comparison.
   const opaque = diffOpaqueSel();
-  const paired = new Map();
-  const words = new Map();
+  const paired = new Map                        ();
+  const words                                                          = new Map();
   for (const block of marked) {
     const pair = block.id ? base.doc.getElementById(block.id) : null;
     if (pair) paired.set(block, order.get(pair) ?? null);
@@ -1246,7 +1343,7 @@ function diffWith(doc, baseAuthored, baseDocument) {
     });
   }
   // What each base block a hunk took out said, read while its source is in hand.
-  const takenOut = (blocks) =>
+  const takenOut = (blocks           ) =>
     blocks.map((block) => {
       const record = Object.freeze({
         id: block.id,
@@ -1254,10 +1351,10 @@ function diffWith(doc, baseAuthored, baseDocument) {
         word: addressableWord(block),
         words: block.matches(opaque) ? "" : comparisonWords(block, opaque),
       });
-      stoodAt.set(record, order.get(block));
+      stoodAt.set(record, order.get(block)          );
       return record;
     });
-  const read = (gaps) =>
+  const read = (gaps                                                ) =>
     new Map(
       [...gaps].map(([block, { at, gone }]) => [block, { at, gone: takenOut(gone) }]),
     );
@@ -1269,7 +1366,7 @@ function diffWith(doc, baseAuthored, baseDocument) {
   return { marked, paired, words, changes };
 }
 // Put a comparison's reading on the page, which `setDiff(false)` cleared before it.
-function commitDiff({ marked, paired, words, changes }) {
+function commitDiff({ marked, paired, words, changes }                             ) {
   for (const block of marked) {
     block.classList.add("lf-ins-block");
     diffMarked.add(block);
@@ -1288,12 +1385,12 @@ function commitDiff({ marked, paired, words, changes }) {
 
 // A marked block's two readings, where its live words are its source's: a block a module
 // writes into shows what the page shows and compares nothing.
-function blockWords(target) {
+function blockWords(target         ) {
   const words = diffWordsOf.get(target);
   return words && words.is === comparisonWords(target) ? words : null;
 }
 // One word for a set of blocks: theirs where they share one, else "block".
-const nounOf = (words) => {
+const nounOf = (words          ) => {
   const [first = "block", ...rest] = words.map((word) =>
     word === "code" ? "code block" : word,
   );
@@ -1302,7 +1399,7 @@ const nounOf = (words) => {
 /** What a change did, in the reader's words: "2 paragraphs replaced by 3", "1 paragraph
  * removed", "1 item edited, 1 added". A part naming the same kind of block as the one
  * before it leaves the noun out. */
-export function changeAccount({ blocks, removed }) {
+export function changeAccount({ blocks, removed }        ) {
   const added = blocks.filter((block) => !diffPaired.has(block));
   const edited = blocks.filter((block) => {
     const words = diffPaired.has(block) && blockWords(block);
@@ -1313,7 +1410,7 @@ export function changeAccount({ blocks, removed }) {
   );
   const out = removed.map(({ word }) => word);
   const into = added.map(addressableWord);
-  const parts = [];
+  const parts                             = [];
   if (edited.length)
     parts.push([edited.length, nounOf(edited.map(addressableWord)), "edited"]);
   if (out.length && into.length)
@@ -1329,12 +1426,12 @@ export function changeAccount({ blocks, removed }) {
     .join(", ");
 }
 /** What a change did and since which version: "1 paragraph removed since v1". */
-export function changeSince(change) {
+export function changeSince(change        ) {
   const base = comparisonBase();
   return `${changeAccount(change)}${base ? ` since ${base.name}` : ""}`;
 }
 // Whether a change has words to show: a block it took out, or one whose words it edited.
-const shows = ({ blocks, removed }) =>
+const shows = ({ blocks, removed }        ) =>
   removed.length > 0 ||
   blocks.some((block) => {
     const words = blockWords(block);
@@ -1342,12 +1439,12 @@ const shows = ({ blocks, removed }) =>
   });
 
 // A block's kind on the card, which keeps a heading and code recognisable.
-const kindOf = (tag) =>
+const kindOf = (tag        ) =>
   /^h[1-6]$/.test(tag) ? "heading" : tag === "pre" ? "code" : "text";
 /** What a block of a change reads on its card: the word diff of its two versions where it
  * kept its id and changed its words; inserted where the base had no element of its id;
  * and otherwise as the page shows it. */
-function redlineOf(block) {
+function redlineOf(block         )               {
   const kind = kindOf(block.localName);
   const words = blockWords(block);
   if (words?.was != null && words.is != null && words.was !== words.is)
@@ -1360,14 +1457,16 @@ function redlineOf(block) {
  * before it, so the card reads in the base's order where the two versions share it.
  * Null where it has nothing to show, as for a pure state change, a card moved or an
  * option picked, which reads on the page itself. */
-export function changeRedline(change) {
+export function changeRedline(
+  change        ,
+)                                                                       {
   const base = diffOn.value ? diffBase.value : null;
   if (!base || !shows(change)) return null;
-  const placeOf = (record) =>
+  const placeOf = (record         ) =>
     change.blocks.findLastIndex(
-      (block) => (diffPaired.get(block) ?? Infinity) < stoodAt.get(record),
+      (block) => (diffPaired.get(block) ?? Infinity) < (stoodAt.get(record)          ),
     ) + 1;
-  const struck = (place) =>
+  const struck = (place        )                 =>
     change.removed
       .filter((record) => placeOf(record) === place)
       .map(({ tag, word, words }) => ({
@@ -1385,7 +1484,7 @@ export function changeRedline(change) {
   };
 }
 /** The card the change's margin entry discloses, or null where it has nothing to show. */
-export const changeCard = (change) => {
+export const changeCard = (change        ) => {
   comparisonGeneration.value;
   const base = diffOn.value ? diffBase.value : null;
   return base && shows(change)
@@ -1405,7 +1504,7 @@ export const openedChange = () => {
 export const CHANGE_CARD = "lf-change-card";
 /** Open the change's card, or close it where it stands open: the press, and the sentence
  * to say about it. Opening one card closes any other. */
-export function toggleChangeCard(change) {
+export function toggleChangeCard(change        ) {
   if (!changeCard(change)) return null;
   cardOpen = cardOpen === change ? null : change;
   tick(comparisonGeneration);
@@ -1421,13 +1520,13 @@ export function closeChangeCard() {
 
 // Whether a revision can be compared with the one being read: any earlier one, which
 // is which stamped rows the menu builds a press onto.
-export const comparable = (revision) =>
+export const comparable = (revision        ) =>
   runtime.currentRevision !== null && revision < runtime.currentRevision;
 // In-flight preparation hold for `showComparison`, so async comparison marks (like tab
 // diff chips) land as part of the gesture that asked for them (`base/rendering.js`,
 // `holdRendering`), and a stop or newer comparison cancels any prior hold immediately.
-let diffHold = null;
-function releaseDiffHold(phase) {
+let diffHold                                          = null;
+function releaseDiffHold(phase                     ) {
   const hold = diffHold;
   diffHold = null;
   hold?.(phase);
@@ -1436,7 +1535,11 @@ function releaseDiffHold(phase) {
 // Whether the comparison is active and what against, or which base a stopped one is
 // waiting on — the only thing that decides it, the marks and the paint being renderings
 // rather than a second copy.
-function setDiff(on, base = null, pendingBase = null) {
+function setDiff(
+  on         ,
+  base                        = null,
+  pendingBase                        = null,
+) {
   batch(() => {
     diffOn.value = on;
     diffPendingBase.value = pendingBase;
@@ -1464,7 +1567,7 @@ function setDiff(on, base = null, pendingBase = null) {
 // happens in one synchronous stretch after the single await: presses can ask for a
 // comparison faster than one arrives, and a marking pass that could interleave with the
 // next one's would leave two bases' marks in place under a picker naming one of them.
-export async function showComparison(base) {
+export async function showComparison(base                ) {
   // Claim the shared page-mode slot before starting the comparison so any other page
   // mode exits and open views yield (`dom/page-modes.js`).
   enterPageMode("comparison", () => endComparison({ spoken: false }));
@@ -1513,7 +1616,7 @@ export async function showComparison(base) {
 }
 // A base's document and the server's projection of it at the log this tab has applied,
 // which `diffWith` reads. Null once `wanted` says a later press made it moot.
-async function loadBase(base, wanted) {
+async function loadBase(base                , wanted               ) {
   const documentRequest = authoredDocument(base.url);
   while (true) {
     const throughSeq = runtime.lastEventSeq;
@@ -1534,7 +1637,7 @@ async function loadBase(base, wanted) {
 }
 /** How many changes a comparison with `base` would mark, read without marking any, for
  * the revision being read when the count is in; null once `wanted` says it is moot. */
-export async function changesSince(base, wanted) {
+export async function changesSince(base                , wanted               ) {
   while (wanted()) {
     const revision = runtime.currentRevision;
     const current = () => wanted() && runtime.currentRevision === revision;
@@ -1548,7 +1651,7 @@ export async function changesSince(base, wanted) {
 // A press that ends a comparison says so, as `g H` does when it hides annotations, so a
 // screen reader hears the marks go rather than keeping the comparison's count; the page
 // field's standing words go with it, so it shows where they don't.
-export const endComparison = ({ spoken = true } = {}) => {
+export const endComparison = ({ spoken = true }                       = {}) => {
   if (selectedBase() === null) return;
   setDiff(false);
   if (spoken)
@@ -1557,7 +1660,7 @@ export const endComparison = ({ spoken = true } = {}) => {
 // A press names one stamped version, so pressing the current one again is the way off
 // it: Compare is a toggle where it is lit and a switch of base where it isn't. Versions
 // opens on its version, so `g V v` is the keyboard's way off, from whichever base.
-const pressComparison = (version) => {
+const pressComparison = (version               ) => {
   if (version === null) return;
   const entry = stamped(version);
   if (!entry) return;
@@ -1573,16 +1676,16 @@ export const comparisonBase = () => (diffOn.value ? diffBase.value : null);
 export const selectedBase = () => diffPendingBase.value ?? comparisonBase();
 
 /** The element a change that only took blocks out stands in: the one its gap is in. */
-export const gapHolder = ({ at, gap }) =>
+export const gapHolder = ({ at, gap }                            ) =>
   gap === "in" ? at : (at.parentElement ?? at);
 /** The changes the comparison marks (`changeRuns`), in page order; under `owner`, each
  * change with blocks inside it, holding only those, and each one that only took blocks
  * out whose gap stands inside it. */
-export function comparisonChanges(owner = null) {
+export function comparisonChanges(owner                 = null)                    {
   comparisonGeneration.value;
   const changes = diffOn.value ? diffChanges : [];
   if (!owner) return changes;
-  const inside = (node) => node !== owner && under(node, owner);
+  const inside = (node         ) => node !== owner && under(node, owner);
   return changes.flatMap((change) => {
     if (!change.blocks.length) return under(gapHolder(change), owner) ? [change] : [];
     const blocks = change.blocks.filter(inside);
@@ -1597,7 +1700,7 @@ export function comparisonChanges(owner = null) {
 // generation rather than the page's — so neither is a delivery answer and neither goes
 // through the gate. A layer that really did move under the user reaches them through
 // the state feed, which is the live channel.
-async function authoredDocument(url) {
+async function authoredDocument(url        ) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`couldn't load ${url} (${response.status})`);
   const doc = authoredMarkup(
@@ -1609,8 +1712,8 @@ async function authoredDocument(url) {
   return doc;
 }
 // Preparing an activation of the same immutable revision again shares its document fetch.
-const revisionDocuments = new Map();
-function revisionDocument(revision) {
+const revisionDocuments = new Map                           ();
+function revisionDocument(revision                ) {
   const saved = revisionDocuments.get(revision.revision);
   if (saved) return saved;
   const arriving = authoredDocument(revision.url).catch((error) => {
@@ -1621,7 +1724,7 @@ function revisionDocument(revision) {
   return arriving;
 }
 
-export function createVersionController({
+export function createVersionController                                      ({
   initialDocument,
   openThread,
   refreshThread,
@@ -1635,7 +1738,26 @@ export function createVersionController({
   restoreObligationCurrentLocation,
   // The chrome's Versions, which `g V` opens or puts away (panel/floating-panel.js, `doors`).
   versions,
-}) {
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ) {
   versionsStand = versions.shows;
   let {
     authoredHeadNodes,
@@ -1667,7 +1789,7 @@ export function createVersionController({
   // A stamped version is historical and always pins. The active working document owns
   // the live root, whether or not that revision has already received a stamp.
   let forceActivation = false;
-  const goVersion = (version) => {
+  const goVersion = (version        ) => {
     if (version === runtime.currentStamp) return;
     const target = stamped(version);
     if (!target) return;
@@ -1692,10 +1814,14 @@ export function createVersionController({
   // in place. These roots are `html` and `body`, where a class or attribute that comes
   // off and goes back on restyles the whole document, so the layer's rule against
   // rewriting what a node already says (`keeps`) matters most here.
-  function replaceAuthoredAttributes(target, source, prior) {
+  function replaceAuthoredAttributes(
+    target             ,
+    source             ,
+    prior                     ,
+  ) {
     const runtimeState = runtimeRootState(target);
     const next = authoredAttributes(source);
-    const tokens = (value) => new Set(value?.split(" "));
+    const tokens = (value                    ) => new Set(value?.split(" "));
     const nextTokens = tokens(next.get("class"));
     for (const token of tokens(prior.get("class")))
       if (!nextTokens.has(token)) target.classList.remove(token);
@@ -1725,7 +1851,7 @@ export function createVersionController({
       )
         target.style.setProperty(property, value || " ", priority);
     }
-    const plain = (name) =>
+    const plain = (name        ) =>
       name !== "class" && name !== "style" && !runtimeState.attributes.has(name);
     for (const name of prior.keys())
       if (plain(name) && !next.has(name)) target.removeAttribute(name);
@@ -1735,7 +1861,7 @@ export function createVersionController({
 
   // The chrome's sheets are adopted, not head nodes, so they cascade after everything
   // the head holds whatever order it is written in; the authored share goes at the end.
-  function activateHead(doc, revision) {
+  function activateHead(doc          , revision                ) {
     const source = [...doc.head.children].filter(versionedHeadNode);
     const current = [...document.head.children].filter((node) =>
       authoredHeadNodes.has(node),
@@ -1746,7 +1872,7 @@ export function createVersionController({
       current.some((node, index) => !node.isEqualNode(source[index] ?? null))
     ) {
       for (const node of authoredHeadNodes) node.remove();
-      const next = new Set();
+      const next = new Set         ();
       for (const node of source) {
         const imported = document.importNode(node, true);
         document.head.append(imported);
@@ -1754,7 +1880,9 @@ export function createVersionController({
       }
       authoredHeadNodes = next;
     }
-    let marker = document.querySelector('meta[name="lf-revision"][data-lf-runtime]');
+    let marker                         = document.querySelector(
+      'meta[name="lf-revision"][data-lf-runtime]',
+    );
     if (!marker) {
       marker = document.createElement("meta");
       marker.name = "lf-revision";
@@ -1764,10 +1892,10 @@ export function createVersionController({
     marker.content = String(revision.revision);
   }
 
-  const upgraded = (element) => upgrades(element.localName);
+  const upgraded = (element         ) => upgrades(element.localName);
 
   // Every element under a root in document order, including inert template contents.
-  function* elementsWithin(root) {
+  function* elementsWithin(root         )                     {
     const inner = root instanceof HTMLTemplateElement ? root.content : root;
     for (const child of inner.children) {
       yield child;
@@ -1782,7 +1910,7 @@ export function createVersionController({
   // exact delivery root rather than keeping a second list of resource attributes.
   // Script and style bodies use that same rule without reclassifying their content.
   const deferredScript = "data:text/javascript;charset=utf-8,";
-  const unrooted = (value, root) => {
+  const unrooted = (value        , root               ) => {
     if (value.startsWith(deferredScript)) {
       // revision_delivery defers inline classics as URL-encoded source, padded to
       // their document line. That diagnostic padding is not the script's identity.
@@ -1795,11 +1923,15 @@ export function createVersionController({
   // One attribute, read the same way: an address that differs only by the revision it
   // was delivered under is the same address, and the page keeps the one it has, which
   // is still served because revisions are immutable.
-  const sameValue = (held, value, arrivingRoot) =>
+  const sameValue = (held        , value        , arrivingRoot               ) =>
     unrooted(held, authoredRoot) === unrooted(value, arrivingRoot);
-  function sameAuthoredMarkup(before, after, arrivingRoot) {
+  function sameAuthoredMarkup(
+    before         ,
+    after         ,
+    arrivingRoot               ,
+  ) {
     if (before.isEqualNode(after) && sameTemplates(before, after)) return true;
-    const strip = (element, root) => {
+    const strip = (element         , root               ) => {
       const copy = element.ownerDocument.importNode(element, true);
       if (!root) return copy;
       for (const node of [copy, ...elementsWithin(copy)]) {
@@ -1817,8 +1949,11 @@ export function createVersionController({
   // A <template>'s markup is its content, which isn't among its children, so
   // isEqualNode passes two templates whose content differs, and a revision that
   // rewrites only that content would leave the page holding the old one.
-  function sameTemplates(before, after) {
-    const templates = (node) =>
+  function sameTemplates(
+    before                            ,
+    after                            ,
+  )          {
+    const templates = (node                            ) =>
       [node, ...node.querySelectorAll("template")].filter(
         (each) => each instanceof HTMLTemplateElement,
       );
@@ -1827,7 +1962,7 @@ export function createVersionController({
     return (
       held.length === arriving.length &&
       held.every((template, at) => {
-        const other = arriving[at];
+        const other = arriving[at]                       ;
         return (
           template.content.isEqualNode(other.content) &&
           sameTemplates(template.content, other.content)
@@ -1849,7 +1984,7 @@ export function createVersionController({
   // including native attributes. A widget that draws its content itself
   // (`content` `data`, `markdown` or `empty`) reads the text a revision would edit,
   // so a revision that changes it replaces it whatever its class declares.
-  const shell = (element, members) => {
+  const shell = (element         , members         ) => {
     const copy = element.ownerDocument.importNode(element, false);
     if (members)
       for (const child of element.childNodes) {
@@ -1861,7 +1996,11 @@ export function createVersionController({
       }
     return copy;
   };
-  const reachesMembers = (before, after, arrivingRoot) => {
+  const reachesMembers = (
+    before         ,
+    after         ,
+    arrivingRoot               ,
+  ) => {
     const entry = registry[before.localName];
     const content = entry?.content;
     if (
@@ -1881,7 +2020,7 @@ export function createVersionController({
   // Preparation and installation use the same matching, widget ownership, and resource
   // equality. A retained subject is proved through every containing owner, not by an
   // id or matching markup alone.
-  function patchRules(doc) {
+  function patchRules(doc          )                 {
     const arrivingRoot = layerRoot(doc);
     return {
       pairs: sourcePairs,
@@ -1924,7 +2063,7 @@ export function createVersionController({
   // Mechanical landing is outside proved semantic presentation. An unexpected
   // failure reports once through the page error owner and leaves both installs free
   // to finish receipt accounting and initial presentation/deferred arrivals.
-  async function landContinuity(land) {
+  async function landContinuity(land               ) {
     try {
       await land();
     } catch (error) {
@@ -1934,7 +2073,10 @@ export function createVersionController({
 
   // `work` with the session of the reply being written open, where one is, as a
   // resolved thread's reply keeps its thread drawn while the user writes in it.
-  async function keepReplySession({ draftEditing, replyThread }, work) {
+  async function keepReplySession(
+    { draftEditing, replyThread }                                             ,
+    work                     ,
+  ) {
     if (!replyThread || !draftEditing) return work();
     await restoreReplyEditing(draftEditing, async () => {
       // Mechanical recovery changes which settled discussion currently stands.
@@ -1944,7 +2086,10 @@ export function createVersionController({
     });
   }
 
-  async function restoreEditingContinuity(continuity, currentIntent) {
+  async function restoreEditingContinuity(
+    continuity                                             ,
+    currentIntent            ,
+  ) {
     if (!currentIntent()) return;
     const { draftEditing, replyThread, replyInView, obligationCurrentLocation } =
       continuity;
@@ -1972,7 +2117,7 @@ export function createVersionController({
     if (mayRestore()) restoreDraftEditing(draftEditing, input);
   }
 
-  async function activateRevision(doc, target) {
+  async function activateRevision(doc          , target                ) {
     const currentIntent = retainUserIntent();
     const view = captureView();
     const retainedCurrentLocation = captureRetainedCurrentLocation();
@@ -1994,14 +2139,14 @@ export function createVersionController({
     // may hold authored markup and `elementOver` has no element to answer with. Nothing
     // there is the runtime's.
     const isAuthored = authored(live);
-    const generated = (node) =>
+    const generated = (node      ) =>
       (node.nodeType === Node.ELEMENT_NODE || node.parentElement !== null) &&
       (Boolean(leafSurface(node)) || !isAuthored(node));
     // Step 5 of the startup order, for the markup this revision brings: read while it is
     // still what its author wrote, because connecting a widget is what hands its children
     // to a controller. The nodes read here are the nodes that end up in the page, and the
     // roots among them are what the install dresses.
-    const arrived = [];
+    const arrived            = [];
     const arrivedDescriptors = new Map();
     const prior = readApplication().document;
     // The arriving revision's source is the complete page baseline. Capture it before
@@ -2015,8 +2160,8 @@ export function createVersionController({
     // Elements whose attributes the patch rewrote in place. What a dressing pass reads
     // off an attribute — a word an element says, the language of a code block — is
     // owed again, and these are the roots the install dresses beside the arrivals.
-    const touched = [];
-    const arrive = (node, parent) => {
+    const touched            = [];
+    const arrive = (node      , parent      ) => {
       const arriving = document.importNode(node, true);
       pairSources(node, arriving, sourcePairs);
       if (arriving instanceof Element) {
@@ -2157,7 +2302,7 @@ export function createVersionController({
   // `midComposition` defers it, unless the chip was pressed (goActive)
   // — the one override, spent by the install it forced or by a load that failed, after
   // which the lit chip asks for a new press.
-  async function prepareActivation(state) {
+  async function prepareActivation(state               ) {
     const target = state.active;
     if (
       !LIVE_ROOT ||
@@ -2166,7 +2311,7 @@ export function createVersionController({
       target.revision <= runtime.currentRevision
     )
       return null;
-    const activates = (retains = undefined) =>
+    const activates = (retains                                       = undefined) =>
       runtime.currentRevision !== null &&
       target.revision > runtime.currentRevision &&
       !hasPending() &&
@@ -2249,10 +2394,10 @@ export function createVersionController({
   }
   // The revision a revision's reload lands at; a reload into another runtime lands this
   // one's.
-  let reloadRevision = null;
+  let reloadRevision                = null;
 
   // Changed executable identity requires a fresh document.
-  const reloadInto = (target) => () => {
+  const reloadInto = (target                ) => () => {
     forceActivation = false;
     reloadRevision = target.revision;
     const marked = new URL(location.href);
@@ -2260,7 +2405,7 @@ export function createVersionController({
     reloadAt(marked);
     // The new document owns the continuation. Keeping this activation pending
     // prevents the old realm from applying state while navigation commits.
-    return new Promise(() => {});
+    return new Promise       (() => {});
   };
 
   // ---------- reading continuity across a replacement ----------
@@ -2269,10 +2414,16 @@ export function createVersionController({
   // same width and revision (readings/reading-place.js, `rawOffsetFits`). Document travel stores
   // this reading per tab; restored chrome layout precedes scroll recovery.
 
-  function captureView() {
+
+
+
+
+
+
+  function captureView()               {
     dropGonePlaces();
     const active = activeReadingRegion(readingRegions());
-    const view = {
+    const view               = {
       page: capturePlace(null),
       revision: runtime.currentRevision,
       activeRegion: active?.id,
@@ -2292,7 +2443,7 @@ export function createVersionController({
     return view;
   }
 
-  function restoreView(view, currentIntent) {
+  function restoreView(view              , currentIntent            ) {
     // Every restore of a whole view is a handoff that supersedes the places a shift
     // was holding, as a shift while widgets upgrade before an arrival lands.
     releaseHolds();
@@ -2413,17 +2564,33 @@ export function createVersionController({
   // one showing returns the reader to theirs.
   const PAGE = "$page";
 
-  const places = new Map();
+
+
+
+
+
+
+
+
+
+
+
+
+
+  const places = new Map                       ();
   let placeCount = 0;
   let shifting = false;
   // Each hold by the scroller it holds, named as places are: the page, or a bounded
   // region's id. The box itself is held weakly, so a box a widget replaces without a
   // revision leaves memory with the document, and its hold ends at its next reading.
-  const holds = new Map();
-  const subjectPlaces = new Map();
-  let reapply = null;
+  const holds = new Map                   ();
+  const subjectPlaces
+
+
+    = new Map();
+  let reapply                        = null;
   // The identity a box scrolls as: the page, a bounded region's id, or undefined.
-  const boxId = (box) => (box === pageScroller ? PAGE : regionForBox(box)?.id);
+  const boxId = (box         ) => (box === pageScroller ? PAGE : regionForBox(box)?.id);
   // The hold `box` still keeps, or null once someone has moved it: input aimed at the
   // box, or a scroll that carried the held landmark with it. Which moved, the box or
   // what it shows, says whose the move was. A scroll moves the box and the landmark by
@@ -2434,11 +2601,11 @@ export function createVersionController({
   // layout's only while the shift's layout settles, and as someone's after that. A
   // landmark the box no longer carries, or a box that no longer scrolls as the one held,
   // ends the hold.
-  const held = (box) => {
+  const held = (box         ) => {
     const id = boxId(box);
     return id === undefined ? null : holdOf(id);
   };
-  function holdOf(id) {
+  function holdOf(id        ) {
     const hold = holds.get(id);
     if (!hold) return null;
     const box = hold.box.deref();
@@ -2470,7 +2637,11 @@ export function createVersionController({
   // anchoring answers a change the layout made, and someone's after that, as a script
   // that scrolls as content grows above the reader. A landmark a widget is repainting is
   // missing only for a moment while the layout settles, so the hold waits it out.
-  const movedAway = (box, hold, region) => {
+  const movedAway = (
+    box                     ,
+    hold           ,
+    region                      ,
+  ) => {
     const settling = reapply !== null;
     const node = placeNode(hold.reading);
     if (!node) return settling ? null : "gone";
@@ -2492,27 +2663,28 @@ export function createVersionController({
   // The input count when the reader last aimed input at each box: a wheel or touch at
   // the box under it, a key at the box holding focus. A scroll the box passes on to the
   // one around it is that one's to record when it ends.
-  const touched = new WeakMap();
-  const inputSince = (box, count) => (touched.get(box) ?? 0) > count;
+  const touched = new WeakMap                 ();
+  const inputSince = (box         , count        ) => (touched.get(box) ?? 0) > count;
   // A scroll the runtime's own restore started is the runtime's when it ends, wherever
   // layout settling carried the box before the end, unless the reader aimed input at
   // the box meanwhile: the end of a keeper's sequence the layout moved on is no choice
   // of the reader's (dom/scrolling.js counts it as one). `writing` holds each box a restore
   // moved until its sequence ends; `ownEnd` the choice count of that end.
-  const writing = new WeakMap();
-  const ownEnd = new WeakMap();
-  const wrote = (box, from) => {
+  const writing = new WeakMap                 ();
+  const ownEnd = new WeakMap                 ();
+  const wrote = (box         , from        ) => {
     if (box.scrollTop !== from) writing.set(box, inputCount());
   };
-  const readerChose = (box, count) =>
+  const readerChose = (box         , count        ) =>
     chosenSince(box, Math.max(count, ownEnd.get(box) ?? 0));
   // The bounded region scrolling a box, null for the page, undefined for neither.
-  const regionForBox = (box) => {
+  const regionForBox = (box                     ) => {
     if (box === pageScroller) return null;
     const region = readingRegionOfBody(box);
     return region && regionScrollBehavior(region) === "bounded" ? region : undefined;
   };
-  const boxOf = (node) => effectiveScroller(containingReadingRegionFor(node));
+  const boxOf = (node             ) =>
+    effectiveScroller(containingReadingRegionFor(node));
   const dropGonePlaces = () => {
     for (const map of [places, subjectPlaces])
       for (const id of map.keys())
@@ -2524,7 +2696,10 @@ export function createVersionController({
   // scroll ends, or stand in the box (`currentLocation`). Only those records rank (`at`): a
   // scroll layout made, a clamp or an anchoring adjustment, records nothing, and a box's
   // first place, taken as the page arrives, ranks below every one the reader made.
-  function recordPlaces(boxes, { currentLocation = false } = {}) {
+  function recordPlaces(
+    boxes                    ,
+    { currentLocation = false }                                = {},
+  ) {
     if (shifting || compositionChanges.size || !regionsSettled([...boxes, focused()]))
       return;
     dropGonePlaces();
@@ -2558,11 +2733,15 @@ export function createVersionController({
   // by when they made them; among places none of them made, such as those the page
   // arrived with, the box's own speaks for it, so a region the reader never read in
   // doesn't move the page to itself as a resize carries it into the page.
-  function placeFor(box, recorded, before) {
+  function placeFor(
+    box         ,
+    recorded                                    ,
+    before                                ,
+  ) {
     const region = regionForBox(box);
     if (region === undefined) return null;
     const own = region ? region.id : PAGE;
-    let found = null;
+    let found                                                     = null;
     for (const [id, entry] of recorded) {
       if (!before && id !== own) continue;
       const node = placeNode(entry.reading);
@@ -2577,7 +2756,11 @@ export function createVersionController({
     return found?.lands ? found : null;
   }
 
-  function restoreShifted(shifted, currentIntent, recorded) {
+  function restoreShifted(
+    shifted               ,
+    currentIntent            ,
+    recorded                                    ,
+  ) {
     shifting = false;
     if (compositionChanges.size) return;
     if (!currentIntent()) return;
@@ -2588,9 +2771,11 @@ export function createVersionController({
       placeKept(pageScroller);
       wrote(pageScroller, from);
     }
-    const boxes = new Map(page ? [[pageScroller, new Set()]] : []);
+    const boxes                                        = new Map(
+      page ? [[pageScroller, new Set()]] : [],
+    );
     const returning = new Set();
-    const touch = (box) => {
+    const touch = (box         ) => {
       let before = boxes.get(box);
       if (!before) {
         before = new Set();
@@ -2598,7 +2783,8 @@ export function createVersionController({
       }
       return before;
     };
-    const idOf = (box) => (box === pageScroller ? PAGE : readingRegionOfBody(box)?.id);
+    const idOf = (box         ) =>
+      box === pageScroller ? PAGE : readingRegionOfBody(box)?.id;
     for (const shift of shifted) {
       if (shift.region === null || !shownRegionBounds(shift.region)) continue;
       const { from, to, returned } = shift;
@@ -2654,7 +2840,7 @@ export function createVersionController({
   // Heard from the controller's start, since a preparation reports its end only to
   // those who heard it begin, and one a width change sets going can begin before the
   // shift that opens the window is announced.
-  let preparation = () => {};
+  let preparation                                    = () => {};
   observePreparations((phase) => preparation(phase));
   const stopReapplying = () => {
     reapply?.disconnect();
@@ -2741,8 +2927,11 @@ export function createVersionController({
   // composition only its own scrollers are restored: document travel belongs to the
   // navigation that changed it. A widget may recompose without the user, so what it
   // captures serves its own restore and is no place the user recorded.
-  const compositionChanges = new Map();
-  const ownBoxes = (owner) =>
+  const compositionChanges
+
+
+    = new Map();
+  const ownBoxes = (owner         ) =>
     readingRegions()
       .filter(
         (region) =>
@@ -2752,7 +2941,7 @@ export function createVersionController({
       )
       .map((region) => region.body);
 
-  function ownRegion(box) {
+  function ownRegion(box         ) {
     const region = regionForBox(box);
     if (!region)
       throw new Error("A bounded reading box must retain its registered region");
@@ -2763,7 +2952,7 @@ export function createVersionController({
   // box scrolls it, on screen or not; the one showing returns them to theirs. Neither
   // waits on a composition around it, which restores where the reader is in what shows
   // rather than which subject shows.
-  function showSubject(phase, region) {
+  function showSubject(phase                       , region               ) {
     const box = region.body;
     const own = regionForBox(box) && box.checkVisibility();
     if (phase === "leaving") {
@@ -2795,7 +2984,7 @@ export function createVersionController({
     if (own) restorePlace(reading, regionForBox(box));
   }
 
-  function readingRegionTransition(transition) {
+  function readingRegionTransition(transition                   ) {
     if ("region" in transition) {
       showSubject(transition.phase, transition.region);
       return;
@@ -2834,7 +3023,7 @@ export function createVersionController({
         prior.currentIntent = retainUserIntent();
         return;
       }
-      const captured = new Map();
+      const captured = new Map                      ();
       for (const box of ownBoxes(owner)) {
         const region = ownRegion(box);
         const reading = capturePlace(region);
@@ -2854,7 +3043,7 @@ export function createVersionController({
     }
   }
 
-  function scrollEventBox(event) {
+  function scrollEventBox(event       ) {
     return event.target === document
       ? pageScroller
       : event.target instanceof Element
@@ -2870,10 +3059,10 @@ export function createVersionController({
     // A scroll is recorded on the first frame no scroll event reached: a long page is
     // read once a gesture rather than each frame. `scrollend` would say the same, but
     // Chrome holds it for a wheel until its gesture times out, past a resize that soon.
-    const moving = new Set();
+    const moving = new Set         ();
     let scrolls = 0;
     let resting = false;
-    const rest = (seen) =>
+    const rest = (seen        ) =>
       nextRender(() => {
         if (seen !== scrolls) return rest(scrolls);
         resting = false;
@@ -2881,7 +3070,7 @@ export function createVersionController({
         moving.clear();
         recordPlaces(boxes);
       });
-    const scrolled = (event) => {
+    const scrolled = (event       ) => {
       const box = scrollEventBox(event);
       if (!box) return;
       moving.add(box);
@@ -2913,7 +3102,7 @@ export function createVersionController({
     // page on a long one, only to cover a window resized in the same frame; a frame that
     // resized records nothing (`regionsSettled`), so a shift there restores the place
     // recorded before the input.
-    const settling = new Map();
+    const settling = new Map                 ();
     const recordCurrentLocation = () => {
       const at = focused();
       if (!at || !focusInPage(at)) return;
@@ -2952,7 +3141,7 @@ export function createVersionController({
     );
   }
 
-  function installArrival(arrival) {
+  function installArrival(arrival             ) {
     installReadingContinuity();
     // A reload and Back or Forward from another document return to the entry's record
     // (records/history.js); a reload Leaf asked for adds its handoff (`captureHandoff`). Two
@@ -2961,14 +3150,18 @@ export function createVersionController({
     // another revision since the tab last left it, whose new entry the view saved at
     // `pagehide` places (`savedView`), a passage being a better landmark there than the
     // old document's pixels.
-    const navigationType = performance.getEntriesByType("navigation")[0]?.type;
+    const navigationType = (
+      performance.getEntriesByType("navigation")[0]
+
+
+    )?.type;
     const currentRevision = runtime.currentRevision;
     // The handoff a departure at this document's entry handed it (prepaint.js), read at
     // a revision no newer than this one. One from a document whose runtime never
     // started, which no handoff had come to, names no revision: it carries only the
     // controls the user changed there.
     const handoff = (() => {
-      const value = window.lfStorage.handoff;
+      const value = window.lfStorage.handoff       ;
       const at = value?.revision;
       return value &&
         currentRevision !== null &&
@@ -3025,7 +3218,7 @@ export function createVersionController({
     window.lfStorage.handOnWith(() =>
       placed && arrival.owes() ? handoff : leafReloads() ? captureHandoff() : null,
     );
-    const unchanged = (records) =>
+    const unchanged = (records                                           ) =>
       (records ?? []).filter(({ id }) => {
         const node = elementById(id, pageDocument());
         return !node || !inputs.edited(node);
@@ -3048,7 +3241,7 @@ export function createVersionController({
     }
     // The arrival in order, returning to the entry's record where it calls for it
     // (`returnToRecord`, records/history.js `arrive`).
-    const landArrival = (returnToRecord) =>
+    const landArrival = (returnToRecord                                           ) =>
       landContinuity(async () => {
         if (currentIntent()) {
           if (placed) {
@@ -3110,11 +3303,16 @@ export function createVersionController({
   // (anchor-travel.js, `followFragment`), as is Back or Forward to one the page has
   // hidden since (`returnToFragment`); both read the same destination and reveal it the
   // same way.
-  let aimedAt = null;
-  function aimArrival(currentIntent) {
-    const fresh = performance.getEntriesByType("navigation")[0]?.type === "navigate";
+  let aimedAt                         = null;
+  function aimArrival(currentIntent            ) {
+    const fresh =
+      (
+        performance.getEntriesByType("navigation")[0]
+
+
+      )?.type === "navigate";
     const arrivedAt = location.hash;
-    let drawing = null;
+    let drawing                              = null;
     const land = () => {
       const where = aimedAt && currentIntent() && fragmentTarget(arrivedAt);
       if (!where) return;

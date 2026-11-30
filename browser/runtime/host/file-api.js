@@ -1,5 +1,4 @@
-// Compiled from file-api.ts by build/typescript.mjs; edit that file.
-/* Explicitly bound files belong to the host filesystem, outside page event state.
+/* Compiled from file-api.ts by build/typescript.mjs; edit that file. */ /* Explicitly bound files belong to the host filesystem, outside page event state.
    This transport keeps their addresses within the current page, including samples,
    and applies the same delivery-generation gate as Leaf's other HTTP consumers.
    A captured document or export never gains write access to a live file. The state
@@ -14,7 +13,8 @@ import { pageUrl, serverReachable } from "../state/context.js";
 import { LayerRefused, RequestError, requestJson } from "../transport/layer-client.js";
 import { applicationState, readPart } from "../state/semantic-state.js";
 
-async function request(binding, options = {}) {
+
+async function request   (binding        , options              = {})             {
   if (!serverReachable()) throw new Error("File editing is available in live pages.");
   try {
     return await requestJson(
@@ -44,8 +44,8 @@ async function request(binding, options = {}) {
 
 // The server answers a binding the page lacks as no file, keeping the console clean
 // for a designed state; the editor still shows it as unavailable.
-export async function readFile(binding) {
-  const file = await request(binding);
+export async function readFile(binding        ) {
+  const file                            = await request(binding);
   if (file === null) throw new Error(`No file is bound as '${binding}'.`);
   return file;
 }
@@ -56,7 +56,12 @@ export async function readFile(binding) {
 // have reached the file. A server fault (5xx) is no such answer: the server may have
 // written the file and then failed, as a host that keeps the page elsewhere does when
 // its store refuses the commit.
-export async function saveFile(binding, snapshot) {
+export async function saveFile(
+  binding        ,
+  snapshot                                               ,
+)
+
+  {
   try {
     return await request(binding, {
       method: "POST",
@@ -70,7 +75,7 @@ export async function saveFile(binding, snapshot) {
   }
 }
 
-export function boundFile(binding) {
+export function boundFile(binding        ) {
   const label = readPart((root) => root.authoritative?.files[binding]?.label ?? null);
   return {
     get writable() {
@@ -85,7 +90,7 @@ export function boundFile(binding) {
     // The address the page's own server answers a file at by its path from the bound
     // file's folder, such as a picture a README names, `../` included, or null where
     // the page can't reach its server's files, as in an export.
-    beside: (path) =>
+    beside: (path        ) =>
       serverReachable()
         ? pageUrl(
             `api/files/${encodeURIComponent(binding)}/beside?path=${encodeURIComponent(path)}`,
@@ -95,7 +100,7 @@ export function boundFile(binding) {
     // binding, or a different run of its source, the tab's first answer included,
     // until the returned function stops it. A run says only that the file was
     // written; `readFile`'s revision says whether its text moved.
-    watch(callback) {
+    watch(callback            ) {
       let subscribing = true;
       const stop = applicationState
         .select((root) => {

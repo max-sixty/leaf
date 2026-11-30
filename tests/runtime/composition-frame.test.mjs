@@ -32,7 +32,7 @@ const send = {
   composing: false,
 };
 const props = {
-  editor,
+  nodes: [editor],
   send,
   words: true,
   sentMedia: false,

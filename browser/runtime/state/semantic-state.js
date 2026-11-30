@@ -1,5 +1,4 @@
-// Compiled from semantic-state.ts by build/typescript.mjs; edit that file.
-/* The page's application state, `applicationState`: one immutable root that compiled
+/* Compiled from semantic-state.ts by build/typescript.mjs; edit that file. */ /* The page's application state, `applicationState`: one immutable root that compiled
    pure folds publish synchronously, and the presenters that paint it. DOM nodes and
    network promises stay out of the root, in the modules that own them. Importing this
    module mounts no view and starts no delivery. */
@@ -13,7 +12,7 @@ import { createSemanticApplication } from "./semantic-application.js";
 import { bindQueuedWork } from "../lib/queued-work.js";
 import { tick } from "./version-signal.js";
 
-let reportPresentationFailure = (reason) =>
+let reportPresentationFailure = (reason         ) =>
   console.error("leaf: presentation failed", reason);
 const presentation = createPresentationCoordinator({
   reportFailure: (reason) => reportPresentationFailure(reason),
@@ -29,7 +28,8 @@ export const readApplication = applicationState.read;
 // paint follows it (`LeafElement`, `applicationPresenter`), so each reads again
 // only when that part moves. An accessor that reads the whole root would make every
 // reflection read again on every publication.
-export const readPart = (derive) => applicationState.select(derive).read;
+export const readPart =    (derive                                                 ) =>
+  applicationState.select(derive).read;
 // What the page calls its agent: the name the server's answer gives, or "the agent"
 // before one has arrived. Every surface naming the agent's side reads it here.
 const agent = readPart((root) => root.authoritative?.agent ?? null);
@@ -41,15 +41,16 @@ export const pageClaimed = readPart(
 );
 export const projectDocument = applicationState.projectDocument;
 export const selectWidgets = applicationState.selectWidgets;
-export const attachApplicationPresentation = (region) => presentation.attach(region);
-const widgetRegion = (widget, kind) => `widget:${widget}:${kind}`;
-const widgetRegions = (widget) =>
+export const attachApplicationPresentation = (region        ) =>
+  presentation.attach(region);
+const widgetRegion = (widget        , kind        ) => `widget:${widget}:${kind}`;
+const widgetRegions = (widget        ) =>
   ["render", "preparation"].map((kind) => widgetRegion(widget, kind));
-export const attachWidgetPresentation = (widget, kind) =>
+export const attachWidgetPresentation = (widget        , kind        ) =>
   presentation.attach(widgetRegion(widget, kind));
 
 // These promises describe committed DOM, never semantic presentation completion.
-const documentCommits = new Map();
+const documentCommits                                                     = new Map();
 
 // The DOM each document owner reads: projection decorates widget output, threads
 // resolve passages over that decoration, obligations locate controls in threads,
@@ -77,7 +78,10 @@ export const PRESENTATION_DOM = Object.freeze({
 // The document-wide presenters, in registration order. `presentDocument` is what a
 // caller reaches for when it has changed something every region may be showing and has
 // no business knowing which those are.
-const documentPresenters = [];
+const documentPresenters                             = [];
+
+
+
 
 // `applicationPresenter` registers one region of the page, such as `projection:chrome`
 // in records/projection/presentation.js, that repaints when the parts of the application state
@@ -109,7 +113,19 @@ const documentPresenters = [];
 // The returned `committed()` is the region's own DOM commit. It settles at once when the
 // region owes no paint; a claimed paint commits only after the DOM `after` names, so its
 // commit waits for everything upstream as well.
-export const applicationPresenter = ({ region, after, reading, paint, failSoft }) => {
+export const applicationPresenter =    ({
+  region,
+  after,
+  reading,
+  paint,
+  failSoft,
+}
+
+
+
+
+
+ ) => {
   // Reading identity decides whether a region needs new content. Preact owns its
   // dependencies, including subscriptions to values outside the application state.
   const revision = signal(0);
@@ -121,11 +137,11 @@ export const applicationPresenter = ({ region, after, reading, paint, failSoft }
       throw new Error(`the ${region} region's reading moved a part it read`);
     return value;
   });
-  let claimed;
+  let claimed                      ;
   let owed = false;
   // A resumed asynchronous paint has one effect per synchronous stretch. A new paint
   // releases the whole generation; a superseded continuation keeps no subscriptions.
-  let following = [];
+  let following                    = [];
   const forget = () => {
     for (const stop of following) stop();
     following = [];
@@ -133,13 +149,13 @@ export const applicationPresenter = ({ region, after, reading, paint, failSoft }
   const presenter = schedule.presenter({
     attach: () => presentation.attach(region),
     after,
-    paint: (value, current) => {
+    paint: (value   , current) => {
       owed = false;
       forget();
       const generation = following;
-      const stretch = (run) => {
+      const stretch =    (run         )    => {
         let first = true;
-        let outcome;
+        let outcome                                               ;
         const stop = effect(() => {
           if (!first) {
             // Claim in the publication's own task, before its presentation is sealed.
@@ -161,10 +177,11 @@ export const applicationPresenter = ({ region, after, reading, paint, failSoft }
         });
         if (current() && following === generation) generation.push(stop);
         else stop();
-        if ("error" in outcome) throw outcome.error;
-        return outcome.value;
+        if ("error" in (outcome                                     ))
+          throw (outcome                      ).error;
+        return (outcome                ).value;
       };
-      const resume =
+      const resume         =
         (run) =>
         (...args) =>
           stretch(() => run(...args));
@@ -176,7 +193,7 @@ export const applicationPresenter = ({ region, after, reading, paint, failSoft }
   // Keep the dependency transitive even then; its last DOM commit cannot certify
   // the new upstream DOM. Each owner still declares only the edges it reads.
   documentCommits.set(region, () => [...(after?.() ?? []), presenter.committed()]);
-  const claim = (value) => {
+  const claim = (value          ) => {
     claimed = value;
     if (value === null) return schedule.passed();
     owed = true;
@@ -236,20 +253,26 @@ export const whenDocumentPresented = () => schedule.passed();
 
 export const whenApplicationPresented = () => presentation.whenCurrentPresented();
 export const applicationPresented = () => presentation.currentPresented();
-export const whenWidgetsPresented = (widgets) =>
+export const whenWidgetsPresented = (widgets                   ) =>
   presentation.whenCurrentRegionsPresented(widgets.flatMap(widgetRegions));
-export const whenApplicationRegionsPresented = (regions, current) =>
-  presentation.whenCurrentRegionsPresented(regions, current);
-export const applicationRegionsPresented = (regions) =>
+export const whenApplicationRegionsPresented = (
+  regions                   ,
+  current                ,
+) => presentation.whenCurrentRegionsPresented(regions, current);
+export const applicationRegionsPresented = (regions                   ) =>
   presentation.currentRegionsPresented(regions);
-export const projectionRegionsPresented = (widgets) =>
+export const projectionRegionsPresented = (widgets                   ) =>
   applicationRegionsPresented(["projection:chrome", ...widgets.flatMap(widgetRegions)]);
 export const watchPresentation = presentation.subscribe;
 export const readApplicationPresentation = presentation.read;
-export function setPresentationFailureReporter(report) {
+export function setPresentationFailureReporter(
+  report                                             ,
+) {
   reportPresentationFailure = (reason) => report(reason, "Presentation failed");
 }
-export const watchSemantic = (callback) =>
+export const watchSemantic = (
+  callback                                                       ,
+) =>
   applicationState
     .select((root) => root.semanticEpoch)
     .subscribe(() => callback(readApplication()));

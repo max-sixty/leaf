@@ -1,5 +1,4 @@
-// Compiled from layer-client.ts by build/typescript.mjs; edit that file.
-/* The delivery gate, the event and media doors, the page's JSON requests, and the
+/* Compiled from layer-client.ts by build/typescript.mjs; edit that file. */ /* The delivery gate, the event and media doors, the page's JSON requests, and the
    page's error channel to the agent.
 
    A document speaks the generation of the layer record it was served under, and runs
@@ -52,6 +51,17 @@ import { notice } from "./notifications.js";
 import { holdingError } from "./errors.js";
 import { failureContext, failureOf } from "../lib/failure.js";
 
+
+
+
+
+
+
+
+
+
+
+
 const { layer: layerGeneration, release, probe, runtime: runtimeIdentity } = DELIVERY;
 
 // Which layer this page belongs to is settled by whatever serves its documents, not by
@@ -102,7 +112,7 @@ export function reloadDocument() {
 }
 
 let layerReloading = false;
-function reloadNow(message) {
+function reloadNow(message        ) {
   if (layerReloading) return;
   layerReloading = true;
   notice(message);
@@ -117,7 +127,7 @@ function reloadNow(message) {
 // notice: raised once, it stands until an answer from this delivery is admitted.
 let asking = false;
 const holdWaiting = holdingError();
-function reloadDelivery(message) {
+function reloadDelivery(message        ) {
   if (layerReloading || asking) return;
   asking = true;
   void (async () => {
@@ -140,12 +150,12 @@ function reloadDelivery(message) {
 
 // Whether an answer comes from a server running this document's runtime. A website
 // release names its runtime, so neither side names one there.
-const sameRuntime = (response) => {
+const sameRuntime = (response          ) => {
   const served = response.headers.get("Leaf-Runtime");
   return !runtimeIdentity || !served || served === runtimeIdentity;
 };
 
-export function layerHeaders(headers) {
+export function layerHeaders(headers              ) {
   const result = new Headers({
     ...(layerGeneration && { "Leaf-Layer": layerGeneration }),
     ...(runtimeIdentity && { "Leaf-Runtime": runtimeIdentity }),
@@ -158,6 +168,19 @@ export function layerHeaders(headers) {
   return result;
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
 // A state request names what the tab holds, and the answer leaves that out for its
 // reader to restore from the same holding (http.py, `sent`). An answer to a request
 // naming the reading the tab adopted, by its `browser.basis.key`, may carry only the
@@ -166,19 +189,36 @@ export function layerHeaders(headers) {
 // the tab names leaves out its sources, since data moves only when an agent sets it.
 // A newer reading can be adopted while a request is out, so its reader captures the
 // holding before asking and completes the answer from that.
-export const heldReading = () => ({ data: runtime.data, state: runtime.state });
-export const heldHeaders = ({ data, state }) => ({
+export const heldReading = ()       => ({ data: runtime.data, state: runtime.state });
+export const heldHeaders = ({ data, state }      ) => ({
   ...(data.version !== null && { "Leaf-Data-Version": data.version }),
   ...(state?.browser.basis.key && { "Leaf-Held-Basis": state.browser.basis.key }),
 });
+
+
+
 
 // The list a change names, from the held one: the items it sent and those it changed in
 // their places, those it moved or added after the item it pairs each with, in the
 // list's order, and the rest where they were (`served_state/tail.py`). A changed item
 // is the held one with its own changes applied, so what they leave alone in it, such
 // as each message of a thread one reply joined, keeps its identity too.
-function changedList(held, { by, items = [], changed = [], dropped = [], after = [] }) {
-  const name = (item) => (by === "self" ? item : by === "id" ? item.id : item.event.id);
+function changedList(
+  held                    ,
+  {
+    by,
+    items = [],
+    changed = [],
+    dropped = [],
+    after = [],
+  }                                  ,
+) {
+  const name = (item         ) =>
+    (by === "self"
+      ? item
+      : by === "id"
+        ? (item                  ).id
+        : (item                             ).event.id)          ;
   const sent = new Map(items.map((item) => [name(item), item]));
   const kept = new Map(held.map((item) => [name(item), item]));
   for (const [key, patch] of changed) sent.set(key, patched(kept.get(key), patch));
@@ -186,8 +226,8 @@ function changedList(held, { by, items = [], changed = [], dropped = [], after =
   // Each item `after` places is the one item now right after the one it names, so the
   // list is the held items that stay, each followed by the run placed after it.
   const next = new Map(after.map(([key, before]) => [before, key]));
-  const order = [];
-  const run = (key) => {
+  const order           = [];
+  const run = (key               ) => {
     for (let at = next.get(key); at !== undefined; at = next.get(at)) order.push(at);
   };
   run(null);
@@ -202,34 +242,37 @@ function changedList(held, { by, items = [], changed = [], dropped = [], after =
 // The held reading with each change applied in turn. Only the objects and lists on a
 // change's path are copied, so every record the changes leave alone is the very one the
 // held reading had, which is what lets the publisher and the folds after it skip it.
-function patched(reading, patch) {
-  const copies = new Set();
-  const copy = (value) => {
-    if (copies.has(value)) return value;
-    const owned = Array.isArray(value) ? [...value] : { ...value };
+function patched   (reading   , patch                   )    {
+  const copies               = new Set();
+  const copy = (value         )            => {
+    if (copies.has(value)) return value             ;
+    const owned = Array.isArray(value)
+      ? [...value]
+      : { ...(value                           ) };
     copies.add(owned);
     return owned;
   };
-  const root = copy(reading);
+  const root = copy(reading)                           ;
   for (const change of patch) {
-    const key = change.at.at(-1);
+    const key = change.at.at(-1)          ;
     let parent = root;
     for (const step of change.at.slice(0, -1)) {
-      const owned = copy(parent[step]);
+      const owned = copy(parent[step])                           ;
       defineOwn(parent, step, owned);
       parent = owned;
     }
-    if ("by" in change) defineOwn(parent, key, changedList(parent[key], change));
+    if ("by" in change)
+      defineOwn(parent, key, changedList(parent[key]             , change));
     else if ("value" in change) defineOwn(parent, key, change.value);
     else delete parent[key];
   }
-  return root;
+  return root     ;
 }
 
 // The whole answer: for an answer carrying the changes since the reading its request
 // named, that reading with them applied, which is exactly the answer the server would
 // have sent whole; else the answer, with the sources of the data it named restored.
-export function completeState(answer, held) {
+export function completeState(answer             , held      )                 {
   if (!("since" in answer)) {
     const sources = answer.data.sources ?? held.data.sources;
     return { ...answer, data: { ...answer.data, sources } };
@@ -250,12 +293,27 @@ export class LayerRefused extends Error {}
 
 /** The structured HTTP failure produced by requestJson, including a file conflict. */
 export class RequestError extends Error {
-  status;
-  body;
-  current;
-  said;
+  status        ;
+  body        ;
+  current                                ;
+  said                    ;
 
-  constructor(message, { status, body, cause, current, said }) {
+  constructor(
+    message        ,
+    {
+      status,
+      body,
+      cause,
+      current,
+      said,
+    }
+
+
+
+
+
+     ,
+  ) {
     super(message, { cause });
     this.status = status;
     this.body = body;
@@ -271,12 +329,23 @@ export class RequestError extends Error {
 // the server holds newer than the draft, its `current`. Whether to send it again is the
 // caller's.
 /** The server owns the response contract named by each endpoint caller. */
-export async function requestJson(url, init, what) {
+export async function requestJson   (
+  url        ,
+  init             ,
+  what        ,
+)             {
   const response = await fetch(url, { ...init, headers: layerHeaders(init.headers) });
   if (!admitResponse(response))
     throw new LayerRefused(`Leaf's layer changed while requesting ${what}`);
   const text = await response.text();
-  const failed = (message, cause, details = {}) =>
+  const failed = (
+    message        ,
+    cause         ,
+    details
+
+
+      = {},
+  ) =>
     new RequestError(message, {
       status: response.status,
       body: text,
@@ -296,7 +365,7 @@ export async function requestJson(url, init, what) {
     }
   // `said` is the server's own words for the refusal, where it gave any.
   if (!response.ok) {
-    const refusal = answer;
+    const refusal                                         = answer;
     throw failed(refusal?.error ?? `${what}: HTTP ${response.status}`, undefined, {
       current: refusal && "current" in refusal ? refusal.current : undefined,
       said: refusal?.error,
@@ -305,7 +374,7 @@ export async function requestJson(url, init, what) {
   return answer;
 }
 
-export function sameLayer(generation) {
+export function sameLayer(generation        ) {
   if (generation === layerGeneration) return true;
   // Say what is about to happen before it happens. The user is looking at a page
   // that `page init` has moved out from under, and a tab that reloads itself with
@@ -314,14 +383,14 @@ export function sameLayer(generation) {
   return false;
 }
 
-export const admitResponse = (response) => admitted(response, true);
+export const admitResponse = (response          ) => admitted(response, true);
 
 // An answer about another revision than the document's, such as the reading of an
 // older version a comparison asks `/api/view` for, speaks that revision's layer. Only
 // the runtime and release of the server answering are held to the document's.
-export const admitReading = (response) => admitted(response, false);
+export const admitReading = (response          ) => admitted(response, false);
 
-function admitted(response, ofThisLayer) {
+function admitted(response          , ofThisLayer         ) {
   observeSession(response);
   observeKey(response);
   // Failure responses still name session activation and its public reference. Their
@@ -356,7 +425,7 @@ const sessionChannel =
     ? new window.BroadcastChannel(`leaf-session:${release}:${pageUrl("")}`)
     : null;
 
-function activateSession(broadcast) {
+function activateSession(broadcast         ) {
   const activated = sessionMode !== "active";
   sessionMode = "active";
   if (activated) document.dispatchEvent(new Event("lf-session-active"));
@@ -375,7 +444,7 @@ sessionChannel?.addEventListener("message", (event) => {
 // it.
 let agentStopped = false;
 
-function observeSession(response) {
+function observeSession(response          ) {
   const reference = response.headers.get("Leaf-Session-Reference");
   if (reference !== null && /^\d{12}$/.test(reference))
     runtime.sessionReference = reference;
@@ -396,11 +465,12 @@ export const writeLaunchesAgent = () => agentStopped;
 // the printed link is opened in any tab of this browser, since that sets the cookie its
 // next request carries.
 const KEY_REFUSED = 401;
-function observeKey(response) {
+function observeKey(response          ) {
   runtime.keyRefused = response.status === KEY_REFUSED;
 }
 
-const { promise: layerReady, resolve: layerRevealed } = Promise.withResolvers();
+const { promise: layerReady, resolve: layerRevealed }                             =
+  Promise.withResolvers();
 // Once the layer is known, an event goes out in the task that sends it: awaiting the
 // settled promise would put the request behind every microtask queued before it, such
 // as the presentation the gesture's own publication claimed, and delay its answer by
@@ -425,7 +495,13 @@ const KEEPALIVE_BYTES = 60_000;
 // and the trip ends once its body is read, decoded or not, so `acked` counts a post
 // whose answer the page holds, as `heard` does a read's. A `503`'s plain-text body says
 // nothing the page reads, so its trip ends with its headers.
-export const postEvent = async (event, held = heldReading()) => {
+export const postEvent = async (
+  event                ,
+  held = heldReading(),
+
+
+
+        ) => {
   if (offlineInteractive)
     throw new Error("no agent or server is available in an interactive export");
   if (!layerKnown) await layerReady;
@@ -468,7 +544,7 @@ export const postEvent = async (event, held = heldReading()) => {
     // names the link that ends it.
     if (response.status === KEY_REFUSED)
       throw new Error("the server refused this page's key");
-    const decoded =
+    const decoded                                       =
       response.status === 503
         ? { error: "503" }
         : await response.json().then(
@@ -485,12 +561,12 @@ export const postEvent = async (event, held = heldReading()) => {
 // The raw body keeps binary data out of JSON and the append-only log; the server
 // derives the served extension and returns the canonical page-relative path. Like an
 // event POST, this request waits for a known layer and accounts for its whole trip.
-export const uploadMedia = async (file) => {
+export const uploadMedia = async (file      ) => {
   if (offlineInteractive)
     throw new Error("no agent or server is available in an interactive export");
   await layerReady;
   countTraffic("sends");
-  let answer;
+  let answer                   ;
   try {
     answer = await requestJson(
       pageUrl("api/media"),
@@ -522,7 +598,7 @@ export const uploadMedia = async (file) => {
 const reportedReasons = new WeakSet();
 const reportedPrimitives = new Set();
 const reportedErrors = new Set();
-export function reportPageError(reason, context = "") {
+export function reportPageError(reason         , context         = "") {
   if (typeof reason === "object" && reason !== null) reportedReasons.add(reason);
   else reportedPrimitives.add(String(reason));
   const text = exceptionText(reason, context);
@@ -547,7 +623,7 @@ export function reportPageError(reason, context = "") {
 // shares one exception among owners, as a cached rejected load does among its widgets,
 // reports through reportPageError, once per owner. A primitive reason has no identity,
 // so its text stands for it.
-export function reportCarried(reason, context = "") {
+export function reportCarried(reason         , context         = "") {
   const reported =
     typeof reason === "object" && reason !== null
       ? reportedReasons.has(reason)
@@ -556,7 +632,7 @@ export function reportCarried(reason, context = "") {
 }
 
 // Any `error` event that reaches the window, a package's plain `Event` among them.
-window.addEventListener("error", (e) => {
+window.addEventListener("error", (e                             ) => {
   // A widget's own failure, which it shows where it stands and dispatches
   // (`reportFailure`, lib/failure.js), named for the widget it happened in.
   const failure = failureOf(e);

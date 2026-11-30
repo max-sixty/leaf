@@ -228,6 +228,11 @@
     // A repeated live announcement replaces its text node so assistive technology
     // hears a fresh arrival even when the words match the previous announcement.
     (what, node) => what === "children" && is(node, "div.lf-ui.lf-live"),
+    // A visual-action press is keyed by the target it stands for, so it keeps focus
+    // while that target's label changes. A plan that swaps a target for another with
+    // the same label, as a trace's playhead does on reaching another call of the same
+    // method, draws a new press that looks like the one it replaces.
+    (what, node) => what === "children" && is(node, "div.lf-visual-actions > span"),
     // CodeMirror writes every attribute of its content element when it mounts a view,
     // the tab-size style that element already holds among them.
     (what, node) => what === "style" && is(node, "div.cm-content"),

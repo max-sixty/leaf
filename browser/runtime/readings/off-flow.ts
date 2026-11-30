@@ -57,7 +57,7 @@ type OffFlowSurface = {
   floats: () => boolean;
   away: () => boolean;
   standing: () => Promise<boolean> | null;
-  box: () => Element;
+  box: () => Element | null;
   bringBack: (behavior: ScrollBehavior) => unknown;
 };
 const surfaces = new Map<Element, OffFlowSurface>();
@@ -100,7 +100,7 @@ export function declareOffFlowSurface(
     floats?: () => boolean;
     away?: () => boolean;
     standing?: () => Promise<boolean> | null;
-    box?: () => Element;
+    box?: () => Element | null;
   },
 ) {
   const reading = { surface, floats, away, standing, box, bringBack };

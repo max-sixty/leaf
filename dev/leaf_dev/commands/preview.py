@@ -87,7 +87,7 @@ from leaf.records.publishing import (
     write_authored_files,
 )
 from leaf.source.runtime_selection import forget_tree, read_runtime
-from leaf_dev import ROOT
+from leaf_dev import ROOT, compile_typescript, typescript_modules
 from leaf_dev.arms import arm_python, base_option
 from leaf_dev.example_data import (
     capture_file,
@@ -496,6 +496,7 @@ def refresh_preview(
     them. A refused stamp restores the previous mutable inputs as well.
     """
     try:
+        compile_typescript(runtime)
         refresh_composition(source)
         fixture = read_fixture(source, runtime=runtime, base=runtime)
         incoming = incoming_files(source)
@@ -627,11 +628,16 @@ def watch_paths(source: Path, runtime: Path, roots: list[Path]) -> Watched:
         for path in input_paths(roots)
         if path not in resolved_roots and not path.is_dir()
     ]
+    # Watch `.ts` sources instead of their compiled `.js` siblings, so compiling on a
+    # `.ts` edit does not re-trigger the watcher for the `.js` write it just made.
+    typescript_sources = typescript_modules(runtime)
+    compiled_siblings = {str(path.with_suffix(".js")) for path in typescript_sources}
     layer = {
         *(str(path) for path in package),
+        *(str(path) for path in typescript_sources),
         *(str(path) for path in payload_server_inputs(runtime)),
         *(str(path) for path in worker_inputs(runtime)),
-    }
+    } - compiled_siblings
     manifest = source_manifest(source)
     companions = page_files(source)
     media = media_source(source)
@@ -813,6 +819,7 @@ def serve_preview(
     service = None
     changes = None
     try:
+        compile_typescript(runtime)
         state["serving"] = read_runtime().identity
         prepared_page = None
         if resumed:
@@ -1066,6 +1073,10 @@ def serve_versions(source: Path, base: str, authored: bool, user: bool) -> None:
 
     if authored and not source.is_relative_to(ROOT):
         raise click.UsageError("--authored needs a source inside this checkout")
+    try:
+        compile_typescript(ROOT)
+    except RuntimeError as error:
+        raise click.ClickException(str(error)) from error
     directory = run_directory(ROOT / ".tmp" / "preview-base")
     arms = choose_arms(base, directory)
     prefix = f"{source.stem}-{directory.name}"
@@ -1135,6 +1146,7 @@ def export_preview(
     """Write the page as one offline file under `.tmp/`, and print its path."""
     from leaf_dev.arms import run_directory
 
+    compile_typescript(runtime)
     out_dir = run_directory(TMP / "exports")
     with tempfile.TemporaryDirectory(prefix="preview-export-", dir=TMP) as staging:
         page = Path(staging) / "page"

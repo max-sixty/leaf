@@ -31,6 +31,7 @@ import {
   Command,
   Component,
   Effect,
+  Equivalence,
   Html,
   Mount,
   Option,
@@ -164,9 +165,9 @@ export function rowsOf(
   };
 }
 
-const ElementNode = Schema.instanceOf(HTMLElement).annotate({
-  toEquivalence: () => (a: HTMLElement, b: HTMLElement) => a === b,
-});
+const ElementNode = Schema.instanceOf(HTMLElement).pipe(
+  Schema.overrideToEquivalence(Equivalence.strictEqual),
+);
 const ReadingProps = {
   notes: Schema.Array(Schema.Struct({ at: Schema.Number, node: ElementNode })),
   playhead: Schema.optional(Schema.NullOr(Schema.String)),

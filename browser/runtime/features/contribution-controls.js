@@ -1,17 +1,18 @@
-// Compiled from contribution-controls.ts by build/typescript.mjs; edit that file.
-/* Shared contribution controls. Records carry no browser capabilities; this owner
+/* Compiled from contribution-controls.ts by build/typescript.mjs; edit that file. */ /* Shared contribution controls. Records carry no browser capabilities; this owner
    retains their command scopes and presented controls, independently of the renderer
    that seats them. Every projection uses this directory for control, focus and
    containment, so a producer updates one registration whichever surface shows it. */
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
-import { html, render } from "/vendor/lit.js";
 import { untracked } from "/vendor/signals-core.js";
-import { iconTemplate } from "../lib/icons.js";
+import { iconElement, iconMarkup } from "../lib/icon-paths.js";
+import { el } from "../lib/elements.js";
+import { move } from "../dom/dom-move.js";
+import { setChildren } from "../dom/dom-children.js";
 import { progressFace, workflowWord } from "../records/thread/workflow.js";
 import { agentSays, linesOf, saidBy } from "../base/voice.js";
 import { agentName, readPart } from "../state/semantic-state.js";
 import { offerActionElement } from "../lib/controls.js";
-import { keeps, inlineStyle } from "../lib/keeps.js";
+import { keeps, keepsText, inlineStyle } from "../lib/keeps.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import {
   currentLocationIn,
@@ -34,29 +35,76 @@ import {
   visibleContributionEntryLabel,
 } from "../base/contribution-model.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
 /** An entry as a contributor offers it, its command scope by the keyboard's own contract
  * (dom/keyboard/scopes.js), whose rows carry the routes and scopes base can't name. */
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // Scopes belong to the browser declaration, not the immutable model record.
-const commandScopes = new WeakMap();
-const commandEntries = new WeakSet();
-export const contributionOwnsCommand = (record) =>
+const commandScopes = new WeakMap                      ();
+const commandEntries = new WeakSet        ();
+export const contributionOwnsCommand = (record                    ) =>
   record !== undefined && commandEntries.has(record);
 // The key this module projects an entry's scope onto its control under.
 const CONTRIBUTION_ENTRY = Symbol("contribution entry");
 // An entry's scope: the one kept for its record, or the one its `scope` states, which
 // a package gives as the object its element holds as `lfCommands` (`statedScope`).
-const scopeOf = (declared) =>
+const scopeOf = (declared            ) =>
   commandScopes.get(declared) ??
   (declared.scope == null ? undefined : statedScope(declared.scope));
-function bindScope(record, declared) {
+function bindScope                  (record   , declared            ) {
   const scope = scopeOf(declared);
   if (scope) commandScopes.set(record, scope);
   if (contributionOwnsCommand(declared)) commandEntries.add(record);
   return record;
 }
 
-export function contributionEntry(offered) {
+export function contributionEntry(offered            ) {
   const command = entryCommand(scopeOf(offered), offered.activation);
   if (command) commandEntries.add(offered);
   return bindScope(
@@ -75,22 +123,25 @@ export function contributionEntry(offered) {
 // An entry may project a declared command as its native action. The stable command
 // id in activation keeps every projection on that callback, including its disabled
 // reading, while the native adapter retains surface and gesture intent.
-export function contributionCommand(record) {
+export function contributionCommand(record                                ) {
   if (!record || !contributionOwnsCommand(record)) return null;
   const scope = commandScopes.get(record);
   return entryCommand(scope, record.activation);
 }
-export function contributionCommandDisabled(record) {
+export function contributionCommandDisabled(record                                ) {
   const command = contributionCommand(record);
   return contributionOwnsCommand(record) && commandDisabled(command);
 }
-const commandDisabled = (command) =>
+const commandDisabled = (command                                 ) =>
   Boolean(
     !command ||
     (command.scope.scope.when && !command.scope.scope.when()) ||
     !commandAvailable(command.row, command.route),
   );
-function entryCommand(scope, id) {
+function entryCommand(
+  scope                                 ,
+  id                           ,
+) {
   if (!scope) return null;
   for (const row of scope.scope.rows) {
     if (!row.run && !row.runKey) continue;
@@ -103,7 +154,11 @@ function entryCommand(scope, id) {
   return null;
 }
 
-export function normalizeReading(reading, owner, previous = null) {
+export function normalizeReading(
+  reading                ,
+  owner        ,
+  previous                             = null,
+) {
   const priorEntries = new Map(
     (previous?.entries ?? []).map((entry) => [entry.key, entry]),
   );
@@ -135,33 +190,39 @@ export function normalizeReading(reading, owner, previous = null) {
 
 // Primary annotation and inline Thread seats share each native entry. Page Map
 // keeps its own modal projection in the presented directory below.
-const contributionControls = new WeakMap();
+const contributionControls
+
+
+  = new WeakMap();
 let relationOrdinal = 0;
-const presented = new WeakMap();
-const records = new WeakMap();
-const controlContributions = new WeakMap();
+const presented
+
+
+  = new WeakMap();
+const records = new WeakMap                         ();
+const controlContributions = new WeakMap                             ();
 
 /** Create the native host for one generated margin entry reading. */
-function createContributionControl(record) {
+function createContributionControl(record       ) {
   return offerActionElement(
     document.createElement(record.behavior === "status" ? "span" : "button"),
     "entry",
   );
 }
 
-const contributionControlMatches = (control, record) =>
+const contributionControlMatches = (control         , record       ) =>
   record.behavior === "status"
     ? control instanceof HTMLSpanElement
     : control instanceof HTMLButtonElement;
 
-export function contributionEntryRecord(control) {
+export function contributionEntryRecord(control         ) {
   const record = records.get(control);
   if (!record)
     throw new TypeError("A presented margin control needs a margin entry record");
   return record;
 }
 
-export function contributionEntrySource(control) {
+export function contributionEntrySource(control         ) {
   const offered = controlContributions.get(control);
   if (!offered) return null;
   return offered.source();
@@ -172,13 +233,13 @@ export function contributionEntrySource(control) {
 // The window lasts while a published workflow holds the claim: the first paint after
 // the workflows change drops each claim none of them holds, so the page keeps arrivals
 // only for unsettled updates, and a claim that comes back arrives anew.
-const agentWorkflowDescriptions = new WeakMap();
-const claimArrivals = new Map();
-const controlArrivals = new WeakMap();
+const agentWorkflowDescriptions = new WeakMap                           ();
+const claimArrivals = new Map                ();
+const controlArrivals = new WeakMap                 ();
 const publishedWorkflows = readPart((root) => root.effective.workflows);
 // The published workflows the kept claims were last checked against.
-let claimsChecked = null;
-const claimOf = (receipt) =>
+let claimsChecked                                               = null;
+const claimOf = (receipt          ) =>
   JSON.stringify([receipt.subject.kind, receipt.subject.id, receipt.id]);
 function dropSettledClaims() {
   // A control's paint follows its own receipt, not every workflow's.
@@ -189,7 +250,7 @@ function dropSettledClaims() {
   for (const claim of claimArrivals.keys())
     if (!held.has(claim)) claimArrivals.delete(claim);
 }
-function agentWorkflowDescription(control) {
+function agentWorkflowDescription(control         ) {
   let reading = agentWorkflowDescriptions.get(control);
   if (!reading) {
     reading = {
@@ -204,7 +265,7 @@ function agentWorkflowDescription(control) {
   return reading;
 }
 
-function syncAgentArrival(control, receipt) {
+function syncAgentArrival(control         , receipt                             ) {
   dropSettledClaims();
   if (!receipt || progressFace(receipt) !== "working") {
     control.removeAttribute("data-lf-agent-arrival");
@@ -230,7 +291,7 @@ function syncAgentArrival(control, receipt) {
   );
 }
 
-function paintAgentDescription(control) {
+function paintAgentDescription(control         ) {
   const reading = agentWorkflowDescriptions.get(control);
   if (!reading) {
     control.removeAttribute("aria-description");
@@ -250,7 +311,7 @@ function paintAgentDescription(control) {
 // projection gives it, and what its title says beyond the label, such as an agent's work
 // on it, each word said by whoever says it. A finger holding the entry reads the same.
 // It is about the passage it stands beside, which it leaves in view.
-function entryPreview() {
+function entryPreview(             ) {
   const record = records.get(this);
   if (!record) return null;
   const label = visibleContributionEntryLabel(record);
@@ -277,12 +338,19 @@ function entryPreview() {
   };
 }
 
-function syncAgentDescriptionBase(control, description, title) {
+function syncAgentDescriptionBase(
+  control         ,
+  description               ,
+  title               ,
+) {
   Object.assign(agentWorkflowDescription(control), { description, title });
   paintAgentDescription(control);
 }
 
-function syncContributionAgentWorkflow(control, receipt) {
+function syncContributionAgentWorkflow(
+  control         ,
+  receipt                             ,
+) {
   const paintedStage = progressFace(receipt);
   syncAgentArrival(control, receipt);
   const reading = agentWorkflowDescription(control);
@@ -300,7 +368,10 @@ function syncContributionAgentWorkflow(control, receipt) {
   paintAgentDescription(control);
 }
 
-export function syncContributionSelection(control, selected) {
+export function syncContributionSelection(
+  control         ,
+  selected                     ,
+) {
   control.toggleAttribute("data-lf-target-selected", Boolean(selected));
 }
 
@@ -309,21 +380,23 @@ export function syncContributionSelection(control, selected) {
 // carrier that stops waiting loses it rather than keeping a stale colour. Only the
 // user's turn is named, because that is the one a page has to point at; a thread with
 // the agent already says so through pickup and work.
-function syncContributionTurn(control, awaitsUser) {
+function syncContributionTurn(control         , awaitsUser         ) {
   keeps(control, "data-lf-turn", awaitsUser ? "user" : null);
 }
 
 export function presentContributionHost(
-  control,
-  offered,
+  control         ,
+  offered                             ,
   {
     accessibleLabel = null,
     relatedControlIds = [],
     writesRelation = true,
     writesSeat = true,
-  } = {},
+  }              = {},
 ) {
-  const record = isContributionEntry(offered) ? offered : contributionEntry(offered);
+  const record                 = isContributionEntry(offered)
+    ? offered
+    : contributionEntry(offered);
   if (control instanceof HTMLButtonElement && record.behavior === "status")
     throw new TypeError("A status margin entry needs a stable span host");
   controlAvailabilityOutput(
@@ -403,17 +476,92 @@ export function presentContributionHost(
 // are, takes the host's and the receipts' writers from a Mount on it
 // (panel/page-map-dialog.ts, `PresentRow`), and `trackContributionControl` seats it on
 // its surface.
-export function presentContributionReceipts(control, receipt, awaitsUser) {
+export function presentContributionReceipts(
+  control         ,
+  receipt                             ,
+  awaitsUser         ,
+) {
   syncContributionAgentWorkflow(control, receipt);
   syncContributionTurn(control, awaitsUser);
 }
 
-// An entry's badges stand in one row on its top edge (`.lf-badges`, controls.css): the
-// unread dot, for agent content the user has not taken in (the same Thread `unread`
-// the panel paints), and its count where it stands for more than one. Like `selected`,
+// The nodes of each control's face (`presentContributionEntry`), kept so a face
+// presented again unchanged writes nothing.
+
+
+
+
+
+
+const faces = new WeakMap               ();
+function paintFace(control             , record       , unread         ) {
+  let face = faces.get(control);
+  if (!face) {
+    const badges = el("span", "lf-badges");
+    badges.setAttribute("aria-hidden", "true");
+    face = {
+      mark: null,
+      badges,
+      dot: el("span", "lf-unread-dot"),
+      count: el("span", "lf-badge-count"),
+    };
+    faces.set(control, face);
+  }
+  const { icon, glyph } = record;
+  let mark = face.mark;
+  if (icon) {
+    // Another icon keeps its <svg>, so a press that started on it still ends on it.
+    if (!mark?.hasAttribute("data-lf-icon")) mark = iconElement(icon);
+    else if (mark.getAttribute("data-lf-icon") !== icon) {
+      mark.innerHTML = iconMarkup(icon);
+      mark.setAttribute("data-lf-icon", icon);
+    }
+  } else {
+    if (!mark?.classList.contains("lf-margin-entry-glyph")) {
+      mark = el("span", "lf-margin-entry-glyph");
+      mark.setAttribute("aria-hidden", "true");
+    }
+    keepsText(mark, glyph);
+  }
+  // The face goes after whatever the caller put in the control, so the caller's nodes
+  // don't move, and its nodes go in or out only where they change, so an unchanged face
+  // writes nothing (dom/dom-children.js, `setChildren`, which reads no selection for a
+  // list that stands as given).
+  if (mark !== face.mark) {
+    if (face.mark?.parentNode === control) face.mark.replaceWith(mark);
+    else control.append(mark);
+    face.mark = mark;
+  }
+  const counted = record.count > 1;
+  if (counted) keepsText(face.count, record.count);
+  const { badges, dot, count } = face;
+  setChildren(badges, [...(unread ? [dot] : []), ...(counted ? [count] : [])]);
+  if (unread || counted) move(control, badges, mark.nextSibling);
+  else badges.remove();
+}
+
+// An entry's face is its icon, or its glyph where it has none, and its badges in one
+// row on its top edge (`.lf-badges`, controls.css): the unread dot, for agent content
+// the user has not taken in (the same Thread `unread` the panel paints), and its count
+// where it stands for more than one. The face is written by hand in the control
+// (`paintFace`), since the control is a retained node that each of the margin's owners
+// keeps and retires in its own way, and moves to Effect UI with the margin's controls,
+// as a view function of the view that draws them. Each pass presents every entry, so a
+// face presented unchanged writes nothing. Rejected: an Effect UI root per control,
+// which Effect UI holds until it closes, so each owner would have to close it as its
+// control retires, a widget through a public call. Like `selected`,
 // each receipt (`presentContributionReceipts`), `receipt` and `awaitsUser`, is painted
 // where the options carry it, and otherwise left as the seat last painted it.
-export function presentContributionEntry(control, offered, options = {}) {
+export function presentContributionEntry(
+  control             ,
+  offered                             ,
+  options
+
+
+
+
+    = {},
+) {
   const record = presentContributionHost(control, offered, options);
   if (Object.hasOwn(options, "selected"))
     syncContributionSelection(control, options.selected);
@@ -426,29 +574,17 @@ export function presentContributionEntry(control, offered, options = {}) {
   // fully, as a thread's entry previews its threads.
   control.classList.toggle("lf-margin-entry", true);
   control.lfPreview = options.preview ?? entryPreview;
-  const glyph = record.icon
-    ? iconTemplate(record.icon)
-    : html`<span class="lf-margin-entry-glyph" aria-hidden="true"
-        >${record.glyph}</span
-      >`;
-  const counted = record.count > 1;
-  render(
-    html`${glyph}${
-      counted || options.unread
-        ? html`<span class="lf-badges" aria-hidden="true"
-            >${options.unread ? html`<span class="lf-unread-dot"></span>` : null}${
-              counted ? html`<span class="lf-badge-count">${record.count}</span>` : null
-            }</span
-          >`
-        : null
-    }`,
-    control,
-  );
+  paintFace(control, record, Boolean(options.unread));
   paintAgentDescription(control);
   return control;
 }
 
-export function trackContributionControl(offered, surface, key, control) {
+export function trackContributionControl(
+  offered                    ,
+  surface         ,
+  key        ,
+  control         ,
+) {
   controlContributions.set(control, offered);
   let surfaces = presented.get(offered);
   if (!surfaces) {
@@ -463,7 +599,11 @@ export function trackContributionControl(offered, surface, key, control) {
   controls.set(key, control);
 }
 
-export function clearContributionControls(offered, surface, liveKeys) {
+export function clearContributionControls(
+  offered                    ,
+  surface         ,
+  liveKeys                     ,
+) {
   const surfaces = presented.get(offered);
   const controls = surfaces?.get(surface);
   if (!surfaces || !controls) return;
@@ -478,13 +618,13 @@ export function clearContributionControls(offered, surface, liveKeys) {
 }
 
 export function contributionControl(
-  offered,
-  entryKey,
-  surface = null,
-  visible = false,
+  offered                    ,
+  entryKey        ,
+  surface                 = null,
+  visible          = false,
 ) {
   const surfaces = presented.get(offered);
-  const names = surface ? [surface] : ["margin", "map", "inline"];
+  const names                     = surface ? [surface] : ["margin", "map", "inline"];
   for (const name of names) {
     const control = surfaces?.get(name)?.get(entryKey);
     if (control?.isConnected && (!visible || control.checkVisibility())) return control;
@@ -492,25 +632,25 @@ export function contributionControl(
   return null;
 }
 
-const presentedControls = (offered) =>
+const presentedControls = (offered                    ) =>
   [...(presented.get(offered)?.values() ?? [])].flatMap((controls) => [
     ...controls.values(),
   ]);
 
-export function contributionContains(offered, node) {
+export function contributionContains(offered                    , node             ) {
   return presentedControls(offered).some((control) => renderedUnder(node, control));
 }
 
 /** The registration spans each of its controls, whichever surface presents them. */
-export const contributionHasCurrentLocation = (offered) =>
+export const contributionHasCurrentLocation = (offered                    ) =>
   presentedControls(offered).some(currentLocationIn);
 
-function releaseContributionControl(control) {
+function releaseContributionControl(control         ) {
   controlAvailabilityOutput(control, CONTRIBUTION_ENTRY);
   projectCommandScope(control, CONTRIBUTION_ENTRY, null);
   controlContributions.delete(control);
 }
-export function forgetContributionControls(offered) {
+export function forgetContributionControls(offered                    ) {
   for (const controls of presented.get(offered)?.values() ?? [])
     for (const control of controls.values()) releaseContributionControl(control);
   presented.delete(offered);
@@ -521,8 +661,8 @@ export function forgetContributionControls(offered) {
  *  entry `key` names, which is a return (dom/focus.js, `focusDestination`). `reveal` shows a
  *  destination its surface hides first, as the margin does a row annotations hide. */
 export function activateContributionControl(
-  { offered, entry, control, surface, event },
-  reveal = null,
+  { offered, entry, control, surface, event }                   ,
+  reveal                                         = null,
 ) {
   return offered.registration.activate(entry.key, {
     origin: control,
@@ -541,7 +681,11 @@ export function activateContributionControl(
 /** Materialize the chosen immutable reading while retaining its source's native controls.
  * The returned capability draws an exact owned record, so a selected snapshot never
  * has to recover its control from the source's later reading by a string key. */
-export function materializeContributionControls(offer, surface, activate) {
+export function materializeContributionControls(
+  offer                   ,
+  surface         ,
+  activate                                            ,
+) {
   const source = offer.source();
   let controls = contributionControls.get(source);
   if (!controls) {
@@ -552,7 +696,7 @@ export function materializeContributionControls(offer, surface, activate) {
   const entries = offer.reading.entries.filter((entry) => entry.visible);
   const liveKeys = new Set(entries.map((entry) => entry.key));
   for (const key of directory.keys()) if (!liveKeys.has(key)) directory.delete(key);
-  const retain = (entry) => {
+  const retain = (entry            ) => {
     let control = directory.get(entry.key);
     let changed;
     if (!control || !contributionControlMatches(control, entry)) {
@@ -568,7 +712,7 @@ export function materializeContributionControls(offer, surface, activate) {
   };
   const drawn = entries.map(retain);
   clearContributionControls(source, surface, liveKeys);
-  const paint = ({ entry, control, changed }) => {
+  const paint = ({ entry, control, changed }                           ) => {
     const related =
       entry.relation?.kind === "entries"
         ? entry.relation.keys.flatMap((key) => directory.get(key) ?? [])
@@ -582,7 +726,7 @@ export function materializeContributionControls(offer, surface, activate) {
       });
   };
   drawn.forEach(paint);
-  return (entry) => {
+  return (entry            ) => {
     const view = retain(entry);
     paint(view);
     return view.control;

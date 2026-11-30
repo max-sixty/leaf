@@ -1,5 +1,4 @@
-// Compiled from references.ts by build/typescript.mjs; edit that file.
-/* Resolve an id an element gives in that element's authored scope: a registry-declared
+/* Compiled from references.ts by build/typescript.mjs; edit that file. */ /* Resolve an id an element gives in that element's authored scope: a registry-declared
    relation, which navigation and typed widget inputs share, and any address a package
    module looks up (anchor-resolution.js, `elementNamed`). */
 import { registry } from "../state/registry.js";
@@ -9,7 +8,7 @@ import { authoredScope, elementById, pageDocument } from "./passages.js";
 // undeclared one is that code's error, thrown at the call rather than read as a
 // reference to nothing. An input's `reference` attribute is declared by composition
 // (Python's `registry.contract.complete_declarations`), so its reader asks nothing here.
-export function requireReference(owner, attribute) {
+export function requireReference(owner         , attribute        ) {
   if (
     typeof attribute !== "string" ||
     !Object.hasOwn(registry[owner.localName]?.refers ?? {}, attribute)
@@ -24,7 +23,7 @@ export function requireReference(owner, attribute) {
 // with the same id, as the server's request check does, and then in the page beside
 // it, which a message's widget may name. Leaf's own surfaces hold nothing it names
 // beyond `from`'s message.
-export function authoredElement(id, from) {
+export function authoredElement(id        , from      ) {
   const scope = authoredScope(from);
   const page = pageDocument();
   return elementById(id, scope) ?? (scope === page ? null : elementById(id, page));
@@ -34,9 +33,9 @@ export function authoredElement(id, from) {
 // input supplies its captured value: its binding stays fixed while the producer
 // instance may change.
 export function referencedProjection(
-  owner,
-  attribute,
-  id = owner.getAttribute(attribute),
+  owner         ,
+  attribute        ,
+  id                = owner.getAttribute(attribute),
 ) {
   return id ? authoredElement(id, owner) : null;
 }

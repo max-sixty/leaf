@@ -10,6 +10,7 @@ import {
   setRenderedChildren,
 } from "/runtime/dom/dom-children.js";
 import { under } from "/runtime/lib/shadow-tree.js";
+import { installMoveSelection } from "/runtime/dom/dom-move.js";
 import { shadowStage } from "/runtime/dom/shadow-stage.js";
 import { placesFailure, showFailure } from "/runtime/lib/failure.js";
 import { createRef, html, ref, render } from "/vendor/lit.js";
@@ -345,6 +346,37 @@ test("a reorder moves only the nodes that left the run in place", () => {
   } finally {
     Element.prototype.moveBefore = nativeMove;
   }
+});
+
+test("lists that already stand as given are left alone, the selection unread", (t) => {
+  const parent = document.createElement("div");
+  const [a, b] = ["a", "b"].map((id) => {
+    const node = document.createElement("p");
+    node.id = id;
+    return node;
+  });
+  parent.append(a, b);
+  document.body.replaceChildren(parent);
+  // The selection's holder, as Leaf installs it at boot (dom/native-selection.js),
+  // whose read lays out the page in Chromium.
+  let holds = 0;
+  installMoveSelection(() => {
+    holds += 1;
+    return null;
+  });
+  t.after(() => installMoveSelection(() => null));
+  const watch = new MutationObserver(() => {});
+  watch.observe(parent, { childList: true });
+  setChildren(parent, [a, b]);
+  assert.equal(holds, 0);
+  assert.deepEqual(watch.takeRecords(), []);
+  // A list that differs is placed as before, holding the selection across a move.
+  setChildren(parent, [b, a]);
+  assert.deepEqual([...parent.children], [b, a]);
+  assert.equal(holds, 1);
+  setChildren(parent, [b]);
+  assert.deepEqual([...parent.children], [b]);
+  watch.disconnect();
 });
 
 test("rendered markup redrawn keeps the nodes an edit leaves and its rewritten words' node", () => {

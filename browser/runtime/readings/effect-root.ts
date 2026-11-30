@@ -51,6 +51,7 @@ import {
   Cause,
   Component,
   Effect,
+  Equivalence,
   Exit,
   Html,
   Layer,
@@ -165,21 +166,18 @@ export function mountChrome<Props, Model, Msg, Events>(
   return { root, close: () => void Effect.runFork(Scope.close(scope, Exit.void)) };
 }
 
-/** A Schema for a value a Mount's args hold that compares as itself, which `guard`
- *  checks the shape of, as a node or a drawing the owner derives: Effect UI compares
- *  args that differ by reference by their Schema's equivalence, and the default one
- *  would walk the value. Props never read it, since Effect UI compares them with
- *  `Equal.equals`, so an owner gives a prop holding such a value marked
- *  `Equal.byReferenceUnsafe`. */
-export const itself = <T>(guard: (value: unknown) => value is T) =>
-  Schema.declare<T>(guard).annotate({ toEquivalence: () => (a: T, b: T) => a === b });
-
 /** Run `then` once the draw a `setProps` or `send` just started has committed, where
  *  no view transition holds the commit back (above). */
 export const afterDraw = (then: () => void) => Promise.resolve().then(then);
 
-/** A node an arg or a prop holds, made in this window or another, compared as itself. */
-export const SameNode = itself(isNode);
+/** A node an arg or a prop holds, made in this window or another, compared as itself:
+ *  Effect UI compares args that differ by reference by their Schema's equivalence, and
+ *  the default one would walk the node. Props never read it, since Effect UI compares
+ *  them with `Equal.equals`, so an owner gives a prop holding a node marked
+ *  `Equal.byReferenceUnsafe`. */
+export const SameNode = Schema.declare(isNode).pipe(
+  Schema.overrideToEquivalence(Equivalence.strictEqual),
+);
 const Nodes = Schema.Array(SameNode);
 const takeOut = (element: Element, nodes: readonly Node[]) => {
   for (const node of nodes) if (node.parentNode === element) element.removeChild(node);

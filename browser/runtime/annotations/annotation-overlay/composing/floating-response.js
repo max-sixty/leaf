@@ -157,7 +157,7 @@ export function createFloatingResponsePlacement({
   });
   fabBar.append(carry.grip);
   // The field's frame, which `wireInput` builds around the editor as the composer
-  // mounts: the box the user sees.
+  // mounts: the box the user sees, none where the frame failed to draw.
   const fabField = () => response.composition().field;
   // The box follows every change of its layout as the panel and the card do
   // (dom/box-motion.js): a line the field gains or loses, the measure it widens into, which
@@ -170,6 +170,9 @@ export function createFloatingResponsePlacement({
   // it whole moves nothing in it, and a change of the open box's size asks for its
   // placement first (dom/box-motion.js, `placed`). A box no placement stands has nothing
   // to move from, and one seated in a widget's outlet stands in that widget's flow.
+  // The motion follows the field it was built around for the page's life: the floating
+  // composer lasts (input.js, `lasting`), so its frame keeps its field wherever the
+  // composer stands, in the page or out of it.
   /** @type {ReturnType<typeof boxMotion> | null} */
   let following = null;
   // The open box a placement stands, whose motion asks that placement again when the
@@ -178,6 +181,7 @@ export function createFloatingResponsePlacement({
     following !== null && response.open && fabBar.hasAttribute("data-lf-placement");
   function fabMotion() {
     const box = fabField();
+    if (!box) return null;
     // The composer holding the composition is the root, since the composition's frame is
     // a wrapper with no box of its own (`display: contents`), whose empty rectangle
     // carries nothing with the plane.
@@ -225,8 +229,10 @@ export function createFloatingResponsePlacement({
         rect.right - rect.left,
         rect.bottom - rect.top,
       );
+    const drawn = fabField();
+    if (!drawn) return null;
     const bar = shown(fabBar.getBoundingClientRect());
-    const field = shown(fabField().getBoundingClientRect());
+    const field = shown(drawn.getBoundingClientRect());
     const style = getComputedStyle(fabBar);
     const scaleX = bar.width / parseFloat(style.width);
     const scaleY = bar.height / parseFloat(style.height);

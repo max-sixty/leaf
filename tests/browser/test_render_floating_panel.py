@@ -3347,12 +3347,13 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
     expect(listed.first).to_be_hidden()
     assert reading.bounding_box() == before
     assert reading.evaluate("node => node === document.activeElement")
-    # Clearing the focused error also hands focus to the next live Dismiss, from its
-    # copy press too, whose button stands in the copy control's own tree.
-    listed.nth(1).get_by_role("button", name=re.compile(r"^Copy with page")).focus()
+    # Clearing the focused error hands focus on from its copy press too, to the next
+    # live error's, on the button in the copy control's own tree, which keys press.
+    copy = re.compile(r"^Copy with page")
+    listed.nth(1).get_by_role("button", name=copy).focus()
     page.evaluate("() => window.fieldError.clear()")
     expect(listed.nth(1)).to_be_hidden()
-    expect(listed.nth(2).get_by_role("button", name=DISMISS)).to_be_focused()
+    expect(listed.nth(2).get_by_role("button", name=copy)).to_be_focused()
     listed.nth(2).get_by_role("button", name=DISMISS).click()
     expect(listed.nth(2).get_by_role("button", name=DISMISS)).to_be_focused()
     # Escape steps back to the menu, and from it puts the view away.

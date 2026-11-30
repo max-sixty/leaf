@@ -1,5 +1,4 @@
-// Compiled from lf-sample.ts by build/typescript.mjs; edit that file.
-/* lf-sample exhibits authored inline content, quoted unless interactive, or a live
+/* Compiled from lf-sample.ts by build/typescript.mjs; edit that file. */ /* lf-sample exhibits authored inline content, quoted unless interactive, or a live
  * Leaf page in a template. The registry owns quotation. The label names the sample
  * and the iframe. Any visible caption is the author's HTML.
  *
@@ -21,6 +20,7 @@ import {
   Command,
   Component,
   Effect,
+  Equivalence,
   Html,
   HtmlCommand,
   Mount,
@@ -46,11 +46,20 @@ const LoadState = Schema.Literals(["idle", "loading", "ready", "failed"]);
 const Target = Schema.Struct({
   id: Schema.optional(Schema.String),
   surface: Schema.optional(Schema.Literals(["page", "panel"])),
-}).annotate({ toEquivalence: () => (a, b) => a === b });
+}).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
 const requests = {
   threadTarget: Schema.NullOr(Target),
   restoreLocation: Schema.NullOr(Schema.instanceOf(AbortSignal)),
 };
+
+
+
+
+
+
+
+
+
 
 const Message = UiSchema.TaggedEnum({
   StartedLoad: {},
@@ -64,11 +73,13 @@ const Message = UiSchema.TaggedEnum({
   ReturnedFromFrame: {},
 });
 
-const cancelled = (error) =>
+
+
+const cancelled = (error         ) =>
   error instanceof Error &&
   (error.name === "AbortError" || error.name === "SampleDepartedError");
 
-function dispose(child) {
+function dispose(child       ) {
   void child.ready.catch(() => {});
   void child.destroy().catch(() => {});
 }
@@ -83,37 +94,37 @@ const LivePage = Mount.makeStream(
       ...requests,
     },
   },
-  (frame, initial, changes) =>
-    Stream.callback((out) =>
+  (frame                   , initial, changes) =>
+    Stream.callback               ((out) =>
       Effect.gen(function* () {
-        const notices = yield* Queue.unbounded();
+        const notices = yield* Queue.unbounded                        ();
         const lifetime = new AbortController();
         const { signal } = lifetime;
         let args = initial;
-        let child;
-        let source;
+        let child                   ;
+        let source                            ;
         let loaded = false;
         let asWindow = initial.asWindow;
-        let restore = null;
-        let selection;
-        const send = (message) => Queue.offerUnsafe(out, message);
+        let restore                     = null;
+        let selection                             ;
+        const send = (message               ) => Queue.offerUnsafe(out, message);
         // The host sends a private event that Html's native iframe cannot bind.
         frame.addEventListener(
           "lf-sample-return",
           () => send(Message.ReturnedFromFrame()),
           { signal },
         );
-        const emit = (name, detail) =>
+        const emit = (name        , detail        ) =>
           initial.host.dispatchEvent(
             new CustomEvent(name, { bubbles: true, composed: true, detail }),
           );
-        const failed = (error) => {
+        const failed = (error         ) => {
           if (signal.aborted || cancelled(error)) return;
           const failure = describeFailure(error);
           send(Message.FailedLoad({ failure }));
           emit("lf-sample-failed", { sample: initial.host, failure });
         };
-        const report = (error) => {
+        const report = (error         ) => {
           if (!signal.aborted && !cancelled(error)) reportFailure(initial.host, error);
         };
         const setWindow = () => {
@@ -131,7 +142,7 @@ const LivePage = Mount.makeStream(
               surface: target.surface ?? "page",
               signal: attempt,
             })
-            .catch((error) => {
+            .catch((error         ) => {
               if (!attempt.aborted) report(error);
             });
         };
@@ -158,7 +169,7 @@ const LivePage = Mount.makeStream(
               send(Message.SucceededLoad());
               emit("lf-sample-ready", { sample: initial.host });
             },
-            (error) => {
+            (error         ) => {
               if (reading === child?.ready) failed(error);
             },
           );
@@ -182,7 +193,7 @@ const LivePage = Mount.makeStream(
             follow();
           }, failed);
         };
-        let stopNear;
+        let stopNear                          ;
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             lifetime.abort();
@@ -221,7 +232,7 @@ const LivePage = Mount.makeStream(
 const Modal = Mount.make(
   "SampleModality",
   { beforeCommit: true, args: { host: ElementNode, expanded: Schema.Boolean } },
-  (dialog, { host }, changes) =>
+  (dialog                   , { host }, changes) =>
     Stream.runForEach(changes, ({ expanded }) =>
       Effect.sync(() => {
         if (expanded) {

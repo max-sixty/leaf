@@ -1,5 +1,4 @@
-// Compiled from tab-title.ts by build/typescript.mjs; edit that file.
-/* The tab's title: the page's authored title, with what waits on the user counted in
+/* Compiled from tab-title.ts by build/typescript.mjs; edit that file. */ /* The tab's title: the page's authored title, with what waits on the user counted in
    front of it while it is above zero ("(2) Finish the ship review").
 
    The user chose this: someone waiting on the
@@ -29,7 +28,7 @@ export const authoredTitle = (page = document) =>
   labelWords(page.head.querySelector("title:not([data-lf-runtime])")?.textContent);
 
 let counted = 0;
-let watch = null;
+let watch                          = null;
 
 function draw() {
   if (counted <= 0) {
@@ -42,7 +41,7 @@ function draw() {
 }
 
 /** Show `count` in the tab's title; a repeated reading writes nothing. */
-export function paintTabTitle(count) {
+export function paintTabTitle(count        ) {
   counted = count;
   if (!watch) {
     watch = new MutationObserver(draw);

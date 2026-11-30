@@ -1,5 +1,4 @@
-// Compiled from effect-root.ts by build/typescript.mjs; edit that file.
-/* The mount every Effect UI view Leaf draws stands on: a widget's, which its element
+/* Compiled from effect-root.ts by build/typescript.mjs; edit that file. */ /* The mount every Effect UI view Leaf draws stands on: a widget's, which its element
    mounts (effect-widget.ts), and a surface of the runtime's own chrome, which mounts
    into a node the runtime made, as the Page Map mounts into its dialog
    (panel/page-map-dialog.ts). The chrome mounts with `mountChrome`, which runs
@@ -52,6 +51,7 @@ import {
   Cause,
   Component,
   Effect,
+  Equivalence,
   Exit,
   Html,
   Layer,
@@ -83,11 +83,33 @@ const leafHost = Layer.succeed(Html.Host, {
  *  with `props`. `key` tells repeated mounts of one component apart; `onEmit` hears the
  *  root's events and `fallback` draws in the root's place where it fails, as
  *  `BrowserHost.mountEffect` takes them. */
-export const mountRoot = (component, props, container, options) =>
-  BrowserHost.mountEffect(Component.provide(component, leafHost), props, container, {
-    head: false,
-    ...options,
-  }).pipe(Effect.provideService(Scheduler.Scheduler, microtasks));
+export const mountRoot =                               (
+  component
+
+
+
+
+
+
+
+
+   ,
+  props       ,
+  container         ,
+  options
+
+
+   ,
+) =>
+  BrowserHost.mountEffect                                                     (
+    Component.provide(component, leafHost),
+    props,
+    container,
+    {
+      head: false,
+      ...options,
+    },
+  ).pipe(Effect.provideService(Scheduler.Scheduler, microtasks));
 
 let chromeMounts = 0;
 
@@ -99,7 +121,26 @@ let chromeMounts = 0;
  *  stands as an empty box, and its failure is reported as an uncaught error is, so the
  *  page goes on without the view; `onFailure` hears that it failed, in the draw that
  *  failed, for an owner that puts the view away or mounts it again. */
-export function mountChrome(component, props, container, { onFailure, onEmit } = {}) {
+export function mountChrome                           (
+  component
+
+
+
+
+
+
+
+
+   ,
+  props       ,
+  container         ,
+  {
+    onFailure,
+    onEmit,
+  }
+
+    = {},
+) {
   const scope = Scope.makeUnsafe();
   const root = Effect.runSync(
     mountRoot(component, props, container, {
@@ -125,23 +166,20 @@ export function mountChrome(component, props, container, { onFailure, onEmit } =
   return { root, close: () => void Effect.runFork(Scope.close(scope, Exit.void)) };
 }
 
-/** A Schema for a value a Mount's args hold that compares as itself, which `guard`
- *  checks the shape of, as a node or a drawing the owner derives: Effect UI compares
- *  args that differ by reference by their Schema's equivalence, and the default one
- *  would walk the value. Props never read it, since Effect UI compares them with
- *  `Equal.equals`, so an owner gives a prop holding such a value marked
- *  `Equal.byReferenceUnsafe`. */
-export const itself = (guard) =>
-  Schema.declare(guard).annotate({ toEquivalence: () => (a, b) => a === b });
-
 /** Run `then` once the draw a `setProps` or `send` just started has committed, where
  *  no view transition holds the commit back (above). */
-export const afterDraw = (then) => Promise.resolve().then(then);
+export const afterDraw = (then            ) => Promise.resolve().then(then);
 
-/** A node an arg or a prop holds, made in this window or another, compared as itself. */
-export const SameNode = itself(isNode);
+/** A node an arg or a prop holds, made in this window or another, compared as itself:
+ *  Effect UI compares args that differ by reference by their Schema's equivalence, and
+ *  the default one would walk the node. Props never read it, since Effect UI compares
+ *  them with `Equal.equals`, so an owner gives a prop holding a node marked
+ *  `Equal.byReferenceUnsafe`. */
+export const SameNode = Schema.declare(isNode).pipe(
+  Schema.overrideToEquivalence(Equivalence.strictEqual),
+);
 const Nodes = Schema.Array(SameNode);
-const takeOut = (element, nodes) => {
+const takeOut = (element         , nodes                 ) => {
   for (const node of nodes) if (node.parentNode === element) element.removeChild(node);
 };
 
@@ -154,20 +192,28 @@ const takeOut = (element, nodes) => {
  *  element, ends the Mount, as a widget's failure reports it, unless `failed` hears it,
  *  and the nodes after it stay out. */
 export const adoptNodes = (
-  element,
-  changes,
-  { release = (nodes) => takeOut(element, nodes), placing, failed } = {},
+  element         ,
+  changes                                                    ,
+  {
+    release = (nodes) => takeOut(element, nodes),
+    placing,
+    failed,
+  }
+
+
+
+    = {},
 ) => {
   // Each node an arg names, and what it put in the element: itself, or a fragment's
   // children, which leave the fragment as they are placed.
-  let held = new Map();
-  const placedBy = (node) =>
+  let held = new Map                       ();
+  const placedBy = (node      ) =>
     held.get(node) ??
     (node.nodeType === node.DOCUMENT_FRAGMENT_NODE ? [...node.childNodes] : [node]);
   return Stream.runForEach(changes, ({ nodes }) =>
     Effect.sync(() => {
       placing?.(nodes);
-      const next = new Map(nodes.map((node) => [node, placedBy(node)]));
+      const next = new Map(nodes.map((node) => [node, placedBy(node)]         ));
       takeOut(
         element,
         [...held].flatMap(([node, placed]) => (next.has(node) ? [] : placed)),
@@ -201,7 +247,7 @@ export const adoptNodes = (
 export const Adopt = Mount.make(
   "Adopt",
   { args: { nodes: Nodes }, beforeCommit: true },
-  (element, _args, changes) =>
+  (element         , _args, changes) =>
     adoptNodes(element, changes, {
       failed: (error) => queueMicrotask(() => reportError(error)),
     }),

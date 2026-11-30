@@ -46,10 +46,10 @@ def test_the_reference_runs_available_commands_and_explains_the_rest(browser, se
     expect(help_el.locator(".lf-command-reference-meta")).to_have_text(
         re.compile(r" · ⏎ activate$")
     )
-    first_row = commands.first
     assert search.evaluate(
-        "input => input.ariaActiveDescendantElement?.id"
-    ) == first_row.get_attribute("id")
+        "(input, row) => input.ariaActiveDescendantElement === row",
+        commands.first.element_handle(),
+    )
     page.keyboard.press("ArrowUp")
     expect(commands.first).to_have_attribute("data-lf-selected", "true")
 
@@ -59,10 +59,10 @@ def test_the_reference_runs_available_commands_and_explains_the_rest(browser, se
     page.keyboard.press("ArrowUp")
     expect(search).to_be_focused()
     expect(commands.last).to_have_attribute("data-lf-selected", "true")
-    last_row = commands.last
     assert search.evaluate(
-        "input => input.ariaActiveDescendantElement?.id"
-    ) == last_row.get_attribute("id")
+        "(input, row) => input.ariaActiveDescendantElement === row",
+        commands.last.element_handle(),
+    )
     page.keyboard.press("ArrowDown")
     expect(commands.last).to_have_attribute("data-lf-selected", "true")
 

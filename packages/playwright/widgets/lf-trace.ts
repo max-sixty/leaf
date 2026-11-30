@@ -94,6 +94,7 @@ import {
   Command,
   Component,
   Effect,
+  Equivalence,
   Html,
   HtmlCommand,
   HtmlSubscription,
@@ -806,16 +807,16 @@ const Model = Schema.Struct({
 });
 type Model = typeof Model.Type;
 
-const Itself = Schema.Unknown.annotate({
-  toEquivalence: () => (a: unknown, b: unknown) => a === b,
-});
+const Itself = Schema.Unknown.pipe(
+  Schema.overrideToEquivalence(Equivalence.strictEqual),
+);
 const Host = Schema.declare(
   (value: unknown): value is HTMLElement => value instanceof HTMLElement,
-).annotate({ toEquivalence: () => (a: HTMLElement, b: HTMLElement) => a === b });
+).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
 const Delivery = Schema.declare(
   (value: unknown): value is Recording =>
     typeof value === "object" && value !== null && "archive" in value,
-).annotate({ toEquivalence: () => (a: Recording, b: Recording) => a === b });
+).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
 const BookmarkSchema = Schema.Struct({
   index: Schema.Number,
   target: Schema.String,
@@ -2368,6 +2369,8 @@ function MomentList(
       ...all.map((one) => {
         const at =
           one.scope && index ? timeOf(index, one.time, one.stream) : "Unavailable";
+        // The spaces between the row's parts keep its words apart in the text its
+        // `aria-label` must contain, as Label in Name asks.
         const row = h.button
           .key(String(one.index))
           .attrs(pressAttributes("row", "lf-trace-bookmark"))
@@ -2383,7 +2386,9 @@ function MomentList(
               .children(
                 h.span.class("lf-trace-moment-number").children(String(one.number)),
               ),
+            " ",
             h.span.class("lf-trace-moment-label lf-row-main").children(one.label ?? ""),
+            " ",
             h.span.class("lf-trace-moment-time lf-row-end").children(at),
           );
         return quoted ? row : row.onMount(Keys<Msg>({ scope: momentKeys(one) }));

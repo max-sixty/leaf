@@ -93,6 +93,7 @@ import {
 } from "../../dom/keyboard/bindings.js";
 import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
 import { drawnBox, layoutWindow, shownWindow } from "../../dom/geometry.js";
+import { overlaps } from "../../dom/rect.js";
 import {
   createHintSession,
   HINT_KEYS,
@@ -126,7 +127,7 @@ import { readReaching, saying } from "../../dom/keyboard/control-keys.js";
 import { repaint } from "../../dom/repaint.js";
 import { landGlides } from "../../dom/scrolling.js";
 import { counted, labelWords } from "../../lib/words.js";
-import { closestAcross } from "../../lib/shadow-tree.js";
+import { closestAcross, drawn } from "../../lib/shadow-tree.js";
 
 // The eye's copy of the go-to map. The layer is aria-hidden because the live region and
 // Tab walk provide the same map without asking a screen reader to traverse paint chrome.
@@ -567,12 +568,22 @@ export function createGoToSequence({
   function visibleCandidates() {
     standPageJumps();
     const placement = keyBadgePlacement();
+    const view = layoutWindow();
     /** @type {Set<Element>} */
     const seen = new Set();
     const found = [];
     for (const [order, entry] of TARGET_KINDS.entries())
       for (const candidate of entry.list()) {
         const { member } = candidate;
+        // A member whose box shares no pixel with the window is unseen, as `badgeBox`
+        // would find, and reading its box costs less than any test below, each of which
+        // reads its ancestors or the rendered stack: so those tests run for what the
+        // window shows, not for every member of the page. Its box is read at once rather than from an observer, which
+        // answers a frame late for a member shown in this very reading, as a page jump
+        // standing again here is. A member in content the browser skips, as in a closed
+        // tab, is unseen too, and is asked first, since reading its box would make the
+        // browser lay out what it skips (lib/shadow-tree.js, `drawn`).
+        if (!drawn(member) || !overlaps(member.getBoundingClientRect(), view)) continue;
         // A role=tab anchor is one activation surface, not a tab and a link. TARGET_KINDS
         // orders the more specific meaning first; genuinely different nested elements stay.
         // A transparent control is unseen, though it takes the pointer, as a message's

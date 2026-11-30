@@ -1405,7 +1405,10 @@ export function createThreadPreview({
 
   // The card's threads the margin no longer holds give up the reply being written in
   // them, whether the card is open or closed (records/thread/replies.js, `releaseReplies`). A
-  // thread still in the margin keeps it, for the card to show again.
+  // thread still in the margin keeps it while the card stands. Once a closed card has
+  // faded, its row leaves the document with its seat (`close`), dictation into it
+  // stopped, and the card that opens on the thread again claims it, with its words,
+  // caret and history.
   /** @param {Set<string>} items */
   function releaseLeft(items) {
     for (const node of previewList.children)

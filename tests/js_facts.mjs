@@ -184,9 +184,23 @@ const ROLE_BUILDERS = new Set([
   "offerActionElement",
   "offerContentElement",
   "roleElement",
+  "roleAttributes",
+  "pressAttributes",
   "actionClass",
 ]);
 const MAKERS = new Set(["offer", "el", "createElement"]);
+const EFFECT_UI_METHODS = new Set([
+  "attrs",
+  "attr",
+  "class",
+  "key",
+  "ref",
+  "on",
+  "onMount",
+  "prop",
+  "style",
+  "children",
+]);
 
 const callee = (node) =>
   node?.type !== "CallExpression"
@@ -381,11 +395,100 @@ function carriesRequest(made, parents) {
 // - "scripted role": an element a module makes, bound in scope, and gives the role
 //   "button" with `setAttribute`, `keeps` or `keepsAttribute`. An element the code was
 //   handed, as a margin entry's host writer is, can't be followed and isn't read.
+// - "view": an Effect UI `h.button` (or an element whose chain sets `role="button"` via
+//   `.attr("role", "button")` or `.attrs({role: "button"})`). "role in its view" when a
+//   call on its fluent chain passes a role builder to `.attrs(...)` or `.class(...)`, or
+//   mounts a `Mount` whose callback hands its mounted node parameter to
+//   `offerActionElement` or `offerContentElement`.
 // Where a selectable button's builder takes the face it names.
 const SELECTABLE_FACE = new Map([
   ["selectableOffer", 3],
   ["selectableAttributes", 2],
 ]);
+// The Effect UI fluent chain calls around `start`, walking up through chained calls,
+// `cond ? branch : other` selections, and single-assignment `const` bindings.
+function viewChainCalls(start, parents) {
+  const calls = [];
+  let at = start;
+  while (at) {
+    const parent = parents.get(at);
+    if (!parent) break;
+    if (
+      parent.type === "MemberExpression" &&
+      parent.object === at &&
+      !parent.computed &&
+      EFFECT_UI_METHODS.has(parent.property.name)
+    ) {
+      const call = parents.get(parent);
+      if (call?.type === "CallExpression" && call.callee === parent) {
+        calls.push(call);
+        at = call;
+        continue;
+      }
+    }
+    if (
+      (parent.type === "ConditionalExpression" && parent.test !== at) ||
+      (parent.type === "LogicalExpression" && parent.right === at) ||
+      parent.type === "ParenthesizedExpression"
+    ) {
+      at = parent;
+      continue;
+    }
+    break;
+  }
+  return calls;
+}
+// Whether a `Mount.make(...)` / `Mount.makeStream(...)` expression hands its mounted
+// node parameter to `offerActionElement` or `offerContentElement`.
+function mountDressesNode(expr, parents) {
+  let mountCall = expr;
+  while (
+    mountCall?.type === "CallExpression" &&
+    method(mountCall) === "pipe" &&
+    mountCall.callee.object
+  )
+    mountCall = mountCall.callee.object;
+  const target =
+    mountCall?.type === "CallExpression" && mountCall.callee.type === "Identifier"
+      ? bound(mountCall.callee, parents)
+      : null;
+  if (
+    target?.type !== "CallExpression" ||
+    !["make", "makeStream"].includes(method(target))
+  )
+    return false;
+  const fn = target.arguments.find((arg) => /Function/.test(arg?.type));
+  const param = fn?.params?.[0]?.name;
+  if (!param) return false;
+  let dressed = false;
+  walk(fn.body, (n) => {
+    if (
+      ["offerActionElement", "offerContentElement"].includes(callee(n)) &&
+      n.arguments[0]?.type === "Identifier" &&
+      n.arguments[0].name === param
+    )
+      dressed = true;
+  });
+  return dressed;
+}
+function viewDressed(calls, parents) {
+  return calls.some((call) => {
+    const name = method(call);
+    const [arg] = call.arguments;
+    if (name === "attrs" || name === "class") {
+      if (dressing(arg)) return true;
+      // `selectableAttributes("button", ..., face)` dresses a button when a face is given.
+      if (
+        arg?.type === "CallExpression" &&
+        callee(arg) === "selectableAttributes" &&
+        words(arg.arguments[2], parents).length > 0
+      )
+        return true;
+    }
+    if (name === "onMount" && mountDressesNode(arg, parents)) return true;
+    return false;
+  });
+}
 function presses() {
   const read = {};
   for (const file of files) {
@@ -429,14 +532,55 @@ function presses() {
         return declaration(parent.left.name, parent, parents);
       return null;
     };
+    const seenViewRoots = new Set();
     walk(program, (node) => {
       if (
         node.type === "TemplateLiteral" ||
         (node.type === "Literal" && typeof node.value === "string")
       )
         templatePresses(node, parents, press);
+      if (
+        node.type === "MemberExpression" &&
+        !node.computed &&
+        node.property.name === "button"
+      ) {
+        const calls = viewChainCalls(node, parents);
+        const builder =
+          node.object.type === "Identifier" &&
+          (node.object.name === "h" || node.object.name === "Html");
+        if (calls.length > 0 || builder) {
+          seenViewRoots.add(calls.at(-1) ?? node);
+          const built = viewDressed(calls, parents) && "role in its view";
+          press(node.start, (calls.at(-1) ?? node).end, "view", built);
+        }
+      }
       const name = callee(node);
       const args = node.arguments ?? [];
+      if (
+        (method(node) === "attr" &&
+          text(args[0]) === "role" &&
+          words(args[1], parents).includes("button")) ||
+        (method(node) === "attrs" &&
+          args[0]?.type === "ObjectExpression" &&
+          args[0].properties.some(
+            (p) =>
+              p.type === "Property" &&
+              !p.computed &&
+              (p.key.name ?? p.key.value) === "role" &&
+              words(p.value, parents).includes("button"),
+          ))
+      ) {
+        let root = node;
+        while (root.type === "CallExpression" && EFFECT_UI_METHODS.has(method(root)))
+          root = root.callee.object;
+        const calls = viewChainCalls(root, parents);
+        const top = calls.at(-1) ?? node;
+        if (!seenViewRoots.has(top)) {
+          seenViewRoots.add(top);
+          const built = viewDressed(calls, parents) && "role in its view";
+          press(node.start, top.end, "view", built);
+        }
+      }
       if (
         MAKERS.has(name) &&
         words(args[0], parents).includes("button") &&

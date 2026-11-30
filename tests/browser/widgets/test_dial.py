@@ -228,9 +228,6 @@ def test_pointing_at_a_depth_hangs_each_depth_s_page_under_its_button(
     one_frame(page)
     one_frame(page)
     expect(panel).to_have_attribute("data-lf-open", "")
-    # Held past the warmth the put-away preview leaves, after which the pointer's next
-    # preview there would wait for its dwell.
-    dwelt(page, "WARM")
     panel.evaluate(
         """panel => new MutationObserver(() => {
           if (!panel.hasAttribute("data-lf-open")) panel.dataset.closed = "";

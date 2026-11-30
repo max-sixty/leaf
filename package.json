@@ -46,7 +46,7 @@
     "@codemirror/view": "6.43.15",
     "@earendil-works/pi-ai": "1.6.0",
     "@earendil-works/pi-coding-agent": "1.6.0",
-    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@7bff56b",
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@b0c604f",
     "@eslint/js": "10.0.1",
     "@floating-ui/dom": "1.8.0",
     "@happy-dom/global-registrator": "21.0.4",

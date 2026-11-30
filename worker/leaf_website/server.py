@@ -73,10 +73,11 @@ from leaf.agents.codex import (
     recover_codex_receipt,
     start_app_server_delivery,
 )
-from leaf.agents.delivery import read_delivery
+from leaf.agents.delivery import pickup_receipts, read_delivery
+from leaf.agents.inference.codex import app_server_generate
 from leaf.agents.presence import read_work
 from leaf.agents.thread import fail_answer
-from leaf.agents.thread_titles import app_server_title, name_thread
+from leaf.agents.thread_titles import name_thread, title_generator
 from leaf.base.files import latest_revision, revision_path
 from leaf.base.harnesses.base import EmbeddedHarness
 from leaf.base.leases import release_lease, take_wait_lease, waiter_lease_path
@@ -146,10 +147,7 @@ def website_harness(thread_id: str, pid: int) -> EmbeddedHarness:
     return EmbeddedHarness(session=thread_id, agent=WEBSITE_AGENT, pid=pid)
 
 
-PUBLICATION = {
-    "agent": WEBSITE_AGENT,
-    "install_url": "/#install",
-}
+PUBLICATION = {"agent": WEBSITE_AGENT}
 # The one origin a published document names itself by. A crawler reads a canonical
 # link and a card image as absolute URLs, and both halves of the site — the build's
 # edge shell and this adapter — have to name the same one.
@@ -201,7 +199,6 @@ CONTAINER_FAILURE = "turn_failed"
 AGENT_START_PATH = "/_leaf/agent/start"
 AGENT_FAIL_PATH = "/_leaf/agent/fail"
 AGENT_PREWARM_PATH = "/_leaf/agent/prewarm"
-STARTUP_REPORT_PATH = "/api/performance"
 LEAF_COMMAND = str(Path(sys.executable).with_name("leaf"))
 # The private diagnostic milestones consumed by hosted reply evaluations. Their
 # producer owns these names; an arm lacking them cannot supply that experiment.
@@ -363,6 +360,10 @@ def write_failure_receipt(
     it says so, because otherwise a turn that ends without an answer can be receipted
     by nobody at all.
     """
+
+    def unclaimed(page: PageTransaction) -> bool:
+        return not pickup_receipts(page.events, phase=None, input_id=responds)
+
     accepted = fail_answer(
         page_dir,
         responds,
@@ -370,7 +371,7 @@ def write_failure_receipt(
         FAILURE_RECEIPTS[failure],
         attempt=agent_attempt(responds),
         identity={"agent": WEBSITE_AGENT, "session": WEBSITE_AGENT_SESSION},
-        only_if_unclaimed=only_if_unclaimed,
+        fence=unclaimed if only_if_unclaimed else None,
     )
     # A record no turn has accepted would still ask the agent to answer the move:
     # an offer a hook made into the running turn, which also keeps the turn's hooks
@@ -1328,7 +1329,7 @@ class WebsiteCodexHarness:
         # first turn on, so this follows the start rather than the admission.
         if attached is not None:
             name_thread(
-                app_server_title(self.endpoint),
+                title_generator(app_server_generate(self.endpoint)),
                 page_dir,
                 event_id,
                 attached,
@@ -1349,22 +1350,21 @@ class WebsiteCodexHarness:
             return write_failure_receipt(page_dir, event_id, failure)
 
 
-# One published page as the router reads it: its URL root ("" for the site root), its
-# directory in the site build, and its publication kind.
-PageRoute = tuple[str, Path, str]
+# One published page as the router reads it: its URL root ("" for the site root) and
+# its directory in the site build.
+PageRoute = tuple[str, Path]
 
 
 def page_routes(site_root: Path, pages: dict) -> tuple[PageRoute, ...]:
     """Read the build's page manifest into routes, longest root first.
 
-    `leaf-dev site build` writes each directory relative to the build it describes and
-    derives each kind itself, so both are read as given.
+    `leaf-dev site build` writes each directory relative to the build it describes,
+    so it is read as given.
     """
     return tuple(
         (
             "" if public_root == "/" else public_root,
             (site_root / page["directory"]).resolve(),
-            page["kind"],
         )
         for public_root, page in sorted(
             pages.items(), key=lambda item: len(item[0]), reverse=True
@@ -1374,9 +1374,9 @@ def page_routes(site_root: Path, pages: dict) -> tuple[PageRoute, ...]:
 
 def published_page(
     routes: tuple[PageRoute, ...], path: str
-) -> tuple[Path, str, str, str] | None:
-    """Resolve a public URL to its page directory, root, inner path and kind."""
-    for page_root, page_dir, kind in routes:
+) -> tuple[Path, str, str] | None:
+    """Resolve a public URL to its page directory, root and inner path."""
+    for page_root, page_dir in routes:
         if path in {page_root, f"{page_root}/"}:
             inside = "/"
         elif path.startswith(f"{page_root}/"):
@@ -1385,7 +1385,7 @@ def published_page(
                 continue
         else:
             continue
-        return page_dir, page_root, inside, kind
+        return page_dir, page_root, inside
     return None
 
 
@@ -1501,15 +1501,6 @@ class WebsitePageEndpoint(PageEndpoint):
     def sample_asset_root(self, revision: int) -> str | None:
         return self._published_root(revision) or super().sample_asset_root(revision)
 
-    def _acknowledge_startup_report(self) -> Response:
-        # Every document the runtime delivers with a release carries the public
-        # startup beacon, and the deployed site answers it at the edge, where the
-        # observability record belongs. This adapter has no Worker in front of it,
-        # so it owes the browser the same "recorded, nothing to read back" answer
-        # the edge gives — otherwise every page served here loads with a 404 in its
-        # console (`browser/runtime/bootstrap.js`, `observePublicStartup`).
-        return self.content(204, "application/json", b"")
-
     # The routes below are for the Worker, which refuses every `/_leaf/` path from
     # outside and sends the event its own admission returned. The container's own agent
     # can reach them too, but what it posts lands in this visitor's page, which it can
@@ -1547,7 +1538,6 @@ class WebsitePageEndpoint(PageEndpoint):
 
     POST_ROUTES: Mapping[str, PostRoute] = {
         **PageEndpoint.POST_ROUTES,
-        STARTUP_REPORT_PATH: PostRoute(_acknowledge_startup_report),
         AGENT_START_PATH: PostRoute(_start_agent, (body_gate,)),
         AGENT_FAIL_PATH: PostRoute(_fail_agent, (body_gate,)),
         AGENT_PREWARM_PATH: PostRoute(_prewarm_agent),
@@ -1592,12 +1582,12 @@ class WebsitePageEndpoint(PageEndpoint):
         selected = published_page(self.routes, released or self.path)
         if selected is None:
             return self.not_found()
-        page_dir, page_root, inside, kind = selected
+        page_dir, page_root, inside = selected
         identity, preview = page_binding(page_dir)
         self.page_dir = page_dir
         self.layer_identity = identity
         self.preview = preview
-        self.publication = {**PUBLICATION, "kind": kind}
+        self.publication = PUBLICATION
         self.page_root = page_root
         self.path = inside
         if released is not None:
@@ -1628,7 +1618,6 @@ def site_endpoint(
 def initial_state(
     page_dir: Path,
     page_root: str,
-    kind: str,
     release: str,
     view_revision: int | None = None,
 ) -> dict:
@@ -1649,7 +1638,7 @@ def initial_state(
         page_dir,
         source=captured,
         preview=preview_metadata(page_dir),
-        publication={**PUBLICATION, "kind": kind},
+        publication=PUBLICATION,
     ).page_state(view_revision)
     state["release"] = release
     # A capture binds no files, but a first visit shows this state until the visitor's

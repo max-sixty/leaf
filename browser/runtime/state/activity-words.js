@@ -101,17 +101,6 @@ const OFFLINE_LINE =
 const KEY_REFUSED_LINE =
   "This tab lost access. Open the page's link again in a new tab, and keep this one open so changes made here go through.";
 const BROKEN_LINE = "Couldn't show the latest — reload";
-// A published page states what it is, whose copy the visitor reads, and where to
-// install Leaf; the status line beside it says who revises the copy.
-const publicationWords = (published) => [
-  `${
-    published.kind === "example"
-      ? "This is an example on the Leaf website"
-      : "This website is a Leaf page"
-  }, and this copy is private to this browser. `,
-  "Install Leaf",
-];
-
 // Rendered strings derive from structured parts, each said by the agent or by Leaf
 // (base/voice.js), so an authored detail keeps its exact source without recovering its
 // position from a combined status sentence. The agent's sentence carries its `source`;
@@ -285,10 +274,10 @@ export function pageStatus(state, options = {}) {
   if (!state) throw new Error("A reached page status needs its accepted reading");
   const { activity, publication = null, agent = "the agent" } = state;
   const facts = activityFacts(state);
-  // On Leaf's website any comment starts the agent (`leaf_website`), so whenever it
-  // isn't working it listens: no session holds a copy until its first comment, and one
-  // that has gone quiet since starts again at the next. Its work reads as on any page,
-  // and the introduction and its links join the explanation (`statusModel`).
+  // A host that answers every comment itself, as Leaf's website does (`leaf_website`),
+  // listens whenever its agent isn't working: no session holds a copy until its first
+  // comment, and one that has gone quiet since starts again at the next. Its work
+  // reads as on any page.
   const onCall = Boolean(publication) && !facts.working;
   const presence = onCall ? "here" : activity.presence;
   const blocked = !onCall && activity.state === "blocked";
@@ -310,11 +299,8 @@ export function pageStatus(state, options = {}) {
     // While nobody works, the line says the agent awaits the user, as it did until 26
     // October 2026: the user chose it on 16 November 2026 over "Ready" alone and over
     // "Ready — select text to comment", which named one route to a comment of several,
-    // on every page. How to comment is the field's end's to say (Comment and c). A
-    // visitor to the website's copy is told how it changes.
-    invite: publication
-      ? "Ready — comment to revise this copy"
-      : `${capitalized(agent)} awaits`,
+    // on every page. How to comment is the field's end's to say (Comment and c).
+    invite: `${capitalized(agent)} awaits`,
     presence,
     blocked,
     nudge: activity.next_actor === "user",
@@ -354,7 +340,6 @@ export function pageStatus(state, options = {}) {
     addsParts,
     asks: asked || waitsThere,
     actionableWork,
-    publication,
   };
 }
 
@@ -440,10 +425,9 @@ const statusKind = (presence, working, blocked) =>
 // What the chrome shows for a status (`pageStatus`, or a reading of startup's own),
 // beside the page's `queues` (`readQueues`) and the `agent` they wait on: the leaf's
 // `tone`, the row's `summary`, the `explanation` and
-// what it `adds` to the summary, whether the status `asks` the user to act, and a
-// publication's introduction and links, with which the explanation ends.
+// what it `adds` to the summary, and whether the status `asks` the user to act.
 export function statusModel(status, queues, agent) {
-  const { kind, tone, summary, adds, asks = false, publication = null } = status;
+  const { kind, tone, summary, adds, asks = false } = status;
   let { explanation } = status;
   const explanationParts = [...(status.explanationParts ?? textParts(explanation))];
   const addsParts = [...(status.addsParts ?? textParts(adds))];
@@ -451,20 +435,6 @@ export function statusModel(status, queues, agent) {
   if (counted.length) {
     appendParts(explanationParts, counted);
     explanation = wordsText(explanationParts);
-  }
-  let publicationModel = null;
-  if (publication) {
-    const [said, installs] = publicationWords(publication);
-    const examples = publication.kind === "example" ? "Other examples" : null;
-    appendWords(explanationParts, said + (examples ? `${examples} ` : "") + installs);
-    explanation = wordsText(explanationParts);
-    publicationModel = Object.freeze({
-      copy: said,
-      examples,
-      install: installs,
-      installUrl: publication.install_url,
-      examplesUrl: examples ? "/examples/" : null,
-    });
   }
   return Object.freeze({
     tone,
@@ -475,7 +445,6 @@ export function statusModel(status, queues, agent) {
     asks,
     explanation,
     adds,
-    publication: publicationModel,
   });
 }
 

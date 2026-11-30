@@ -1395,7 +1395,14 @@ def test_a_passage_several_threads_mark_previews_them_all_as_its_entry_does(
     expect(preview.locator(".lf-preview-word")).to_have_text("3 threads")
     said = preview.inner_text()
     entry = page.locator('[data-lf-margin-for="passage"] > .lf-margin-marker')
+    preview.evaluate(
+        """tip => { window.lfToggles = [];
+          tip.addEventListener('toggle', (event) => window.lfToggles.push(event.newState)); }"""
+    )
     entry.hover()
+    # The words' preview goes as the pointer leaves them, and the entry's waits its dwell.
+    page.wait_for_function("() => window.lfToggles.includes('open')")
+    assert page.evaluate("() => window.lfToggles") == ["closed", "open"]
     expect(preview.locator(".lf-preview-word")).to_have_text("3 threads")
     assert preview.inner_text() == said, "the entry and the words say different things"
     page.mouse.move(0, 0)
@@ -1706,40 +1713,6 @@ def test_news_from_what_the_pointer_rests_on_keeps_its_dwell_s_deadline(
     )
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_preview_that_found_no_place_to_stand_warms_no_next_one(
-    engine, request, serve
-):
-    """A reading whose place lies out of the window shows nothing, so the next target
-    the pointer reaches waits its own dwell and fades in, as with no preview before it
-    (annotations/preview.js, `WARM`)."""
-    page = open_page(
-        clocked(request.getfixturevalue(engine)),
-        serve(
-            leaf_page(
-                "Out of sight",
-                '<p><span id="gone">Gone</span> and <span id="next">next</span></p>',
-            )
-        ),
-    )
-    page.evaluate(
-        """() => {
-          document.getElementById('gone').lfPreview = () =>
-            ({name: 'Out of the window', at: {left: -80, top: -80, right: -60, bottom: -60}});
-          document.getElementById('next').lfPreview = () => ({name: 'The one after'});
-        }"""
-    )
-    tip = page.locator(PREVIEW)
-    page.mouse.move(2, 2)
-    page.locator("#gone").hover()
-    dwelt(page)
-    assert not tip.is_visible(), "a reading out of the window showed"
-    page.locator("#next").hover()
-    dwelt(page)
-    expect(tip.locator(".lf-preview-word")).to_have_text("The one after")
-    expect(tip).to_have_attribute("data-lf-fade", "")
-
-
 def test_a_pointer_moving_within_a_shadow_tree_reads_what_it_reaches(browser, serve):
     """The platform tells the document of no `pointerover` for a move between two
     nodes of one shadow tree, as from an option group's add field onto its Add button,
@@ -2032,9 +2005,6 @@ def _reads(page, selector, words):
     page.locator(selector).scroll_into_view_if_needed()
     at = page.evaluate(WORDS_AT, [selector, words])
     page.mouse.move(2, 2)
-    # Past the last preview's going and the warmth after it, so the words are read
-    # after a dwell, as by a pointer that comes to them afresh.
-    dwelt(page, "DWELL", "WARM")
     page.mouse.move(at["x"], at["y"], steps=3)
     dwelt(page)
     return tip.locator(".lf-preview-word").inner_text() if tip.is_visible() else None
@@ -3325,6 +3295,44 @@ def _crossed(page):
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_each_control_along_a_row_waits_its_own_dwell(engine, request, serve):
+    """A pointer moving from a control's standing preview onto the next control, whose
+    preview stands by itself, puts it away and shows the next control's only once the
+    pointer has rested there for the dwell, fading in, so a pointer crossing a row on
+    its way to one control names none it passes (annotations/preview.js, `DWELL`)."""
+    page = open_page(clocked(request.getfixturevalue(engine)), serve(SHARED_ROW))
+    page.evaluate(SHARED_ROW_LOG)
+    page.evaluate(
+        """() => { for (const id of ['one', 'two', 'three']) {
+          const el = document.getElementById(id);
+          el.lfPreview = () => { window.lfLog.push(`read ${id}`); return {name: `Reads ${id}`}; };
+        } }"""
+    )
+    tip = page.locator(PREVIEW)
+    word = tip.locator(".lf-preview-word")
+    page.mouse.move(2, 2)
+    page.locator("#three").hover()
+    dwelt(page)
+    expect(word).to_have_text("Reads three")
+    _crossed(page)
+
+    page.locator("#two").hover()
+    rendered(page)
+    assert not tip.is_visible(), "the next control's preview showed before its dwell"
+    assert _crossed(page) == ["closed", "ended Reads three"]
+    dwelt(page)
+    expect(word).to_have_text("Reads two")
+    expect(tip).to_have_attribute("data-lf-fade", "")
+    assert _crossed(page) == ["read two"]
+
+    page.locator("#one").hover()
+    page.locator("#three").hover()
+    rendered(page)
+    assert not tip.is_visible(), "a control the pointer crossed named itself"
+    assert _crossed(page) == ["closed", "ended Reads two"]
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_readings_that_stand_by_one_element_redraw_in_place_as_the_pointer_crosses(
     engine, request, serve
 ):
@@ -3332,9 +3340,9 @@ def test_readings_that_stand_by_one_element_redraw_in_place_as_the_pointer_cross
     element, as each of a widget's controls may stand its preview by the widget, redraws
     the preview where it stands without closing it, on the side it stood, even where
     the next reading is longer than that side's room; the control it left hears its
-    reading end after the next was read. Crossing to a control whose preview stands by
-    itself closes the preview and shows the next at once, with none of the fade the
-    first preview came in with, so a pointer reading along a row moves one preview."""
+    reading end after the next was read. Crossing on, inside that element, to a control
+    whose preview stands by itself closes the preview and shows the next at once, with
+    none of the fade the first preview came in with."""
     page = open_page(request.getfixturevalue(engine), serve(SHARED_ROW))
     page.evaluate(SHARED_ROW_LOG)
     tip = page.locator(PREVIEW)
@@ -3367,7 +3375,8 @@ def test_a_finger_sliding_between_readings_that_stand_by_one_element_redraws_in_
 ):
     """A finger holding one control and sliding onto the next whose preview stands by
     the same element redraws the preview where it stands without closing it, as the
-    pointer does, and the control it left stops wearing the hold's mark."""
+    pointer does, and the control it left stops wearing the hold's mark. Sliding on to
+    a control whose preview stands by itself shows it at once, with no fade."""
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
     )
@@ -3396,6 +3405,9 @@ def test_a_finger_sliding_between_readings_that_stand_by_one_element_redraws_in_
     assert _crossed(page) == ["read two", "ended Reads one"]
     expect(page.locator("#two")).to_have_attribute("data-lf-touch-held", "")
     expect(page.locator("#one")).not_to_have_attribute("data-lf-touch-held", "")
+    touch("touchMove", centre("#three"))
+    expect(word).to_have_text("Reads three")
+    expect(page.locator(PREVIEW)).not_to_have_attribute("data-lf-fade", "")
     touch("touchEnd")
 
 

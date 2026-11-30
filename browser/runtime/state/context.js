@@ -37,8 +37,6 @@ export const DELIVERY = Object.freeze({
   runtime: served?.dataset.lfRuntimeIdentity,
   probe: served?.dataset.lfProbe,
 });
-// The public website declares the release it serves; a local server declares none.
-export const WEBSITE_DELIVERY = DELIVERY.release !== undefined;
 // Where a delivered document's captured layer is addressed. The entry names an
 // immutable address for what the document runs, which a page server shares among
 // revisions that differ only in their document; the registry probe may instead name

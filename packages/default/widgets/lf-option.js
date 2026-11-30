@@ -140,8 +140,14 @@ const OptionFace = Html.component({
             .attr("data-lf-offer", pressable ? "checkbox" : undefined)
             .attr("role", pressable ? "checkbox" : "img")
             .attr("aria-label", face.name)
-            .attr("aria-checked", pressable ? String(face.checked) : undefined)
-            .attr("aria-disabled", pressable ? String(!face.available) : undefined)
+            .attr(
+              "aria-checked",
+              pressable ? (face.checked ? "true" : "false") : undefined,
+            )
+            .attr(
+              "aria-disabled",
+              pressable ? (face.available ? "false" : "true") : undefined,
+            )
             .attr("tabindex", pressable ? (face.available ? "0" : "-1") : undefined)
             .prop("lfPreview", noPreview)
             .children(face.word)

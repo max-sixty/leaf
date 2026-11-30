@@ -141,9 +141,11 @@ export const Gloss = Html.component({
     return h.button
       .attrs(pressAttributes("proxy", "lf-gloss-mark"))
       .attr("aria-label", `Explain “${phrase}”`)
-      .prop("ariaControlsElements", [card])
-      .prop("ariaDescribedByElements", [card])
-      .attr("aria-expanded", String(open))
+      .props({
+        ariaControlsElements: [card],
+        ariaDescribedByElements: [card],
+      })
+      .attr("aria-expanded", open ? "true" : "false")
       .onMount(Card({ host, card }));
   },
 });

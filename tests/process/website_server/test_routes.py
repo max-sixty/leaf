@@ -127,7 +127,7 @@ def test_a_first_visit_reads_the_names_of_the_files_the_page_binds(page_dir):
     notes.write_text("Notes.\n")
     bind_file(page_dir, "notes", notes)
     assert website_server.activate_source(page_dir).error is None
-    public = website_server.initial_state(page_dir, "/example", "example", "release")
+    public = website_server.initial_state(page_dir, "/example", "release")
     live = website_server.PageStateService(page_dir).page_state()
     assert list(public["files"]) == ["notes"]
     assert public["files"] == live["files"]
@@ -143,12 +143,10 @@ def test_a_first_visit_reads_the_names_of_the_files_the_page_binds(page_dir):
             '<lf-text-document id="notes-doc" source="notes"></lf-text-document></main>',
         )
     )
-    unpublished = website_server.initial_state(
-        page_dir, "/example", "example", "release"
-    )
+    unpublished = website_server.initial_state(page_dir, "/example", "release")
     assert "notes" not in unpublished["data"]["sources"]
     assert website_server.activate_source(page_dir).error is None
-    published = website_server.initial_state(page_dir, "/example", "example", "release")
+    published = website_server.initial_state(page_dir, "/example", "release")
     assert published["data"]["sources"]["notes"]["value"]["text"] == "Notes.\n"
     live = website_server.PageStateService(page_dir).page_state()
     assert published["data"]["version"] == live["data"]["version"]
@@ -454,27 +452,9 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
         # restores it from the back/forward cache once the visitor has acted on it.
         assert headers["Cache-Control"] == "no-cache"
 
-        # A released document sends the public startup beacon, which the deployed site
-        # answers at the edge. Nothing stands in front of this adapter, so it owes the
-        # browser the same empty acknowledgement — a 404 here is a console error on
-        # every page the site serves.
-        assert b'data-lf-release="' in document
-        beacon = urllib.request.Request(
-            f"{root}/examples/decision/api/performance",
-            data=json.dumps({"version": 1, "outcome": "presented"}).encode(),
-            headers={"Content-Type": "text/plain;charset=UTF-8"},
-        )
-        with urllib.request.urlopen(beacon) as recorded:
-            assert recorded.status == 204
-            assert recorded.read() == b""
-
         raw_state, headers = get(f"{root}/examples/decision/api/state")
         state = json.loads(raw_state)
-        assert state["publication"] == {
-            "kind": "example",
-            "agent": "Agent",
-            "install_url": "/#install",
-        }
+        assert state["publication"] == {"agent": "Agent"}
         assert state["agent"] == "Agent"
         assert headers["Leaf-Layer"] == state["layer"]["generation"]
         assert headers["Leaf-Session"] == "active"
@@ -753,11 +733,7 @@ def test_a_product_route_uses_the_same_real_page_server(
         served = revision_root(published, 1)
         assert f'data-lf-entry="{page_root}{served}/leaf.js"'.encode() in document
         state = json.loads(get(f"{root}{page_root}/api/state")[0])
-        assert state["publication"] == {
-            "kind": "product",
-            "agent": "Agent",
-            "install_url": "/#install",
-        }
+        assert state["publication"] == {"agent": "Agent"}
         posted = {
             "kind": "comment",
             "revision": state["active"]["revision"],

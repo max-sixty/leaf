@@ -672,7 +672,7 @@ export const Options = Html.component({
                       ? "Take back Done: reopen these options"
                       : "Done: these picks are complete",
                   )
-                  .attr("aria-pressed", String(answered))
+                  .attr("aria-pressed", answered ? "true" : "false")
                   .attr("aria-disabled", doneAvailable(state) ? undefined : "true")
                   .on("click", OptionsMessage.PressedDone())
                   .children("Done", KeyBadge(h)),

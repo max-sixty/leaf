@@ -51,7 +51,6 @@
    load Effect UI, so every page loads it as it boots. */
 
 import {
-  Cause,
   Component,
   Effect,
   Equal,
@@ -60,7 +59,6 @@ import {
   Mount,
   Queue,
   Schema,
-  Scope,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -99,7 +97,7 @@ import {
   trackContributionControl,
 } from "../features/contribution-controls.js";
 import { railStands } from "../readings/content-layout.js";
-import { afterDraw, mountRoot } from "../readings/effect-root.js";
+import { afterDraw, mountChrome } from "../readings/effect-root.js";
 
 import { effect as watch } from "/vendor/signals-core.js";
 
@@ -792,16 +790,9 @@ export function createPageMapDialog({
     });
     root.append(dialog);
     // The dialog stands for the page's life, and its view with it.
-    view = Effect.runSync(
-      mountRoot(PageMap, { groups, headings, hasEntries: false }, dialog, {
-        key: "page-map",
-        onEmit: heard,
-        fallback: (failure, h) => {
-          queueMicrotask(() => reportError(Cause.squash(failure.cause)));
-          return h.span;
-        },
-      }).pipe(Scope.provide(Scope.makeUnsafe())),
-    );
+    view = mountChrome(PageMap, { groups, headings, hasEntries: false }, dialog, {
+      onEmit: heard,
+    }).root;
     list = dialog.querySelector(".lf-page-map-list") ?? dialog;
     search = dialog.querySelector(".lf-page-map-search") ?? dialog;
   }

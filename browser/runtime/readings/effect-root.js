@@ -2,7 +2,9 @@
 /* The mount every Effect UI view Leaf draws stands on: a widget's, which its element
    mounts (effect-widget.ts), and a surface of the runtime's own chrome, which mounts
    into a node the runtime made, as the Page Map mounts into its dialog
-   (panel/page-map-dialog.ts).
+   (panel/page-map-dialog.ts). The chrome mounts with `mountChrome`, which runs
+   `mountRoot` at once for a view that asks for no services, under a scope of its own,
+   and reports a root that fails.
 
    `mountRoot(component, props, container, options)` is the Effect that mounts
    `component` into `container`, an empty node the caller owns, with
@@ -47,11 +49,14 @@
    view Leaf mounts asks for one. */
 import {
   BrowserHost,
+  Cause,
   Component,
   Effect,
+  Exit,
   Html,
   Layer,
   Scheduler,
+  Scope,
 } from "/vendor/effect-ui.js";
 import { focusDestination } from "../dom/focus.js";
 import { scrollIntoView } from "./landing-scroll.js";
@@ -78,6 +83,28 @@ export const mountRoot = (component, props, container, options) =>
     head: false,
     ...options,
   }).pipe(Effect.provideService(Scheduler.Scheduler, microtasks));
+
+let chromeMounts = 0;
+
+/** Mounts `component`, a view of the runtime's own chrome that asks for no services,
+ *  into `container`, an empty node the caller owns, with `props`, and draws it at once:
+ *  its root, and what closes it. `onEmit` hears the root's events. A root that fails
+ *  stands as an empty box, and its failure is reported as an uncaught error is, so the
+ *  page goes on without the view. */
+export function mountChrome(component, props, container, options = {}) {
+  const scope = Scope.makeUnsafe();
+  const root = Effect.runSync(
+    mountRoot(component, props, container, {
+      ...options,
+      key: `chrome-${++chromeMounts}`,
+      fallback: (failure, h) => {
+        queueMicrotask(() => reportError(Cause.squash(failure.cause)));
+        return h.span;
+      },
+    }).pipe(Scope.provide(scope)),
+  );
+  return { root, close: () => Effect.runSync(Scope.close(scope, Exit.void)) };
+}
 
 /** Run `then` once the draw a `setProps` or `send` just started has committed, where
  *  no view transition holds the commit back (above). */

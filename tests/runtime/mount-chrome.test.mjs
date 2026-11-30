@@ -5,7 +5,7 @@
    without it. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { afterDraw, mountChrome } from "/runtime/readings/effect-root.js";
 
 const CountMessage = UiSchema.TaggedEnum({ Pressed: {} });
@@ -52,6 +52,35 @@ test("each chrome view draws as it mounts, updates and emits to its own owner, a
 
   one.close();
   assert.equal(one.box.querySelector(".count"), null);
+});
+
+// A view whose Mount takes a while to let go, as one holding a library's element may.
+const LetGo = Mount.make("LetGo", { args: {} }, () =>
+  Effect.never.pipe(
+    Effect.ensuring(Effect.sleep("5 millis")),
+    Effect.as(Component.noop),
+  ),
+);
+const Held = Html.component({
+  name: "Held",
+  props: Schema.Struct({}),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) => h.span.class("held").onMount(LetGo({})),
+});
+
+test("closing a view whose cleanup waits frees its box for the next view at once", async () => {
+  const box = document.createElement("div");
+  const held = mountChrome(Held, {}, box);
+  await new Promise((drawn) => afterDraw(drawn));
+  held.close();
+  const next = mountChrome(Count, { count: 1 }, box);
+  assert.equal(box.querySelector(".held"), null);
+  assert.equal(box.querySelector(".count")?.textContent, "1");
+  next.close();
 });
 
 test("a chrome view that fails stands as an empty box and is reported once", async (t) => {

@@ -88,10 +88,11 @@ let chromeMounts = 0;
 
 /** Mounts `component`, a view of the runtime's own chrome that asks for no services,
  *  into `container`, an empty node the caller owns, with `props`, and draws it at once:
- *  its root, and what closes it. `onEmit` hears the root's events. A root that fails
- *  stands as an empty box, and its failure is reported as an uncaught error is, so the
- *  page goes on without the view; `onFailure` hears that it failed, in the draw that
- *  failed, for an owner that puts the view away or mounts it again. */
+ *  its root, and what closes it, which frees `container` at once. `onEmit` hears the
+ *  root's events. A root that fails stands as an empty box, and its failure is reported
+ *  as an uncaught error is, so the page goes on without the view; `onFailure` hears
+ *  that it failed, in the draw that failed, for an owner that puts the view away or
+ *  mounts it again. */
 export function mountChrome(
   component,
   props,
@@ -110,7 +111,9 @@ export function mountChrome(
       },
     }).pipe(Scope.provide(scope)),
   );
-  return { root, close: () => Effect.runSync(Scope.close(scope, Exit.void)) };
+  // Closing takes the view's nodes away at once and lets each of its Mounts finish
+  // letting go after, as one holding a library's element may take a while to.
+  return { root, close: () => void Effect.runFork(Scope.close(scope, Exit.void)) };
 }
 
 /** Run `then` once the draw a `setProps` or `send` just started has committed, where

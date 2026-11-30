@@ -33,6 +33,7 @@ from leaf.base import files as files_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.commands import cli as cli_model
 from leaf.commands import session as session_model
@@ -152,7 +153,7 @@ def test_page_init_leaves_a_service_it_cannot_restart_for_this_session(
     if service == "stopped":
         assert hosting_model.cmd_stop(page_dir) is True
     elif service == "orphaned":
-        cleanup_model.end_session("other")
+        sessions_model.end_session("other")
 
     result = CliRunner().invoke(
         cli_model.cli, ["page", "init", *_another_selection(page_dir), str(page_dir)]
@@ -358,13 +359,13 @@ def test_a_desktop_app_sessions_server_lives_as_long_as_the_app_session(
     claim_record_2 = service_model.page_claim(page_dir)
     assert claim_record_2 is not None
     generation = claim_record_2["generation"]
-    cleanup_model.end_harness_instance("app-session")
+    sessions_model.end_harness_instance("app-session")
     assert not reaper_retires(page_dir, monkeypatch)
     assert server_model.running_server(page_dir)
     harness_2 = harness_model.session_harness()
     assert harness_2 is not None
     assert (
-        cleanup_model.ensure_session("app-session", harness_2.lifetime())["generation"]
+        sessions_model.ensure_session("app-session", harness_2.lifetime())["generation"]
         == generation
     )
     assert service_model.claim_is_active(service_model.page_claim(page_dir))
@@ -495,7 +496,7 @@ def test_a_persistent_server_outlives_a_session_that_picks_the_page_up(
     served = json.loads(capsys.readouterr().out)
     assert (served["url"], served["lifetime"]) == (launched["url"], "persistent")
 
-    cleanup_model.end_harness_instance("later")
+    sessions_model.end_harness_instance("later")
 
     # The synchronous hook left the persistent service enabled and live.
     assert server_model.running_server(page_dir) == launched
@@ -525,8 +526,8 @@ def test_a_background_jobs_server_lives_as_long_as_the_job(
     assert transaction_model.claim_page(page_dir)
     assert hosting_model.start_server(page_dir, harness=harness_model.session_harness())
     assert read_record(page_dir / "service.json")["lifetime"] == "session"
-    cleanup_model.end_harness_instance("bg-job")
-    turn_record = cleanup_model.session_record("bg-job")
+    sessions_model.end_harness_instance("bg-job")
+    turn_record = sessions_model.session_record("bg-job")
     assert turn_record is not None
     assert turn_record["turn_closed"] is not None
     assert not reaper_retires(page_dir, monkeypatch)

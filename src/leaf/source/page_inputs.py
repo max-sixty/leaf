@@ -25,6 +25,7 @@ page's own inputs move it: the machine's other pages have a reading of their own
 import hashlib
 from pathlib import Path
 
+from leaf.base.claims import CLAIM, claim_path
 from leaf.base.files import STAGED, entry_stamps, file_stamp
 from leaf.base.schema import (
     DATA_DIR,
@@ -35,16 +36,9 @@ from leaf.base.schema import (
     USER_VIEWS_FILE,
     USER_VIEWS_LOCK,
 )
-from leaf.base.service import claim_path, page_claim
-from leaf.base.state import (
-    CLAIM,
-    EVENTS_FILE,
-    SESSION,
-    SESSION_SUFFIX,
-    flocked,
-    record_name,
-    session_file,
-)
+from leaf.base.service import page_claim
+from leaf.base.sessions import SESSION, SESSION_SUFFIX
+from leaf.base.state import EVENTS_FILE, flocked, record_name, session_file
 from leaf.source.file_bindings import bound_paths, observed
 
 # Diagnostic writes cannot move application state. The server writes

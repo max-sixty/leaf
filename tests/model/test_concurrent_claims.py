@@ -8,9 +8,9 @@ import pytest
 from click.testing import CliRunner
 from interact_support import STATED_TIMEOUT, record_claim
 
-from leaf.base import service, state
-from leaf.base.service import claim_path, claim_records, page_claim
-from leaf.base.state import held_claims
+from leaf.base import claims, state
+from leaf.base.claims import claim_path, held_claims
+from leaf.base.service import claim_records, page_claim
 from leaf.commands import cli as cli_model
 from leaf.records.transaction import PageTransaction
 
@@ -31,14 +31,14 @@ def test_session_discovery_reads_only_its_canonical_claim_partition(
         if n < 4:
             pages.append(page)
     reads = []
-    read = service.CLAIM.read
+    read = claims.CLAIM.read
 
     def own_read(path):
         reads.append(path.name)
         return read(path)
 
     with monkeypatch.context() as measured:
-        measured.setattr(service.CLAIM, "read", own_read)
+        measured.setattr(claims.CLAIM, "read", own_read)
         assert {Path(record["page"]) for record in claim_records("own")} == set(pages)
     assert set(reads) == {claim_path(page).name for page in pages}
     record_claim(pages[0], id="successor")
@@ -50,8 +50,8 @@ def test_resident_flat_claim_updates_preserve_session_discovery(page_dir):
     """Resident HTTP writers atomically replace the same canonical payload."""
     page = page_dir
     record_claim(page, id="prior")
-    canonical = service.CLAIM.file(claim_path(page))
-    prior_locator = service.session_claims("prior") / canonical.name
+    canonical = claims.CLAIM.file(claim_path(page))
+    prior_locator = claims.session_claims("prior") / canonical.name
     assert canonical.is_file() and not canonical.is_symlink()
     assert prior_locator.is_symlink()
     with PageTransaction(page) as transaction:
@@ -64,7 +64,7 @@ def test_resident_flat_claim_updates_preserve_session_discovery(page_dir):
     prior_locator.symlink_to(Path("..") / canonical.name)
     assert claim_records("prior") == []
     assert [claim["id"] for claim in claim_records()] == ["successor"]
-    successor_locator = service.session_claims("successor") / canonical.name
+    successor_locator = claims.session_claims("successor") / canonical.name
     successor_locator.unlink()
     # Global observation reads the canonical facts even before locator refresh.
     assert [claim["id"] for claim in claim_records()] == ["successor"]
@@ -106,7 +106,7 @@ def test_a_scan_of_a_missing_page_preserves_its_concurrent_successor(
             successor_written.set()
         assert scan.result(timeout=STATED_TIMEOUT) == []
 
-    assert service.CLAIM.file(claim_path(page)).exists()
+    assert claims.CLAIM.file(claim_path(page)).exists()
     assert page_claim(page) == successor
     assert claim_records(successor["id"]) == [successor]
 
@@ -118,7 +118,7 @@ def test_a_claim_on_a_page_that_is_gone_retires_with_its_locator(tmp_path):
     page = tmp_path / "deleted"
     page.mkdir()
     record_claim(page, id="owner")
-    payload = service.CLAIM.file(claim_path(page))
+    payload = claims.CLAIM.file(claim_path(page))
     assert held_claims("owner")
     tmp_path.chmod(0)
     try:
@@ -128,7 +128,7 @@ def test_a_claim_on_a_page_that_is_gone_retires_with_its_locator(tmp_path):
     page.rmdir()
     assert not held_claims("owner")
     assert not payload.exists()
-    assert not service.session_claims("owner").exists()
+    assert not claims.session_claims("owner").exists()
 
 
 def test_initializing_a_recreated_page_releases_its_old_claimant(tmp_path):
@@ -143,5 +143,5 @@ def test_initializing_a_recreated_page_releases_its_old_claimant(tmp_path):
     assert page_claim(page) is None
     assert not held_claims("prior")
     assert not (
-        service.session_claims("prior") / service.CLAIM.file(claim_path(page)).name
+        claims.session_claims("prior") / claims.CLAIM.file(claim_path(page)).name
     ).is_symlink()

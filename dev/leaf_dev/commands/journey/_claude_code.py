@@ -149,7 +149,7 @@ from leaf.base.harnesses.claude_code import (
 )
 from leaf.base.server import running_server
 from leaf.base.service import page_claim
-from leaf.base.state import turn_open
+from leaf.base.sessions import turn_open
 from leaf.commands.hook_transport import ATTENTION_OPENING
 from leaf.log.event_log import read_events
 from leaf_dev import ROOT

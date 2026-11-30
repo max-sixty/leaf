@@ -21,7 +21,7 @@ from interact_support import (
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import service as service_model
-from leaf.base import state as cleanup_model
+from leaf.base import sessions as sessions_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
@@ -45,8 +45,8 @@ def test_concurrent_receipts_observe_one_session_without_nesting_page_locks(
     claim_record = service_model.page_claim(claimed)
     assert claim_record is not None
     session_id = claim_record["id"]
-    cleanup_model.close_session_turn(session_id)
-    cleanup_model.prompt_turn(session_id)
+    sessions_model.close_session_turn(session_id)
+    sessions_model.prompt_turn(session_id)
     deliveries = []
     for page in pages[:2]:
         comment = append_carried_log_record(

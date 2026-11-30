@@ -20,7 +20,9 @@ from interact_support import (
     write_record,
 )
 
+from leaf.base import claims as claims_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import session as session_model
@@ -367,14 +369,14 @@ def test_an_explicit_native_watch_follows_foreign_claim_and_lifecycle_publicatio
         list(watch.tick())
 
         _write_during_native_wait(
-            watch, lambda: cleanup_model.end_session("foreign-owner"), monkeypatch
+            watch, lambda: sessions_model.end_session("foreign-owner"), monkeypatch
         )
         _write_during_native_wait(
             watch, lambda: record_claim(page_dir, id="foreign-successor"), monkeypatch
         )
         _write_during_native_wait(
             watch,
-            lambda: cleanup_model.close_session_turn("foreign-successor"),
+            lambda: sessions_model.close_session_turn("foreign-successor"),
             monkeypatch,
         )
         mark = watch.mark()
@@ -395,8 +397,8 @@ def test_failed_claim_discovery_publication_preserves_ownership(
         record_claim(page_dir, id=previous_owner)
     before = service_model.page_claim(page_dir)
     locator = (
-        service_model.session_claims("successor")
-        / service_model.CLAIM.file(service_model.claim_path(page_dir)).name
+        claims_model.session_claims("successor")
+        / claims_model.CLAIM.file(claims_model.claim_path(page_dir)).name
     )
     replace = service_model.os.replace
 
@@ -421,19 +423,19 @@ def test_native_watch_follows_a_prepared_claim_until_ownership_commits(
 ):
     """Discovery preparation and ownership commit can straddle a watch pass."""
     record_claim(page_dir, id="previous-owner")
-    cleanup_model.ensure_session("successor", {"pid": os.getpid()})
+    sessions_model.ensure_session("successor", {"pid": os.getpid()})
     harness = claude_code_model.ClaudeCodeHarness("successor", "Claude")
     prepared = service_model.prepare_claim(harness, page_dir)
-    partition = service_model.session_claims("successor")
+    partition = claims_model.session_claims("successor")
     partition.mkdir(parents=True)
     watch = session_model.Watch(harness)
     assert watch.acquire()
     commit_entered = threading.Event()
     allow_commit = threading.Event()
-    write = service_model.CLAIM.write
+    write = claims_model.CLAIM.write
 
     def held_commit(path, value):
-        if path == service_model.claim_path(page_dir):
+        if path == claims_model.claim_path(page_dir):
             commit_entered.set()
             assert allow_commit.wait(STATED_TIMEOUT), (
                 "ownership commit was not released"
@@ -443,7 +445,7 @@ def test_native_watch_follows_a_prepared_claim_until_ownership_commits(
     try:
         list(watch.tick())
         with monkeypatch.context() as publication:
-            publication.setattr(service_model.CLAIM, "write", held_commit)
+            publication.setattr(claims_model.CLAIM, "write", held_commit)
             with ThreadPoolExecutor(max_workers=1) as executor:
                 try:
 
@@ -475,8 +477,8 @@ def test_native_watch_follows_a_prepared_claim_until_ownership_commits(
                         # The mark planned again after subscribing, so the
                         # prepared claim is already among what it watches.
                         assert watch.change_pages is not None
-                        assert service_model.CLAIM.file(
-                            service_model.claim_path(page_dir)
+                        assert claims_model.CLAIM.file(
+                            claims_model.claim_path(page_dir)
                         ).name in {target.name for target in watch.change_pages[1]}
                     else:
                         mark = watch.mark()
@@ -484,8 +486,8 @@ def test_native_watch_follows_a_prepared_claim_until_ownership_commits(
                         assert watch.await_news(mark, timeout=STATED_TIMEOUT)
                     assert (
                         partition
-                        / service_model.CLAIM.file(
-                            service_model.claim_path(page_dir)
+                        / claims_model.CLAIM.file(
+                            claims_model.claim_path(page_dir)
                         ).name
                     ).is_symlink()
                     assert transaction_model.owned_pages("successor") == []
@@ -509,7 +511,7 @@ def test_native_watch_rearms_a_session_partition_created_after_startup(
     page_dir, tmp_path, monkeypatch
 ):
     record_claim(page_dir, id="explicit-foreign")
-    cleanup_model.ensure_session("new-partition", {"pid": os.getpid()})
+    sessions_model.ensure_session("new-partition", {"pid": os.getpid()})
     watch = session_model.Watch(
         claude_code_model.ClaudeCodeHarness("new-partition", "Claude"),
         pages=(page_dir,),
@@ -518,7 +520,7 @@ def test_native_watch_rearms_a_session_partition_created_after_startup(
     try:
         list(watch.tick())
         mark = watch.mark()
-        partition = service_model.session_claims("new-partition")
+        partition = claims_model.session_claims("new-partition")
         assert not partition.exists()
         partition.mkdir()
         assert watch.changes is not None

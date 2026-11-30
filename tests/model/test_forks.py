@@ -24,6 +24,7 @@ from leaf.agents.presence import read_work
 from leaf.base import leases as leases_model
 from leaf.base import page_memory as page_memory_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as state_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import hooks as hooks_model
@@ -125,7 +126,7 @@ def test_a_thread_message_reaches_the_session_at_once_and_its_line_goes_in_besid
         lambda harness, page, quoted: nudged.append(page) or True,
     )
     monkeypatch.setattr(endpoint_model, "claim_harness", lambda _claim: _Untitled())
-    state_model.close_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     status, admitted = endpoint_model.accept_event(
         claimed, {"kind": "comment", "revision": 1, "text": "Why a 2-second poll?"}
     )
@@ -186,7 +187,7 @@ def test_a_line_after_a_newer_message_leaves_one_its_turn_left_stopped(claimed):
         delivery_model.record_pickup(
             page, [asked], session=claim["id"], turn=claim["turn"]
         )
-    state_model.close_session_turn(claim["id"])
+    sessions_model.close_session_turn(claim["id"])
     again = said(claimed, "And why not a watch?", asked["id"])
     append_carried_log_record(
         claimed,
@@ -426,7 +427,7 @@ def test_the_running_tool_reaches_the_prompt(claimed):
 def long_thread(page_dir) -> tuple[dict, list[dict]]:
     """A thread of twelve answered messages: its opening comment, and the messages
     after it."""
-    state_model.close_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     opened = said(page_dir, "Which TTL should the quote cache use?")
     later = [thread_model.post_reply(page_dir, {"responds": opened["id"]}, "Ten.")]
     for n in range(1, 6):

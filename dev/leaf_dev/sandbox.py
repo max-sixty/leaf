@@ -179,7 +179,8 @@ def retire_sessions(payload: Path, state: Path) -> None:
             "-c",
             """
 import json
-from leaf.base.state import SESSION_SUFFIX, end_session, flocked, state_home
+from leaf.base.sessions import SESSION_SUFFIX, end_session
+from leaf.base.state import flocked, state_home
 from leaf.base.leases import adapter_lease_path
 from leaf.agents.codex_adapter import adapter_start_lock_path
 from leaf.pages.hosting import cmd_stop

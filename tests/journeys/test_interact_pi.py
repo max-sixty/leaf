@@ -18,7 +18,7 @@ from process.test_interact_pi import (  # noqa: F401 (fixtures)
 
 from leaf.base import leases as leases_model
 from leaf.base import service as service_model
-from leaf.base import state as cleanup_model
+from leaf.base import sessions as sessions_model
 from leaf.log import event_log as events_model
 
 
@@ -34,7 +34,7 @@ def test_the_pi_extension_carries_a_comment_into_a_new_run(
     claim = service_model.page_claim(page_dir)
     assert claim is not None
     assert (claim["harness"], claim["id"], claim["agent"]) == ("pi", "pi-s1", "Pi")
-    turn_record = cleanup_model.session_record("pi-s1")
+    turn_record = sessions_model.session_record("pi-s1")
     assert turn_record is not None
     assert turn_record["lifetime"] == {"pid": pi.pid}
 
@@ -44,7 +44,7 @@ def test_the_pi_extension_carries_a_comment_into_a_new_run(
     pi.emit("agent_start")
     assert pi.emit("agent_before_settle") is None
     pi.emit("agent_settled", idle=True)
-    turn_record_2 = cleanup_model.session_record("pi-s1")
+    turn_record_2 = sessions_model.session_record("pi-s1")
     assert turn_record_2 is not None
     closed_turn = turn_record_2["turn"]
 
@@ -61,7 +61,7 @@ def test_the_pi_extension_carries_a_comment_into_a_new_run(
     assert pi.emit("before_agent_start") is None
     assert page_state(page_dir)["pending"] == 1
     pi.emit("agent_start")
-    active = cleanup_model.session_record("pi-s1")
+    active = sessions_model.session_record("pi-s1")
     assert active is not None
     assert active["turn"] != closed_turn and active["turn_closed"] is None
     assert page_state(page_dir)["pending"] == 1
@@ -130,7 +130,7 @@ def test_the_pi_extension_carries_a_comment_into_a_new_run(
     assert (workflow["state"], workflow["seen"]) == ("waiting", True)
 
     pi.quit()
-    turn_record_3 = cleanup_model.session_record("pi-s1")
+    turn_record_3 = sessions_model.session_record("pi-s1")
     assert turn_record_3 is not None
     assert turn_record_3["ended"] is not None
 
@@ -162,7 +162,7 @@ def test_input_during_a_run_is_picked_up_only_once_pi_takes_it(page_dir, pi):
         [workflow] = page_state(page_dir)["workflows"]
         return workflow["seen"]
 
-    turn_record_4 = cleanup_model.session_record("pi-s1")
+    turn_record_4 = sessions_model.session_record("pi-s1")
     assert turn_record_4 is not None
     interrupted_turn = turn_record_4["turn"]
     assert not seen()
@@ -170,12 +170,12 @@ def test_input_during_a_run_is_picked_up_only_once_pi_takes_it(page_dir, pi):
     # That boundary still has the old aborted signal and cannot take input.
     assert pi.emit("turn_end", aborted=True) is None
     assert not seen()
-    turn_record_5 = cleanup_model.session_record("pi-s1")
+    turn_record_5 = sessions_model.session_record("pi-s1")
     assert turn_record_5 is not None
     assert turn_record_5["turn"] == interrupted_turn
     pi.emit("agent_settled", idle=True)
     assert pi.delivered(until=comment["id"]) == [comment["id"]]
-    turn_record_6 = cleanup_model.session_record("pi-s1")
+    turn_record_6 = sessions_model.session_record("pi-s1")
     assert turn_record_6 is not None
     assert turn_record_6["turn"] != interrupted_turn
     assert seen()
@@ -185,7 +185,7 @@ def test_a_reload_keeps_the_pi_session_and_its_watch(page_dir, pi):
     """`/reload` shuts the extension down and loads it again in the same session,
     so the session's claims stand and the reloaded extension watches them."""
     pi.reload()
-    turn_record_7 = cleanup_model.session_record("pi-s1")
+    turn_record_7 = sessions_model.session_record("pi-s1")
     assert turn_record_7 is not None
     assert turn_record_7["ended"] is None
     comment = append_carried_log_record(
@@ -267,7 +267,7 @@ def test_an_escape_leaves_input_handed_to_the_run_for_the_next_prompt(page_dir, 
     pi.emit("agent_settled", idle=True)
 
     def turn_closed():
-        record = cleanup_model.session_record("pi-s1")
+        record = sessions_model.session_record("pi-s1")
         assert record is not None
         return record["turn_closed"]
 
@@ -285,7 +285,7 @@ def test_an_escape_leaves_input_handed_to_the_run_for_the_next_prompt(page_dir, 
     *_, pickup = (
         e for e in events_model.read_events(page_dir) if e["kind"] == "pickup"
     )
-    turn_record = cleanup_model.session_record("pi-s1")
+    turn_record = sessions_model.session_record("pi-s1")
     assert turn_record is not None
     assert (pickup["kind"], pickup["events"], pickup["turn"]) == (
         "pickup",

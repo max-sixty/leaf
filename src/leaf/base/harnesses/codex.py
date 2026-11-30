@@ -12,7 +12,8 @@ from leaf.base.leases import adapter_is_live
 from leaf.base.machine import ancestry, process_argv
 from leaf.base.page_memory import Slot
 from leaf.base.refusals import Refused
-from leaf.base.state import PLUGIN_ROOT, chat_exists, session_record
+from leaf.base.sessions import chat_exists, session_record
+from leaf.base.state import PLUGIN_ROOT
 
 # One phrase, because the two remedies below name the same recovery: a `leaf
 # wait` already running in the task's shell tool, which the model reads by

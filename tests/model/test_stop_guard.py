@@ -60,7 +60,7 @@ from leaf.agents import thread as thread_model
 from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
 from leaf.base import service as service_model
-from leaf.base import state as cleanup_model
+from leaf.base import sessions as sessions_model
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.json_block import read_json_block
 from leaf.base.service import PREVIEW
@@ -93,7 +93,7 @@ def test_stop_hook_does_not_borrow_a_foreign_bare_waiter_lease(page_dir, monkeyp
         assert leases_model.lock_is_held(page_dir / "waiter.lock")
         assert not page_state(page_dir)["listening"]
 
-        cleanup_model.end_session(claim["id"])
+        sessions_model.end_session(claim["id"])
         assert page_state(page_dir)["listening"]
     finally:
         bare.close()
@@ -434,7 +434,7 @@ def test_an_acknowledged_comment_nobody_answered_holds_the_turn(
     moot = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "and C?"}
     )
-    cleanup_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     receive_through(claimed, last_deliverable_seq(claimed))
     hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
     assert moot["id"] in continued(capsys.readouterr().out)
@@ -457,7 +457,7 @@ def test_an_acknowledged_comment_nobody_answered_holds_the_turn(
         claimed,
         {"kind": "reply", "author": "user", "parent": item["id"], "text": "sqlite"},
     )
-    cleanup_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     receive_through(claimed, last_deliverable_seq(claimed))
     hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
     assert delivered_ref(claimed, answered["id"]) in continued(capsys.readouterr().out)
@@ -580,7 +580,7 @@ def test_idle_cannot_close_a_page_over_events_nobody_read(claimed, capsys):
     refused = CliRunner().invoke(cli_model.cli, ["page", "close", str(claimed)])
     assert refused.exit_code == 1
     assert "1 event nobody has picked up" in refused.output
-    cleanup_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     report = str(events_model.read_events(claimed)[-1]["seq"])
     assert (
         CliRunner()
@@ -742,7 +742,7 @@ def test_a_reaction_lets_the_turn_end_unanswered(claimed, printing, capsys):
         claimed,
         {"kind": "reply", "author": "user", "parent": answer["id"], "emoji": "👍"},
     )
-    cleanup_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     receive_through(claimed, last_deliverable_seq(claimed))
     hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
     assert capsys.readouterr().out == ""
@@ -967,7 +967,7 @@ def test_a_stop_reminder_recovers_the_exact_reply_address(
     which, with a queue adapter running, Stop hands into the ending turn.
     """
     codex_loop(page_dir)
-    cleanup_model.prompt_turn("codex-thread", "active")
+    sessions_model.prompt_turn("codex-thread", "active")
     waiter = _watched(page_dir)
     adapter = adapter_lease("codex-thread")
     try:
@@ -993,7 +993,7 @@ def test_a_stop_reminder_recovers_the_exact_reply_address(
                         "prior", "Prior owner", os.getpid()
                     )
                 )
-            cleanup_model.open_session_turn("prior")
+            sessions_model.open_session_turn("prior")
             original = delivery_model.read_delivery(
                 delivery_through(page_dir, latest["seq"])
             )
@@ -1004,7 +1004,7 @@ def test_a_stop_reminder_recovers_the_exact_reply_address(
             delivery_model.state_home().joinpath("deliveries").glob("*.json")
         )
 
-        cleanup_model.prompt_turn("codex-thread", "active")
+        sessions_model.prompt_turn("codex-thread", "active")
         hooks_model.cmd_hook(
             "codex",
             {
@@ -1055,7 +1055,7 @@ def test_a_stop_reminder_recovers_the_exact_reply_address(
         )
         assert reply.exit_code == 0, reply.output
         assert not owed_answers(page_dir)
-        cleanup_model.prompt_turn("codex-thread", "active")
+        sessions_model.prompt_turn("codex-thread", "active")
         hooks_model.cmd_hook(
             "codex",
             {

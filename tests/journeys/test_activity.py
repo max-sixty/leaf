@@ -12,6 +12,7 @@ from interact_support import (
 )
 
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.commands import cli as cli_model
 from leaf.records import activity as activity_model
@@ -37,7 +38,7 @@ def test_only_a_fresh_turn_whose_hooks_take_input_reads_listening(
     assert codex["turn_opened"] and not codex["turn_takes_input"]
     assert codex["listening"] is False
     assert codex["activity"]["presence"] == "away"
-    cleanup_model.record_hook_seen("codex-thread")
+    sessions_model.record_hook_seen("codex-thread")
     codex = page_state(codex_claimed_page)
     assert codex["turn_takes_input"] and codex["listening"] is False
     assert codex["activity"]["presence"] == "here"
@@ -88,10 +89,10 @@ def test_only_a_fresh_turn_whose_hooks_take_input_reads_listening(
 
     # A session whose record a Leaf of another shape wrote, with no
     # `turn_opened`, owes no belief either: this Leaf reads no record of it.
-    lifecycle = cleanup_model.session_record("s1")
+    lifecycle = sessions_model.session_record("s1")
     assert lifecycle is not None
-    path = cleanup_model.session_file("s1", cleanup_model.SESSION_SUFFIX)
-    cleanup_model.SESSION.remove(path)
+    path = cleanup_model.session_file("s1", sessions_model.SESSION_SUFFIX)
+    sessions_model.SESSION.remove(path)
     cleanup_model.write_json(
         path.with_name(f"{path.stem}@13{path.suffix}"),
         {

@@ -29,8 +29,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import NamedTuple
 
+from leaf.base.sessions import turn_closed, turn_open
 from leaf.base.standing import STRANDED, strength
-from leaf.base.state import turn_closed, turn_open
 from leaf.log.obligations import response_address
 from leaf.records.todos import TodoReading, last_start, start_reading
 

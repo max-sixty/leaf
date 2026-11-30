@@ -73,6 +73,7 @@ import { capitalized, counted } from "../../lib/words.js";
 import { describeFailure } from "../../lib/exception.js";
 import { rememberWriting } from "../../records/drafts.js";
 import { keys, paintKeysWithin } from "../../dom/keyboard/scopes.js";
+
 import { keeps } from "../../lib/keeps.js";
 import {
   advertisesKeys,
@@ -463,6 +464,9 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     // The frame and the rewrite's Send, mounted by the first paint.
     let frame = null;
     let seatedSend = null;
+    // The picture `addMedia` attached to a sent message since the last paint, which the
+    // next paint's draw brings into view.
+    let revealing = null;
     // A frame that fails takes its nodes away, so the editor, words and all, goes back
     // where the seat stands.
     const mountFrame = (props) =>
@@ -586,7 +590,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
         hidden: micShown || shut || (!corner && !(hasWords && ownWords)),
         empty: !hasWords,
         keys: sendBindings().flatMap(ariaBindings).join(" "),
-        binding: sendBindings()[0] ?? "",
+        binding: sendBindings()[0] ?? null,
         line: advertising ? lineKeyOf(sendKey()) : "",
         composing,
       };
@@ -622,6 +626,9 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
           : null;
       if (frame) frame.root.setProps(props);
       else frame = mountFrame(props);
+      // A picture attached since the last paint comes into view, once these props draw it.
+      if (revealing !== null) frame.root.send(attachedPicture(revealing));
+      revealing = null;
       if (sendSeat) {
         if (seatedSend) seatedSend.root.setProps(sendProps);
         else seatedSend = mountSend(sendProps, sendSeat);
@@ -946,11 +953,8 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
           return false;
         }
         attachedMedia.push(...paths);
+        revealing = attachedMedia.length - 1;
         draftChanged();
-        // A sent message's pictures stand under its words, where a new one can arrive out
-        // of view: it is the attachment's result, so it comes into view once it has its
-        // size, unless the user has moved on meanwhile.
-        frame?.root.send(attachedPicture(attachedMedia.length - 1));
         announce(images.length === 1 ? "Image added" : `${images.length} images added`);
         return true;
       } catch (error) {

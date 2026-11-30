@@ -27,14 +27,12 @@
    words' last line (`ArmSend`, lib/rest-arming.js); the frame says where the pointer
    stands (`data-lf-send-pointed`, `data-lf-send-armed`), which response.css reads. */
 import {
-  Command,
   Component,
   Effect,
   Html,
+  HtmlCommand,
   Mount,
-  Option,
   Queue,
-  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -43,24 +41,15 @@ import { Adopt, SameNode } from "../../readings/effect-root.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { counted } from "../../lib/words.js";
 import { restArming } from "../../lib/rest-arming.js";
-import { keys } from "../../dom/keyboard/scopes.js";
+import { DeclareKeys, DeclaredKeysSchema } from "../../dom/keyboard/scopes.js";
 import {
   KeySequence,
   keySequenceModel,
   neutralSteps,
 } from "../../dom/keyboard/key-sequence.js";
-import { retainUserIntent } from "../../dom/user-intent.js";
-import { scrollIntoView } from "../../readings/landing-scroll.js";
 
 /** What Shift+Return does in a box that holds lines, as its hint and Send's preview say it. */
 export const NEW_LINE = "New line";
-
-/** The keys a box declares on a node the frame drew, given that node: where the scope
- *  stands, and its rows. The box's owner makes each once, and the frame declares them
- *  on each node it draws for them (`DeclareKeys`). */
-
-// A function compares as itself (`Equal.equals`).
-const DeclaredKeysSchema = Schema.declare((value) => typeof value === "function");
 
 /** How far a drawing's thumbnail has got with the page behind its ink. */
 
@@ -73,11 +62,12 @@ const SendProps = Schema.Struct({
   disabled: Schema.Boolean,
   hidden: Schema.Boolean,
   // Whether the box is empty (`data-lf-empty`), and the keys that send it: all of them
-  // for `aria-keyshortcuts`, the one its preview shows as a chip, and where Return
-  // sends a box that holds lines, the key for a new line, which the preview says too.
+  // for `aria-keyshortcuts`, the one its preview shows as a chip, if any, and where
+  // Return sends a box that holds lines, the key for a new line, which the preview says
+  // too.
   empty: Schema.Boolean,
   keys: Schema.String,
-  binding: Schema.String,
+  binding: Schema.NullOr(Schema.String),
   line: Schema.String,
   // Whether an input method holds unfinished words, which a press on Send finishes by
   // taking the focus.
@@ -141,48 +131,17 @@ const FrameMessage = UiSchema.TaggedEnum({
   PointedSend: {},
   ArmedSend: {},
   LeftSend: {},
-  // The box's owner attached the picture at `index` to a sent message's pictures.
+  // The box's owner attached the picture at `index` to a sent message's pictures, in
+  // the props it gave last.
   AttachedPicture: { index: Schema.Number },
 });
 
-/** What the box's owner tells the frame. */
+/** What the box's owner tells the frame, once it has given the props that draw it. */
 export const attachedPicture = (index) => FrameMessage.AttachedPicture({ index });
 
 // A sent message's picture, by its place among them.
 const SentPicture = Html.ref("CompositionFrame.sentPicture", "p");
-// A picture attached to a sent message stands under its words, where it can arrive out
-// of view: it is the attachment's result, so it comes into view once it has its size,
-// unless the user has moved on meanwhile.
-const RevealPicture = Command.make(
-  "RevealPicture",
-  { args: { index: Schema.Number } },
-  ({ index }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const picture = Option.getOrNull(
-        yield* refs.lookup(SentPicture.at(String(index))),
-      );
-      if (!picture) return Component.noop;
-      const mayReveal = retainUserIntent();
-      yield* Effect.promise(() =>
-        (picture.querySelector("img")?.decode() ?? Promise.resolve()).catch(() => {}),
-      );
-      if (mayReveal()) scrollIntoView(picture, { block: "nearest" });
-      return Component.noop;
-    }),
-);
-
-// Declares a box's keys on the node the view drew for them, for as long as it stands.
-export const DeclareKeys = Mount.make(
-  "DeclareKeys",
-  { args: { declared: DeclaredKeysSchema } },
-  (node, { declared }) =>
-    Effect.sync(() => {
-      const { at, title, rows } = declared(node);
-      keys(at, title, rows);
-      return Component.noop;
-    }),
-);
+const noop = () => Component.noop;
 
 /** What the user asked of the box, which its owner decides on. */
 const FrameEvent = UiSchema.TaggedEnum({
@@ -251,7 +210,7 @@ const sendPress = (h, send, inFrame, pressed) =>
     // Send, so the box says it beside Send, with the key that makes a new line where
     // Return sends (annotations/preview.js).
     .prop("lfPreview", () => ({
-      keys: [[send.binding]],
+      keys: [send.binding === null ? [] : [send.binding]],
       detail: [
         send.line &&
           ((h) => [
@@ -420,8 +379,17 @@ export const CompositionFrame = Html.component({
     PointedSend: ($) => $.evolve({ send: "pointed" }),
     ArmedSend: ($) => $.evolve({ send: "armed" }),
     LeftSend: ($) => $.evolve({ send: "away" }),
+    // A sent message's pictures stand under its words, where a new one can arrive out
+    // of view: it is the attachment's result, so it comes into view. The owner decoded
+    // the picture before attaching it, so it draws at its size.
     AttachedPicture: ($, { index }) =>
-      $.props.sentMedia ? $.run(RevealPicture.make({ index })) : $,
+      $.props.sentMedia
+        ? $.run(
+            HtmlCommand.scrollIntoView(SentPicture.at(String(index)), noop, {
+              block: "nearest",
+            }),
+          )
+        : $,
   },
   view: (h, model) => {
     const props = h.props;

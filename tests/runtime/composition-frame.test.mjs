@@ -1,17 +1,18 @@
 /* The composition box's frame (annotations/composing/field-frame.js): what its presses
-   ask of its owner and where the pointer stands as to Send, as a story, and what it
-   draws from its props, as a scene, with no editor, draft or page behind it. The owner's
-   readings of the draft are composing-input.test.mjs's, and the frame on a page the
-   browser suite's. */
+   ask of its owner and where the pointer stands as to Send, as a story, what it draws
+   from its props, as a scene, with no editor, draft or page behind it, and what it
+   brings into view once drawn, mounted. The owner's readings of the draft are
+   composing-input.test.mjs's, and the frame on a page the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "@effect/ui/testing";
-import { Effect } from "/vendor/effect-ui.js";
-import { Adopt } from "/runtime/readings/effect-root.js";
+import { BrowserHost, Component, Effect, Html, Layer } from "/vendor/effect-ui.js";
+import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
+import { DeclareKeys } from "/runtime/dom/keyboard/scopes.js";
 import {
   ArmSend,
+  attachedPicture,
   CompositionFrame,
-  DeclareKeys,
 } from "/runtime/annotations/composing/field-frame.js";
 
 const editor = document.createElement("textarea");
@@ -137,4 +138,34 @@ test("a drawing's press says what its thumbnail holds of the page behind the ink
     const status = s.get(Locator.className("lf-drawing-context-status"));
     assert.equal(status.attrs?.hidden, undefined);
   });
+});
+
+test("a picture attached to a sent message comes into view in the draw that holds it", async (t) => {
+  /** @type {[Element, unknown][]} */
+  const revealed = [];
+  const host = Layer.succeed(Html.Host, {
+    ...BrowserHost.htmlHost,
+    scrollIntoView: (element, options) => revealed.push([element, options]),
+  });
+  const box = document.createElement("div");
+  document.body.append(box);
+  const sent = { ...props, sentMedia: true };
+  const { root, close } = mountChrome(
+    Component.provide(CompositionFrame, host),
+    sent,
+    box,
+    {
+      onEmit: () => {},
+    },
+  );
+  t.after(() => {
+    close();
+    box.remove();
+  });
+  root.setProps({ ...sent, media: ["/media/first.png", "/media/second.png"] });
+  root.send(attachedPicture(1));
+  await new Promise((resolve) => setTimeout(resolve));
+  const pictures = box.querySelectorAll(".lf-composer-media-item");
+  assert.equal(pictures.length, 2);
+  assert.deepEqual(revealed, [[pictures[1], { block: "nearest" }]]);
 });

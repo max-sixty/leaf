@@ -36,12 +36,11 @@ lf-code {
 /* The source wears a code block's frame and type (reading.css, `pre`), which are the
    widget's own whatever look the page takes. The gutter's ground runs the block's full
    height, notes included, so a note stands inside one block of code rather than cutting
-   it in two, and stays pinned to the scrollport's start edge while unwrapped code scrolls
-   horizontally. The lines paint the same ground in their own gutter cells, over a
+   it in two. The lines paint the same ground in their own gutter cells, over a
    highlighted line's tint. Each line hangs its wrapped rows from its own indent
    (below). It scrolls only sideways, `hidden` down, as a code block does, and suppresses
    the start-edge scroll fade (`--lf-more-fade-start: 0px`) so sticky line numbers stay
-   crisp while the trailing edge fades. */
+   crisp in scroll mode while the trailing edge fades. */
 .lf-code-source {
   display: block;
   margin: 0;
@@ -49,7 +48,6 @@ lf-code {
   border: 1px solid var(--lf-code-border);
   border-radius: var(--lf-r);
   overflow: auto hidden;
-  --lf-more-fade-start: 0px;
   background-color: var(--lf-pre-bg);
   color: var(--lf-code-ink);
   font-family: var(--lf-mono);
@@ -67,6 +65,7 @@ lf-code {
     var(--lf-code-border) calc(var(--lf-code-gutter) - 1px) var(--lf-code-gutter),
     transparent var(--lf-code-gutter)
   );
+  background-attachment: local;
 }
 .lf-code-source[data-lf-scroll-direction="rtl"] {
   --lf-code-gutter-dir: left;
@@ -312,6 +311,8 @@ lf-code.lf-rendered > pre {
     display: grid;
     grid-template-columns: minmax(max-content, 1fr);
     container-type: inline-size;
+    --lf-more-fade-start: 0px;
+    background-attachment: scroll;
   }
   .lf-code-source[data-lf-reader-wrap="scroll"] > .lf-code-line {
     white-space: pre !important;

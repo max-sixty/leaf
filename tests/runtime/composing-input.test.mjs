@@ -223,3 +223,18 @@ test("a send settling after the field leaves does not resubscribe the detached v
   await drawn();
   assert.equal(button.getAttribute("aria-disabled"), "true");
 });
+
+test("a frame that fails leaves the editor and its words on the page", async (t) => {
+  let alternate = null;
+  const { input, sync } = composer(t, { altLabel: () => alternate });
+  await drawn();
+  const report = globalThis.reportError;
+  globalThis.reportError = () => {};
+  t.after(() => (globalThis.reportError = report));
+  // A word the view can't draw, as a bug in a caller would give it.
+  alternate = Symbol("no word");
+  sync();
+  await drawn();
+  assert.equal(input.isConnected, true);
+  assert.equal(input.value, "Kept words");
+});

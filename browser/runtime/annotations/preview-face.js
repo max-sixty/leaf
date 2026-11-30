@@ -15,7 +15,8 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 
 import { voicedNodes } from "../base/voice.js";
-import { Adopt, isNode } from "../readings/effect-root.js";
+import { Adopt } from "../readings/effect-root.js";
+import { isNode } from "../lib/shadow-tree.js";
 import {
   KeySequence,
   keySequenceModel,

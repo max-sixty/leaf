@@ -298,7 +298,7 @@ import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
 import { holdFocus } from "./dom/focus.js";
 import { AUTHORED } from "./base/ui-marks.js";
 import { move } from "./dom/dom-move.js";
-import { adoptNodes, afterDraw, mountRoot } from "./readings/effect-root.js";
+import { SameNode, adoptNodes, afterDraw, mountRoot } from "./readings/effect-root.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
@@ -766,11 +766,6 @@ const OutputsMount = Mount.make(
  *  A node takes one Mount, so where `Keys` or another Mount stands on a node,
  *  `Outputs` stands on another. */
 export const Outputs = (values: Values) => OutputsMount({ values });
-
-// A node an arg holds, compared as itself.
-const SameNode = Schema.instanceOf(Node).annotate({
-  toEquivalence: () => (a: Node, b: Node) => a === b,
-});
 
 // The boxes the adapter puts among a light widget's children: the one its view draws
 // in and Leaf's failure box. They are told by identity, since an author's node may be

@@ -115,6 +115,7 @@ import {
 } from "../../dom/focus.js";
 
 import { connectOwner, whileConnected } from "../../dom/arrivals.js";
+import { move } from "../../dom/dom-move.js";
 import { applicationState } from "../../state/semantic-state.js";
 import { errorOver, passErrorsAt, raiseError } from "../../transport/errors.js";
 import { holdRendering } from "../../base/rendering.js";
@@ -315,8 +316,6 @@ export function createCompositionInputs({
     const seat = document.createElement("div");
     seat.className = "lf-compose-seat";
     ta.before(seat);
-    // The frame adopts the editor, which compares as itself among its props.
-    Equal.byReferenceUnsafe(ta);
     // Changes elsewhere in the page reach a field only when its own reading changes.
     const focusedHere = computed(() => {
       focusRevision();
@@ -508,8 +507,13 @@ export function createCompositionInputs({
     // The frame and the rewrite's Send, mounted by the first paint.
     let frame: ReturnType<typeof mountFrame> | null = null;
     let seatedSend: ReturnType<typeof mountSend> | null = null;
+    // A frame that fails takes its nodes away, so the editor, words and all, goes back
+    // where the seat stands.
     const mountFrame = (props: FrameProps) =>
-      mountChrome(CompositionFrame, props, seat, { onEmit: heard });
+      mountChrome(CompositionFrame, props, seat, {
+        onEmit: heard,
+        onFailure: () => seat.parentNode && move(seat.parentNode, ta, seat),
+      });
     const mountSend = (props: SendProps, into: Element) =>
       mountChrome(SendSeat, props, into, { onEmit: () => pressed() });
     function heard(event: FrameEventType) {
@@ -526,16 +530,14 @@ export function createCompositionInputs({
     let drawnWork: (() => void)[] = [];
     const whenDrawn = (work: () => void) => drawnWork.push(work);
     const afterPaint = (held: ReturnType<typeof holdFocus>) =>
-      afterDraw(() =>
-        untracked(() => {
-          held?.(ta);
-          paintKeysWithin(seat);
-          if (submitIn) paintKeysWithin(submitIn);
-          const work = drawnWork;
-          drawnWork = [];
-          for (const each of work) each();
-        }),
-      );
+      afterDraw(() => {
+        held?.(ta);
+        paintKeysWithin(seat);
+        if (submitIn) paintKeysWithin(submitIn);
+        const work = drawnWork;
+        drawnWork = [];
+        for (const each of work) each();
+      });
     const paint = () => {
       const hasWords = hasContent(draftValue());
       const advertising = advertisesKeys();

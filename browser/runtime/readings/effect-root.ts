@@ -62,6 +62,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { focusDestination } from "../dom/focus.js";
 import { leadChildren } from "../dom/dom-children.js";
+import { isNode } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "./landing-scroll.js";
 
 const microtasks = new Scheduler.MixedScheduler("sync");
@@ -159,18 +160,11 @@ export function mountChrome<Props, Model, Msg, Events>(
  *  no view transition holds the commit back (above). */
 export const afterDraw = (then: () => void) => Promise.resolve().then(then);
 
-/** Whether `value` is a node, made in this window or another. */
-export const isNode = (value: unknown): value is Node =>
-  typeof value === "object" &&
-  value !== null &&
-  typeof (value as Node).nodeType === "number" &&
-  typeof (value as Node).cloneNode === "function";
-// Nodes an arg holds, each compared as itself.
-const Nodes = Schema.Array(
-  Schema.declare<Node>(isNode).annotate({
-    toEquivalence: () => (a: Node, b: Node) => a === b,
-  }),
-);
+/** A node an arg or a prop holds, made in this window or another, compared as itself. */
+export const SameNode = Schema.declare<Node>(isNode).annotate({
+  toEquivalence: () => (a: Node, b: Node) => a === b,
+});
+const Nodes = Schema.Array(SameNode);
 const takeOut = (element: Element, nodes: readonly Node[]) => {
   for (const node of nodes) if (node.parentNode === element) element.removeChild(node);
 };

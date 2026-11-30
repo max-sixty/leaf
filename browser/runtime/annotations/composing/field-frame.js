@@ -35,14 +35,10 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Adopt } from "../../readings/effect-root.js";
+import { Adopt, SameNode } from "../../readings/effect-root.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { counted } from "../../lib/words.js";
 import { restArming } from "../../lib/rest-arming.js";
-
-// What the owner derives, which no one decodes, so each Schema checks only its shape,
-// and a node compares as itself.
-const SameNode = Schema.declare((value) => value instanceof Node);
 
 /** How far a drawing's thumbnail has got with the page behind its ink. */
 
@@ -135,35 +131,28 @@ export const ArmSend = Mount.makeStream("ArmSend", { args: {} }, (send) =>
     Effect.gen(function* () {
       const frame = send.parentElement;
       if (!frame) return;
-      let pointed = false;
       const arming = restArming(() => send, {
-        point: () => {
-          pointed = true;
-          Queue.offerUnsafe(queue, FrameMessage.PointedSend());
-        },
+        point: () => Queue.offerUnsafe(queue, FrameMessage.PointedSend()),
         arm: () => Queue.offerUnsafe(queue, FrameMessage.ArmedSend()),
-        unpoint: () => {
-          if (!pointed) return;
-          pointed = false;
-          Queue.offerUnsafe(queue, FrameMessage.LeftSend());
-        },
+        unpoint: () => Queue.offerUnsafe(queue, FrameMessage.LeftSend()),
       });
+      const listening = new AbortController();
+      const { signal } = listening;
+      frame.addEventListener("pointermove", arming.move, { signal });
+      frame.addEventListener("pointerleave", arming.move, { signal });
       // A press on the words puts Send away, so a second press of a double-click
       // selects rather than sends.
-      const down = (event) => {
-        if (!event.composedPath().includes(send)) arming.reset();
-      };
-      const typed = () => arming.reset();
-      frame.addEventListener("pointermove", arming.move);
-      frame.addEventListener("pointerleave", arming.move);
-      frame.addEventListener("pointerdown", down);
-      frame.addEventListener("input", typed);
+      frame.addEventListener(
+        "pointerdown",
+        (event) => {
+          if (!event.composedPath().includes(send)) arming.reset();
+        },
+        { signal },
+      );
+      frame.addEventListener("input", arming.reset, { signal });
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
-          frame.removeEventListener("pointermove", arming.move);
-          frame.removeEventListener("pointerleave", arming.move);
-          frame.removeEventListener("pointerdown", down);
-          frame.removeEventListener("input", typed);
+          listening.abort();
           arming.reset();
         }),
       );

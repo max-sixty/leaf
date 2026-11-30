@@ -19,7 +19,8 @@ from interact_support import (
 )
 from websockets.exceptions import WebSocketException
 
-from leaf.agents import inference
+from leaf.agents.inference import claude_code as claude_code_inference
+from leaf.agents.inference import codex as codex_inference
 from leaf.base.json_block import json_block
 from leaf.base.refusals import Refused
 from leaf.log import event_log
@@ -125,7 +126,9 @@ def test_llm_failures_do_not_retry(server, claimed, monkeypatch, failure):
         calls.append((args, kwargs))
         raise failure
 
-    monkeypatch.setattr(inference, "claude_code_generator", lambda _session: fail)
+    monkeypatch.setattr(
+        claude_code_inference, "claude_code_generator", lambda _session: fail
+    )
     status, answer = infer(server)
     assert status == 502, answer
     assert str(failure) in answer["error"]
@@ -147,7 +150,7 @@ def test_llm_requires_a_supported_active_claim(server, page_dir, module, monkeyp
             "durationMs": 1,
         }
 
-    monkeypatch.setattr(inference, "codex_generate", codex)
+    monkeypatch.setattr(codex_inference, "codex_generate", codex)
     status, answer = infer(server)
     assert status == 200, answer
     assert answer["value"] == {"headline": "From Codex"}
@@ -271,7 +274,9 @@ def test_llm_calls_overlap_and_leave_the_server_responsive(
         assert release.wait(timeout=STATED_TIMEOUT)
         return {"value": {"headline": "Done"}}
 
-    monkeypatch.setattr(inference, "claude_code_generator", lambda _session: generate)
+    monkeypatch.setattr(
+        claude_code_inference, "claude_code_generator", lambda _session: generate
+    )
     with ThreadPoolExecutor(max_workers=2) as pool:
         pending = [pool.submit(infer, server) for _ in range(2)]
         try:

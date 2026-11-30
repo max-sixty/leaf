@@ -96,8 +96,9 @@ from playwright.sync_api import BrowserContext, Locator, Page
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from leaf.agents import inference, thread_titles
+from leaf.agents import thread_titles
 from leaf.agents.delivery import pickup_receipts
+from leaf.agents.inference import base as inference_base
 from leaf.agents.thread import successful_replies
 from leaf.base.files import revision_path
 from leaf.base.findings import Finding
@@ -159,7 +160,7 @@ VISIBLE_REPLY_PATIENCE = 30_000
 VISIBLE_MESSAGE_PATIENCE = 2
 # How long the page server gets to title the thread after the turn ends: as long as
 # it asks again after a refusal, then the last request's own limit.
-TITLE_PATIENCE = thread_titles.RETRY_FOR + inference.TIMEOUT
+TITLE_PATIENCE = thread_titles.RETRY_FOR + inference_base.TIMEOUT
 # How long a harness journey's step waits for the session, and how long a session
 # must stay idle with a step's outcome before the step counts it settled.
 STEP_LIMIT = 300

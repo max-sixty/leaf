@@ -740,3 +740,52 @@ def test_below_workspace_breakpoint_stepping_keeps_the_deck_bar_below_sticky_hea
         header_box,
         bar_box,
     )
+
+
+def test_rapid_repeated_steps_land_without_trailing_motion(browser, serve):
+    """A deliberate step plays the deck's card animation, while another step within
+    the card's arrival time lands in one frame without starting new animations."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Rapid deck steps",
+                '<lf-deck id="deck">'
+                + card("one", "First?")
+                + card("two", "Second?")
+                + card("three", "Third?")
+                + card("four", "Fourth?")
+                + "</lf-deck>",
+            )
+        ),
+    )
+    page.emulate_media(reduced_motion="no-preference")
+    open_card(page, "one-ask")
+    page.wait_for_function(LANDED)
+    page.evaluate("""() => {
+      window.__lfClock = 1000;
+      performance.now = () => window.__lfClock;
+      window.__lfDeckAnimStarts = 0;
+      const own = Element.prototype.animate;
+      Element.prototype.animate = function (...args) {
+        if (this.closest?.('lf-deck')) window.__lfDeckAnimStarts += 1;
+        return own.apply(this, args);
+      };
+    }""")
+    page.locator(".lf-deck-forward").click()
+    open_card(page, "two-ask")
+    page.wait_for_function(LANDED)
+    after_first = page.evaluate("() => window.__lfDeckAnimStarts")
+    assert after_first > 0
+    # Step within ARRIVE_MS (260 ms) on the controlled clock: lands without motion.
+    page.evaluate("() => { window.__lfClock += 100; }")
+    page.keyboard.press("Enter")
+    open_card(page, "three-ask")
+    page.wait_for_function(LANDED)
+    assert page.evaluate("() => window.__lfDeckAnimStarts") == after_first
+    # Past ARRIVE_MS, a deliberate step animates again.
+    page.evaluate("() => { window.__lfClock += 300; }")
+    page.keyboard.press("Enter")
+    open_card(page, "four-ask")
+    page.wait_for_function(LANDED)
+    assert page.evaluate("() => window.__lfDeckAnimStarts") > after_first

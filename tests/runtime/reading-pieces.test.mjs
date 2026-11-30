@@ -1,20 +1,24 @@
 import "/runtime/stage-integration.js";
 /* The page's reading kept in pieces (readings/passages.js, `Piece`): the frame, which is the
-   page's words outside its parts with a fence where each part stands, and each datum
-   that is a part, read alone. Each kept piece must say what a fresh walk of the page says
-   of its words, so each kind of change drops every piece whose words or context it moved,
-   and only those: a change inside one part leaves every other part unread. */
+   page's words outside its parts with a fence where each part stands, each datum that is
+   a part, read alone, and each stretch, a widget's element read by a walk of its own whose
+   words the frame's reading puts back. Each kept piece must say what a fresh walk of the
+   page says of its words, so each kind of change drops every piece whose words or context
+   it moved, and only those: a change inside one part or stretch leaves every other piece
+   unread. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
 
 import { registry } from "/runtime/state/registry.js";
 import {
+  catchUpWords,
   documentOutline,
   elementReading,
   fencePassageParts,
   findQuote,
   pageReadingVersion,
+  pageRuns,
   pageText,
   quoteFrom,
   quotesChanged,
@@ -27,12 +31,20 @@ import {
 import { shadowStage } from "/runtime/dom/shadow-stage.js";
 
 let generation = 0;
-// A vocabulary no reading has been read against, which forgets every kept piece.
-const freshVocabulary = () =>
+// A vocabulary no reading has been read against, which forgets every kept piece. With
+// `drawn`, a module draws `lf-w`, `lf-staged` and the inline `lf-inline`, so each is a
+// stretch.
+const freshVocabulary = (drawn = false) =>
   Object.assign(registry, {
     "lf-staged": {
       shadow: true,
     },
+    "lf-inline": { inline: true, shadow: true },
+    $modules: drawn
+      ? Object.fromEntries(
+          ["lf-w", "lf-staged", "lf-inline"].map((tag) => [tag, `widgets/${tag}.js`]),
+        )
+      : {},
     $layer: { generation: `reading-pieces-${(generation += 1)}` },
   });
 
@@ -41,9 +53,10 @@ const datum = (id, inner) =>
 
 // Prose, three parts, a datum standing inside a line (which reads with the line), and a
 // declared tree holding two parts whose slots show the host's light children, one of
-// them a heading, and a slot outside them that shows a part among those children.
-const page = () => {
-  freshVocabulary();
+// them a heading, and a slot outside them that shows a part among those children. With
+// `drawn`, the host is a stretch.
+const page = (drawn = false) => {
+  freshVocabulary(drawn);
   document.body.innerHTML =
     '<main><h1>Title</h1><p id="intro">Intro words before the data</p>' +
     '<section id="s1"><h2>First section</h2>' +
@@ -147,24 +160,28 @@ const elements = (root = document.body) =>
       ? [element, ...elements(element.shadowRoot)]
       : [element],
   );
-// What the outline says of each element, the chain of what stands over it included.
+// What the outline says of every element, the chain of what stands over it included.
 const outlineOf = () => {
   const { outline, at, over, above } = documentOutline(document.body);
   const chain = (state) =>
     state ? [state.container, state.heading, ...chain(state.up)] : [];
+  const read = elements();
   return {
     outline: [...outline],
     at: outline.map((heading) => at.get(heading)),
-    over: elements().map((element) => chain(over.get(element))),
-    above: outline.map((heading) => [above.has(heading), above.get(heading)]),
+    over: read.map((element) => chain(over.get(element))),
+    above: read.map((element) => [above.has(element), above.get(element)]),
   };
 };
-// The outline put together from kept pieces must say what one read afresh says. Reading
-// afresh forgets every kept piece, so the next change finds none of this one's left.
-const assertOutline = (what) => {
+// The outline put together from kept pieces must say what one walk of the page read
+// afresh says, with no module drawing, so the frame is one walk. Reading afresh forgets
+// every kept piece, so the next change finds none of this one's left.
+const assertOutline = (what, drawn = false) => {
   const kept = outlineOf();
   freshVocabulary();
-  assert.deepEqual(kept, outlineOf(), `${what}: the outline`);
+  const walked = outlineOf();
+  freshVocabulary(drawn);
+  assert.deepEqual(kept, walked, `${what}: the outline`);
 };
 // Every piece read and kept, so a change has something to drop.
 const readEverything = () => {
@@ -172,6 +189,8 @@ const readEverything = () => {
   for (const element of document.querySelectorAll("[id]")) elementReading(element);
   outlineOf();
   readingElements(TAGS);
+  pageText();
+  pageRuns(() => true);
 };
 
 const by = (id) => document.getElementById(id);
@@ -350,20 +369,415 @@ test("a part's headings join the outline where no heading comes before them", ()
   assert.equal(at.get(heading), 0);
 });
 
-test("each change drops the pieces whose words or context it moved", () => {
-  for (const [what, change] of changes(page())) {
+for (const drawn of [false, true]) {
+  const where = drawn ? ", the host a stretch" : "";
+  test(`each change drops the pieces whose words or context it moved${where}`, () => {
+    for (const [what, change] of changes(page(drawn))) {
+      readEverything();
+      change();
+      assertPieces(what);
+    }
+  });
+
+  test(`each change drops the pieces whose outline it moved${where}`, () => {
+    for (const [what, change] of changes(page(drawn))) {
+      readEverything();
+      change();
+      assertOutline(what, drawn);
+    }
+  });
+}
+
+// Prose and widgets a module draws: one holding a datum, a heading and a widget of its
+// own, an inline one standing in a line, one after a break that waits for its words,
+// one holding nothing but a break between two runs of one line's words, one inside a
+// datum, a staged one whose slot shows its light children, an inline widget and a widget
+// among them; and widgets whose silent chrome holds words the walk reads, as package
+// authors may draw them: staged widgets, one with a status line beside it, a declared
+// label, a staged host whose slot shows a staged child, stages whose chrome holds the
+// slots that show their words, one of them bare text, a stage that wears chrome itself,
+// chrome another widget is put in, and chrome between two runs of a line's words; and
+// chrome in the frame itself holding a declared label, a staged widget and a datum.
+const drawnPage = () => {
+  freshVocabulary(true);
+  document.body.innerHTML =
+    '<main><h1>Title</h1><p id="intro">Intro words</p>' +
+    '<lf-w id="w1"><p id="w1a">Widget words</p><br>' +
+    datum("d1", '<p id="d1a">Datum in a widget</p>') +
+    '<h2 id="w1h">Widget heading</h2><p id="w1b">Under it</p>' +
+    '<lf-w id="w2"><p id="w2a">Nested words</p></lf-w><br></lf-w>' +
+    '<p id="line">Before <lf-inline id="i1">inline</lf-inline> after</p>' +
+    '<div id="row">Lead<br><lf-w id="w3">Three</lf-w>Tail</div>' +
+    '<div id="row2">Lead two<lf-w id="w4"><br></lf-w>Tail two</div>' +
+    datum("p1", '<lf-w id="w5"><p id="w5a">Widget in a datum</p></lf-w>') +
+    '<section id="s2"><h2>Second</h2><lf-staged id="host"></lf-staged></section>' +
+    '<lf-w id="w8"><div class="lf-ui"><div id="edit"><lf-staged id="inner">' +
+    "</lf-staged></div></div></lf-w>" +
+    '<lf-w id="w9"><div id="dest" class="lf-ui"></div><div id="plain"></div></lf-w>' +
+    '<lf-w id="w10"><div class="lf-ui"><section id="wrap">' +
+    '<span id="said" data-lf-said="">Said words</span></section></div></lf-w>' +
+    '<lf-w id="w11"><div id="dest2" class="lf-ui"></div></lf-w>' +
+    '<lf-w id="w12"><div class="lf-ui"><lf-staged id="host2"></lf-staged></div></lf-w>' +
+    '<lf-staged id="host3"></lf-staged><lf-staged id="host4"></lf-staged>' +
+    '<lf-staged id="host5"></lf-staged><lf-staged id="host6"></lf-staged>' +
+    '<lf-staged id="worn" class="lf-ui"></lf-staged>' +
+    '<lf-w id="w13"><p id="w13p">Status</p><div class="lf-ui"><div id="edit2">' +
+    '<lf-staged id="inner2"></lf-staged></div></div></lf-w>' +
+    '<lf-w id="w14"><div id="dest3" class="lf-ui"></div></lf-w>' +
+    '<lf-w id="w17"><div id="cw" class="lf-ui"><span id="said2" data-lf-said="">' +
+    "Wrapped label</span></div></lf-w>" +
+    '<lf-w id="w18"><div id="dest4" class="lf-ui"></div></lf-w>' +
+    '<lf-w id="w15"><div id="fb">foo<span class="lf-ui"><div id="mid"></div></span>bar' +
+    "</div></lf-w>" +
+    '<div id="fw" class="lf-ui"><span id="said3" data-lf-said="">Frame caption</span>' +
+    '</div><lf-w id="w19"></lf-w>' +
+    '<p>Alpha</p><div class="lf-ui">' +
+    datum("fd", "Frame datum") +
+    '<div id="fedit"><lf-staged id="fstage"></lf-staged></div><div id="fdest"></div>' +
+    "</div><p>Beta</p>" +
+    '<p id="outro">Outro</p></main>';
+  const host = document.querySelector("#host");
+  const staged = document.createElement("template");
+  staged.innerHTML = '<p id="drawn">Drawn <slot></slot></p><h3>Staged heading</h3>';
+  shadowStage(host, [...staged.content.childNodes]);
+  host.innerHTML =
+    '<b id="slotted">Slotted</b><lf-inline id="i2"></lf-inline>' +
+    '<lf-w id="w6"><h4>Slotted widget</h4><p id="w6a">Its words</p></lf-w>';
+  const inline = document.createElement("template");
+  inline.innerHTML = '<span>, slotted inline</span><slot id="wrap"></slot>';
+  shadowStage(by("i2"), [...inline.content.childNodes]);
+  const inner = document.createElement("template");
+  inner.innerHTML = '<h2 id="staged">Stage words</h2><p>Stage paragraph</p>';
+  shadowStage(by("inner"), [...inner.content.childNodes]);
+  const stage = (id, markup) => {
+    const template = document.createElement("template");
+    template.innerHTML = markup;
+    shadowStage(by(id), [...template.content.childNodes]);
+  };
+  stage("host2", '<p>Live <slot name="live"></slot></p>');
+  by("host2").innerHTML = '<lf-staged id="kid" slot="live"></lf-staged>';
+  stage("kid", "<b>Marked words</b>");
+  stage("host3", '<div class="lf-ui"><slot id="view" name="a"></slot></div>');
+  by("host3").innerHTML = '<p slot="a">First view</p><p slot="b">Second view</p>';
+  stage("host4", '<div class="lf-ui"><slot id="empty" name="none"></slot></div>');
+  by("host4").innerHTML = '<span slot="caption">Caption words</span>';
+  stage("host5", '<div class="lf-ui"><slot id="bare"></slot></div>');
+  by("host5").append("Bare words");
+  stage("host6", '<div class="lf-ui"><slot id="shown"></slot></div>');
+  by("host6").append("Shown words");
+  stage("worn", "<b>Worn words</b>");
+  stage("inner2", "<p>Second stage</p>");
+  stage("fstage", "<p>Frame stage</p>");
+};
+/** @param {string} markup */
+const fresh = (markup) => {
+  const template = document.createElement("template");
+  template.innerHTML = markup;
+  return template.content;
+};
+const drawnChanges = () => [
+  ["words edited in a widget", () => (by("w1a").firstChild.data = "Widget edited")],
+  ["words edited in an inline widget", () => (by("i1").firstChild.data = "in line")],
+  [
+    "words edited in an inline widget a slot shows",
+    () => (by("i2").shadowRoot.querySelector("span").firstChild.data = ", edited"),
+  ],
+  [
+    "chrome put on an empty slot of an inline widget a slot shows",
+    () => by("i2").shadowRoot.getElementById("wrap").classList.add("lf-ui"),
+  ],
+  [
+    "an element over a staged widget in chrome made editable",
+    () => by("edit").setAttribute("contenteditable", "true"),
+  ],
+  [
+    "words edited in that stage",
+    () => (by("inner").shadowRoot.querySelector("p").firstChild.data = "Stage wording"),
+  ],
+  [
+    "a staged widget moved from one widget's chrome to another's",
+    () => by("dest").append(by("inner")),
+  ],
+  ["the staged widget moved out of chrome", () => by("plain").append(by("inner"))],
+  [
+    "a declared label moved to another widget's chrome as its wrapper goes",
+    () => {
+      const label = by("said");
+      by("wrap").remove();
+      by("dest2").append(label);
+    },
+  ],
+  [
+    "a staged child of a host in chrome given another slot",
+    () => (by("kid").slot = "none"),
+  ],
+  [
+    "the slot in a stage's chrome renamed",
+    () => (by("host3").shadowRoot.getElementById("view").name = "b"),
+  ],
+  [
+    "an empty slot in a stage's chrome renamed to show a caption",
+    () => (by("host4").shadowRoot.getElementById("empty").name = "caption"),
+  ],
+  [
+    "a slot in a stage's chrome renamed away from the bare words it showed",
+    () => (by("host5").shadowRoot.getElementById("bare").name = "elsewhere"),
+  ],
+  [
+    "a slot in a stage's chrome showing bare words taken out",
+    () => by("host6").shadowRoot.getElementById("shown").remove(),
+  ],
+  ["a stage that wears chrome taken out", () => by("worn").remove()],
+  [
+    "words edited beside a stage in chrome and an element over it made editable",
+    () => {
+      by("w13p").firstChild.data = "Editing";
+      by("edit2").setAttribute("contenteditable", "true");
+    },
+  ],
+  [
+    "an empty widget put in another widget's chrome, read, then given a declared label",
+    () => {
+      by("dest3").append(Object.assign(document.createElement("lf-w"), { id: "w16" }));
+      readEverything();
+      const label = Object.assign(document.createElement("span"), {
+        textContent: "Late label",
+      });
+      label.setAttribute("data-lf-said", "");
+      by("w16").append(label);
+    },
+  ],
+  [
+    "chrome holding a declared label taken out, the label moved to another widget's",
+    () => {
+      const label = by("said2");
+      by("cw").remove();
+      by("dest4").append(label);
+    },
+  ],
+  [
+    "an element in chrome between two runs of a line's words stamped a datum",
+    () => {
+      by("mid").setAttribute("data-lf-projection", "w");
+      by("mid").setAttribute("data-lf-datum", "mid");
+    },
+  ],
+  [
+    "a declared label leaves the frame's chrome for a widget as its wrapper goes, unmarked",
+    () => {
+      const label = by("said3");
+      by("fw").remove();
+      by("w19").append(label);
+      label.removeAttribute("data-lf-said");
+    },
+  ],
+  [
+    "a datum in the frame's chrome unmarked",
+    () => by("fd").removeAttribute("data-lf-datum"),
+  ],
+  [
+    "an element over a staged widget in the frame's chrome made editable",
+    () => by("fedit").setAttribute("contenteditable", "true"),
+  ],
+  [
+    "a staged widget put in the frame's chrome",
+    () => {
+      const host = Object.assign(document.createElement("lf-staged"), { id: "fnew" });
+      const template = document.createElement("template");
+      template.innerHTML = "<p>New stage</p>";
+      shadowStage(host, [...template.content.childNodes]);
+      by("fdest").append(host);
+    },
+  ],
+  [
+    "words edited in a widget inside one",
+    () => (by("w2a").firstChild.data = "Nested edited"),
+  ],
+  [
+    "a break put at a widget's end",
+    () => by("w3").append(document.createElement("br")),
+  ],
+  ["the break before a widget taken out", () => by("row").querySelector("br").remove()],
+  ["words put in the widget that held only a break", () => by("w4").append("Four")],
+  [
+    "a heading put in a widget inside one",
+    () =>
+      by("w2").prepend(
+        Object.assign(document.createElement("h3"), { textContent: "Nested heading" }),
+      ),
+  ],
+  [
+    "a widget's words made a datum",
+    () => {
+      by("w1b").setAttribute("data-lf-projection", "w");
+      by("w1b").setAttribute("data-lf-datum", "w1b");
+    },
+  ],
+  [
+    "words edited in a datum a widget holds",
+    () => (by("d1a").firstChild.data = "Edited"),
+  ],
+  ["a datum's marker taken off", () => by("d1").removeAttribute("data-lf-datum")],
+  [
+    "a widget replaced",
+    () => by("w3").replaceWith(fresh('<lf-w id="w3">Again</lf-w>')),
+  ],
+  ["a widget added", () => by("s2").append(fresh('<lf-w id="w7"><p>Seven</p></lf-w>'))],
+  ["a widget moved into another", () => by("w1").append(by("w3"))],
+  ["a widget inside one removed", () => by("w2").remove()],
+  ["chrome put over a widget", () => by("w1").classList.add("lf-ui")],
+  ["chrome taken off it", () => by("w1").classList.remove("lf-ui")],
+  ["chrome put over a line holding a widget", () => by("row2").classList.add("lf-ui")],
+  [
+    "words edited in a widget a slot shows",
+    () => (by("w6a").firstChild.data = "Slotted edited"),
+  ],
+  ["a widget a slot showed shown by none", () => by("w6").setAttribute("slot", "none")],
+  [
+    "words edited in a widget inside a datum",
+    () => (by("w5a").firstChild.data = "In a datum"),
+  ],
+  [
+    "the datum around a widget unmarked",
+    () => by("p1").removeAttribute("data-lf-datum"),
+  ],
+  ["words edited in the widget it held", () => (by("w5a").firstChild.data = "Freed")],
+  ["a fence put around a widget", () => fencePassageParts(by("w1"))],
+];
+// What every reading of the frame says, from the pieces it keeps: its words and fences,
+// with each segment's facts, whether a break stood before it and where it stands, the
+// parts, the elements with `TAGS`, the outline, the blocks and a selection of the page.
+const readings = () => {
+  const frame = pageText();
+  const all = document.createRange();
+  all.selectNodeContents(document.body);
+  return {
+    raw: frame.raw,
+    fences: frame.fences,
+    segments: frame.segments.map((segment) => [
+      ...FACTS.map((key) => segment[key]),
+      segment.breakBefore,
+      segment.rawStart,
+    ]),
+    parts: readingParts(),
+    elements: readingElements(TAGS),
+    outline: outlineOf(),
+    runs: pageRuns(() => true).map(({ block, segments }) => [
+      block,
+      segments.map(({ node }) => node),
+    ]),
+    selected: facts(segmentsIn(all)),
+  };
+};
+
+// What the pieces of a page with stretches say, kept through a change, is what one walk
+// of the frame says: the page read afresh with no module drawing.
+test("a page with stretches reads as one walk of it, through each change", () => {
+  drawnPage();
+  const assertOneWalk = (what) => {
+    const kept = readings();
+    freshVocabulary();
+    const walked = readings();
+    freshVocabulary(true);
+    assert.deepEqual(kept, walked, `${what}: the readings`);
+  };
+  assertOneWalk("as first read");
+  for (const [what, change] of drawnChanges()) {
     readEverything();
     change();
-    assertPieces(what);
+    assertOneWalk(what);
   }
 });
 
-test("each change drops the pieces whose outline it moved", () => {
-  for (const [what, change] of changes(page())) {
-    readEverything();
-    change();
-    assertOutline(what);
+// How many times the reading asks an element whether it matches a selector, as the walk
+// does of each element it reaches, while `run` runs, counting the elements `counts` names.
+/** @param {(element: Element) => boolean} counts @param {() => void} run */
+const asks = (counts, run) => {
+  const { matches } = Element.prototype;
+  let asked = 0;
+  Element.prototype.matches = function (selector) {
+    if (counts(this)) asked += 1;
+    return matches.call(this, selector);
+  };
+  try {
+    run();
+  } finally {
+    Element.prototype.matches = matches;
   }
+  return asked;
+};
+
+// A widget's draw re-reads that widget: nothing is asked of an element outside it but
+// those over it, which say what the draw's place reads through.
+test("a change inside one stretch leaves the frame and the other pieces unread", () => {
+  drawnPage();
+  readEverything();
+  const drawn = by("w2");
+  const asked = asks(
+    (element) => !drawn.contains(element) && !element.contains(drawn),
+    () => {
+      by("w2a").firstChild.data = "Nested edited";
+      assert.match(pageText().raw, /Nested edited/);
+      documentOutline(document.body);
+      readingElements(TAGS);
+      readingParts();
+      pageRuns(() => true);
+    },
+  );
+  assert.equal(asked, 0, `${asked} questions asked outside the widget drawn`);
+});
+
+// A draw in one widget walks that widget, so it asks as many questions beside a
+// thousand widgets as beside a hundred.
+test("a draw in one widget walks it alone however many widgets the page holds", () => {
+  /** @param {number} n */
+  const asked = (n) => {
+    freshVocabulary(true);
+    const widgets = Array.from(
+      { length: n },
+      (_, i) => `<lf-w id="w${i}"><p>Widget ${i} words</p></lf-w>`,
+    );
+    document.body.innerHTML = `<main><p>Intro</p>${widgets.join("")}<p>Outro</p></main>`;
+    readingElements(TAGS);
+    documentOutline(document.body);
+    return asks(
+      () => true,
+      () => {
+        by(`w${n / 2}`).querySelector("p").firstChild.data = "Drawn again";
+        readingElements(TAGS);
+        readingParts();
+        documentOutline(document.body);
+      },
+    );
+  };
+  const [small, large] = [asked(100), asked(1000)];
+  assert.equal(
+    large,
+    small,
+    `${small} questions beside 100 widgets, ${large} beside 1000`,
+  );
+});
+
+// Each stretch's walk starts in the context the walk holding it reached it in, so
+// widgets nested twice as deep cost twice as many questions to read and to place, not
+// four times as many.
+test("widgets nested twice as deep cost a reading twice as much", () => {
+  /** @param {number} depth */
+  const asked = (depth) => {
+    freshVocabulary(true);
+    document.body.innerHTML = `<main>${"<lf-w>".repeat(depth)}<p>Words</p>${"</lf-w>".repeat(depth)}</main>`;
+    pageReadingVersion();
+    const words = document.querySelector("p");
+    return asks(
+      () => true,
+      () => {
+        readingElements(["p"]);
+        documentOutline(document.body).over.get(words);
+      },
+    );
+  };
+  const [small, large] = [asked(32), asked(64)];
+  assert.ok(large < small * 3, `${small} questions at 32 deep, ${large} at 64`);
 });
 
 // A slot shows what another slot passes on to it, so a change to what holds the first
@@ -578,4 +992,33 @@ test("hearing a paragraph put in the frame costs the same however many parts are
   };
   const [small, large] = [steps(100), steps(1000)];
   assert.equal(large, small, `${small} steps beside 100 parts, ${large} beside 1000`);
+});
+
+// A message is one piece: a change anywhere in it forgets its reading, in its chrome
+// too, and while the card holding it is out of the chrome.
+test("a message's reading follows a change anywhere in it", () => {
+  freshVocabulary(true);
+  document.body.innerHTML =
+    '<main><p>Page</p></main><div class="lf-chrome"><div id="card" data-lf-runtime>' +
+    '<div class="lf-msg-body"><h2>Message</h2><div class="lf-ui"><lf-staged id="a">' +
+    '</lf-staged></div><lf-staged id="b"></lf-staged></div></div></div>';
+  const card = by("card");
+  const message = card.querySelector(".lf-msg-body");
+  const heading = (text) =>
+    Object.assign(document.createElement("h3"), { textContent: text });
+  shadowStage(by("a"), [heading("In chrome")]);
+  const stage = shadowStage(by("b"), [heading("Before")]);
+  const names = () => documentOutline(message).outline.map((h) => h.textContent);
+  assert.deepEqual(names(), ["Message", "In chrome", "Before"]);
+  by("a").remove();
+  assert.deepEqual(names(), ["Message", "Before"], "a stage taken out of its chrome");
+  card.remove();
+  stage.replaceChildren(heading("After"));
+  catchUpWords();
+  document.querySelector(".lf-chrome").append(card);
+  assert.deepEqual(
+    names(),
+    ["Message", "After"],
+    "a stage redrawn while its card was out",
+  );
 });

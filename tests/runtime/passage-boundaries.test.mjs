@@ -294,21 +294,17 @@ test("a mark the runtime paints is not a change to what the page says", () => {
 
 test("the runtime's chrome repainting is not a change to what the page says", () => {
   document.body.innerHTML =
-    '<main><p>Alpha beta</p></main><div class="lf-ui" id="panel"><p>Panel</p></div>';
+    '<main><p>Alpha beta</p></main><div class="lf-chrome" id="panel"><p>Panel</p></div>';
   const first = pageText();
   assert.doesNotMatch(first.raw, /Panel/);
   // The floating panel re-renders on nearly every gesture — a drag on a large page
-  // wrote dozens of records, all under `.lf-ui`. The reading skips those
-  // words, so their churn is no reason to walk the page again.
+  // wrote dozens of records, all in the chrome root. No document reads its words, so
+  // their churn is no reason to walk the page again.
   const panel = document.querySelector("#panel");
   panel.innerHTML = "<p>Panel again</p><button>Reply</button>";
   panel.querySelector("p").firstChild.data = "Panel once more";
   panel.querySelector("button").setAttribute("data-lf-gen", "");
   panel.querySelector("button").classList.add("lf-ui");
-  // Chrome the runtime writes into the page's own blocks — a comment count — is chrome too.
-  document
-    .querySelector("main p")
-    .insertAdjacentHTML("beforeend", '<span class="lf-ui">1 comment</span>');
   assert.equal(pageText(), first, "chrome-only changes leave the reading unchanged");
 });
 

@@ -605,6 +605,7 @@ test("what a Mount moves as the first draw commits reaches the view, and the mes
   document.body.append(el);
   try {
     await Promise.all(pending);
+    assert.equal(el.querySelectorAll("output").length, 1);
     assert.equal(shown(el), "none/none");
   } finally {
     el.remove();
@@ -1621,15 +1622,187 @@ test("a Mount that moves an inputs signal during first draw updates the one stan
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Reentrant, { shadow: true, inputs: () => ({ note: note.value }) });
   const el = document.createElement(tag);
+  /** @type {PromiseLike<unknown>[]} */
+  const pending = [];
+  el.addEventListener("pending-task", (event) =>
+    pending.push(/** @type {any} */ (event).complete),
+  );
   document.body.append(el);
   try {
-    await Promise.resolve();
+    assert.equal(pending.length, 1);
+    await Promise.all(pending.splice(0));
     assert.equal(mountedCount, 1);
+    assert.equal(el.shadowRoot?.querySelectorAll(".note").length, 1);
     assert.equal(el.shadowRoot?.querySelector(".note")?.textContent, "from-mount");
     note.value = "after";
-    await Promise.resolve();
+    await Promise.all(pending.splice(0));
     assert.equal(el.shadowRoot?.querySelector(".note")?.textContent, "after");
   } finally {
     el.remove();
+  }
+});
+
+test("disconnecting, reconnecting, and setting state before a scheduled mount schedules the new connection's own mount", async () => {
+  const el = widget({ shadow: true });
+  const answer = (/** @type {Event} */ event) => event.preventDefault();
+  document.addEventListener("lf-connect", answer);
+  /** @type {PromiseLike<unknown>[]} */
+  const pending = [];
+  el.addEventListener("pending-task", (event) =>
+    pending.push(/** @type {any} */ (event).complete),
+  );
+  try {
+    document.body.append(el);
+    el.state = { decide: { value: "first" } };
+    assert.equal(pending.length, 1);
+    // Reconnect and deliver the new connection's state before the first microtask runs:
+    // the new connection must announce its own pending mount rather than piggybacking on
+    // the cancelled one.
+    el.remove();
+    document.body.append(el);
+    el.state = { decide: { value: "second" } };
+    assert.equal(pending.length, 2);
+    await Promise.all(pending);
+    assert.equal(shown(el), "second");
+  } finally {
+    document.removeEventListener("lf-connect", answer);
+    el.remove();
+  }
+});
+
+test("moving a widget whose inputs failed on connect reads inputs again in the new parent", () => {
+  const el = widget({
+    inputs: (host) => {
+      if (!host.closest(".ready")) throw new Error("missing host context");
+      return { note: "ok" };
+    },
+  });
+  const ready = document.createElement("div");
+  ready.className = "ready";
+  el.addEventListener("error", () => {});
+  document.body.append(el, ready);
+  try {
+    assert.equal(shown(el), undefined);
+    assert.ok(el.querySelector(".lf-error"));
+    ready.append(el);
+    assert.equal(el.querySelector(".lf-error"), null);
+    assert.equal(shown(el), "none");
+    assert.equal(el.querySelector(".note")?.textContent, "ok");
+  } finally {
+    ready.remove();
+    el.remove();
+  }
+});
+
+for (const shadow of [false, true])
+  test(`a ${shadow ? "hosted shadow" : "light"} widget moved during its own first draw keeps one root and draws cleanly`, async () => {
+    let runs = 0;
+    let closed = 0;
+    let connects = 0;
+    const tag = `lf-effect-${++tags}`;
+    const MoveSelf = Mount.make("MoveOnFirst", {}, (node) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          runs += 1;
+          if (runs === 1) {
+            const host = shadow
+              ? /** @type {ShadowRoot} */ (node.getRootNode()).host
+              : node.closest(tag);
+            host?.remove();
+            if (host) document.body.append(host);
+          }
+          return Component.noop;
+        }),
+        () =>
+          Effect.sync(() => {
+            closed += 1;
+          }),
+      ),
+    );
+    const Moving = Html.component({
+      name: "Moving",
+      props: Schema.Struct({ ...widgetProps }),
+      model: Schema.Struct({}),
+      message: Schema.Never,
+    }).make({
+      init: () => ({}),
+      update: {},
+      view: (h) =>
+        h.output
+          .onMount(MoveSelf())
+          .children(
+            String(/** @type {any} */ (h.props.state)?.decide?.value ?? "live"),
+          ),
+    });
+    defineWidget(tag, Moving, { shadow });
+    const el = /** @type {HTMLElement & {state: unknown}} */ (
+      document.createElement(tag)
+    );
+    const answer = (/** @type {Event} */ event) => {
+      if (event.composedPath()[0] !== el) return;
+      connects += 1;
+      if (shadow) event.preventDefault();
+    };
+    document.addEventListener("lf-connect", answer);
+    try {
+      document.body.append(el);
+      if (shadow) el.state = { decide: { value: "first" } };
+      await settled();
+      const root = el.shadowRoot ?? el;
+      assert.equal(connects, 1);
+      assert.equal(runs, 1);
+      assert.equal(closed, 0);
+      assert.equal(root.querySelectorAll("output").length, 1);
+      assert.equal(shown(el), shadow ? "first" : "live");
+      el.remove();
+      await settled();
+      assert.equal(closed, 1);
+      assert.equal(root.querySelectorAll("output").length, 0);
+    } finally {
+      document.removeEventListener("lf-connect", answer);
+      el.remove();
+    }
+  });
+
+test("inputs that reread or move the host during their first read mount one root with the latest reading", async () => {
+  // Case 1: first `inputs` run calls `reread()` synchronously.
+  let count = 0;
+  const rereadEl = widget({
+    inputs: (_host, reread) => {
+      count += 1;
+      if (count === 1) reread();
+      return { note: `n${count}` };
+    },
+  });
+  document.body.append(rereadEl);
+  try {
+    assert.equal(rereadEl.querySelector(".note")?.textContent, "n2");
+  } finally {
+    rereadEl.remove();
+  }
+
+  // Case 2: first `inputs` run moves the element into another parent.
+  const target = document.createElement("div");
+  document.body.append(target);
+  let moved = false;
+  const movedEl = widget({
+    inputs: (host) => {
+      if (!moved) {
+        moved = true;
+        target.append(host);
+      }
+      return { note: host.parentElement === target ? "moved" : "before" };
+    },
+  });
+  document.body.append(movedEl);
+  try {
+    assert.equal(movedEl.querySelectorAll("output").length, 1);
+    assert.equal(movedEl.querySelector(".note")?.textContent, "moved");
+    movedEl.remove();
+    await settled();
+    assert.equal(movedEl.querySelectorAll("output").length, 0);
+  } finally {
+    movedEl.remove();
+    target.remove();
   }
 });

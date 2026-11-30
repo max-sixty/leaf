@@ -302,6 +302,10 @@ export function createTargetPicker({
   // hints' field offers and take it away again.
   // The picker's opener is the control the user was on as it opened (dom/focus.js,
   // `openLayer`); a close that restores hands them back to it as it closes.
+  // The picker stands before the page yields to it (`enterPageMode`), so a panel view
+  // the yield puts away is drawn away in a paint that already shows the picker's
+  // stance, rather than in one that draws the row without it for the picker's own
+  // paint to put back.
   function setTargetPicker(
     on: boolean,
     restore: boolean = false,
@@ -309,12 +313,12 @@ export function createTargetPicker({
   ) {
     if (on && (!anchoringIsReady() || (mode === "hints" && !canChoose()))) return;
     if (on) {
+      openLayer(pageSearchInput);
+      paintTargetPicker(on, mode);
       enterPageMode("target-picker", () => closeTargetPicker(), {
         nestIn: "design",
         keepsView: mode === "search",
       });
-      openLayer(pageSearchInput);
-      paintTargetPicker(on, mode);
       return;
     }
     leavePageMode("target-picker");

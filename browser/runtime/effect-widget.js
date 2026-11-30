@@ -76,7 +76,10 @@
    `set` throws a value the widget won't take, which the script hears at its
    assignment, as lf-sample.ts's read-only readings do; a message the Model ignores
    would tell it nothing. Out of the document a member reads the Model the closed root
-   ended with, and a set waits for the next root. A property or member the page set before
+   ended with, and a set waits for the next root, which takes the waiting sets in the
+   order they were made. A member set from a listener while the root takes them lands
+   ahead of those still to come, since Effect UI dispatches the events a message's
+   update emits before its `send` returns. A property or member the page set before
    the tag was defined counts, so either module may load first.
 
    `options.statics` are the class's static members Leaf reads off a widget's class,

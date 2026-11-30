@@ -589,7 +589,7 @@ test("a thread commits when drawn, and abandoned renders call nothing", async (t
         wireInput: () =>
           Object.assign(() => {}, {
             value: () => "",
-            button: null,
+            button: () => null,
             load() {},
             cancelDictation() {},
           }),

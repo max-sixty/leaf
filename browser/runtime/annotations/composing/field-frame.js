@@ -75,7 +75,9 @@ const SendProps = Schema.Struct({
 });
 
 const FrameProps = Schema.Struct({
-  editor: SameNode,
+  // The box's own nodes the field holds, which the frame never draws: its editor, then
+  // any of its owner's beside the words.
+  nodes: Schema.Array(SameNode),
   send: Schema.NullOr(SendProps),
   // Whether the box holds words (`data-lf-words`).
   words: Schema.Boolean,
@@ -401,7 +403,7 @@ export const CompositionFrame = Html.component({
         .attr("data-lf-words", props.words ? "" : undefined)
         .attr("data-lf-send-pointed", model.send === "away" ? undefined : "")
         .attr("data-lf-send-armed", model.send === "armed" ? "" : undefined)
-        .onMount(Adopt({ nodes: [props.editor] }))
+        .onMount(Adopt({ nodes: props.nodes }))
         .children(
           props.sentMedia ? shelf(h, props) : null,
           send

@@ -3,7 +3,7 @@
  * browser owns the fold; HeldReading lets the report stay still while it is read. */
 import { Component, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
-import { withHeldReading } from "../held-reading.js";
+import { withHeldReading } from "./held-reading.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { readReports, readWork } from "/runtime/widget-api.js";
 import { ShowHeld } from "/runtime/widget-services.js";

@@ -130,6 +130,7 @@ import {
   uiInside,
 } from "../base/ui-marks.js";
 import { keptEach, unkept, version } from "../state/kept.js";
+import { untracked } from "/vendor/signals-core.js";
 import { liveStages } from "../dom/arrivals.js";
 import {
   declaredIn,
@@ -249,7 +250,9 @@ function settlements() {
 function retiredSlot(el) {
   const holder = upFrom(el);
   if (!holder?.id || el.ownerDocument !== document) return false;
-  const settlement = settlements().get(holder.id);
+  // Untracked, as `drainReading` reads it: the piece this slot stands in is forgotten
+  // when its holder's settlement moves.
+  const settlement = untracked(settlements).get(holder.id);
   return (
     settlement?.tag === holder.localName && settlement.retires.includes(el.localName)
   );
@@ -286,6 +289,8 @@ export function renderRetired(el, outcome) {
 // detaching the anchor a user put on it and taking the mark out from under a thread
 // still open, where the same suggestion on the page keeps both.
 export function settledAway(el) {
+  // A reader outside the walk follows the settlements it answers from.
+  settlements();
   let at = el;
   for (; at; at = upFrom(at)) if (retiredSlot(at)) return true;
   const nodes = [...el.childNodes];
@@ -1241,6 +1246,9 @@ function linesFrom(segments) {
 // somewhere else, as a link's preview does, and `until` stops at an element
 // (`textNodesUnder`).
 export const says = (el, options = {}) => {
+  // A widget's reactive reading of words follows the settlements, as `settledAway` does;
+  // the walk below reads them untracked.
+  settlements();
   const segments = textNodesUnder(el, "says", null, options.format, options);
   return options.format === "lines" ? linesFrom(segments) : quoteFrom(segments);
 };
@@ -1724,6 +1732,22 @@ const WATCH_READING = {
 };
 let readingVocabulary;
 let readingSettled;
+// The settlements the reading was made under.
+let readingHolders = null;
+// The holders whose settlement differs between `before` and `after`, or null where one
+// isn't the element of its tag the document's id names, as one in a declared stage or a
+// message body, or one whose id another element also bears.
+function movedHolders(before, after) {
+  const moved = [];
+  for (const id of new Set([...before.keys(), ...after.keys()])) {
+    const [was, now] = [before.get(id), after.get(id)];
+    if (JSON.stringify(was) === JSON.stringify(now)) continue;
+    const holder = document.getElementById(id);
+    if (!holder || holder.localName !== (now ?? was)?.tag) return null;
+    moved.push(holder);
+  }
+  return moved;
+}
 let watcher = null;
 // The document whose reading a node stands in: a message's body, which is a document of
 // its own (`authoredScope`), or the page's. A node in a Leaf surface outside any message
@@ -2079,12 +2103,18 @@ function hear(records) {
 // A change no record reports, to what the walk reads at `node` and under it: the reading
 // of the document it stands in is forgotten, and where that is the page's, so are the
 // pieces it touches (`forgetPiece`), and its hearers hear it.
-function changedAt(node) {
-  const scope = readingDocument(node);
-  forget(scope);
-  if (!scope || scope !== pageDocument()) return;
+function changedAt(...nodes) {
+  const page = pageDocument();
   const beneath = new Set();
-  forgetPiece(node, true, beneath);
+  let paged = false;
+  for (const node of nodes) {
+    const scope = readingDocument(node);
+    forget(scope);
+    if (!scope || scope !== page) continue;
+    forgetPiece(node, true, beneath);
+    paged = true;
+  }
+  if (!paged) return;
   forgetPartsBeneath(beneath);
   tellHearers(NOTHING_CHANGED);
 }
@@ -2322,11 +2352,27 @@ export function readingParts() {
   return (partRoots ??= Object.freeze(partsIn(frameCollected())));
 }
 // Takes the changes the watcher holds, and forgets the whole reading where the
-// vocabulary or a settlement moved.
+// vocabulary moved. A settlement that moved is a change at each holder whose outcome
+// it moved (`changedAt`), so only the pieces those holders stand in are read again; a
+// holder this document doesn't hold forgets the whole reading.
 function drainReading() {
   hear(watchReading().takeRecords());
   const vocabulary = registry.$layer?.generation;
-  settlements();
+  const before = readingHolders;
+  // Read untracked: a reading kept as a `computed` depends on the pieces it read, which
+  // a moved settlement forgets below, not on every settlement on the page.
+  const holders = untracked(settlements);
+  const moved =
+    vocabulary === readingVocabulary && before && settledKey !== readingSettled
+      ? movedHolders(before, holders)
+      : null;
+  if (moved) {
+    readingSettled = settledKey;
+    readingHolders = holders;
+    changedAt(...moved);
+    return;
+  }
+  readingHolders = holders;
   if (vocabulary !== readingVocabulary || settledKey !== readingSettled) {
     documents = new WeakMap();
     frame = null;

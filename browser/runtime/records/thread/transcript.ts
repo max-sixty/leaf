@@ -262,7 +262,7 @@ const ThreadMessagesMessage = UiSchema.TaggedEnum({
   // A message leaving the thread finished folding away.
   FoldedAway: { key: Schema.String },
 });
-export const ThreadMessagesEvent = UiSchema.TaggedEnum({
+const ThreadMessagesEvent = UiSchema.TaggedEnum({
   RequestedEdit: { key: Schema.String },
   RequestedTodo: { todo: Schema.String },
   PickedReaction: { key: Schema.String, emoji: Schema.String },
@@ -733,7 +733,10 @@ function messageView(
       " ",
       news === undefined
         ? null
-        : NewsNotice(h, { key: "news", props: { news, primary: true, reflows: false } }),
+        : NewsNotice(h, {
+            key: "news",
+            props: { news, primary: true, reflows: false },
+          }),
       h.span.class("lf-msg-control-room").children(controlsView(h, row)),
     );
   const body = h.div
@@ -1499,7 +1502,6 @@ export class Transcript {
     this.#folding.clear();
     for (const handle of this.#handles.values()) handle.retire();
   }
-
 }
 
 // The face of a step the work in hand does not speak through: the step, still.

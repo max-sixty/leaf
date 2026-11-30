@@ -74,7 +74,9 @@ export const pinnedReply = (reply: Element | null | undefined) =>
 // asking `regionScrollBehavior`: the transcript is a registered region only in a floating
 // card, and elsewhere that reading would answer for the threads list around it.
 const separateTranscript = (held: Element) => {
-  const transcript = held.querySelector(":scope > .lf-thread-view > .lf-thread-transcript");
+  const transcript = held.querySelector(
+    ":scope > .lf-thread-view > .lf-thread-transcript",
+  );
   return transcript && userScrollport(getComputedStyle(transcript).overflowY)
     ? transcript
     : null;

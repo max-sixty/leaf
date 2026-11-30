@@ -134,14 +134,7 @@ import { counted } from "../../lib/words.js";
 import { growthIsSeen, whenNone } from "../../dom/geometry.js";
 import { offerAction, pressAttributes } from "../../lib/controls.js";
 import { keeps, keepsText } from "../../lib/keeps.js";
-import {
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Schema,
-  Stream,
-} from "/vendor/effect-ui.js";
+import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { itself } from "../../readings/effect-root.js";
 import { keys } from "../../dom/keyboard/scopes.js";
 import { focusThread } from "./focus.js";

@@ -652,7 +652,9 @@ const settlementProps = (
   return {
     reopen,
     label:
-      reopen && model.resolvedBy ? `✓ ${model.resolvedBy} · ${state.label}` : state.label,
+      reopen && model.resolvedBy
+        ? `✓ ${model.resolvedBy} · ${state.label}`
+        : state.label,
     keys: reopen ? settle.reopen : settle.resolve,
   };
 };
@@ -984,6 +986,7 @@ export class ThreadView {
       this.#viewProps = {
         ...this.#emptyView(),
         line: node(inLine),
+        lined,
         scrolls: Boolean(scroller),
       };
       this.#view = mountChrome(ThreadCardView, this.#props(), this.node, {
@@ -1058,6 +1061,7 @@ export class ThreadView {
     this.#quoteEffect ??= effect(() => this.#followQuote());
     this.#viewProps = {
       line: node(inLine),
+      lined,
       scrolls: Boolean(scroller),
       ...this.#quoteProps(),
       news: lined ? null : (model.news ?? null),
@@ -1174,6 +1178,7 @@ export class ThreadView {
   #emptyView() {
     return {
       line: null,
+      lined: false,
       scrolls: false,
       ...this.#quoteProps(),
       news: null,

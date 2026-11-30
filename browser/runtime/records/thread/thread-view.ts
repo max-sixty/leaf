@@ -141,13 +141,18 @@ const ThreadCardProps = Schema.Struct({
   line: Schema.NullOr(Schema.declare((value): value is HTMLElement => isObject(value))),
   // Whether a box scrolls the messages, which the jumps stand over.
   scrolls: Schema.Boolean,
-  quote: Schema.NullOr(Schema.declare((value): value is QuoteReading => isObject(value))),
+  quote: Schema.NullOr(
+    Schema.declare((value): value is QuoteReading => isObject(value)),
+  ),
   // Whether the quote shows, and whether its label names the headings over words with
   // no place of their own (thread-card.js, `ThreadOutlets`, `quote`).
   quoteShown: Schema.Boolean,
   quoteTrail: Schema.Boolean,
   quoteId: Schema.String,
   transcript: Schema.declare((value): value is TranscriptProps => isObject(value)),
+  // Whether a head line holds the notice and the settlement, outside the thread or in
+  // it; else they stand in its body, the notice hidden while no news waits.
+  lined: Schema.Boolean,
   // The notice and the settlement, where they stand in the thread's body.
   news: Schema.NullOr(
     Schema.declare((value): value is NonNullable<NewsNoticeProps["news"]> =>
@@ -156,7 +161,9 @@ const ThreadCardProps = Schema.Struct({
   ),
   settlement: Schema.NullOr(SettlementProps),
   // The composer's reply row, where it stands in the thread.
-  reply: Schema.NullOr(Schema.declare((value): value is HTMLElement => isObject(value))),
+  reply: Schema.NullOr(
+    Schema.declare((value): value is HTMLElement => isObject(value)),
+  ),
   // Who keeps the room the reply holds (reply-continuity.js).
   gap: Schema.declare((value): value is (node: HTMLElement) => void =>
     isFunction(value),
@@ -194,7 +201,11 @@ type H = Html.H<Msg>;
 // The room the reply keeps, which its keeper writes (reply-continuity.js).
 const PlaceGap = Mount.make(
   "ThreadCardView.gap",
-  { args: { gap: itself((value): value is (node: HTMLElement) => void => isFunction(value)) } },
+  {
+    args: {
+      gap: itself((value): value is (node: HTMLElement) => void => isFunction(value)),
+    },
+  },
   (node: HTMLElement, { gap }) =>
     Effect.sync(() => {
       gap(node);
@@ -364,7 +375,8 @@ export const ThreadCardView = Html.component({
       props: props.transcript,
       onEmit: {
         RequestedEdit: ({ key }) => ThreadCardMessage.RequestedEditTranscript({ key }),
-        RequestedTodo: ({ todo }) => ThreadCardMessage.RequestedTodoTranscript({ todo }),
+        RequestedTodo: ({ todo }) =>
+          ThreadCardMessage.RequestedTodoTranscript({ todo }),
         PickedReaction: ({ key, emoji }) =>
           ThreadCardMessage.PickedReactionTranscript({ key, emoji }),
         PressedNewReply: () => ThreadCardMessage.PressedNewReplyTranscript(),
@@ -383,9 +395,15 @@ export const ThreadCardView = Html.component({
       // Beside the first header the notice is a box of its own on that header's line,
       // anchored to the header beside the controls' box at its end (surfaces.css,
       // `.lf-thread-content > .lf-thread-news`); its words change in place.
-      news
-        ? NewsNotice(h, { key: "news", props: { news, primary: false, reflows: true } })
-        : null,
+      // It stands for as long as the view does, hidden while no news waits, so the
+      // room the first header holds for it stays on it (thread-card.js,
+      // `#retainHeaderSlot`).
+      props.lined
+        ? null
+        : NewsNotice(h, {
+            key: "news",
+            props: { news, primary: false, reflows: true },
+          }),
       news || settlement
         ? h.div
             .key("controls")
@@ -403,29 +421,32 @@ export const ThreadCardView = Html.component({
     // A head line standing in the thread stands over its messages in the card's grid
     // (annotation-chrome.css), so the two stand as the view's own children rather than
     // in a content region.
-    return h.div
-      .class("lf-thread-view")
-      .children(
-        ...(props.line
-          ? [
-              h.div
-                .key("line")
-                .class("lf-thread-line")
-                .onMount(Adopt({ nodes: [props.line] })),
-              ...body,
-            ]
-          : [h.div.key("content").class("lf-thread-content").children(...body)]),
-        h.div
-          .key("gap")
-          .class("lf-reply-space")
-          .attr("aria-hidden", "true")
-          .onMount(PlaceGap({ gap: props.gap })),
-        props.reply
-          ? h.div
-              .key("reply")
-              .class("lf-thread-reply-box")
-              .onMount(Adopt({ nodes: [props.reply] }))
-          : null,
-      );
+    return h.div.class("lf-thread-view").children(
+      ...(props.line
+        ? [
+            h.div
+              .key("line")
+              .class("lf-thread-line")
+              .onMount(Adopt({ nodes: [props.line] })),
+            ...body,
+          ]
+        : [
+            h.div
+              .key("content")
+              .class("lf-thread-content")
+              .children(...body),
+          ]),
+      h.div
+        .key("gap")
+        .class("lf-reply-space")
+        .attr("aria-hidden", "true")
+        .onMount(PlaceGap({ gap: props.gap })),
+      props.reply
+        ? h.div
+            .key("reply")
+            .class("lf-thread-reply-box")
+            .onMount(Adopt({ nodes: [props.reply] }))
+        : null,
+    );
   },
 });

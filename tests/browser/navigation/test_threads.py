@@ -1208,7 +1208,9 @@ def test_inline_thread_surface_has_room_without_focus_reflow(browser, serve):
 
     # The reply box runs to the card's sides and foot, inside its hairline; the
     # thread's controls and messages keep their room inside its padding.
-    reply_row = thread.locator(":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply").evaluate(
+    reply_row = thread.locator(
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply"
+    ).evaluate(
         """row => { const box = row.getBoundingClientRect();
           const card = row.closest('.lf-page-thread').getBoundingClientRect();
           return [box.left - card.left, card.right - box.right, card.bottom - box.bottom]; }"""

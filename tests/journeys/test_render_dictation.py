@@ -102,7 +102,9 @@ def test_every_comment_surface_shares_the_empty_microphone_and_typed_send(
     field = enter_words(first, "An earlier shuttle would help.")
     with sending(page, "widget comment"):
         field.press("Enter")
-    widget_reply = page.locator("#proposal .lf-page-thread > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply")
+    widget_reply = page.locator(
+        "#proposal .lf-page-thread > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply"
+    )
     expect(widget_reply).to_be_visible()
     field = enter_words(widget_reply, "Especially on Sunday mornings.")
     with sending(page, "widget reply"):

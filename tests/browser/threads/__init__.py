@@ -534,7 +534,9 @@ def pressed_send_surface(browser, serve, surface):
         )
         # The box gives way to the thread it starts, and leaves the user on it.
         after = seat.locator(":scope > .lf-page-thread")
-        reply = after.locator(":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text")
+        reply = after.locator(
+            ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+        )
     elif surface == "diff-reply":
         url, root = long_diff_thread(serve)
         page = open_page(browser, url)

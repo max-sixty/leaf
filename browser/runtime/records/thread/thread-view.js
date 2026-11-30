@@ -137,6 +137,9 @@ const ThreadCardProps = Schema.Struct({
   quoteTrail: Schema.Boolean,
   quoteId: Schema.String,
   transcript: Schema.declare((value) => isObject(value)),
+  // Whether a head line holds the notice and the settlement, outside the thread or in
+  // it; else they stand in its body, the notice hidden while no news waits.
+  lined: Schema.Boolean,
   // The notice and the settlement, where they stand in the thread's body.
   news: Schema.NullOr(Schema.declare((value) => isObject(value))),
   settlement: Schema.NullOr(SettlementProps),
@@ -173,7 +176,11 @@ export const ThreadCardEvent = UiSchema.TaggedEnum({
 // The room the reply keeps, which its keeper writes (reply-continuity.js).
 const PlaceGap = Mount.make(
   "ThreadCardView.gap",
-  { args: { gap: itself((value) => isFunction(value)) } },
+  {
+    args: {
+      gap: itself((value) => isFunction(value)),
+    },
+  },
   (node, { gap }) =>
     Effect.sync(() => {
       gap(node);
@@ -359,9 +366,15 @@ export const ThreadCardView = Html.component({
       // Beside the first header the notice is a box of its own on that header's line,
       // anchored to the header beside the controls' box at its end (surfaces.css,
       // `.lf-thread-content > .lf-thread-news`); its words change in place.
-      news
-        ? NewsNotice(h, { key: "news", props: { news, primary: false, reflows: true } })
-        : null,
+      // It stands for as long as the view does, hidden while no news waits, so the
+      // room the first header holds for it stays on it (thread-card.js,
+      // `#retainHeaderSlot`).
+      props.lined
+        ? null
+        : NewsNotice(h, {
+            key: "news",
+            props: { news, primary: false, reflows: true },
+          }),
       news || settlement
         ? h.div
             .key("controls")

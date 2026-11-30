@@ -719,7 +719,6 @@ leaf-composition-field,
   }
   &
     .lf-thread-content:has(> .lf-thread-controls)
-    > .lf-thread-transcript-box
     > .lf-thread-transcript
     > .lf-msg:nth-child(1 of .lf-msg, .lf-thread-checkpoint)
     > .lf-msg-head:has(

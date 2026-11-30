@@ -211,11 +211,6 @@ CODEX_INSTRUCTIONS = (
 )
 
 
-def app_server_title(endpoint: str):
-    """Name threads on the website's own App Server, at `endpoint`."""
-    return title_generator(app_server_generate(endpoint))
-
-
 def log_agent(event: str, **fields) -> None:
     """Emit content-free boundary readings searchable by each accepted event."""
     event_ids = fields.pop("eventIds", None)
@@ -333,12 +328,6 @@ def agent_attempt(event_id: str) -> str:
     return f"website-agent-{event_id}"
 
 
-def picked_up(page_dir: Path, responds: str) -> bool:
-    """Whether a turn has picked up the move `responds` names."""
-    with PageTransaction(page_dir) as page:
-        return bool(pickup_receipts(page.events, phase=None, input_id=responds))
-
-
 def write_failure_receipt(
     page_dir: Path,
     responds: str,
@@ -367,21 +356,20 @@ def write_failure_receipt(
     took the move must not answer for the turn that did, so it leaves a picked-up move
     alone. The turn that took it is the one writer for which the pickup is its own, and
     it says so, because otherwise a turn that ends without an answer can be receipted
-    by nobody at all. The pickup is read before the receipt's own transaction, so a
-    turn that picks the move up in the moment between is answered for; a boundary
-    gives up rarely, and a turn takes a move in that moment more rarely still.
+    by nobody at all.
     """
-    accepted = (
-        None
-        if only_if_unclaimed and picked_up(page_dir, responds)
-        else fail_answer(
-            page_dir,
-            responds,
-            failure,
-            FAILURE_RECEIPTS[failure],
-            attempt=agent_attempt(responds),
-            identity={"agent": WEBSITE_AGENT, "session": WEBSITE_AGENT_SESSION},
-        )
+
+    def unclaimed(page: PageTransaction) -> bool:
+        return not pickup_receipts(page.events, phase=None, input_id=responds)
+
+    accepted = fail_answer(
+        page_dir,
+        responds,
+        failure,
+        FAILURE_RECEIPTS[failure],
+        attempt=agent_attempt(responds),
+        identity={"agent": WEBSITE_AGENT, "session": WEBSITE_AGENT_SESSION},
+        fence=unclaimed if only_if_unclaimed else None,
     )
     # A record no turn has accepted would still ask the agent to answer the move:
     # an offer a hook made into the running turn, which also keeps the turn's hooks
@@ -1339,7 +1327,7 @@ class WebsiteCodexHarness:
         # first turn on, so this follows the start rather than the admission.
         if attached is not None:
             name_thread(
-                app_server_title(self.endpoint),
+                title_generator(app_server_generate(self.endpoint)),
                 page_dir,
                 event_id,
                 attached,

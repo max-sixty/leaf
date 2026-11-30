@@ -1237,6 +1237,7 @@ def fail_answer(
     attempt: str,
     identity: dict,
     claimed_session: str | None = None,
+    fence: Callable[[PageTransaction], bool] | None = None,
 ) -> dict | None:
     """Tell the user no answer to one update is coming, in the update's own terms.
 
@@ -1246,11 +1247,12 @@ def fail_answer(
 
     - a `reply` answer takes a reply carrying `failure` in its thread, which
       the user resends into;
-    - a `markup` answer takes a failed pickup: the user's answer to the obligation stands in the log,
-      and answering again sends a new answer.
+    - a `markup` answer takes a failed pickup: the user's answer to the obligation
+      stands in the log, and answering again sends a new answer.
 
     An update with no answer outstanding writes nothing, except that a repeated reply
-    receipt is found by its `attempt` and returned.
+    receipt is found by its `attempt` and returned. With `fence`, either writes only
+    while `fence` holds of the page under the lock the write takes (`Receipt`).
     """
     with PageTransaction(page_dir) as page:
         if claimed_session is not None and page.claim_of(claimed_session) is None:
@@ -1259,12 +1261,12 @@ def fail_answer(
             )
         answer = current_responses(page_dir, page.events).get(responds)
     if answer is not None and answer["kind"] == "markup":
-        return _fail_markup_answer(page_dir, responds, failure, claimed_session)
+        return _fail_markup_answer(page_dir, responds, failure, claimed_session, fence)
     return post_reply(
         page_dir,
         {"responds": responds},
         text,
-        settlement=Receipt(),
+        settlement=Receipt(fence=fence),
         attempt=attempt,
         failure=failure,
         identity=identity,
@@ -1278,8 +1280,10 @@ def _fail_markup_answer(
     responds: str,
     failure: str,
     claimed_session: str | None,
+    fence: Callable[[PageTransaction], bool] | None,
 ) -> dict | None:
-    """Record a failed pickup of a page action, rechecking its answer under the lock."""
+    """Record a failed pickup of a page action, rechecking its answer, and `fence`,
+    under the lock."""
     with PageTransaction(page_dir) as page:
         if claimed_session is not None and page.claim_of(claimed_session) is None:
             raise ReceiptRefused(
@@ -1287,7 +1291,7 @@ def _fail_markup_answer(
             )
         events = page.events
         answer = current_responses(page_dir, events).get(responds)
-        if answer is None:
+        if answer is None or (fence is not None and not fence(page)):
             return None
         [update] = [event for event in events if event["id"] == responds]
         return record_pickup(page, [update], phase="failed", failure=failure)

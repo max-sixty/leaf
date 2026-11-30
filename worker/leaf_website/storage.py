@@ -318,9 +318,11 @@ def _record_files(page_dir: Path) -> list[Path]:
 
 def _current(page_dir: Path) -> str:
     """The page's reading as its directory stands: the stamp of each file its record
-    carries (`files.file_stamp`), by its name in the record."""
+    carries, by its name in the record. The stamp carries the change time
+    (`files.file_stamp`, `changed`), as a bound file's does (`file_bindings.observed`),
+    so a rewrite that puts a file's size and modification time back moves it too."""
     stamps = sorted(
-        (path.relative_to(page_dir).as_posix(), file_stamp(path))
+        (path.relative_to(page_dir).as_posix(), file_stamp(path, changed=True))
         for path in _record_files(page_dir)
     )
     return hashlib.sha256(repr(stamps).encode()).hexdigest()
@@ -453,7 +455,7 @@ def _capture(
     """Activate the page's source and capture its record and responses as the site's
     `root` into `blobs`, under the caller's append lease, with the page's reading
     (`_current`) as the activation left it, so a write that lands while the files are
-    read leaves the page past the reading, to publish again."""
+    read moves the page past the reading, to publish again."""
     activation = activate_source(page.page_dir, transaction=page)
     reading = _current(page.page_dir)
     record = _record(page.page_dir, blobs)

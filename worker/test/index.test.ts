@@ -152,7 +152,7 @@ function environment(overrides: Partial<Env> = {}): Env {
           sources: { notes: { contract: "text", value: "Published" } },
         },
         layer: { generation: LAYER },
-        publication: { kind: pathname.includes("examples--") ? "example" : "product" },
+        publication: { agent: "Agent" },
         release: RELEASE,
         now: "2000-01-01T00:00:00Z",
         taken: 0,

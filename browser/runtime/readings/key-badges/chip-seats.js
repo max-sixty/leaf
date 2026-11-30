@@ -14,17 +14,19 @@
    surface instead (chrome.css, `.lf-key-chips`).
 
    Given a chip component, the seats draw each chip with it (`draw`): a seat holds one
-   Effect UI root for as long as it stands, mounted into it by its first draw, which
-   draws at once, and given props by each later one, which draws in Effect UI's flush,
-   a microtask later (readings/effect-root.js), so a caller that measures what a later
-   draw leaves waits with `afterDraw`. One root over every chip can't hold them, since
-   a seat moves between the stands that carry it and out of the document while its
-   target is far (`paintSet`). A seat's root closes as the seat goes. A caller that
-   draws its chips with Lit takes the seat itself (`seat`) and renders into it. */
-import { Cause, Effect, Exit, Scope } from "/vendor/effect-ui.js";
+   Effect UI root for as long as it stands, mounted into it by its first draw
+   (`mountChrome`), which draws at once, and given props by each later one, which draws
+   in Effect UI's flush, a microtask later (readings/effect-root.js), so a caller that
+   measures what a later draw leaves waits with `afterDraw`. One root over every chip
+   can't hold them, since a seat moves between the stands that carry it and out of the
+   document while its target is far (`paintSet`). A seat's root closes as the seat goes.
+   A caller that draws its chips with Lit takes the seat itself (`seat`) and renders
+   into it. */
 import { paintSet } from "../target-paint-geometry.js";
 import { CHROME_LEVEL, stackLevel } from "../../dom/geometry.js";
-import { mountRoot } from "../effect-root.js";
+import { mountChrome } from "../effect-root.js";
+
+// A chip, drawn from its props alone, and the root a seat holds for it.
 
 let chipLevel = 0;
 const plane = (target) => {
@@ -35,25 +37,6 @@ const plane = (target) => {
     );
   return !target || stackLevel(target) >= chipLevel ? "chrome" : "page";
 };
-
-let mounts = 0;
-
-/** Mounts `chip` into `node`, an empty node the caller owns, drawn from `props` at
- *  once: its root, for later props, and what closes it. A chip that fails stands as an
- *  empty box and reports its failure. */
-export function mountChip(chip, props, node) {
-  const scope = Scope.makeUnsafe();
-  const root = Effect.runSync(
-    mountRoot(chip, props, node, {
-      key: `chip-${++mounts}`,
-      fallback: (failure, h) => {
-        queueMicrotask(() => reportError(Cause.squash(failure.cause)));
-        return h.span;
-      },
-    }).pipe(Scope.provide(scope)),
-  );
-  return { root, close: () => Effect.runSync(Scope.close(scope, Exit.void)) };
-}
 
 export function chipSeats(root, chip) {
   const set = paintSet(root);
@@ -91,7 +74,7 @@ export function chipSeats(root, chip) {
         standing.root.setProps(props);
         return at;
       }
-      drawn.set(at, mountChip(chip, props, at));
+      drawn.set(at, mountChrome(chip, props, at));
       return at;
     },
     // The seat for `key`, if one is seated.

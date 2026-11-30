@@ -58,10 +58,10 @@ import {
   keySequenceModel,
   progressSteps,
 } from "../../dom/keyboard/key-sequence.js";
-import { afterDraw } from "../effect-root.js";
+import { afterDraw, mountChrome } from "../effect-root.js";
 import { saying } from "../../dom/keyboard/control-keys.js";
 import { clamp, overlaps, overlapsAcross } from "../../dom/rect.js";
-import { chipSeats, mountChip } from "./chip-seats.js";
+import { chipSeats } from "./chip-seats.js";
 import { coverBoxes, layoutWindow } from "../../dom/geometry.js";
 import { scrollDrawn, scrolling, watchScrollEnds } from "../../dom/arrivals.js";
 import { nextFrame } from "../../lib/frame-pass.js";
@@ -800,7 +800,7 @@ export function createHintSession<C extends { code: string }>({
     ghost.dataset.lfHintConfirm = candidate.code;
     ghost.style.left = layoutPx(rect.left);
     ghost.style.top = layoutPx(rect.top);
-    const taken = mountChip(
+    const taken = mountChrome(
       TakenChip,
       { steps: [...candidate.code], native: !enabled(candidate) },
       ghost,
@@ -834,7 +834,7 @@ export function createHintSession<C extends { code: string }>({
     const ghost = document.createElement("span");
     ghost.className = "lf-hint-confirm";
     ghost.dataset.lfHintConfirm = steps.join(" ");
-    const taken = mountChip(TakenChip, { steps: [...steps], native: false }, ghost);
+    const taken = mountChrome(TakenChip, { steps: [...steps], native: false }, ghost);
     const putAway = () => {
       taken.close();
       ghost.remove();

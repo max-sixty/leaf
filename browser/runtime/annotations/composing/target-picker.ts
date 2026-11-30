@@ -11,9 +11,9 @@ import { searchField } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
 import { offerAction } from "../../lib/controls.js";
 import { LAYOUT } from "../../lib/widget-events.js";
-import { Cause, Effect, Html, Schema, Scope as Lifetime } from "/vendor/effect-ui.js";
+import { Html, Schema } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
-import { mountRoot } from "../../readings/effect-root.js";
+import { mountChrome } from "../../readings/effect-root.js";
 
 import {
   contextAround,
@@ -1019,20 +1019,11 @@ export function createTargetPicker({
 
   function mount() {
     // The count stands for the page's life, and its root with it.
-    count = Effect.runSync(
-      mountRoot(
-        SearchCount,
-        { query: false, total: 0, active: -1, finding: false },
-        pageSearchCount,
-        {
-          key: "page-search-count",
-          fallback: (failure, h) => {
-            queueMicrotask(() => reportError(Cause.squash(failure.cause)));
-            return h.span;
-          },
-        },
-      ).pipe(Lifetime.provide(Lifetime.makeUnsafe())),
-    );
+    count = mountChrome(
+      SearchCount,
+      { query: false, total: 0, active: -1, finding: false },
+      pageSearchCount,
+    ).root;
     // Connect the native input at startup, hidden in the panel, so its first shadow
     // render is ready before a search gesture asks for focus (including on a phone).
     presentSearchField();

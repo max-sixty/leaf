@@ -192,7 +192,8 @@ const RegisterReader = Mount.makeStream(
           let pending;
           /** @type {Parameters<typeof registerThreadPresentation>[1]} */
           const spec = {
-            reveal: (key, { part }) => {
+            reveal: (key, { part, page }) => {
+              if (page) return false;
               send(WorkspaceMessage.RequestedThread({ key, part }));
             },
             render: (collection, parts) => {

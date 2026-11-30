@@ -48,13 +48,21 @@
    `pageReadingBlock`), or a stop on screen ahead of it (`stepFrom`). Only what they saw as
    they let go leaves them beside it: a key pressed after scrolling away lets go of focus
    they no longer see (panel/page-keys/controller.js), and scrolling back to it doesn't put
-   them there again. Neither is on a stop. Stepping into Leaf's
-   panel from either keeps it, the panel holding no other page place. So a walk, Escape
-   and the walk again returns to the stop the user left, and a second press goes on from
-   it. Each press reads the origin afresh. `stepFrom` orders destinations by rendered
+   them there again. A general thread has no place on the page, so letting go of its view
+   holds the thread until the user moves to another place or stop, clicks, wheels,
+   touches or chooses a scroll (`scrollChoices`, dom/scrolling.js), ignoring layout
+   shifts. Neither is on a stop. Stepping into the panel's row, menu or lists keeps it,
+   those holding no page place or stop. So a walk, Escape and the walk again returns to
+   the stop the user left, and a second press goes on from it. While a walk's own
+   arrival is still in flight (`startWalkFlight`), another press of that walk reads its
+   in-flight target from `walkOrigin(walk)` instead of stale DOM focus; any other user
+   input retires the flight so the next press reads the user's settled place afresh.
+   `stepFrom` orders destinations by rendered
    position (`renderedOrder`, lib/shadow-tree.js), including positions within a widget's
    shadow tree rather than substituting its host. */
-import { cycledRow } from "../dom/keyboard/bindings.js";
+import { answers, cycledRow } from "../dom/keyboard/bindings.js";
+import { MODIFIER_KEYS } from "../dom/control-selectors.js";
+import { scrollChoices, scrollsFor } from "../dom/scrolling.js";
 import { userCaret } from "../dom/native-selection.js";
 import { focused, onCurrentLocation, onLetGo, onUserInput } from "../dom/focus.js";
 import { seenAhead } from "../readings/scroll-containers.js";
@@ -247,7 +255,44 @@ export type WalkOrigin = {
   node: Element | null;
   place: Element | null;
   kind: "at" | "view" | "enter" | "current-location";
+  thread?: string | null;
 };
+
+export type WalkFlightOrigin = {
+  node: null;
+  place: null;
+  kind: "flight";
+  target: string;
+  ready: Promise<unknown> | null;
+};
+
+type WalkFlight = {
+  walk: string;
+  target: string;
+  keys: readonly string[];
+  ready: Promise<unknown> | null;
+};
+let activeFlight: WalkFlight | null = null;
+
+// Record the stop a walk is currently arriving at so rapid presses of that same walk's
+// keys step from the in-flight target rather than stale DOM focus. Any other user input
+// or settling clears it.
+export function startWalkFlight(
+  walk: string,
+  target: string,
+  keys: readonly string[],
+) {
+  const flight: WalkFlight = { walk, target, keys, ready: null };
+  activeFlight = flight;
+  return {
+    attach(ready: Promise<unknown>) {
+      flight.ready = ready;
+    },
+    finish() {
+      if (activeFlight === flight) activeFlight = null;
+    },
+  };
+}
 
 // A current location origin can step off its current stop. An `at` origin arrives at
 // its place; a `view` origin, read from what the window shows, arrives at a stop the
@@ -286,32 +331,102 @@ function* locations(): Generator<[Element, Element | null]> {
 }
 
 // What the user let go of, until they go on from it. Chrome holding no page place,
-// such as On Me's list or the comment field, is not somewhere else on the page.
-let letGone: WeakRef<Element> | null = null;
+// such as On Me's list or the comment field, is not somewhere else on the page. A
+// thread view's own node may disconnect as Escape closes it, and a general thread has
+// no page place at all, so the record keeps the resolved page place and thread id; for
+// a placeless thread it tracks reader-chosen scrolls (`scrollChoices`), so layout
+// shifts and scroll anchoring keep it while scrolling any pane retires it.
+type LetGone = {
+  node: WeakRef<Element>;
+  place: WeakRef<Element> | null;
+  thread: string | null;
+  choices: number;
+};
+let letGone: LetGone | null = null;
 onLetGo((node) => {
   const place = placeOf(node);
-  letGone = place && seenAhead(place) ? new WeakRef(node) : null;
+  const thread = drawnThreadId(closestAcross(node, THREAD));
+  if (place) {
+    letGone = seenAhead(place)
+      ? {
+          node: new WeakRef(node),
+          place: new WeakRef(place),
+          thread,
+          choices: scrollChoices(),
+        }
+      : null;
+  } else if (thread) {
+    letGone = {
+      node: new WeakRef(node),
+      place: null,
+      thread,
+      choices: scrollChoices(),
+    };
+  } else {
+    letGone = null;
+  }
 });
 onCurrentLocation((node) => {
-  if (node && placeOf(node)) letGone = null;
+  if (node && (placeOf(node) || closestAcross(node, PLACELESS))) letGone = null;
 });
-// A key is a command at the user's place rather than a move away from it.
+// Pointer, wheel and touch input on the page retire `letGone`, and a native scroll key
+// retires a placeless thread's `letGone`. Any input other than a modifier or the active
+// walk's own keys retires an in-flight walk arrival.
 const LEAVING = new Set(["pointerdown", "wheel", "touchstart"]);
 onUserInput((event) => {
   if (LEAVING.has(event.type) && !inChrome(eventSource(event))) letGone = null;
+  else if (letGone && !letGone.place && scrollsFor(event)) letGone = null;
+  if (!activeFlight) return;
+  if (
+    event instanceof KeyboardEvent &&
+    event.type === "keydown" &&
+    (MODIFIER_KEYS.includes(event.key) ||
+      activeFlight.keys.some((key) => answers(key, event)))
+  )
+    return;
+  activeFlight = null;
 });
 
-// Where a walk starts: the user's current location, else what they let go of while
-// they still see it, else what the viewport shows, each read where the glides under way
-// leave it (readings/scroll-containers.js, `seenAhead`; readings/reading-place.js, `readingBlock`). Only a
-// current location can be on a stop; the others are `at` one, and the viewport's is a
-// `view`.
-export function walkOrigin(): WalkOrigin {
+// Where a walk starts: an in-flight arrival for the named `walk` (`startWalkFlight`),
+// else the user's current location, else what they let go of while they still see it
+// (or before they choose a scroll for a placeless thread), else what the viewport shows,
+// each read where the glides under way leave it (readings/scroll-containers.js,
+// `seenAhead`; readings/reading-place.js, `readingBlock`). Only a current location can
+// be on a stop; the others are `at` one, and the viewport's is a `view`.
+export function walkOrigin(): WalkOrigin;
+export function walkOrigin(walk: string): WalkOrigin | WalkFlightOrigin;
+export function walkOrigin(walk?: string): WalkOrigin | WalkFlightOrigin {
+  if (walk && activeFlight?.walk === walk) {
+    return {
+      node: null,
+      place: null,
+      kind: "flight",
+      target: activeFlight.target,
+      ready: activeFlight.ready,
+    };
+  }
   const here = currentLocationOrigin();
   if (here) return here;
-  const node = letGone?.deref();
-  const left = node?.isConnected ? placeOf(node) : null;
-  if (node && left && seenAhead(left)) return { node, place: left, kind: "at" };
+  if (letGone) {
+    const node = letGone.node.deref() ?? null;
+    const place = letGone.place?.deref() ?? null;
+    if (place?.isConnected && seenAhead(place))
+      return {
+        node: node?.isConnected ? node : place,
+        place,
+        kind: "at",
+        ...(letGone.thread ? { thread: letGone.thread } : {}),
+      };
+    if (!letGone.place && letGone.thread && scrollChoices() === letGone.choices) {
+      const block = pageReadingBlock();
+      return {
+        node: block,
+        place: block,
+        kind: "at",
+        thread: letGone.thread,
+      };
+    }
+  }
   const block = pageReadingBlock();
   return { node: block, place: block, kind: "view" };
 }

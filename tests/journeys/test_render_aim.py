@@ -337,7 +337,6 @@ def test_design_mode_comments_on_a_margin_action_without_performing_it(browser, 
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "action" and event["widget"] == "sug-refill"
     ], "the margin entry action reached the durable log despite Design mode"
-    page.close()
 
 
 def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(

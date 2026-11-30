@@ -6325,7 +6325,12 @@ export function createFloatingPanel({
           }
           return false;
         }
-        if (thread.anchor && !threadsInPanel() && !(part === "message" && shown) && !last)
+        if (
+          thread.anchor &&
+          !threadsInPanel() &&
+          !(part === "message" && shown) &&
+          !last
+        )
           return false;
         open(
           { view: "thread", thread: thread.key },

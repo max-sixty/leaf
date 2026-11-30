@@ -501,7 +501,8 @@ export function createQueueWalk({
     const at =
       origin.kind !== "enter" && origin.thread
         ? (list.find(
-            (candidate) => candidate.kind === "thread" && candidate.id === origin.thread,
+            (candidate) =>
+              candidate.kind === "thread" && candidate.id === origin.thread,
           ) ?? null)
         : null;
     return stepFrom(list, origin, dir, (stop) => stop.place, at);

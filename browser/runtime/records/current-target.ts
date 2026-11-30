@@ -277,11 +277,7 @@ let activeFlight: WalkFlight | null = null;
 // Record the stop a walk is currently arriving at so rapid presses of that same walk's
 // keys step from the in-flight target rather than stale DOM focus. Any other user input
 // or settling clears it.
-export function startWalkFlight(
-  walk: string,
-  target: string,
-  keys: readonly string[],
-) {
+export function startWalkFlight(walk: string, target: string, keys: readonly string[]) {
   const flight: WalkFlight = { walk, target, keys, ready: null };
   activeFlight = flight;
   return {

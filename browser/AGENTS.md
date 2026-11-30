@@ -404,19 +404,14 @@ Motion helps the eye follow a change, and costs the user time whenever they wait
 
 - **Nothing the user must read, press or decide waits on a clock.** Motion the user waits
   on stays under 300ms. A delay may hide a flicker but never adds a minimum spinner time
-  or a staged reveal. `runtime/dom/motion.js` owns the shared motion gate (`motionPlays()`),
-  easing and reduced-motion check: runtime scripts gate animations and smooth scrolls on
-  `motionPlays()` rather than `reducedMotion()` so pre-presentation paint stays still
-  (`test_runtime_motion_gates_go_through_motion_plays`). `browser/state.css` owns CSS
-  reduced motion, collapsing durations to `0.01ms` so `animationend` cleanup still fires
-  while preserving anti-flicker delays; sheets neither duplicate `@media
-  (prefers-reduced-motion)` in light DOM nor write `animation: none` under reduced motion,
-  leaving guards only where `state.css` cannot reach (closed shadow parts and
-  `::details-content`; `test_reduced_motion_lives_in_state_css_alone`). Every finite CSS
-  transition and animation duration names a `--lf-motion-*` token (or `0s`): the theme's
-  for the document, and a runtime surface's own sheet for that surface, as
-  `floating-panel.css` does for the panel (`test_css_transitions_and_animations_name_motion_tokens`).
-  A script reads one with `runtime/lib/motion-timing.js`.
+  or a staged reveal. `runtime/dom/motion.js` owns the shared motion gate, easing and
+  reduced-motion check, and a script gates its motion and smooth scrolls on
+  `motionPlays()`. `state.css` alone answers reduced motion for Leaf's CSS; a sheet adds
+  its own `@media (prefers-reduced-motion)` only where that guard can't reach, such as a
+  closed shadow part or `::details-content`. `--lf-motion-*` properties set every finite
+  duration and curve: the theme's for the document, and a runtime surface's own sheet for
+  that surface, as `floating-panel.css` does for the panel. A script reads one with
+  `runtime/lib/motion-timing.js`.
 - **How often an act repeats decides whether it moves, not what started it.** What the
   user does in runs, such as stepping through a list, a timeline or a tab strip, or
   holding a key that repeats, shows each result at once, since motion trails every

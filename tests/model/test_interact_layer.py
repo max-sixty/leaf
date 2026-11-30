@@ -2705,29 +2705,6 @@ def test_a_hover_tint_waits_for_a_pointer_that_hovers():
     assert not found, "a hover tint a tap would leave standing:\n" + "\n".join(found)
 
 
-def _split_top_level(value: str, sep: str) -> list[str]:
-    """Split a CSS value on `sep` outside parentheses."""
-    parts: list[str] = []
-    depth = 0
-    start = 0
-    for index, char in enumerate(value):
-        if char == "(":
-            depth += 1
-        elif char == ")":
-            depth = max(0, depth - 1)
-        elif depth == 0 and (
-            (sep == " " and char.isspace()) or (sep != " " and char == sep)
-        ):
-            piece = value[start:index].strip()
-            if piece:
-                parts.append(piece)
-            start = index + 1
-    tail = value[start:].strip()
-    if tail:
-        parts.append(tail)
-    return parts
-
-
 def test_reduced_motion_lives_in_state_css_alone():
     """`browser/state.css` is the single CSS owner of reduced motion (browser/AGENTS.md,
     "Motion is brief and keeps the user oriented"): it collapses durations to `0.01ms` so
@@ -2788,8 +2765,8 @@ def test_css_transitions_and_animations_name_motion_tokens():
                     "animation-duration",
                 ):
                     continue
-                for item in _split_top_level(value, ","):
-                    tokens = _split_top_level(item, " ")
+                for item in _split_top(value, ","):
+                    tokens = _split_top(item, " \t\n")
                     if not tokens or tokens == ["none"] or tokens == ["initial"]:
                         continue
                     if name == "animation" and "infinite" in tokens:

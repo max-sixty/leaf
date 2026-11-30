@@ -116,10 +116,10 @@ import {
 import {
   asSearchField,
   focusDestination,
+  keptInTab,
   langForPath,
   retainUserIntent,
   scrollIntoView,
-  tabStore,
   threadSurface,
 } from "/runtime/portable-api.js";
 import {
@@ -972,19 +972,15 @@ const DiffProps = Schema.Struct({
 });
 
 // How the user looks at the diff in this tab — the filter's words, the folds they made
-// and the hidden-line gaps they expanded — is kept in the tab (`tabStore`,
+// and the hidden-line gaps they expanded — is kept in the tab (`KeepInTab`,
 // module-state.md, "State only this tab keeps"), so a diff that mounts again, as one in
 // a thread view the user closes and opens again does, comes back as they left it.
-const queryKey = (id) => `diff-filter:${id}`;
-const foldsKey = (id) => `diff-folds:${id}`;
-const expandedKey = (id) => `diff-expanded:${id}`;
-const keepQuery = (props, query) =>
-  KeepInTab.make({ key: queryKey(props.host.id), value: query || null });
-const keepFolds = (props, folds) =>
-  KeepInTab.make({ key: foldsKey(props.host.id), value: JSON.stringify(folds) });
-const keepExpanded = (props, expanded) =>
+const keepQuery = (query) => KeepInTab.make({ name: "filter", value: query || null });
+const keepFolds = (folds) =>
+  KeepInTab.make({ name: "folds", value: JSON.stringify(folds) });
+const keepExpanded = (expanded) =>
   KeepInTab.make({
-    key: expandedKey(props.host.id),
+    name: "expanded",
     value: Object.keys(expanded).length ? JSON.stringify(expanded) : null,
   });
 function savedFolds(text) {
@@ -2902,8 +2898,7 @@ export const Diff = Html.component({
           : [],
     ),
   update: {
-    Searched: ($, { query, hold }) =>
-      $.evolve({ query, hold }).run(keepQuery($.props, query)),
+    Searched: ($, { query, hold }) => $.evolve({ query, hold }).run(keepQuery(query)),
     PressedSearchKey: ($) =>
       $.run(HtmlCommand.focus(SearchRef, noop)).run(
         HtmlCommand.scrollIntoView(SearchRef, noop, { block: "nearest" }),
@@ -2911,7 +2906,7 @@ export const Diff = Html.component({
     PressedClearFilter: ($) =>
       $.evolve({ query: "", hold: "" }).run(
         ReturnFocus.make({ host: $.props.host, toSearch: true }),
-        keepQuery($.props, ""),
+        keepQuery(""),
       ),
     PressedLeaveFilter: ($) =>
       $.run(ReturnFocus.make({ host: $.props.host, toSearch: false })),
@@ -2933,7 +2928,7 @@ export const Diff = Html.component({
         rendered: open ? inView($.props, $.model, paths) : $.model.rendered,
       }).run(
         Announce.make({ words: `${open ? "Expanded" : "Collapsed"} all files` }),
-        keepFolds($.props, folds),
+        keepFolds(folds),
       );
     },
     ToggledFile: ($, { path, open }) => {
@@ -2945,13 +2940,13 @@ export const Diff = Html.component({
         folds,
         rendered: open ? inView($.props, $.model, [path]) : $.model.rendered,
       });
-      return was?.open === open ? next : next.run(keepFolds($.props, folds));
+      return was?.open === open ? next : next.run(keepFolds(folds));
     },
     RevealedFile: ($, { path }) =>
       $.props.singleFile
         ? $.evolve({ active: path, rendered: inView($.props, $.model, [path]) })
         : $.model.query
-          ? $.evolve({ query: "", hold: "" }).run(keepQuery($.props, ""))
+          ? $.evolve({ query: "", hold: "" }).run(keepQuery(""))
           : $.model,
     PressedExpand: ($, { path, gapKey, direction, start, end }) => {
       const nextRanges = mergeRanges($.model.expanded[path], [{ start, end }]);
@@ -2959,7 +2954,7 @@ export const Diff = Html.component({
       const next = $.evolve({
         expanded: applied.expanded,
         rendered: applied.rendered,
-      }).run(keepExpanded($.props, applied.expanded));
+      }).run(keepExpanded(applied.expanded));
       if (!applied.remaining && applied.firstRevealed)
         return next.run(HtmlCommand.focus(LineRef.at(applied.firstRevealed), noop));
       if (applied.remaining && direction !== "both" && !applied.remaining.chunked)
@@ -2976,7 +2971,7 @@ export const Diff = Html.component({
       return $.evolve({
         expanded: applied.expanded,
         rendered: applied.rendered,
-      }).run(keepExpanded($.props, applied.expanded));
+      }).run(keepExpanded(applied.expanded));
     },
     RenderedFile: ($, { path, rendering }) =>
       $.evolve({ rendered: (rendered) => ({ ...rendered, [path]: rendering }) }),
@@ -3026,7 +3021,7 @@ export const Diff = Html.component({
         folds,
         active: (active) => ($.props.singleFile ? path : active),
         rendered: inView($.props, $.model, [path]),
-      }).run(keepFolds($.props, folds));
+      }).run(keepFolds(folds));
     },
     CheckedStep: ($, { id, stands }) => {
       const step = $.model.step;
@@ -3082,9 +3077,9 @@ defineWidget("lf-diff", Diff, {
       pinned: !closestAcross(host, ".lf-chrome"),
       // Drawn files offer Comment while a surface is registered.
       commentable: Boolean(threadSurface(host).open),
-      savedQuery: tabStore.get(queryKey(host.id)),
-      savedFolds: tabStore.get(foldsKey(host.id)),
-      savedExpanded: tabStore.get(expandedKey(host.id)),
+      savedQuery: keptInTab(host, "filter"),
+      savedFolds: keptInTab(host, "folds"),
+      savedExpanded: keptInTab(host, "expanded"),
       notes: [...host.querySelectorAll(":scope > lf-diff-note")].map((node) => ({
         node,
         file: node.getAttribute("file"),

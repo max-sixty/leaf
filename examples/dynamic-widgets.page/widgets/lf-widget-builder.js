@@ -15,7 +15,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
-import { dressCode, tabStore } from "/runtime/widget-api.js";
+import { dressCode, keptInTab } from "/runtime/widget-api.js";
 import { Generate, KeepInTab } from "/runtime/widget-services.js";
 import { keepsText } from "/runtime/lib/keeps.js";
 import { stagePreview, stageLeafPreview } from "../preview.js";
@@ -49,7 +49,6 @@ const approaches = {
 };
 /** @type {("leaf" | "html")[]} */
 const names = ["leaf", "html"];
-const requestKey = "dynamic-widgets:request";
 const Name = Schema.Literals(names);
 const ElementNode = Schema.instanceOf(HTMLElement);
 const Form = Schema.Struct({
@@ -437,7 +436,7 @@ export const WidgetBuilder = Html.component({
   init: () => ({ request: null, start: 0, now: 0, lanes: { leaf: idle, html: idle } }),
   update: {
     Typed: ($, { text }) =>
-      $.run(KeepInTab.make({ key: requestKey, value: text }).pipe(Command.asNoop)),
+      $.run(KeepInTab.make({ name: "request", value: text }).pipe(Command.asNoop)),
     Submitted: ($, { input, at }) => {
       if ($.props.exhibit || !input || comparing($.model.lanes)) return $.model;
       /** @type {typeof Lane.Type} */
@@ -531,7 +530,7 @@ defineWidget("lf-widget-builder", WidgetBuilder, {
         status: host.querySelector("#widget-status"),
       },
       regions: { leaf: readRegion(host, "leaf"), html: readRegion(host, "html") },
-      initialRequest: tabStore.get(requestKey),
+      initialRequest: keptInTab(host, "request"),
       exhibit: host.matches("[data-lf-exhibit] *"),
     }),
 });

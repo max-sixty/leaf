@@ -238,3 +238,35 @@ test("a frame that fails leaves the editor and its words on the page", async (t)
   assert.equal(input.isConnected, true);
   assert.equal(input.value, "Kept words");
 });
+
+test("a frame that fails its first draw leaves the words the user goes on typing kept", (t) => {
+  const report = globalThis.reportError;
+  globalThis.reportError = () => {};
+  t.after(() => (globalThis.reportError = report));
+  const row = document.createElement("div");
+  const input = document.createElement("textarea");
+  input.restartHistory = () => {};
+  input.checkVisibility = () => true;
+  row.append(input);
+  document.body.append(row);
+  t.after(() => row.remove());
+  const saved = [];
+  const inputs = createCompositionInputs({
+    uploadMedia: () => {},
+    inputHint: () => null,
+  });
+  // A word the view can't draw, as a bug in a caller would give it, fails the first draw.
+  assert.throws(() =>
+    inputs.wireInput(input, {
+      hint: "Comment",
+      sends: "send",
+      altLabel: () => Symbol("no word"),
+      save: (value) => saved.push(value),
+      send: () => {},
+    }),
+  );
+  assert.equal(input.isConnected, true);
+  input.value = "Words typed after";
+  input.dispatchEvent(new Event("input"));
+  assert.deepEqual(saved, ["Words typed after"]);
+});

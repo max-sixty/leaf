@@ -114,6 +114,7 @@ import {
   focusRevision,
   holdFocus,
 } from "../../dom/focus.js";
+import { retainUserIntent } from "../../dom/user-intent.js";
 
 import { connectOwner, whileConnected } from "../../dom/arrivals.js";
 import { move } from "../../dom/dom-move.js";
@@ -465,7 +466,8 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     let frame = null;
     let seatedSend = null;
     // The picture `addMedia` attached to a sent message since the last paint, which the
-    // next paint's draw brings into view.
+    // next paint's draw brings into view while the attachment is still the user's latest
+    // word (`mayReveal`).
     let revealing = null;
     // A frame that fails takes its nodes away, so the editor, words and all, goes back
     // where the seat stands.
@@ -626,8 +628,9 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
           : null;
       if (frame) frame.root.setProps(props);
       else frame = mountFrame(props);
-      // A picture attached since the last paint comes into view, once these props draw it.
-      if (revealing !== null) frame.root.send(attachedPicture(revealing));
+      // A picture attached since the last paint comes into view, once these props draw
+      // it, unless the user has moved on since they attached it.
+      if (revealing?.mayReveal()) frame.root.send(attachedPicture(revealing.index));
       revealing = null;
       if (sendSeat) {
         if (seatedSend) seatedSend.root.setProps(sendProps);
@@ -813,38 +816,6 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
         },
       ],
     });
-    // The box's first paint draws its controls at once, since wiring declares their
-    // keys, names its send button and placeholder, and keeps the focus bookkeeping if a
-    // caller wires one the user is already in. A box in the document paints as it
-    // starts following; one wired out of it paints once here.
-    recordMedia();
-    whileConnected(seat, (signal) => {
-      coarsePointer.addEventListener("change", refresh, { signal });
-      connected = true;
-      repaint();
-      return () => {
-        connected = false;
-        repaint();
-        watchError.disconnect();
-        watchedError = false;
-        passErrorsAt(ta);
-      };
-    });
-    if (!frame) untracked(paint);
-    const visualField = seat.querySelector(
-      ":scope > leaf-composition-field > div.lf-compose-field",
-    );
-    if (!visualField) throw new Error("Composition frame has no field frame");
-    // The frame is the seat, which stands where the editor stood.
-    sync.composition = () => ({ field: visualField, frame: seat });
-    const boxKey = visualField.querySelector(":scope > .lf-compose-key");
-    if (!boxKey) throw new Error("Composition frame has no box key");
-    sync.covered = () =>
-      focused() !== ta && hasContent(draftValue())
-        ? { frame: visualField, key: boxKey }
-        : null;
-    const sendBtn = (sendSeat ?? visualField).querySelector("button.lf-compose-submit");
-    sync.button = sendBtn;
     const submit = async (alternate = false) => {
       if (sending || uploading || held()) return;
       cancelDictation();
@@ -922,6 +893,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
         return false;
       }
       rememberWriting(ta);
+      const mayReveal = retainUserIntent();
       uploading = true;
       ta.setAttribute("aria-busy", "true");
       refresh();
@@ -953,7 +925,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
           return false;
         }
         attachedMedia.push(...paths);
-        revealing = attachedMedia.length - 1;
+        revealing = { index: attachedMedia.length - 1, mayReveal };
         draftChanged();
         announce(images.length === 1 ? "Image added" : `${images.length} images added`);
         return true;
@@ -1041,6 +1013,40 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       void submit(alternate);
       if (from !== ta && focused() === from) focusDestination(ta, "return");
     };
+    // The box's first paint draws its controls at once, since wiring declares their
+    // keys, names its send button and placeholder, and keeps the focus bookkeeping if a
+    // caller wires one the user is already in. A box in the document paints as it
+    // starts following; one wired out of it paints once here. It comes last, after what
+    // keeps and sends the user's words, so a frame that fails to draw, which leaves the
+    // editor where it stood, leaves those words kept and sendable.
+    recordMedia();
+    whileConnected(seat, (signal) => {
+      coarsePointer.addEventListener("change", refresh, { signal });
+      connected = true;
+      repaint();
+      return () => {
+        connected = false;
+        repaint();
+        watchError.disconnect();
+        watchedError = false;
+        passErrorsAt(ta);
+      };
+    });
+    if (!frame) untracked(paint);
+    const visualField = seat.querySelector(
+      ":scope > leaf-composition-field > div.lf-compose-field",
+    );
+    if (!visualField) throw new Error("Composition frame has no field frame");
+    // The frame is the seat, which stands where the editor stood.
+    sync.composition = () => ({ field: visualField, frame: seat });
+    const boxKey = visualField.querySelector(":scope > .lf-compose-key");
+    if (!boxKey) throw new Error("Composition frame has no box key");
+    sync.covered = () =>
+      focused() !== ta && hasContent(draftValue())
+        ? { frame: visualField, key: boxKey }
+        : null;
+    const sendBtn = (sendSeat ?? visualField).querySelector("button.lf-compose-submit");
+    sync.button = sendBtn;
     return sync;
 
     function cancelDictation() {

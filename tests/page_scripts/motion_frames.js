@@ -132,7 +132,9 @@
       }
     }
     return {
-      parts: Object.fromEntries(Object.entries(parts).map(([key, { at }]) => [key, at])),
+      parts: Object.fromEntries(
+        Object.entries(parts).map(([key, { at }]) => [key, at]),
+      ),
       cuts,
     };
   }

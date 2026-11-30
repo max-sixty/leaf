@@ -1097,12 +1097,9 @@ export function boxMotion({
           : to.bottom + dy - from.bottom;
       cutFrom(
         part.element,
-        [
-          from.top - at.top,
-          to.right - from.right,
-          bottom,
-          from.left - to.left,
-        ].map((inset) => Math.max(0, inset)),
+        [from.top - at.top, to.right - from.right, bottom, from.left - to.left].map(
+          (inset) => Math.max(0, inset),
+        ),
         radiiOf(part.style),
       );
     };

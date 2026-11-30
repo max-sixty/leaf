@@ -110,22 +110,9 @@ export function playMotion(
 // fades, on `ease`, where the curve a box moves on would take most of it in the
 // first frames.
 export function backgroundFlash(el         ) {
-  if (!motionPlays()) return null;
   const ms = motionTime("--lf-motion-flash");
-  // Resolve `--lf-hi-tint` in `el`'s own `color-scheme` and local tokens via the
-  // non-inheriting `<color>` carrier `--lf-flash-tint` (tokens.css), because Firefox
-  // interpolates `var()` colour keyframes discretely.
-  let color = "var(--lf-hi-tint)";
-  if (el instanceof HTMLElement || el instanceof SVGElement) {
-    const hadStyle = el.hasAttribute("style");
-    el.style.setProperty("--lf-flash-tint", "var(--lf-hi-tint)");
-    const resolved = getComputedStyle(el).getPropertyValue("--lf-flash-tint").trim();
-    el.style.removeProperty("--lf-flash-tint");
-    if (!hadStyle) el.removeAttribute("style");
-    if (resolved) color = resolved;
-  }
   const tint = (box         ) =>
-    playMotion(box, [{ backgroundColor: color, offset: 0 }], {
+    playMotion(box, [{ backgroundColor: "var(--lf-hi-tint)", offset: 0 }], {
       duration: ms,
       easing: "ease",
     });

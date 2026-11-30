@@ -151,7 +151,6 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
     source = leaf_page(
         "Motion inputs",
         '<h1>Motion inputs</h1><p id="subject">A visible arrival.</p>'
-        '<p id="styled" style="letter-spacing: normal;">Styled arrival.</p>'
         '<lf-suggestion id="edit"><lf-old><p>Before</p></lf-old>'
         "<lf-new><p>After</p></lf-new></lf-suggestion>",
         head="""<style>:root {
@@ -172,27 +171,13 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
       chrome.append(arrival);
       const cssArrival = getComputedStyle(arrival).animationDuration;
       const cssFold = getComputedStyle(document.querySelector('lf-old')).transitionDuration;
-      const subject = document.querySelector('#subject');
-      const animation = backgroundFlash(subject);
+      const animation = backgroundFlash(document.querySelector('#subject'));
       const played = animation.effect.getTiming().duration;
-      const flashColor = animation.effect.getKeyframes()[0]?.backgroundColor ?? '';
       animation.finish();
-      // A repeat flash leaves no empty `style=""` attribute behind, and flashing an
-      // already-styled element preserves its inline style without write-watch noise.
-      const leakedStyle = subject.hasAttribute('style');
-      backgroundFlash(subject)?.finish();
-      const styled = document.querySelector('#styled');
-      backgroundFlash(styled)?.finish();
-      const keptStyle = styled.getAttribute('style');
       arrival.remove();
-      return {cssArrival, cssFold, played, flashColor, leakedStyle, keptStyle,
-        fold: motionTime('--lf-motion-fold'),
+      return {cssArrival, cssFold, played, fold: motionTime('--lf-motion-fold'),
         agent: motionTime('--lf-motion-agent-arrival')};
     }""")
-    flash_color = result.pop("flashColor")
-    assert flash_color and not flash_color.startswith("var("), flash_color
-    assert result.pop("leakedStyle") is False
-    assert result.pop("keptStyle") == "letter-spacing: normal;"
     assert result == {
         "cssArrival": "0.91s",
         "cssFold": "0.17s",

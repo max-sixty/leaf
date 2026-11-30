@@ -44,8 +44,9 @@ HARNESSES: dict[str, type[Harness]] = {
 AGENT_VARIABLE = "LEAF_AGENT"
 # Every variable that makes a process a harness session: each harness's identity and
 # the display name. A process that must not act as the session it was started from
-# scrubs the set: a build that publishes pages (`leaf-dev site build`), an eval's child
-# (`dev/leaf_dev/arms.py`), the test suite (`tests/conftest.py`).
+# scrubs the set (`scrubbed_environment`): a build that publishes pages
+# (`leaf-dev site build`), an eval's child (`dev/leaf_dev/arms.py`), the test suite
+# (`tests/conftest.py`), and child inference processes (`leaf.agents.inference`).
 IDENTITY_VARIABLES = (
     *(
         variable
@@ -133,6 +134,17 @@ def detached_environment(harness: Harness | None) -> dict[str, str]:
         for variable in implied.identity_variables
     }
     return {name: value for name, value in os.environ.items() if name not in others}
+
+
+def scrubbed_environment() -> dict[str, str]:
+    """The process environment without any harness session identity
+    (`IDENTITY_VARIABLES`), so a child process never acts as the session that
+    started it."""
+    return {
+        name: value
+        for name, value in os.environ.items()
+        if name not in IDENTITY_VARIABLES
+    }
 
 
 def harness_argument(harness: Harness | None) -> str:

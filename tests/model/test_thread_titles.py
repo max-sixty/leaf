@@ -23,7 +23,10 @@ from interact_support import (
 
 from leaf.agents import app_server as app_server_model
 from leaf.agents import codex as codex_model
-from leaf.agents import completions, inference, thread_titles
+from leaf.agents import completions, thread_titles
+from leaf.agents.inference import base as inference_base
+from leaf.agents.inference import claude_code as claude_code_inference
+from leaf.agents.inference import codex as codex_inference
 from leaf.agents.thread import fit_title
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import base as harness_base_model
@@ -162,7 +165,7 @@ def test_an_app_server_turn_names_the_untitled_thread_it_answers(page_dir, app_s
     [start] = [m for m in received if m.get("method") == "thread/start"]
     assert start["params"]["ephemeral"] is True
     # The website's tasks run on a model of their own; its titles do not.
-    assert start["params"]["model"] == inference.CODEX_MODEL
+    assert start["params"]["model"] == codex_inference.CODEX_MODEL
     # The user's MCP servers would start with the thread and list their tools to it.
     assert start["params"]["config"]["mcp_servers"] == {"docs": {"enabled": False}}
     # Both read the page's directory, so a project's own servers are among them.
@@ -413,7 +416,7 @@ def test_a_comment_on_a_claude_code_page_is_named_as_it_arrives(claimed):
     assert request["request"]["model"] == "haiku"
     assert "Why does the export take a minute?" in request["request"]["prompt"]
     # The page server stops waiting a little after the model's own time limit.
-    assert request["request"]["timeoutMs"] < inference.TIMEOUT * 1000
+    assert request["request"]["timeoutMs"] < inference_base.TIMEOUT * 1000
     assert completions.pending("s1") == []
 
     # The page server's output goes nowhere, so the page's diagnostics say what the
@@ -433,13 +436,13 @@ def test_a_claude_code_completion_that_gets_no_answer_says_why(page_dir, monkeyp
     that finds nothing to answer, so no request is left either way."""
     import pytest
 
-    generate = inference.claude_code_generator("s1")
+    generate = claude_code_inference.claude_code_generator("s1")
     limited = {"failed": "api-error", "status": 429, "error": "rate_limit"}
-    with claude_code_module("s1", limited), pytest.raises(inference.RateLimited):
+    with claude_code_module("s1", limited), pytest.raises(inference_base.RateLimited):
         generate("Pick", page_dir, schema=thread_titles.OUTPUT_SCHEMA, instructions="")
 
     requests = cleanup_model.session_file("s1", "completion.*")
-    monkeypatch.setattr(inference, "TIMEOUT", 0.2)
+    monkeypatch.setattr(inference_base, "TIMEOUT", 0.2)
     monkeypatch.setattr(completions, "GRACE_S", 0.1)
     with pytest.raises(TimeoutError):
         generate("Pick", page_dir, schema=thread_titles.OUTPUT_SCHEMA, instructions="")
@@ -504,7 +507,7 @@ def test_a_comment_on_a_codex_page_is_named_as_it_arrives(
     start, *_ = [m for m in received if m.get("method") == "thread/start"]
     assert start["params"]["config"]["features"]["hooks"] is False
     assert start["params"]["config"]["mcp_servers"] == {"docs": {"enabled": False}}
-    assert start["params"]["model"] == inference.CODEX_MODEL
+    assert start["params"]["model"] == codex_inference.CODEX_MODEL
 
     # A reaction opens a thread with no words; the reply that gives it some names it.
     reaction = append_carried_log_record(
@@ -606,7 +609,7 @@ def test_a_comment_on_a_pi_page_is_named_as_it_arrives(page_dir, tmp_path, monke
     monkeypatch.setenv("PI_SESSION_ID", "pi-session")
     monkeypatch.setenv("LEAF_PI_PID", str(os.getpid()))
     # Only the answer, never Pi's exit, can end the request within the wait below.
-    monkeypatch.setattr(inference, "TIMEOUT", 3600)
+    monkeypatch.setattr(inference_base, "TIMEOUT", 3600)
 
     status, body = endpoint_model.accept_event(
         page_dir,
@@ -699,9 +702,9 @@ def test_both_harnesses_are_asked_for_a_title_in_the_same_words(
     _, request = title_request_result
 
     with claude_code_module("s1", '{"title": "Export speed"}') as asked:
-        thread_titles.title_generator(inference.claude_code_generator("s1"))(
-            request, page_dir
-        )
+        thread_titles.title_generator(
+            claude_code_inference.claude_code_generator("s1")
+        )(request, page_dir)
     [completion] = [each["request"] for each in asked]
 
     endpoint, received = titling_app_server(app_server, '{"title": "Export speed"}')
@@ -759,8 +762,8 @@ def test_shared_inference_checks_structured_results(page_dir, app_server):
     endpoint, received = titling_app_server(app_server, '{"choice": 7}')
     with claude_code_module("s1", '{"choice": 7}'):
         for generate in (
-            inference.claude_code_generator("s1"),
-            inference.app_server_generate(endpoint),
+            claude_code_inference.claude_code_generator("s1"),
+            codex_inference.app_server_generate(endpoint),
         ):
             result = generate(
                 "Pick an item",
@@ -769,7 +772,7 @@ def test_shared_inference_checks_structured_results(page_dir, app_server):
                 instructions="Choose one item",
             )
             assert result["value"] == {"choice": 7}
-            assert result["model"] in {"haiku", inference.CODEX_MODEL}
+            assert result["model"] in {"haiku", codex_inference.CODEX_MODEL}
             assert set(result["usage"]) == {"inputTokens", "outputTokens"}
             with pytest.raises(ValidationError):
                 generate(
@@ -779,7 +782,7 @@ def test_shared_inference_checks_structured_results(page_dir, app_server):
                     instructions="Choose one item",
                 )
     start = next(m for m in received if m.get("method") == "thread/start")
-    assert start["params"]["model"] == inference.CODEX_MODEL
+    assert start["params"]["model"] == codex_inference.CODEX_MODEL
     assert start["params"]["baseInstructions"] == "Choose one item"
     assert start["params"]["config"]["features"]["shell_tool"] is False
     assert start["params"]["config"]["mcp_servers"] == {"docs": {"enabled": False}}

@@ -70,9 +70,9 @@ from interact_support import (
     write_row,
 )
 
-from leaf.agents import inference as inference_model
 from leaf.agents import presence as presence_model
 from leaf.agents import thread_titles as thread_titles_model
+from leaf.agents.inference import claude_code as claude_code_inference
 from leaf.base import detached as detached_model
 from leaf.base import files as files_model
 from leaf.base import leases as leases_model
@@ -5124,7 +5124,7 @@ def test_test_teardown_answers_a_title_completion_asked_while_it_retires(
 ):
     """A title worker that asks its Claude Code session for a completion only once
     teardown has begun is still answered, rather than waiting out
-    `inference.TIMEOUT` for a hooks module no test runs.
+    `inference.base.TIMEOUT` for a hooks module no test runs.
 
     Hold the real Claude Code generator just before it writes its request, and let
     it go once teardown joins the worker."""
@@ -5134,7 +5134,7 @@ def test_test_teardown_answers_a_title_completion_asked_while_it_retires(
     started = threading.Event()
     released = threading.Event()
     ask = thread_titles_model.title_generator(
-        inference_model.claude_code_generator("s1")
+        claude_code_inference.claude_code_generator("s1")
     )
 
     def generate(request, page_dir):

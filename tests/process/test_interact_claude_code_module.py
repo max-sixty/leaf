@@ -24,9 +24,9 @@ from interact_support import (
 )
 
 from leaf.agents import delivery as delivery_model
-from leaf.agents import inference as inference_model
 from leaf.agents import thread as thread_model
 from leaf.agents import thread_titles as thread_titles_model
+from leaf.agents.inference import claude_code as claude_code_inference
 from leaf.base import leases as leases_model
 from leaf.base import rows as rows_model
 from leaf.base import server as server_model
@@ -979,7 +979,7 @@ def test_a_comment_is_titled_by_a_completion_on_the_sessions_own_model(
     )
     assert status == 200, body
     refused = driven.completions.get(timeout=STATED_TIMEOUT)
-    assert refused["model"] == inference_model.CLAUDE_CODE_MODEL
+    assert refused["model"] == claude_code_inference.CLAUDE_CODE_MODEL
     assert "Why does it poll 2 s?" in refused["prompt"]
     assert driven.completions.get(timeout=STATED_TIMEOUT) == refused
     [title] = wait_for(

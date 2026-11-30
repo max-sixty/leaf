@@ -109,8 +109,9 @@ class Harness:
     # record offered confirms it there (`delivery_ack.receive_delivery`).
     adapter: ClassVar[bool] = False
     # How Leaf asks the harness's model a tool-free structured question, which
-    # `inference.harness_generator` reads: a completion on the session's own model
-    # client, a private App Server, a print run, or Antigravity CLI; None where Leaf can't.
+    # `inference.dispatch.harness_generator` reads: a completion on the session's own
+    # model client, a private App Server, a print run, or Antigravity CLI; None where
+    # Leaf can't.
     inference: ClassVar[
         Literal["completion", "app-server", "print", "antigravity"] | None
     ] = None

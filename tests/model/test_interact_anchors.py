@@ -45,6 +45,8 @@ from leaf.log.events import build_threads, logged_fragment
 from leaf.pages.render_gate import browser as browser_model
 from leaf.records import render_reading as render_reading_model
 from leaf.records.revisioning import activate_source
+from leaf.serving.served_state.context import read_page
+from leaf.serving.served_state.page import read_served_page
 from leaf.source import passages as passages_model
 from leaf.source import structure as structure_model
 from leaf.source.anchor_capture import Drawing, drawn_part
@@ -1184,6 +1186,30 @@ def test_a_thread_on_a_removed_element_names_it_as_its_version_did(page_dir, res
         else (None, {"section": "flag-first"})
     )
     assert thread["gone_element"] == FLAG_FIRST
+
+
+def test_an_earlier_version_does_not_call_a_later_element_gone(page_dir):
+    """A view of a version from before an element was added lacks the element, but
+    the latest version holds it, so the thread on it names no removed element."""
+    (page_dir / "index.html").write_text(_without_flag_first(PAGE))
+    publish(page_dir)
+    (page_dir / "index.html").write_text(PAGE)
+    assert activate_source(page_dir).created
+    append_command(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 2,
+            "anchor": {"section": "flag-first"},
+            "text": "Why lead with this?",
+        },
+    )
+
+    context = read_page(page_dir, events_model.read_events(page_dir))
+    view = read_served_page(context, view_revision=1).state["browser"]["views"]["1"]
+    [thread] = view["thread"]["threads"]
+    assert thread["gone_element"] is None
 
 
 def test_a_detached_thread_keeps_the_words_a_rewrite_moved_it_off(page_dir):

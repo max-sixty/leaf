@@ -67,12 +67,13 @@ def progress_ends(
 
 
 def gone_element(thread: dict, words: GestureWords, held: dict) -> dict | None:
-    """The element a thread is about, where the view's document doesn't hold it, as
+    """The element a thread is about, where the latest version doesn't hold it, as
     the version of the message that placed the thread on it read it
     (`GestureWords.element`): the latest of the thread's messages whose anchor names
-    it. `held` is the view's document's ids (`DocumentReading.within`). None for a
-    thread about words, whose quote keeps them, and for one whose placing version
-    holds no such element."""
+    it. `held` is the latest version's ids (`WorkReading.within`), which every view
+    keeps, so a view of an earlier version that lacks an element a later version
+    added doesn't call it gone. None for a thread about words, whose quote keeps
+    them, and for one whose placing version holds no such element."""
     about = thread["detached_from"] or thread["anchor"]
     if not about or "quote" in about or "datum" in about:
         return None
@@ -103,7 +104,7 @@ def browser_thread(
     (`events.thread_structure`), which the browser draws as markup. A progress message the thread no longer shows carries `completed_by`
     (`progress_ends`), where `runs` says whether the turn that wrote an event still
     runs. A thread carries `gone_element` (`gone_element`), so the page can name the
-    element it is about where the version it shows doesn't hold it."""
+    element it is about where the latest version doesn't hold it."""
     events, threads = work.events, work.threads
     reading = work.thread
     fragments = reading.structure.fragments
@@ -147,7 +148,7 @@ def browser_thread(
                     if message["id"] == thread["root"]["id"]
                 ),
                 "resolved": thread["resolved"] and _named(thread["resolved"]),
-                "gone_element": gone_element(thread, words, work.document.within),
+                "gone_element": gone_element(thread, words, work.within),
                 "seat": seat_root(thread),
                 "summaries": summaries_for[thread_id],
                 "unread": unread[thread_id],

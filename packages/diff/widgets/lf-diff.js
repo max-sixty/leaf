@@ -1752,7 +1752,7 @@ function fileRows(h, rendering, path, opener, origin, seats, notes) {
             .class("lf-diff-rows")
             .attr(
               "style",
-              `--lf-diff-digits: ${digits}ch; --lf-diff-gutter: ${2 * digits + 4}ch;`,
+              `--lf-diff-digits: ${digits}ch; --lf-diff-gutter: calc(${2 * digits + 2}ch + 28px);`,
             )
             .children(
               ...rows,

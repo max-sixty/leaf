@@ -122,6 +122,22 @@ def test_diff_thread_controls_leave_line_numbers_readable(browser, serve, touch)
     )
     reader.evaluate("node => node.scrollLeft = 200")
     conversation_fits()
+    # Line numbers stay pinned at the scrollport's start edge with an opaque row ground
+    # while source scrolls past.
+    pinned = reader.evaluate("""code => {
+      const box = code.getBoundingClientRect();
+      const el = code.querySelector('.lf-diff-line-number');
+      const gutter = el.getBoundingClientRect();
+      return {
+        scrollLeft: code.scrollLeft,
+        codeLeft: box.left,
+        gutterLeft: gutter.left,
+        background: getComputedStyle(el).backgroundColor,
+      };
+    }""")
+    assert pinned["scrollLeft"] > 0
+    assert pinned["gutterLeft"] == pytest.approx(pinned["codeLeft"], abs=0.5), pinned
+    assert pinned["background"] != "rgba(0, 0, 0, 0)", pinned
 
 
 @pytest.mark.parametrize("touch,scheme", [(False, "light"), (True, "dark")])
@@ -277,10 +293,9 @@ def test_response_and_message_reading_keep_their_face_across_shadow_seating(
     page.emulate_media(forced_colors="none")
     write(inline, markdown)
     assert face(inline) == draft_face
-    # A seat is wider than a card, and its message keeps a card's width, so a seated
-    # draft's words end where that message's will rather than at the field's end.
+    # A seated composer is capped at the card measure, so its draft insets match a card's.
     seated_draft = insets(inline, ".lf-fab-bar")
-    assert seated_draft | {"end": None} == draft_insets | {"top": 12, "end": None}
+    assert seated_draft == draft_insets | {"top": 12}
     inline.press("Control+Enter" if touch else "Enter")
     seated_message = diff.locator(".lf-msg-body").first
     assert reading(seated_message) == physical_reading

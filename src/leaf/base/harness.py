@@ -10,7 +10,8 @@ harness names or importing a concrete harness module.
 This module and `harnesses/` stand in `base`, since the event log, admission and
 claims read a harness, so a method on `Harness` calls only modules below it.
 Behaviour that needs a module above `base` lives above that module instead, and
-reads a fact the harness declares (`inference`, `adapter`).
+reads a fact the harness declares (`inference`, `delivery_receipt`,
+`watches_between_turns`).
 """
 
 from __future__ import annotations
@@ -44,9 +45,9 @@ HARNESSES: dict[str, type[Harness]] = {
 AGENT_VARIABLE = "LEAF_AGENT"
 # Every variable that makes a process a harness session: each harness's identity and
 # the display name. A process that must not act as the session it was started from
-# scrubs the set (`scrubbed_environment`): a build that publishes pages
-# (`leaf-dev site build`), an eval's child (`dev/leaf_dev/arms.py`), the test suite
-# (`tests/conftest.py`), and child inference processes (`leaf.agents.inference`).
+# scrubs the set: a build that publishes pages (`leaf-dev site build`), an eval's
+# child (`dev/leaf_dev/arms.py`), the test suite (`tests/conftest.py`), and the
+# inference providers' children (`scrubbed_environment`).
 IDENTITY_VARIABLES = (
     *(
         variable

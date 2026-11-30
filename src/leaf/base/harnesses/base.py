@@ -13,7 +13,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar, Literal
 
-from leaf.base.leases import hooks_ran
+from leaf.base.state import hooks_ran
+
+# How a harness confirms hook-delivered input into a turn:
+# - `none`: hooks do not carry page input (the base default and embedded hosts).
+# - `on_return`: the hook's return commits context to the session, so the hook
+#   records pickup and receipt immediately.
+# - `transcript`: the harness may still drop hook context (for example, Escape
+#   before hooks finish), so the hook records an opened pickup and later hooks
+#   confirm receipt from the harness's transcript (`entered_context`).
+# - `record`: hooks offer from the detached adapter's shared delivery record and
+#   the agent confirms deliveries explicitly with `leaf delivery ack`.
+DeliveryReceipt = Literal["none", "on_return", "transcript", "record"]
 
 # The time every harness gives the prompt and Stop hooks: each registration's
 # `timeout` (`hooks/hooks.json`, `hooks/codex.json`, `hooks.json`) and Pi
@@ -40,74 +51,31 @@ class Harness:
     re-deriving anything from an environment that may not be the claimant's.
     Nothing compares the name outside `leaf.base.harness` and a harness's own code.
 
-    What differs between harnesses is how a leaf's input reaches the session.
-    Two things carry it. The *watcher* holds the session's wait lease between
-    turns and brings the page's input to a turn; it is one of four kinds:
+    What differs between harnesses is how a page's input reaches the session:
 
-    - a hook watch, which the harness itself starts as each turn ends
-      (`watches_between_turns`);
-    - a model wait, `leaf wait`, which the model runs directly or in a watcher
-      task;
-    - the adapter, a detached process proven by a lease of its own
-      (`adapter_is_live`);
-    - the host, a program that drives App Server and starts every turn itself.
+    - `delivery_receipt` (fixed per class): how hooks hand input into a turn and
+      confirm receipt (`none`, `on_return`, `transcript`, or `record`). Also
+      selects whether the detached Codex delivery adapter and record apply
+      (`"record"`).
+    - `watches_between_turns()` (live per session): whether a hook or extension
+      runs `leaf hook --watch` between turns, so Stop lets the turn end on its
+      answer rather than carrying pending input or nudging.
+    - `nudge()` and `input_wakes()`: direct messaging when no watch lease holds
+      the session (for example, Antigravity's `agentapi`, a turn whose prompt
+      ran before the session held a page, or a retired background-job worker).
 
-    The *transport* is how one delivery enters a turn's context: the hooks
-    (`hook_delivers`, or Codex's tool hook, `hooks.offer_at_step`),
-    the wait's output, Codex's queue, or a turn Leaf starts over App Server. The
-    envelope states what the transport decides (`../../../../skills/leaf/references/event-batches.md`).
-    The methods below answer for each harness's watcher and transports:
-
-    - Claude Code runs Leaf's Stop hooks as each turn ends: one watches the
-      session's pages in the background and wakes the session when input arrives
-      (`watches_between_turns`), and the prompt hook, which runs as the turn the
-      wake opens begins, and the tool-batch hook within a turn put the input in
-      the turn's context (`hook_delivers`), which its transcript confirms
-      (`commits_hook_context`); the other Stop hook does only under plain
-      `--print`, where no watch follows the turn (`hook_transport`). The prompt
-      hook starts a watch too, which waits while its turn runs, so a turn an
-      interrupt ends without its Stop hooks still has one, unless the session
-      held no page when that turn's prompt came. Then nothing watches, as when a
-      watch fails, reaches its hook's timeout or loses a background job's retired
-      worker, while the session lives on, which is why this is the harness with a
-      `nudge` (`server_rows.nudge_interrupted`).
-    - Pi runs Leaf's extension in its own process, which calls the same hooks at
-      the same points of a run and starts the same watch as each run settles, and
-      starts the turn the watch wakes itself.
-    - Antigravity runs synchronous `PreInvocation` and `Stop` hooks to carry
-      input mid-turn and enforce obligations, and wakes an idle conversation
-      directly on admission (`nudge` / `input_wakes`).
-    - Codex has a detached adapter that outlives the turn and proves itself by
-      holding the adapter lease. It queues each delivery with `codex queue`.
-    - An embedded harness drives Codex App Server itself and starts each turn with
-      the page's input. Codex's tool and Stop hooks offer the running turn input
-      that arrives while it runs, as in any Codex task.
+    The envelope states what the transport decides (`../../../../skills/leaf/references/event-batches.md`).
     """
 
     session: str
     agent: str
 
     name: ClassVar[str]
-    # Whether the harness's hooks can carry input into the turn: they freeze and
-    # hand over the whole delivery. Explicit waits carry their own envelope.
-    # `hooks_carry` says whether they do for this session.
-    hook_delivers: ClassVar[bool] = False
-    # Whether the context a hook hands over is in the session once the hook
-    # returns, so the hook confirms what it hands over. Where it is not, the hand-
-    # over waits for the harness's record of the model's context to show it
-    # (`entered_context`, `delivery.confirm_entered`), and is offered again if its
-    # turn ends without it.
-    commits_hook_context: ClassVar[bool] = True
+    # How a hook confirms input it hands into a turn (`DeliveryReceipt`).
+    delivery_receipt: ClassVar[DeliveryReceipt] = "none"
     # The most UTF-8 bytes of hook context the harness shows the model whole, or
     # None where it shows any size.
     hook_context_bytes: ClassVar[int | None] = None
-    # Whether the session's watcher is a detached adapter that carries its input
-    # into later turns, through a delivery record its hooks offer from as well
-    # (`codex_adapter`): a claim starts or joins it before publishing its page
-    # (`hosting.preparing_delivery`), the tool hook and Stop offer the record
-    # (`hooks.offer_at_step`), and the reader's acknowledgement of a pointer the
-    # record offered confirms it there (`delivery_ack.receive_delivery`).
-    adapter: ClassVar[bool] = False
     # How Leaf asks the harness's model a tool-free structured question, which
     # `inference.dispatch.harness_generator` reads: a completion on the session's own
     # model client, a private App Server, a print run, or Antigravity CLI; None where
@@ -153,29 +121,28 @@ class Harness:
         does, opens none; Codex's agent runs a confined command through Leaf's MCP
         server instead (`mcp_tool.py`)."""
 
+    def watches_between_turns(self) -> bool:
+        """Whether a hook or extension runs `leaf hook --watch` between this
+        session's turns."""
+        return False
+
     def watcher_live(self, *, listening: bool) -> bool:
         """Whether this session's watcher can still take the page's input into a
         turn — the Stop hook's watch question, and its reason to believe a draft
-        reply will be committed.
-
-        `listening` is the session's wait lease: some process is reading this
-        page's events for it. That is the whole proof for a watcher that is one
-        process holding one lease. Where the session's own hooks carry its input,
-        the watch is started again as every turn ends, so the watcher stands
-        across the turn as well as between turns. Where the harness runs no watch
-        between turns (`watches_between_turns`), as under Claude Code's plain
-        `--print`, the session ends with its run and its claims with it, so no
-        page is left owed a watcher. A watcher that has to prove more overrides
-        this."""
+        reply will be committed."""
         return listening or self.hooks_carry()
 
     def hooks_carry(self) -> bool:
-        """Whether the harness supports hook delivery and a hook has run here.
+        """Whether this harness's hooks directly carry and confirm page input
+        (`delivery_receipt` is `"on_return"` or `"transcript"`) and a hook has
+        run in this instance.
 
         This is capability evidence for hook transport and turn activity, not
         proof that a future hook will succeed. Explicit waits deliver directly.
         """
-        return self.hook_delivers and hooks_ran(self.session)
+        return self.delivery_receipt in {"on_return", "transcript"} and hooks_ran(
+            self.session
+        )
 
     def turn_takes_input(self) -> bool:
         """Whether an open turn of this session takes new input before it ends: its
@@ -198,12 +165,6 @@ class Harness:
         the watcher's proof (`watcher_live`), and neither does a host that starts
         each turn itself, so each leaves this unimplemented."""
         raise NotImplementedError
-
-    def watches_between_turns(self) -> bool:
-        """Whether this session's harness starts Leaf's watch as each turn ends, from
-        a hook or extension, which wakes the session when input arrives
-        (`session.watch_between_turns`); the model then starts no `leaf wait`."""
-        return False
 
     def process_runs(self) -> bool:
         """Whether the harness process whose hook started this watch still runs. A
@@ -265,9 +226,9 @@ class Harness:
     def entered_context(self, payload: dict, marker: str) -> list[str]:
         """The contexts this session's hooks handed over, of those holding
         `marker`, that the harness's own record, named in hook `payload`, shows
-        in the model's context. Only a harness whose hooks don't commit their
-        context (`commits_hook_context`) is asked, and the asker reads its inputs
-        out of each (`delivery.confirm_entered`)."""
+        in the model's context. Only a harness with `delivery_receipt == "transcript"`
+        is asked, and the asker reads its inputs out of each
+        (`delivery.confirm_entered`)."""
         return []
 
     def prompt_dropped(self, payload: dict, turn: str) -> bool:

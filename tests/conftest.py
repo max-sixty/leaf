@@ -26,7 +26,6 @@ from click.testing import CliRunner
 from playwright.sync_api import Frame, Page, sync_playwright
 
 from leaf.base import harness as harness_model
-from leaf.base import leases as leases_model
 from leaf.base import machine as machine_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import claude_code as claude_code_model
@@ -668,8 +667,8 @@ def isolated_session(tmp_path_factory, monkeypatch):
     # worker's process, as the plugin installs them, supplying capability evidence
     # to hook transport and turn activity.
     for session in HOOKED_SESSIONS:
-        leases_model.mark_hooks(session)
-        leases_model.mark_module(session, os.getpid())
+        cleanup_model.record_hook_seen(session)
+        cleanup_model.mark_module(session, os.getpid())
     return cleanup_model.state_home()
 
 

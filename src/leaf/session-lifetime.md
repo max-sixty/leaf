@@ -29,7 +29,7 @@ The table lists each fact the fold reads, and when it stops being believed.
 | the harness's word on the session, dated                               | the harness's own record, read live (`Harness.live_turn`)                                       | the harness                                                                                                                                                                                                                           | read live; absent where the harness publishes nothing                                                                                                                                                                              |
 | the turn ending this page last nudged its session after                | `messaged_ending` in the claim                                                                  | `PageTransaction.note_messaged`, once a nudge lands or a watch wakes the session                                                                                                                                                      | a later ending differs from it                                                                                                                                                                                                     |
 | wait lease                                                             | `waiter.lock`, or `sessions/<session>.wait` for a harness session                               | `leaf wait`, or a harness's watch between turns; the kernel lock proves it live, never the file (`leases.py`)                                                                                                                         | process exit, a crash included, or a later watch superseding it; and by a Leaf at a later page protocol than the one the file names, which that watch can't read (`leases.wait_is_live`)                                           |
-| the harness runs Leaf's hooks for this session                         | `sessions/<session>.hooks`                                                                      | every Leaf hook                                                                                                                                                                                                                       | SessionEnd                                                                                                                                                                                                                         |
+| the harness's hook & runtime observations                              | `sessions/<session>.runtime` (`state.SESSION_RUNTIME`)                                          | every Leaf hook (`state.record_hook_seen`), `PreToolUse`, `cmd_pages`, tool-boundary checks                                                                                                                                           | per-instance fields cleared at SessionEnd; `root` kept while a claim stands; whole file retired once no claim names the session                                                                                                    |
 | acknowledgement cursor                                                 | the greatest `through` among `receipt` events (`transaction.acknowledged`)                      | `delivery.receive_batch` or `delivery.receive_passed`, called by whatever confirms a delivery reached its consumer                                                                                                                    | never; it only advances within its log                                                                                                                                                                                             |
 | pickup transition                                                      | a `pickup` event                                                                                | `queued`: Codex's adapter, when Codex accepts a batch it can't observe; `opened`, with session and turn: whatever puts the batch into a turn                                                                                          | never; each transition is idempotent                                                                                                                                                                                               |
 | page claim: acquisition, session generation, display name, harness     | `<state-home>/claims/<page-key>.json`, located from the session's partition (`page-storage.md`) | `server start` from an agent harness, or its prompt hook serving the page again                                                                                                                                                       | its generation ended or was replaced, or the harness lifetime is gone: the process, the background job's record, the Claude desktop app's record of that session, or the desktop Codex chat's transcript (`service.session_lives`) |
@@ -233,12 +233,12 @@ page and is interrupted. Input that reaches the page after that has no watcher, 
 the claimant's harness may offer a nudge, the one way to reach such a session.
 
 Admission sends a nudge when an event is appended to a page whose claimant takes no
-input, once per ending of its turn (`delivery.nudge_unwatched`). An interrupted turn
+input, once per ending of its turn (`wake.wake_page`). An interrupted turn
 runs no hook, so Claude Code also starts the watch as each prompt starts, which waits
 while that turn runs and wakes for what an interrupt leaves (`hooks.cmd_watch`). Where
 no watch holds the lease, the page's server sends for the input an interrupted turn
 left once its presence look reads the turn ended by the harness's record
-(`server_rows.nudge_interrupted`). Claude Code's nudge is a user message through the session's messaging socket
+(`wake.wake_interrupted`). Claude Code's nudge is a user message through the session's messaging socket
 (`harnesses/claude_code.py`, `message_claude_code_session`), whose docstring says
 when the recipient holds it; a background job whose worker has retired is resumed
 with the message as its next prompt instead (`resume_claude_code_job`).
@@ -281,7 +281,7 @@ place, so the session's next hook runs the update. A path names no version there
 Leaf identifies a copy by its path and commit, or without `.git`, by its path and
 install timestamp (`layer.payload_provenance`).
 
-Each hook records the root of the Leaf it runs (`leases.mark_root`). At the
+Each hook records the root of the Leaf it runs (`state.record_hook_seen`). At the
 session's next hook, a page at an older protocol is renewed (`layer-registry.md`,
 "Page protocol"). The skill the agent read is the harness's to renew: Leaf tells
 the agent nothing when an update or a merge changes it (`commands/hooks.py`).
@@ -347,7 +347,7 @@ Every file a session keeps in the state home's `sessions/` carries its name
 (`state.session_file`), and its end removes those nothing will read again
 (`state.end_session`). While a claim still names the session, its lifecycle and
 session lock stay, since the page shows that session's turn from the lifecycle, and
-so does the record of the Leaf its hooks last ran (`leases.mark_root`), which a
+so does the record of the Leaf its hooks last ran (`state.SESSION_RUNTIME`), which a
 resumed process's page servers read before its first hook. A
 session holding no claim on a page that still stands (`state.held_claims`) loses every
 file no other process holds a lock on, so a lease still held, such as a watch's, stays

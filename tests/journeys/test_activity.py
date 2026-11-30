@@ -11,7 +11,6 @@ from interact_support import (
     record_claim,
 )
 
-from leaf.base import leases as leases_model
 from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
 from leaf.commands import cli as cli_model
@@ -38,7 +37,7 @@ def test_only_a_fresh_turn_whose_hooks_take_input_reads_listening(
     assert codex["turn_opened"] and not codex["turn_takes_input"]
     assert codex["listening"] is False
     assert codex["activity"]["presence"] == "away"
-    leases_model.mark_hooks("codex-thread")
+    cleanup_model.record_hook_seen("codex-thread")
     codex = page_state(codex_claimed_page)
     assert codex["turn_takes_input"] and codex["listening"] is False
     assert codex["activity"]["presence"] == "here"

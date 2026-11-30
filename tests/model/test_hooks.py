@@ -185,7 +185,7 @@ def test_a_stop_tells_the_user_once_where_claude_code_left_the_module_unloaded(
     as after a resume into a process that refused the module."""
     stop = {"hook_event_name": "Stop", "session_id": "s1"}
     # A process before this one, which the session was resumed out of.
-    leases_model.mark_module("s1", 1)
+    cleanup_model.mark_module("s1", 1)
     hooks_model.cmd_hook("claude-code", stop)
     notice = json.loads(capsys.readouterr().out)["systemMessage"]
     assert "didn't load Leaf's hooks module" in notice
@@ -194,7 +194,7 @@ def test_a_stop_tells_the_user_once_where_claude_code_left_the_module_unloaded(
     assert capsys.readouterr().out == ""
 
     # A follower started in this process, as the module starts one, records it.
-    leases_model.mark_module("s1", 1)
+    cleanup_model.mark_module("s1", 1)
     with monkeypatch.context() as patched:
         patched.setattr(hooks_model, "owned_pages", lambda _sid: [])
         hooks_model.cmd_pages({"session_id": "s1"})
@@ -987,7 +987,7 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
     )
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
-    leases_model.mark_hooks("s1")
+    cleanup_model.record_hook_seen("s1")
     live = {
         "state": "busy",
         "since": datetime.now().astimezone().isoformat(),
@@ -1326,11 +1326,16 @@ def test_a_tool_boundary_reminds_the_agent_of_a_status_line_left_standing(
         )
         return capsys.readouterr().out
 
-    mark = cleanup_model.session_file("s1", cleanup_model.STATUS_CHECKED_SUFFIX)
     stood = datetime.now().astimezone() - timedelta(minutes=3)
 
     def check_due():
-        os.utime(mark, (stood.timestamp(), stood.timestamp()))
+        cleanup_model.SESSION_RUNTIME.write(
+            cleanup_model.session_file("s1", cleanup_model.RUNTIME_SUFFIX),
+            {
+                **(cleanup_model.session_runtime("s1") or {}),
+                "status_checked_at": stood.timestamp(),
+            },
+        )
 
     hook("UserPromptSubmit")
     start = declare_work(claimed, "reading the traces", session="s1")
@@ -1386,11 +1391,16 @@ def test_a_busy_turn_is_reminded_of_a_missing_line_only_where_it_owes_an_answer(
             "statusUpdatedAt": int(time.time() * 1000),
         },
     )
-    mark = cleanup_model.session_file("s1", cleanup_model.STATUS_CHECKED_SUFFIX)
     stood = datetime.now().astimezone() - timedelta(minutes=3)
 
     def check_due():
-        os.utime(mark, (stood.timestamp(), stood.timestamp()))
+        cleanup_model.SESSION_RUNTIME.write(
+            cleanup_model.session_file("s1", cleanup_model.RUNTIME_SUFFIX),
+            {
+                **(cleanup_model.session_runtime("s1") or {}),
+                "status_checked_at": stood.timestamp(),
+            },
+        )
 
     hook("UserPromptSubmit")
     assert hook("PostToolBatch") == ""
@@ -1469,7 +1479,7 @@ def test_a_boundary_handover_escape_kept_is_never_handed_over_twice(
     the delivery over again."""
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
-    leases_model.mark_hooks("s1")
+    cleanup_model.record_hook_seen("s1")
     live = {
         "state": "busy",
         "since": datetime.now().astimezone().isoformat(),
@@ -2337,7 +2347,7 @@ def test_a_hook_renews_no_page_another_session_took_after_it_listed_its_pages(
     """A hook lists its session's pages and then re-vendors each, and another session
     can take one in between. The re-vendor is then that session's to make, under its
     own Leaf, so this hook leaves the page as it found it."""
-    leases_model.mark_root("s1", cleanup_model.PLUGIN_ROOT)
+    cleanup_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
     vendored_at_another_protocol(claimed)
     recorded = (claimed / schema_model.LAYER_FILE).read_bytes()
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
@@ -2352,7 +2362,7 @@ def test_renew_held_skips_developer_previews(claimed):
     """A hook reading a session's pages never re-initializes a developer preview
     (`service.is_preview`) at an older protocol, so `leaf-dev preview --base --user`
     keeps its chosen runtime and protocol."""
-    leases_model.mark_root("s1", cleanup_model.PLUGIN_ROOT)
+    cleanup_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
     vendored_at_another_protocol(claimed)
     service_model.PREVIEW.write(
         claimed / schema_model.PREVIEW_FILE,
@@ -2378,7 +2388,7 @@ def test_two_renewals_of_a_page_take_turns(claimed, monkeypatch):
     started nor reports a refusal, as it would were it to pass its first reading
     while the first is still stopping the server."""
     vendored_at_another_protocol(claimed)
-    leases_model.mark_root("s1", cleanup_model.PLUGIN_ROOT)
+    cleanup_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
     outcomes, restarts = [], []
     second = threading.Thread(
         target=lambda: outcomes.append(vendoring_model.renew_held(claimed, "s1"))

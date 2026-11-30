@@ -20,7 +20,13 @@ from playwright.sync_api import Page
 from leaf.source.data import PUBLICATION, source_file
 from leaf.source.render_checks import OUTSTANDING, wait_until_ready
 from leaf_dev.arms import environment
-from leaf_dev.browser import PANEL_THREAD, go_to_threads, open_menu
+from leaf_dev.browser import (
+    CHECK_API,
+    PANEL_THREAD,
+    go_to_threads,
+    open_menu,
+    panel_view,
+)
 from leaf_dev.commands._bench.pages import WORD, document_text
 from leaf_dev.serving import ServedPage
 
@@ -1085,11 +1091,82 @@ def aim_at_about(tab: Tab) -> Goals:
     return {"painted": ("shows", [".lf-inspection-dialog", "Source captured"])}
 
 
+REFERENCE_OPEN = "() => !!document.querySelector('.lf-command-reference[open]')"
+
+
+def aim_at_reference(tab: Tab) -> Goals:
+    """Put away the command reference an earlier sample opened, and leave nothing
+    focused, so `?` opens it from the page with every command the page declares."""
+    put_away_reference(tab)
+    tab.page.evaluate("() => document.activeElement?.blur()")
+    tab.quiet(400)
+    return {"painted": ("shows", [".lf-command-reference-meta", "commands"])}
+
+
+def open_reference(tab: Tab) -> None:
+    tab.page.keyboard.press("?")
+
+
+def enter_reference(tab: Tab) -> Goals:
+    """The command reference open with the caret in its emptied search, every command
+    listed, so each letter typed narrows the whole catalog. The caret is put there
+    itself, since the reference opens on Close over a selection an earlier input
+    left."""
+    if not tab.page.evaluate(REFERENCE_OPEN):
+        tab.page.evaluate("() => document.activeElement?.blur()")
+        open_reference(tab)
+        until(tab.page, REFERENCE_OPEN, "the command reference never opened")
+    tab.page.locator(".lf-command-reference-search").focus()
+    tab.page.keyboard.press("ControlOrMeta+a")
+    tab.page.keyboard.press("Backspace")
+    tab.quiet(600)
+    return {}
+
+
+def put_away_reference(tab: Tab) -> None:
+    if tab.page.evaluate(REFERENCE_OPEN):
+        tab.page.keyboard.press("Escape")
+
+
 def put_away_about(tab: Tab) -> None:
     if tab.page.evaluate(
         "() => !!document.querySelector('.lf-inspection-dialog[open]')"
     ):
         tab.page.keyboard.press("Escape")
+
+
+ERRORS = panel_view("errors")
+
+
+def put_away_panel(tab: Tab) -> None:
+    """Escape out of whatever view the panel shows, back to the page."""
+    for _ in range(3):
+        if tab.page.evaluate(
+            "() => document.querySelector('leaf-floating-panel')?.hasAttribute('data-lf-open')"
+        ):
+            tab.page.keyboard.press("Escape")
+
+
+def aim_at_errors(tab: Tab) -> Goals:
+    """Raise three errors, which wait in the leaf's menu, open the menu afresh, since an
+    open one keeps the rows it opened with, and rest the pointer on its Errors row, so
+    the reading times the press: the list drawn."""
+    put_away_panel(tab)
+    tab.page.evaluate(
+        f"""async () => {{
+          const api = await {CHECK_API};
+          for (const n of [1, 2, 3]) api.raiseError(`Bench error ${{n}}`);
+        }}"""
+    )
+    open_menu(tab.page)
+    aim_at_press(tab, '.lf-fp-item[data-lf-row="errors"]')
+    return {"painted": ("shows", [ERRORS, "Bench error 3"])}
+
+
+def dismiss_errors(tab: Tab) -> None:
+    """Dismiss all, which takes the errors away, then put the panel away."""
+    tab.page.locator(ERRORS).get_by_role("button", name="Dismiss all").click()
+    put_away_panel(tab)
 
 
 # Every input, in the order a pass takes them. Those that open the panel's views or
@@ -1238,8 +1315,22 @@ INPUTS: dict[str, Input] = {
         needs=MARGIN_ROW,
         whole=True,
     ),
+    "reference": Input(
+        open_reference,
+        4,
+        aim_at_reference,
+        leave=put_away_reference,
+        after=400,
+        whole=True,
+    ),
+    "reference-key": Input(
+        type_letter, 16, enter_reference, leave=put_away_reference, after=60
+    ),
     "about": Input(
         press, 4, aim_at_about, leave=put_away_about, paints=True, after=400, whole=True
+    ),
+    "errors": Input(
+        press, 4, aim_at_errors, leave=dismiss_errors, paints=True, after=400
     ),
     "draft": Input(
         type_letter, 20, open_draft, leave=drop_draft, each=False, after=60, needs="h1"

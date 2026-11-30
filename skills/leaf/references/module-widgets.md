@@ -147,7 +147,7 @@ args Schema's equivalence. `Schema.Any`, `Schema.Unknown` and `Schema.instanceOf
 compare with `Equal.equals`, which can read the properties of a DOM node. The adapter
 marks input nodes for identity comparison as described under “Props” in
 `effect-widget.js`. For an arg that holds any other node, use an identity equivalence,
-`Schema.Unknown.pipe(Schema.overrideToEquivalence(() => (a, b) => a === b))`, and a large
+`Schema.Unknown.pipe(Schema.overrideToEquivalence(Equivalence.strictEqual))`, and a large
 value takes a schema of its fields, unless the Mount must tell apart deliveries
 holding the same data, as one that reports `drawn` must (`module-state.md`, "Marking
 drawn data"). Messages from two Mounts' streams reach

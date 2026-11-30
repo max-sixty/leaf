@@ -12,11 +12,10 @@ import { Effect, HtmlCommand } from "/vendor/effect-ui.js";
 import { capitalized } from "/runtime/lib/words.js";
 import {
   PageInspectionNoDeps,
-  PresentCopy,
   RefetchSource,
   SelectReport,
-  WaCopyButton,
 } from "/runtime/panel/page-inspection.js";
+import { PresentCopy, WaCopyButton } from "/runtime/transport/copy-control.js";
 
 const view = {
   revision: 3,

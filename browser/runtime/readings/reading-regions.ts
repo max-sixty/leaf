@@ -668,18 +668,23 @@ function measureRegions(asked: readonly RegionRegistration[] | null) {
     return handed;
   };
   // The regions whose bodies `body` draws, slotted ones and those in stages included, as
-  // `effectiveScroller` climbs to it.
+  // `effectiveScroller` climbs to it. A box this delivery has walked already, as the body
+  // of a handoff inside this one, is not walked again.
+  const walked = new Set<Element>();
   const inside = (body: Element) => {
     const found: RegionRegistration[] = [];
-    const visit = (node: Element) =>
+    const visit = (node: Element) => {
+      walked.add(node);
       eachRenderedElement(
         node,
         (child) => {
+          if (walked.has(child)) return;
           found.push(...(byBody.get(child) ?? []));
           visit(child);
         },
         stagedRoot,
       );
+    };
     visit(body);
     return found;
   };
@@ -687,16 +692,13 @@ function measureRegions(asked: readonly RegionRegistration[] | null) {
     for (const region of registered().values()) measure(region);
   else {
     readMarks();
-    const covered = new Set<RegionRegistration>();
+    // A region `measure` read already answers that it changed nothing, so a region a
+    // walk found is not walked from again.
     for (const region of [
       ...asked,
       ...[...nearby].flatMap((body) => byBody.get(body) ?? []),
     ])
-      if (measure(region) && !covered.has(region))
-        for (const inner of inside(region.body)) {
-          covered.add(inner);
-          measure(inner);
-        }
+      if (measure(region)) for (const inner of inside(region.body)) measure(inner);
   }
   const now = pageGeometry();
   const previousPage = pageSeen;

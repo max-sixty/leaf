@@ -36,7 +36,6 @@ import {
   Effect,
   Html,
   HtmlCommand,
-  Mount,
   Option,
   Query,
   Renderer,
@@ -47,7 +46,7 @@ import { capitalized } from "../lib/words.js";
 import { describeFailure } from "../lib/exception.js";
 import { chromeForeground } from "../base/chrome.js";
 import { offlineInteractive, pageUrl, runtime } from "../state/context.js";
-import { copyControl } from "../transport/copy-control.js";
+import { PresentCopy, WaCopyButton } from "../transport/copy-control.js";
 import { pageControls } from "../base/page-controls.js";
 import {
   closeLayer,
@@ -157,32 +156,6 @@ const REPORT = "lf-inspection-report";
 
 const noop = () => Component.noop;
 
-// Web Awesome's copy button, whose value and outcome the view owns.
-export const WaCopyButton = Html.customElement({
-  tag: "wa-copy-button",
-  events: { "wa-copy": Schema.Struct({}), "wa-error": Schema.Struct({}) },
-});
-
-// Leaf's copy control on a copy button the view drew: its name, what it says once
-// pressed, and its face, Leaf's copy symbol or the press the view drew inside it.
-export const PresentCopy = Mount.make(
-  "PresentCopy",
-  {
-    args: {
-      label: Schema.String,
-      success: Schema.String,
-      error: Schema.String,
-      trigger: Schema.Boolean,
-    },
-  },
-  (copy, { trigger, ...words }) =>
-    Effect.sync(() => {
-      if (trigger) copyControl("", { ...words, trigger }, copy);
-      else copyControl("", { ...words, role: "symbol" }, copy);
-      return Component.noop;
-    }),
-);
-
 // Selecting the report's text, for a user whose clipboard refused it: the report comes
 // into view, its disclosure opened, with focus on it.
 export const SelectReport = Command.make("SelectReport", {}, () =>
@@ -259,6 +232,7 @@ const CopyableText = (h, label, value, ref = null) =>
           .prop("value", value)
           .onMount(
             PresentCopy({
+              className: "",
               label: `Copy ${label}`,
               success: `${capitalized(label)} copied`,
               error: `${capitalized(label)} not copied · select the text to copy`,
@@ -549,6 +523,7 @@ export const PageInspectionNoDeps = Html.component({
           .on("wa-error", PageInspectionMessage.FailedCopyingReport())
           .onMount(
             PresentCopy({
+              className: "",
               label: "Copy diagnostics",
               success: COPIED,
               error: NOT_COPIED,

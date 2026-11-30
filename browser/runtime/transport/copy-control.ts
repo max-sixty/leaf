@@ -16,6 +16,7 @@ import { notice } from "./notifications.js";
 import { raiseError } from "./errors.js";
 import { focused, focusDestination } from "../dom/focus.js";
 import { nativeLayerHolding } from "../lib/shadow-tree.js";
+import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 
 // Plain HTTP on a machine name has no Clipboard API. A copy press can still use the
 // browser's selection command there. Embedded samples deliberately cannot write the
@@ -169,3 +170,32 @@ export async function pressCopy(copy: HTMLElementTagNameMap["wa-copy-button"]) {
   await copy.updateComplete;
   copyTrigger(copy)?.click();
 }
+
+/** Web Awesome's copy button as an Effect UI view draws it, with what it copies and
+ *  its outcome's events. */
+export const WaCopyButton = Html.customElement({
+  tag: "wa-copy-button",
+  events: { "wa-copy": Schema.Struct({}), "wa-error": Schema.Struct({}) },
+});
+
+/** Leaf's copy control on a copy button a view drew (`WaCopyButton`): its place
+ *  (`className`), its name, what it says once pressed, and its face, Leaf's copy symbol
+ *  or the press the view drew inside it (`trigger`). */
+export const PresentCopy = Mount.make(
+  "PresentCopy",
+  {
+    args: {
+      className: Schema.String,
+      label: Schema.String,
+      success: Schema.String,
+      error: Schema.String,
+      trigger: Schema.Boolean,
+    },
+  },
+  (copy: HTMLElementTagNameMap["wa-copy-button"], { className, trigger, ...words }) =>
+    Effect.sync(() => {
+      if (trigger) copyControl(className, { ...words, trigger }, copy);
+      else copyControl(className, { ...words, role: "symbol" }, copy);
+      return Component.noop;
+    }),
+);

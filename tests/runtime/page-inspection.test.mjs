@@ -12,11 +12,10 @@ import { Effect, HtmlCommand } from "/vendor/effect-ui.js";
 import { capitalized } from "/runtime/lib/words.js";
 import {
   PageInspectionNoDeps,
-  PresentCopy,
   RefetchSource,
   SelectReport,
-  WaCopyButton,
 } from "/runtime/panel/page-inspection.js";
+import { PresentCopy, WaCopyButton } from "/runtime/transport/copy-control.js";
 
 const view = {
   revision: 3,
@@ -53,6 +52,7 @@ const reportCopy = Locator.inside(Locator.attr("class", "lf-dialog-head"), copyB
 /** The copy control a text's copy button is made, by the text's name. @param {string} label */
 const presented = (label) =>
   PresentCopy({
+    className: "",
     label: `Copy ${label}`,
     success: `${capitalized(label)} copied`,
     error: `${capitalized(label)} not copied · select the text to copy`,
@@ -60,6 +60,7 @@ const presented = (label) =>
   });
 const link = presented("Link");
 const reportCopied = PresentCopy({
+  className: "",
   label: "Copy diagnostics",
   success: "Diagnostics copied",
   error: "Diagnostics not copied. Select the report text to copy it manually.",

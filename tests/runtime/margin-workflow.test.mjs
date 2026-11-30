@@ -73,6 +73,50 @@ test("an entry draws the receipts it is given and keeps those a seat painted", (
   assert.equal(control.hasAttribute("data-lf-turn"), false);
 });
 
+test("an entry's face shows its icon or glyph and its badges, and writes only what changed", async () => {
+  const control = document.createElement("button");
+  document.body.append(control);
+  const face = () => ({
+    icon:
+      control.querySelector(":scope > svg.lf-margin-entry-icon")?.dataset.lfIcon ??
+      null,
+    glyph:
+      control.querySelector(":scope > .lf-margin-entry-glyph")?.textContent ?? null,
+    dot: Boolean(control.querySelector(":scope > .lf-badges > .lf-unread-dot")),
+    count:
+      control.querySelector(":scope > .lf-badges > .lf-badge-count")?.textContent ??
+      null,
+  });
+  // What a caller put in the control stays, before the face.
+  const own = document.createTextNode("Read");
+  control.append(own);
+  presentContributionEntry(control, { key: "q", icon: "comment", label: "Thread" });
+  assert.deepEqual(face(), { icon: "comment", glyph: null, dot: false, count: null });
+  // Another icon keeps its <svg>, which a press may have started on.
+  const svg = control.querySelector("svg");
+  presentContributionEntry(control, { key: "q", icon: "change", label: "Thread" });
+  assert.deepEqual(face(), { icon: "change", glyph: null, dot: false, count: null });
+  assert.equal(control.querySelector("svg"), svg);
+  const thread = { key: "q", glyph: "🤔", label: "Thread", count: 3 };
+  presentContributionEntry(control, thread, { unread: true });
+  assert.deepEqual(face(), { icon: null, glyph: "🤔", dot: true, count: "3" });
+  presentContributionEntry(control, thread);
+  assert.deepEqual(face(), { icon: null, glyph: "🤔", dot: false, count: "3" });
+  presentContributionEntry(control, { ...thread, count: 1 }, { unread: true });
+  assert.deepEqual(face(), { icon: null, glyph: "🤔", dot: true, count: null });
+  assert.equal(control.firstChild, own);
+
+  // Each pass presents every entry, so one presented unchanged writes nothing.
+  const writes = [];
+  const watch = new MutationObserver((records) => writes.push(...records));
+  watch.observe(control, { subtree: true, childList: true, characterData: true });
+  presentContributionEntry(control, { ...thread, count: 1 }, { unread: true });
+  await Promise.resolve();
+  assert.deepEqual(writes, []);
+  watch.disconnect();
+  control.remove();
+});
+
 test("a refused widget move without a projection coordinate does not break the annotation inventory", async () => {
   const { applicationState } = await import("/runtime/state/semantic-state.js");
   const { createAnnotationInventory } =

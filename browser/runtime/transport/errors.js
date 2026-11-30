@@ -41,8 +41,8 @@
 
    Each error keeps the revision the page showed and the stack it was raised from
    (`revision`, `stack`), so whoever is handed a copy of it starts from the source and
-   the code that raised it, however the page has moved on since (panel/floating-panel.js,
-   `errorReport`).
+   the code that raised it, however the page has moved on since (panel/errors-list.js,
+   `report`).
    The tab's trace records it among the gestures that led to it (interaction-log.js). */
 import { signal, untracked } from "/vendor/signals-core.js";
 import { runtime } from "../state/context.js";

@@ -218,6 +218,13 @@ export const watchRewrite = (id: string, changed: () => void) =>
 // message's id, each waiting for the rewrite's editor to take the user (`enter`).
 const entering: Map<string, (field: LeafTextElement | null) => void> = new Map();
 
+/** No rewrite of message `id` opens for the request waiting on one, as where the reading
+ *  its drawing holds by then no longer lets the user rewrite it, which answers none. */
+export function noRewrite(id: string) {
+  entering.get(id)?.(null);
+  entering.delete(id);
+}
+
 // Open the rewrite of message `id` where `thread`, a drawn thread, shows it, and answer
 // the box its words are in once its editor has taken the user: none where the thread
 // does not draw that message as one the user may rewrite, whose element leaves the

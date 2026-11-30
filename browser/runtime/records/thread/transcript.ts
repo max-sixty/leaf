@@ -296,7 +296,8 @@ const WaCopyButton = Html.customElement({
 // word it selected goes first: the editor then sets its own caret, which clearing the
 // selection after would take. A link keeps its own double click, and a control its own presses. A
 // message a closed fold covers opens its fold when the browser's find reaches it. It
-// wears the arrival tint as it first draws, where its row says it arrives, and folds
+// wears the arrival tint as it first draws, where its drawing says it arrives
+// (messages.js, `takeArrival`), and folds
 // away while its row says it leaves, saying when it has gone. It tells the message's
 // drawing which element stands for it (messages.js, `MessageHandle.drew`), where a
 // rewrite, the widgets' holder and the thread's readings find the message.
@@ -307,7 +308,6 @@ const MessageNode = Mount.makeStream(
       key: Schema.String,
       handle: HandleSchema,
       editable: Schema.Boolean,
-      tint: Schema.Boolean,
       summary: Schema.NullOr(Schema.String),
       leaving: Schema.Boolean,
     },
@@ -324,7 +324,7 @@ const MessageNode = Mount.makeStream(
         yield* Effect.acquireRelease(
           Effect.sync(() => {
             handle.drew(node);
-            if (args.tint) tint = arrivalTint(node);
+            if (handle.takeArrival()) tint = arrivalTint(node);
             const listening = new AbortController();
             const { signal } = listening;
             node.addEventListener(
@@ -831,7 +831,6 @@ function messageView(
         key: row.key,
         handle: row.handle,
         editable: row.editable,
-        tint: row.arrives,
         summary: place.summary,
         leaving: place.leaving,
       }),

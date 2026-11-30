@@ -42,6 +42,7 @@ import {
   holdsMessageEdit,
   keptRewrite,
   messageDrawn,
+  noRewrite,
   releaseMessageEdit,
   watchRewrite,
 } from "./message-edit.js";
@@ -908,10 +909,17 @@ export class MessageHandle implements PresentedMessage {
     return this.#editor !== null;
   }
 
+  // Whether the message's element owes the arrival tint as it first draws
+  // (`takeArrival`): one the user just sent, or one new to this drawing that arrives in
+  // a thread already drawn. Owed from the first reading until the element mounts, since
+  // the view draws only the last of the readings given before its draw lands.
+  #arrival = false;
+
   /** The row the view draws for `model`; `arrived` where a message new to this drawing
    * arrives in a thread already drawn, which tints it as it first draws. */
   present(model: MessageReading, { arrived = false }: { arrived?: boolean } = {}) {
     const prior = this.#model;
+    if (!prior && (model.pending || arrived)) this.#arrival = true;
     this.#model = model;
     // The drawing the user opened the rewrite in draws its editor (`message-edit.js`); a
     // closed editor goes with its subscription and keys.
@@ -976,8 +984,6 @@ export class MessageHandle implements PresentedMessage {
         drawing: model.body.drawing ? this.#drawing : null,
       },
       palette: this.paletteId,
-      // The delivery receipt and busy cursor remain independent of the arrival tint.
-      arrives: !prior && (model.pending || arrived),
       handle: this,
     });
   }
@@ -1020,15 +1026,29 @@ export class MessageHandle implements PresentedMessage {
   // caret goes in once that draw has committed.
   openEdit({ walked = false }: { walked?: boolean } = {}) {
     const model = this.#model;
-    if (!model?.editable) return false;
+    if (!model?.editable) {
+      if (model) noRewrite(model.id);
+      return false;
+    }
     if (this.#editor) {
       this.#editor.enter({ walked });
       return true;
     }
     this.#commands.edit.opening(model, this);
     this.#drawn((node) => this.#commands.edit.paint(node));
-    afterDraw(() => this.#editor?.enter({ walked }));
+    afterDraw(() => {
+      if (this.#editor) this.#editor.enter({ walked });
+      else noRewrite(model.id);
+    });
     return true;
+  }
+
+  /** Whether the message's element owes the arrival tint, which its first mount takes
+   * (transcript.js, `MessageNode`). */
+  takeArrival() {
+    const owed = this.#arrival;
+    this.#arrival = false;
+    return owed;
   }
 
   // Draw the message as it stands, its rewrite having opened in another view.

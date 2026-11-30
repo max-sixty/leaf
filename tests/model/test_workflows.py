@@ -1158,7 +1158,6 @@ def test_a_failed_answer_hands_the_threads_batch_back_once(claimed, again):
             "Send it again if I still need an answer.",
             attempt=f"unconfirmed-{event['id']}",
             identity={"session": "s1"},
-            only_if_unclaimed=False,
             claimed_session="s1",
         )
     failed = state_json(claimed)

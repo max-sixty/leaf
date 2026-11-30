@@ -10,7 +10,6 @@ from typing import NamedTuple, Never
 from leaf.agents.delivery import (
     ReceiptRefused,
     current_responses,
-    pickup_receipts,
     record_pickup,
     response_address,
 )
@@ -544,15 +543,12 @@ class Refuse:
 class Receipt:
     """A writer that answers only what is still owed: a harness's failure receipt,
     or the working line a line fork of the agent's conversation posts (`forks`). An
-    update that no longer owes an answer takes none. With `only_if_unclaimed`, an
-    update some turn already picked up is left to the writer following that turn.
-    With `fence`, the receipt writes only while `fence` holds of the page under the
+    update that no longer owes an answer takes none. With `fence`, the receipt writes only while `fence` holds of the page under the
     lock its append takes, as a line goes in only while its round still awaits it. A
     receipt's progress, such as a line fork's working line, takes nothing in hand: its
     writer is not the turn that will answer, and a start would read as that turn's,
     renewing it and holding the update at Working before the session has it."""
 
-    only_if_unclaimed: bool = False
     fence: Callable[[PageTransaction], bool] | None = None
 
 
@@ -928,12 +924,10 @@ def _resolve_obligation(
                     },
                 )
             )
-    if isinstance(settlement, Receipt) and (
-        (
-            settlement.only_if_unclaimed
-            and pickup_receipts(events, phase=None, input_id=responds)
-        )
-        or (settlement.fence is not None and not settlement.fence(page))
+    if (
+        isinstance(settlement, Receipt)
+        and settlement.fence is not None
+        and not settlement.fence(page)
     ):
         return None
     return _Obligation(parent, thread_id, answers, in_hand, tuple(advice))
@@ -1241,7 +1235,6 @@ def fail_answer(
     *,
     attempt: str,
     identity: dict,
-    only_if_unclaimed: bool,
     claimed_session: str | None = None,
 ) -> dict | None:
     """Tell the user no answer to one update is coming, in the update's own terms.
@@ -1256,8 +1249,7 @@ def fail_answer(
       and answering again sends a new answer.
 
     An update with no answer outstanding writes nothing, except that a repeated reply
-    receipt is found by its `attempt` and returned. `only_if_unclaimed` leaves an update
-    some turn already picked up to the writer following that turn.
+    receipt is found by its `attempt` and returned.
     """
     with PageTransaction(page_dir) as page:
         if claimed_session is not None and page.claim_of(claimed_session) is None:
@@ -1266,14 +1258,12 @@ def fail_answer(
             )
         answer = current_responses(page_dir, page.events).get(responds)
     if answer is not None and answer["kind"] == "markup":
-        return _fail_markup_answer(
-            page_dir, responds, failure, only_if_unclaimed, claimed_session
-        )
+        return _fail_markup_answer(page_dir, responds, failure, claimed_session)
     return post_reply(
         page_dir,
         {"responds": responds},
         text,
-        settlement=Receipt(only_if_unclaimed),
+        settlement=Receipt(),
         attempt=attempt,
         failure=failure,
         identity=identity,
@@ -1286,7 +1276,6 @@ def _fail_markup_answer(
     page_dir: Path,
     responds: str,
     failure: str,
-    only_if_unclaimed: bool,
     claimed_session: str | None,
 ) -> dict | None:
     """Record a failed pickup of a page action, rechecking its answer under the lock."""
@@ -1297,9 +1286,7 @@ def _fail_markup_answer(
             )
         events = page.events
         answer = current_responses(page_dir, events).get(responds)
-        if answer is None or (
-            only_if_unclaimed and pickup_receipts(events, phase=None, input_id=responds)
-        ):
+        if answer is None:
             return None
         [update] = [event for event in events if event["id"] == responds]
         return record_pickup(page, [update], phase="failed", failure=failure)

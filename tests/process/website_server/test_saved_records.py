@@ -230,7 +230,7 @@ def test_public_and_private_snapshots_keep_a_stored_revisions_publication_date(
     captured_at = "2030-01-01T00:00:00+00:00"
     monkeypatch.setattr(page_snapshot, "now_iso", lambda: captured_at)
     live = website_server.PageStateService(page_dir).page_state()
-    public = website_server.initial_state(page_dir, "/example", "example", "release")
+    public = website_server.initial_state(page_dir, "/example", "release")
     expected = live["browser"]["views"][str(revision)]["published_at"]
     assert expected == "2023-11-14T22:13:20+00:00"
     assert public["browser"]["views"][str(revision)]["published_at"] == expected

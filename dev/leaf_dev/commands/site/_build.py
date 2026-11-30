@@ -61,7 +61,6 @@ from leaf.base.schema import (
 from leaf.base.state import kernel_protocol, record_name
 from leaf.log.event_log import initialized
 from leaf.serving.drafts import DRAFTS
-from leaf.serving.live_shell import write_live_shell
 from leaf.source.structure import FRAME_ANCESTORS_CSP
 from leaf_dev import ROOT, docs
 from leaf_dev.arms import run_leaf
@@ -77,6 +76,7 @@ from leaf_dev.page_fixtures import (
 )
 from leaf_dev.website import asset_site, install_tree, site_lock
 from leaf_website import SITE_MANIFEST
+from leaf_website.live_shell import write_live_shell
 from leaf_website.server import (
     SITE_ORIGIN,
     initial_state,
@@ -165,7 +165,7 @@ def check_links(out: Path) -> None:
             if path.startswith(page["assets"] + "/"):
                 page_root = root.rstrip("/")
                 path = page_root + path.removeprefix(page["assets"])
-                route = ((page_root, assets / page_root.lstrip("/"), page["kind"]),)
+                route = ((page_root, assets / page_root.lstrip("/")),)
                 selected = published_page(route, path)
                 if selected is None:
                     return False
@@ -383,7 +383,7 @@ def publish_live_shells(
         current = latest_revision(page_dir)
         for revision in list_revisions(page_dir):
             state_path = f"/_leaf/state/{key}--r{revision}.json"
-            state = initial_state(page_dir, page_root, kind, release, revision)
+            state = initial_state(page_dir, page_root, release, revision)
             state_file = assets / state_path.lstrip("/")
             state_file.parent.mkdir(parents=True, exist_ok=True)
             state_file.write_text(
@@ -391,7 +391,7 @@ def publish_live_shells(
             )
             states[str(revision)] = state_path
         state_path = states[str(current)]
-        state = initial_state(page_dir, page_root, kind, release)
+        state = initial_state(page_dir, page_root, release)
         title, description = document_metadata(page_dir / "index.html")
         entry = {
             "directory": page_dir.relative_to(out).as_posix(),

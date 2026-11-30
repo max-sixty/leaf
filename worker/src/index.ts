@@ -31,7 +31,7 @@
  * whole, are answered there unrecorded, since neither is a gesture that opens private
  * state. Analytics Engine
  * records accepted product events; Workers Observability records the execution path,
- * whose only page words are a bounded startup or fault `reason`. Native invocation
+ * whose only page words are a bounded fault `reason`. Native invocation
  * logs hold request headers; browser diagnostics read that evidence by trace ID.
  */
 
@@ -89,38 +89,6 @@ export interface Env {
 }
 
 const siteRelease = z.string().check(z.regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/));
-// A slow state response is still startup evidence. Bound the request body below,
-// not the duration the browser can observe while its upgraded page waits.
-const startupTime = z.nullable(z.number().check(z.int(), z.nonnegative()));
-const startupReportSchema = z.strictObject({
-  loadId: z.string().check(z.regex(/^[0-9a-f]{32}$/)),
-  release: siteRelease,
-  layer: z.string().check(z.regex(/^[A-Za-z0-9_-]{1,128}$/)),
-  outcome: z.union([
-    z.literal("presented"),
-    z.literal("failed"),
-    z.literal("timeout"),
-    z.literal("abandoned"),
-  ]),
-  // What went wrong on the way up, on whatever outcome the page reached: a page that
-  // recovered from it reports `presented` and still says what it was. Absent where
-  // nothing went wrong, and bounded by the same door that bounds the whole report.
-  reason: z.optional(z.string().check(z.maxLength(300))),
-  navigationType: z.union([
-    z.literal("navigate"),
-    z.literal("reload"),
-    z.literal("back_forward"),
-    z.literal("prerender"),
-    z.literal("unknown"),
-  ]),
-  serverMs: startupTime,
-  firstByteMs: startupTime,
-  firstContentfulPaintMs: startupTime,
-  upgradedMs: startupTime,
-  firstStateResponseMs: startupTime,
-  presentedMs: startupTime,
-});
-const MAX_STARTUP_BYTES = 2048;
 // The fields of the runtime's `reportPageError` event the edge reads. Admission stays
 // the container's: this only recognizes a fault, which the edge logs and never admits.
 const pageFaultSchema = z.object({
@@ -135,7 +103,7 @@ const pageReadSchema = z.object({
 });
 const passiveEventSchema = z.union([pageFaultSchema, pageReadSchema]);
 const MAX_PASSIVE_EVENT_BYTES = 64 * 1024;
-// The startup report's `reason` bound, for the same kind of words.
+// How much of a page fault's words the edge logs.
 const PAGE_FAULT_REASON_CHARS = 300;
 // Workers Logs captures at most 256 KiB across the whole invocation. Leave room for
 // request metadata so an accepted batch can be read back without truncation.
@@ -603,37 +571,6 @@ async function readBoundedText(
   return raw + decoder.decode();
 }
 
-async function recordStartup(
-  request: Request,
-  manifest: SiteManifest,
-  route: PageRoute,
-  reference: string,
-): Promise<Response> {
-  const raw = await readBoundedText(request, MAX_STARTUP_BYTES);
-  if (raw === null) {
-    return new Response("startup report is too large", { status: 413 });
-  }
-  let value: unknown;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    return new Response("invalid startup report", { status: 400 });
-  }
-  const parsed = startupReportSchema.safeParse(value);
-  if (!parsed.success) {
-    return new Response("invalid startup report", { status: 400 });
-  }
-  console.log({
-    component: "leaf-startup",
-    event: "browser_startup",
-    reference,
-    route: route.root,
-    currentRelease: manifest.release,
-    ...parsed.data,
-  });
-  return new Response(null, { status: 204 });
-}
-
 // The events a passive session's runtime sends on its own, which the edge answers
 // rather than activating a private container to hold them. Null for any other event,
 // which goes to the container as before.
@@ -641,7 +578,7 @@ async function recordStartup(
 // A passive session reads the published page, whose author is the site. A fault it
 // reports owes no reply, so it would start no agent work; in a container it would only
 // wait for the visitor's first agent turn, whose agent did not write the page either. So
-// it belongs beside the startup beacon, where the site's maintainers read
+// it belongs in the edge's log, where the site's maintainers read
 // (`recordPageFault`). A read is the runtime's report that an agent message was on
 // screen, not a gesture, so like geometry it opens no private state (`unrecordedRead`).
 async function passiveEvent(
@@ -694,7 +631,7 @@ function recordPageFault(
     reference,
     route: route.root,
     // The document's release, which a tab not yet reloaded past a deploy still names,
-    // beside the edge's, as the startup record keeps them.
+    // beside the edge's.
     release: siteRelease.safeParse(request.headers.get("Leaf-Release")).data ?? null,
     currentRelease: manifest.release,
     revision: fault.revision ?? null,
@@ -948,12 +885,6 @@ export default {
     const sessionId = existing ?? randomSessionId();
     const privateContainer = containerId(sessionId, scope);
     const reference = sessionReference(sessionId);
-    if (request.method === "POST" && route.inside === "api/performance") {
-      if (existing === null) {
-        return new Response("startup report has no page session", { status: 400 });
-      }
-      return recordStartup(request, manifest, route, reference);
-    }
     if (request.method === "POST" && route.inside === "api/interaction") {
       if (existing === null) {
         return new Response("interaction batch has no page session", { status: 400 });

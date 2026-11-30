@@ -255,7 +255,8 @@ def page_delivery(
     sources inherit the current delivery boundary without carrying delivery markup
     themselves. A keyed top-level page declares its share address here, including
     on a bare-URL reload. Disposable samples and public website documents have no
-    such address. `write_live_shell` delivers published documents the same way.
+    such address. The website's build delivers published documents the same way
+    (`leaf_website.live_shell`).
 
     `probe` is where a tab asks whether its source has moved on to another layer or
     release (`bootstrap.js`'s startup recovery, and for a layer `transport/layer-client.js`'s

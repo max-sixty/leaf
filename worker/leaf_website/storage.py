@@ -75,7 +75,7 @@ from leaf.records.transaction import PageTransaction
 from leaf.serving.drafts import DRAFTS, read_drafts
 from leaf.serving.http import assets_path
 from leaf.source.data import PUBLICATION
-from leaf.source.file_bindings import BINDINGS, bound_paths, observed
+from leaf.source.file_bindings import BINDINGS
 from leaf.source.page_inputs import source_readings
 from leaf.source.revision_artifact import read_revision
 from leaf.source.runtime_selection import executing, execution_identity
@@ -283,25 +283,6 @@ def _recorded(page_dir: Path, path: Path) -> bool:
     )
 
 
-def _plan(page_dir: Path) -> tuple[dict[Path, bool], frozenset[Path]]:
-    """What a follower of the page watches: the page directory, whole, and each file
-    the page binds from outside it, by its directory."""
-    outside = frozenset(
-        path
-        for path in bound_paths(page_dir).values()
-        if not path.is_relative_to(page_dir)
-    )
-    return {
-        page_dir: True,
-        **dict.fromkeys({path.parent for path in outside}, False),
-    }, outside
-
-
-def _followed(page_dir: Path, outside: frozenset[Path], path: Path) -> bool:
-    """Whether a change at `path` may move the page's reading (`_current`)."""
-    return _recorded(page_dir, path) or path in outside
-
-
 def _unwalked(error: OSError) -> None:
     # A directory removed while it is walked is gone from the page. One that can't be
     # read would leave its files out of a record that replaces the page whole.
@@ -309,17 +290,17 @@ def _unwalked(error: OSError) -> None:
         raise error
 
 
-def _record_files(page_dir: Path) -> dict[Path, os.stat_result]:
+def _record_files(page_dir: Path) -> list[Path]:
     """Every regular file in the page directory the record carries (`_recorded`),
-    whoever wrote it, with what the filesystem says of it. So the record holds Leaf's
-    files, the author's and the agent's, and each file the page binds from inside its
-    directory, where a reader's saves land."""
+    whoever wrote it, in order. So the record holds Leaf's files, the author's and the
+    agent's, and each file the page binds from inside its directory, where a reader's
+    saves land."""
     # A record of another shape is no part of this release's page (`state.Record`).
     stale = {
         *BINDINGS.others(page_dir / FILE_BINDINGS_FILE),
         *PUBLICATION.others(page_dir / DATA_DIR / "*.json"),
     }
-    files = {}
+    files = []
     for directory, _subdirectories, names in os.walk(page_dir, onerror=_unwalked):
         for name in names:
             path = Path(directory, name)
@@ -328,65 +309,38 @@ def _record_files(page_dir: Path) -> dict[Path, os.stat_result]:
             # `is_file` would take a file the server can't look at for none, and
             # leave it out of a record that replaces the page whole.
             try:
-                status = path.lstat()
+                if stat.S_ISREG(path.lstat().st_mode):
+                    files.append(path)
             except FileNotFoundError:
                 continue
-            if stat.S_ISREG(status.st_mode):
-                files[path] = status
-    return dict(sorted(files.items()))
-
-
-def _bound(page_dir: Path) -> list[tuple[str, tuple]]:
-    """Each file the page binds, which its state answers with, stamped as its readers
-    stamp it (`file_bindings.observed`)."""
-    return sorted(
-        (name, observed(path)) for name, path in bound_paths(page_dir).items()
-    )
-
-
-def _reading(page_dir: Path, stamps: dict[str, object], bound: list) -> str:
-    """The reading of a page whose recorded files have `stamps`, each a stamp
-    (`files.file_stamp`) by its name in the record, and whose bindings have `bound`
-    (`_bound`)."""
-    return hashlib.sha256(repr((sorted(stamps.items()), bound)).encode()).hexdigest()
+    return sorted(files)
 
 
 def _current(page_dir: Path) -> str:
-    """The page's reading as its directory stands (`_reading`)."""
-    stamps = {
-        path.relative_to(page_dir).as_posix(): file_stamp(path)
+    """The page's reading as its directory stands: the stamp of each file its record
+    carries (`files.file_stamp`), by its name in the record."""
+    stamps = sorted(
+        (path.relative_to(page_dir).as_posix(), file_stamp(path))
         for path in _record_files(page_dir)
-    }
-    return _reading(page_dir, stamps, _bound(page_dir))
+    )
+    return hashlib.sha256(repr(stamps).encode()).hexdigest()
 
 
-def _record(
-    page_dir: Path, files: list[Path], blobs: _BlobSet
-) -> tuple[dict, dict[str, object]]:
-    """The record of `files`, and the stamp of each (`files.file_stamp`) where the
-    bytes read are the file it names, else None, which no reading matches."""
-    record, stamps = {}, {}
-    for path in files:
-        stamp = file_stamp(path)
-        # The agent works in the page directory, and may remove or replace a file of
-        # its own while the record is taken.
+def _record(page_dir: Path, blobs: _BlobSet) -> dict:
+    """The record of the page's files (`_record_files`), into `blobs`."""
+    record = {}
+    for path in _record_files(page_dir):
+        # The agent works in the page directory, and may remove a file of its own
+        # while the record is taken.
         try:
             with path.open("rb") as file:
-                opened = os.fstat(file.fileno())
                 data = file.read()
-                read = os.fstat(file.fileno())
+                modified = os.fstat(file.fileno()).st_mtime
         except (FileNotFoundError, IsADirectoryError):
             continue
         name = path.relative_to(page_dir).as_posix()
-        record[name] = {**blobs.chunks(data), "modified": read.st_mtime}
-        # The file opened is the one stamped, and nothing wrote it while it was read.
-        exact = stamp is not None and stamp[:3] == (
-            opened.st_ino,
-            opened.st_mtime_ns,
-            opened.st_size,
-        ) == (read.st_ino, read.st_mtime_ns, read.st_size)
-        stamps[name] = stamp if exact else None
-    return record, stamps
+        record[name] = {**blobs.chunks(data), "modified": modified}
+    return record
 
 
 def _responses(
@@ -497,15 +451,14 @@ def _capture(
     page: PageTransaction, site_root: Path, manifest: dict, root: str, blobs: _BlobSet
 ) -> tuple[dict, str]:
     """Activate the page's source and capture its record and responses as the site's
-    `root` into `blobs`, under the caller's append lease, with the reading of the
-    files as the record read them and of the bindings as the responses were about to
-    read them (`_reading`), so a write while either is read leaves the page past it."""
+    `root` into `blobs`, under the caller's append lease, with the page's reading
+    (`_current`) as the activation left it, so a write that lands while the files are
+    read leaves the page past the reading, to publish again."""
     activation = activate_source(page.page_dir, transaction=page)
-    record, stamps = _record(page.page_dir, list(_record_files(page.page_dir)), blobs)
-    bound = _bound(page.page_dir)
+    reading = _current(page.page_dir)
+    record = _record(page.page_dir, blobs)
     responses = _responses(page, site_root, manifest, root, activation.error, blobs)
-    publication = {"root": root, "record": record, "responses": responses}
-    return publication, _reading(page.page_dir, stamps, bound)
+    return {"root": root, "record": record, "responses": responses}, reading
 
 
 def _store(release: str, publication: dict, blobs: _BlobSet) -> None:
@@ -538,7 +491,7 @@ def save_drafts(
 @dataclass
 class _Page:
     """What the server keeps of one page it publishes: the lock that runs its
-    publications one at a time, the reading the store holds it at (`_reading`, None
+    publications one at a time, the reading the store holds it at (`_current`, None
     where that is unknown), whether a thread follows it, and the page's memory, which
     keeps its activation answer (`revisioning.held_activation`)."""
 
@@ -559,11 +512,11 @@ class Publications:
     once the store holds it, and failing to publish fails the request. A read waits
     for no publication already under way, since the page's follower publishes what
     the read shows. An opened page
-    is followed: a thread waits on changes to the files its record carries and to the
-    files it binds from elsewhere, and settles the page after each, so what the agent
-    writes between requests reaches the store as it lands, as a development server
-    publishes what an editor saves. A change the store refuses is tried again, at
-    growing intervals, until the store takes it.
+    is followed: a thread waits on changes to the files its record carries, and
+    settles the page after each, so what the agent writes between requests reaches
+    the store as it lands, as a development server publishes what an editor saves. A
+    change the store refuses is tried again, at growing intervals, until the store
+    takes it.
 
     A page is published only where it moved from what the store holds. The store holds
     a page it restored at its last publication, so the server publishes a restored
@@ -681,20 +634,18 @@ class Publications:
             return page
 
     def _follow(self, page_dir: Path) -> None:
+        roots = {page_dir: True}
         changes: FileChanges | None = None
-        watched = None
         retry = None
         while not self.closing.is_set():
             try:
-                # A new watch where the page's bindings or its directory moved, taken
+                # A new watch where the page's directory was replaced at its path, taken
                 # before the old one closes, so a change between the two is heard.
-                roots, outside = plan = _plan(page_dir)
-                if changes is None or plan != watched or not changes.matches(roots):
+                if changes is None or not changes.matches(roots):
                     replaced, changes = (
                         changes,
-                        FileChanges(roots, partial(_followed, page_dir, outside)),
+                        FileChanges(roots, partial(_recorded, page_dir)),
                     )
-                    watched = plan
                     with self.lock:
                         self.watches[page_dir] = changes
                     if replaced is not None:
@@ -702,11 +653,8 @@ class Publications:
                     if self.closing.is_set():
                         break
                 # Taken before `settle` reads the page, so a write during a
-                # publication wakes the next wait, and before the plan is read again,
-                # so a binding that moved since the watch was taken is watched anew.
+                # publication wakes the next wait.
                 generation = changes.mark()
-                if _plan(page_dir) != watched:
-                    continue
                 self.settle(page_dir)
             except Exception as error:
                 log_agent(

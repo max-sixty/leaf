@@ -130,20 +130,6 @@ const MANIFEST = {
   },
 };
 
-const startupReport = (overrides: Record<string, unknown> = {}) => ({
-  loadId: "123e4567e89b42d3a456426614174000",
-  release: RELEASE,
-  layer: LAYER,
-  outcome: "presented",
-  navigationType: "navigate",
-  serverMs: 12,
-  firstByteMs: 90,
-  firstContentfulPaintMs: 115,
-  upgradedMs: 180,
-  firstStateResponseMs: 280,
-  presentedMs: 310,
-  ...overrides,
-});
 const SCOPE = `${PROTOCOL}.${STORE_FORMAT}`;
 const activeMarker = (root: string, scope = SCOPE) =>
   activeCookie(true, root, scope).split(";", 1)[0];
@@ -392,45 +378,6 @@ describe("product-site delivery", () => {
       expect(await response.text()).toBe("<!doctype html><title>Leaf</title>");
     },
   );
-
-  it("records one content-free browser startup profile without a container", async () => {
-    const sessionId = "13".repeat(16);
-    const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    try {
-      const response = await worker.fetch(
-        new Request("https://leaf.page/examples/triage-board/api/performance", {
-          method: "POST",
-          headers: {
-            Cookie: `__Host-leaf-page=${sessionId}; ${activeMarker("/examples/triage-board")}`,
-            "Content-Type": "text/plain;charset=UTF-8",
-          },
-          // Widgets can upgrade while the first state response remains pending.
-          body: JSON.stringify(
-            startupReport({ firstStateResponseMs: 300_001, presentedMs: 300_031 }),
-          ),
-        }),
-        environment(),
-        executionContext(),
-      );
-
-      expect(response.status).toBe(204);
-      expect(getByName).not.toHaveBeenCalled();
-      expect(logged).toHaveBeenCalledOnce();
-      expect(logged.mock.calls[0][0]).toMatchObject({
-        component: "leaf-startup",
-        event: "browser_startup",
-        reference: "318445474579",
-        route: "/examples/triage-board",
-        currentRelease: RELEASE,
-        presentedMs: 300_031,
-        firstContentfulPaintMs: 115,
-        upgradedMs: 180,
-        firstStateResponseMs: 300_001,
-      });
-    } finally {
-      logged.mockRestore();
-    }
-  });
 
   it("records admitted opaque sample batches with joinable cloud identities", async () => {
     const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
@@ -1086,120 +1033,6 @@ describe("product-site delivery", () => {
       );
     } finally {
       getByName.mockClear();
-      logged.mockRestore();
-    }
-  });
-
-  it("keeps what a failed start says it could not load, and bounds it", async () => {
-    const sessionId = "15".repeat(16);
-    const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    try {
-      const named = await worker.fetch(
-        new Request("https://leaf.page/api/performance", {
-          method: "POST",
-          headers: { Cookie: `__Host-leaf-page=${sessionId}` },
-          body: JSON.stringify(
-            startupReport({
-              outcome: "failed",
-              upgradedMs: null,
-              firstStateResponseMs: null,
-              presentedMs: null,
-              reason: "entry module did not load",
-            }),
-          ),
-        }),
-        environment(),
-        executionContext(),
-      );
-      const overlong = await worker.fetch(
-        new Request("https://leaf.page/api/performance", {
-          method: "POST",
-          headers: { Cookie: `__Host-leaf-page=${sessionId}` },
-          body: JSON.stringify(
-            startupReport({ outcome: "failed", reason: "x".repeat(301) }),
-          ),
-        }),
-        environment(),
-        executionContext(),
-      );
-
-      expect(named.status).toBe(204);
-      expect(overlong.status).toBe(400);
-      expect(logged).toHaveBeenCalledOnce();
-      expect(logged.mock.calls[0][0]).toMatchObject({
-        component: "leaf-startup",
-        outcome: "failed",
-        upgradedMs: null,
-        firstStateResponseMs: null,
-        reason: "entry module did not load",
-      });
-    } finally {
-      logged.mockRestore();
-    }
-  });
-
-  it("refuses unbound, oversized or non-canonical startup reports", async () => {
-    const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    try {
-      const unbound = await worker.fetch(
-        new Request("https://leaf.page/api/performance", {
-          method: "POST",
-          body: JSON.stringify(startupReport()),
-        }),
-        environment(),
-        executionContext(),
-      );
-      const privateField = await worker.fetch(
-        new Request("https://leaf.page/api/performance", {
-          method: "POST",
-          headers: { Cookie: `__Host-leaf-page=${"14".repeat(16)}` },
-          body: JSON.stringify(startupReport({ private: "user content" })),
-        }),
-        environment(),
-        executionContext(),
-      );
-      // A constructed Request declares no Content-Length, so the body's streamed bytes
-      // bound it: 1,025 two-byte characters are over 2,048 bytes.
-      const oversized = await worker.fetch(
-        new Request("https://leaf.page/api/performance", {
-          method: "POST",
-          headers: { Cookie: `__Host-leaf-page=${"14".repeat(16)}` },
-          body: "é".repeat(1025),
-        }),
-        environment(),
-        executionContext(),
-      );
-
-      expect(unbound.status).toBe(400);
-      expect(privateField.status).toBe(400);
-      expect(oversized.status).toBe(413);
-      expect(logged).not.toHaveBeenCalled();
-      expect(getByName).not.toHaveBeenCalled();
-    } finally {
-      logged.mockRestore();
-    }
-  });
-
-  it("requires nullable nonnegative integer upgrade and first-state response timings", async () => {
-    const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    try {
-      for (const field of ["upgradedMs", "firstStateResponseMs"]) {
-        for (const value of [undefined, -1, 1.5, "310"]) {
-          const response = await worker.fetch(
-            new Request("https://leaf.page/api/performance", {
-              method: "POST",
-              headers: { Cookie: `__Host-leaf-page=${"14".repeat(16)}` },
-              body: JSON.stringify(startupReport({ [field]: value })),
-            }),
-            environment(),
-            executionContext(),
-          );
-          expect(response.status).toBe(400);
-        }
-      }
-      expect(logged).not.toHaveBeenCalled();
-      expect(getByName).not.toHaveBeenCalled();
-    } finally {
       logged.mockRestore();
     }
   });

@@ -848,7 +848,6 @@ def finish_abandoned_batch(path: Path, batch_index: int, batch: dict) -> None:
                 UNCONFIRMED_TEXT,
                 attempt=f"unconfirmed-{path.stem}-{event['id']}",
                 identity={"session": session_id},
-                only_if_unclaimed=False,
                 claimed_session=session_id,
             )
         # The failed pickup names every input the receipt passes, as every receipt's

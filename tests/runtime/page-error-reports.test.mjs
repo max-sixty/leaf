@@ -144,7 +144,8 @@ test("a departing document holds its faults until it stays, and drops them as it
   const faults = [];
   const error = console.error;
   console.error = (...args) => errors.push(args.join(" "));
-  const fault = (event) => faults.push(event.detail.reason);
+  // The reason a fault names is the one the page shows (`data-lf-startup-error`).
+  const fault = () => faults.push(root.dataset.lfStartupError);
   window.addEventListener("lf-startup-fault", fault);
   t.after(() => {
     console.error = error;

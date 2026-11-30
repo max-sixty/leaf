@@ -748,11 +748,7 @@ def test_the_preview_generator_uses_the_live_website_route(page_dir, tmp_path):
     with refresh_previews.serve_examples(site) as root:
         state = json.loads(get(f"{root}/examples/decision/api/state")[0])
 
-    assert state["publication"] == {
-        "kind": "example",
-        "agent": "Agent",
-        "install_url": "/#install",
-    }
+    assert state["publication"] == {"agent": "Agent"}
 
 
 def test_local_verification_settles_host_network(monkeypatch):

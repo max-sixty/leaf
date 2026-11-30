@@ -71,14 +71,7 @@ from leaf.commands.agent_state import cmd_page_state
 from leaf.log.event_log import read_events
 from leaf.log.events import logged_fragment
 from leaf_dev import ROOT
-from leaf_dev.arms import (
-    PageClient,
-    blocks,
-    codex_home,
-    environment,
-    install_codex_plugin,
-    now,
-)
+from leaf_dev.arms import environment
 from leaf_dev.codex_task import Task, queue_to_server, trust_plugin_hooks
 from leaf_dev.commands.journey._journey import (
     Isolation,
@@ -99,6 +92,9 @@ from leaf_dev.review_scenario import (
     prepare,
     require,
 )
+from leaf_dev.sandbox import codex_home, install_codex_plugin
+from leaf_dev.serving import PageClient
+from leaf_dev.traces import blocks, now
 
 RESTART_TURN = "Reply with the single word OK."
 # A resumed turn only reports its interruption, so the first boundary it reaches is

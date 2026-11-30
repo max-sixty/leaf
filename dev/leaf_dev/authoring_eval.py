@@ -30,21 +30,13 @@ from pathlib import Path
 
 from leaf.pages.render_gate import command as render_command_model
 from leaf.serving.media import media_name
-from leaf_dev.arms import (
-    author_failure,
-    blocks,
-    completed,
-    environment,
-    instruction_context,
-    run_agent,
-    run_leaf,
-    scratch,
-    stage_task_files,
-    trace_summary,
-)
+from leaf_dev.arms import environment, instruction_context, run_leaf
 from leaf_dev.arrangement_eval import Run, capture_phase, is_leaf, preference
 from leaf_dev.browser import shell_executable
-from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition
+from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition, stage_task_files
+from leaf_dev.sandbox import scratch
+from leaf_dev.sessions import run_agent
+from leaf_dev.traces import author_failure, blocks, completed, trace_summary
 
 
 def capture_evidence(

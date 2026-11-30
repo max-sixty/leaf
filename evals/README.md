@@ -559,7 +559,7 @@ tasks use one Python assertion, `regrade.py:authoring`, which runs the live judg
 with the prompt under `authoring:` in `workflows/regrade.yaml`. Shared request files
 and fixture data stay beside their tasks and are read by the executor.
 A task's pinned assets are copied to the root of the agent's working directory
-(`arms.stage_task_files`), so `evals/<task>/captures/before.png` reaches the agent as
+(`eval_cases.stage_task_files`), so `evals/<task>/captures/before.png` reaches the agent as
 `captures/before.png`, and the task's prompt names it by that path.
 
 Authoring cases and complete tasks run on the real clock, while a short probe is
@@ -612,7 +612,7 @@ it does not establish rendered behavior.
 Every provider runs in a fresh workspace outside the repository, under a home of its
 own using only the host's login, so runs spend the signed-in accounts'
 usage and never an API key. On macOS, native authoring sessions use
-`authoring_sandbox` in `dev/leaf_dev/arms.py` to isolate shared `/tmp` content and
+`authoring_sandbox` in `dev/leaf_dev/sandbox.py` to isolate shared `/tmp` content and
 host plugin payloads; their own `TMPDIR` holds scratch files. Read-only probes use
 their provider's restrictions. Eval defaults to serial provider calls and assertions for
 browser load. The decision round's user agent drives the page with the pinned

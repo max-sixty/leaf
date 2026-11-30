@@ -30,7 +30,6 @@ from datetime import datetime, timedelta
 from playwright.sync_api import Locator, Page, expect
 
 from leaf.source.render_checks import SERVED_TIMEOUT_MS, rendered, wait_until_ready
-from leaf_dev.arms import PageClient, served_page
 from leaf_dev.browser import (
     CHECK_API,
     PANEL,
@@ -47,6 +46,7 @@ from leaf_dev.browser import (
     text_field,
 )
 from leaf_dev.corpus import sources as corpus_sources
+from leaf_dev.serving import PageClient, served_page
 
 # A thread the user opens stands where the window has room for it: a margin card beside
 # the column, or the floating panel's view of it on a phone or for a user who chose the

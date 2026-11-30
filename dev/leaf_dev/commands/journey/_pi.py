@@ -44,7 +44,7 @@ from pathlib import Path
 import click
 
 from leaf_dev import ROOT
-from leaf_dev.arms import MODELS, environment, now, pi_home
+from leaf_dev.arms import MODELS, environment
 from leaf_dev.commands.journey._journey import (
     STEP_LIMIT,
     Isolation,
@@ -54,6 +54,8 @@ from leaf_dev.commands.journey._journey import (
     user_at,
 )
 from leaf_dev.review_scenario import SLEEP, USER_TURN, picked_up, prepare, require
+from leaf_dev.sandbox import pi_home
+from leaf_dev.traces import now
 
 PI = ROOT / "node_modules" / ".bin" / "pi"
 # Pi's provider for a ChatGPT login, running the model the Codex evals run.

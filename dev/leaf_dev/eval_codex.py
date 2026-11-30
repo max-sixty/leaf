@@ -12,7 +12,6 @@ activity and identity, not the private brief.
 
 import json
 import os
-import shutil
 import threading
 import time
 from collections import deque
@@ -22,7 +21,16 @@ from pathlib import Path
 from websockets.exceptions import ConnectionClosed
 
 from leaf.agents.app_server import private_app_server
+from leaf_dev.arms import MODELS, environment
 from leaf_dev.codex_task import Task, queue_to_server, trust_plugin_hooks
+from leaf_dev.sandbox import (
+    authoring_sandbox_instructions,
+    codex_home,
+    codex_program,
+    install_codex_plugin,
+    private_program,
+)
+from leaf_dev.traces import now
 
 
 def records_for(message: dict, session: str, final: str) -> list[dict]:
@@ -228,19 +236,10 @@ class CodexChild:
         env=None,
         model=None,
     ):
-        from leaf_dev.arms import (
-            MODELS,
-            authoring_sandbox_instructions,
-            codex_home,
-            environment,
-            now,
-            private_program,
-        )
-
         self.cwd, self.prompt = cwd, prompt
         self.stderr, self.timed_out = stderr, timed_out
         self.queue, self.outbox, self.closing = deque(), deque(), False
-        self.final, self.now, self.model = "", now, model or MODELS["codex"]
+        self.final, self.model = "", model or MODELS["codex"]
         self.usage = None
         self.usage_baseline = None
         self.started_at = time.monotonic()
@@ -281,10 +280,7 @@ class CodexChild:
             TMPPREFIX=str(temporary / "zsh"),
             **(env or {}),
         )
-        executable = shutil.which("codex")
-        if executable is None:
-            raise RuntimeError("cannot find the `codex` executable on PATH")
-        self.executable = Path(executable)
+        self.executable = codex_program()
         self.sandbox = (
             "read-only"
             if self.options.get("--tools") == "Read"
@@ -348,11 +344,9 @@ class CodexChild:
                     }
                 if self.schema is not None and not record["is_error"]:
                     record["structured_output"] = json.loads(self.final)
-            self.queue.append({**record, "harness": "codex", "received_at": self.now()})
+            self.queue.append({**record, "harness": "codex", "received_at": now()})
 
     def __enter__(self):
-        from leaf_dev.arms import install_codex_plugin
-
         self.resources = ExitStack()
         try:
             self.raw = self.resources.enter_context(
@@ -414,9 +408,6 @@ class CodexChild:
 
     def close(self):
         self.closing = True
-
-    def abort(self):
-        self._give_up()
 
     def _give_up(self):
         self.timed_out.touch()

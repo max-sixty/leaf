@@ -1663,3 +1663,32 @@ both answered `CSS.supports("text-wrap-style", "pretty")` with false, and the
 word. Left as it is: nothing breaks, and Firefox takes the value once it ships it.
 Recheck with `uv run leaf-dev probe review-a-plan --browser firefox --viewport
 desktop --js "CSS.supports('text-wrap-style', 'pretty')"`.
+
+### Shared constructed stylesheets in shadow roots in Chromium
+
+In Blink (`third_party/blink/renderer/core/css/resolver/scoped_style_resolver.cc:153-165`),
+`ScopedStyleResolver::CollectFeaturesTo` skips `visited_shared_style_sheet_contents`
+whenever `contents->HasOneClient()` is true. A constructed `CSSStyleSheet` keeps
+`ClientSize() == 1` no matter how many shadow roots adopt it via `adoptedStyleSheets`,
+so every dirty `Document::updateActiveStyle` re-merges the whole shared shadow sheet
+once per shadow root instead of deduplicating it. Identical `<style>` elements hit
+Blink's `StyleEngine::text_to_sheet_cache_`, giving `ClientSize() == N > 1` so
+`HasOneClient()` is false and Blink merges the sheet once.
+
+On 2026-11-30 in Playwright Chromium 159.0.8154.6 (build 1255) on macOS, replacing the
+shared constructed `shadow.css` sheet (340.8 KB, 2,083 rules) with a `<style
+data-lf-gen="1">` sibling per shadow stage cut `leaf-dev bench asks --input reply --read
+cpu --sizes 64,256 --rounds 3` main-thread CPU at 256 sections from 4,174.3 ms to
+2,426.1 ms on load (exponent 1.44 to 1.11) and from 53.8 ms to 36.6 ms on reply (64
+sections: load 849.4 to 791.2 ms, reply 36.9 to 29.3 ms).
+
+`browser/runtime/stage-integration.ts` therefore inserts the shared theme as a `<style
+data-lf-gen="1">` sibling before each shadow stage's content, keeping `marksSheet` in
+`adoptedStyleSheets`, and `browser/runtime/effect-widget.ts` mounts shadow Effect UI
+widgets into a `<div style="display: contents">` sibling so Effect UI clears only its
+own container. `<style>` cascades before `adoptedStyleSheets`, so renderer-owned sheets
+still cascade after the theme. Recheck by adopting one constructed `CSSStyleSheet` in
+`browser/runtime/stage-integration.ts` and running `uv run leaf-dev bench asks --input
+reply --read cpu --sizes 64,256 --rounds 3 --base`: once load and reply CPU no longer
+regress at 256 sections, `stage-integration.ts` can adopt one shared sheet again and
+shadow widgets can mount directly into `shadowRoot`.

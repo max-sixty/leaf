@@ -1,4 +1,4 @@
-/* The nodes a widget's view draws into, its light box or its shadow root, each beside
+/* The nodes a widget's view draws into, its light or shadow box, each beside
    the widget whose view it is (effect-widget.js), so the widget that drew a node can be
    read off the tree. The climb follows the tree the node stands in, not the one it
    renders in, so a node an outer view places among a nested widget's authored children

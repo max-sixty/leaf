@@ -170,10 +170,9 @@ def unpointable_blocks(parser: SourceDocument) -> list[Finding]:
     """Blocks whose element-selection target is missing or too broad. Advice, never a
     gate:
     references/page-authoring.md's "Stable anchors" states the id rule, and this
-    is its feedback loop. The page that introduced addressable-element anchoring hit this
-    failure itself — its code blocks carried no ids, so a comment aimed at one fell
-    through to the enclosing section and read as the gesture being broken rather
-    than the page being bare, and nothing anywhere said so.
+    is its feedback loop. A comment aimed at a block with no id falls through to the
+    enclosing section, which reads as the gesture being broken rather than the page
+    being bare, and nothing else says so.
 
     Prose and headings are named only when no enclosing id can receive the aim.
     A section or article is named outright; other whole-block targets below one

@@ -54,7 +54,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   HeldReading,
-  tabStore,
+  keptInTab,
   anchorLabel,
   elementById,
   nameOf,
@@ -69,7 +69,6 @@ import { loadMarkdown, markdownReady, markdownWords } from "/runtime/lib/markdow
 import { excerptWords } from "/runtime/lib/words.js";
 
 const NAME = 60;
-const STORED = "activity-reading:";
 
 // Where something happened, as the chrome names it, else its word.
 /** @param {string | null | undefined} id */
@@ -200,7 +199,6 @@ const Rows = Schema.Array(ActivityRow);
 
 const ActivityProps = Schema.Struct({
   ...widgetProps,
-  key: Schema.String,
   ready: Schema.Boolean,
   host: Schema.instanceOf(HTMLElement),
   // The history as the server serves it, and the rows the tab kept from the last
@@ -290,12 +288,12 @@ const HoldRows = Mount.makeStream(
 // it rather than an update.
 const RememberReading = Mount.make(
   "RememberReading",
-  { args: { key: Schema.String, saved: Schema.String } },
+  { args: { saved: Schema.String } },
   (/** @type {HTMLElement} */ _node, _args, changes) =>
     Effect.gen(function* () {
       const keep = yield* KeepInTab;
-      yield* Stream.runForEach(changes, ({ key, saved }) =>
-        keep({ key, value: saved }),
+      yield* Stream.runForEach(changes, ({ saved }) =>
+        keep({ name: "reading", value: saved }),
       );
       return Component.noop;
     }),
@@ -343,7 +341,7 @@ export const Activity = Html.component({
       $.run(OpenThread.make({ thread: id, part: "thread" })),
   },
   view: (h, model) => {
-    const { key, ready, targets } = h.props;
+    const { ready, targets } = h.props;
     const { printing } = model;
     const { rows, news, label } = reading(model, h.props);
     const hidden = !model.open && !printing;
@@ -391,7 +389,6 @@ export const Activity = Html.component({
       (screen
         ? h.button.onMount(
             RememberReading({
-              key,
               saved: JSON.stringify({ open: model.open, shown: rows, label }),
             }),
           )
@@ -456,7 +453,7 @@ defineWidget("lf-activity", Activity, {
   inputs: (element, reread, signal) => {
     // What the tab kept last: a feed drawn again after it left the page opens as the
     // reader left it.
-    const stored = tabStore.get(STORED + element.id);
+    const stored = keptInTab(element, "reading");
     /** @type {{open: boolean, shown: ActivityRowType[], label: string} | null} */
     const kept = stored ? JSON.parse(stored) : null;
     const history = readHistory();
@@ -490,7 +487,6 @@ defineWidget("lf-activity", Activity, {
       .filter((fragment) => fragment !== null)
       .filter((fragment) => elementById(fragment));
     return {
-      key: STORED + element.id,
       ready,
       host: element,
       current,

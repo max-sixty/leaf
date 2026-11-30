@@ -1130,9 +1130,9 @@ press must fall inside the glide's 140ms on a starved machine. A correction woul
 mean Leaf stepping the page itself, and a script can't read the native step's
 distance (dom/scrolling.js header). The glide matrix in
 `tests/journeys/navigation/test_reading_place.py` reports a walk-then-PageDown case
-(`t` or `m`) in Chromium as an expected failure only once its other assertions pass
-and the press left the page where the walk landed, while the press after the landing
-stepped past it. The bare page is
+(`t` or `m`) in Chromium as an expected failure only once its other assertions pass,
+Leaf left the press unprevented, and the press left the page where the walk landed,
+while the press after the landing stepped down past it. The bare page is
 `test_bare_pagedown_steps_after_a_handler_scrolls` in
 `tests/journeys/navigation/test_probe_bare_pagedown.py`, kept out of main at commit
 `85941db3b5a2b848d83266fad570a05d1f35bd7a` on the branch

@@ -5024,7 +5024,9 @@ def test_patch_manifest_attaches_before_only_for_small_utf8_textual_changes(
     (repository / "deleted.py").write_text("gone\n")
     (repository / "mode.sh").write_text("#!/bin/sh\necho hi\n")
     (repository / "binary.dat").write_bytes(b"old\0blob\n")
-    latin_before = b"caf\xe9\n" + b"".join(f"row {n}\n".encode() for n in range(2, 12))
+    latin_before = b"latin-\xe9\n" + b"".join(
+        f"row {n}\n".encode() for n in range(2, 12)
+    )
     (repository / "latin.txt").write_bytes(latin_before)
     (repository / "large.txt").write_text(large_before)
     (repository / "replace").write_text("file\n")

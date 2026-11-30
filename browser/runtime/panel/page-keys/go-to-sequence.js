@@ -126,7 +126,7 @@ import { readReaching, saying } from "../../dom/keyboard/control-keys.js";
 import { repaint } from "../../dom/repaint.js";
 import { landGlides } from "../../dom/scrolling.js";
 import { counted, labelWords } from "../../lib/words.js";
-import { closestAcross } from "../../lib/shadow-tree.js";
+import { closestAcross, drawn } from "../../lib/shadow-tree.js";
 
 // The eye's copy of the go-to map. The layer is aria-hidden because the live region and
 // Tab walk provide the same map without asking a screen reader to traverse paint chrome.
@@ -592,8 +592,10 @@ export function createGoToSequence({
         // rendered stack: so those tests run for what the window shows, not for every
         // member of the page. Its box is read at once rather than from an observer, which
         // answers a frame late for a member shown in this very reading, as a page jump
-        // standing again here is.
-        if (!inView(member, view)) continue;
+        // standing again here is. A member in content the browser skips, as in a closed
+        // tab, is unseen too, and is asked first, since reading its box would make the
+        // browser lay out what it skips (lib/shadow-tree.js, `drawn`).
+        if (!drawn(member) || !inView(member, view)) continue;
         // A role=tab anchor is one activation surface, not a tab and a link. TARGET_KINDS
         // orders the more specific meaning first; genuinely different nested elements stay.
         // A transparent control is unseen, though it takes the pointer, as a message's

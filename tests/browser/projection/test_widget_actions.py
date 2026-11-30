@@ -958,3 +958,84 @@ def test_undo_takes_back_a_decision_carried_into_a_later_revision(browser, serve
     undo(page)
     assert events_model.read_events(serve.page_dir)[-1]["kind"] == "undo"
     expect(page.locator("#cz-options lf-option[selected]")).to_have_count(0)
+
+
+SETTLED_PARTS_PAGE = leaf_page(
+    "settled parts",
+    """
+<h1 id="t">Settled parts</h1>
+<section id="a"><h2 id="a-h">First</h2><p id="a-p">Before
+<lf-suggestion id="sug-a"><lf-old>old words</lf-old><lf-new>new words</lf-new></lf-suggestion>
+after.</p></section>
+<section id="b"><h2 id="b-h">Second</h2>
+<lf-suggestion id="sug-b"><lf-old><p id="b-old">Gone paragraph.</p></lf-old></lf-suggestion>
+<p id="b-p">Stays here.</p></section>
+<p id="frame-p">Outside every section.</p>
+""",
+)
+
+# What the page's reading answers of the elements above, and the same answers from a
+# reading made afresh: a vocabulary adopted anew forgets every kept piece.
+READINGS = """async () => {
+  const entry = document.querySelector("script[data-lf-entry]").dataset.lfEntry;
+  const at = (path) => import(new URL(`runtime/${path}`, new URL(entry, location.href)).href);
+  const passages = await at("readings/passages.js");
+  const names = await at("readings/addressable-names.js");
+  const { adoptRegistry, registry } = await at("state/registry.js");
+  const ids = ["a", "a-h", "a-p", "sug-a", "b", "b-h", "sug-b", "b-old", "b-p", "frame-p"];
+  const read = () => {
+    const els = ids.map((id) => document.getElementById(id));
+    const { raw, fences, segments } = passages.pageText();
+    return JSON.stringify({
+      page: [raw, fences, segments.map(({ node, start, end }) => [node.data, start, end])],
+      says: els.map((el) => passages.elementReading(el, "says")),
+      labels: els.map((el) => names.addressableLabel(el)),
+      away: els.map((el) => passages.settledAway(el)),
+    });
+  };
+  const scoped = read();
+  adoptRegistry({ $layer: { ...registry.$layer, generation: `fresh-${performance.now()}` } });
+  return { scoped, fresh: read(), says: passages.elementReading(document.getElementById("a-p"), "says") };
+}"""
+
+
+def test_a_settlement_reads_again_what_a_fresh_reading_would(browser, serve):
+    """A decision is a change at its suggestion: the reading forgets the pieces the
+    suggestion stands in, not the page's whole reading, and what it then says of the
+    page, each element's words and labels included, is what a reading made afresh
+    says, through a decision, its undo, a decision taken back the other way, words
+    written elsewhere and a suggestion moved to another section."""
+    page = open_page(browser, serve(SETTLED_PARTS_PAGE))
+    expect(page.locator("#sug-a")).to_have_attribute("id", "sug-a")
+    decide = "([id, outcome]) => document.getElementById(id).decide(outcome)"
+    take_back = """(id) => document.getElementById(id).dispatchEvent(
+        new CustomEvent("lf-undo", { detail: { verb: "decide" } }))"""
+    steps = [
+        ("accept a", lambda: page.evaluate(decide, ["sug-a", "accept"])),
+        ("accept b", lambda: page.evaluate(decide, ["sug-b", "accept"])),
+        ("undo b", lambda: page.evaluate(take_back, "sug-b")),
+        (
+            "words written outside",
+            lambda: page.evaluate(
+                "() => { document.getElementById('b-p').firstChild.data = 'Stays put.'; }"
+            ),
+        ),
+        (
+            "the suggestion moves",
+            lambda: page.evaluate(
+                "() => document.getElementById('a').append(document.getElementById('sug-b'))"
+            ),
+        ),
+        (
+            "reject b where it stands now",
+            lambda: page.evaluate(decide, ["sug-b", "reject"]),
+        ),
+    ]
+    for step, change in steps:
+        change()
+        reading = page.evaluate(READINGS)
+        assert reading["scoped"] == reading["fresh"], step
+        if step == "accept a":
+            assert "old words" not in reading["says"], (
+                "the decision never reached the reading"
+            )

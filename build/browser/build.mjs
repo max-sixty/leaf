@@ -42,7 +42,9 @@ import { signalsPath } from "../runtime-bundle.mjs";
 import { adapt, seam, vendorOutputs, vendorTypePaths } from "../vendor.mjs";
 import { bundledPackages, checkModule, licenseNotices } from "./shipped.mjs";
 import {
+  DIVERGED_MESSAGE,
   compiledModule,
+  compiledOutputProblems,
   staleCompiledModules,
   typescriptOutputs,
 } from "../typescript.mjs";
@@ -344,8 +346,9 @@ async function ownedDirectories(directory) {
 }
 
 export async function checkOutputs(outputs, directory = root) {
-  // A compiled module whose source is gone is stale too.
-  const stale = await staleCompiledModules(outputs, directory);
+  // Compiled TypeScript outputs are checked by their owner, distinguishing a diverged
+  // `.js` (hand-edited or merged) from a missing or orphaned one.
+  const { stale, diverged } = await compiledOutputProblems(outputs, directory);
   for (const owned of await ownedDirectories(directory))
     for (const file of await readdir(path.join(directory, owned), {
       recursive: true,
@@ -358,25 +361,18 @@ export async function checkOutputs(outputs, directory = root) {
           .join("/");
         if (!outputs.has(name)) stale.push(name);
       }
-  // A compiled module that differs from what its TypeScript compiles to may hold a
-  // change made in the .js, by hand or by a merge, which a rebuild would drop.
-  const diverged = [];
   for (const [name, expected] of outputs) {
+    if (compiledModule(name, expected)) continue;
     let actual;
     try {
       actual = await readFile(path.join(directory, name));
     } catch (error) {
       if (error.code !== "ENOENT") throw error;
     }
-    if (actual?.equals(expected)) continue;
-    if (actual && compiledModule(name, expected)) diverged.push(name);
-    else stale.push(name);
+    if (!actual?.equals(expected)) stale.push(name);
   }
   const problems = [];
-  if (diverged.length)
-    problems.push(
-      `A compiled module differs from what the TypeScript beside it compiles to. Move any change made in the .js, by hand or by a merge, into the .ts, then run \`node build/typescript.mjs\`:\n${diverged.join("\n")}`,
-    );
+  if (diverged.length) problems.push(`${DIVERGED_MESSAGE}\n${diverged.join("\n")}`);
   if (stale.length)
     problems.push(
       `Stale browser output; rebuild it with \`pnpm install --frozen-lockfile && pnpm run build:browser\`:\n${stale.join("\n")}`,

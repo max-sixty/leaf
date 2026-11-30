@@ -1,5 +1,4 @@
-// Compiled from dom-move.ts by build/typescript.mjs; edit that file.
-/* Place `node` under `parent` before `before` (`null` appends), keeping the user
+/* Compiled from dom-move.ts by build/typescript.mjs; edit that file. */ /* Place `node` under `parent` before `before` (`null` appends), keeping the user
  * in it. Every placement of a node that may already stand somewhere goes through here,
  * Lit's keyed and child-part insertions included; `architecture/moves` (eslint.config.mjs)
  * refuses the platform's own insertions where the source shows such a node.
@@ -19,28 +18,40 @@
  * matches insertBefore, including when inserting a fragment. */
 import { isElement } from "../lib/shadow-tree.js";
 
+
+
+
+
+
+
+
 // Leaf installs its focus accounting; native placement also works without a runtime.
-let focusOwner = null;
-export const installMoveFocus = (owner) => {
+let focusOwner                   = null;
+export const installMoveFocus = (owner           ) => {
   focusOwner = owner;
 };
 // Leaf installs its selection writer (native-selection.js) at boot (leaf.js); off
 // Leaf a move leaves a selection inside a moved node reset, as the browser does.
-let selectionOwner = null;
-export const installMoveSelection = (owner) => {
+let selectionOwner                                    = null;
+export const installMoveSelection = (owner                            ) => {
   selectionOwner = owner;
 };
 // The page selection where moving `placed` would reset it, and what puts it back.
-export const holdSelection = (placed) => selectionOwner?.(placed) ?? null;
+export const holdSelection = (placed                ) =>
+  selectionOwner?.(placed) ?? null;
 // Leaf's keys mark what a renderer painted by its root and read the root's contents
 // at the frame (keyboard/scopes.js, `paintKeysWithin`); a placed node is shown to
 // them before it moves, so a control leaving a painted root keeps its mark.
-let keysOwner = null;
-export const installMoveKeys = (owner) => {
+let keysOwner                                = null;
+export const installMoveKeys = (owner                      ) => {
   keysOwner = owner;
 };
 
-export function move(parent, node, before = null) {
+export function move                (
+  parent                   ,
+  node   ,
+  before              = null,
+) {
   if (node.parentNode === parent && (before === node || node.nextSibling === before))
     return node;
   if (node.isConnected) keysOwner?.(node);

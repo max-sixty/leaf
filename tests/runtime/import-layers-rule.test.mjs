@@ -85,16 +85,21 @@ test("a module that stands in no layer is refused", () => {
 // ESLint itself, as the hook runs it over the repository's config.
 const eslint = new ESLint({ cwd: fileURLToPath(new URL("../..", import.meta.url)) });
 
-test("ESLint lints every runtime module for its layer, a .mjs one among them", async () => {
+test("ESLint lints every runtime module for its layer, .ts and .mjs among them, and ignores compiled .js", async () => {
   for (const file of [
-    "browser/runtime/records/current-target.js",
+    "browser/runtime/records/current-target.ts",
+    "browser/runtime/portable-api.js",
     "browser/runtime/stray.mjs",
-    "browser/runtime/widget-api.js",
+    "browser/runtime/widget-api.ts",
   ]) {
     assert.equal(await eslint.isPathIgnored(file), false, file);
     const { rules } = await eslint.calculateConfigForFile(file);
     assert.equal(rules["architecture/import-layers"]?.[0], 2, file);
   }
+  assert.equal(
+    await eslint.isPathIgnored("browser/runtime/records/current-target.js"),
+    true,
+  );
   const [stray] = await eslint.lintText('export * from "./annotations/preview.js";', {
     filePath: "browser/runtime/stray.mjs",
   });
@@ -103,4 +108,21 @@ test("ESLint lints every runtime module for its layer, a .mjs one among them", a
       .length,
     1,
   );
+  // Type-only imports and inline `import(...)` types in `.ts` sources obey the same
+  // layer boundary, even though compilation strips them from the `.js` output.
+  for (const code of [
+    'import type { Target } from "../annotations/preview.js";\nexport type T = Target;',
+    'export type { Target } from "../annotations/preview.js";',
+    'export type T = import("../annotations/preview.js").Target;',
+  ]) {
+    const [result] = await eslint.lintText(code, {
+      filePath: "browser/runtime/records/current-target.ts",
+    });
+    assert.equal(
+      result.messages.filter(({ ruleId }) => ruleId === "architecture/import-layers")
+        .length,
+      1,
+      code,
+    );
+  }
 });

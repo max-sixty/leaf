@@ -1,5 +1,4 @@
-// Compiled from prepaint.ts by build/typescript.mjs; edit that file.
-// What a document Leaf's runtime will run in, served or exported, has to say before its
+/* Compiled from prepaint.ts by build/typescript.mjs; edit that file. */ // What a document Leaf's runtime will run in, served or exported, has to say before its
 // first paint, which no module can reach: modules run once the document has parsed, and
 // the browser paints what has arrived well before that. Delivery places this script
 // after the head's canonical link, so the page root that link declares is in the
@@ -30,7 +29,7 @@
   let swapped = false;
   let departure = 0;
   let leaving = false;
-  let waiting = new Map();
+  let waiting                          = new Map();
   window.lfDocumentLifetime = Object.freeze({
     /** Report after the current native operation, once known to have stayed, or never. */
     whenActive(fault, report) {
@@ -71,7 +70,7 @@
 
   // The early input owner is delivered before this script. Page lifetime subscribes
   // to that same stream rather than making a second input listener.
-  const inputs = Reflect.get(window, Symbol.for("leaf.inputs"));
+  const inputs = Reflect.get(window, Symbol.for("leaf.inputs"))                  ;
   inputs.observe((event) => {
     if (event.type !== "blur" && event.type !== "wheel") stayed();
   });
@@ -94,7 +93,12 @@
   // incomplete, and by waiting for a server that can start the page (bootstrap.js);
   // an export has no server to wait for. A later fault only takes the mark off where
   // it is incomplete, which the bootstrap reads when it acts.
-  const fault = (reason, incomplete, error = null, page = false) =>
+  const fault = (
+    reason        ,
+    incomplete         ,
+    error          = null,
+    page          = false,
+  ) =>
     window.lfDocumentLifetime.whenActive(`fault ${reason}`, () => {
       if (incomplete) {
         root.toggleAttribute("data-lf-interactive", false);
@@ -167,7 +171,9 @@
   // live root is the draft on each of its version addresses; "" where that root is the
   // origin's own. An export, which has no server and no link, is its own address. The
   // runtime's stores read it from here (state/storage.js).
-  const canonical = document.querySelector('link[rel="canonical"][data-lf-runtime]');
+  const canonical = document.querySelector                 (
+    'link[rel="canonical"][data-lf-runtime]',
+  );
   const rootPath = canonical ? new URL(canonical.href).pathname : location.pathname;
   root.dataset.lfPageScope ??= rootPath === "/" ? "" : rootPath;
   const scope = root.dataset.lfPageScope;
@@ -178,14 +184,17 @@
   // keeps widget controllers, drafts and chrome on the same store,
   // without ever requesting storage denied to an opaque origin.
 
+
+
+
   const memoryStore = root.hasAttribute("data-lf-sample")
     ? (() => {
-        const stores = new Map();
-        return (name) => {
+        const stores = new Map                        ();
+        return (name        ) => {
           const held = stores.get(name);
           if (held) return held;
-          const values = new Map();
-          const backing = {
+          const values = new Map                ();
+          const backing                 = {
             get length() {
               return values.size;
             },
@@ -207,7 +216,7 @@
         };
       })()
     : null;
-  const stored = (nativeOpen, name, prefix = "") => {
+  const stored                                = (nativeOpen, name, prefix = "") => {
     const open = memoryStore ? () => memoryStore(name) : nativeOpen;
     return {
       read(key) {
@@ -251,7 +260,7 @@
   const userStore = stored(() => localStorage, "local", root.dataset.lfUserScope ?? "");
   // Native URL parsing owns the classification before the first paint and for later
   // links. CSS draws the mark; no generated child can change a link's line breaks.
-  const opensElsewhere = (href) => {
+  const opensElsewhere                                      = (href) => {
     const url = href === null ? null : URL.parse(href, document.baseURI);
     return (
       url !== null &&
@@ -259,7 +268,7 @@
       url.origin !== location.origin
     );
   };
-  const markExternalLink = (link) => {
+  const markExternalLink                                        = (link) => {
     if (link instanceof HTMLAnchorElement)
       link.toggleAttribute(
         "data-lf-external",
@@ -271,14 +280,14 @@
   // native disclosure's `open` as it is first seen, the parser-time default for the
   // document source baseline, and the fold a keyed disclosure's toggles are kept against
   // (records/declared-words.js, `keepFold`).
-  const disclosures = new WeakMap();
-  const noteDisclosure = (tree) => {
+  const disclosures = new WeakMap                  ();
+  const noteDisclosure                                        = (tree) => {
     if (!disclosures.has(tree)) disclosures.set(tree, tree.open);
   };
   // Only parser-time content needs this early watch. Once modules arrive, the
   // runtime's native-content arrival watch owns later links and disclosures,
   // including shadow stages. Query matching nodes rather than walking every child.
-  const visit = (tree) => {
+  const visit = (tree                    ) => {
     if (tree instanceof HTMLAnchorElement) markExternalLink(tree);
     if (tree instanceof HTMLDetailsElement) noteDisclosure(tree);
     for (const node of tree.querySelectorAll("a, details"))
@@ -327,7 +336,11 @@
   // may come back, so its hide writes, and its return removes what it wrote.
   const HANDOFF_KEY = "lf-revision-handoff";
   const entryId = () => window.navigation?.currentEntry?.id ?? null;
-  const handoff = (() => {
+  const handoff
+
+
+
+           = (() => {
     const stored = tabStore.get(HANDOFF_KEY);
     tabStore.set(HANDOFF_KEY, null);
     try {
@@ -347,11 +360,11 @@
   const handedFocus =
     handoff?.carry?.find((record) => record.focus && record.part === undefined) ?? null;
   // A changed control's state as a carry record holds it (records/carry.js, `captureCarry`).
-  const changedState = (node) => {
+  const changedState = (node         ) => {
     const state = inputs.controlState(node);
     return { id: node.id, name: node.localName, ...(state && { state }) };
   };
-  let handingOn = () => {
+  let handingOn                      = () => {
     const changed = [...document.querySelectorAll("[id]")].filter((node) =>
       inputs.edited(node),
     );
@@ -368,7 +381,7 @@
       ...(inputs.count !== inputs.away && { entry: null, typing: false }),
     };
   };
-  const handOn = (value) =>
+  const handOn = (value               ) =>
     tabStore.set(
       HANDOFF_KEY,
       value ? JSON.stringify({ ...value, entryId: entryId() }) : null,
@@ -405,18 +418,24 @@
   // View selection is tab-local browser state from parsing through later switches.
   // Delivery carries the registry's member selector; only the browser evaluates it.
   // Readers leave the DOM alone. Showing a choice paints membership and native hidden.
-  const viewStates = new WeakMap();
+  const viewStates                                                                     =
+    new WeakMap();
   const viewMembers = (
-    holder,
-    selector = holder.getAttribute("data-lf-view-members"),
+    holder         ,
+    selector                = holder.getAttribute("data-lf-view-members"),
   ) =>
     selector
       ? [...holder.children].filter(
           (child) => !child.hasAttribute("data-lf-gen") && child.matches(selector),
         )
       : [];
-  const reloaded = performance.getEntriesByType("navigation")[0]?.type === "reload";
-  const decoded = (raw) => {
+  const reloaded =
+    (
+      performance.getEntriesByType("navigation")[0]
+
+
+    )?.type === "reload";
+  const decoded = (raw        ) => {
     try {
       return decodeURIComponent(raw);
     } catch {
@@ -431,7 +450,7 @@
     const at = raw.indexOf(":");
     return at > 0 ? [decoded(raw), decoded(raw.slice(0, at))] : [decoded(raw)];
   };
-  const chooseView = (holder, members) => {
+  const chooseView = (holder         , members           ) => {
     const named = [fragmentIds(), [tabStore.get("lf-open:" + holder.id)]];
     if (reloaded) named.reverse();
     for (const ids of named) {
@@ -445,14 +464,18 @@
     }
     return null;
   };
-  const viewState = (holder, members) => {
+  const viewState = (holder         , members           ) => {
     let state = viewStates.get(holder);
     if (!state || (state.selected && !members.includes(state.selected)))
       viewStates.set(holder, (state = { selected: undefined }));
     if (state.selected === undefined) state.selected = chooseView(holder, members);
     return state;
   };
-  const showView = (holder, member, leaving = null) => {
+  const showView = (
+    holder         ,
+    member                            ,
+    leaving                 = null,
+  ) => {
     const members = new Set(viewMembers(holder));
     for (const each of holder.children) {
       const wasMember = each.hasAttribute("data-lf-view");
@@ -559,15 +582,17 @@
   // and no await. Whoever asks first builds them, once the head holds that text: a
   // served page's bootstrap as `body` arrives, which adopts the chrome's so the panel's
   // row it stands there paints styled (bootstrap.js), else the runtime as it loads.
-  let sheets = null;
+  let sheets                                        = null;
   window.lfSheets = () => {
     if (sheets) return sheets;
     const delivery = document.querySelector(
       'script[type="application/json"][data-lf-runtime][data-lf-sheets]',
     );
     if (!delivery) throw new Error("The document has no runtime stylesheets");
-    const text = JSON.parse(delivery.textContent);
-    const constructed = (rules) => {
+    const text                                                          = JSON.parse(
+      delivery.textContent,
+    );
+    const constructed = (rules        ) => {
       const sheet = new CSSStyleSheet();
       sheet.replaceSync(rules);
       return sheet;
@@ -599,7 +624,7 @@
     },
   };
 
-  const keepsAttribute = (node, name, value) => {
+  const keepsAttribute                         = (node, name, value) => {
     if (!node) return;
     if (value == null) {
       if (node.hasAttribute(name)) node.removeAttribute(name);
@@ -608,21 +633,33 @@
       if (node.getAttribute(name) !== said) node.setAttribute(name, said);
     }
   };
-  const runtimeAttributes = new WeakMap();
-  const setRuntimeRootAttribute = (node, name, value) => {
+  const runtimeAttributes = new WeakMap                      ();
+  const setRuntimeRootAttribute                                           = (
+    node,
+    name,
+    value,
+  ) => {
     let attributes = runtimeAttributes.get(node);
     if (!attributes) runtimeAttributes.set(node, (attributes = new Set()));
     attributes.add(name);
     keepsAttribute(node, name, value);
   };
-  const runtimeStyles = new WeakMap();
-  const setRuntimeRootStyle = (node, property, value, priority = "") => {
+  const runtimeStyles = new WeakMap                                    ();
+  const setRuntimeRootStyle                                       = (
+    node,
+    property,
+    value,
+    priority = "",
+  ) => {
     let properties = runtimeStyles.get(node);
     if (!properties) runtimeStyles.set(node, (properties = new Set()));
     properties.add(property);
     node.style.setProperty(property, value, priority);
   };
-  const removeRuntimeRootStyle = (node, property) => {
+  const removeRuntimeRootStyle                                          = (
+    node,
+    property,
+  ) => {
     runtimeStyles.get(node)?.delete(property);
     node.style.removeProperty(property);
   };
@@ -630,8 +667,8 @@
   // later set removes what the earlier one had and the next does not (dom/dress.js). The
   // root and body wear theirs as runtime root state, so a revision keeps it; any other
   // element is no root state, and writes plainly.
-  const worn = new WeakMap();
-  const wear = (node, dress) => {
+  const worn = new WeakMap                        ();
+  const wear                        = (node, dress) => {
     const { documentElement, body } = node.ownerDocument;
     const owned = node === documentElement || node === body;
     const previous = worn.get(node);

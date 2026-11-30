@@ -1,5 +1,4 @@
-// Compiled from region-selector.ts by build/typescript.mjs; edit that file.
-/* A bounded area-selection interaction over the current viewport.
+/* Compiled from region-selector.ts by build/typescript.mjs; edit that file. */ /* A bounded area-selection interaction over the current viewport.
  *
  * The page command owner supplies input and registers this controller's rows with the
  * shared keyboard and the floating panel's controls. The overlay only paints: it never intercepts
@@ -47,16 +46,28 @@ import { pageImage } from "../../host/page-image.js";
 import { raiseError } from "../../transport/errors.js";
 import { captured } from "../../readings/anchor-resolution.js";
 
+
+
+
 const MIN_SIZE = 8;
 const STEP = 10;
+
+
+
+
+
+
+
+
 
 export function createRegionSelector({
   parent,
   visibleTargets,
   openComposerWithMedia,
   returnTo = null,
-}) {
-  const { promise: done, resolve: settled } = Promise.withResolvers();
+}                       ) {
+  const { promise: done, resolve: settled }                             =
+    Promise.withResolvers();
   const currentLocation = focused();
   const origin = currentLocation === document.body ? returnTo : currentLocation;
   const overlay = el("div", "lf-ui lf-region-capture");
@@ -69,8 +80,8 @@ export function createRegionSelector({
   status.setAttribute("role", "status");
   overlay.append(selection, status);
   // No area until a drag draws one or an arrow key asks for the preset.
-  let box = null;
-  let drag = null;
+  let box                = null;
+  let drag                                                                   = null;
   let busy = false;
   let attempt = 0;
   let ended = false;
@@ -101,7 +112,7 @@ export function createRegionSelector({
     paint();
   }
 
-  function finish(land = null) {
+  function finish(land                      = null) {
     if (ended) return;
     ended = true;
     ++attempt;
@@ -119,7 +130,7 @@ export function createRegionSelector({
     fit();
   }
 
-  function move(binding) {
+  function move(binding        ) {
     if (!box) {
       const { right: width, bottom: height } = layoutWindow();
       box = {
@@ -145,7 +156,7 @@ export function createRegionSelector({
     fit();
   }
 
-  function anchorForBox(selected) {
+  function anchorForBox(selected        ) {
     // The passive paint leaves targets exposed to the ordinary visibility reading,
     // including revisions, widget updates and reflow made while the user selected.
     const x = selected.x + selected.width / 2;
@@ -203,7 +214,7 @@ export function createRegionSelector({
     }
   }
 
-  function dragTo(event, origin) {
+  function dragTo(event              , origin                          ) {
     box = {
       x: Math.round(Math.min(origin.x, event.clientX)),
       y: Math.round(Math.min(origin.y, event.clientY)),
@@ -215,7 +226,7 @@ export function createRegionSelector({
 
   // The command owner filters chrome and suppresses claimed events before authored
   // controls see them. Pointer capture, if needed, belongs to that input owner too.
-  function pointer(event) {
+  function pointer(event              ) {
     if (ended) return false;
     if (event.type === "pointerdown") {
       if (busy || drag || !event.isPrimary || event.button !== 0) return false;
@@ -242,7 +253,7 @@ export function createRegionSelector({
 
   // A native editor taking focus ends selection without taking that focus back.
   const cancel = ({ restore = true } = {}) => finish(restore ? null : () => {});
-  const rows = [
+  const rows            = [
     {
       id: "capture.region.attach",
       keys: ["Enter"],

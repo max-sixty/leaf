@@ -1,5 +1,4 @@
-// Compiled from age.ts by build/typescript.mjs; edit that file.
-/* `lf-age`: how long ago a moment was, in the wording every age on the page has
+/* Compiled from age.ts by build/typescript.mjs; edit that file. */ /* `lf-age`: how long ago a moment was, in the wording every age on the page has
    (state/presence.js, `ago`), kept current as the page's clock ticks, and previewing the
    clock time behind it as every age does (`agePreview`).
 
@@ -61,9 +60,9 @@ customElements.define(
   class extends HTMLElement {
     static observedAttributes = ["datetime"];
 
-    #moment = signal(null);
+    #moment = signal               (null);
     #words = new Text("");
-    #following = null;
+    #following                      = null;
 
     lfPreview = agePreview;
 
@@ -74,7 +73,11 @@ customElements.define(
       root.append(this.#words);
     }
 
-    attributeChangedCallback(_name, _was, moment) {
+    attributeChangedCallback(
+      _name        ,
+      _was               ,
+      moment               ,
+    ) {
       this.#moment.value = moment;
     }
 

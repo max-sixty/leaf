@@ -1020,6 +1020,9 @@ document.addEventListener(
     setTimeout(() => {
       if (readings !== departure) return;
       const at = document.activeElement;
+      // Focus a frame's own document took reaches this one with no `focusin`, so the
+      // frame is read as where the user now stands, not the node they left.
+      if (at !== null && isHTML(at, "iframe")) return reconcile(null, null);
       if (at !== null && at !== document.body) return;
       if (heldByLabel()) return;
       if (!drawn(left)) return publish(null, "drop");
@@ -1505,7 +1508,13 @@ export function holdFocus(
 ): FocusRestore | null {
   const node = heldIn(scope);
   if (!node) return null;
-  const restore = holdOn(node, { itself: !alike });
+  const back = holdOn(node, { itself: !alike });
+  // Focus that isn't lost stays where the user has it, whether or not a keyed item
+  // holds it. The place last heard of can be one they have since left, as for a frame
+  // they went on into.
+  const restore: FocusRestore = alike
+    ? back
+    : (...standIns) => (focusLost() ? back(...standIns) : deepFocus() === node);
   if (!key) return restore;
   const isItem = (each: Element) => each.matches(`[${key}]`) && owns(each);
   let item: Element | null = node;
@@ -1523,16 +1532,29 @@ export function holdFocus(
   const at = keys.indexOf(item.getAttribute(key));
   const order = [keys[at], ...keys.slice(at + 1), ...keys.slice(0, at).reverse()];
   // In an item, the control like the one the user was on, as Remove for Remove, read
-  // in the item's own tree, or the item itself where it holds none.
+  // in the item's own tree, or the item itself where it holds none. Where the user was
+  // in a host's shadow tree, as on a copy button's own button, the way down to that
+  // node, one control like it per tree, so the restore lands where keys reach the
+  // control and not on a host that takes focus and passes no key on.
   // Not lib/shadow-tree.js's `hostIn`, which answers null where the climb leaves the item's tree:
   // this keeps the outermost host it reached.
   let control = node;
+  const within: string[] = [];
   while (control.getRootNode() !== item.getRootNode()) {
     const host = shadowHost(control.getRootNode());
     if (!host) break; // Slotted document controls already name their native kind.
+    within.unshift(likeSelector(control));
     control = host;
   }
   const like = likeSelector(control);
+  const inside = (place: Element) => {
+    for (const selector of within) {
+      const next = place.shadowRoot?.querySelector(selector);
+      if (!drawn(next)) break;
+      place = next as Element;
+    }
+    return place;
+  };
   const [same, ...rest] = order;
   return (...standIns) => {
     // The items now present, by key, read once for the whole restore: a list whose keys
@@ -1572,12 +1594,9 @@ export function holdFocus(
     };
     const find = (value: string | null | undefined) => {
       const found = keyed(value).filter(placeable);
-      return (
-        found.find((each) => each.matches(like)) ??
-        found.map(matching).find(Boolean) ??
-        found[0] ??
-        null
-      );
+      const alikeControl =
+        found.find((each) => each.matches(like)) ?? found.map(matching).find(Boolean);
+      return alikeControl ? inside(alikeControl) : (found[0] ?? null);
     };
     // The item keyed the same is the same place, so the caret goes with the user; a
     // neighbour is another place, which this hold lands on with no caret.
@@ -1591,9 +1610,7 @@ export function holdFocus(
       return Boolean(place && focusDestination(place, "return"));
     };
     if (!alike) {
-      // Focus that isn't lost, and the user's own node where it survived, before any
-      // search of the items.
-      if (!focusLost()) return deepFocus() === node;
+      // The user's own node where it survived, before any search of the items.
       if (drawn(node) && restore()) return true;
       return restore(
         ...keyed(same).filter(placeable),

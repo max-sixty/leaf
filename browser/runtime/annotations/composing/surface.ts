@@ -81,7 +81,7 @@ import { Html, Schema } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
 import { addressableWord } from "../../lib/element-word.js";
 import { COMMENT_HINT } from "../../base/voice.js";
-import { mountChrome } from "../../readings/effect-root.js";
+import { mountChrome, type ChromeView } from "../../readings/effect-root.js";
 import {
   addressedFocus,
   anchoringIsReady,
@@ -174,6 +174,7 @@ import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { inChrome } from "../../base/ui-marks.js";
 import type { Anchor, ComposerOptions } from "./selection.js";
 import type { EventMap } from "../../../types/contract.js";
+import type { InputSync } from "../../records/composition-input.js";
 import type { createThreadDestinations } from "../../records/thread/destination.js";
 import type { createPassageSelection } from "./capture.js";
 import type { createCurrentTarget } from "./current-target.js";
@@ -199,7 +200,7 @@ export type ResponseState = {
   resolved: ReturnType<typeof resolveAnchor>;
   captured: boolean;
   pointIn: (target: Element | null) => Element | null;
-  composition: () => { field: HTMLElement; frame: HTMLElement };
+  composition: InputSync["composition"];
 };
 
 type ThreadDestinations = ReturnType<typeof createThreadDestinations>;
@@ -310,9 +311,7 @@ export function createResponseSurface({
   // The target `c` would open the box beside, while the box rests there (`restFab`),
   // and the face it shows there, mounted the first time it rests.
   let resting: ReturnType<ResponseOptions["currentTarget"]> = null;
-  let restingFace: ReturnType<
-    typeof mountChrome<typeof RestingFaceProps.Type, object, never, never>
-  > | null = null;
+  let restingFace: ChromeView<typeof RestingFaceProps.Type> | null = null;
   const standingAnchor = () => fabAnchor.value ?? resting?.anchor ?? null;
   // The row inside the target the gesture that opened this bar pointed at, which the bar
   // stands level with (readings/pointed-place.js).
@@ -1723,8 +1722,8 @@ export function createResponseSurface({
     const draft = keptDraft(target.anchor);
     const kept = draft ? draftWords(draft) : "";
     const face = { words: kept || COMMENT_HINT, kept: Boolean(kept), key: commentKey };
-    if (restingFace) restingFace.root.setProps(face);
-    else restingFace = mountChrome(RestingFace, face, fabRest);
+    restingFace ??= mountChrome(RestingFace, fabRest);
+    void restingFace.draw(face);
     const arrived = !resting;
     resting = target;
     if (!arrived) return;

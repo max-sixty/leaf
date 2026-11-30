@@ -1,5 +1,4 @@
-// Compiled from layer-stack.ts by build/typescript.mjs; edit that file.
-/* The layer stack: the native layers standing over the page, in the order they opened.
+/* Compiled from layer-stack.ts by build/typescript.mjs; edit that file. */ /* The layer stack: the native layers standing over the page, in the order they opened.
 
    One ordered list holds every popover and modal dialog standing over the page, oldest at
    the bottom. Each pushes an entry as it opens, so their order against each other is
@@ -102,28 +101,42 @@ import { keeps } from "../../lib/keeps.js";
 
 // A host styles its own chrome when a modal carries it into another shadow tree.
 // Layer ordering and native opening need no stylesheet from the page.
-let styleChrome = null;
-export function installLayerStyleIntegration(style) {
+let styleChrome                                      = null;
+export function installLayerStyleIntegration(style                            ) {
   styleChrome = style;
 }
 // Chrome carried into `layer`, as a modal into an authored popover or a preview into
 // an authored modal dialog, takes the chrome's styles into the shadow tree `layer`
 // stands in, where it stands in one.
-export function carryChromeStyles(layer) {
+export function carryChromeStyles(layer         ) {
   const root = layer.getRootNode();
   if (root instanceof ShadowRoot) styleChrome?.(root);
 }
 
-let entries = [];
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+let entries                = [];
 const watchedRoots = new WeakSet();
 const nativeDialogShowModal = HTMLDialogElement.prototype.showModal;
 const nativePopoverShow = HTMLElement.prototype.showPopover;
 // The popover a `showPopover` call is opening, and the source the call names, while it
 // opens: its `beforetoggle` is a scripted opening rather than a press on its control,
 // and the call names its source in an engine whose event doesn't carry it.
-let scripted = null;
+let scripted                                                        = null;
 
-function keepExpanded(control, open) {
+function keepExpanded(control                            , open         ) {
   if (control?.hasAttribute("aria-expanded"))
     keeps(control, "aria-expanded", String(open));
 }
@@ -136,8 +149,8 @@ function prune() {
 // top: `toggle` is queued rather than synchronous, so moving a layer on that last
 // declaration would make it the newest thing on the stack after something else opened over
 // it. A closed entry is pruned and an actual reopening joins at the top.
-const isHint = (node) => node.getAttribute("popover") === "hint";
-function pushNativeLayer(node, source = null) {
+const isHint = (node         ) => node.getAttribute("popover") === "hint";
+function pushNativeLayer(node             , source                 = null) {
   if (isHint(node)) return null;
   const at = entries.findIndex((entry) => entry.root === node);
   const existing = at < 0 ? null : entries[at];
@@ -178,7 +191,7 @@ function pushNativeLayer(node, source = null) {
 // cancellation returns to its opener or reading position; the command reference closes).
 // A modal standing in a closing popover (`seatModal`) goes with it, as the popover's own
 // nested popovers do, rather than stay modal inside a box no longer shown.
-function closing(event) {
+function closing(event             ) {
   if (event.newState !== "closed") return;
   const entry = entries.find((candidate) => candidate.root === event.target);
   if (entry) entry.opening = false;
@@ -228,7 +241,17 @@ HTMLElement.prototype.showPopover = function (options) {
 // moves no focus. Authored scripts and packages keep the native methods, whose
 // openings this module hears all the same; this is the runtime's navigation contract.
 
-export function showNativeLayer(layer, { source, modal = true } = {}) {
+
+
+
+
+
+
+
+export function showNativeLayer(
+  layer             ,
+  { source, modal = true }                                        = {},
+) {
   const withholdFocus = Boolean(document.documentElement.lfSample) && !layer.inert;
   if (withholdFocus) layer.inert = true;
   try {
@@ -255,8 +278,8 @@ export function showNativeLayer(layer, { source, modal = true } = {}) {
 // styles of their own home, so only move within that home. A foreign seat can leave
 // with its widget or revision. Native removal keeps a dialog's open attribute and
 // emits no close event, so the shared connection lifetime closes and restores it.
-const modalHomes = new WeakMap();
-function seatModal(dialog, source) {
+const modalHomes = new WeakMap                              ();
+function seatModal(dialog                   , source         ) {
   let place = modalHomes.get(dialog);
   if (!place) {
     const parent = dialog.parentNode;
@@ -303,7 +326,7 @@ function seatModal(dialog, source) {
 // Closing a native layer may return focus to a remembered opener, including one
 // in another modal that escapes ancestor inertness. Inhibit those roots only for
 // an actual native close; generic disclosure closes have no native return to stop.
-export function closeNativeLayer(layer) {
+export function closeNativeLayer(layer             ) {
   const dialog = layer instanceof HTMLDialogElement;
   if (dialog ? !layer.open : !isNativeLayer(layer)) return;
   // A hint never held the user, so closing one hands nobody back.
@@ -344,12 +367,12 @@ export function closeNativeLayer(layer) {
 // Each native layer once it has opened or closed, in the document or any stage, where
 // `toggle` does not reach the document: what a modal admits changes with it
 // (`nativeModalAdmits`). Returns the call that stops listening.
-const changeListeners = new Set();
-export function watchLayerChanges(listener) {
+const changeListeners                                    = new Set();
+export function watchLayerChanges(listener                              ) {
   changeListeners.add(listener);
   return () => changeListeners.delete(listener);
 }
-const changed = (event) => {
+const changed = (event             ) => {
   if (
     !(event.target instanceof HTMLElement) ||
     !event.target.matches("[popover], dialog") ||
@@ -359,12 +382,18 @@ const changed = (event) => {
   for (const listener of changeListeners) listener(event);
 };
 
-export function watchLayers(root) {
+export function watchLayers(root
+
+
+
+
+
+ ) {
   if (watchedRoots.has(root)) return;
   watchedRoots.add(root);
   // Native dialog commands also announce their opening here, without invoking
   // the patched prototype. Nonmodal show() entries are pruned by isNativeLayer().
-  const opened = (event) => {
+  const opened = (event             ) => {
     if (
       event.newState !== "open" ||
       !(event.target instanceof HTMLElement) ||
@@ -422,8 +451,9 @@ export function nativeModes() {
 // modal there, so an unobserved layer never becomes evidence that a child was shown.
 const NATIVE_LAYERS = Symbol.for("leaf.nativeLayers");
 Object.defineProperty(document, NATIVE_LAYERS, { value: nativeLayers });
-export function nativeModalAdmits(node) {
-  const owner = node.ownerDocument;
+export function nativeModalAdmits(node         ) {
+  const owner                                                       =
+    node.ownerDocument;
   const reading = owner[NATIVE_LAYERS];
   if (reading) {
     const modal = reading().findLast((layer) => layer.kind === "modal")?.root;
@@ -436,7 +466,7 @@ export function nativeModalAdmits(node) {
 
 // The auto and hint popovers standing outside `root`, which modal entry dismisses,
 // closed newest first. A manual popover is its owner's to close, there as on the page.
-export function dismissPopoversOutside(root) {
+export function dismissPopoversOutside(root         ) {
   for (const entry of nativeLayers().toReversed())
     if (
       entry.kind === "popover" &&

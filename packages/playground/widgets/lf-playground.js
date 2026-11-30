@@ -1,5 +1,4 @@
-// Compiled from lf-playground.ts by build/typescript.mjs; edit that file.
-/* lf-playground: one form's working configuration, with one durable decision.
+/* Compiled from lf-playground.ts by build/typescript.mjs; edit that file. */ /* lf-playground: one form's working configuration, with one durable decision.
  *
  * The author writes the form: each `input`, `select` or `textarea` with a `name` in the
  * playground is one field, and radios that share a name are one field. An `<aside>`
@@ -148,6 +147,7 @@ import {
   Keys,
   Outlet,
   widgetProps,
+
 } from "/runtime/effect-widget.js";
 import { RecordAction, TakeBack } from "/runtime/widget-services.js";
 import {
@@ -167,6 +167,9 @@ import { under } from "/runtime/lib/shadow-tree.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import "./lf-playground-output.js";
 
+
+
+
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
 // How long the settings wait without input before an edit no event ended is recorded.
 const PAUSE_MS = 1000;
@@ -185,7 +188,7 @@ const TYPED = new Set(["text", "search", "url", "email", "tel", "password"]);
 const UNDO_WORDS = "Undo choice";
 
 /** @param {unknown} value @param {string} [path] */
-function jsonSnapshot(value, path = "configuration") {
+function jsonSnapshot(value         , path = "configuration")       {
   if (value === null || typeof value === "string" || typeof value === "boolean")
     return value;
   if (typeof value === "number") {
@@ -194,7 +197,9 @@ function jsonSnapshot(value, path = "configuration") {
   }
   if (Array.isArray(value))
     return Object.freeze(
-      Array.from(value, (item, index) => jsonSnapshot(item, `${path}[${index}]`)),
+      Array.from(value, (item         , index) =>
+        jsonSnapshot(item, `${path}[${index}]`),
+      ),
     );
   if (!isRecord(value)) throw new TypeError(`${path} must be JSON-safe`);
   return Object.freeze(
@@ -207,15 +212,15 @@ function jsonSnapshot(value, path = "configuration") {
   );
 }
 
-function isRecord(value) {
+function isRecord(value         )                                   {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
 
 // Configuration objects have no meaningful key order, including slices.
-const configurationJSON = (value) =>
-  JSON.stringify(value, (_key, item) =>
+const configurationJSON = (value         ) =>
+  JSON.stringify(value, (_key, item         ) =>
     isRecord(item)
       ? Object.fromEntries(
           Object.entries(item).sort(([left], [right]) =>
@@ -227,10 +232,10 @@ const configurationJSON = (value) =>
 
 /** Whether two configurations, or two of their values, are the same: a list holds the
  * same items in the same order, and an object the same entries in any order. */
-export const same = (left, right) =>
+export const same = (left         , right         ) =>
   configurationJSON(left) === configurationJSON(right);
 
-const words = (value, between = " ") =>
+const words = (value                  , between = " ") =>
   value === null || value === undefined
     ? ""
     : Array.isArray(value)
@@ -263,27 +268,32 @@ const Field = Schema.Struct({
   initial: Schema.Json,
 });
 
-const inputsOf = (field) =>
-  field.controls.filter((each) => each instanceof HTMLInputElement);
-const optionsOf = (field) => {
+
+const inputsOf = (field       ) =>
+  field.controls.filter(
+    (each)                           => each instanceof HTMLInputElement,
+  );
+const optionsOf = (field       ) => {
   const [select] = field.controls;
   return select instanceof HTMLSelectElement ? [...select.options] : [];
 };
-const number = (input) =>
+const number = (input                  ) =>
   Number.isFinite(input.valueAsNumber) ? input.valueAsNumber : null;
 /** A detached copy that sanitizes a value as its control does, leaving the control be. */
-function probe(control, value) {
+function probe(control                  , value        ) {
   const copy = control.cloneNode();
   if (!(copy instanceof HTMLInputElement))
     throw new TypeError("an input clones as one");
   copy.value = value;
   return copy;
 }
-const selection = (options, picked) =>
-  Object.freeze(options.filter(picked).map((option) => option.value));
+const selection = (
+  options                     ,
+  picked                                        ,
+) => Object.freeze(options.filter(picked).map((option) => option.value));
 
 /** What the field shows now, or undefined while a number field holds no number. */
-function read(field) {
+function read(field       )                   {
   const [control] = field.controls;
   switch (field.kind) {
     case "radios":
@@ -306,7 +316,7 @@ function read(field) {
 }
 
 /** Whether the field can hold `value`, as the browser sanitizes its controls' values. */
-function holds(field, value) {
+function holds(field       , value         ) {
   const [control] = field.controls;
   switch (field.kind) {
     case "radios":
@@ -340,7 +350,7 @@ function holds(field, value) {
   }
 }
 
-function write(field, value) {
+function write(field       , value      ) {
   const [control] = field.controls;
   switch (field.kind) {
     case "radios":
@@ -368,7 +378,7 @@ function write(field, value) {
 }
 
 /** A preset setting's raw value as the field holds it. */
-function parse(field, raw) {
+function parse(field       , raw        )       {
   const [control] = field.controls;
   switch (field.kind) {
     case "checkbox":
@@ -395,11 +405,12 @@ function parse(field, raw) {
   }
 }
 
-function fieldOf(name, controls) {
+function fieldOf(name        , controls               )        {
   const [control, ...others] = controls;
   if (!control) throw new Error(`field ${name} has no control`);
   const radios = controls.filter(
-    (each) => each instanceof HTMLInputElement && each.type === "radio",
+    (each)                           =>
+      each instanceof HTMLInputElement && each.type === "radio",
   );
   const base = { name, controls, quoted: false };
   if (radios.length === controls.length)
@@ -452,7 +463,7 @@ function fieldOf(name, controls) {
 // ---------- reading Leaf's state ----------
 
 /** A verb's reading off `state`, in the shape module-state.md gives. */
-function verbOf(state, verb) {
+function verbOf(state         , verb        ) {
   if (!isRecord(state)) return null;
   const reading = state[verb];
   if (!isRecord(reading)) return null;
@@ -468,7 +479,7 @@ function verbOf(state, verb) {
 
 // The settings the tune in force records, or null where the controls hold the authored
 // defaults.
-function tuneValues(state) {
+function tuneValues(state         ) {
   const tune = verbOf(state, "tune");
   return tune?.inForce && isRecord(tune.detail.values) ? tune.detail.values : null;
 }
@@ -497,6 +508,7 @@ const Props = Schema.Struct({
   initialInstruction: Schema.String,
 });
 
+
 const Configuration = Schema.Record(Schema.String, Schema.Json);
 const Slice = Schema.Struct({ default: Schema.Json, editor: Schema.String });
 const Model = Schema.Struct({
@@ -522,6 +534,7 @@ const Model = Schema.Struct({
   instruction: Schema.NullOr(Schema.String),
 });
 
+
 export const PlaygroundMessage = UiSchema.TaggedEnum({
   Edited: { name: Schema.String, value: Schema.Json },
   Blanked: { name: Schema.String },
@@ -540,6 +553,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
 });
 const Message = PlaygroundMessage;
 
+
 export const Pause = Command.make("PlaygroundPause", { mode: "switch" }, () =>
   Effect.as(Effect.sleep(PAUSE_MS), Message.Paused()),
 );
@@ -554,10 +568,10 @@ export const Refuse = Command.make(
     }),
 );
 
-const instructionOf = (model) => model.instruction ?? model.authoredInstruction;
+const instructionOf = (model       ) => model.instruction ?? model.authoredInstruction;
 
 /** `value` as field or slice `name` holds it, or a throw where a field can't. */
-function typed(props, name, value) {
+function typed(props       , name        , value         )       {
   const field = props.fields.find((each) => each.name === name);
   if (field && !holds(field, value))
     throw new TypeError(`field ${name} can't hold ${String(value)}`);
@@ -570,19 +584,19 @@ function typed(props, name, value) {
 // records. A recorded snapshot can arrive before its slice is declared, and can predate
 // a revision that added a control or dropped a choice: those controls show their
 // authored default.
-function restore(model, props) {
+function restore(model       , props       )        {
   const tune = tuneValues(props.state);
   const drawn = configurationJSON(tune);
   if (drawn === model.drawn) return model;
-  const recorded = tune ?? model.defaults;
+  const recorded                                    = tune ?? model.defaults;
   // An edit the tune in force already holds, such as a value the browser restored on a
   // reload, is recorded already.
   const unsent = model.unsent.filter(
     (name) => !same(recorded[name], model.values[name]),
   );
-  const candidate = { ...recorded };
+  const candidate                          = { ...recorded };
   for (const name of unsent) candidate[name] = model.values[name];
-  const values = {};
+  const values                       = {};
   for (const [name, authored] of Object.entries(model.defaults)) {
     if (!Object.hasOwn(candidate, name)) values[name] = authored;
     else
@@ -592,7 +606,7 @@ function restore(model, props) {
         values[name] = authored;
       }
   }
-  const pending = {};
+  const pending                       = {};
   for (const [name, value] of Object.entries(candidate))
     if (!Object.hasOwn(model.defaults, name))
       try {
@@ -613,7 +627,7 @@ function restore(model, props) {
 
 // What recording the settings asks: the names left unsent, and the Commands. A tune
 // records the whole configuration, the values awaiting a slice included.
-function commit(props, model) {
+function commit(props       , model       ) {
   const stop = Command.interrupt(Pause);
   if (!verbOf(props.state, "tune")?.available)
     return { unsent: model.unsent, commands: [stop] };
@@ -636,7 +650,7 @@ function commit(props, model) {
 // A choice records the controls' values. It still matches when a reload restored one of
 // its values before its slice was declared, and ignores a name the settings hold that
 // neither the choice nor any control does, such as a field an earlier revision had.
-function isChosen(props, model, instruction) {
+function isChosen(props       , model       , instruction        ) {
   const choice = verbOf(props.state, "choose");
   if (!choice?.inForce || !isRecord(choice.detail.values)) return false;
   const recorded = choice.detail.values;
@@ -649,21 +663,28 @@ function isChosen(props, model, instruction) {
   );
 }
 
-const without = (names, dropped) => {
+const without = (names                   , dropped                  ) => {
   const drop = new Set(dropped);
   return names.filter((name) => !drop.has(name));
 };
-const adding = (names, name) => (names.includes(name) ? names : [...names, name]);
+const adding = (names                   , name        ) =>
+  names.includes(name) ? names : [...names, name];
 
 // Whether a node is an HTML element of tag `name`.
-const isTag = (name) => (node) =>
-  node instanceof HTMLElement && node.localName === name;
+const isTag =
+  (name        ) =>
+  (node      )                      =>
+    node instanceof HTMLElement && node.localName === name;
 
 /** Where a press on `target` stands in the preview, for a press that keeps the user
  *  there: their place, unless they stand on a field, in a slice's editor or outside
  *  the preview (the header says why). */
-function previewLocation(stage, fields, editors) {
-  let at = document.activeElement;
+function previewLocation(
+  stage         ,
+  fields                  ,
+  editors                   ,
+) {
+  let at                 = document.activeElement;
   const editing = editors
     .map((id) => document.getElementById(id))
     .filter((editor) => editor !== null);
@@ -687,8 +708,8 @@ function previewLocation(stage, fields, editors) {
 }
 
 /** The controls pane's height, which the narrow layout insets the stage by. */
-const Controls = Mount.makeStream("PlaygroundControls", {}, (pane) =>
-  Stream.callback((queue) =>
+const Controls = Mount.makeStream("PlaygroundControls", {}, (pane             ) =>
+  Stream.callback     ((queue) =>
     Effect.acquireRelease(
       Effect.sync(() => {
         const observer = sizeObserver((entries) => {
@@ -720,15 +741,15 @@ const Presets = Mount.makeStream(
       ),
     },
   },
-  (_bar, args, changes) =>
-    Stream.callback((queue) =>
+  (_bar             , args, changes) =>
+    Stream.callback     ((queue) =>
       Effect.gen(function* () {
-        const presses = new Map();
+        const presses = new Map                                ();
         let placed = args.presets;
         // A preset is a group of its words and its press, named by its label, and a
         // screen reader and Leaf's chrome both call it a preset unless its author
         // named its kind.
-        const press = (node, label) => {
+        const press = (node             , label        ) => {
           keeps(node, "role", "group");
           keeps(node, "aria-label", label);
           if (!node.hasAttribute("aria-roledescription"))
@@ -781,13 +802,14 @@ const Hear = Mount.makeStream(
       editors: Schema.Array(Schema.String),
     },
   },
-  (region, args, changes) =>
-    Stream.callback((queue) =>
+  (region             , args, changes) =>
+    Stream.callback     ((queue) =>
       Effect.gen(function* () {
         const { host } = args;
-        const stage = region.querySelector(".lf-playground-stage") ?? region;
+        const stage =
+          region.querySelector             (".lf-playground-stage") ?? region;
         let { fields, editors } = args;
-        const send = (message) => Queue.offerUnsafe(queue, message);
+        const send = (message     ) => Queue.offerUnsafe(queue, message);
         yield* Effect.acquireRelease(
           Effect.sync(() => {
             const controller = new AbortController();
@@ -887,8 +909,12 @@ const Hear = Mount.makeStream(
 // The box around `radio` that holds no other radio of its group, past the radio's own
 // label, up to its fieldset, the rail or the playground, or null where none stands
 // past the label (the header says why).
-function boxOf(radio, group, host) {
-  let box = radio.closest("label") ?? radio;
+function boxOf(
+  radio                  ,
+  group                             ,
+  host         ,
+) {
+  let box          = radio.closest("label") ?? radio;
   for (
     let up = box.parentElement;
     up &&
@@ -902,8 +928,8 @@ function boxOf(radio, group, host) {
 }
 
 /** The radio a press on `target` selects: one whose box holds it, outside a label. */
-function candidate(target, host, fields) {
-  const boxes = new Map();
+function candidate(target         , host         , fields                  ) {
+  const boxes = new Map                           ();
   for (const field of fields) {
     if (field.kind !== "radios") continue;
     const group = inputsOf(field);
@@ -912,7 +938,7 @@ function candidate(target, host, fields) {
       if (box) boxes.set(box, radio);
     }
   }
-  for (let at = target; at && at !== host; at = at.parentElement) {
+  for (let at                 = target; at && at !== host; at = at.parentElement) {
     if (at.localName === "label") return null;
     const radio = boxes.get(at);
     if (radio) return { box: at, radio };
@@ -924,7 +950,14 @@ function candidate(target, host, fields) {
 // Return at departure, early enough that Firefox never lends focus to the range, and
 // keep the return through WebKit's later native focus steps. The canonical press owns
 // this closure until its compatibility events finish.
-function holdRangePreview(start, connected, host, stage, fields, editors) {
+function holdRangePreview(
+  start              ,
+  connected             ,
+  host         ,
+  stage         ,
+  fields                  ,
+  editors                         ,
+) {
   if (start.button !== 0) return;
   const target = start.composedPath()[0];
   if (!(target instanceof Element)) return;
@@ -937,7 +970,7 @@ function holdRangePreview(start, connected, host, stage, fields, editors) {
   const hold = new AbortController();
   const signal = AbortSignal.any([connected, hold.signal]);
   const close = () => hold.abort();
-  const restore = (at) => {
+  const restore = (at                    ) => {
     if (signal.aborted) return;
     if (at && at !== document.body && at !== range && at !== currentLocation) {
       close();
@@ -964,7 +997,7 @@ function holdRangePreview(start, connected, host, stage, fields, editors) {
       { once: true, signal },
     );
   }
-  return (_end, completed) => {
+  return (_end       , completed         ) => {
     if (completed) restore(document.activeElement);
     else close();
     return close;
@@ -972,7 +1005,7 @@ function holdRangePreview(start, connected, host, stage, fields, editors) {
 }
 
 // The edits each playground hasn't recorded, which its next root takes as edits.
-const unsentOf = new WeakMap();
+const unsentOf = new WeakMap                               ();
 
 /** The configuration as the page shows it: each field's value in its controls and its
  *  `<output for>` slots, a script's instruction in the output, and the reflected
@@ -1002,8 +1035,8 @@ const Show = Mount.makeStream(
       authoredInstruction: Schema.String,
     },
   },
-  (_node, args, changes) =>
-    Stream.callback((queue) =>
+  (_node             , args, changes) =>
+    Stream.callback     ((queue) =>
       Effect.gen(function* () {
         const { host, interactive, fields, slots, output, buttons } = args;
         yield* Effect.acquireRelease(
@@ -1053,8 +1086,8 @@ const Show = Mount.makeStream(
               for (const button of buttons) button.hidden = false;
             }),
         );
-        let said = null;
-        const draw = (next) => {
+        let said                = null;
+        const draw = (next             ) => {
           unsentOf.set(host, next.unsent);
           keepsText(next.pageSubmit?.firstElementChild, next.submitWords);
           for (const field of next.fields) {
@@ -1079,8 +1112,8 @@ const Show = Mount.makeStream(
             if (text !== next.authoredInstruction)
               Queue.offerUnsafe(queue, Message.ReadInstruction({ text }));
           }
-          const attributes = {};
-          const properties = {};
+          const attributes                         = {};
+          const properties                         = {};
           for (const field of next.fields) {
             const text = words(next.values[field.name] ?? null);
             attributes[`data-playground-${field.name}`] = text;
@@ -1105,7 +1138,7 @@ const Show = Mount.makeStream(
 const Popover = Mount.make(
   "PlaygroundPopover",
   { args: { host: Control } },
-  (popover, { host }, changes) =>
+  (popover             , { host }, changes) =>
     Effect.gen(function* () {
       yield* Effect.acquireRelease(
         Effect.sync(() => {
@@ -1144,7 +1177,7 @@ const Popover = Mount.make(
 const Copy = Mount.make(
   "PlaygroundCopy",
   { args: { text: Schema.String } },
-  (seat, { text }, changes) =>
+  (seat             , { text }, changes) =>
     Effect.gen(function* () {
       const copy = yield* Effect.acquireRelease(
         Effect.sync(() => {
@@ -1278,8 +1311,8 @@ export const Playground = Html.component({
       const values = { ...model.values };
       const defaults = { ...model.defaults };
       const pending = { ...model.pending };
-      const editors = {};
-      const refused = [];
+      const editors                         = {};
+      const refused           = [];
       for (const name of Object.keys(model.editors))
         if (!Object.hasOwn(slices, name)) {
           const value = values[name];
@@ -1310,7 +1343,7 @@ export const Playground = Html.component({
       const values = { ...model.values };
       let unsent = model.unsent;
       let changed = false;
-      const refused = [];
+      const refused           = [];
       for (const [name, value] of Object.entries(set)) {
         if (!Object.hasOwn(model.defaults, name)) {
           refused.push(`values sets ${name}, which no field or slice declares`);
@@ -1500,7 +1533,7 @@ export const Playground = Html.component({
               : null,
           ),
       );
-    const rows = [
+    const rows                  = [
       {
         id: "playground.choose",
         contextKeys: ["1"],
@@ -1532,7 +1565,7 @@ export const Playground = Html.component({
           ? undefined
           : `--lf-playground-controls-height: ${model.controlsHeight}px`,
       )
-      .onMount(Keys({ scope: { title: "In a playground", rows } }))
+      .onMount(Keys     ({ scope: { title: "In a playground", rows } }))
       .children(
         !asides.length && presets.length ? controlsPane : null,
         h.div
@@ -1574,7 +1607,7 @@ export const Playground = Html.component({
 // Leaving the page records the edits the pause hasn't yet.
 const leaving = Subscription.make(
   "PlaygroundLeave",
-  Stream.callback((queue) =>
+  Stream.callback     ((queue) =>
     Effect.acquireRelease(
       Effect.sync(() => {
         const controller = new AbortController();
@@ -1596,16 +1629,16 @@ const leaving = Subscription.make(
 
 // ---------- reading the author's form ----------
 
-const belongsTo = (host, member) =>
+const belongsTo = (host         , member         ) =>
   member.parentElement?.closest("lf-playground, [data-lf-exhibit]") === host;
 
-function requiredAttribute(element, name) {
+function requiredAttribute(element         , name        ) {
   const value = element.getAttribute(name);
   if (value === null) throw new Error(`${element.localName} needs ${name}`);
   return value;
 }
 
-function readForm(host) {
+function readForm(host             ) {
   const nodes = authoredChildren(host);
   const presetNodes = nodes.filter(isTag("lf-playground-preset"));
   const outputs = nodes.filter(isTag("lf-playground-output"));
@@ -1613,14 +1646,14 @@ function readForm(host) {
   if (!output || extraOutput)
     throw new Error("playground needs one lf-playground-output");
   const asides = nodes.filter(isTag("aside"));
-  const kept = new Set([...presetNodes, ...outputs, ...asides]);
+  const kept = new Set      ([...presetNodes, ...outputs, ...asides]);
   const stage = nodes.filter((node) => !kept.has(node));
   const ownForm = host.querySelector(":scope > * > form.lf-playground-split");
   const box = ownForm?.parentElement ?? null;
   // A control that belongs to a form of its own, one inside the playground or one its
   // `form` attribute names, is that form's; one in no form, or in a form around the
   // whole playground, joins the playground's form.
-  const member = (control) => {
+  const member = (control         ) => {
     const form = control.closest("form");
     return (
       belongsTo(host, control) &&
@@ -1628,10 +1661,10 @@ function readForm(host) {
       !(form && form !== ownForm && host.contains(form))
     );
   };
-  const named = new Map();
-  for (const control of host.querySelectorAll(
-    "input[name], select[name], textarea[name]",
-  )) {
+  const named = new Map                       ();
+  for (const control of host.querySelectorAll
+
+   ("input[name], select[name], textarea[name]")) {
     // A field control a widget in the preview generated, such as a motion study's
     // scrubber, is that widget's inspection and no field, though it stands in the
     // playground's form. A page's own submit or reset button, or an output, stays the
@@ -1659,15 +1692,17 @@ function readForm(host) {
   // other group, as no press can clear a group: the drawing restores it. So is a number
   // field holding no number. The edits a closed root left unrecorded are edits too,
   // and a field's value in its controls stands over the one kept for it.
-  const initialEdited = { ...unsentOf.get(host) };
+  const initialEdited                       = { ...unsentOf.get(host) };
   for (const field of fields) {
     const value = read(field);
     if (value === undefined || (field.kind === "radios" && value === null)) continue;
     if (!same(value, field.initial)) initialEdited[field.name] = value;
     else delete initialEdited[field.name];
   }
-  const pageButton = (type) =>
-    [...host.querySelectorAll(`button[type="${type}"]`)].find(member) ?? null;
+  const pageButton = (type        ) =>
+    [...host.querySelectorAll                   (`button[type="${type}"]`)].find(
+      member,
+    ) ?? null;
   const pageSubmit = pageButton("submit");
   const pageReset = pageButton("reset");
   if (pageReset && !pageSubmit)
@@ -1730,7 +1765,7 @@ defineWidget("lf-playground", Playground, {
   statics: {
     // What the obligation was answered with: the instruction the chosen configuration
     // sent.
-    answerWords(value) {
+    answerWords(value         ) {
       if (!isRecord(value) || typeof value.instruction !== "string")
         throw new Error("A playground answer must contain its instruction");
       return value.instruction;
@@ -1738,8 +1773,8 @@ defineWidget("lf-playground", Playground, {
   },
   members: {
     values: {
-      get: (model) => model.values,
-      set: (value) => {
+      get: (model       ) => model.values,
+      set: (value         ) => {
         if (!isRecord(value)) throw new TypeError("values takes a record of values");
         return Message.SetValues({
           values: Object.fromEntries(
@@ -1754,8 +1789,8 @@ defineWidget("lf-playground", Playground, {
     // The task's plain text, which a script sets as it draws, or null for the authored
     // instruction.
     instruction: {
-      get: (model) => model.instruction,
-      set: (value) => {
+      get: (model       ) => model.instruction,
+      set: (value         ) => {
         if (value === null) return Message.SetInstruction({ text: null });
         if (typeof value !== "string" || !value.trim())
           throw new TypeError("instruction must be non-empty text, or null");
@@ -1763,14 +1798,14 @@ defineWidget("lf-playground", Playground, {
       },
     },
     slices: {
-      get: (model) =>
+      get: (model       ) =>
         Object.fromEntries(
           Object.entries(model.editors).map(([name, editor]) => [
             name,
             { default: model.defaults[name] ?? null, editor },
           ]),
         ),
-      set: (value) => {
+      set: (value         ) => {
         if (!isRecord(value)) throw new TypeError("slices takes a record of slices");
         return Message.DeclaredSlices({
           slices: Object.fromEntries(

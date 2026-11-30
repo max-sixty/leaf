@@ -1,5 +1,4 @@
-// Compiled from reactions.ts by build/typescript.mjs; edit that file.
-/* The response bar's reaction row and the reactions in force a strip or circle wears.
+/* Compiled from reactions.ts by build/typescript.mjs; edit that file. */ /* The response bar's reaction row and the reactions in force a strip or circle wears.
 
    An open anchored composer owns its general response disclosure: reactions only
    contribute declared actions to it, and `e` opens that local group focused on its
@@ -92,33 +91,49 @@ import { readPart } from "../state/semantic-state.js";
 import { raiseError } from "../transport/errors.js";
 import { PRESS, rowArrows } from "../lib/keys.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // The layer's reactions, each its emoji, in declared order. The bar, a reply's strip,
 // the page row and the keyboard accelerators all read this one list, so a layer that
 // adds or removes an emoji moves every surface at once, and core never names one.
 // Empty until the registry has arrived: the register checks every core row's bindings
 // as the module evaluates, before the vocabulary is known.
-export const reactionEmoji = () => registry.$reactions?.emoji ?? [];
+export const reactionEmoji = ()                    => registry.$reactions?.emoji ?? [];
 // A toggle needs the saved reaction in force, including proof that none stands.
 export const reactionAvailable = () => readThreads().phase === "ready";
 // Whether a thread stands on the bar's target, both read from the page as it stands. A
 // quote stands only on the words it resolves to, so an edit beside them, which changes
 // the context its anchor recorded, leaves its emoji pressed there, and a quote that
 // resolves nowhere stands nowhere. Any other target stands by its anchor's record.
-const wordsOf = (anchor) => targetSegments(resolveAnchor(anchor));
-const standsOn = (anchor) => {
-  if (!anchor.quote) return ({ anchor: its }) => sameAnchor(its, anchor);
+const wordsOf = (anchor        ) => targetSegments(resolveAnchor(anchor));
+const standsOn = (anchor        ) => {
+  if (!anchor.quote) return ({ anchor: its }        ) => sameAnchor(its, anchor);
   const words = wordsOf(anchor);
   const spelling = spellingOf(anchor.quote);
   // Only a reaction whose quote is spelled alike can stand on the same words, which
   // spares resolving the rest.
-  return ({ anchor: its }) =>
+  return ({ anchor: its }        ) =>
     its?.quote !== undefined &&
     spellingOf(its.quote) === spelling &&
     words.length > 0 &&
     sameSegments(words, wordsOf(its));
 };
 // The choices on one anchor, from the threads' current reading.
-const anchorChoices = (anchor) =>
+const anchorChoices = (anchor               ) =>
   reactionAvailable()
     ? emojiChoices(
         reactionEmoji(),
@@ -130,7 +145,10 @@ const anchorChoices = (anchor) =>
 // (records/thread/reaction-strips.js). Its emoji is its face and its name, which a
 // screen reader says by the emoji's Unicode name. Digits remain keyboard accelerators
 // without changing the shape of every chip.
-function reactionChip({ emoji }, pressed) {
+function reactionChip(
+  { emoji }                   ,
+  pressed                            ,
+) {
   const chip = offerAction("response", "lf-react");
   // A toggle from the start, before the bar paints which reactions stand
   // (`paintBarReactions`), so it wears a reaction's face (controls.css).
@@ -155,7 +173,7 @@ function reactionChip({ emoji }, pressed) {
 // The bar's chips wear the reactions in force on its anchor, as a reply's strip does:
 // pressed where one stands, from the press on. A press on a pressed chip
 // takes that reaction back (reactHere).
-export function paintBarReactions(anchor) {
+export function paintBarReactions(anchor               ) {
   const by = new Map(anchorChoices(anchor).map((choice) => [choice.emoji, choice]));
   for (const chip of fabBar.querySelectorAll(".lf-react-palette > .lf-react")) {
     const inForce = by.get(chip.getAttribute("data-lf-emoji") ?? "")?.inForce;
@@ -179,16 +197,38 @@ export function createReactionController({
   updateFab,
   currentLocationThread,
   currentTarget,
-}) {
-  const surfaces = new WeakMap();
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ) {
+  const surfaces                                                                   =
+    new WeakMap();
   const marginSurface = Symbol("margin reactions");
-  let marginOffer = null;
-  let marginTarget = null;
-  let marginAnchor = null;
-  let pageCommands = null;
-  const marginReactionKey = (emoji, ordinal) =>
+  let marginOffer                                                 = null;
+  let marginTarget                 = null;
+  let marginAnchor                = null;
+  let pageCommands                          = null;
+  const marginReactionKey = (emoji        , ordinal        ) =>
     `reaction:${String(ordinal).padStart(4, "0")}:${emoji}`;
-  function registerReactSurface(surface, { palette, trigger }) {
+  function registerReactSurface(
+    surface         ,
+    { palette, trigger }                                                ,
+  ) {
     surfaces.set(surface, { palette, trigger });
     return {
       toggle: () => setReact(!(reactArmed && reactSurface === surface), { surface }),
@@ -198,7 +238,7 @@ export function createReactionController({
     };
   }
 
-  function buildReactBar(commands) {
+  function buildReactBar(commands                  ) {
     pageCommands = commands;
     const palette = el("span", "lf-react-palette");
     palette.setAttribute("role", "group");
@@ -209,7 +249,7 @@ export function createReactionController({
     syncResponseOptions();
   }
 
-  const anchorWord = (anchor) => {
+  const anchorWord = (anchor               ) => {
     if (!anchor) return "the target";
     if (anchor.quote) return "the selection";
     const addressable = elementById(anchor.section);
@@ -218,7 +258,11 @@ export function createReactionController({
     return addressableWord(addressable) || "the element";
   };
 
-  async function reactHere(emoji, commands, anchor = fabAnchorAt()) {
+  async function reactHere(
+    emoji        ,
+    commands                  ,
+    anchor                = fabAnchorAt(),
+  ) {
     const choice = anchorChoices(anchor).find((choice) => choice.emoji === emoji);
     if (!choice) return;
     const { inForce } = choice;
@@ -232,7 +276,7 @@ export function createReactionController({
     let sent;
     if (inForce) sent = commands.withdrawReaction(inForce);
     else {
-      const event = {
+      const event                                                    = {
         kind: "comment",
         revision,
         emoji,
@@ -261,22 +305,27 @@ export function createReactionController({
   let reactRaised = false;
   // The margin lends reaction mode its disclosure and returns a release that restores
   // the user's previous fold only while this mode still owns it.
-  let releaseMarginOptions = null;
+  let releaseMarginOptions                      = null;
   // React mode's opener (dom/focus.js, `openLayer`): the control the user was on as the
   // press armed it, which the close hands them back to.
   const reactLayer = {};
   const reactFrom = () => openerOf(reactLayer);
-  let reactSurface = null;
+  let reactSurface                                        = null;
   // An open reply list closes once its trigger is out of view. The list is in the
   // top layer, and its anchor only stops painting it there, so without this the user
   // would read on through another thread while Tab, arrows and digits still answered
   // the reply scrolled away.
-  let reactDeparture = null;
-  const latestAgentStrip = (held) => held.querySelector(".lf-react-strip.lf-open");
-  const pickerFor = (surface) =>
+  let reactDeparture                      = null;
+  const latestAgentStrip = (held         ) =>
+    held.querySelector(".lf-react-strip.lf-open");
+  const pickerFor = (surface                                       ) =>
     surface instanceof Element ? surfaces.get(surface) : undefined;
 
-  function reactionTarget() {
+  function reactionTarget()
+
+
+
+           {
     const said = currentLocationThread();
     const strip = said && latestAgentStrip(said.held);
     if (strip) return { kind: "surface", surface: strip };
@@ -337,7 +386,7 @@ export function createReactionController({
     delete fabBar.dataset.lfMarginRaised;
   }
 
-  function closeSurface(surface) {
+  function closeSurface(surface                                       ) {
     if (surface === marginSurface) return;
     reactDeparture?.();
     reactDeparture = null;
@@ -354,7 +403,10 @@ export function createReactionController({
     return reactArmed && reactSurface === marginSurface;
   }
 
-  function setReact(on, { surface = null } = {}) {
+  function setReact(
+    on         ,
+    { surface = null }                               = {},
+  ) {
     if (on && !reactionAvailable()) return;
     if (!on && !reactArmed) {
       const residue = marginOffer || fabBar.hasAttribute("data-lf-margin-raised");
@@ -428,7 +480,7 @@ export function createReactionController({
       scrollIntoView(picker.trigger, { block: "nearest", behavior: "instant" });
       showNativeLayer(picker.palette, { source: picker.trigger });
       const opened = reactSurface;
-      const seen = (trigger) => shownRect(trigger, new Map());
+      const seen = (trigger         ) => shownRect(trigger, new Map());
       reactDeparture = whenNone([picker.trigger], seen, () => {
         if (reactSurface === opened) setReact(false);
       });
@@ -450,7 +502,7 @@ export function createReactionController({
   // must not pull the user onto it. `handBack` tries again a frame later only where the
   // one it chose is swapped by a repaint in that frame, as a reaction press releasing
   // held news repaints the thread. A press armed from nowhere has only the bar's field.
-  function closeReact(active) {
+  function closeReact(active                ) {
     const from = reactFrom();
     const trigger = pickerFor(reactSurface)?.trigger;
     const input = fabBar.querySelector(".lf-fab-input");
@@ -478,7 +530,7 @@ export function createReactionController({
     );
   }
 
-  function responseChoices(surface) {
+  function responseChoices(surface                                       )            {
     if (!surface) return [];
     if (surface === marginSurface) return marginEntryChoices?.(fabTargetAt()) ?? [];
     return [...surface.querySelectorAll(".lf-react-palette > .lf-react")].filter(
@@ -486,7 +538,7 @@ export function createReactionController({
     );
   }
 
-  function stepResponse(binding) {
+  function stepResponse(binding        ) {
     const choices = responseChoices(reactSurface);
     if (!hasRows(choices)) return;
     const backward = [rowArrows(choices[0])[0], "ArrowUp", "Shift+Tab"].includes(
@@ -572,10 +624,10 @@ export function createReactionController({
         run: () => setReact(false),
       },
     ],
-  };
+  }                ;
 
   const isReactArmed = () => reactArmed;
-  const reactionContextContains = (node) =>
+  const reactionContextContains = (node                ) =>
     reactArmed &&
     reactSurface === marginSurface &&
     marginEntryContextContains?.(fabTargetAt(), node);
@@ -647,7 +699,11 @@ export function createReactionController({
   };
 }
 
-export async function sendReaction(event, where, postReaction) {
+export async function sendReaction(
+  event                                                             ,
+  where        ,
+  postReaction      ,
+) {
   const sent = await postReaction(event);
   if (sent) announce(`${event.emoji} on ${where}`);
   return sent;

@@ -1,5 +1,4 @@
-// Compiled from code-lines.ts by build/typescript.mjs; edit that file.
-/* Each line of a code block in a box of its own, so the rows a long line wraps onto
+/* Compiled from code-lines.ts by build/typescript.mjs; edit that file. */ /* Each line of a code block in a box of its own, so the rows a long line wraps onto
    start two columns past that line's indent, behind a muted ↪ that says the row goes
    on with the line above (reading.css, `pre`). The face wraps a block's long lines,
    and CSS has no selector for the rows a wrap makes and no way to indent each line by
@@ -31,7 +30,7 @@ const BLOCK_LEVEL = /^(block|flow-root|list-item|flex|grid|table)/;
 
 // How many columns a line's leading whitespace takes, each tab reaching the next stop
 // of `tab` columns.
-export const indentColumns = (text, tab) => {
+export const indentColumns = (text        , tab        ) => {
   let columns = 0;
   for (const char of text) {
     if (char === " ") columns++;
@@ -45,7 +44,7 @@ export const indentColumns = (text, tab) => {
 // where that is all it holds, as Markdown writes a fenced block, or else the block
 // itself. None where a <code> shares the block with anything else, since what reads a
 // block's source finds its <code> as the block's child (syntax.js, formulas.js).
-const holderOf = (pre) => {
+const holderOf = (pre                ) => {
   const only = pre.firstChild;
   if (only instanceof Element && !only.nextSibling && only.matches("code, samp, kbd"))
     return only;
@@ -53,7 +52,7 @@ const holderOf = (pre) => {
 };
 
 // Whether the holder's children fall into lines whole.
-const divides = (holder) => {
+const divides = (holder         ) => {
   if (!holder.firstChild || holder.querySelector(`br, :scope > [${LINE}]`))
     return false;
   for (let child = holder.firstElementChild; child; child = child.nextElementSibling) {
@@ -65,13 +64,13 @@ const divides = (holder) => {
   return true;
 };
 
-const textOf = (node) =>
+const textOf = (node      ) =>
   node instanceof Text || node instanceof Element ? node.textContent : "";
 
 // A text node's lines, the node keeping its first. It is cut from its last line back,
 // so each cut copies one line, and the browser carries a selection in it across each
 // cut.
-const cut = (node) => {
+const cut = (node      ) => {
   const { data } = node;
   const starts = [];
   for (
@@ -92,8 +91,8 @@ const cut = (node) => {
 // The holder's children by line, and a box for each, indented by its leading columns
 // at the block's tab stops. A line ends after the node that ends in its newline; what
 // follows the last newline is a line of its own unless it is empty text.
-function boxed(holder, tab) {
-  let line = [];
+function boxed(holder         , tab        )                                 {
+  let line         = [];
   const lines = [line];
   for (let node = holder.firstChild; node;) {
     const pieces = node instanceof Text ? cut(node) : [node];
@@ -101,7 +100,7 @@ function boxed(holder, tab) {
       line.push(piece);
       if (textOf(piece).endsWith("\n")) lines.push((line = []));
     }
-    node = pieces.at(-1).nextSibling;
+    node = (pieces.at(-1)        ).nextSibling;
   }
   const last = lines.at(-2);
   if (last && line.every((node) => node instanceof Text && !node.data)) {
@@ -113,14 +112,14 @@ function boxed(holder, tab) {
     box.setAttribute(LINE, "");
     const indent = indentColumns(nodes.map(textOf).join(""), tab);
     if (indent) box.style.setProperty("--lf-code-indent", String(indent));
-    return [box, nodes];
+    return [box, nodes]         ;
   });
 }
 
 // Box the lines of each code block in `root`, or holding it, that wears the face. Every
 // block is read before any is boxed, and every box is placed in one move, so the pass
 // costs one style computation and one selection hold however many blocks it boxes.
-export function boxLines(root) {
+export function boxLines(root                                       ) {
   const blocks = [...root.querySelectorAll("pre")];
   if (root instanceof Element) {
     const holding = root.closest("pre");
@@ -131,15 +130,15 @@ export function boxLines(root) {
     .map(holderOf)
     .filter((holder) => holder !== null && divides(holder))
     .map((holder) => {
-      const element = holder;
+      const element = holder           ;
       // A length rather than a count of spaces names no column, so it reads as eight.
-      return [element, Number(getComputedStyle(element).tabSize) || 8];
+      return [element, Number(getComputedStyle(element).tabSize) || 8]         ;
     });
   if (!holders.length) return;
   setChildLists(
     holders.flatMap(([holder, tab]) => {
       const lines = boxed(holder, tab);
-      return [[holder, lines.map(([box]) => box)], ...lines];
+      return [[holder, lines.map(([box]) => box)]         , ...lines];
     }),
   );
 }

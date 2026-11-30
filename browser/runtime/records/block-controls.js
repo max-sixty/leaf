@@ -1,5 +1,4 @@
-// Compiled from block-controls.ts by build/typescript.mjs; edit that file.
-/* A control the runtime stands over one of the page's blocks: Copy at a code block's
+/* Compiled from block-controls.ts by build/typescript.mjs; edit that file. */ /* A control the runtime stands over one of the page's blocks: Copy at a code block's
    corner (code-copy.js) and a heading's link (heading-links.js).
 
    A document block's control stands in chrome, so the page's own sibling and child
@@ -39,7 +38,7 @@ import { skipped } from "../lib/shadow-tree.js";
 const home = document.createElement("div");
 home.className = "lf-block-controls";
 // The frames each document control stands in, under its block's sticky headers.
-const cuts = new WeakMap();
+const cuts = new WeakMap                                           ();
 const makeCut = () => {
   const frame = document.createElement("div");
   frame.className = "lf-block-control-cut";
@@ -48,9 +47,9 @@ const makeCut = () => {
 // Stands a document control in the frames its block's headers cut (`headerLevels`),
 // read again each time the control is revealed and once a frame after a resize, since a
 // header can come, go or change height while the control shows or while it hides.
-const placed = new Map(); // document control → its block
+const placed = new Map                      (); // document control → its block
 // The controls other chrome keeps clear of where they stand (`blockControlBoxes`).
-const footprints = new WeakSet();
+const footprints = new WeakSet             ();
 let restanding = 0;
 addEventListener("resize", () => {
   restanding ||= nextRender(() => {
@@ -84,7 +83,12 @@ export function blockControlBoxes() {
  * control first stands, says whether other chrome keeps clear of it
  * (`blockControlBoxes`). A control made only when it shows, as a heading's link is,
  * has none, since a pin keeping clear of it would move as the pointer passed. */
-export function standInChrome(control, block, levels, footprint = true) {
+export function standInChrome(
+  control             ,
+  block         ,
+  levels                                 ,
+  footprint          = true,
+) {
   if (footprint && !placed.has(control)) footprints.add(control);
   const frames = cutFrames(
     levels,
@@ -103,7 +107,7 @@ export function standInChrome(control, block, levels, footprint = true) {
 /** Whether `block` renders near the window, kept current while the control stands: a
  * control whose block is away is `hidden`, which hides it whatever display its own
  * rules give it (base.css). The caller writes the first reading. */
-export function watchNear(control, block) {
+export function watchNear(control             , block         ) {
   const place = () => {
     keepsHidden(control, !anchorView(control, block, place));
   };
@@ -112,11 +116,19 @@ export function watchNear(control, block) {
 
 /** The reading `aimControl` writes from: whether `block` renders near the window
  * (`watchNear`), and the block's anchor name. */
-export function anchorControl(control, block) {
+export function anchorControl                       (control   , block         ) {
   return { control, near: watchNear(control, block), anchor: anchorReading(block) };
 }
 
-export function aimControl({ control, near, anchor }) {
+export function aimControl                       ({
+  control,
+  near,
+  anchor,
+}
+
+
+
+ ) {
   keepsHidden(control, !near);
   const name = nameAnchor(anchor);
   if (control.style.positionAnchor !== name) control.style.positionAnchor = name;
@@ -130,7 +142,7 @@ export function aimControl({ control, near, anchor }) {
 // about to show, and wherever a pin keeps off where it stands at rest
 // (`blockControlBoxes`); a control shown as it arrives reads them with the batch's
 // other readings.
-export function readInsets(block) {
+export function readInsets(block         ) {
   const box = block.getBoundingClientRect();
   const at = anchorBox(block);
   return {
@@ -140,7 +152,10 @@ export function readInsets(block) {
     dh: box.height - at.height,
   };
 }
-export function writeInsets(control, { dx, dy, dw, dh }) {
+export function writeInsets(
+  control             ,
+  { dx, dy, dw, dh }                               ,
+) {
   for (const [property, length] of Object.entries({
     "--lf-block-control-dx": dx,
     "--lf-block-control-dy": dy,
@@ -150,7 +165,7 @@ export function writeInsets(control, { dx, dy, dw, dh }) {
     control.style.setProperty(property, length ? layoutPx(length) : "");
   }
 }
-export function revealControl(control, block) {
+export function revealControl(control             , block         ) {
   if (cuts.has(control)) standInChrome(control, block, headerLevels(block));
   writeInsets(control, readInsets(block));
   refreshAnchorView(control);
@@ -158,7 +173,11 @@ export function revealControl(control, block) {
 
 /** Let Tab from a document control continue from its block's place in the document,
  * rather than from the control's later place in chrome, until `signal` aborts. */
-export function tabFromBlock(control, block, signal) {
+export function tabFromBlock(
+  control             ,
+  block         ,
+  signal             ,
+) {
   control.addEventListener(
     "keydown",
     (event) => {
@@ -181,11 +200,11 @@ addEventListener(
   { capture: true },
 );
 /** Whether a click on `control` comes from a press that began elsewhere. */
-export const pressedElsewhere = (event, control) =>
+export const pressedElsewhere = (event            , control         ) =>
   !pressIsKeyboardActivation(event) && !pressedPath.has(control);
 
 /** Take a document control and its frames out of chrome once its block has left. */
-export function releaseControl(control) {
+export function releaseControl(control             ) {
   control.remove();
   cuts.get(control)?.[0]?.frame.remove();
   cuts.delete(control);

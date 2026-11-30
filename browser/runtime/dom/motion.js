@@ -1,5 +1,4 @@
-// Compiled from motion.ts by build/typescript.mjs; edit that file.
-// Arrival is not a gesture. Restored design-mode, widget, and
+/* Compiled from motion.ts by build/typescript.mjs; edit that file. */ // Arrival is not a gesture. Restored design-mode, widget, and
 // reading-position state appears at rest. `motion` plays nothing before
 // `data-lf-presented`, and theme transitions use the same presentation stamp.
 //
@@ -23,11 +22,11 @@ import { motionEasing, motionTime } from "../lib/motion-timing.js";
 // driven from JS — smooth scrolls here, Web-Animations moves in widgets — checks
 // this instead.
 const preference = matchMedia("(prefers-reduced-motion: reduce)");
-const active = new Set();
+const active = new Set           ();
 export const reducedMotion = () => preference.matches;
 export const scrollBehavior = () => (preference.matches ? "instant" : "smooth");
-export function onMotionPreferenceChange(listener) {
-  const changed = (event) => listener(event.matches);
+export function onMotionPreferenceChange(listener                            ) {
+  const changed = (event                     ) => listener(event.matches);
   preference.addEventListener("change", changed);
   return () => preference.removeEventListener("change", changed);
 }
@@ -54,14 +53,26 @@ export const motionPlays = () => !reducedMotion() && pagePresented();
 // a caller passes in is still a number this module has no reason for; see browser/AGENTS.md's
 // "Motion is brief and keeps the user oriented". `motion` is the packages' door, and its signature is part of what an
 // installed package calls, so it stays as pages know it.
-export const motion = (el, keyframes, ms, pseudoElement = null) =>
-  playMotion(el, keyframes, { duration: ms, pseudoElement });
+export const motion = (
+  el         ,
+  keyframes                                       ,
+  ms        ,
+  pseudoElement                = null,
+) => playMotion(el, keyframes, { duration: ms, pseudoElement });
 
 // The same door with the runtime's own surfaces' further timing: the theme's one curve
 // (`--lf-motion-ease`, styles/tokens.css) unless the caller names another (`easing`), as
 // a tint does and a surface reading its own curve with lib/motion-timing.js's
 // `motionEasing` does.
-export function playMotion(el, keyframes, { duration, easing, pseudoElement = null }) {
+export function playMotion(
+  el         ,
+  keyframes                                       ,
+  {
+    duration,
+    easing,
+    pseudoElement = null,
+  }                                                                      ,
+) {
   if (!motionPlays()) return null;
   const played = el.animate(keyframes, {
     duration,
@@ -98,9 +109,9 @@ export function playMotion(el, keyframes, { duration, easing, pseudoElement = nu
 // so the page marks each arrival and change alike. It holds its tint a moment and then
 // fades, on `ease`, where the curve a box moves on would take most of it in the
 // first frames.
-export function backgroundFlash(el) {
+export function backgroundFlash(el         ) {
   const ms = motionTime("--lf-motion-flash");
-  const tint = (box) =>
+  const tint = (box         ) =>
     playMotion(box, [{ backgroundColor: "var(--lf-hi-tint)", offset: 0 }], {
       duration: ms,
       easing: "ease",
@@ -142,12 +153,15 @@ export function backgroundFlash(el) {
 // Unlike trailing margins, this room cannot collapse against a live neighbor's gap.
 // The caller measures only the container before composing; this owner reads the new
 // allocation, so consumers share the geometry rule.
-export function foldBlock(el, allocation = null) {
+export function foldBlock(
+  el             ,
+  allocation                                                   = null,
+) {
   const adjustment = allocation
     ? allocation.priorSize - allocation.container.getBoundingClientRect().height
     : 0;
   const native = CSS.supports("block-size", "calc-size(auto, size)");
-  const frames = (blockSize) => [
+  const frames = (blockSize        ) => [
     { blockSize, display: "block", overflow: "clip", opacity: 1 },
     {
       blockSize: "0px",

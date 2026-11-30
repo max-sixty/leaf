@@ -35,7 +35,6 @@ import {
   Effect,
   Html,
   HtmlCommand,
-  Mount,
   Option,
   Query,
   Renderer,
@@ -46,7 +45,7 @@ import { capitalized } from "../lib/words.js";
 import { describeFailure } from "../lib/exception.js";
 import { chromeForeground } from "../base/chrome.js";
 import { offlineInteractive, pageUrl, runtime } from "../state/context.js";
-import { copyControl } from "../transport/copy-control.js";
+import { PresentCopy, WaCopyButton } from "../transport/copy-control.js";
 import { pageControls } from "../base/page-controls.js";
 import {
   closeLayer,
@@ -65,7 +64,7 @@ import { reveal } from "../dom/widget-elements.js";
 import { el } from "../lib/elements.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
 import { indentColumns } from "../readings/code-lines.js";
-import { afterDraw, mountChrome } from "../readings/effect-root.js";
+import { mountChrome, type ChromeView } from "../readings/effect-root.js";
 
 /** Source diagnostics as `page_inspection.inspect_artifact` serves them. */
 type CssCounts = {
@@ -199,32 +198,6 @@ const ReportRef = Html.ref("PageInspection.report", "pre");
 const REPORT = "lf-inspection-report";
 
 const noop = () => Component.noop;
-
-// Web Awesome's copy button, whose value and outcome the view owns.
-export const WaCopyButton = Html.customElement({
-  tag: "wa-copy-button",
-  events: { "wa-copy": Schema.Struct({}), "wa-error": Schema.Struct({}) },
-});
-
-// Leaf's copy control on a copy button the view drew: its name, what it says once
-// pressed, and its face, Leaf's copy symbol or the press the view drew inside it.
-export const PresentCopy = Mount.make(
-  "PresentCopy",
-  {
-    args: {
-      label: Schema.String,
-      success: Schema.String,
-      error: Schema.String,
-      trigger: Schema.Boolean,
-    },
-  },
-  (copy: HTMLElementTagNameMap["wa-copy-button"], { trigger, ...words }) =>
-    Effect.sync(() => {
-      if (trigger) copyControl("", { ...words, trigger }, copy);
-      else copyControl("", { ...words, role: "symbol" }, copy);
-      return Component.noop;
-    }),
-);
 
 // Selecting the report's text, for a user whose clipboard refused it: the report comes
 // into view, its disclosure opened, with focus on it.
@@ -668,14 +641,7 @@ const dialog = el("dialog", "lf-ui lf-inspection-dialog");
 dialog.setAttribute("aria-label", "About this page");
 chromeForeground.append(dialog);
 
-let shown: ReturnType<
-  typeof mountChrome<
-    PageInspectionProps,
-    typeof PageInspectionModel.Type,
-    PageInspectionMessage,
-    PageInspectionEvents
-  >
-> | null = null;
+let shown: ChromeView<PageInspectionProps, PageInspectionMessage> | null = null;
 let props: PageInspectionProps | null = null;
 // Where each located observation was found as About opened. The captured node itself,
 // so a later redraw can't retarget an old observation.
@@ -696,7 +662,7 @@ async function showOnPage(observation: Observation) {
     place.isConnected && runtime.currentRevision === captured.view.revision;
   if (!target || !stands(target)) {
     props = { ...captured, moved: true };
-    shown?.root.setProps(props);
+    void shown?.draw(props);
     return;
   }
   const intent = retainUserIntent();
@@ -748,16 +714,16 @@ export async function openPageInspection(intent: ReturnType<typeof retainUserInt
   };
   shown?.close();
   openLayer(dialog);
-  const opening = mountChrome(PageInspection, props, dialog, { onEmit: heard });
+  const opening = mountChrome(PageInspection, dialog, { onEmit: heard });
   shown = opening;
   // The view's query asks the page's server for the source as the view mounts, a
   // microtask on, and the modal opens after it: making the page behind a modal inert
   // can hold a large page's main thread for a while, which the request then spends
   // in flight rather than waiting for.
-  afterDraw(() => {
+  void opening.draw(props).then(() => {
     if (shown !== opening) return;
     showNativeLayer(dialog);
-    opening.root.send(PageInspectionMessage.Opened());
+    void opening.send(PageInspectionMessage.Opened());
   });
 }
 

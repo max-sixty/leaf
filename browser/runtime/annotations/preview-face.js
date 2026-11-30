@@ -1,5 +1,4 @@
-// Compiled from preview-face.ts by build/typescript.mjs; edit that file.
-/* The face every preview wears (annotations/preview.js): the name with each press as a
+/* Compiled from preview-face.ts by build/typescript.mjs; edit that file. */ /* The face every preview wears (annotations/preview.js): the name with each press as a
    key chip group (dom/keyboard/key-sequence.js, `KeySequence`), then each line of
    detail, then a list's items and its count, in the blocks `fit` reads and holds
    (`.lf-preview-face`, chrome.css). It draws the reading and the fit its owner gives
@@ -23,8 +22,16 @@ import {
   neutralSteps,
 } from "../dom/keyboard/key-sequence.js";
 
+
+
 /** What the face draws of a reading: its name, the presses its chips spell, its lines
  * of detail and its list. */
+
+
+
+
+
+
 
 /** How the face holds a reading to the room it stands in (preview.js, `fit`): how many
  * blocks it keeps shown, in order its name, each line of detail and each of a list's
@@ -32,9 +39,15 @@ import {
  * block kept where the room ends after it, which says there is more; and a list's
  * count, its words and whether it shows. */
 
+
+
+
+
+
+
 /** A reading drawn whole: every block kept, and its count saying the words for all the
  * items, the longest it can say, so the face measures at its fullest. */
-export const whole = (reading) => ({
+export const whole = (reading                    )      => ({
   kept: Infinity,
   clamp: null,
   cut: null,
@@ -43,7 +56,7 @@ export const whole = (reading) => ({
 });
 /** The words a list's declaration gives for `count` items the face hides, or none where
  * the declaration throws, which is reported, as a throwing declaration is. */
-export function countOf(list, count) {
+export function countOf(list      , count        )               {
   try {
     return list.more(count);
   } catch (error) {
@@ -56,11 +69,16 @@ export function countOf(list, count) {
 // Effect UI compares props that differ by reference with `Equal.equals`, which would
 // walk the elements a reading holds, so the owner marks each reading and fit it gives
 // to compare as itself (`Equal.byReferenceUnsafe`).
-const isObject = (value) => typeof value === "object" && value !== null;
+const isObject =    (value         )             =>
+  typeof value === "object" && value !== null;
 const PreviewFaceProps = Schema.Struct({
-  reading: Schema.declare((value) => value === null || isObject(value)),
-  fit: Schema.declare(isObject),
+  reading: Schema.declare(
+    (value)                              => value === null || isObject(value),
+  ),
+  fit: Schema.declare     (isObject),
 });
+
+
 
 // A node a declaration gives as a word is the declarer's, which the face moves to where
 // the word stands, into a box of the face's own (readings/effect-root.ts, `Adopt`),
@@ -69,9 +87,9 @@ const PreviewFaceProps = Schema.Struct({
 // node that can't stand there, as an attribute or a node holding the face, is reported
 // and the box stays empty. A node made in another window is a node too.
 
-const isRun = (words) => Array.isArray(words);
-const isSaid = (words) => "voice" in words && "text" in words;
-function drawn(h, words) {
+const isRun = (words      )                            => Array.isArray(words);
+const isSaid = (words        )                => "voice" in words && "text" in words;
+function drawn(h   , words      )                      {
   if (!words) return [];
   if (isRun(words)) return words.flatMap((word) => drawn(h, word));
   if (typeof words === "string") return [words];
@@ -99,14 +117,14 @@ export const PreviewFace = Html.component({
     const named = Boolean(reading && (reading.name || reading.keys.length));
     // Each block's marks: hidden past those kept, and clamped or cut as the fit says,
     // on the words a name holds or on the whole line.
-    const shown = (at) => (at < fit.kept ? undefined : "hidden");
-    const clamped = (at) =>
+    const shown = (at        ) => (at < fit.kept ? undefined : "hidden");
+    const clamped = (at        ) =>
       fit.clamp?.at === at ? String(fit.clamp.lines) : undefined;
-    const marks = (at) => ({
+    const marks = (at        ) => ({
       "data-lf-clamp": clamped(at) && "",
       "data-lf-cut": fit.cut === at ? "" : undefined,
     });
-    const line = (at, words, item) =>
+    const line = (at        , words       , item         ) =>
       h.span
         .class(item ? "lf-preview-detail lf-preview-item" : "lf-preview-detail")
         .attrs(marks(at))

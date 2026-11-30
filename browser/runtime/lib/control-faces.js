@@ -1,5 +1,4 @@
-// Compiled from control-faces.ts by build/typescript.mjs; edit that file.
-/* The canonical face for each control role, shared by DOM writers and pure templates.
+/* Compiled from control-faces.ts by build/typescript.mjs; edit that file. */ /* The canonical face for each control role, shared by DOM writers and pure templates.
 
    Leaf's controls come from a closed set of roles, and each role wears one face
    (components/controls.css). A widget names the role and never the face's classes,
@@ -41,7 +40,7 @@
      a warning with `data-lf-tone="warn"` takes the warning's ink. One standing among
      quieter words (`data-lf-hint`) wears their face: a passing notice's Undo among a
      box's empty words at the floating panel field's end, as the word and key that
-     enter the box do (annotations/composing/input.js, `pressAtRest`), a summary's count at its
+     enter the box do (annotations/composing/field-frame.js, `RestPress`), a summary's count at its
      head, set as a message's time is (records/thread/transcript.js), and a quote's label
      where it opens the whole quote (records/thread/thread-card.js). One that opens the
      item its words name elsewhere (`data-lf-link`), as a promise's word opens its row
@@ -130,7 +129,7 @@ const ACTION_FACES = {
 // The classes of `role`'s face, then `className`, which places the press: for a Lit
 // template that writes a press's whole `class` itself. A press built by its role
 // (controls.js) wears these already.
-export function actionClass(role, className = "") {
+export function actionClass(role                , className = "") {
   const face = ACTION_FACES[role];
   if (!face)
     throw new TypeError(

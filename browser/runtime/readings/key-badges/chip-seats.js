@@ -1,5 +1,4 @@
-// Compiled from chip-seats.ts by build/typescript.mjs; edit that file.
-/* Where key chips stand. Each chip stands in a seat, a box anchored to the target the
+/* Compiled from chip-seats.ts by build/typescript.mjs; edit that file. */ /* Where key chips stand. Each chip stands in a seat, a box anchored to the target the
    chip names (readings/target-paint-geometry.js, `paintSet`, with nothing cutting it), so the
    browser carries the chip with every scroll that moves its target, and no scroll
    writes it. A placement pass seats chips where the room around their targets puts
@@ -13,22 +12,21 @@
    level, in a surface standing over the page, where the chip stands above every
    surface instead (chrome.css, `.lf-key-chips`).
 
-   The seats draw each chip with the chip component they are given (`draw`): a seat
-   holds one Effect UI root for as long as it stands, mounted into it by its first draw
-   (`mountChrome`), which draws at once, and given props by each later one, which draws
-   in Effect UI's flush, a microtask later (readings/effect-root.js), so a caller that
-   measures what a later draw leaves waits with `afterDraw`. One root over every chip
+   The seats draw each chip with a view `mount` gives them for each seat (`draw`): a
+   seat holds one view for as long as it stands (readings/effect-root.js, `mountChrome`),
+   whose first draw draws at once and each later one in Effect UI's flush, a microtask
+   later, so a caller that measures what a later draw leaves waits on the promise `draw`
+   gives with the seat. One root over every chip
    can't hold them, since a seat moves between the stands that carry it and out of the
    document while its target is far (`paintSet`). A seat's root closes as the seat goes. */
 import { paintSet } from "../target-paint-geometry.js";
 import { CHROME_LEVEL, stackLevel } from "../../dom/geometry.js";
 import { keeps } from "../../lib/keeps.js";
-import { mountChrome } from "../effect-root.js";
 
-// A chip, drawn from its props alone, and the root a seat holds for it.
+
 
 let chipLevel = 0;
-const plane = (target) => {
+const plane = (target                ) => {
   chipLevel ||=
     CHROME_LEVEL +
     Number.parseFloat(
@@ -37,15 +35,19 @@ const plane = (target) => {
   return !target || stackLevel(target) >= chipLevel ? "chrome" : "page";
 };
 
-export function chipSeats(root, chip) {
+// `mount(seat)` gives the view of a chip, drawn from its props alone, in `seat`.
+export function chipSeats       (
+  root             ,
+  mount                                          ,
+) {
   const set = paintSet(root);
-  const seats = new Map(); // key → seat
-  // seat → its chip's root
-  const drawn = new Map();
+  const seats = new Map                          (); // key → seat
+  // seat → its chip's view
+  const drawn = new Map                                ();
 
   // The seat for `key`, made where there is none, in the document so the chip it is
   // given can be read before it is seated.
-  function seat(key) {
+  function seat(key         ) {
     let seat = seats.get(key);
     if (!seat) {
       seat = document.createElement("span");
@@ -59,30 +61,33 @@ export function chipSeats(root, chip) {
   // Shows `seat` where `keys` holds its `key`, and hides it otherwise. Setting the
   // value the seat already holds is no write (lib/keeps.js), so a seat that stays
   // hidden or shown is never written.
-  function show(seat, key, keys) {
+  function show(
+    seat             ,
+    key         ,
+    keys                                  ,
+  ) {
     seat.style.visibility = !keys || keys.has(key) ? "" : "hidden";
   }
 
-  function remove(seat) {
+  function remove(seat             ) {
     drawn.get(seat)?.close();
     drawn.delete(seat);
     seat.remove();
   }
 
   return {
-    // The seat for `key`, its chip drawn from `props`.
-    draw(key, props) {
+    // The seat for `key`, its chip drawn from `props`, and the promise of that draw.
+    draw(key         , props       ) {
       const at = seat(key);
-      const standing = drawn.get(at);
-      if (standing) {
-        standing.root.setProps(props);
-        return at;
+      let view = drawn.get(at);
+      if (!view) {
+        view = mount(at);
+        drawn.set(at, view);
       }
-      drawn.set(at, mountChrome(chip, props, at));
-      return at;
+      return { seat: at, drawn: view.draw(props) };
     },
     // The seat for `key`, if one is seated.
-    seated(key) {
+    seated(key         ) {
       const seat = seats.get(key);
       return seat?.isConnected ? seat : null;
     },
@@ -90,11 +95,11 @@ export function chipSeats(root, chip) {
     // what they say changes: a typed letter leaves chips that no longer match, and a
     // command can leave reach. Hidden, a seat keeps its box, so the pass that seats it
     // again once the scroll settles reads its chip where it stands.
-    keepOnly(keys) {
+    keepOnly(keys                      ) {
       for (const [key, seat] of seats) show(seat, key, keys);
     },
     // The box `seat`'s chip takes with the seat at `at`, read off where both stand.
-    measure(seat, at) {
+    measure(seat             , at                               ) {
       const element = seat.firstElementChild;
       if (!(element instanceof HTMLElement))
         throw new Error("A hint seat has no rendered chip");
@@ -115,7 +120,18 @@ export function chipSeats(root, chip) {
     // hides seats of its own, until a placement shows it (`data-lf-withheld`, chrome.css).
     // Given the keys of the seats that show (`showing`), it hides every other as
     // `keepOnly` does, in the one write that settles each seat's visibility.
-    place(seated, showing) {
+    place(
+      seated
+
+
+
+
+
+
+
+         ,
+      showing                       ,
+    ) {
       set.place(
         seated.map(({ seat, target, at, start, box, held = false }) => ({
           node: seat,

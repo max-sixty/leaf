@@ -3347,12 +3347,13 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
     expect(listed.first).to_be_hidden()
     assert reading.bounding_box() == before
     assert reading.evaluate("node => node === document.activeElement")
-    # Clearing the focused error also hands focus to the next live Dismiss, from its
-    # copy press too, whose button stands in the copy control's own tree.
-    listed.nth(1).get_by_role("button", name=re.compile(r"^Copy with page")).focus()
+    # Clearing the focused error hands focus on from its copy press too, to the next
+    # live error's, on the button in the copy control's own tree, which keys press.
+    copy = re.compile(r"^Copy with page")
+    listed.nth(1).get_by_role("button", name=copy).focus()
     page.evaluate("() => window.fieldError.clear()")
     expect(listed.nth(1)).to_be_hidden()
-    expect(listed.nth(2).get_by_role("button", name=DISMISS)).to_be_focused()
+    expect(listed.nth(2).get_by_role("button", name=copy)).to_be_focused()
     listed.nth(2).get_by_role("button", name=DISMISS).click()
     expect(listed.nth(2).get_by_role("button", name=DISMISS)).to_be_focused()
     # Escape steps back to the menu, and from it puts the view away.
@@ -4141,6 +4142,28 @@ def test_a_pointer_folds_the_panel_from_its_corner(browser, serve):
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
     expect(minimize).to_be_hidden()
     assert page.evaluate("window.invoked") == "panel.floating.fold"
+
+
+def test_enter_in_the_menu_s_search_says_once_which_command_it_ran(browser, serve):
+    """Enter in the menu's search presses the first row it found, which hands the user
+    back the place they had and runs its command: one gesture, said once, as the row's
+    command under Enter."""
+    page = floating(browser, serve(LONG_PAGE, comments=1))
+    panel_menu(page)
+    page.evaluate(
+        """() => {
+          window.said = [];
+          document.addEventListener('lf-command-invoked', ({detail}) =>
+            window.said.push([detail.id, detail.binding ?? null]));
+        }"""
+    )
+    page.keyboard.type("Capture area")
+    rendered(page)
+    page.keyboard.press("Enter")
+    expect(page.locator("html")).to_have_attribute("data-lf-region-capture", "")
+    assert page.evaluate("window.said") == [["capture.region.open", "Enter"]]
+    page.keyboard.press("Escape")
+    expect(page.locator("html")).not_to_have_attribute("data-lf-region-capture", "")
 
 
 def test_obligations_are_answered_where_they_are_read_on_me(browser, serve):

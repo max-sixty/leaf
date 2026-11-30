@@ -255,6 +255,9 @@ export const walkWords = (
 // counts no item at, which shows no position and ends any walk standing, as a list in
 // the panel's own view does, whose rows name their places to a screen reader
 // themselves.
+// `from` reads the row a step counts from, by default the focused one. A list whose
+// rows carry a second stop, as a version row carries its Compare, passes the row that
+// stop stands in, so the walk answers from either.
 // `landed(row)` runs after a press that moved focus to another row. `scroll: false`
 // holds the page still for a list read off what is in view, such as the margin's
 // visible markers, where scrolling to the landed row would change the list the walk
@@ -272,6 +275,7 @@ export function rowWalk({
   plural,
   rows,
   position = () => listWalkPosition(rows(), focused()),
+  from = focused,
   steps = STEPS,
   landed,
   scroll = true,
@@ -281,6 +285,7 @@ export function rowWalk({
   plural: string;
   rows: () => HTMLElement[];
   position?: () => ReturnType<typeof listWalkPosition>;
+  from?: () => Element | null;
   steps?: readonly [string, string, string, string];
   landed?: (row: HTMLElement) => void;
   scroll?: boolean;
@@ -316,7 +321,7 @@ export function rowWalk({
       travels: scroll,
       runKey: (binding: string) =>
         land((list) =>
-          clampedRow(list, focused(), binding === "ArrowDown" ? 1 : -1, 0),
+          clampedRow(list, from(), binding === "ArrowDown" ? 1 : -1, 0),
         ),
     },
     {

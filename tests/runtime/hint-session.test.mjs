@@ -634,7 +634,7 @@ test("a map disarmed while its scene is arriving stops looking", async (t) => {
 test("taking or confirming a visible chip leaves a pressed afterimage until it finishes or re-arms", async (t) => {
   const map = hintMap(t, ["one", "two", "three", "four"]);
   document.body.dataset.lfPresented = "";
-  map.layer.style.setProperty("--lf-motion-hint-confirm", "350ms");
+  map.layer.style.setProperty("--lf-motion-hint-confirm", "160ms");
   const originalAnimate = HTMLElement.prototype.animate;
   /** @type {{ el: HTMLElement, duration: number, finish: () => void, cancelled: boolean }[]} */
   const played = [];
@@ -685,7 +685,7 @@ test("taking or confirming a visible chip leaves a pressed afterimage until it f
       ["s", "pressed"],
     ],
   );
-  assert.equal(played.at(-1)?.duration, 350);
+  assert.equal(played.at(-1)?.duration, 160);
 
   // Finishing removes the afterimage cleanly.
   played.at(-1).finish();

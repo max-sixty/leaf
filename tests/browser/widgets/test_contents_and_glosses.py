@@ -104,7 +104,7 @@ def test_a_table_of_contents_reads_the_page_outline_and_reveals_its_heading(
     assert toc.locator("li").evaluate_all(
         "nodes => nodes.map(node => node.dataset.lfDepth)"
     ) == ["0", "1", "0"]
-    assert page.locator("h2, h3").evaluate_all(
+    assert page.locator("main").locator("h2, h3").evaluate_all(
         "nodes => nodes.map(node => node.getAttribute('id'))"
     ) == ["prepare", "lf-contents-section-2", "lf-contents-section-3"]
 
@@ -132,7 +132,9 @@ def test_a_table_of_contents_reads_the_page_outline_and_reveals_its_heading(
     expect(details).to_have_attribute("open", "")
     expect(page).to_have_url(re.compile(f"{re.escape(hrefs[1])}$"))
     scroll_settled(page)
-    top = page.locator("h3").evaluate("heading => heading.getBoundingClientRect().top")
+    top = page.locator("main h3").evaluate(
+        "heading => heading.getBoundingClientRect().top"
+    )
     assert 0 <= top < 150, f"the revealed heading stopped at {top}px"
 
     # The title is a visible page label, while each repeated heading is the label of a
@@ -155,9 +157,9 @@ def test_a_table_of_contents_reads_the_page_outline_and_reveals_its_heading(
     direct.wait_for_function(
         "heading => { const box = heading.getBoundingClientRect(); "
         "return box.top >= 0 && box.bottom <= innerHeight; }",
-        arg=direct.locator("h3").element_handle(),
+        arg=direct.locator("main h3").element_handle(),
     )
-    assert direct.locator("h3").evaluate(
+    assert direct.locator("main h3").evaluate(
         "heading => { const box = heading.getBoundingClientRect(); "
         "return box.top >= 0 && box.bottom <= innerHeight; }"
     )
@@ -619,7 +621,7 @@ def test_a_table_of_contents_can_stop_at_an_authored_heading_level(browser, serv
         "Prepare the readers",
         "Move one cohort",
     ]
-    assert page.locator("h2, h3, h4").evaluate_all(
+    assert page.locator("main").locator("h2, h3, h4").evaluate_all(
         "nodes => nodes.map(node => [node.localName, node.getAttribute('id'), "
         "node.previousElementSibling?.className || null])"
     ) == [
@@ -630,7 +632,7 @@ def test_a_table_of_contents_can_stop_at_an_authored_heading_level(browser, serv
     # That id is the runtime's, so a passage in the heading is addressed by the
     # section the page wrote, which the file can resolve too.
     # The user selects the heading's words.
-    page.locator("h3").click(click_count=3)
+    page.locator("main h3").click(click_count=3)
     anchor = page.evaluate(
         """async () => {
           const { selectionAnchor } = await window.__lfCheckApi();
@@ -643,11 +645,11 @@ def test_a_table_of_contents_can_stop_at_an_authored_heading_level(browser, serv
     # A revision can give the heading an id of its own, or take it away again; the
     # row's link follows whichever id the heading carries.
     link = toc.get_by_role("link", name="Move one cohort")
-    page.locator("h3").evaluate("heading => { heading.id = 'move'; }")
+    page.locator("main h3").evaluate("heading => { heading.id = 'move'; }")
     expect(link).to_have_attribute("href", "#move")
-    page.locator("h3").evaluate("heading => heading.removeAttribute('id')")
+    page.locator("main h3").evaluate("heading => heading.removeAttribute('id')")
     expect(link).to_have_attribute("href", "#lf-contents-section-2")
-    expect(page.locator("h3")).to_have_attribute("id", "lf-contents-section-2")
+    expect(page.locator("main h3")).to_have_attribute("id", "lf-contents-section-2")
 
 
 # The stretch of the map's spine from the "Prepare the readers" marker to the next one.

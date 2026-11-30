@@ -221,8 +221,11 @@ function paintReadingReachNow() {
   }
 }
 
-// Hidden surfaces wait for a size delivery. Only a surface's ancestors can be
-// containers whose queries change its overflow; its contents need no style reading.
+// Hidden surfaces wait for a size delivery, and so does one not yet in the document,
+// as a card's transcript registered before the card is placed: it has no style to read
+// until then, and its first delivery comes once it stands drawn. Only a surface's
+// ancestors can be containers whose queries change its overflow; its contents need no
+// style reading.
 const waiting = new Set<Element>();
 
 export function reachScrollers(root: Scope) {
@@ -270,7 +273,7 @@ function sweep(root: Scope) {
       classes: el.getAttribute("class"),
       style: el.getAttribute("style"),
     });
-    if (skipped(el)) {
+    if (!el.isConnected || skipped(el)) {
       wait(el);
       continue;
     }

@@ -1651,7 +1651,7 @@
           "additionalProperties": false
         },
         {
-          "description": "Refused, and final: nothing was appended. `error` is the words the tab shows its user. A refusal admission made carries `state`, which restores the tab from current truth; a gate's refusal (`http.PageEndpoint._refuse`) carries none.",
+          "description": "Refused, and final: nothing was appended. `error` is the words the tab shows its user. A refusal admission made carries `state`, which restores the tab from current truth; a gate's refusal (`http.PageEndpoint.refuse`) carries none.",
           "type": "object",
           "properties": {
             "ok": { "const": false },
@@ -1697,7 +1697,7 @@
       "additionalProperties": false
     },
     "SampleAnswer": {
-      "description": "The answer `POST /api/samples` gives: the new live sample's address, and its interaction page (`http.PageEndpoint._create_sample`).",
+      "description": "The answer `POST /api/samples` gives: the new live sample's address, and its interaction page (`http_routes.create_sample`).",
       "type": "object",
       "properties": {
         "url": { "type": "string" },
@@ -1777,7 +1777,7 @@
       "required": ["page_key", "url", "title", "session_cwd", "activity"]
     },
     "NewsAnswer": {
-      "description": "The answer `GET /api/news` gives (`http.PageEndpoint._news`): three readings the tab follows apart. `reading` names the page's own reading, the one an `/api/state` answer carries; `pages` names the list `/api/pages` answers (`presence.pages_reading`), or is null while no other page is live, and moves on its own, so another page's change never asks the tab to read this page's state again; `drafts` names the store of the user's drafts `/api/drafts` answers and its version (`drafts.py`), which a keystroke moves without moving the page's reading.",
+      "description": "The answer `GET /api/news` gives (`http_routes.news_route`): three readings the tab follows apart. `reading` names the page's own reading, the one an `/api/state` answer carries; `pages` names the list `/api/pages` answers (`presence.pages_reading`), or is null while no other page is live, and moves on its own, so another page's change never asks the tab to read this page's state again; `drafts` names the store of the user's drafts `/api/drafts` answers and its version (`drafts.py`), which a keystroke moves without moving the page's reading.",
       "type": "object",
       "properties": {
         "reading": { "type": "string" },
@@ -1840,14 +1840,14 @@
       "items": { "$ref": "#/$defs/LivePage" }
     },
     "Refusal": {
-      "description": "Any route's refusal of a request (`http.PageEndpoint._refuse`): the words the page shows.",
+      "description": "Any route's refusal of a request (`http.PageEndpoint.refuse`): the words the page shows.",
       "type": "object",
       "properties": { "error": { "type": "string" } },
       "required": ["error"],
       "additionalProperties": false
     },
     "LayerAnswer": {
-      "description": "A write held because the tab speaks another layer (`http.PageEndpoint._layer_gate`): the generation it should speak, which the `Leaf-Layer` header also carries, so the tab reloads without reading this.",
+      "description": "A write held because the tab speaks another layer (`http_routes.layer_gate`): the generation it should speak, which the `Leaf-Layer` header also carries, so the tab reloads without reading this.",
       "type": "object",
       "properties": { "layer": { "type": "string" } },
       "required": ["layer"],

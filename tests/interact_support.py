@@ -83,7 +83,7 @@ from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
 from leaf.records.markup_checks import instances as instances_model
 from leaf.serving import server_rows as server_rows_model
-from leaf.serving.http import assets_path
+from leaf.serving.http_assets import assets_path
 from leaf.serving.served_state import page as served_page
 from leaf.source import data as data_model
 from leaf.source import layer as layer_model
@@ -178,7 +178,7 @@ def append_carried_log_record(page_dir, event):
 
 def revision_root(page_dir: Path, revision: int) -> str:
     """Where a page's server answers revision `revision`'s resources
-    (`http.assets_path`)."""
+    (`http_assets.assets_path`)."""
     return assets_path(execution_identity(read_artifact(page_dir, revision)))
 
 
@@ -869,7 +869,7 @@ def served_state_error(value, against: str | tuple[str, ...] = "Reading") -> str
 
 
 # What each route a test requests through `fetch` may answer, by the end of its path
-# (`http.PageEndpoint.POST_ROUTES` and its gates), so every answer a test reads holds
+# (`http_routes.POST_ROUTES` and its gates), so every answer a test reads holds
 # the schema the browser and the Worker are typed from.
 ROUTE_ANSWERS = {
     r"/api/news": ("NewsAnswer",),

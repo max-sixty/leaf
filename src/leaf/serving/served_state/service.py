@@ -74,7 +74,7 @@ class PageSource(Protocol):
         from, read together."""
 
     def news(self) -> str:
-        """The page's own reading, which a visible tab polls (`PageEndpoint._news`)."""
+        """The page's own reading, which a visible tab polls (`http_routes.news_route`)."""
 
     def drafts(self) -> dict:
         """The user's unsent drafts with the store's identity and version

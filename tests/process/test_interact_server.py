@@ -69,6 +69,7 @@ from interact_support import (
     write_record,
     write_row,
 )
+from starlette.responses import FileResponse
 
 from leaf.agents import inference as inference_model
 from leaf.agents import presence as presence_model
@@ -100,6 +101,8 @@ from leaf.records import publishing as publishing_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
 from leaf.serving import http as http_model
+from leaf.serving import http_assets as http_assets_model
+from leaf.serving import http_security as http_security_model
 from leaf.serving import media as media_model
 from leaf.serving import samples as samples_model
 from leaf.serving import server_rows as server_rows_model
@@ -446,7 +449,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
         data=b'{"kind":"unknown","attempt":"refused"}',
     )
     assert status == 400, answer
-    serve_file = http_model.FileResponse.__call__
+    serve_file = FileResponse.__call__
 
     async def release_before_file_read(response, *args):
         if Path(response.path).name == "pixel.png":
@@ -456,7 +459,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
             assert released[0] == 200
         await serve_file(response, *args)
 
-    monkeypatch.setattr(http_model.FileResponse, "__call__", release_before_file_read)
+    monkeypatch.setattr(FileResponse, "__call__", release_before_file_read)
     assert fetch(server + child_assets + "page/pixel.png", token=None) == (200, pixel)
     assert fetch(child + "/api/state")[0] == 404
     assert any(
@@ -3550,7 +3553,7 @@ def test_every_event_door_refusal_is_final_and_read_refusals_name_the_attempt(
             (
                 "a field nested to the door's bound",
                 400,
-                {**comment, "text": nested(http_model.MAX_POSTED_DEPTH - 1)},
+                {**comment, "text": nested(http_security_model.MAX_POSTED_DEPTH - 1)},
                 TOKEN,
                 server,
             ),
@@ -3590,14 +3593,14 @@ def test_every_event_door_refusal_is_final_and_read_refusals_name_the_attempt(
         (
             "a body nested past the door's bound",
             json.dumps(
-                {**comment, "text": nested(http_model.MAX_POSTED_DEPTH)}
+                {**comment, "text": nested(http_security_model.MAX_POSTED_DEPTH)}
             ).encode(),
-            http_model.TOO_DEEP,
+            http_security_model.TOO_DEEP,
         ),
         (
             "a body nested past the parser's stack",
             b"[" * nesting_depth + b"]" * nesting_depth,
-            http_model.TOO_DEEP,
+            http_security_model.TOO_DEEP,
         ),
     ]
     for name, body, refusal in unreadable:
@@ -4115,7 +4118,7 @@ def test_a_preview_uses_the_validated_module_graph_after_a_later_edit(page_dir):
         page_dir, token=TOKEN, page_options={"page_snapshot": snapshot}
     ) as preview:
         assert checked.artifact is not None
-        root = http_model.assets_path(execution_identity(checked.artifact))
+        root = http_assets_model.assets_path(execution_identity(checked.artifact))
         status, document = fetch(preview.origin + "/")
         assert status == 200
         assert f'src="{root}/page/app.js"'.encode() in document
@@ -4165,6 +4168,18 @@ def test_the_key_arrives_in_the_query_and_stays_in_the_cookie(server, page_dir):
     # No query this time: the runtime's own fetches never carry one.
     with opener.open(f"{server}/api/state") as polled:
         assert polled.status == 200
+
+
+def test_non_ascii_handover_key_refuses_with_401(server):
+    """Non-ASCII query or cookie key values are refused as 401 rather than 500."""
+    status, _ = fetch(f"{server}/api/state?t=%C3%A9", token=None)
+    assert status == 401
+    cookie = http_security_model.key_cookie_name(TOKEN)
+    assert http_security_model.check_key_authorization(TOKEN, "é", {}) == (False, False)
+    assert http_security_model.check_key_authorization(TOKEN, "", {cookie: "é"}) == (
+        False,
+        False,
+    )
 
 
 def test_a_page_is_reached_where_the_ssh_session_reached_this_machine(

@@ -55,7 +55,7 @@ from leaf.records import transaction as transaction_model
 from leaf.serving import http as http_model
 from leaf.serving import media as media_model
 from leaf.serving import server_rows as server_rows_model
-from leaf.serving.http import assets_path
+from leaf.serving.http_assets import assets_path
 from leaf.source import render_checks as render_checks_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source import structure as structure_model

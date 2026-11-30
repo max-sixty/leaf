@@ -718,7 +718,7 @@ whose first assertion fails once Chromium draws the chart out of view.
 ### Page cache
 
 Every Leaf server, locally and on leaf.page, sends `no-cache` for a page's
-document and state (`CACHE_CONTROL`, `src/leaf/serving/http.py`), so a browser may keep
+document and state (`CACHE_CONTROL`, `src/leaf/serving/http_security.py`), so a browser may keep
 the page in its back/forward cache. On 2026-10-20, Chromium 153.0.8010.12 and
 installed Firefox 158.0.1 restored a local `release-notes` page on Back and
 applied state changes made while away. Firefox loaded a page containing samples

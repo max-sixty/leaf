@@ -680,7 +680,7 @@ class Delivery:
     inline_stylesheet: Callable[[str], str] | None = None
     import_map: dict | None = None
     # The runtime's own inline script, with what it stands before the first paint, such
-    # as a served page's panel row (`http.page_delivery`). A document with one runs the
+    # as a served page's panel row (`http_assets.page_delivery`). A document with one runs the
     # layer, so it also carries the layer's adopted sheets (`delivery_sheets`) and the
     # prepaint.
     runtime: str | None = None

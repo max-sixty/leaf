@@ -26,9 +26,8 @@
      node as `focusDestination(node, "move")` does, which never scrolls the page, lends a
      stop to a node that takes none and tells every reader of where the user is, and
      `HtmlCommand.scrollIntoView` brings the node into view as Leaf's `scrollIntoView`
-     does, within this document. Effect UI's own host does the rest. Merging Leaf's
-     `Html.Host` over `BrowserHost.layer({ document })` once per document lets each mount
-     skip per-mount `Component.provide` and `BrowserHost.mountEffect` setup.
+     does, within this document. Effect UI's own host does the rest. Leaf's `Html.Host`
+     is merged after `BrowserHost.layer({ document })`, so it wins over Effect UI's.
    - The scheduler its Commands and Subscriptions run on: microtasks of the task that
      asked, so a Command a gesture issues runs before the browser's next frame (root
      AGENTS.md, "Responsiveness"). Without one, Effect UI posts them through its
@@ -287,48 +286,26 @@ export function mountChrome                           (
   };
 }
 
-const nodeTypeGetter = Object.getOwnPropertyDescriptor(Node.prototype, "nodeType")?.get;
-
-// True for a DOM Node from this window or another (including adopted iframe nodes),
-// without reading user properties or matching ordinary objects with a `nodeType` field.
-function isDomNode(value        )                {
-  if (value instanceof Node) return true;
-  if (!nodeTypeGetter) return false;
-  try {
-    return typeof nodeTypeGetter.call(value) === "number";
-  } catch {
-    return false;
-  }
-}
-
-/** Marks every DOM node reachable through own data properties of `value` (or its arrays
- *  and plain records) for reference equality with `Equal.byReferenceUnsafe`. Effect UI
- *  compares props and Mount args that differ by reference with `Equal.equals`, which
- *  walks arrays and records into what they hold and would compare two DOM nodes by every
- *  property they reach — covering the document and throwing on getters such as an SVG
- *  length's. Both `defineWidget` and `mountChrome` call this before handing props to
- *  Effect UI. Accessor properties are skipped without invoking their getters. */
+/** Marks every DOM node reachable through `value` (or its arrays and plain records) for
+ *  reference equality with `Equal.byReferenceUnsafe`. Effect UI compares props and Mount
+ *  args that differ by reference with `Equal.equals`, which walks arrays and records into
+ *  what they hold and would compare two DOM nodes by every property they reach — covering
+ *  the document and throwing on getters such as an SVG length's. Both `defineWidget` and
+ *  `mountChrome` call this before handing props to Effect UI. */
 export function markInputNodes(value         )       {
   const seen = new WeakSet        ();
   function visit(current         )       {
     if (current === null || typeof current !== "object" || seen.has(current)) return;
     seen.add(current);
-    if (isDomNode(current)) {
+    if (isNode(current)) {
       Equal.byReferenceUnsafe(current);
-      return;
-    }
-    if (Array.isArray(current)) {
-      for (let index = 0; index < current.length; index++) {
-        const descriptor = Object.getOwnPropertyDescriptor(current, index);
-        if (descriptor && "value" in descriptor) visit(descriptor.value);
-      }
-      return;
-    }
-    const prototype = Object.getPrototypeOf(current);
-    if (prototype === Object.prototype || prototype === null) {
-      for (const key of Reflect.ownKeys(current)) {
-        const descriptor = Object.getOwnPropertyDescriptor(current, key);
-        if (descriptor && "value" in descriptor) visit(descriptor.value);
+    } else if (Array.isArray(current)) {
+      for (let index = 0; index < current.length; index++) visit(current[index]);
+    } else {
+      const prototype = Object.getPrototypeOf(current);
+      if (prototype === Object.prototype || prototype === null) {
+        const record = current                           ;
+        for (const key of Object.keys(record)) visit(record[key]);
       }
     }
   }

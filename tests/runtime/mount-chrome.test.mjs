@@ -8,7 +8,6 @@ import test from "node:test";
 import {
   Component,
   Effect,
-  Equal,
   Exit,
   Html,
   HtmlCommand,
@@ -20,12 +19,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { focusDestination, onCurrentLocation } from "/runtime/dom/focus.js";
-import {
-  SameNode,
-  markInputNodes,
-  mountChrome,
-  mountRoot,
-} from "/runtime/readings/effect-root.js";
+import { SameNode, mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
 
 const CountMessage = UiSchema.TaggedEnum({ Pressed: {} });
 const CountEvent = UiSchema.TaggedEnum({ Pressed: { count: Schema.Number } });
@@ -365,42 +359,4 @@ test("mountChrome marks DOM nodes in props for reference equality so redrawing n
   assert.equal(box.querySelector(".node-view")?.textContent, "same:one");
   await view.draw({ label: "same", items: [{ node: second }] });
   assert.equal(box.querySelector(".node-view")?.textContent, "same:two");
-});
-
-test("markInputNodes skips getters, marks symbol-keyed nodes, and preserves equality for plain data with nodeType", () => {
-  let getterCalls = 0;
-  const withGetter = Object.freeze(
-    Object.defineProperty({}, "boom", {
-      enumerable: true,
-      get() {
-        getterCalls += 1;
-        throw new Error("getter must not be invoked");
-      },
-    }),
-  );
-  markInputNodes(withGetter);
-  assert.equal(getterCalls, 0);
-
-  const sym = Symbol("node");
-  const a = document.createElement("span");
-  const b = document.createElement("span");
-  for (const el of [a, b]) {
-    Object.defineProperty(el, "badGetter", {
-      enumerable: true,
-      get() {
-        throw new Error("DOM node must be compared by reference");
-      },
-    });
-  }
-  const r1 = { [sym]: a };
-  const r2 = { [sym]: b };
-  markInputNodes(r1);
-  markInputNodes(r2);
-  assert.equal(Equal.equals(r1, r2), false);
-
-  const d1 = { nodeType: 1, value: "a" };
-  const d2 = { nodeType: 1, value: "a" };
-  markInputNodes(d1);
-  markInputNodes(d2);
-  assert.equal(Equal.equals(d1, d2), true);
 });

@@ -49,6 +49,11 @@ function watchAncestorStyles(scope) {
     attributes: true,
     attributeFilter: ["class", "style", "dir"],
   });
+  // A slot assigned other nodes changes what the boxes around it hold, and no box of
+  // theirs need resize for it, as when a widget moves from one pane's slot to another's.
+  root.addEventListener("slotchange", ({ target }) => {
+    if (target instanceof Node) paintReach([target]);
+  });
 }
 let watchingSurfaces = false;
 // until-found retains its own box, unlike its skipped descendants. That hidden

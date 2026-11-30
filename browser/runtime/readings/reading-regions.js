@@ -86,6 +86,7 @@ import {
   closestAcross,
   isElement,
   skipped,
+  treesUnder,
   under,
   renderedUnder,
   renderedParent,
@@ -188,19 +189,17 @@ export function registerReadingRegion({ id, host, body, onReach = undefined }) {
   byHost.set(host, [...(byHost.get(host) ?? []), region]);
   byBody.set(body, [...(byBody.get(body) ?? []), region]);
   sizes.observe(host);
-  near.observe(host);
+  near.observe(body);
   return () => {
     if (regions.get(id) === region) regions.delete(id);
-    const others = (byHost.get(host) ?? []).filter((other) => other !== region);
-    byHost.set(host, others);
-    byBody.set(
-      body,
-      (byBody.get(body) ?? []).filter((other) => other !== region),
-    );
-    if (!others.length) {
-      sizes.unobserve(host);
-      near.unobserve(host);
-      nearby.delete(host);
+    const onHost = (byHost.get(host) ?? []).filter((other) => other !== region);
+    byHost.set(host, onHost);
+    if (!onHost.length) sizes.unobserve(host);
+    const onBody = (byBody.get(body) ?? []).filter((other) => other !== region);
+    byBody.set(body, onBody);
+    if (!onBody.length) {
+      near.unobserve(body);
+      nearby.delete(body);
     }
     stopReaching();
   };
@@ -525,43 +524,67 @@ const pageMoved = (now = pageGeometry()) => {
 // (`nearObserver`, dom/geometry.js) is left out too: changing below the window it moves
 // no word on screen, and above it scroll anchoring holds them still, so the place reads
 // the same before the announcement as after, and the question costs what the window
-// shows rather than what the page holds.
+// shows rather than what the page holds. The observer watches each region's body, where
+// its words stand.
+//
+// The observer hears a jump a frame late, so the regions around each node in `at` are
+// asked too: those whose body holds the node, and the nearest whose host does, as a
+// pane's does its header. A record names the box it reads and the place the user stands,
+// which a jump may have brought from far away as it changed.
+//
+// A region that stands otherwise than last seen with no size change to announce it, as a
+// body whose overflow a class turns off, is read again before the next frame paints,
+// which announces it, so a record waits for that rather than for some box to resize.
 const nearby = new Set();
-// An entry can arrive for a host whose last region has let go of it, as Firefox and
-// WebKit deliver one queued before the host was unobserved.
+// An entry can arrive for a body whose last region has let go of it, as Firefox and
+// WebKit deliver one queued before the body was unobserved.
 const near = nearObserver((entries) => {
   for (const { target, isIntersecting } of entries)
-    if (isIntersecting && byHost.get(target)?.length) nearby.add(target);
+    if (isIntersecting && byBody.get(target)?.length) nearby.add(target);
     else nearby.delete(target);
 });
-// The observer hears a jump a frame late, so the regions around each node in `at` are
-// asked too: a record names the box it reads and the place the user stands, which a jump
-// may have brought from far away as it changed.
+const unannounced = new Set();
+let announcing = 0;
 export function regionsSettled(at = []) {
   readMarks();
-  const settled = (region) =>
-    !current(region) ||
-    !region.scroller ||
-    !shown(region) ||
-    asSeen(region, effectiveScroller(region), region.host.offsetWidth);
-  return (
-    viewportHeight === innerHeight &&
-    !pageMoved() &&
-    [...nearby].every((host) => (byHost.get(host) ?? []).every(settled)) &&
-    [...at].every((node) => [...regionsAround(node, byHost)].every(settled))
-  );
+  if (viewportHeight !== innerHeight || pageMoved()) return false;
+  const asked = new Set();
+  const moved = (region) => {
+    if (asked.has(region)) return false;
+    asked.add(region);
+    if (
+      !region ||
+      !current(region) ||
+      !region.scroller ||
+      !shown(region) ||
+      asSeen(region, effectiveScroller(region), region.host.offsetWidth)
+    )
+      return false;
+    unannounced.add(region.host);
+    announcing ||= nextRender(() => {
+      announcing = 0;
+      const hosts = [...unannounced];
+      unannounced.clear();
+      measureRegions(hosts);
+    });
+    return true;
+  };
+  const around = [...at].flatMap((node) => [
+    ...regionsAround(node, byBody),
+    regionAt(node),
+  ]);
+  const shownNear = [...nearby].flatMap((body) => byBody.get(body) ?? []);
+  return [...shownNear, ...around].filter(moved).length === 0;
 }
 
 // Each shown region's scroller and width as last seen, and the page's geometry, so a
 // size change that hands a region to a different scroller, or rewraps it or the page, is
 // announced once, after layout has produced it. A delivery reads again the regions whose
-// hosts it names and those near the window, which `regionsSettled` asks of, so a change
-// that resized no host, as a body's overflow turning off at a breakpoint, is announced
-// at the next delivery while the reader can see it. Every shown region is read again
-// where the window's height changed, which shifts them all, and where a region read
-// changed scroller, since the regions inside it take their scroller from it. A hidden
-// region keeps what was last seen of it and is compared again once it shows. Read on the
-// observer's delivery, which follows layout; nothing here writes a box it observes.
+// hosts it names, and the regions inside one that changed scroller, since they take
+// their scroller from it. Every shown region is read again where the window's height
+// changed, which shifts them all. A hidden region keeps what was last seen of it and is
+// compared again once it shows. Read on the observer's delivery, which follows layout;
+// nothing here writes a box it observes.
 function measureRegions(resized) {
   const viewportChanged = viewportHeight !== innerHeight;
   viewportHeight = innerHeight;
@@ -589,16 +612,19 @@ function measureRegions(resized) {
     region.away = away;
     return handed;
   };
-  const measureEvery = () => {
-    for (const region of registered().values()) measure(region);
+  // The regions whose bodies stand inside `region`'s, in its tree and the stages under it.
+  const inside = (region) =>
+    treesUnder(region.body, stageOf).flatMap((tree) =>
+      [...tree.querySelectorAll(`[${BODY}]`)].flatMap((body) => byBody.get(body) ?? []),
+    );
+  const measureWith = (list) => {
+    for (const region of list) if (measure(region)) measureWith(inside(region));
   };
-  if (viewportChanged || !resized) measureEvery();
+  if (viewportChanged || !resized)
+    for (const region of registered().values()) measure(region);
   else {
     readMarks();
-    let handed = false;
-    for (const host of [...resized, ...nearby])
-      for (const region of byHost.get(host) ?? []) handed = measure(region) || handed;
-    if (handed) measureEvery();
+    for (const host of resized) measureWith(byHost.get(host) ?? []);
   }
   const now = pageGeometry();
   const previousPage = pageSeen;

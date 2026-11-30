@@ -102,17 +102,14 @@ import {
 // walk given `until` stops at the first element it answers true for, and says whether it
 // met one.
 function walkRendered(node, until) {
-  let met = false;
-  eachRenderedElement(node, (child) => {
-    if (met) return;
-    if (until(child)) met = true;
-    else {
-      const tabIndex = child.getAttribute("tabindex");
-      if (!(child.shadowRoot && tabIndex !== null && parseInt(tabIndex) < 0))
-        met = walkRendered(child, until);
-    }
+  return eachRenderedElement(node, (child) => {
+    if (until(child)) return true;
+    const tabIndex = child.getAttribute("tabindex");
+    return (
+      !(child.shadowRoot && tabIndex !== null && parseInt(tabIndex) < 0) &&
+      walkRendered(child, until)
+    );
   });
-  return met;
 }
 function renderedElements(node) {
   const into = [];
@@ -124,9 +121,10 @@ function renderedElements(node) {
 }
 const SEQUENTIAL = `${TAB_STOP}, iframe, audio[controls], video[controls]`;
 // Whether `node` takes a Tab stop right now: one of the candidates above, or an embedded
-// document or player Tab enters, in the order, enabled, and drawn. A host that delegates
-// its focus is no stop of its own, since Tab enters its tree. Which stops Tab visits, and
-// in what order, is the browser's; nothing here predicts its walk.
+// document or player Tab enters, in the order, enabled, drawn, and outside every inert
+// box. A host that delegates its focus is no stop of its own, since Tab enters its tree.
+// Which stops Tab visits, and in what order, is the browser's; nothing here predicts its
+// walk.
 const takesTabStop = (node) =>
   node.matches(SEQUENTIAL) &&
   "tabIndex" in node &&
@@ -134,8 +132,8 @@ const takesTabStop = (node) =>
   node.tabIndex >= 0 &&
   !node.shadowRoot?.delegatesFocus &&
   !node.matches(":disabled") &&
-  !(isHTML(node) && node.inert) &&
-  node.checkVisibility({ visibilityProperty: true });
+  node.checkVisibility({ visibilityProperty: true }) &&
+  !excludedByInert(node);
 // The controls inside `root` that take a Tab stop right now, through open shadow trees as
 // rendered.
 export const tabStops = (root) => renderedElements(root).filter(takesTabStop);

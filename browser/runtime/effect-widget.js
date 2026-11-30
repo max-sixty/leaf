@@ -16,9 +16,9 @@
      stylesheet while it draws. lf-gloss.js decorates its authored children from
      here: `inputs` hands it the author's nodes, and a Mount listens to them and tells
      `update` what the user and the browser did to them. A view that places the
-     author's nodes among what it draws, as lf-playground.js places the author's form
-     in the regions it draws, places them in an `Outlet` (below), where they stay the
-     author's words for every reading though the box is generated.
+     author's nodes among what it draws, as lf-playground.js places the author's fields
+     in the regions of the `<form>` it draws, places them in an `Outlet` (below), where
+     they stay the author's words for every reading though the box is generated.
    - With `shadow: true` it draws in an open shadow root of its own, where a `<slot>`
      the view draws shows the authored children in place, and a bare slot shows them
      while a connection waits for its root. A widget that draws on both sides of those
@@ -33,9 +33,11 @@
    selection stops at the slot (Firefox selects only the slotted node, and Leaf can
    quote another range than the one painted), a `<form>` the root draws owns no
    slotted field, and an id the root names, as `for` or `aria-labelledby` does, finds no
-   authored node. So a widget whose words stand among the author's, where the user
-   selects across both, draws in the light box, as lf-code.ts places its authored
-   notes between the lines it draws, each in an `Outlet`.
+   authored node. So a widget whose drawing and the author's nodes must share one tree,
+   as a selection across both does, or a tab whose `aria-controls` names an authored
+   panel, draws in the light box. Where its drawing also wraps or interleaves those
+   nodes, as a `<form>` around the author's fields does, it places them in an `Outlet`,
+   as lf-code.ts places its authored notes between the lines it draws.
 
    Props. The component's Model holds only what the user is doing in the widget, such
    as a drag under way or the panel they opened, and belongs to the root. A move keeps
@@ -56,11 +58,12 @@
    - What `options.inputs(element, reread, signal)` returns. It is called inside a
      signal effect, so a signal-backed reader it calls, such as `readObligations`,
      gives the component new props when it moves. It reads the element's attributes
-     too, and only there does the component see its element. `reread()` asks for it
-     to be read again, for an input no signal carries, such as a media query, an event
-     on the author's nodes. `module-widgets.md`, "Effect lifetimes", describes when to
-     use the signal. To hold a reading, give it to a Mount that follows its args and
-     disposes its `HeldReading` when the scope closes.
+     too: `init`, `update` and `view` know the element only through what it returns
+     (module-widgets.md). `reread()` asks for it to be read again, for a change no
+     signal carries in what it reads, such as an authored node's attribute.
+     `module-widgets.md`, "Effect lifetimes", describes when to use the signal. To
+     hold a reading, give it to a Mount that follows its args and disposes its
+     `HeldReading` when the scope closes.
      DOM nodes from this window compare by identity, including as Mount args, when
      `inputs` returns them in arrays or enumerable string-keyed fields of plain records.
    - `options.properties`, names of properties the page's own code sets on the
@@ -262,13 +265,6 @@
      node (`including`), as a tab strip's is, goes through `scrollIntoView` from the
      widget's own Command, which finds the node through `Renderer.Refs` once its
      update's draw has committed (lf-tabs.js).
-   - The controlled `.open()` writes the Model's value on every draw and in the frame
-     after each `toggle`. The browser reports a fold a task after making it, so a
-     write in between undoes a fold whose `toggle` hasn't arrived, as a summary press,
-     a script's reveal or find in page makes one, and the browser merges the queued
-     `toggle` into one reporting no change, so the Model never hears of the fold. A
-     Model that follows `toggle` loses the fold the same way. So a widget leaves
-     `open` to the browser (Focus, typed words and moves, above).
    - A keep-alive child moved to another parent keeps its nodes and the words in them,
      but focus in it drops to the body: the kernel takes the nodes out of the old
      parent before it puts them in the new one, and `insert` uses `moveBefore` only
@@ -645,6 +641,12 @@ const OutputsMount = Mount.make(
       // place.
       yield* Stream.runForEach(changes, ({ values }) =>
         Effect.sync(() => {
+          // An output named as one of the element's properties, such as `id`, or as a
+          // member a Mount declares, would hide it from every reader of the element,
+          // Leaf's included.
+          for (const name of Object.keys(values))
+            if (!held.outputs.has(name) && (name in element || DECLARED.includes(name)))
+              throw new Error(`Outputs: the element already has a property ${name}`);
           const queued = held.pending !== null;
           held.pending = values;
           if (queued) return;
@@ -667,7 +669,9 @@ const OutputsMount = Mount.make(
  *  microtask after a draw commits it gives that draw's value, or a later draw's that
  *  has committed meanwhile. The element then says `change` where a value differs from
  *  the one its property gave, compared by identity and then by value as `share`
- *  compares. Before the first draw has stood, the element has no such property.
+ *  compares. Before the first draw has stood, the element has no such property. A
+ *  name the element already has as a property, such as `id`, or one `declare` sets,
+ *  fails the widget.
  *
  *  Leaf promises no more than that. An output a draw leaves out keeps its last value,
  *  a root that fails leaves its outputs as its last draw stated them, and a widget back

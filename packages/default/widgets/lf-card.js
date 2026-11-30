@@ -141,7 +141,7 @@ export const Card = Html.component({
               // (records/carry.js).
               .attr("data-lf-carry", "grip")
               .attr("aria-description", DRAG)
-              .attr("aria-disabled", String(!face.movable))
+              .attr("aria-disabled", face.movable ? "false" : "true")
               .attr("tabindex", face.movable ? "0" : "-1")
               .prop("lfPreview", face.held ? heldPreview : gripPreview)
               .onMount(Keys({ scope: { title: "On a card grip", rows: face.rows } }))

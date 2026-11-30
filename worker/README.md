@@ -244,7 +244,6 @@ aggregate product events. Each record type below has a `component` field:
 
 | `component`        | Written by           | One record per                                                       |
 | ------------------ | -------------------- | -------------------------------------------------------------------- |
-| `leaf-startup`     | Worker               | Public document load                                                 |
 | `leaf-page-error`  | Worker               | Runtime fault reported from a page the visitor has not changed yet   |
 | `leaf-interaction` | Worker               | Batch of browser interaction metadata                                |
 | `leaf-agent`       | Worker and container | Step of a request or hosted turn, and each `500` the adapter answers |
@@ -352,51 +351,10 @@ GROUP BY page, kind, action
 ORDER BY events DESC
 ```
 
-### Browser startup records
-
-Each public document's inline bootstrap reports one `component=leaf-startup` record,
-also when the module graph fails to load. The deployed Worker logs it; the container
-never sees it, and a site served by `leaf_website` alone (the test suite, a local
-preview) acknowledges the report and keeps nothing. Filter by `reference`, `route`,
-or `loadId`. Browser evidence comes from the native request record described below.
-
-| Field                                               | Meaning                                                                                                                                                                                                    |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `route`, `release`, `currentRelease`                | The page, the release its document names, and the release the edge serves                                                                                                                                  |
-| `navigationType`                                    | How the load began                                                                                                                                                                                         |
-| `serverMs`, `firstByteMs`, `firstContentfulPaintMs` | Worker time, network time to the first byte, and first paint                                                                                                                                               |
-| `upgradedMs`                                        | First widget upgrade in the body                                                                                                                                                                           |
-| `firstStateResponseMs`                              | First completed `api/state` response for the page (Resource Timing `responseEnd`)                                                                                                                          |
-| `presentedMs`                                       | When authoritative state or the offline fallback presented                                                                                                                                                 |
-| `outcome`                                           | How the record closed: `presented`, `failed` (the page reported it could not start), `timeout` (fifteen seconds passed without widget upgrade or a declared failure), or `abandoned` (the user left first) |
-| `reason`                                            | What went wrong during startup, when anything did                                                                                                                                                          |
-
-`serverMs` is how long the Worker took to answer, from its `Server-Timing` header. Every
-other time is milliseconds since navigation started. A time not observed is `null`.
-Widgets can upgrade while the first saved-state response still waits. The page
-presents after the state answer is applied, except that the offline fallback can
-present authored content with `firstStateResponseMs: null`.
-
-`upgradedMs` says when the interface became usable, including new comments while
-saved state loads. `presentedMs` says when that read answered or failed; `outcome`
-says only how the record closed. A healthy state read can take more than fifteen
-seconds after upgrade without reporting a startup timeout.
-A page that presents while a native subresource still loads closes after native
-load, or as `abandoned` if the user leaves first, with `presentedMs` set.
-
-`reason` is at most 300 characters: the entry module or theme that failed to load, the
-message and source position of a script that threw before upgrade, or what the
-runtime said when it reported it could not start. A page that recovers and presents
-still carries it, so these records find faults in browsers this repository cannot run.
-Apart from `reason`, the record holds no page content, URL details, cookies, IP
-addresses, or private session id. `reason` is the runtime's own words, but an exception
-thrown while handling a value can quote that value, so treat `reason` as possibly
-containing user text.
-
 ### Browser evidence
 
-Cloudflare's native invocation record owns the request headers. For a startup or
-passive page-fault record, take `$metadata.traceId`, then query that trace's
+Cloudflare's native invocation record owns the request headers. For a passive
+page-fault record, take `$metadata.traceId`, then query that trace's
 `cf-worker-event` record. Its `$workers.event.request.headers` holds the raw
 `user-agent` and any `sec-ch-ua`, `sec-ch-ua-platform`, and `sec-ch-ua-mobile` values.
 Interpret those as reported evidence: UA tokens need not identify a unique browser,
@@ -428,7 +386,7 @@ The native headers are at
 `.result.events.events[]["$workers"].event.request.headers` in the response. To start
 with a browser instead, use a substring filter on native
 `$workers.event.request.headers.user-agent` or a client-hint header, then query their
-trace IDs for startup or fault records. These occasional investigations take two
+trace IDs for fault records. These occasional investigations take two
 queries; the semantic records do not duplicate the headers.
 
 Production and `dev` enable [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/)

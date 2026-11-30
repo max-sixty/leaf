@@ -84,8 +84,7 @@ user's press or the widget's own fold through the node, Leaf keeps whether the
 disclosure is open, and removes the key once it is back to the fold it had when Leaf
 first saw it. A keyed disclosure stays unnamed: Leaf keeps no fold for a disclosure in
 a `name` group. The view writes `open` only as the disclosure arrives, as an attribute
-that never changes, and the Model holds no copy of the fold (`effect-widget.js`,
-"Effect UI's limits", says why).
+that never changes, and the Model holds no copy of the fold.
 
 A widget that shows one member at a time (`views`, `module-authoring.md`, "First paint")
 keeps the open member in the tab too, through these helpers. A member's native `hidden`
@@ -286,11 +285,66 @@ earlier one's revision, unless it compares by identity
 (`Schema.overrideToEquivalence(() => (a, b) => a === b)`). Equal primitive values
 share a revision. Where the words come later than the draw, as from a renderer a
 Mount awaits, the marks follow the words: the Mount prepares the words, then sends a
-message naming the value they show; the draw that message starts writes the marks
+message naming the value they show, or no value where they failed to draw; the draw that message starts writes the marks
 from that value in the Model rather than from the props, the Mount puts the words in
 place as it hears that draw, and `drawn` names the value. Marks on nodes
 inside a nested widget belong to that widget. On a page without Leaf, nothing listens
 and the marks mean nothing.
+
+### Asynchronous reads
+
+A value the view draws that an asynchronous read gives is an Effect UI query, named in
+`queries` and drawn from `h.queries`. Its args hold all the result depends on, such as
+the text to highlight, or a file's revision beside its path, since a query answers equal
+args from its cache. Effect UI drops a read that newer args replace and keeps the last
+success while they load, so the Model holds no request number, stale check or copy of
+the result, only what the user did with it, such as a draft and its base. While the
+result is `waiting`, a Mount the view issues says `pending-task`, starting before the
+draw commits, since a Mount that starts at commit waits for the Layers the component
+provides:
+
+```js
+class Highlight extends Query.Service()("lf-snippet/Highlight", {
+  args: { source: Schema.String },
+  success: Schema.Array(Schema.String),
+  error: Schema.String,
+  staleTime: "1 hour",
+}) {}
+
+const HoldDrawing = Mount.make(
+  "HoldDrawing",
+  { args: { host: Schema.Any }, beforeCommit: true },
+  (_node, { host }) => {
+    const { promise, resolve } = Promise.withResolvers();
+    return Effect.sync(() => host.dispatchEvent(new PendingTaskEvent(promise))).pipe(
+      Effect.andThen(Effect.never),
+      Effect.ensuring(Effect.sync(() => resolve())),
+    );
+  },
+);
+
+// In the definition, and in the view:
+queries: { lines: { query: Highlight, args: ({ props }) => ({ source: props.source }) } },
+const lines = h.queries.lines;
+const pre = lines.waiting ? h.pre.onMount(HoldDrawing({ host: h.props.host })) : h.pre;
+const shown = AsyncResult.isSuccess(lines) ? lines.value : [h.props.source];
+pre.children(...shown.map((line) => h.span.children(line)));
+
+const highlighted = Highlight.toLayer(({ source }) =>
+  Effect.tryPromise({ try: () => highlight(source), catch: () => "unhighlighted" }),
+);
+defineWidget("lf-snippet", Component.provide(Snippet, highlighted), {
+  inputs: (element) => ({
+    host: element,
+    source: element.getAttribute("source") ?? "",
+  }),
+});
+```
+
+Words that carry data marks name the delivery whose words are on screen ("Marking drawn
+data"), which a success kept while newer args load can't name, so they take that
+section's form, which keeps the earlier words, and the reader's place, until the new
+ones are ready.
 
 ### Time readings
 

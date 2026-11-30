@@ -475,6 +475,36 @@ function held() {
 // Every microtask queued so far has run, the draw's and the commit's after it.
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+test("an output named as one of the element's properties fails the widget and leaves the property as it was", async () => {
+  const Clash = Html.component({
+    name: "Clash",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.div.children(h.span.onMount(Outputs({ id: "drawn" }))),
+  });
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Clash);
+  const el = document.createElement(tag);
+  el.id = "authored";
+  /** @type {unknown[]} */
+  const errors = [];
+  el.addEventListener("error", (event) =>
+    errors.push(/** @type {ErrorEvent} */ (event).error),
+  );
+  document.body.append(el);
+  try {
+    await settled();
+    assert.equal(el.id, "authored");
+    assert.match(String(errors[0]), /already has a property id/);
+  } finally {
+    el.remove();
+  }
+});
+
 test("a view's outputs are its element's properties once each draw commits, said with change as a prop or the Model moves them", async () => {
   const { el, said } = held();
   // No draw has committed, so the element holds no output.

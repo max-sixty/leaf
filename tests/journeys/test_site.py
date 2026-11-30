@@ -1217,11 +1217,7 @@ def test_every_product_route_is_a_live_leaf_page(site, hosted, browser):
                 f"{name}: the table of contents has no links"
             )
         state = page.evaluate("() => fetch('api/state').then(r => r.json())")
-        assert state["publication"] == {
-            "kind": "product",
-            "agent": "Agent",
-            "install_url": "/#install",
-        }
+        assert state["publication"] == {"agent": "Agent"}
         if name == "how-it-works.html":
             # The package can use the page margins beyond its prose-width figure.
             # Its own scrollport, rather than that wrapper, bounds the drawing.
@@ -1436,7 +1432,7 @@ def test_every_published_page_stands_as_a_live_page(served_example, browser):
         newest = len(example_versions(source))
         expect_showing(page, newest)
         expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-            "aria-label", re.compile(r" · Ready — comment to revise this copy$")
+            "aria-label", re.compile(r" · Agent awaits$")
         )
         if source == FEATURE_GALLERY:
             samples = page.locator("#bg-interactions lf-sample")
@@ -1553,23 +1549,11 @@ def test_a_published_example_has_no_agent_claim(served_example, browser):
     backend answers the exact projection path the runtime asks for."""
     page_dir, url = served_example("triage-board")
     page = open_page(browser, url)
-    state_head = panel_menu(page).locator(".lf-fp-state")
-    expect(state_head).to_contain_text(
-        "This is an example on the Leaf website, and this copy is private to this browser."
-    )
-    assert state_head.locator("a").evaluate_all(
-        "links => links.map(link => link.getAttribute('href'))"
-    ) == ["/examples/", "/#install"]
-    page.locator(".lf-fp-leaf").click()
     expect(page.locator(".sitenote")).to_have_count(0)
     # Unclaimed, the copy's agent is still on call: a comment starts it.
     assert page.locator(".lf-fp-leaf").get_attribute("data-lf-tone") == "listening"
     state = page.evaluate("() => fetch('api/state').then(r => r.json())")
-    assert state["publication"] == {
-        "kind": "example",
-        "agent": "Agent",
-        "install_url": "/#install",
-    }
+    assert state["publication"] == {"agent": "Agent"}
     assert not any(
         item["source"]["kind"] == "todo"
         for view in state["browser"]["views"].values()

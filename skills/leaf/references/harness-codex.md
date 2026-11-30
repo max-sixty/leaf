@@ -1,6 +1,7 @@
 # Codex handoff and delivery
 
-Use this reference for Codex in the desktop app, an IDE, a terminal or leaf.page.
+Use this reference for Codex in the desktop app, an IDE, a terminal or a host that
+runs it for you.
 
 ## Full Leaf handoff
 
@@ -10,8 +11,8 @@ user the URL. Follow `conversation-loop.md`, "Page availability and handoff".
 
 `server start` connects delivery before it prints the URL, even when the server is
 already running; if it refuses, follow its message before handing the page over. If
-this task already runs `leaf wait` itself, serving leaves that in place. A harness
-that starts the task, such as leaf.page, has already handed the page over.
+this task already runs `leaf wait` itself, serving leaves that in place. A host that
+starts the task on the page has already handed the page over.
 
 ## Delivery
 
@@ -28,8 +29,8 @@ context limit (`event-batches.md`, "Handle the input"). Follow the delivery's
 
 When the task is idle, or a hook's input wasn't confirmed before the turn ended, the
 adapter queues a `leaf-delivery` pointer as the task's next user message. In a chat
-the desktop app has open, and on leaf.page, a turn starts with a `leaf_delivery` tool
-output instead.
+the desktop app has open, and in a task a host runs, a turn starts with a
+`leaf_delivery` tool output instead.
 Leaf acknowledges input it queues or starts. A pointer still needs complete reading
 and its confirmation (`event-batches.md`, "Handle the input"); inline tool output
 needs no acknowledgement command.

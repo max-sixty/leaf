@@ -195,7 +195,7 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
         assert (recovered / media_path.lstrip("/")).read_bytes() == media
         assert not (recovered / "page" / "obsolete.txt").exists()
         recovered_state = website_server.initial_state(
-            recovered, "/example", "example", manifest["release"]
+            recovered, "/example", manifest["release"]
         )
         assert {
             key: view["document"]
@@ -353,7 +353,7 @@ def test_saved_website_record_keeps_an_unstamped_revisions_publication_date(
         shutil.copytree(site, replacement)
         restore(replacement)
     recovered = website_server.initial_state(
-        replacement / "page", "/example", "example", "release"
+        replacement / "page", "/example", "release"
     )
     assert (
         recovered["browser"]["views"][str(activation.revision)]["published_at"]

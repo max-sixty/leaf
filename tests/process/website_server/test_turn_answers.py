@@ -526,6 +526,36 @@ def test_a_harness_receipt_does_not_answer_input_an_agent_turn_already_claimed(
     assert read_events(page_dir) == before
 
 
+@pytest.mark.parametrize("owed_move", [_page_pick, _message])
+def test_a_harness_receipt_leaves_input_a_turn_claims_as_it_is_written(
+    page_dir, monkeypatch, owed_move
+):
+    """A turn that picks the move up while the Worker's receipt is on its way to the
+    log keeps it: the receipt checks for a pickup under the lock its own write takes."""
+    from leaf.agents import thread as thread_model
+    from leaf.agents.delivery import record_pickup
+
+    move = owed_move(page_dir)
+    harness = website_server.website_harness("hosted-thread", os.getpid())
+    website_server.prepare_codex_delivery(page_dir, harness)
+    writer = "_fail_markup_answer" if owed_move is _page_pick else "post_reply"
+    written = getattr(thread_model, writer)
+
+    def picked_up_first(*arguments, **options):
+        with PageTransaction(page_dir) as page:
+            record_pickup(page, [move], session="hosted-thread")
+        return written(*arguments, **options)
+
+    monkeypatch.setattr(thread_model, writer, picked_up_first)
+
+    reply = website_server.write_failure_receipt(page_dir, move["id"], "rate_limited")
+
+    assert reply is None
+    assert not any(
+        event.get("failure") == "rate_limited" for event in read_events(page_dir)
+    )
+
+
 def test_a_harness_receipt_survives_an_invalid_candidate_source(page_dir):
     comment = append_event(
         page_dir,

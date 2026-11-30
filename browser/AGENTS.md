@@ -691,16 +691,19 @@ is written that way. Leaf's own elements that draw no view but act on the author
 nodes, as `lf-suggestion` marks its slots and offers margin entries, stay plain custom
 elements on the protocol `runtime/host/element-integration.ts` states, since `Margin`
 couldn't carry what they offer without growing the package interface
-(`widgets/lf-suggestion.js` says what). Leaf's chrome,
-the views the runtime draws itself, such as the floating panel and Threads, moves too,
-one component at a time, since each component keeps one renderer (below). A chrome
-component has no element of its own: its owner mounts it into a node the runtime owns
-with `mountChrome` (`readings/effect-root.ts`; a widget's element mounts with
-`mountRoot`), gives it props, and hears what the user did from its events, as the Page
-Map does (`panel/page-map-dialog.ts`). Until the move ends, a widget with a view may
-still be a `LeafElement` (`runtime/lib/leaf-element.js`), which draws with Lit, or a
-plain custom element, and the chrome still draws with Lit.
-Each module's header gives its contract.
+(`widgets/lf-suggestion.js` says what). Leaf's chrome, the views the runtime draws
+itself, such as the floating panel and Threads, moves too, at the boundary of a whole
+surface. A chrome surface has no element of its own. Its owner mounts one root into a
+runtime-owned node with `mountChrome` (`readings/effect-root.ts`; a widget's element
+mounts with `mountRoot`), gives it props, and hears what the user did from its events,
+as the Page Map does (`panel/page-map-dialog.ts`). The surface composes its parts as
+Effect UI child components rather than separate roots. Do not slice an individual
+control, label or fragment out of an unported Lit or imperative owner into its own
+`mountChrome` root to drop a Lit import sooner. Either port the enclosing surface
+top-down, or draw a small fragment with plain DOM inside that owner until the surface
+ports. Until the move ends, a widget with a view may still be a `LeafElement`
+(`runtime/lib/leaf-element.js`), which draws with Lit, or a plain custom element, and
+the chrome still draws with Lit. Each module's header gives its contract.
 
 Each port, the change that moves one view to Effect UI, is worth making because it
 brings Leaf closer to drawing everything one way, whatever else it makes easier. It

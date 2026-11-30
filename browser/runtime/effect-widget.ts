@@ -690,10 +690,14 @@ const OutputsMount = Mount.make(
       // place.
       yield* Stream.runForEach(changes, ({ values }) =>
         Effect.sync(() => {
-          // An output named as one of the element's properties, such as `id`, would
-          // hide it from every reader of the element, Leaf's included.
+          // An output named as one of the element's properties, such as `id`, or as a
+          // member a Mount declares, would hide it from every reader of the element,
+          // Leaf's included.
           for (const name of Object.keys(values))
-            if (!held.outputs.has(name) && name in element)
+            if (
+              !held.outputs.has(name) &&
+              (name in element || (DECLARED as readonly string[]).includes(name))
+            )
               throw new Error(`Outputs: the element already has a property ${name}`);
           const queued = held.pending !== null;
           held.pending = values;
@@ -718,7 +722,8 @@ const OutputsMount = Mount.make(
  *  has committed meanwhile. The element then says `change` where a value differs from
  *  the one its property gave, compared by identity and then by value as `share`
  *  compares. Before the first draw has stood, the element has no such property. A
- *  name the element already has as a property, such as `id`, fails the widget.
+ *  name the element already has as a property, such as `id`, or one `declare` sets,
+ *  fails the widget.
  *
  *  Leaf promises no more than that. An output a draw leaves out keeps its last value,
  *  a root that fails leaves its outputs as its last draw stated them, and a widget back

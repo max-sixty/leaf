@@ -724,10 +724,11 @@ leaves the view no harder to work on, and follows this rule:
   than before. One `leaf-dev bench` run of a page full of its widget, base beside head,
   checks that, and a port measures further only where that run shows a significant
   slowdown. Where one widget's input work grows with what it holds, such as a
-  recording's moments, a diff's rows or the threads a chrome view lists, a second bench
-  page grows one widget's content, as `cards` grows one board beside `boards`, which
-  grows how many boards a page holds, and the run drives the input whose work grows,
-  adding a driver to `dev/leaf_dev/commands/_bench/inputs.py` where none does. Loading
+  recording's moments, a diff's rows or the threads a chrome view lists, a bench page
+  grows one widget's content, as `cards` grows one board, beside the page that grows how
+  many a page holds where the view repeats, as `boards` does. The run drives the input
+  whose work grows, adding a driver to `dev/leaf_dev/commands/_bench/inputs.py` where
+  none does. Loading
   Effect UI itself, which a page pays once whichever widget brings it, counts against
   the move rather than the port. Where no page the bench generates holds the widget, the
   port adds one to `COLLECTIONS` (`dev/leaf_dev/commands/_bench/pages.py`).
@@ -799,8 +800,9 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   before the draw commits (`beforeCommit`) where the writer must set attributes before
   the same draw places focus. Page Map's `PresentRow` is such a Mount, and its view
   draws the rest of each row from props. Once the last such chrome ports, the view draws
-  the attributes that writer sets, and a Mount keeps only the node's registration with
-  Leaf, which gives the control its record and its keys.
+  the attributes that writer derives from the entry, and a Mount keeps what needs the
+  node: its registration with Leaf, which gives the control its record and its keys,
+  and the pulse of its receipt.
 - A Subscription lasts while `subscriptions` returns it, and a Mount while the view
   issues it. So work that lasts while the Model is in some state, such as a hold on the
   page while a drag lasts, is issued only while that state holds, and its release ends

@@ -121,8 +121,9 @@ import {
   excludedByInert,
 } from "../../lib/shadow-tree.js";
 
-// `key` is the key the user pressed, which the record names (scopes.js, `invoke`);
-// the run keeps the binding its result takes, as a route's own does.
+// `binding` is the key that resolved the invocation, where one did. A press of that key
+// passes it to `run` as the key the record names (scopes.js, `invoke`); the run keeps
+// the binding its result takes, as a route's own does.
 
 // The two questions a scope answers, named apart because the surfaces ask them apart: the
 // reference lists a scope the page *has* and filters its rows by liveness only where the user
@@ -366,11 +367,14 @@ const shadow = (quick = quickShortcuts()) => {
 // An invocation whose run says it ran (`invoke`), the press coming from where the user
 // stands as it runs.
 const invocation = (fields, run) => {
-  const made = { ...fields, run: () => invoke(made, run, focused()) };
+  const made = {
+    ...fields,
+    run: (key) => invoke(made, run, focused(), { key }),
+  };
   return made;
 };
 
-function referencedInvocation(reference, key) {
+function referencedInvocation(reference, binding) {
   if (!reference) return null;
   const current = referencedCommandEntry(reference);
   if (!current || !scopesAt(reference.source).includes(reference.scope)) return null;
@@ -382,7 +386,7 @@ function referencedInvocation(reference, key) {
           id: reference.id,
           row: reference.row,
           entry: current,
-          key,
+          binding,
           native: false,
         },
         run,
@@ -390,14 +394,14 @@ function referencedInvocation(reference, key) {
     : null;
 }
 
-function invocationFor(row, binding, command, recovered = null, key = undefined) {
+function invocationFor(row, binding, command, recovered = null) {
   if (!command || !live(row)) return null;
   const current = commandEntries(row, binding === undefined ? [] : [binding]).find(
     ({ id }) => id === command.id,
   );
   if (!current) return null;
   const reference = routedCommand(current.route);
-  if (reference) return referencedInvocation(reference, key);
+  if (reference) return referencedInvocation(reference, binding);
   const nativeControl = recovered ?? word(current.route?.control ?? row.control);
   const run = commandRun(row, current.route?.binding ?? binding, nativeControl);
   return run
@@ -406,7 +410,7 @@ function invocationFor(row, binding, command, recovered = null, key = undefined)
           id: command.id ?? row.id,
           row,
           entry: current,
-          key,
+          binding,
           native: Boolean(row.native),
         },
         run,
@@ -439,8 +443,7 @@ function unclaimedScopes(binding) {
 // an ordinary declined key. Startup capture and real dispatch share every scope,
 // claim, contribution, and native-control check.
 const INPUT_PENDING = Symbol("command input pending");
-// `pressed` where the user pressed `ev`, rather than asking what a press would do.
-function resolveKey(ev, pressed = true) {
+function resolveKey(ev) {
   const recovered = recoveredLabelFocus(ev);
   const nearer = shadow();
   for (const scope of stack(answers("Escape", ev) ? "Escape" : null)) {
@@ -454,13 +457,7 @@ function resolveKey(ev, pressed = true) {
       const entries = commandEntries(row, [binding], { includeUnavailable: true });
       pending ||= entries.some(({ route }) => !commandReady(row, route));
       const entry = commandEntries(row, [binding])[0];
-      const invocation = invocationFor(
-        row,
-        binding,
-        entry,
-        recovered,
-        pressed ? binding : undefined,
-      );
+      const invocation = invocationFor(row, binding, entry, recovered);
       if (!invocation) continue;
       if (matched)
         throw new Error(
@@ -489,7 +486,6 @@ const invocationNow = (binding) => {
       metaKey: mods.includes("Mod"),
       altKey: mods.includes("Alt"),
     }),
-    false,
   );
   return matched && matched !== INPUT_PENDING ? matched : null;
 };
@@ -506,7 +502,7 @@ export function answerCloseRequest() {
   if (!matched) return;
   const keep = matched.row.keep;
   // The log names what ran: a row's `keep` is not its title's step.
-  if (keep) invoke(matched, keep, focused(), "keep");
+  if (keep) invoke(matched, keep, focused(), { title: "keep" });
   else matched.run();
 }
 
@@ -524,7 +520,7 @@ export function dispatchKey(ev, waiting = false) {
   // its own half before leaving the browser's half of the same press intact.
   if (!matched.native) ev.preventDefault();
   if (ev.repeat && !matched.row.repeat) return true;
-  matched.run();
+  matched.run(matched.binding);
   return true;
 }
 

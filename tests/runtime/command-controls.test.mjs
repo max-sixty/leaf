@@ -686,9 +686,64 @@ test("a key that runs a command through another says once that the inner one ran
   }
 });
 
-// A key that only presses a button is live while the button's command is, as the
-// press itself reads it, so a press that command would refuse neither runs nor says it
-// ran, and one it would take runs before any paint shows the button available.
+// A button whose own view hears its press, as a row naming it with no `run` declares,
+// says the press made the row's command once, after the view has acted, whether a
+// pointer or the row's key pressed it, and nothing where the view draws the button
+// unavailable or a claim takes the click before it reaches the button. Leaf writes
+// nothing on such a button.
+test("a press a button's view hears is said once, by key or pointer", () => {
+  const owner = document.createElement("section");
+  owner.tabIndex = -1;
+  const viewed = document.createElement("button");
+  owner.append(viewed);
+  document.body.append(owner);
+  const heard = [];
+  const hear = (/** @type {Event} */ event) => {
+    const { id, binding } = /** @type {CustomEvent} */ (event).detail;
+    heard.push(`${id} ${binding}`);
+  };
+  viewed.addEventListener("click", () => heard.push("view heard"));
+  document.addEventListener("lf-command-invoked", hear);
+  let claiming = false;
+  const claim = (/** @type {Event} */ event) => {
+    if (claiming) event.stopPropagation();
+  };
+  document.addEventListener("click", claim, true);
+  keys(owner, "Viewed", [
+    { id: "probe.viewed", title: "Press", keys: ["v"], control: viewed },
+  ]);
+  reflectFirstScopes();
+  try {
+    owner.focus();
+    viewed.click();
+    dispatchKey(new window.KeyboardEvent("keydown", { key: "v", cancelable: true }));
+    assert.deepEqual(heard, [
+      "view heard",
+      "probe.viewed undefined",
+      "view heard",
+      "probe.viewed v",
+    ]);
+    heard.length = 0;
+    claiming = true;
+    viewed.click();
+    claiming = false;
+    viewed.setAttribute("aria-disabled", "true");
+    viewed.click();
+    assert.deepEqual(heard, ["view heard"]);
+    assert.deepEqual(
+      [...viewed.attributes].map(({ name }) => name),
+      ["aria-disabled"],
+    );
+  } finally {
+    document.removeEventListener("lf-command-invoked", hear);
+    document.removeEventListener("click", claim, true);
+    owner.remove();
+  }
+});
+
+// A key that only presses a button makes the button's press, which decides whether
+// its command runs and says so: a press the command refuses neither runs nor says it
+// ran, and one it takes runs whatever the button last painted.
 test("a key on a button whose command is unavailable neither runs nor says it ran", () => {
   const owner = document.createElement("section");
   owner.tabIndex = -1;
@@ -723,6 +778,41 @@ test("a key on a button whose command is unavailable neither runs nor says it ra
     live = true;
     press();
     assert.deepEqual(heard, ["ran", "probe.own"]);
+  } finally {
+    document.removeEventListener("lf-command-invoked", hear);
+    owner.remove();
+  }
+});
+
+// A button declared and pressed by its key in one task, before any paint, runs and says
+// so, as a click on it would.
+test("a key that presses a newly declared button runs its command before any paint", () => {
+  const owner = document.createElement("section");
+  owner.tabIndex = -1;
+  const button = document.createElement("button");
+  owner.append(button);
+  document.body.append(owner);
+  reflectFirstScopes();
+  const heard = [];
+  const hear = (/** @type {Event} */ event) => {
+    const { id, binding } = /** @type {CustomEvent} */ (event).detail;
+    heard.push(`${id} ${binding}`);
+  };
+  document.addEventListener("lf-command-invoked", hear);
+  try {
+    owner.focus();
+    keys(owner, "Fresh", [
+      {
+        id: "probe.fresh",
+        title: "Fresh",
+        keys: ["f"],
+        control: button,
+        run: () => heard.push("ran"),
+      },
+      { id: "probe.fresh-key", title: "Press", keys: ["a"], control: button },
+    ]);
+    dispatchKey(new window.KeyboardEvent("keydown", { key: "a", cancelable: true }));
+    assert.deepEqual(heard, ["ran", "probe.fresh a"]);
   } finally {
     document.removeEventListener("lf-command-invoked", hear);
     owner.remove();

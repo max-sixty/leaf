@@ -380,11 +380,7 @@ export function createGoToSequence({
       const row = GO_TO_SCOPE.rows.find(({ id }) => id === "navigation.page.edge");
       const route = row && commandRoutes(row).find(({ id }) => id === edge.id);
       if (row && route)
-        invoke(
-          { id: edge.id, row, entry: { route }, key: undefined },
-          () => goToEdge(edge),
-          jump,
-        );
+        invoke({ id: edge.id, row, entry: { route } }, () => goToEdge(edge), jump);
     });
     goToJumps.append(jump);
     return { edge, jump };

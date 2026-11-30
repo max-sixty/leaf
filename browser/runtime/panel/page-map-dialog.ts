@@ -164,7 +164,6 @@ const PageMapMessage = UiSchema.TaggedEnum({
   Searched: { query: Schema.String },
   // Down or Enter in the search, on the first row it shows.
   SteppedIntoRows: { key: Schema.String },
-  OpenedFirst: { key: Schema.String },
   Pressed: { key: Schema.String, keyboard: Schema.Boolean },
   PressedClose: {},
 });
@@ -306,7 +305,7 @@ const SearchField = Mount.makeStream(
               keys: ["Enter"],
               title: "open first",
               when: () => Boolean(first()),
-              run: onFirst(PageMapMessage.OpenedFirst),
+              run: () => first()?.click(),
             },
           ],
           () => latest.hasEntries,
@@ -493,7 +492,6 @@ export const PageMap = Html.component({
       $.run(HtmlCommand.focus(RowRef.at(key), noop)).run(
         HtmlCommand.scrollIntoView(RowRef.at(key), noop, { block: "nearest" }),
       ),
-    OpenedFirst: ($, { key }) => $.emit(PageMapEvent.Pressed({ key, keyboard: true })),
     Pressed: ($, { key, keyboard }) => $.emit(PageMapEvent.Pressed({ key, keyboard })),
     PressedClose: ($) => $.emit(PageMapEvent.Closed()),
   },

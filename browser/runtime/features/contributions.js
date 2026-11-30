@@ -191,7 +191,7 @@ export function registerContribution({ key, target, source = target, read, activ
       if (command && run) {
         const { row, route } = command;
         invoke(
-          { id: route?.id ?? row.id, row, entry: { route }, key: undefined },
+          { id: route?.id ?? row.id, row, entry: { route } },
           run,
           context.origin ?? focused(),
         );

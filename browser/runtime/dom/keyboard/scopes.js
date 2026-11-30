@@ -66,6 +66,7 @@ import {
   titleOf,
   descriptionOf,
   live,
+  pressesButton,
   validateRows,
   word,
 } from "./bindings.js";
@@ -166,7 +167,6 @@ function buttonNames(source) {
   for (const scope of scopes) {
     if (scope.contextual || scope.sequence) continue;
     for (const row of scope.rows) {
-      if (!row.run && !row.runKey) continue;
       const routes = commandRoutes(row);
       for (const entry of routes.length ? routes : [row]) {
         const control = word(entry.control ?? row.control);
@@ -288,9 +288,9 @@ function nameButtons(source) {
     dirtyButtons.add(control);
   }
 }
-// The commands `control` can run now: its slice of the reading of each naming source
-// that stands, in the order the sources came to name it.
-function commandsAt(control) {
+// The rows that name `control` now: its slice of the reading of each naming source that
+// stands, in the order the sources came to name it, each once.
+function namesOf(control) {
   const found = [];
   const refs = namers.get(control);
   for (const ref of refs ?? []) {
@@ -300,20 +300,29 @@ function commandsAt(control) {
     for (const candidate of readingOf(source).get(control) ?? []) {
       const { scope, row, entry } = candidate;
       if (
-        projectedOnto(control, scope) ||
-        found.some((prior) => prior.row === row && prior.entry.id === entry.id)
+        !projectedOnto(control, scope) &&
+        !found.some((prior) => prior.row === row && prior.entry.id === entry.id)
       )
-        continue;
-      const run = commandRun(
-        row,
-        commandBinding(row, entry === row ? null : entry),
-        null,
-      );
-      if (run) found.push({ ...candidate, run });
+        found.push(candidate);
     }
   }
   return found;
 }
+// The commands `control` can run now, those of the rows naming it with a result.
+function commandsAt(control) {
+  return namesOf(control).flatMap((candidate) => {
+    const { row, entry } = candidate;
+    const run = commandRun(
+      row,
+      commandBinding(row, entry === row ? null : entry),
+      null,
+    );
+    return run ? [{ ...candidate, run }] : [];
+  });
+}
+// The rows naming `control` with no result of their own: its view hears its press.
+const viewedAt = (control) =>
+  namesOf(control).filter(({ row }) => !row.run && !row.runKey);
 // The one command a button answers now: the available declaration, or the first where
 // none is. Two available at once is an ambiguous button. A row that only adds a key to
 // press the button names it with no `run`, and claims nothing (control-keys.js).
@@ -390,13 +399,13 @@ function claimButton(control) {
   controlAvailabilityOutput(control, BUTTON_AVAILABILITY, {
     disabled: true,
     ariaDisabled: true,
-    runs: () => Boolean(pressedCommand(control)),
   });
   if (control.disabled) control.disabled = false;
   rememberScopedElement(control);
 }
 
-// The gesture a run belongs to, while it runs: what it will say it ran.
+// The gesture a run belongs to, while it runs: the key it was made with, whether any
+// step travels, and the command it will say it ran, if any yet.
 let gesture = null;
 // Run a command for the user, by its key, from the command reference or a menu, or by
 // a press of a button whose command Leaf runs, given the element the press came from,
@@ -406,31 +415,44 @@ let gesture = null;
 // the suite's shift watch reads it. A command run while another runs, as the button a
 // key presses or the command the reference lists, is that gesture's: the gesture says
 // the innermost ran, under the key the user pressed (`key`, none for a press of a
-// control or a pick from a list), and that it travelled if any step did. Each
+// control or a pick from a list), and that it travelled if any step did. A run that
+// only presses a button (bindings.js, `pressesButton`) is no command of its own: the
+// press says what it made (`wireButton`), and a press nothing takes says nothing. Each
 // command's words are read as it starts, since its run changes them. `title` names a
 // step the row takes in place of its `run`, as a close request's `keep`.
-export function invoke(invocation, run, from, title = null) {
+export function invoke(invocation, run, from, { key, title = null } = {}) {
   const { row, entry } = invocation;
   const route = entry.route;
   const outer = gesture;
-  gesture = {
-    id: invocation.id,
-    binding: outer ? outer.binding : invocation.key,
-    title: title ?? titleOf(route?.title === undefined ? row : route),
-    description: descriptionOf(route?.description === undefined ? row : route),
+  const mine = (gesture = {
+    key: outer ? outer.key : key,
     travels: Boolean(outer?.travels || row.travels),
-  };
+    said: pressesButton(run)
+      ? null
+      : {
+          id: invocation.id,
+          title: title ?? titleOf(route?.title === undefined ? row : route),
+          description: descriptionOf(route?.description === undefined ? row : route),
+        },
+  });
   try {
     run();
     const to = row.lands?.(from);
     if (to) focusDestination(to, "move");
   } finally {
-    const detail = gesture;
-    gesture = outer && detail;
-    if (!outer)
-      document.dispatchEvent(new window.CustomEvent("lf-command-invoked", { detail }));
+    gesture = outer;
+    if (outer) {
+      outer.travels = mine.travels;
+      outer.said = mine.said ?? outer.said;
+    } else if (mine.said)
+      document.dispatchEvent(
+        new window.CustomEvent("lf-command-invoked", {
+          detail: { ...mine.said, binding: mine.key, travels: mine.travels },
+        }),
+      );
   }
 }
+const noop = () => {};
 // The command a press of `control` runs now: undefined where no row runs its press, and
 // null where the one that does is unavailable. A row that only presses the button asks
 // the same (`claimButton`).
@@ -444,23 +466,43 @@ function pressedCommand(control) {
     ? command
     : null;
 }
-function wireButton(control) {
-  claimButton(control);
+// A button a row names hears its press here, as it reaches the button. Where a row runs
+// the press, this runs it and says so; where the button's own view hears the press, as
+// a row naming it with no `run` declares, the view has acted by now (Effect UI hears
+// clicks on the root element), and this says which command the press made: the first
+// such row live as the button is drawn. Either way the press is said once, and a key
+// that pressed the button is that press's gesture (`invoke`). A button only views hear
+// is wired without being claimed (`claim`), so nothing is written on it.
+function wireButton(control, claim = true) {
+  if (claim) claimButton(control);
   if (wiredButtons.has(control)) return;
   wiredButtons.add(control);
   control.addEventListener("click", (event) => {
-    if (event.defaultPrevented || event.button !== 0 || !control.isConnected) return;
+    if (event.button !== 0 || !control.isConnected) return;
     // The membership this task changed is read first: the marks, and every source owed
     // a reading, in the page or not.
     takeChanges();
     for (const source of [...dirtyElements, PAGE_SOURCE]) nameButtons(source);
     const command = pressedCommand(control);
-    if (command === undefined) return;
+    if (command === undefined) {
+      const viewed = viewedAt(control).find(
+        ({ scope, row, entry }) =>
+          (!scope.when || scope.when()) &&
+          commandAvailable(row, entry === row ? null : entry),
+      );
+      if (viewed) {
+        const { row, entry } = viewed;
+        const route = entry === row ? null : entry;
+        invoke({ id: entry.id, row, entry: { route } }, noop, control);
+      }
+      return;
+    }
+    if (event.defaultPrevented) return;
     event.preventDefault();
     if (!command) return;
     const { row, entry, run } = command;
     const route = entry === row ? null : entry;
-    invoke({ id: entry.id, row, entry: { route }, key: undefined }, run, control);
+    invoke({ id: entry.id, row, entry: { route } }, run, control);
   });
 }
 // A button is pressed as soon as it can be reached, which can be before the frame that
@@ -474,18 +516,18 @@ function declaredButtons(scope) {
   const found = [];
   if (scope.contextual || scope.sequence) return found;
   for (const row of scope.rows) {
-    if ((!row.run && !row.runKey) || typeof row.routes === "function") continue;
+    if (typeof row.routes === "function") continue;
     for (const entry of row.routes?.length ? row.routes : [row]) {
       const control = word(entry.control ?? row.control);
       if (control instanceof HTMLButtonElement && !projectedOnto(control, scope))
-        found.push(control);
+        found.push([control, Boolean(row.run || row.runKey)]);
     }
   }
   return found;
 }
 function wireButtons(buttons) {
-  for (const control of buttons) {
-    wireButton(control);
+  for (const [control, runs] of buttons) {
+    wireButton(control, runs);
     // The pass reads whether the declaration names it after all.
     dirtyButtons.add(control);
   }
@@ -1201,6 +1243,8 @@ function reflectButtonsTracked() {
   for (const control of dirty) {
     if (!(control instanceof HTMLButtonElement) || !commandsAt(control).length) {
       releaseButton(control);
+      if (control instanceof HTMLButtonElement && viewedAt(control).length)
+        wireButton(control, false);
       continue;
     }
     wireButton(control);

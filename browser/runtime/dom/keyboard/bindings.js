@@ -325,9 +325,6 @@ export const labelOf = (row) => {
 // Native and contribution painters identify their derived fields here. Availability
 // never reads its own previous paint as an input; source ARIA and disabled fieldsets
 // remain platform constraints. Each owner removes its claim when handing a node back.
-// An owner that runs the control's press also says whether a press runs now (`runs`),
-// which a row that only presses the control asks.
-
 const controlOutputs = new WeakMap();
 export function controlAvailabilityOutput(control, owner, fields = null) {
   let outputs = controlOutputs.get(control);
@@ -346,15 +343,9 @@ function disabledByFieldset(control) {
   }
   return false;
 }
-// A row that only presses a control asks the owner that runs its press, as the press
-// itself does, rather than the availability that owner last painted; with no such
-// owner, as where the control's own view hears the press, it reads the control as
-// drawn. The row that runs the press owns its output and doesn't read it back.
-function controlAvailable(control, presses = false) {
+function controlAvailable(control) {
   if (!control?.isConnected) return false;
   const outputs = [...(controlOutputs.get(control)?.values() ?? [])];
-  const runs = presses ? outputs.flatMap(({ runs }) => (runs ? [runs] : [])) : [];
-  if (runs.length) return runs.every((owner) => owner());
   const disabled = outputs.some((fields) => fields.disabled)
     ? disabledByFieldset(control)
     : control.matches(":disabled");
@@ -409,8 +400,7 @@ export const commandAvailable = (row, route = null) => {
   const reference = routedCommand(route);
   return (
     declaredCommandAvailable(row, route) &&
-    (control === undefined ||
-      controlAvailable(word(control), !row.run && !row.runKey)) &&
+    (control === undefined || controlAvailable(word(control))) &&
     (!reference || referencedCommandEntry(reference) !== null)
   );
 };
@@ -791,11 +781,16 @@ export function cycledRow(rows, current, dir) {
   return rows[(next + rows.length) % rows.length];
 }
 
+// The presses of a button Leaf makes for a row with no result of its own, which say
+// nothing themselves: the button's press says what it made (scopes.js, `invoke`).
+const buttonPresses = new WeakSet();
+export const pressesButton = (run) => buttonPresses.has(run);
 /** Native activation belongs to an HTML control; explicit command actions can name any Element. */
 export function nativePress(control) {
-  return control instanceof HTMLElement && control.isConnected
-    ? () => control.click()
-    : null;
+  if (!(control instanceof HTMLElement && control.isConnected)) return null;
+  const press = () => control.click();
+  if (control instanceof HTMLButtonElement) buttonPresses.add(press);
+  return press;
 }
 /** Capture a command's currently executable callback with the binding this entry owns.
  * A binding-dependent action has no keyless invocation. */

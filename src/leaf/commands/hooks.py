@@ -32,25 +32,24 @@ that names no turn can state when the turn ended (`ended_at`, in POSIX seconds),
 as the Interrupt from Pi's extension does (`state.close_session_turn` says which
 turns such a close leaves as they are).
 
-Most sessions with the plugin installed never claim a page, so in a session
-holding no claim the launcher answers each hook registered `--if-claimed`
-without starting uv (`bin/leaf`): Codex's tool hook, and every Claude Code hook
-but PreToolUse. Codex's other hooks record the provider turn a later claim rests
-on, so they always run. Claude Code's PreToolUse runs before each `leaf`
-command, and in such a session opens the turn the skipped prompt hook would have,
-so a claim that command makes joins it; of its runs for one tool call, one per
-registration the command matches, only the first does the turn's work
-(`state.first_hook_for_tool`). Hooks that do run with no retained claim avoid page
-reading, and import the harness
-declarations only once the payload names a session. Page-owning prompt and Stop
-hooks reach `hook_transport`; Codex's tool and Stop hooks reach its delivery
-records in `codex`. Claude Code's background Stop hook and Pi's extension watch
-between turns (`cmd_watch`), and Leaf's Claude Code hooks module follows the
-session's pages (`cmd_pages`) to draw them beside the prompt and to take the
-instructions Leaf lists for it, and reports what each came to with `--fork`
-(`cmd_fork`; `carrier.py`'s header holds that contract). The follower records the
-process it runs in, so a Stop can tell the user where Claude Code didn't load the
-module (`Harness.unloaded_module`). `leaf hook` (`cli.hook`) dispatches here.
+Most sessions with the plugin installed never claim a page, so a hook registered
+`--if-claimed` returns early in `main` without recording session state when the
+session holds no claim: Codex's tool hook, Antigravity's `PreInvocation` and `Stop`,
+and every Claude Code hook but PreToolUse. Codex's other hooks record the provider
+turn a later claim rests on, so they always run. Claude Code's PreToolUse runs
+before each `leaf` command, and in an unclaimed session opens the turn the skipped
+prompt hook would have, so a claim that command makes joins it; of its runs for one
+tool call, one per registration the command matches, only the first does the turn's
+work (`state.first_hook_for_tool`). Hooks that do run with no retained claim avoid
+page reading. Page-owning prompt and Stop hooks reach `hook_transport`; Codex's tool and
+Stop hooks reach its delivery records in `codex`. Claude Code's background Stop hook
+and Pi's extension watch between turns (`cmd_watch`), and Leaf's Claude Code hooks
+module follows the session's pages (`cmd_pages`) to draw them beside the prompt and
+to take the instructions Leaf lists for it, and reports what each came to with
+`--fork` (`cmd_fork`; `carrier.py`'s header holds that contract). The follower
+records the process it runs in, so a Stop can tell the user where Claude Code didn't
+load the module (`Harness.unloaded_module`). `leaf hook` (`cli.hook`) dispatches
+here.
 
 Claude Code's PostToolBatch carries pending input before the next model call,
 after successful or failed tools, using the same envelope and receipt as its
@@ -109,13 +108,29 @@ from leaf.base.state import (
     session_record,
     still_named,
     turn_closed,
-    worker_tool_batch,
 )
 from leaf.log.interaction_log import record_follower
 from leaf.records.transaction import owned_pages
 
 
-def cmd_hook(harness: str, payload: dict, *, _normalized: bool = False) -> None:
+def worker_tool_batch(harness: str, payload: dict) -> bool:
+    """A Claude Code subagent's batch, which names its parent's session and the
+    subagent (`agent_id`), but receives none of that session's input: the main
+    session owns its delivery and passes a subagent what it needs."""
+    return (
+        harness == "claude-code"
+        and payload.get("hook_event_name") == "PostToolBatch"
+        and bool(payload.get("agent_id"))
+    )
+
+
+def cmd_hook(
+    harness: str,
+    payload: dict,
+    *,
+    _normalized: bool = False,
+    unclaimed: bool = False,
+) -> None:
     """Answer one hook of `harness`, the name its registration passes."""
     from leaf.base.harness import HOOK_HARNESSES
 
@@ -123,8 +138,9 @@ def cmd_hook(harness: str, payload: dict, *, _normalized: bool = False) -> None:
         payload = HOOK_HARNESSES[harness].hook_payload(payload)
     event = payload.get("hook_event_name")
     buffer = io.StringIO()
-    with redirect_stdout(buffer):
-        _cmd_hook(harness, payload)
+    if not unclaimed:
+        with redirect_stdout(buffer):
+            _cmd_hook(harness, payload)
     output = buffer.getvalue()
     if output:
         sys.stdout.write(output)
@@ -155,7 +171,7 @@ def _cmd_hook(harness: str, payload: dict) -> None:
         if not first_hook_for_tool(sid, payload.get("tool_use_id")):
             return
         if not held_claims(sid):
-            # The launcher skipped this turn's prompt hook (`bin/leaf`),
+            # This turn's `--if-claimed` prompt hook skipped opening a turn,
             # so the turn a claim joins opens here, before the command.
             prompt_turn(sid, payload.get("turn_id"))
             return
@@ -488,8 +504,23 @@ def cmd_fork(payload: dict) -> dict | None:
     return taken(sid, payload)
 
 
+def read_payload() -> dict:
+    """Read one harness hook's JSON payload from stdin."""
+    try:
+        return json.load(sys.stdin)
+    except json.JSONDecodeError as error:
+        raise Refused(
+            f"hook expects the harness's JSON payload on stdin ({error.msg})"
+        ) from error
+
+
 def main(
-    harness: str, *, watch: bool = False, pages: bool = False, fork: bool = False
+    harness: str,
+    *,
+    if_claimed: bool = False,
+    watch: bool = False,
+    pages: bool = False,
+    fork: bool = False,
 ) -> None:
     """Read one harness payload and dispatch it.
 
@@ -508,17 +539,15 @@ def main(
     after the next run, as any failed watch does; the session's hooks can't run
     until that copy can start either.
     """
-    try:
-        payload = json.load(sys.stdin)
-    except json.JSONDecodeError as error:
-        raise Refused(
-            f"hook expects the harness's JSON payload on stdin ({error.msg})"
-        ) from error
+    payload = read_payload()
     from leaf.base.harness import HOOK_HARNESSES, hook_harness
 
     normalized = HOOK_HARNESSES[harness].hook_payload(payload)
     sid = normalized.get("session_id") or ""
-    if normalized.get("hook_event_name") == "PreToolUse" and sid:
+    unclaimed = if_claimed and (not sid or not held_claims(sid))
+    if unclaimed and (watch or pages or fork):
+        return
+    if not unclaimed and normalized.get("hook_event_name") == "PreToolUse" and sid:
         # Hooks run outside the harness's sandbox and shell commands inside it.
         # Claude Code's registration runs this only before a command naming
         # `leaf`, so a session that never runs one opens no road out (`bridge.py`).
@@ -543,7 +572,7 @@ def main(
         if woke:
             print(woke, flush=True)
         return
-    cmd_hook(harness, normalized, _normalized=True)
+    cmd_hook(harness, normalized, _normalized=True, unclaimed=unclaimed)
 
 
 def _watch_from_new_copy(harness: str, payload: dict) -> NoReturn:

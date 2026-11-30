@@ -34,6 +34,7 @@ import click
 from playwright.sync_api import Page
 
 from leaf_dev import ROOT
+from leaf_dev.animations import SCRIPT as ANIMATIONS_SCRIPT
 from leaf_dev.arms import authored_option, base_option, choose_arms, run_directory
 from leaf_dev.browser import (
     chosen_window,
@@ -78,8 +79,14 @@ def begin_frames(page: Page, expression: str) -> None:
     page.evaluate(BEGIN_FRAMES, expression)
 
 
+def begin_animations(page: Page) -> None:
+    page.evaluate(ANIMATIONS_SCRIPT.read_text())
+    page.evaluate("() => lfAnimations.begin()")
+
+
 STEPS = {
     "press": lambda page, key: page.keyboard.press(key),
+    "type": lambda page, text: page.keyboard.type(text),
     "click": lambda page, sel: page.locator(sel).first.click(),
     "focus": lambda page, sel: page.locator(sel).first.focus(),
 }
@@ -145,6 +152,12 @@ def source_path(value: str | None) -> Path | str | None:
     "from the first --do step until the page settles; its values are `frames`.",
 )
 @click.option(
+    "--animations",
+    is_flag=True,
+    help="Record finite Web Animations, shadow-root CSS transitions/animations, and "
+    "smooth scrolls started during --do steps or --journey; printed as `animations`.",
+)
+@click.option(
     "--log",
     type=click.Path(exists=True, dir_okay=False, path_type=Path),
     help="A JSON-lines file of events to admit before the page loads.",
@@ -195,6 +208,7 @@ def probe(
     steps,
     expression,
     frame_expression,
+    animations,
     log,
     shot,
     journey,
@@ -231,6 +245,7 @@ def probe(
 
     \b
       press:KEY     a key or chord, as Playwright names it (Tab, Shift+a)
+      type:TEXT     type characters into the focused element
       click:SEL     click the first element matching the CSS selector
       focus:SEL     focus it
 
@@ -278,6 +293,12 @@ def probe(
     its own reads before the runtime's rendering pass for that frame, and so sees the
     frame before. A frame an input reached before the read is left out
     (`leaf_dev.frames`), and a journey that navigates leaves no frames.
+
+    --animations records every finite Web Animation, CSS transition/animation (including
+    shadow roots), and multi-frame smooth scroll started during --do steps or --journey,
+    with no pauses added, and prints them in `animations` (each with `step`, `inputs`,
+    `at`, `kind`, `target`, `properties`, and `touches_active`, plus `duration`, `delay`,
+    and `easing` for animations and transitions).
 
     --journey loads a Python file with run(page), using the full Playwright API
     for clicks, typing, scrolling and assertions. --record DIR saves trace.zip
@@ -338,6 +359,30 @@ def probe(
             raise click.BadParameter(
                 "the journey must define run(page)", param_hint="--journey"
             )
+    if animations:
+
+        def tagged(
+            label: str, action: Callable[[Page], object]
+        ) -> Callable[[Page], object]:
+            def run_step(page: Page) -> object:
+                page.evaluate("name => globalThis.lfAnimations?.step(name)", label)
+                return action(page)
+
+            return run_step
+
+        steps = [
+            ("animations", begin_animations),
+            *[(label, tagged(label, action)) for label, action in steps],
+        ]
+        if run is not None:
+            steps.append(
+                (
+                    "animations:journey",
+                    lambda page: page.evaluate(
+                        "() => globalThis.lfAnimations?.step('journey')"
+                    ),
+                )
+            )
     if frame_expression:
         steps = [("frames", lambda page: begin_frames(page, frame_expression)), *steps]
     shots = run_directory(OUT) if shot else None
@@ -348,6 +393,11 @@ def probe(
             visit.doing = "frames"
             visit.reading["frames"] = visit.page.evaluate(
                 "() => globalThis.lfFrames?.end() ?? []"
+            )
+        if animations:
+            visit.doing = "animations"
+            visit.reading["animations"] = visit.page.evaluate(
+                "() => globalThis.lfAnimations?.end() ?? []"
             )
         if expression:
             visit.doing = "js"

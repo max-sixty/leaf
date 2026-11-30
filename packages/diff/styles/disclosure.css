@@ -1,9 +1,9 @@
 /* Native evidence closure folds its pixels while CSS retires its controls.
    Every opening is instant, including a reopen during an unfinished fold, and so is a
    closing from the keyboard on the fold's summary, whose focus the summary names its
-   fold to show (`--lf-focus-box`, base.css). The fold states its duration and
-   its content reads it, because a `:has()` before `::details-content` made every focus
-   move restyle the whole page in Chromium
+   fold to show (`--lf-focus-box`, base.css). The chevron turns at once wherever
+   keyboard focus makes the fold instant. The fold states its duration and its content reads it, because a `:has()` before
+   `::details-content` made every focus move restyle the whole page in Chromium
    (test_a_has_leads_only_to_a_subject_naming_an_element). The duration doesn't
    inherit, so changing it restyles the fold and its content's box, not every line. */
 @property --lf-fold-time {
@@ -23,6 +23,10 @@
     }
     :is(.lf-diff-fold, .lf-call-group)[data-lf-control-focus-visible] {
       --lf-fold-time: 0s;
+    }
+    :is(.lf-diff-fold, .lf-call-group)[data-lf-control-focus-visible]
+      > summary.lf-disclosure-marker::before {
+      transition: none;
     }
     .lf-diff-fold::details-content,
     .lf-call-group::details-content {

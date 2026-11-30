@@ -1248,7 +1248,7 @@ export function createMarginProjection({
   let railRoom = null;
   /** @param {readonly Entry[]} inventory */
   function renderNow(inventory) {
-    // Layout reads, so before this render's writes (browser/AGENTS.md).
+    // Layout reads, so before this render's writes (browser/runtime/AGENTS.md).
     const room = windowHoldsRail();
     const agent = agentName();
     const selected = card.selection();

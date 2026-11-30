@@ -194,7 +194,9 @@ import {
   effectiveScroller,
   onReadingInput,
   regionScrollBehavior,
+  readingRegion,
   readingRegionFor,
+  readingRegionOfBody,
   readingRegions,
   recentReadingRegion,
   regionsSettled,
@@ -2505,17 +2507,16 @@ export function createVersionController({
   const readerChose = (box, count) =>
     chosenSince(box, Math.max(count, ownEnd.get(box) ?? 0));
   // The bounded region scrolling a box, null for the page, undefined for neither.
-  const regionForBox = (box) =>
-    box === pageScroller
-      ? null
-      : readingRegions().find(
-          (region) => region.body === box && regionScrollBehavior(region) === "bounded",
-        );
+  const regionForBox = (box) => {
+    if (box === pageScroller) return null;
+    const region = readingRegionOfBody(box);
+    return region && regionScrollBehavior(region) === "bounded" ? region : undefined;
+  };
   const boxOf = (node) => effectiveScroller(containingReadingRegionFor(node));
   const dropGonePlaces = () => {
-    const present = new Set(readingRegions().map(({ id }) => id));
     for (const map of [places, subjectPlaces])
-      for (const id of map.keys()) if (id !== PAGE && !present.has(id)) map.delete(id);
+      for (const id of map.keys())
+        if (id !== PAGE && !readingRegion(id)) map.delete(id);
   };
 
   // A place is the reader's when they chose a scroll in its box since it was last
@@ -2524,7 +2525,8 @@ export function createVersionController({
   // scroll layout made, a clamp or an anchoring adjustment, records nothing, and a box's
   // first place, taken as the page arrives, ranks below every one the reader made.
   function recordPlaces(boxes, { currentLocation = false } = {}) {
-    if (shifting || compositionChanges.size || !regionsSettled()) return;
+    if (shifting || compositionChanges.size || !regionsSettled([...boxes, focused()]))
+      return;
     dropGonePlaces();
     for (const box of boxes) {
       const region = regionForBox(box);
@@ -2596,10 +2598,7 @@ export function createVersionController({
       }
       return before;
     };
-    const idOf = (box) =>
-      box === pageScroller
-        ? PAGE
-        : readingRegions().find(({ body }) => body === box)?.id;
+    const idOf = (box) => (box === pageScroller ? PAGE : readingRegionOfBody(box)?.id);
     for (const shift of shifted) {
       if (shift.region === null || !shownRegionBounds(shift.region)) continue;
       const { from, to, returned } = shift;
@@ -2709,7 +2708,11 @@ export function createVersionController({
       unwait();
       standDown();
       const mine = turn;
-      unwait = afterSettling(() => prepared() && (regionsSettled() ? close() : wait()));
+      // A held box far off screen is checked too, as a record checks its own box.
+      const held = () => [...holds.values()].map(({ box }) => box.deref());
+      unwait = afterSettling(
+        () => prepared() && (regionsSettled(held()) ? close() : wait()),
+      );
       cap = setTimeout(
         () => nextAnimation(() => nextAnimation(() => mine === turn && close())),
         SETTLING_MS,

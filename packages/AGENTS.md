@@ -19,7 +19,7 @@ So a change that finds a widget needing something of Leaf asks:
   meets one with its own stylesheet and the library, or goes without.
 - **Whether the widget needs Leaf for this at all.** HTML, CSS and the browser's own
   APIs add nothing to the interface. Neither does shared web code that keeps none of
-  the page's state, which belongs in the library (`../browser/AGENTS.md`, "The library
+  the page's state, which belongs in the library (`../browser/runtime/AGENTS.md`, "The library
   of shared web code").
 - **Whether Leaf can do it without the widget's help.** Every widget that draws moves
   to `defineWidget` (`../browser/AGENTS.md`, "Renderers"), and Leaf sets the properties

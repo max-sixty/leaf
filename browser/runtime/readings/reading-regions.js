@@ -76,10 +76,17 @@ import { installScrollerLookup } from "./scroll-containers.js";
 export { scrollersOf } from "./scroll-containers.js";
 import { stageOf, watchArrivals } from "../dom/arrivals.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { landingBand, shownRect, userScrollport } from "../dom/geometry.js";
+import {
+  landingBand,
+  nearObserver,
+  shownRect,
+  userScrollport,
+} from "../dom/geometry.js";
 import {
   closestAcross,
   isElement,
+  eachRenderedElement,
+  openRoot,
   skipped,
   under,
   renderedUnder,
@@ -128,7 +135,8 @@ const current = (region) => regions.get(region.id) === region && live(region);
 function* regionsAround(node, index) {
   readMarks();
   for (let at = node; at; at = renderedParent(at))
-    if (isElement(at)) yield* (index.get(at) ?? []).filter(current);
+    if (isElement(at))
+      for (const region of index.get(at) ?? []) if (current(region)) yield region;
 }
 
 // Three questions about a region's visibility, each asked where its cost and answer fit:
@@ -183,17 +191,18 @@ export function registerReadingRegion({ id, host, body, onReach = undefined }) {
   byHost.set(host, [...(byHost.get(host) ?? []), region]);
   byBody.set(body, [...(byBody.get(body) ?? []), region]);
   sizes.observe(host);
+  near.observe(body);
   return () => {
     if (regions.get(id) === region) regions.delete(id);
-    byHost.set(
-      host,
-      (byHost.get(host) ?? []).filter((other) => other !== region),
-    );
-    byBody.set(
-      body,
-      (byBody.get(body) ?? []).filter((other) => other !== region),
-    );
-    sizes.unobserve(host);
+    const onHost = (byHost.get(host) ?? []).filter((other) => other !== region);
+    byHost.set(host, onHost);
+    if (!onHost.length) sizes.unobserve(host);
+    const onBody = (byBody.get(body) ?? []).filter((other) => other !== region);
+    byBody.set(body, onBody);
+    if (!onBody.length) {
+      near.unobserve(body);
+      nearby.delete(body);
+    }
     stopReaching();
   };
 }
@@ -262,6 +271,13 @@ export function showReadingSubject(body, subject, render) {
 export const readingRegion = (id) => {
   const region = id == null ? undefined : registered().get(id);
   return live(region) ? regionRecord(region) : undefined;
+};
+
+// The region whose body is `box`, as a box that scrolls names the region it scrolls.
+export const readingRegionOfBody = (box) => {
+  readMarks();
+  const region = box ? byBody.get(box)?.find(current) : undefined;
+  return region && regionRecord(region);
 };
 
 export const readingRegions = () =>
@@ -500,40 +516,95 @@ const pageMoved = (now = pageGeometry()) => {
   return false;
 };
 
-// Whether the page and every region stand as last seen. A layout that has handed a
-// region to another scroller or rewrapped it or the page, before the observer below has
-// announced it, is not a place to record the user's position in: the words have already
-// moved under the reader (a flow page clamps as its content leaves), and the restore the
-// announcement brings would return them to that moved place. A region hidden from layout
-// shows no words to move, and measuring one in skipped content would lay out what it
-// skips.
-export const regionsSettled = () =>
-  viewportHeight === innerHeight &&
-  !pageMoved() &&
-  [...registered().values()].every(
-    (region) =>
-      !live(region) ||
+// Whether the page and every region near the window stand as last seen. A layout that
+// has handed a region to another scroller or rewrapped it or the page, before the
+// observer below has announced it, is not a place to record the user's position in: the
+// words have already moved under the reader (a flow page clamps as its content leaves),
+// and the restore the announcement brings would return them to that moved place. A
+// region hidden from layout shows no words to move, and measuring one in skipped content
+// would lay out what it skips. A region more than a screen from the window
+// (`nearObserver`, dom/geometry.js) is left out too: changing below the window it moves
+// no word on screen, and above it scroll anchoring holds them still, so the place reads
+// the same before the announcement as after, and the question costs what the window
+// shows rather than what the page holds. The observer watches each region's body, where
+// its words stand.
+//
+// The observer hears a jump a frame late, so the regions around each node in `at` are
+// asked too: those whose body holds the node, and the nearest whose host does, as a
+// pane's does its header. A record names the box it reads and the place the user stands,
+// which a jump may have brought from far away as it changed.
+//
+// A region that stands otherwise than last seen with no size change to announce it, as a
+// body whose overflow a class turns off, is read again before the next frame paints,
+// which announces it, so a record waits for that rather than for some box to resize.
+const nearby = new Set();
+// An entry can arrive for a body whose last region has let go of it, as Firefox and
+// WebKit deliver one queued before the body was unobserved.
+const near = nearObserver((entries) => {
+  for (const { target, isIntersecting } of entries)
+    if (isIntersecting && byBody.get(target)?.length) nearby.add(target);
+    else nearby.delete(target);
+});
+const unannounced = new Set();
+let announcing = 0;
+export function regionsSettled(at = []) {
+  readMarks();
+  if (viewportHeight !== innerHeight || pageMoved()) return false;
+  const asked = new Set();
+  const moved = (region) => {
+    if (asked.has(region)) return false;
+    asked.add(region);
+    if (
+      !region ||
+      !current(region) ||
       !region.scroller ||
       !shown(region) ||
-      asSeen(region, effectiveScroller(region), region.host.offsetWidth),
-  );
+      asSeen(region, effectiveScroller(region), region.host.offsetWidth)
+    )
+      return false;
+    unannounced.add(region);
+    announcing ||= nextRender(() => {
+      announcing = 0;
+      const owed = [...unannounced];
+      unannounced.clear();
+      measureRegions(owed);
+    });
+    return true;
+  };
+  const around = [...at].flatMap((node) => [
+    ...regionsAround(node, byBody),
+    regionAt(node),
+  ]);
+  const shownNear = [...nearby].flatMap((body) => byBody.get(body) ?? []);
+  return [...shownNear, ...around].filter(moved).length === 0;
+}
 
-// Every shown region's scroller and width as last seen, and the page's geometry, so a
+// Each shown region's scroller and width as last seen, and the page's geometry, so a
 // size change that hands a region to a different scroller, or rewraps it or the page, is
-// announced once, after layout has produced it. A hidden region keeps what was last seen
-// of it and is compared again once it shows. Read on the observer's delivery, which
-// follows layout; nothing here writes a box it observes.
-function measureRegions() {
+// announced once, after layout has produced it. A delivery reads again the regions whose
+// hosts it names and those near the window, so a change near the window that resized no
+// host, as a pane's overflow turning off at a breakpoint, is announced with the layout
+// that came with it. A region that changed scroller has every region its body draws read
+// with it, since those take their scroller from it, and one handoff is announced as one
+// shift. Every shown region is read again where the window's height changed, which
+// shifts them all. A hidden region keeps what was last seen of it and is compared again
+// once it shows. Read on the observer's delivery, which follows layout; nothing here
+// writes a box it observes.
+function measureRegions(asked) {
   const viewportChanged = viewportHeight !== innerHeight;
   viewportHeight = innerHeight;
   const shifted = [];
-  for (const region of registered().values()) {
-    if (!live(region) || !shown(region)) continue;
+  const read = new Set();
+  // Reads `region` again, and says whether it changed scroller.
+  const measure = (region) => {
+    if (read.has(region) || !current(region) || !shown(region)) return false;
+    read.add(region);
     const scroller = effectiveScroller(region);
     const width = region.host.offsetWidth;
     // A region concealed when last measured, as a closed disclosure's, returns: its
     // words stood in no scroller meanwhile, though one carried its box.
     const away = concealed(region);
+    const handed = region.scroller !== null && region.scroller !== scroller;
     if (region.scroller && (viewportChanged || !asSeen(region, scroller, width)))
       shifted.push({
         region: regionRecord(region),
@@ -544,6 +615,40 @@ function measureRegions() {
     region.scroller = scroller;
     region.width = width;
     region.away = away;
+    return handed;
+  };
+  // The regions whose bodies `body` draws, slotted ones and those in stages included, as
+  // `effectiveScroller` climbs to it. A box this delivery has walked already, as the body
+  // of a handoff inside this one, is not walked again.
+  const walked = new Set();
+  const inside = (body) => {
+    const found = [];
+    const visit = (node) => {
+      walked.add(node);
+      eachRenderedElement(
+        node,
+        (child) => {
+          if (walked.has(child)) return;
+          found.push(...(byBody.get(child) ?? []));
+          visit(child);
+        },
+        stagedRoot,
+      );
+    };
+    visit(body);
+    return found;
+  };
+  if (viewportChanged || !asked)
+    for (const region of registered().values()) measure(region);
+  else {
+    readMarks();
+    // A region `measure` read already answers that it changed nothing, so a region a
+    // walk found is not walked from again.
+    for (const region of [
+      ...asked,
+      ...[...nearby].flatMap((body) => byBody.get(body) ?? []),
+    ])
+      if (measure(region)) for (const inner of inside(region.body)) measure(inner);
   }
   const now = pageGeometry();
   const previousPage = pageSeen;
@@ -552,11 +657,16 @@ function measureRegions() {
   pageSeen = now;
   if (shifted.length) notify({ phase: "shift", shifted });
 }
-const sizes = sizeObserver(measureRegions);
+const stagedRoot = (host) => stageOf(host) ?? openRoot(host);
+const sizes = sizeObserver((entries) =>
+  measureRegions(entries.flatMap(({ target }) => byHost.get(target) ?? [])),
+);
 sizes.observe(pageScroller);
 // A flowing region need not resize when only the window's height changes.
 // Share the observer's comparison so one reflow produces one shift reading.
-addEventListener("resize", () => nextRender(measureRegions), { passive: true });
+addEventListener("resize", () => nextRender(() => measureRegions(null)), {
+  passive: true,
+});
 
 // The regions the page's marks state (the header): each marked body with the name and
 // host it is registered under, so a body offered again as it stood costs one climb.

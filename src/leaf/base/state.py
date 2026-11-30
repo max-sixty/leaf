@@ -1,12 +1,11 @@
-"""Dependency-free machine storage, the persisted record (`Record`) and the page
-protocol that versions it (`kernel_protocol`), and the session lifecycle authority.
+"""Machine storage, the persisted record (`Record`) and the page protocol that
+versions it (`kernel_protocol`), and the session lifecycle authority.
 
-The standalone SessionEnd entry runs on system Python 3.9 without a managed
-Leaf environment. One atomic record owns harness lifetime, generation, turn identity
-and dated opening/ending evidence. Claims reference its generation; ending the
-generation invalidates them without page discovery, page locks or claim rewrites.
-Desktop instance unloading closes observations while retaining chat ownership.
-A session's end removes the files nothing will read again (`_retire`).
+One atomic record owns harness lifetime, generation, turn identity and dated
+opening/ending evidence. Claims reference its generation; ending the generation
+invalidates them without page discovery, page locks or claim rewrites. Desktop
+instance unloading closes observations while retaining chat ownership. A session's
+end removes the files nothing will read again (`_retire`).
 
 This module alone says what phase a session's turn is in. Its stamps encode four:
 no turn yet, open, closed and ended. Ending a session closes its turn too, and a
@@ -37,19 +36,17 @@ import os
 import re
 import secrets
 import stat
-import sys
 import tempfile
 import time
 from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Generic, TypeVar, cast
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from typing import TypeGuard
 
 # Installation paths start at the plugin, independent of its instruction skills.
-# Keep this locator dependency-free for standalone SessionEnd and cold hooks.
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -425,10 +422,9 @@ def installed_protocol() -> int:
 
 # Every declared `Record` by its kind, which names one shape.
 RECORDS: dict = {}
-_RecordValue = TypeVar("_RecordValue", bound=Mapping[str, object])
 
 
-class Record(Generic[_RecordValue]):
+class Record[RecordValue: Mapping[str, object]]:
     """One kind of JSON object Leaf keeps outside a page's log and document, such as
     a page's drafts, a claim or a session's lifecycle.
 
@@ -487,26 +483,26 @@ class Record(Generic[_RecordValue]):
         a watch or a stamp as well as a read or a write, names it so."""
         return path.with_name(f"{path.stem}@{self.since}{path.suffix}")
 
-    def read(self, path: Path) -> _RecordValue | None:
+    def read(self, path: Path) -> RecordValue | None:
         """The record at `path`, less its `format`, or None where there is none of
         this shape, as where a hand edit left an object without its `format`."""
         stored = stored_record(self.file(path))
         if stored is None or stored.pop("format", None) != self.format:
             return None
-        return cast(_RecordValue, stored)
+        return cast(RecordValue, stored)
 
-    def stored(self, value: _RecordValue) -> dict:
+    def stored(self, value: RecordValue) -> dict:
         """`value` as `write` stores it, led by its `format`."""
         return {"format": self.format} | {
             name: item for name, item in value.items() if name != "format"
         }
 
-    def encode(self, value: _RecordValue) -> bytes:
+    def encode(self, value: RecordValue) -> bytes:
         """The bytes `write` writes, for a writer that replaces several files at
         once (`file` names each)."""
         return json_bytes(self.stored(value))
 
-    def write(self, path: Path, value: _RecordValue) -> _RecordValue:
+    def write(self, path: Path, value: RecordValue) -> RecordValue:
         """Atomically replace the record at `path`, preserving a regular target's
         mode, and return `value` as `read` will."""
         target = self.file(path)
@@ -1394,41 +1390,3 @@ def drop_locator(session_id: str, name: str) -> None:
     (partition / name).unlink(missing_ok=True)
     with contextlib.suppress(OSError):
         partition.rmdir()
-
-
-def worker_tool_batch(harness: str, payload: dict) -> bool:
-    """A Claude Code subagent's batch, which names its parent's session and the
-    subagent (`agent_id`), but receives none of that session's input: the main
-    session owns its delivery and passes a subagent what it needs. Both the
-    standalone gate and the full hook skip it."""
-    return (
-        harness == "claude-code"
-        and payload.get("hook_event_name") == "PostToolBatch"
-        and bool(payload.get("agent_id"))
-    )
-
-
-def main() -> None:
-    payload = json.load(sys.stdin)
-    if payload.get("hook_event_name") == "SessionEnd":
-        end_harness_instance(payload.get("session_id") or "")
-
-
-if __name__ == "__main__":
-    # `bin/leaf` asks this before starting uv for a hook registered `--if-claimed`,
-    # with -S, so no site packages load. A hook it skips takes about 25 ms in
-    # place of about 70 for starting the package (measured on macOS). Only status
-    # 3 skips the hook; any failure runs it whole.
-    if len(sys.argv) == 3 and sys.argv[1] == "hook-gate":
-        payload = json.load(sys.stdin)
-        harness = sys.argv[2]
-        if worker_tool_batch(harness, payload):
-            sys.exit(3)
-        sid = payload.get("session_id") or payload.get("conversationId") or ""
-        if held_claims(sid):
-            sys.exit(0)
-        if harness == "antigravity":
-            event = payload.get("hookEventName") or payload.get("hook_event_name")
-            print('{"decision":"allow"}' if event == "Stop" else "{}")
-        sys.exit(3)
-    main()

@@ -58,6 +58,16 @@
   inherits: true;
   initial-value: 520ms;
 }
+/* Non-inheriting colour carrier used by `backgroundFlash` (runtime/dom/motion.js) to
+   resolve `--lf-hi-tint` in an element's own `color-scheme` and local `--lf-paper` so
+   Firefox interpolates the flash smoothly instead of snapping `var()` discretely.
+   Registering `--lf-hi-tint` itself as inheriting would pin it to `:root`'s scheme and
+   break dark subtrees such as `<lf-code>`. */
+@property --lf-flash-tint {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
 /* Registered as a length so it computes to one, which the comment placement reads back
    to stand a thread card clear of a region's mark (comment-placement.js, `subjectGap`). */
 @property --lf-focus-region-room {

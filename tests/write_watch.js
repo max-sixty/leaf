@@ -373,25 +373,29 @@
     record.oldValue === null &&
     through.some((value) => value !== null) &&
     focusGuards.has(record.target);
-  // Margin layout verifies that authored CSS actually supplies a requested grid shift.
-  // An ignored request is withdrawn in the same reading; every other style member
-  // must remain unchanged. A settled failed placement must not probe again (the
-  // authored-track browser test separately asserts zero subsequent mutations).
-  const columnProbe = ({ record, through }) => {
-    if (record.attributeName !== "style" || record.target !== document.body)
-      return false;
-    const withoutShift = (value) => {
-      const style = document.createElement("div").style;
-      style.cssText = value ?? "";
-      style.removeProperty("--lf-column-shift");
-      return style.cssText;
+  // A synchronous inline-style probe that sets one custom property, reads its resolved
+  // value, and withdraws it in the same turn without altering any other style member:
+  // margin layout's `--lf-column-shift` probe on `document.body` and `backgroundFlash`'s
+  // `--lf-flash-tint` colour-scheme probe (`dom/motion.js`).
+  const styleProbe =
+    (property, target = null) =>
+    ({ record, through }) => {
+      if (record.attributeName !== "style" || (target && record.target !== target))
+        return false;
+      const without = (value) => {
+        const style = document.createElement("div").style;
+        style.cssText = value ?? "";
+        style.removeProperty(property);
+        return style.cssText;
+      };
+      const before = without(record.oldValue);
+      return (
+        through.some((value) => value !== record.oldValue) &&
+        through.every((value) => without(value) === before)
+      );
     };
-    const before = withoutShift(record.oldValue);
-    return (
-      through.some((value) => value !== record.oldValue) &&
-      through.every((value) => withoutShift(value) === before)
-    );
-  };
+  const columnProbe = styleProbe("--lf-column-shift", document.body);
+  const flashTintProbe = styleProbe("--lf-flash-tint");
   const putBack = ({ record, through }) =>
     (record.attributeName === "tabindex" &&
       record.oldValue === null &&
@@ -400,6 +404,7 @@
       record.target.matches(".lf-margin-cluster") &&
       through.every((value) => sameTokens(tokens(value), tokens(record.oldValue)))) ||
     columnProbe({ record, through }) ||
+    flashTintProbe({ record, through }) ||
     nativeFocusGuard({ record, through });
   // An element reference set through reflection (`ariaDetailsElements`, and the rest of
   // the aria-*Elements family) writes an empty attribute whatever the elements are, so

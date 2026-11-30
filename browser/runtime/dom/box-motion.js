@@ -745,7 +745,6 @@ export function boxMotion({
     if (theirs() === "send" || drawnFrom) flushFocusPaint();
     timing = { duration, easing };
     rebase();
-    const wasDrawn = drawnFrom !== null;
     if (drawnFrom) {
       rests = new Map([[box, drawnFrom]]);
       motions = new Map();
@@ -902,15 +901,16 @@ export function boxMotion({
     shapeUntil = compact ? 0.55 : 1;
     rtl = boxStyle.direction === "rtl";
     // Every part moves on one clock, through the one door for motion; it plays here,
-    // since this reading found that it does. A fresh send anchors that clock to when its
-    // gesture began (`gestureAt`), so the first painted frame after the field empties is
-    // already moving rather than frozen at progress 0; cap the head start at one frame
-    // so slower prep (such as a comment send opening its card) still emerges smoothly.
+    // since this reading found that it does. A fresh gesture-driven move anchors that
+    // clock to when its gesture began (`gestureAt`), so the first painted frame after a
+    // send or press is already moving rather than frozen at progress 0; cap the head
+    // start at one frame so slower prep (such as a comment send opening its card) still
+    // emerges smoothly.
     const timeline = document.timeline.currentTime;
     const origin =
       progress === 1 &&
       gesture !== null &&
-      (gesture === "send" || wasDrawn) &&
+      gesture !== "typing" &&
       typeof timeline === "number" &&
       Number.isFinite(timeline)
         ? Math.max(gestureAt, timeline - 16)
@@ -922,11 +922,7 @@ export function boxMotion({
         easing,
         pseudoElement,
       });
-      if (animation) {
-        if (origin !== null && animation.playState === "running")
-          animation.startTime = origin;
-        running.push(animation);
-      }
+      if (animation) running.push(animation);
       return animation;
     };
     /** @param {Box} from @param {Box} to @param {number} grow @param {Radii} radii @param {boolean} [compact] */
@@ -1076,27 +1072,37 @@ export function boxMotion({
     }
 
     // Drawn where its layout puts it, cut to its outline growing from where it stood.
-    // Cancel any carrying ancestor: native scroll and landing already put its content
-    // where it belongs, so inheriting that carry would move it away and back.
+    // Cancel any carrying ancestor when the top stayed or rose: native scroll and landing
+    // already put its content where it belongs, so inheriting that carry would move it
+    // away and back. When a resizing scroller's top moved down (as a tall composer
+    // shrinking past a short sent turn does), carry its top from where it stood so its
+    // native overflow clip stays flush with the header above it instead of slicing the
+    // riding transcript.
     /** @param {Part} part @param {Box} from */
     const grow = (part, from) => {
       const to = part.box;
-      motions.set(part.element, { from: to, to });
-      carry(part, to);
+      const carryTop = to.top > from.top + 0.5;
+      const dy = carryTop ? from.top - to.top : 0;
+      const at = carryTop ? shifted(to, 0, dy) : to;
+      motions.set(part.element, { from: at, to });
+      carry(part, at);
       // On a send in a foot-anchored box, the emptied composer below the scroller stays
       // pinned to the box's foot, so room the scroller gains at its bottom is already
       // open inside the box rather than growing outside it.
       const bottom =
         gesture === "send" &&
         near(boxFrom.bottom, boxAt.bottom) &&
-        to.bottom <= boxFrom.bottom + 0.5
+        to.bottom + dy <= boxFrom.bottom + 0.5
           ? 0
-          : to.bottom - from.bottom;
+          : to.bottom + dy - from.bottom;
       cutFrom(
         part.element,
-        [from.top - to.top, to.right - from.right, bottom, from.left - to.left].map(
-          (inset) => Math.max(0, inset),
-        ),
+        [
+          from.top - at.top,
+          to.right - from.right,
+          bottom,
+          from.left - to.left,
+        ].map((inset) => Math.max(0, inset)),
         radiiOf(part.style),
       );
     };
@@ -1327,6 +1333,11 @@ export function boxMotion({
     // and lets what it carries stand past its rest outline on the way.
     hold(box, "backgroundColor", "transparent");
     hold(box, "overflow", "visible");
+    // Anchor all started animations to `origin` only once `place()` and `standStreams()`
+    // have finished reading layout at progress 0.
+    if (origin !== null)
+      for (const animation of running)
+        if (animation.playState === "running") animation.startTime = origin;
     // A ring the box or a part it resizes wears on its ::after can't be held before it
     // arrives: that box exists only while the focus paint marks the element or the one
     // it shows focus for, and a motion started for it before then never reaches it, nor

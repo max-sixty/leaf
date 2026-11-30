@@ -463,8 +463,13 @@ body {
     /* The chrome's root follows body (above), so it reads body's stamp as a sibling. */
     html[data-lf-interactive] body:not([data-lf-presented]),
     html[data-lf-interactive] body:not([data-lf-presented]) *,
+    html[data-lf-interactive] body:not([data-lf-presented]) *::before,
+    html[data-lf-interactive] body:not([data-lf-presented]) *::after,
     html[data-lf-interactive] body:not([data-lf-presented]) ~ .lf-chrome,
-    html[data-lf-interactive] body:not([data-lf-presented]) ~ .lf-chrome * {
+    html[data-lf-interactive] body:not([data-lf-presented]) ~ .lf-chrome *,
+    html[data-lf-interactive] body:not([data-lf-presented]) ~ .lf-chrome *::before,
+    html[data-lf-interactive] body:not([data-lf-presented]) ~ .lf-chrome *::after {
+      animation: none !important;
       transition: none !important;
     }
     /* A declared shadow tree cannot see body's stamp, so transition suppression

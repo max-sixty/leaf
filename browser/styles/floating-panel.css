@@ -56,6 +56,7 @@
        and a band of the page above the box, so a long thread or list reads in most of
        the window while the page still shows over it. */
     --lf-fp-view-height: calc(100dvh - var(--lf-foot-room) - 160px);
+    --lf-fp-head-height: calc(8px + var(--lf-msg-head-height));
   }
   /* The panel's motion, which its script reads off the panel (panel/floating-panel.js,
      `followBox` and `showView`) and its menu's arrival here shares. A change of the
@@ -149,6 +150,24 @@
        stands at its foot beside the field (dom/scrolling.js, `keepFoot`). */
     max-height: calc(
       100dvh - var(--lf-head-room) - 2 * var(--lf-floating-gap) - var(--lf-safe-bottom)
+    );
+  }
+  /* An open view reaches its headroom cap on the card rather than the stage alone, so
+     typing a multi-line draft shares that box (the view flex-shrinking while `keepFoot`
+     holds its last turn above the field) instead of lifting the panel top and dropping it
+     back down on send. The 80dvh floor keeps short split-screen windows from squeezing
+     the stage under a multi-line draft. More room still uses the full viewport headroom. */
+  .lf-floating-panel[data-lf-open]:not([data-lf-expanded]) .lf-fp-card {
+    max-height: min(
+      calc(
+        100dvh - var(--lf-head-room) - 2 * var(--lf-floating-gap) - var(--lf-safe-bottom)
+      ),
+      max(
+        calc(
+          var(--lf-fp-view-height) + var(--lf-floating-row) + var(--lf-fp-head-height)
+        ),
+        80dvh
+      )
     );
   }
   .lf-fp-inner {
@@ -969,7 +988,7 @@
     gap: 2px;
     /* Its padding over a head's height, which holds a line of the name face, so a
        title arriving never makes the line taller (surfaces.css). */
-    min-height: calc(8px + var(--lf-msg-head-height));
+    min-height: var(--lf-fp-head-height);
     padding: 8px var(--lf-thread-pad) 0 var(--lf-fp-text-edge);
     box-sizing: border-box;
   }
@@ -1229,14 +1248,13 @@
     padding: 0 8px;
   }
 
-  /* The stage holds the view to its cap, and to what the box leaves it under a long
-     draft (`.lf-fp-card`), the height a list holds against news included. */
+  /* The stage fills what `.lf-fp-opened` leaves it under `.lf-fp-card`'s cap, the height
+     a list holds against news included. */
   .lf-fp-stage {
     position: relative;
     display: grid;
     grid-template-rows: minmax(0, 1fr);
     min-height: 0;
-    max-height: var(--lf-fp-view-height);
   }
   .lf-fp-stage:empty {
     display: none;
@@ -2077,11 +2095,6 @@
     }
     .lf-fp-page {
       min-height: 44px;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .lf-fp-peek {
-      transition: none;
     }
   }
   @media (forced-colors: active) {

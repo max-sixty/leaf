@@ -220,12 +220,3 @@ details[data-lf-dial-ghost="comes"] > summary,
     inline-size var(--lf-motion-fold) var(--lf-motion-ease),
     block-size var(--lf-motion-fold) var(--lf-motion-ease);
 }
-@media (prefers-reduced-motion: reduce) {
-  [data-lf-dial-ghost="goes"],
-  .lf-dial-hang,
-  .lf-dial-hang-page,
-  .lf-dial-hang-bars,
-  .lf-dial-hang-frame {
-    transition: none;
-  }
-}

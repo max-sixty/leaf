@@ -151,6 +151,7 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
     source = leaf_page(
         "Motion inputs",
         '<h1>Motion inputs</h1><p id="subject">A visible arrival.</p>'
+        '<p id="styled" style="letter-spacing: normal;">Styled arrival.</p>'
         '<lf-suggestion id="edit"><lf-old><p>Before</p></lf-old>'
         "<lf-new><p>After</p></lf-new></lf-suggestion>",
         head="""<style>:root {
@@ -171,13 +172,27 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
       chrome.append(arrival);
       const cssArrival = getComputedStyle(arrival).animationDuration;
       const cssFold = getComputedStyle(document.querySelector('lf-old')).transitionDuration;
-      const animation = backgroundFlash(document.querySelector('#subject'));
+      const subject = document.querySelector('#subject');
+      const animation = backgroundFlash(subject);
       const played = animation.effect.getTiming().duration;
+      const flashColor = animation.effect.getKeyframes()[0]?.backgroundColor ?? '';
       animation.finish();
+      // A repeat flash leaves no empty `style=""` attribute behind, and flashing an
+      // already-styled element preserves its inline style without write-watch noise.
+      const leakedStyle = subject.hasAttribute('style');
+      backgroundFlash(subject)?.finish();
+      const styled = document.querySelector('#styled');
+      backgroundFlash(styled)?.finish();
+      const keptStyle = styled.getAttribute('style');
       arrival.remove();
-      return {cssArrival, cssFold, played, fold: motionTime('--lf-motion-fold'),
+      return {cssArrival, cssFold, played, flashColor, leakedStyle, keptStyle,
+        fold: motionTime('--lf-motion-fold'),
         agent: motionTime('--lf-motion-agent-arrival')};
     }""")
+    flash_color = result.pop("flashColor")
+    assert flash_color and not flash_color.startswith("var("), flash_color
+    assert result.pop("leakedStyle") is False
+    assert result.pop("keptStyle") == "letter-spacing: normal;"
     assert result == {
         "cssArrival": "0.91s",
         "cssFold": "0.17s",
@@ -185,6 +200,32 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
         "fold": 170,
         "agent": 910,
     }
+    # Under reduced motion, state.css collapses durations to 0.01ms without setting
+    # `animation: none` (so `animationend` cleanup still fires) and preserves anti-flicker
+    # delays such as `[aria-busy="true"]`'s 200ms grace period.
+    page.emulate_media(reduced_motion="reduce")
+    reduced = page.evaluate("""() => {
+      const chrome = document.querySelector('.lf-chrome');
+      const arrival = document.createElement('button');
+      arrival.className = 'lf-margin-face';
+      arrival.dataset.lfAgentArrival = '1';
+      const busy = document.createElement('button');
+      busy.setAttribute('aria-busy', 'true');
+      chrome.append(arrival, busy);
+      const arrivalStyle = getComputedStyle(arrival);
+      const busyStyle = getComputedStyle(busy);
+      const out = {
+        name: arrivalStyle.animationName,
+        duration: Number.parseFloat(arrivalStyle.animationDuration),
+        busyDelay: busyStyle.animationDelay,
+      };
+      arrival.remove();
+      busy.remove();
+      return out;
+    }""")
+    assert reduced["name"] != "none", reduced
+    assert 0 < reduced["duration"] <= 0.001, reduced
+    assert reduced["busyDelay"] == "0.2s", reduced
 
 
 def test_motion_preference_changes_are_heard_without_reloading(browser, serve):

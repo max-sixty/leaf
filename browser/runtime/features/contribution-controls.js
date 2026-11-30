@@ -19,7 +19,7 @@ import {
   focusDestination,
   nativeFocusTarget,
 } from "../dom/focus.js";
-import { reducedMotion } from "../dom/motion.js";
+import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { projectCommandScope, statedScope } from "../dom/keyboard/scopes.js";
 import {
@@ -281,7 +281,7 @@ function syncAgentArrival(control         , receipt                             
   const elapsed = performance.now() - began;
   if (controlArrivals.get(control) === claim) return;
   controlArrivals.set(control, claim);
-  if (elapsed >= motionTime("--lf-motion-agent-arrival") || reducedMotion()) return;
+  if (elapsed >= motionTime("--lf-motion-agent-arrival") || !motionPlays()) return;
   inlineStyle(control).setProperty("--lf-agent-arrival-delay", `${-elapsed}ms`);
   keeps(control, "data-lf-agent-arrival", "1");
   control.addEventListener(

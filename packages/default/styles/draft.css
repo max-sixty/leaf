@@ -131,7 +131,7 @@ lf-draft > pre {
     inset-block-start: calc(var(--lf-block-control-inset) - 1px);
     inset-inline-end: calc(var(--lf-block-control-inset) - 1px);
     opacity: 0;
-    transition: opacity 120ms;
+    transition: opacity var(--lf-motion-disclosure);
   }
   .lf-draft-status {
     align-self: center;

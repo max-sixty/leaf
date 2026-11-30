@@ -2489,7 +2489,7 @@ export function createFloatingPanel({
     });
   }
 
-  // A view is as tall as what it holds, up to its cap (floating-panel.css,
+  // A view is as tall as what it holds, up to the panel card's cap (floating-panel.css,
   // `--lf-fp-view-height`); what does not fit scrolls inside it. A thread's view follows
   // its messages and every other fits what it shows (`VIEWS`); either way its top edge
   // moves, carrying its head line, while a list's tabs at its foot stay put. What a list

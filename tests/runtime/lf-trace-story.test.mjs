@@ -451,3 +451,56 @@ test("a recording taken out and put back in a later task keeps how the user look
     HTMLElement.prototype.attachInternals = attach;
   }
 });
+
+test("a moment the user chooses replaces a pairing still waiting for its target", () =>
+  story(
+    (s) => {
+      s.send({ _tag: "Paired", key: "earlier" });
+      kept(s);
+      s.send({ _tag: "PressedMoment", index: 0 });
+      s.emitted({ _tag: "lf-trace-moment", key: "chosen" });
+      kept(s);
+      s.props((given) => ({
+        ...given,
+        value: { ...recording },
+        bookmarks: [
+          ...given.bookmarks,
+          {
+            index: 1,
+            target: phase("goto", "after"),
+            label: "Earlier",
+            key: "earlier",
+          },
+        ],
+      }));
+      s.send({ _tag: "Stepped", delta: 0 });
+      kept(s);
+      assert.deepEqual(
+        [here(s.model).selected, s.model.compared],
+        [phase("click", "after"), "chosen"],
+      );
+    },
+    {
+      bookmarks: [
+        { index: 0, target: phase("click", "after"), label: "Chosen", key: "chosen" },
+      ],
+    },
+  ));
+
+test("a fit asked for before the recording arrives replaces the view the tab kept", () =>
+  story(
+    (s) => {
+      s.send({ _tag: "SetInspection", view: null });
+      s.props((given) => ({ ...given, value: recording }));
+      s.send({ _tag: "Stepped", delta: 0 });
+      kept(s);
+      assert.equal(here(s.model).image, null);
+    },
+    {
+      value: undefined,
+      saved: JSON.stringify({
+        ...JSON.parse(saved),
+        views: { s: { ...JSON.parse(saved).views.s, image: { width: 2, x: 0, y: 0 } } },
+      }),
+    },
+  ));

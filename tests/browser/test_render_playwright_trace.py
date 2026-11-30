@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 import pytest
+from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_navigation import source_revision
 from render_harness import (
@@ -840,6 +841,46 @@ def test_hidden_recording_prepares_when_shown_without_blocking_page(browser, ser
     assert user.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+def test_a_reveal_the_reader_moves_away_from_settles(browser, serve):
+    """A reveal waiting for its capture's pixels settles once the reader moves the
+    playhead elsewhere, so the travel waiting on it ends."""
+    source = named_source("playwright-trace-gallery")
+    record = json.loads(source.with_suffix(".data.json").read_text())["release-journey"]
+    last = max(record["images"], key=lambda image: image["timestamp"])
+    key = f"trace-{record['archive']['sha256']}-image-{last['id']}"
+    user = browser.new_page()
+    held = []
+    armed = False
+
+    def gate(route):
+        if armed:
+            held.append(route)
+        else:
+            route.continue_()
+
+    user.route("**/media/**", gate)
+    user.goto(serve(source))
+    wait_until_ready(user)
+    widget = user.locator("lf-trace")
+    armed = True
+    widget.evaluate(
+        """(trace, key) => {
+          window.revealed = "waiting";
+          trace.lfRevealDatum(key).then(() => { window.revealed = "settled"; });
+        }""",
+        key,
+    )
+    holding(user, held, 1, "the revealed capture's image")
+    assert user.evaluate("window.revealed") == "waiting"
+    timeline = widget.get_by_role("group", name="Recording timeline", exact=True)
+    timeline.focus()
+    timeline.press("Home")
+    user.wait_for_function("window.revealed === 'settled'")
+    armed = False
+    for route in held:
+        route.continue_()
+
+
 def test_trace_metadata_inspection_preserves_pending_checkpoint(browser, serve):
     """Reading current action details never selects an older displayed image."""
     source = named_source("playwright-trace-gallery")
@@ -1091,6 +1132,62 @@ def test_trace_render_gate_restores_the_zoomed_time_window(browser, serve):
     }""")
     assert any(fit["canvas"] < original_width for fit in fits), fits
     assert fits and all(abs(fit["canvas"] - fit["viewer"]) <= 2 for fit in fits), fits
+
+
+def test_a_comment_on_a_hidden_recording_s_capture_shows_that_recording_at_it(
+    browser, serve
+):
+    """Going to a comment on a capture of the recording a comparison hides shows that
+    recording, which can draw the capture only once it has a box to draw it in."""
+    source = named_source("playwright-trace-gallery")
+    record = json.loads(source.with_suffix(".data.json").read_text())["release-journey"]
+    image = next(image for image in record["images"] if image["kind"] == "checkpoint")
+    key = f"trace-{record['archive']['sha256']}-image-{image['id']}"
+    viewers = "".join(
+        f'<lf-trace id="{name}" label="{name.title()}" source="recording"></lf-trace>'
+        for name in ("before", "after")
+    )
+    media = {
+        each["url"]: (example_media() / Path(each["url"]).name).read_bytes()
+        for each in record["images"]
+    }
+    url = serve(
+        leaf_page(
+            "Hidden capture",
+            "<h1>Hidden capture</h1>"
+            f'<lf-trace-compare id="pair">{viewers}</lf-trace-compare>',
+        ),
+        packages=("playwright",),
+        media=media,
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "recording", record)
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "id": "capture-comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Why is this empty?",
+            "anchor": {"section": "after", "visual": key},
+        },
+    )
+    user = open_page(browser, url)
+    after = user.locator("#after")
+    # The hidden recording was shown before, and stands on another capture.
+    user.get_by_role("radio", name="After", exact=True).click()
+    timeline = after.get_by_role("group", name="Recording timeline", exact=True)
+    timeline.focus()
+    timeline.press("End")
+    expect(after.locator(f'img[data-lf-datum="{key}"]')).to_have_count(0)
+    user.get_by_role("radio", name="Before", exact=True).click()
+    expect(after).to_be_hidden()
+    user.locator("h1").click()
+    user.keyboard.press("t")
+    expect(user.get_by_role("radio", name="After", exact=True)).to_have_attribute(
+        "aria-checked", "true"
+    )
+    expect(after.locator(f'img[data-lf-datum="{key}"]')).to_be_visible()
 
 
 def test_trace_comparison_keeps_native_playback_and_shares_image_inspection(

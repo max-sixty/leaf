@@ -683,21 +683,17 @@ function marks() {
   return JSON.stringify(read);
 }
 
-// The keys an object literal can hold, through the objects it spreads, conditionally
-// or not.
+// The quoted keys an object literal can hold, as a data attribute's name is written,
+// through the objects it spreads, conditionally or not.
 function objectKeys(node) {
   switch (node?.type) {
     case "ObjectExpression":
       return node.properties.flatMap((property) =>
         property.type === "SpreadElement"
           ? objectKeys(property.argument)
-          : property.computed
-            ? []
-            : [
-                property.key.type === "Identifier"
-                  ? property.key.name
-                  : property.key.value,
-              ],
+          : !property.computed && typeof property.key.value === "string"
+            ? [property.key.value]
+            : [],
       );
     case "ConditionalExpression":
     case "LogicalExpression":

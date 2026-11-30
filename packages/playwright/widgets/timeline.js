@@ -794,17 +794,20 @@ export const FollowTimeline = Mount.makeStream(
                 complete: hold.promise,
               }),
             );
-          send(TimelineEvent.SeekedTimeline({ time: eventTime(event.clientX) }));
+          // Each position the pointer reaches seeks once.
+          let at = event.clientX;
+          const seek = (x) =>
+            send(TimelineEvent.SeekedTimeline({ time: eventTime((at = x)) }));
+          seek(at);
           const moved = (move) => {
-            if (move.pointerId === scrubbing)
-              send(TimelineEvent.SeekedTimeline({ time: eventTime(move.clientX) }));
+            if (move.pointerId === scrubbing) seek(move.clientX);
           };
           const ended = (end) => {
             if (end.pointerId !== scrubbing) return;
             track.removeEventListener("pointermove", moved);
             track.removeEventListener("pointerup", ended);
             track.removeEventListener("pointercancel", ended);
-            send(TimelineEvent.SeekedTimeline({ time: eventTime(end.clientX) }));
+            if (end.clientX !== at) seek(end.clientX);
             endScrub();
           };
           track.addEventListener("pointermove", moved);

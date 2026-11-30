@@ -701,7 +701,9 @@ const momentsAt = (index: Index, all: readonly Moment[], point: string | null) =
     for (const moment of all) {
       if (!moment.scope) continue;
       const destination = destinationOf(index, moment.target);
-      if (destination) map.set(destination, [...(map.get(destination) ?? []), moment]);
+      const found = destination ? map.get(destination) : undefined;
+      if (found) found.push(moment);
+      else if (destination) map.set(destination, [moment]);
     }
     byDestination.set(all, map);
   }
@@ -788,10 +790,10 @@ const Model = Schema.Struct({
   // The last point with an action, whose details stay in place under a frame.
   metadata: Schema.NullOr(Schema.String),
   // The latest paired bookmark key, the one still to resolve against this recording's
-  // data, and an image view set before the recording arrived.
+  // data, and an image view, or a fit (`view: null`), set before the recording arrived.
   compared: Schema.NullOr(Schema.String),
   pairing: Schema.NullOr(Schema.String),
-  pendingInspection: Schema.NullOr(ImageView),
+  pendingInspection: Schema.NullOr(Schema.Struct({ view: Schema.NullOr(ImageView) })),
   // A moment the Moments list chose, whose evidence comes into view once it stands,
   // with the visit that chose it, so a later visit replaces it.
   travel: Schema.NullOr(
@@ -1022,7 +1024,10 @@ function settle(ctx: Context, model: Model): Model {
   if (next.pairing && pairable(ctx, next.pairing))
     next = { ...revealMoment(ctx, next, next.pairing), pairing: null };
   if (next.pendingInspection)
-    next = { ...withImageView(next, next.pendingInspection), pendingInspection: null };
+    next = {
+      ...withImageView(next, next.pendingInspection.view),
+      pendingInspection: null,
+    };
   const { selected } = here(next);
   if (selected === null || !scopeIndex(index, next.scope).positions.has(selected))
     next = selectDefault(ctx, next);
@@ -1849,7 +1854,8 @@ const ReviewGestures = Mount.makeStream(
 // drawn a recording (`lf-rendered`). A reveal's promise settles once the datum it asks
 // for stands in the page, as Viewer's image does once its pixels commit, or once the
 // point it names is drawn with no capture pending and nothing will mark the datum, as
-// where its image failed to load; a later reveal settles the one before it. `marked`
+// where its image failed to load. A later reveal, a playhead that moves on from the
+// point, and a delivery without the key settle it too. `marked`
 // says which datums the draw marks, as one key, and `viewer` the one Viewer's image
 // will carry.
 const ConnectTrace = Mount.makeStream(
@@ -1877,7 +1883,12 @@ const ConnectTrace = Mount.makeStream(
           [...root.querySelectorAll<HTMLElement>("[data-lf-datum]")].some(
             (element) => element.dataset.lfDatum === key,
           );
-        let asked: { key: string; selected: string; done: () => void } | null = null;
+        let asked: {
+          key: string;
+          selected: string;
+          reached: boolean;
+          done: () => void;
+        } | null = null;
         const settle = (done = true) => {
           const ask = asked;
           if (!ask || !done) return;
@@ -1886,11 +1897,12 @@ const ConnectTrace = Mount.makeStream(
         };
         const check = () => {
           if (!asked) return;
-          if (stands(asked.key)) return settle();
+          const at = args.selected === asked.selected;
+          asked.reached ||= at;
           settle(
-            args.selected === asked.selected &&
-              !args.pending &&
-              args.viewer !== asked.key,
+            stands(asked.key) ||
+              !index()?.targets.has(asked.key) ||
+              (asked.reached && (!at || (!args.pending && args.viewer !== asked.key))),
           );
         };
         const marks = new MutationObserver(check);
@@ -1925,7 +1937,7 @@ const ConnectTrace = Mount.makeStream(
             send(Message.Revealed({ id: key }));
             if (stands(key)) return null;
             return new Promise<void>((done) => {
-              asked = { key, selected, done };
+              asked = { key, selected, reached: false, done };
             });
           },
         });
@@ -3521,7 +3533,7 @@ export const Trace = Html.component({
     },
     SetInspection: ($, { view }) => {
       const ctx = contextOf($.props);
-      if (!ctx.index) return $.evolve({ pendingInspection: view });
+      if (!ctx.index) return $.evolve({ pendingInspection: { view } });
       return commit($, withImageView(settle(ctx, $.model), view));
     },
     // A saved element lands on its row (`LandOnRow`). A picture comes to the middle of
@@ -3584,7 +3596,7 @@ function visitMoment(
   const key = ctx.props.bookmarks[moment.index]?.key ?? null;
   const next = {
     ...reveal(ctx, model, moment.target, moment.index),
-    ...(key ? { compared: key } : {}),
+    ...(key ? { compared: key, pairing: null } : {}),
     ...(travel
       ? { travel: { bookmark: moment.index, visit: (model.travel?.visit ?? 0) + 1 } }
       : {}),
@@ -3623,7 +3635,9 @@ defineWidget("lf-trace", Trace, {
     },
     inspectionView: {
       get: (model) =>
-        model.archive === null ? model.pendingInspection : here(model).image,
+        model.archive === null
+          ? (model.pendingInspection?.view ?? null)
+          : here(model).image,
       set: (value) => {
         const view = Schema.decodeUnknownOption(Schema.NullOr(ImageView))(value);
         if (Option.isNone(view))

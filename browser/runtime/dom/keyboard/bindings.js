@@ -77,9 +77,9 @@
    - `travels: true` says the command takes the user somewhere, as a walk, a scroll or
      a Go-to destination does, so its result may move what they pressed it on. Every
      other command leaves the control it was pressed on where it stood on screen
-     (browser/AGENTS.md, "The page holds still under the user's aim"). Each invocation
-     announces it, by key, from the reference or by a click on the row's control
-     (scopes.js, `announceInvocation`), where the suite's shift watch reads it.
+     (browser/AGENTS.md, "The page holds still under the user's aim"). The gesture
+     that runs it says so, by key, from the reference or by a click on the row's
+     control (scopes.js, `invoke`), where the suite's shift watch reads it.
    - `opens`, on a row of the page's scopes, is the scope a press of the command
      enters, as `g` enters the Go-to sequence's and `g V` Versions'; the scope's `at`
      says whether that scope stands already. A row in that scope shows the command's
@@ -366,6 +366,12 @@ const controlOutputs
 
 
   = new WeakMap();
+// The owners painting `control`'s availability here: a wired button's command, and a
+// contribution that owns a command, which registers only then
+// (features/contribution-controls.js, `contributionOwnsCommand`).
+export const availabilityOwners = (control         ) => [
+  ...(controlOutputs.get(control)?.keys() ?? []),
+];
 export function controlAvailabilityOutput(
   control         ,
   owner        ,
@@ -886,11 +892,17 @@ export function cycledRow   (rows              , current         , dir      ) {
   return rows[(next + rows.length) % rows.length];
 }
 
+// The presses of a button Leaf makes for a row with no result of its own, by the
+// button each presses, which says what the press made where Leaf runs it (scopes.js,
+// `invoke`).
+const buttonPresses                                            = new WeakMap();
+export const pressedButton = (run               ) => buttonPresses.get(run) ?? null;
 /** Native activation belongs to an HTML control; explicit command actions can name any Element. */
 export function nativePress(control                            ) {
-  return control instanceof HTMLElement && control.isConnected
-    ? () => control.click()
-    : null;
+  if (!(control instanceof HTMLElement && control.isConnected)) return null;
+  const press = () => control.click();
+  if (control instanceof HTMLButtonElement) buttonPresses.set(press, control);
+  return press;
 }
 /** Capture a command's currently executable callback with the binding this entry owns.
  * A binding-dependent action has no keyless invocation. */

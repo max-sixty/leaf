@@ -112,13 +112,7 @@ import {
 } from "./register.js";
 import { EVERYTHING, nativeActivationAt, nativeClaimAt } from "./text-entry.js";
 import { takesLetters, focused, recoveredLabelFocus } from "../focus.js";
-import {
-  announceInvocation,
-  runLanding,
-  scopesAt,
-  scopesFor,
-  scopeIdentity,
-} from "./scopes.js";
+import { invoke, scopesAt, scopesFor, scopeIdentity } from "./scopes.js";
 import { nativeModes } from "./layer-stack.js";
 import {
   composedParentNode,
@@ -131,12 +125,15 @@ type Scope = import("./bindings.js").Scope & {
   escapeBoundary?: boolean;
   activation?: ((binding: string) => boolean) | null;
 };
+// `binding` is the key that resolved the invocation, where one did. A press of that key
+// passes it to `run` as the key the record names (scopes.js, `invoke`); the run keeps
+// the binding its result takes, as a route's own does.
 type Invocation = {
   id: string;
   row: Command;
   entry: CommandEntry;
   binding: string | undefined;
-  run: () => unknown;
+  run: (key?: string) => unknown;
   native: boolean;
 };
 type Nearer = ReturnType<typeof shadow>;
@@ -399,25 +396,36 @@ const shadow = (quick: boolean = quickShortcuts()) => {
 // scope liveness, row liveness, and dynamic routes have the same meaning as they do for
 // an intrinsic key press. The source scope need not be where focus stands: that is the
 // point of an ancestor projection such as an obligation.
-// The press comes from where the user stands as the invocation runs.
-const landing = (row: Command, run: () => unknown) => () =>
-  runLanding(row, run, focused());
+// An invocation whose run says it ran (`invoke`), the press coming from where the user
+// stands as it runs.
+const invocation = (fields: Omit<Invocation, "run">, run: () => unknown) => {
+  const made: Invocation = {
+    ...fields,
+    run: (key) => invoke(made, run, focused(), { key }),
+  };
+  return made;
+};
 
-function referencedInvocation(reference: CommandReference | null): Invocation | null {
+function referencedInvocation(
+  reference: CommandReference | null,
+  binding: string | undefined,
+): Invocation | null {
   if (!reference) return null;
   const current = referencedCommandEntry(reference);
   if (!current || !scopesAt(reference.source).includes(reference.scope)) return null;
   const control = word(current.route?.control ?? reference.row.control);
   const run = commandRun(reference.row, reference.binding, control);
   return run
-    ? {
-        id: reference.id,
-        row: reference.row,
-        entry: current,
-        binding: reference.binding ?? undefined,
-        run: landing(reference.row, run),
-        native: false,
-      }
+    ? invocation(
+        {
+          id: reference.id,
+          row: reference.row,
+          entry: current,
+          binding,
+          native: false,
+        },
+        run,
+      )
     : null;
 }
 
@@ -433,26 +441,27 @@ function invocationFor(
   );
   if (!current) return null;
   const reference = routedCommand(current.route);
-  if (reference) return referencedInvocation(reference);
+  if (reference) return referencedInvocation(reference, binding);
   const nativeControl = recovered ?? word(current.route?.control ?? row.control);
   const run = commandRun(row, current.route?.binding ?? binding, nativeControl);
   return run
-    ? {
-        id: command.id ?? row.id,
-        row,
-        entry: current,
-        binding,
-        run: landing(row, run),
-        native: Boolean(row.native),
-      }
+    ? invocation(
+        {
+          id: command.id ?? row.id,
+          row,
+          entry: current,
+          binding,
+          native: Boolean(row.native),
+        },
+        run,
+      )
     : null;
 }
 
 function invokeCommand(command: MatchedCommand) {
-  const invocation = invocationFor(command.row, command.binding, command.entry);
-  if (!invocation) return false;
-  announceInvocation(invocation);
-  invocation.run();
+  const found = invocationFor(command.row, command.binding, command.entry);
+  if (!found) return false;
+  found.run();
   return true;
 }
 
@@ -535,8 +544,7 @@ export function answerCloseRequest() {
   if (!matched) return;
   const keep = matched.row.keep;
   // The log names what ran: a row's `keep` is not its title's step.
-  announceInvocation(matched, keep ? "keep" : null);
-  if (keep) keep();
+  if (keep) invoke(matched, keep, focused(), { title: "keep" });
   else matched.run();
 }
 
@@ -554,8 +562,7 @@ export function dispatchKey(ev: KeyboardEvent, waiting: boolean = false) {
   // its own half before leaving the browser's half of the same press intact.
   if (!matched.native) ev.preventDefault();
   if (ev.repeat && !matched.row.repeat) return true;
-  announceInvocation(matched);
-  matched.run();
+  matched.run(matched.binding);
   return true;
 }
 
@@ -665,10 +672,9 @@ export function invokePress({
   row: Command;
   binding?: string | undefined;
 }) {
-  const invocation = invocationFor(row, binding, { id });
-  if (!invocation) return false;
-  announceInvocation(invocation);
-  invocation.run();
+  const found = invocationFor(row, binding, { id });
+  if (!found) return false;
+  found.run();
   return true;
 }
 // A control standing in for a page command's key, as the floating panel's field-end

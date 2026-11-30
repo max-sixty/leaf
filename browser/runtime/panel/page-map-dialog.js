@@ -78,6 +78,7 @@ import {
 } from "../dom/focus.js";
 import { iconAttributes, iconMarkup } from "../lib/icon-paths.js";
 import { keys, paintKeys, paintKeysWithin } from "../dom/keyboard/scopes.js";
+import { pressCommand } from "../dom/keyboard/dispatch.js";
 import { coarsePointer } from "../base/pointer.js";
 import { rowWalk } from "../records/walk-position.js";
 import { asSearchField } from "../dom/control-labels.js";
@@ -164,7 +165,6 @@ const PageMapMessage = UiSchema.TaggedEnum({
   Searched: { query: Schema.String },
   // Down or Enter in the search, on the first row it shows.
   SteppedIntoRows: { key: Schema.String },
-  OpenedFirst: { key: Schema.String },
   Pressed: { key: Schema.String, keyboard: Schema.Boolean },
   PressedClose: {},
 });
@@ -310,8 +310,10 @@ const SearchField = Mount.makeStream(
               id: "map.search.open",
               keys: ["Enter"],
               title: "open first",
-              when: () => Boolean(first()),
-              run: onFirst(PageMapMessage.OpenedFirst),
+              // The first row presses only while it is drawn available.
+              when: () =>
+                Boolean(first()?.matches(":not(:disabled, [aria-disabled='true'])")),
+              run: () => first()?.click(),
             },
           ],
           () => latest.hasEntries,
@@ -500,7 +502,6 @@ export const PageMap = Html.component({
       $.run(HtmlCommand.focus(RowRef.at(key), noop)).run(
         HtmlCommand.scrollIntoView(RowRef.at(key), noop, { block: "nearest" }),
       ),
-    OpenedFirst: ($, { key }) => $.emit(PageMapEvent.Pressed({ key, keyboard: true })),
     Pressed: ($, { key, keyboard }) => $.emit(PageMapEvent.Pressed({ key, keyboard })),
     PressedClose: ($) => $.emit(PageMapEvent.Closed()),
   },
@@ -596,7 +597,7 @@ export function createPageMapDialog({
     command: "navigation.page-map",
     offered: () => entries.length > 0,
     group: () => (railStands() ? "keys" : "navigate"),
-    press: () => openPageMap(),
+    press: () => pressCommand("navigation.page-map"),
   });
 
   const pageMapIsActive = () => dialog.open || Boolean(activeInAnnotations?.());

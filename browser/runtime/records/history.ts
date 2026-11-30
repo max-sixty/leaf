@@ -292,9 +292,9 @@ function threadPlaceOf(focus: Element | null): ThreadPlace | null {
 // closes when the user leaves its passage; where a route has drawn the thread again, the
 // user goes into that drawing of it, at the offset they had read it to. Elsewhere the
 // user returns to the node's page target, the same working place seen from the page.
-// The return settles once they are there, so a command acting on the returned place
-// awaits it.
-export async function returnPlace(checkpoint: WorkingPlace): Promise<void> {
+// They are there once it returns, so a command acting on the returned place runs after
+// it, in the same gesture.
+export function returnPlace(checkpoint: WorkingPlace) {
   const focus = checkpoint.focus?.deref();
   const thread = checkpoint.thread;
   const drawing = thread && threadParts?.focusTarget(thread.id, "thread");

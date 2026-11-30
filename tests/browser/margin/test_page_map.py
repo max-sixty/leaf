@@ -435,6 +435,51 @@ def test_opaque_contribution_identity_holds_in_the_margin_and_the_page_map(
     assert page.evaluate("() => window.lfIdentityActivations") == ["c", "b:c"]
 
 
+def test_enter_in_the_page_map_s_search_says_once_which_action_it_ran(browser, serve):
+    """Enter in the Page Map's search presses the first row it found, so an action's
+    command runs in the gesture the key began and is said once, under Enter."""
+    page = open_page(
+        browser, serve(leaf_page("Map action", '<p id="target">Target</p>'))
+    )
+    page.evaluate(
+        """async () => {
+          const {registerContribution} = await window.__lfCheckApi();
+          window.applied = 0;
+          const scope = {title: 'On the probe', rows: [{
+            id: 'probe.apply', keys: ['x'], title: 'Apply the probe',
+            run: () => window.applied += 1,
+          }]};
+          registerContribution({
+            key: 'probe', target: document.querySelector('#target'),
+            read: () => ({entries: [{
+              key: 'apply', icon: 'dot', label: 'Apply probe', scope,
+              activation: 'probe.apply',
+            }]}),
+            activate: () => {},
+          });
+        }"""
+    )
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+p")
+    dialog = page.get_by_role("dialog", name="Page Map", exact=True)
+    search = dialog.get_by_role(
+        "searchbox", name="Find an action, status or location in Page Map"
+    )
+    search.fill("Apply probe")
+    expect(dialog.get_by_role("button", name="Apply probe", exact=True)).to_be_visible()
+    page.evaluate(
+        """() => {
+          window.said = [];
+          document.addEventListener('lf-command-invoked', ({detail}) =>
+            window.said.push([detail.id, detail.binding ?? null]));
+        }"""
+    )
+    page.keyboard.press("Enter")
+    page.wait_for_function("() => window.applied === 1")
+    rendered(page)
+    assert page.evaluate("window.said") == [["probe.apply", "Enter"]]
+
+
 def test_page_map_keyed_reconciliation_preserves_user_current_location(browser, serve):
     """An immediate inventory reorder shows by the next frame, and retains its control,
     query, scroll, and scope."""
@@ -1106,7 +1151,8 @@ def test_a_mouse_finds_page_map_under_navigate_only_where_the_rail_falls(
 def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, opener):
     """Where the rail falls the markers are pins, small targets over the content, and
     the whole map opens as a touch-sized index beside them: by `g Shift+P`, or for a
-    finger, which has no keys, from the leaf's menu under Navigate."""
+    finger, which has no keys, from the leaf's menu under Navigate, which runs the same
+    command and says so under no key."""
     context = (
         browser.new_context(
             viewport={"width": 390, "height": 760}, has_touch=True, is_mobile=True
@@ -1126,6 +1172,13 @@ def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, ope
     ).to_be_visible()
 
     before = page.evaluate("() => document.scrollingElement.scrollTop")
+    page.evaluate(
+        """() => {
+          window.said = [];
+          document.addEventListener('lf-command-invoked', ({detail}) =>
+            window.said.push([detail.id, detail.binding ?? null]));
+        }"""
+    )
     if opener == "keyboard":
         page.keyboard.press("g")
         page.keyboard.press("Shift+p")
@@ -1133,6 +1186,11 @@ def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, ope
         press_visible(page, panel_control(page, "map", at="navigate"), touch=True)
     dialog = page.locator(".lf-page-map-dialog")
     expect(dialog).to_be_visible()
+    assert page.evaluate("window.said") == (
+        [["navigation.go-to.open", "g"], ["navigation.page-map", "Shift+p"]]
+        if opener == "keyboard"
+        else [["navigation.page-map", None]]
+    )
     # A finger arrives on the first row, where a soft keyboard would cover the list.
     expect(
         dialog.locator("button.lf-page-map-action").first

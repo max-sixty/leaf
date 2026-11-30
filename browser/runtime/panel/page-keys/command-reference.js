@@ -1394,9 +1394,9 @@ registerPageControl({
   label: "Keyboard shortcuts",
   shortcut: ["?"],
   group: "page",
-  press: async (held) => {
+  press: (held) => {
     const door = focused();
-    if (held) await returnPlace(held);
+    if (held) returnPlace(held);
     openReference(door);
   },
 });

@@ -248,7 +248,8 @@ export function mountKeyboard({
   // placement handing the user straight back to the node it moved moves no one, so it
   // publishes nothing to disarm (dom/focus.js, `onCurrentLocation`).
   onCurrentLocation(() => {
-    // The same question `setGoToSequence` asks before arming, so it takes the same answer: two
+    // The same question Go-to's row asks before arming (go-to-sequence.js,
+    // `navigation.go-to.open`), so it takes the same answer: two
     // readings of where the user is would refuse to arm somewhere they then
     // failed to disarm.
     const active = focused();

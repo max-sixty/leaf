@@ -134,6 +134,11 @@ const ownerWatch = () =>
     leave: (element) => notifyOwners(element, "disconnect"),
   }));
 
+/** Synchronously flush pending arrivals and connect `owner` if it stands. */
+export const connectOwner = (owner) => {
+  if (owners.has(owner)) offerOwner?.(owner);
+};
+
 // Independent subscriptions share their element's connection lifetime. The arrival
 // batch decides whether it actually left, so an in-document move retains them.
 export function watchOwner(owner, lifecycle) {

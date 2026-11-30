@@ -58,10 +58,26 @@ export function acceptData(candidate, taken) {
 
 // The regions that hold the data version until they have drawn a delivery.
 const joined = new Set();
+// One-shot callbacks registered when `acceptData` stages a claim, drained right after
+// `tick(deliveries)` so an acceptance that bounced back to its prior value still
+// releases its ticket.
+const onDelivery = new Set();
+
+/** Current data-delivery generation (`deliveries`), incremented as
+ *  `notifyDataSubscribers` delivers accepted data to subscribers. */
+export const deliveryGeneration = () => deliveries.peek();
+
+/** Run `callback` once right after the next `notifyDataSubscribers` tick. */
+export const afterDataDelivery = (callback) => {
+  onDelivery.add(callback);
+};
 
 export async function notifyDataSubscribers() {
   const version = runtime.data.version;
+  const pending = [...onDelivery];
+  onDelivery.clear();
   tick(deliveries);
+  for (const callback of pending) callback();
   await whenApplicationRegionsPresented(
     [...joined],
     () => runtime.data.version === version,

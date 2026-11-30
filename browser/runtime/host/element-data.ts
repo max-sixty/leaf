@@ -120,13 +120,18 @@ export class ElementData {
   // Read before shouldUpdate, so an unchanged-value gate still follows delivery. A
   // setter that throws leaves its input owed the value again at the next delivery, and
   // every other input is still read and set, so the caller follows each one's next
-  // delivery; the first failure is thrown once all are set.
-  deliver() {
+  // delivery; the first failure is thrown once all are set. When `live` turns false
+  // (the element detached or its connection retired), remaining inputs are still read
+  // so signal subscriptions stay live, without running setters or advancing `#sent`.
+  // Returns whether any setter was attempted.
+  deliver(live: () => boolean = () => true) {
     let failed: { error: unknown } | null = null;
+    let wrote = false;
     for (const entry of this.#inputs) {
       if (!entry.bound) continue;
       entry.read ??= dataReader(this.#element, entry.input, this.#stage);
       const snapshot = entry.read();
+      if (!live()) continue;
       const sent = this.#sent.get(entry.property);
       if (sent && sent.snapshot === snapshot) continue;
       const value = snapshot ? snapshot.value : null;
@@ -137,6 +142,7 @@ export class ElementData {
       }
       // Recorded before the set, since a setter may draw and report `drawn` inside it.
       this.#sent.set(entry.property, { snapshot, primitives });
+      wrote = true;
       try {
         // The caller follows the delivery it read above; what the element's setter
         // reads is the element's own to follow.
@@ -147,6 +153,7 @@ export class ElementData {
       }
     }
     if (failed) throw failed.error;
+    return wrote;
   }
 
   #drawn(detail: Record<string, unknown>) {

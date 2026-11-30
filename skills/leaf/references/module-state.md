@@ -292,15 +292,19 @@ and the marks mean nothing.
 
 ### Asynchronous reads
 
-A value the view draws that an asynchronous read gives is an Effect UI query, named in
-`queries` and drawn from `h.queries`. Its args hold all the result depends on, such as
-the text to highlight, or a file's revision beside its path, since a query answers equal
-args from its cache. Effect UI drops a read that newer args replace and keeps the last
-success while they load, so the Model holds no request number, stale check or copy of
-the result, only what the user did with it, such as a draft and its base. While the
-result is `waiting`, the view issues `HoldPresentation` from `/runtime/effect-widget.js`
-on a node it draws, which holds the page's presentation from before that draw commits
-until a draw removes the node:
+A read whose result the widget follows for its current inputs is an Effect UI query,
+named in `queries` and drawn from `h.queries`. Its args hold every input the result is
+made from, such as the text to highlight and its language, since Effect UI answers
+equal args from its cache. The Model holds no request number or copy of the result,
+only what the user did. While new args load, the result keeps the last success with
+`waiting` set, so a view that would mislead by drawing it checks `waiting`.
+
+A read that must complete as a step of an operation on the user's own work is a
+Command, as the file editor's `ReadFile` is ("Editing a bound file"), and `update`
+applies its answer to the Model as it stands when the answer arrives.
+
+While a query's result is `waiting`, the view holds the page's presentation with
+`HoldPresentation` from `/runtime/effect-widget.js`, on a node it draws:
 
 ```js
 import {
@@ -316,7 +320,6 @@ import { defineWidget, HoldPresentation } from "/runtime/effect-widget.js";
 class Highlight extends Query.Service()("lf-snippet/Highlight", {
   args: { source: Schema.String },
   success: Schema.Array(Schema.String),
-  error: Schema.String,
   staleTime: "1 hour",
 }) {}
 
@@ -336,13 +339,14 @@ const Snippet = Html.component({
     const pre = lines.waiting
       ? h.pre.onMount(HoldPresentation({ host: h.props.host }))
       : h.pre;
-    const shown = AsyncResult.isSuccess(lines) ? lines.value : [h.props.source];
+    const shown =
+      AsyncResult.isSuccess(lines) && !lines.waiting ? lines.value : [h.props.source];
     return pre.children(...shown.map((line) => h.span.children(line)));
   },
 });
 
 const highlighted = Highlight.toLayer(({ source }) =>
-  Effect.tryPromise({ try: () => highlight(source), catch: () => "unhighlighted" }),
+  Effect.promise(() => highlight(source)),
 );
 defineWidget("lf-snippet", Component.provide(Snippet, highlighted), {
   inputs: (element) => ({
@@ -352,10 +356,9 @@ defineWidget("lf-snippet", Component.provide(Snippet, highlighted), {
 });
 ```
 
-Words that carry data marks name the delivery whose words are on screen ("Marking drawn
-data"), which a success kept while newer args load can't name, so they take that
-section's form, which keeps the earlier words, and the reader's place, until the new
-ones are ready.
+Words that carry data marks take the form "Marking drawn data" gives, which keeps the
+earlier words until the new ones are ready, since a success kept while newer args load
+names no delivery.
 
 ### Time readings
 

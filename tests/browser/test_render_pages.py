@@ -1332,7 +1332,9 @@ def test_a_widget_that_failed_soft_claims_no_room(browser, serve, source, tag):
     # The page reports the renderer's refusal, which is what the fixture is for.
     consume_browser_errors(page, f'<{tag} id="bad"> failed: ')
     resized(page, 1600, 900)
-    expect(page.locator("#bad pre")).to_be_visible()
+    # A shadow widget keeps its authored `<pre>` as a light child no slot shows, so the
+    # source the page shows is the one `<pre>` in view.
+    expect(page.locator("#bad pre").filter(visible=True)).to_be_visible()
     at = page.evaluate("""() => {
         const kept = (pre) => {
           pre.style.whiteSpace = 'pre';

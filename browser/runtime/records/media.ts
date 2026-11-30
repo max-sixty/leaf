@@ -29,7 +29,6 @@
    image and focus intact. */
 
 import { describeFailure } from "../lib/exception.js";
-import { html, render } from "/vendor/lit.js";
 import { offlineInteractive, pageUrl, runtimeResource } from "../state/context.js";
 import { inBaseLayer } from "../base/base-layer.js";
 import {
@@ -40,7 +39,7 @@ import {
   openerOf,
 } from "../dom/focus.js";
 import { closeControl } from "../dom/widget-elements.js";
-import { offerAction, offered } from "../lib/controls.js";
+import { offer, offerAction } from "../lib/controls.js";
 import { keys, paintKeys } from "../dom/keyboard/scopes.js";
 import {
   nativeLayers,
@@ -48,6 +47,7 @@ import {
   closeNativeLayer,
 } from "../dom/keyboard/layer-stack.js";
 import { keeps, keepsHidden, keepsText } from "../lib/keeps.js";
+import { setChildren } from "../dom/dom-children.js";
 import { reducedMotion } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { says } from "../readings/passages.js";
@@ -92,11 +92,42 @@ const viewerClose = closeControl({ name: "Close image preview" });
 
 const viewerZoom = offerAction("word", "lf-media-viewer-zoom", "100%");
 
+// The file itself, which the head offers while the viewer shows one with a URL of its
+// own: not a drawing, whose pixels exist only as this opening's temporary URL.
+const viewerOriginal = offer(
+  "a",
+  "lf-media-viewer-original",
+  "Original",
+  undefined,
+  true,
+);
+viewerOriginal.target = "_blank";
+viewerOriginal.rel = "noopener";
+
+const viewerActions = document.createElement("div");
+viewerActions.className = "lf-media-viewer-actions";
+const viewerHead = document.createElement("div");
+viewerHead.className = "lf-media-viewer-head";
+viewerHead.append(
+  Object.assign(document.createElement("strong"), {
+    id: "lf-media-viewer-title",
+    className: "lf-dialog-title",
+    textContent: "Image preview",
+  }),
+  viewerActions,
+);
+
 const stage = document.createElement("div");
 stage.className = "lf-media-viewer-stage";
 const caption = document.createElement("p");
 caption.className = "lf-media-viewer-caption";
 caption.toggleAttribute("data-lf-scroll", true);
+
+// What the stage says in the image's place, as while a drawing is encoded.
+const stageSays = (words: string) =>
+  stage.replaceChildren(
+    Object.assign(document.createElement("p"), { textContent: words }),
+  );
 
 let inspector: PhotoSwipe | null = null;
 let loading: Promise<typeof PhotoSwipe> | null = null;
@@ -120,32 +151,13 @@ function imageTools() {
   return loading;
 }
 
-function presentViewer(model: { url: string; alt: string } | null) {
-  render(
-    html`
-      <div class="lf-media-viewer-head">
-        <strong id="lf-media-viewer-title" class="lf-dialog-title"
-          >Image preview</strong
-        >
-        <div class="lf-media-viewer-actions">
-          ${
-            model
-              ? html`<a
-                  ${offered("lf-media-viewer-original", true)}
-                  href=${model.url}
-                  target="_blank"
-                  rel="noopener"
-                  >Original</a
-                >`
-              : null
-          }
-          ${viewerZoom}${viewerClose}
-        </div>
-      </div>
-      ${stage}${caption}
-    `,
-    mediaViewer,
-  );
+function presentViewer(model: { url: string } | null) {
+  if (model) keeps(viewerOriginal, "href", model.url);
+  setChildren(viewerActions, [
+    ...(model ? [viewerOriginal] : []),
+    viewerZoom,
+    viewerClose,
+  ]);
 }
 
 export const mediaViewer = document.createElement("dialog");
@@ -153,6 +165,7 @@ mediaViewer.id = "lf-media-viewer";
 mediaViewer.className = "lf-ui lf-media-viewer";
 mediaViewer.setAttribute("closedby", "any");
 mediaViewer.setAttribute("aria-labelledby", "lf-media-viewer-title");
+mediaViewer.append(viewerHead, stage, caption);
 presentViewer(null);
 
 keys(
@@ -241,8 +254,9 @@ const open = async (source: string | HTMLCanvasElement, alt: string, from: Eleme
   canvasUrl = null;
   const canvas = source instanceof HTMLCanvasElement;
   openLayer(mediaViewer, from);
-  presentViewer(canvas ? null : { url: source, alt });
-  render(canvas ? html`<p>Preparing image…</p>` : null, stage);
+  presentViewer(canvas ? null : { url: source });
+  if (canvas) stageSays("Preparing image…");
+  else stage.replaceChildren();
   const figureCaption = from.closest("figure")?.querySelector("figcaption");
   const description =
     from.getAttribute("data-lf-media-caption") ||
@@ -266,20 +280,19 @@ const open = async (source: string | HTMLCanvasElement, alt: string, from: Eleme
       if (!blob) throw new Error("the drawing could not be encoded");
     } catch (error) {
       if (attempt !== opening || !mediaViewer.open) return;
-      render(html`<p>Image preview unavailable: ${describeFailure(error)}.</p>`, stage);
+      stageSays(`Image preview unavailable: ${describeFailure(error)}.`);
       return;
     }
     if (attempt !== opening || !mediaViewer.open) return;
     canvasUrl = URL.createObjectURL(blob);
     url = canvasUrl;
-    presentViewer({ url, alt });
+    presentViewer({ url });
   } else url = source;
-  render(
-    html`<span class="lf-media-viewer-probe"><img src=${url} alt="" /></span>`,
-    stage,
-  );
-  const probe = stage.querySelector("img");
-  if (!probe) throw new Error("Image inspection needs its rendered decode probe");
+  const probe = Object.assign(document.createElement("img"), { src: url, alt: "" });
+  const probing = document.createElement("span");
+  probing.className = "lf-media-viewer-probe";
+  probing.append(probe);
+  stage.replaceChildren(probing);
   await Promise.all([imageTools(), probe.decode()]).then(
     ([PhotoSwipe]) => {
       // A delayed load belongs only to the image the reader still has open.
@@ -296,7 +309,7 @@ const open = async (source: string | HTMLCanvasElement, alt: string, from: Eleme
         probe.getBoundingClientRect().width > 1
           ? { width, height }
           : { width: width * cover, height: height * cover };
-      render(null, stage);
+      stage.replaceChildren();
       const current = new PhotoSwipe({
         dataSource: [{ src: url, alt, ...size }],
         appendToEl: mediaViewer,
@@ -380,7 +393,7 @@ mediaViewer.addEventListener("close", () => {
   openLayer(mediaViewer, null);
   closeLayer(
     () => {
-      render(null, stage);
+      stage.replaceChildren();
       presentViewer(null);
     },
     origin && (() => handBack(origin)),

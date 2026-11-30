@@ -739,7 +739,7 @@ export function createHintSession<C extends { code: string }>({
   let seatingDrawn: object | null = null;
   // The member whose chip was last drawn as the one the walk stands on (`show`).
   let drawnCurrent: C | undefined;
-  const seats = chipSeats(layer, HintChip);
+  const seats = chipSeats(layer, (seat) => mountChrome(HintChip, seat));
   // The row that takes the member the walk stands on (`walkRows`), whose key a heard
   // member says.
   let choosing: Command[] = [];

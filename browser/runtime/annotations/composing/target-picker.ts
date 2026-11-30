@@ -13,7 +13,7 @@ import { offerAction } from "../../lib/controls.js";
 import { LAYOUT } from "../../lib/widget-events.js";
 import { Html, Schema } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
-import { mountChrome } from "../../readings/effect-root.js";
+import { mountChrome, type ChromeView } from "../../readings/effect-root.js";
 
 import {
   contextAround,
@@ -248,9 +248,7 @@ export function createTargetPicker({
   let repeatedSearch: { query: string; index: number } | null = null;
   const matchNodeId = objectIds();
   // The search's count, once `mount` has mounted it.
-  let count: ReturnType<
-    typeof mountChrome<typeof SearchCountProps.Type, object, never, never>
-  > | null = null;
+  let count: ChromeView<typeof SearchCountProps.Type> | null = null;
 
   // Each target's chip keeps its seat from one paint to the next by an opaque number for
   // the target's element.

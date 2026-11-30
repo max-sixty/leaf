@@ -44,8 +44,12 @@ test("each chrome view draws as it mounts, updates and emits to its own owner, a
 
   const drawn = one.view.draw({ count: 4 });
   assert.equal(one.box.querySelector(".count")?.textContent, "3");
+  // Code that reads the view after a draw another owner started waits on the same
+  // promise, and on a settled one once no draw is pending.
+  assert.equal(one.view.committed(), drawn);
   assert.equal(await drawn, true);
   assert.equal(one.box.querySelector(".count")?.textContent, "4");
+  assert.equal(await one.view.committed(), true);
   await one.view.send(CountMessage.Pressed());
   assert.deepEqual(one.heard, [{ _tag: "Pressed", count: 4 }]);
   assert.deepEqual(two.heard, []);
@@ -160,4 +164,33 @@ test("a chrome view that fails stands as an empty box and is reported once", asy
     ["no count below zero"],
   );
   assert.equal(failures, 1);
+});
+
+test("an owner whose handling of an event throws is reported, and its view stays", async (t) => {
+  const reported = [];
+  const report = globalThis.reportError;
+  globalThis.reportError = (error) => reported.push(error);
+  t.after(() => (globalThis.reportError = report));
+  const box = document.createElement("div");
+  const heard = [];
+  const view = mountChrome(Count, box, {
+    onEmit: (event) => {
+      heard.push(event);
+      if (heard.length === 1) throw new Error("the owner's own defect");
+    },
+  });
+  view.draw({ count: 1 });
+  t.after(view.close);
+  void view.send(CountMessage.Pressed());
+  assert.deepEqual(
+    reported.map((error) => error.message),
+    ["the owner's own defect"],
+  );
+  void view.draw({ count: 2 });
+  await view.send(CountMessage.Pressed());
+  assert.equal(box.querySelector(".count")?.textContent, "2");
+  assert.deepEqual(heard, [
+    { _tag: "Pressed", count: 1 },
+    { _tag: "Pressed", count: 2 },
+  ]);
 });

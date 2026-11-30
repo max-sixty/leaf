@@ -59,7 +59,9 @@
    out of sight, though its placement would keep it on screen a little longer, carried
    up by the target's foot (comment-placement.js, `scroll-held-in`). From that frame `c`
    opens the panel's field, and a box still on screen would show a key that no longer
-   opens it.
+   opens it. One Effect UI component draws that face (`RestingFace`) into the bar's
+   resting press, mounted the first time the box rests (readings/effect-root.ts,
+   `mountChrome`).
 
    Boot may supply an actual physical placement. The default floating presentation
    owns collision geometry and off-flow reveals in floating-response.js. This owner
@@ -76,10 +78,11 @@ import {
   selectEnds,
   selectionBackward,
 } from "../../dom/native-selection.js";
-import { html, render } from "/vendor/lit.js";
+import { Html, Schema } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
 import { addressableWord } from "../../lib/element-word.js";
 import { COMMENT_HINT } from "../../base/voice.js";
+import { mountChrome } from "../../readings/effect-root.js";
 import {
   addressedFocus,
   anchoringIsReady,
@@ -173,6 +176,31 @@ import { inChrome } from "../../base/ui-marks.js";
 
 /** The placement owner's live reading of the composition surface. */
 
+// The box's face while it rests (`restFab`): the words the empty box says, or a draft's
+// kept on the target in their place, and the key that opens it.
+const RestingFaceProps = Schema.Struct({
+  words: Schema.String,
+  kept: Schema.Boolean,
+  key: Schema.String,
+});
+const RestingFace = Html.component({
+  name: "RestingFace",
+  props: RestingFaceProps,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) =>
+    h.span
+      .class("lf-compose-placeholder")
+      .attr("data-lf-words", h.props.kept ? "" : undefined)
+      .children(
+        h.span.class("lf-compose-placeholder-words").children(h.props.words),
+        h.kbd.class("lf-key-badge").children(h.props.key),
+      ),
+});
+
 export function createResponseSurface({
   rememberSelection,
   landInThread,
@@ -213,8 +241,10 @@ export function createResponseSurface({
   // What the comment box's bar answers, a signal since its rows' availability reads it
   // (dom/keyboard/scopes.js).
   const fabAnchor = signal(null);
-  // The target `c` would open the box beside, while the box rests there (`restFab`).
+  // The target `c` would open the box beside, while the box rests there (`restFab`),
+  // and the face it shows there, mounted the first time it rests.
   let resting = null;
+  let restingFace = null;
   const standingAnchor = () => fabAnchor.value ?? resting?.anchor ?? null;
   // The row inside the target the gesture that opened this bar pointed at, which the bar
   // stands level with (readings/pointed-place.js).
@@ -1576,13 +1606,9 @@ export function createResponseSurface({
     // since `c` opens the box on them, as a box holding words shows them.
     const draft = keptDraft(target.anchor);
     const kept = draft ? draftWords(draft) : "";
-    render(
-      html`<span class="lf-compose-placeholder" ?data-lf-words=${Boolean(kept)}
-        ><span class="lf-compose-placeholder-words">${kept || COMMENT_HINT}</span
-        ><kbd class="lf-key-badge">${key}</kbd></span
-      >`,
-      fabRest,
-    );
+    const face = { words: kept || COMMENT_HINT, kept: Boolean(kept), key: commentKey };
+    restingFace ??= mountChrome(RestingFace, fabRest);
+    void restingFace.draw(face);
     const arrived = !resting;
     resting = target;
     if (!arrived) return;

@@ -679,7 +679,7 @@ export function createThreadDestinations({
       reader: "standing",
     });
     const card = landed && closestAcross(landed, THREAD);
-    return card ? openMessageEditIn(card, name) : null;
+    return card ? await openMessageEditIn(card, name) : null;
   }
   // The thread a thread-held draft is written under: the thread a reply is keyed by, or
   // the one holding the message a rewrite is of; none once it has left the log's

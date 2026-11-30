@@ -97,7 +97,7 @@ import {
   trackContributionControl,
 } from "../features/contribution-controls.js";
 import { railStands } from "../readings/content-layout.js";
-import { mountChrome } from "../readings/effect-root.js";
+import { itself, mountChrome, type ChromeView } from "../readings/effect-root.js";
 import { effect as watch } from "/vendor/signals-core.js";
 
 import { contributionItemKey, KINDS } from "../base/contribution-model.js";
@@ -129,19 +129,15 @@ type Headings = ReadonlyMap<string, Heading>;
 // ---------------------------------------------------------------------------
 
 // What the owner derives, which no one decodes, so each Schema checks only its shape.
-const GroupsSchema = Schema.declare<readonly Group[]>(
-  (value): value is readonly Group[] => Array.isArray(value),
-);
-const ActionSchema = Schema.declare<Action>(
-  (value): value is Action => typeof value === "object" && value !== null,
-);
+// A Mount's args compare as themselves (`itself`), since comparing them by value would
+// walk an entry's records and the elements they hold.
+const isGroups = (value: unknown): value is readonly Group[] => Array.isArray(value);
+const isAction = (value: unknown): value is Action =>
+  typeof value === "object" && value !== null;
+const GroupsSchema = Schema.declare(isGroups);
 const HeadingsSchema = Schema.declare<Headings>(
   (value): value is Headings => value instanceof Map,
 );
-// Mount args compared as themselves: Effect UI compares args that differ by reference
-// with `Equal.equals`, which would walk an entry's records and the elements they hold.
-const itself = <T>(schema: Schema.declare<T>) =>
-  schema.annotate({ toEquivalence: () => (a: T, b: T) => a === b });
 
 const PageMapProps = Schema.Struct({
   // The groups `marginMapGroups` derives, compared as themselves, and what each
@@ -221,7 +217,7 @@ const noop = () => Component.noop;
 const PresentRow = Mount.make(
   "PageMap.row",
   {
-    args: { action: itself(ActionSchema), related: Schema.Array(Schema.String) },
+    args: { action: itself(isAction), related: Schema.Array(Schema.String) },
     beforeCommit: true,
   },
   (
@@ -324,7 +320,7 @@ const Repaint = Mount.make(
   "PageMap.repaint",
   {
     args: {
-      groups: itself(GroupsSchema),
+      groups: itself(isGroups),
       query: Schema.String,
       hasEntries: Schema.Boolean,
     },
@@ -572,14 +568,8 @@ export function createPageMapDialog({
   // The component, and the nodes its first draw made that the owner reads: the list,
   // which scrolls, and the search, where focus goes when a refresh takes the row the
   // user was on.
-  let view: ReturnType<
-    typeof mountChrome<
-      typeof PageMapProps.Type,
-      typeof PageMapModel.Type,
-      typeof PageMapMessage.Type,
-      PageMapEventType
-    >
-  > | null = null;
+  let view: ChromeView<typeof PageMapProps.Type, typeof PageMapMessage.Type> | null =
+    null;
   let list: HTMLElement = dialog;
   let search: HTMLElement = dialog;
   // The Map is a row of the page's controls while it has entries, which a keyboard

@@ -11,7 +11,7 @@
  * hides its button for it, and the trigger, a press built by its role, is the face. A
  * failed copy remains an error after the control's transient
  * face changes again; Web Awesome announces the outcome itself. */
-import { offerActionElement, offerAttributes } from "../lib/controls.js";
+import { offerActionElement, offerElement } from "../lib/controls.js";
 import { actionElement, iconElement } from "../lib/icon-paths.js";
 import { notice } from "./notifications.js";
 import { raiseError } from "./errors.js";
@@ -65,7 +65,8 @@ function copyThroughSelection(value, trigger) {
  * through `trigger`, a press its caller built by role, which Web Awesome shows in its
  * button's place. The caller may render the trigger itself, as the floating panel's
  * rows are, and passes `trigger: true` to say it will. A view that draws the copy
- * button itself, with its value, passes it as `copy`. */
+ * button itself, with its value, passes it as `copy`, as the transcript does
+ * (records/thread/transcript.js). */
 export function copyControl(
   className,
   { label = "", success, error, action = "copy", role = undefined, trigger = null },
@@ -75,11 +76,7 @@ export function copyControl(
     throw new TypeError("A copy control wears a role's face or wraps a trigger");
   if (role)
     offerActionElement(copy, role, className, undefined, { action, pressable: true });
-  else
-    for (const [name, value] of Object.entries(
-      offerAttributes(copy.localName, className),
-    ))
-      copy.setAttribute(name, value);
+  else offerElement(copy, className);
   // Web Awesome copies on a click of the button it draws, so a click on the host
   // itself, as Go-to's press is, presses that button: the host keeps the press
   // contract it opts into above (lib/controls.js, `offerElement`). A trigger is its

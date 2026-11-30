@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate as afterTask } from "node:timers/promises";
 import { servedReading, servedThread, servedWorkflow } from "../served.mjs";
 
 const { foldThreads, moved, readThreadRecords } =
   await import("/runtime/state/thread/model.js");
 const { threadAttention } = await import("/runtime/records/thread/workflow.js");
-const { threadName, prepareAuthoredMessage, messageReading } =
+const { authoredSettled, threadName, prepareAuthoredMessage, messageReading } =
   await import("/runtime/records/thread/messages.js");
 const { loadMarkdown } = await import("/runtime/lib/markdown.js");
 const { createThreadDestinations } =
@@ -627,7 +628,10 @@ test("a thread commits when drawn, and abandoned renders call nothing", async (t
     assert.equal(drawn.length, count);
     accepted ??= reader.prepare(collection("Drawn answer"), never);
     const painted = accepted.paint();
-    // The callback follows synchronous placement, before asynchronous preparation.
+    // The callback follows the thread's draw, and the draws that move the widgets of
+    // its messages, before asynchronous preparation.
+    await afterTask();
+    await authoredSettled();
     assert.equal(drawn.at(-1).captured, "later navigation");
     assert.match(drawn.at(-1).text, /Drawn answer/);
     await painted;

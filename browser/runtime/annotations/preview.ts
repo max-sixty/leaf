@@ -356,7 +356,7 @@
    corner for a new aim, which held a three-line reading above a point to the one line
    between that corner and the point. */
 import { Equal } from "/vendor/effect-ui.js";
-import { mountChrome } from "../readings/effect-root.js";
+import { mountChrome, type ChromeView } from "../readings/effect-root.js";
 import { countOf, PreviewFace, whole } from "./preview-face.js";
 import type { Fit, PreviewFaceProps } from "./preview-face.js";
 import {
@@ -510,9 +510,7 @@ let home: Element | null = null;
 // so what reads the drawn face waits on that draw (`faceDrawn`). Each reading and fit
 // compares as itself, since comparing them by value would walk the elements a reading
 // holds, and a reading is new each time it is read.
-let face: ReturnType<
-  typeof mountChrome<PreviewFaceProps, object, never, never>
-> | null = null;
+let face: ChromeView<PreviewFaceProps> | null = null;
 // The face's latest draw, which resolves once it has committed.
 let faceDrawn: Promise<boolean> = Promise.resolve(true);
 let held: Fit = whole(null);

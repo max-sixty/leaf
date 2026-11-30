@@ -444,11 +444,25 @@ export function newsNotice() {
   // Its whole label, under the count it shows, is what the preview reads (annotations/preview.js).
   let label = "";
   node.lfPreview = () => (label ? { detail: [label] } : null);
-  // A key on the notice, which stands the user on it, lands them on the thread, since
-  // the notice goes with what it held. A pointer's press takes no focus itself, and
-  // its owner's `open` decides where the press lands: a thread's leaves the user where
-  // they stand, so a reply being written keeps its caret rather than the press taking
-  // it out of the box.
+  pressNews(node, () => open());
+  return {
+    node,
+    set(news) {
+      keepsText(words, news.text);
+      label = news.label;
+      open = news.open;
+    },
+  };
+}
+
+/** What a press on a notice of news does, on `node`, a notice `newsNotice` built or a
+ * view drew (records/thread/transcript.js): `open` shows what it holds, and answers
+ * where the user goes. A key on the notice, which stands the user on it, lands them on
+ * the thread, since the notice goes with what it held. A pointer's press takes no focus
+ * itself, and its owner's `open` decides where the press lands: a thread's leaves the
+ * user where they stand, so a reply being written keeps its caret rather than the press
+ * taking it out of the box. */
+export function pressNews(node, open) {
   node.addEventListener("mousedown", (event) => event.preventDefault());
   const show = () => {
     const currentLocation = focused() === node;
@@ -464,14 +478,6 @@ export function newsNotice() {
       run: show,
     },
   ]);
-  return {
-    node,
-    set(news) {
-      keepsText(words, news.text);
-      label = news.label;
-      open = news.open;
-    },
-  };
 }
 
 // Every live seat's HeldNews, so an arrival can show what any of them holds of its
@@ -507,9 +513,14 @@ onCurrentLocation((node, cause) => {
   currentLocation = id;
   if (!arrived || cause === "return") return;
   const keep = node === thread ? () => {} : holdUserPlace();
+  const before = new Map([...holders].map((held) => [held, held.drawn]));
   if (cause === "press") for (const held of holders) held.redraw(id);
   else showHeld(id);
-  keep();
+  // The keep follows the draws of the seats this arrival changed.
+  const draws = [...holders].flatMap((held) =>
+    held.drawn === before.get(held) ? [] : [held.drawn],
+  );
+  void Promise.all(draws).then(keep);
 });
 
 export class HeldNews {
@@ -524,16 +535,17 @@ export class HeldNews {
   #released = new Map();
   #keys = new Map();
   #stopWatching = null;
+  #drawn = Promise.resolve();
 
   // `view(key)` is the seat's ThreadView for a thread; `changed()` draws the seat again
-  // from the reading it holds.
+  // from the reading it holds, and its promise is that draw's.
   constructor(seat, view, changed) {
     this.#seat = seat;
     this.#view = view;
     // A seat taken off the page, as the margin card's when it steps to another thread,
     // draws nothing again: its views would take back controls the live one now holds.
     this.#changed = () => {
-      if (seat.isConnected) changed();
+      if (seat.isConnected) this.#drawn = changed();
     };
     holders.add(this);
   }
@@ -611,6 +623,11 @@ export class HeldNews {
       };
     });
     return Object.freeze({ ...reading, threads: Object.freeze(threads) });
+  }
+
+  // Resolves once the draw the seat's last change asked for has committed.
+  get drawn() {
+    return this.#drawn;
   }
 
   // Shows what the seat holds of the thread `id`.

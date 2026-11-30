@@ -4,12 +4,12 @@
    into a node the runtime made, as the Page Map mounts into its dialog
    (panel/page-map-dialog.ts). A view of the chrome is `mountChrome`'s, which its
    owner draws with `draw`: the first draw runs `mountRoot` for a view that asks for no
-   services, under a scope of its own, and reports a root that fails, and each later
-   one gives the root its props. Every draw holds the user's place in the view
-   (`keepAcross`), and so does every draw a widget's element starts (effect-widget.ts),
-   so the user stays on a control a redraw keeps, whichever view it is, and one that
-   takes their control away hands them to what its owner names: the node its key now
-   marks, or a stand-in.
+   services, under a scope of its own, and reports a root that fails, or an owner's
+   handling of its events that throws, and each later one gives the root its props.
+   Every draw holds the user's place in the view (`keepAcross`), and so does every draw
+   a widget's element starts (effect-widget.ts), so the user stays on a control a
+   redraw keeps, whichever view it is, and one that takes their control away hands them
+   to what its owner names: the node its key now marks, or a stand-in.
 
    `mountRoot(component, props, container, options)` is the Effect that mounts
    `component` into `container`, an empty node the caller owns, with
@@ -47,8 +47,9 @@
    args its `changes` last gave, as `Outputs` does (effect-widget.ts), rather than from
    the document one microtask later. An owner that draws a chrome view and then reads
    what the draw leaves, as a measure of what it drew, waits on the promise its `draw`
-   gives, as the hold on where the user is does. A root gives its owner no hook on a
-   flush (`Renderer.Root`'s `send` and `setProps` return nothing), and a microtask
+   gives, or on `committed`, the promise of its latest draw, where other code started
+   that draw, as the hold on where the user is does. A root gives its owner no hook on
+   a flush (`Renderer.Root`'s `send` and `setProps` return nothing), and a microtask
    queued after the call that queued the flush runs once that flush has committed,
    unless an update asked for a view transition (`$.viewTransition`), whose commit
    waits for the browser to start it. No view Leaf mounts asks for one. */
@@ -107,22 +108,26 @@ const afterDraw = (then) => Promise.resolve().then(then);
  *  draw started before the last one's draw committed carries that one's hold where it
  *  finds the user already gone, and only the latest restores, then runs `drawn` (the
  *  owner's work after its draws), in the same task, so no newer draw comes between.
- *  `drawn`'s promise resolves after that, with whether its draw was the latest.
- *  `cancel` drops a hold whose draw won't come, as a view closed before its flush. */
+ *  `drawn`'s promise resolves after that, with whether its draw was the latest, and
+ *  `committed` gives the latest draw's promise while it is pending, and a resolved one
+ *  where none is. `cancel` drops a hold whose draw won't come, as a view closed before
+ *  its flush. */
 export function keepAcross(scope, keep = {}, latest) {
   let pending;
   return {
     drawn(...standIns) {
-      const pass = { restore: holdFocus(scope, keep) ?? pending?.restore ?? null };
-      pending = pass;
-      return afterDraw(() => {
-        if (pending !== pass) return false;
+      const restore = holdFocus(scope, keep) ?? pending?.restore ?? null;
+      const drawn = afterDraw(() => {
+        if (pending?.drawn !== drawn) return false;
         pending = undefined;
-        pass.restore?.(...standIns);
+        restore?.(...standIns);
         latest?.();
         return true;
       });
+      pending = { restore, drawn };
+      return drawn;
     },
+    committed: () => pending?.drawn ?? Promise.resolve(true),
     cancel() {
       pending = undefined;
     },
@@ -131,24 +136,24 @@ export function keepAcross(scope, keep = {}, latest) {
 
 let chromeMounts = 0;
 
+/** A view of the runtime's own chrome (`mountChrome`), drawn with `Props` and given
+ *  messages of `Msg`. */
+
 /** A view of the runtime's own chrome that asks for no services, drawn into
  *  `container`, an empty node the caller owns. `draw(props, ...standIns)` mounts
  *  `component` on its first call, which draws at once, so its nodes stand as `draw`
  *  returns, and gives the root `props` on each later one, which draws in Effect UI's
  *  flush; across a later draw the user keeps their place in `container` (`keepAcross`,
  *  with `keep`), and its promise says, once it has committed, whether it was the
- *  latest. `send` gives the
- *  root a message, its draw kept the same way. `close` frees `container` at once.
- *  `onEmit` hears the root's events. A root that fails stands as an empty box, and its
- *  failure is reported as an uncaught error is, so the page goes on without the view;
- *  `onFailure` hears that it failed, in the draw that failed, for an owner that puts the
- *  view away or mounts it again. The root stays inside, so no owner draws around the
- *  hold. */
-export function mountChrome(
-  component,
-  container,
-  { onFailure, keep, ...options } = {},
-) {
+ *  latest. `send` gives the root a message, its draw kept the same way, and
+ *  `committed` resolves once the latest draw has committed. `close` frees `container`
+ *  at once. `onEmit` hears the root's events. A throw in it is the owner's defect,
+ *  reported as a listener's throw is, and the view stays; Effect UI would fail the root
+ *  for it. A root that fails stands as an empty box, and its failure is reported as an
+ *  uncaught error is, so the page goes on without the view; `onFailure` hears that it
+ *  failed, in the draw that failed, for an owner that puts the view away or mounts it
+ *  again. The root stays inside, so no owner draws around the hold. */
+export function mountChrome(component, container, { onFailure, keep, onEmit } = {}) {
   const scope = Scope.makeUnsafe();
   const keeper = keepAcross(container, keep);
   let root = null;
@@ -160,7 +165,15 @@ export function mountChrome(
       }
       root = Effect.runSync(
         mountRoot(component, props, container, {
-          ...options,
+          onEmit:
+            onEmit &&
+            ((event) => {
+              try {
+                onEmit(event);
+              } catch (error) {
+                reportError(error);
+              }
+            }),
           key: `chrome-${++chromeMounts}`,
           fallback: (failure, h) => {
             onFailure?.();
@@ -175,6 +188,7 @@ export function mountChrome(
       root?.send(message);
       return keeper.drawn(...standIns);
     },
+    committed: keeper.committed,
     // Closing takes the view's nodes away at once and lets each of its Mounts finish
     // letting go after, as one holding a library's element may take a while to. A draw
     // it overtakes never commits, so its hold goes too.
@@ -185,10 +199,17 @@ export function mountChrome(
   };
 }
 
+/** A Schema for a value a Mount's args hold that compares as itself, which `guard`
+ *  checks the shape of, as a node or a drawing the owner derives: Effect UI compares
+ *  args that differ by reference by their Schema's equivalence, and the default one
+ *  would walk the value. Props never read it, since Effect UI compares them with
+ *  `Equal.equals`, so an owner gives a prop holding such a value marked
+ *  `Equal.byReferenceUnsafe`. */
+export const itself = (guard) =>
+  Schema.declare(guard).annotate({ toEquivalence: () => (a, b) => a === b });
+
 /** A node an arg or a prop holds, made in this window or another, compared as itself. */
-export const SameNode = Schema.declare(isNode).annotate({
-  toEquivalence: () => (a, b) => a === b,
-});
+export const SameNode = itself(isNode);
 const Nodes = Schema.Array(SameNode);
 const takeOut = (element, nodes) => {
   for (const node of nodes) if (node.parentNode === element) element.removeChild(node);

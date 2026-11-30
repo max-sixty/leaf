@@ -12,8 +12,8 @@
    level, in a surface standing over the page, where the chip stands above every
    surface instead (chrome.css, `.lf-key-chips`).
 
-   The seats draw each chip with the chip component they are given (`draw`): a seat
-   holds one view for as long as it stands (readings/effect-root.js, `mountChrome`),
+   The seats draw each chip with a view `mount` gives them for each seat (`draw`): a
+   seat holds one view for as long as it stands (readings/effect-root.js, `mountChrome`),
    whose first draw draws at once and each later one in Effect UI's flush, a microtask
    later, so a caller that measures what a later draw leaves waits on the promise `draw`
    gives with the seat. One root over every chip
@@ -22,12 +22,8 @@
 import { paintSet } from "../target-paint-geometry.js";
 import { CHROME_LEVEL, stackLevel } from "../../dom/geometry.js";
 import { keeps } from "../../lib/keeps.js";
-import { mountChrome } from "../effect-root.js";
+import type { ChromeView } from "../effect-root.js";
 import type { Box } from "../../base/box.js";
-
-// A chip, drawn from its props alone, and the view a seat holds for it.
-type View<Props> = ReturnType<typeof mountChrome<Props, object, never, never>>;
-type Chip<Props> = Parameters<typeof mountChrome<Props, object, never, never>>[0];
 
 let chipLevel = 0;
 const plane = (target: Element | null) => {
@@ -39,11 +35,15 @@ const plane = (target: Element | null) => {
   return !target || stackLevel(target) >= chipLevel ? "chrome" : "page";
 };
 
-export function chipSeats<Props>(root: HTMLElement, chip: Chip<Props>) {
+// `mount(seat)` gives the view of a chip, drawn from its props alone, in `seat`.
+export function chipSeats<Props>(
+  root: HTMLElement,
+  mount: (seat: HTMLElement) => ChromeView<Props>,
+) {
   const set = paintSet(root);
   const seats = new Map<unknown, HTMLSpanElement>(); // key → seat
   // seat → its chip's view
-  const drawn = new Map<HTMLElement, View<Props>>();
+  const drawn = new Map<HTMLElement, ChromeView<Props>>();
 
   // The seat for `key`, made where there is none, in the document so the chip it is
   // given can be read before it is seated.
@@ -81,7 +81,7 @@ export function chipSeats<Props>(root: HTMLElement, chip: Chip<Props>) {
       const at = seat(key);
       let view = drawn.get(at);
       if (!view) {
-        view = mountChrome(chip, at);
+        view = mount(at);
         drawn.set(at, view);
       }
       return { seat: at, drawn: view.draw(props) };

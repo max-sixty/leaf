@@ -40,6 +40,7 @@ import {
 } from "../../dom/keyboard/key-sequence.js";
 import { keyBadgePlacement } from "./key-badge-placement.js";
 import { chipSeats } from "./chip-seats.js";
+import { mountChrome } from "../effect-root.js";
 import { renderedUnder } from "../../lib/shadow-tree.js";
 import { elementFromPointAcross } from "../passages.js";
 import { Html, Schema } from "/vendor/effect-ui.js";
@@ -69,7 +70,7 @@ const BindingChip = Html.component({
     ),
 });
 // A chip rides each scroll with its control and is seated again once the scroll settles.
-const seats = chipSeats(commandHintLayer, BindingChip);
+const seats = chipSeats(commandHintLayer, (seat) => mountChrome(BindingChip, seat));
 
 type BindingBadge = Element;
 type LentFace = {

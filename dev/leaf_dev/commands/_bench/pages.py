@@ -78,6 +78,23 @@ def diff_sections(n: int) -> str:
     )
 
 
+# The patches `seated_sections` holds, each of whose lines seats the threads on it.
+SEATS = 64
+
+
+def seated_sections(_n: int) -> str:
+    """`SEATS` sections, each a heading and a patch of its own (`one_file_patch`), whose
+    lines seat the threads `line_comment` opens on them."""
+    return page(
+        "Seated threads",
+        "".join(
+            f'<section id="s{g}"><h2>Patch {g}</h2>{one_file_patch(f"seat-{g}", g)}'
+            "</section>"
+            for g in range(1, SEATS + 1)
+        ),
+    )
+
+
 def ask_sections(n: int) -> str:
     """`PATCH`, then `n` sections, each an `ask`, so widgets, obligations on the user,
     headings and margin pins all grow with `n`. A comment box opened on a line of the
@@ -558,6 +575,29 @@ def crowd_comment(t: int) -> dict:
     }
 
 
+# The lines `one_file_patch` leaves as they were, each a datum both sides share.
+CONTEXT_LINES = [line for line in range(1, 17) if (line - 1) % 4 != 3]
+
+
+def line_comment(t: int) -> dict:
+    """The user opening thread `t` on a line of one of `seated_sections`' patches, which
+    the patch seats under that line, each thread on a line of its own."""
+    line = CONTEXT_LINES[t // SEATS % len(CONTEXT_LINES)]
+    return {
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "id": f"c{t}",
+        "text": f"A question {t} about this line?",
+        "anchor": {
+            "section": f"seat-{t % SEATS + 1}",
+            "datum": json.dumps(
+                ["steps.py", "both", line, line], separators=(",", ":")
+            ),
+        },
+    }
+
+
 def answer(t: int) -> dict:
     """The agent answering thread `t`."""
     return {
@@ -800,6 +840,10 @@ COLLECTIONS: dict[str, Collection] = {
     "threads": Collection(
         lambda _: prose_sections(64),
         lambda n: [event for t in range(n) for event in (comment(t), answer(t))],
+    ),
+    "seated": Collection(
+        seated_sections,
+        lambda n: [event for t in range(n) for event in (line_comment(t), answer(t))],
     ),
     "messages": Collection(
         lambda _: prose_sections(64),

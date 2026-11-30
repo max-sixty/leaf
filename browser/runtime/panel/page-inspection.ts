@@ -65,7 +65,7 @@ import { reveal } from "../dom/widget-elements.js";
 import { el } from "../lib/elements.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
 import { indentColumns } from "../readings/code-lines.js";
-import { mountChrome } from "../readings/effect-root.js";
+import { mountChrome, type ChromeView } from "../readings/effect-root.js";
 
 /** Source diagnostics as `page_inspection.inspect_artifact` serves them. */
 type CssCounts = {
@@ -668,14 +668,7 @@ const dialog = el("dialog", "lf-ui lf-inspection-dialog");
 dialog.setAttribute("aria-label", "About this page");
 chromeForeground.append(dialog);
 
-let shown: ReturnType<
-  typeof mountChrome<
-    PageInspectionProps,
-    typeof PageInspectionModel.Type,
-    PageInspectionMessage,
-    PageInspectionEvents
-  >
-> | null = null;
+let shown: ChromeView<PageInspectionProps, PageInspectionMessage> | null = null;
 let props: PageInspectionProps | null = null;
 // Where each located observation was found as About opened. The captured node itself,
 // so a later redraw can't retarget an old observation.

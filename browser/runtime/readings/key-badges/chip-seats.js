@@ -13,8 +13,8 @@
    level, in a surface standing over the page, where the chip stands above every
    surface instead (chrome.css, `.lf-key-chips`).
 
-   The seats draw each chip with the chip component they are given (`draw`): a seat
-   holds one view for as long as it stands (readings/effect-root.js, `mountChrome`),
+   The seats draw each chip with a view `mount` gives them for each seat (`draw`): a
+   seat holds one view for as long as it stands (readings/effect-root.js, `mountChrome`),
    whose first draw draws at once and each later one in Effect UI's flush, a microtask
    later, so a caller that measures what a later draw leaves waits on the promise `draw`
    gives with the seat. One root over every chip
@@ -23,9 +23,6 @@
 import { paintSet } from "../target-paint-geometry.js";
 import { CHROME_LEVEL, stackLevel } from "../../dom/geometry.js";
 import { keeps } from "../../lib/keeps.js";
-import { mountChrome } from "../effect-root.js";
-
-// A chip, drawn from its props alone, and the view a seat holds for it.
 
 let chipLevel = 0;
 const plane = (target) => {
@@ -37,7 +34,8 @@ const plane = (target) => {
   return !target || stackLevel(target) >= chipLevel ? "chrome" : "page";
 };
 
-export function chipSeats(root, chip) {
+// `mount(seat)` gives the view of a chip, drawn from its props alone, in `seat`.
+export function chipSeats(root, mount) {
   const set = paintSet(root);
   const seats = new Map(); // key → seat
   // seat → its chip's view
@@ -75,7 +73,7 @@ export function chipSeats(root, chip) {
       const at = seat(key);
       let view = drawn.get(at);
       if (!view) {
-        view = mountChrome(chip, at);
+        view = mount(at);
         drawn.set(at, view);
       }
       return { seat: at, drawn: view.draw(props) };

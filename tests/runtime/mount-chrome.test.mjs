@@ -1,43 +1,72 @@
 /* How the runtime mounts a view of its own chrome (`mountChrome`, readings/effect-root.js):
-   drawn at once into the node the runtime gives it, put away by what the mount returns,
-   and, where the view fails, an empty box in its place with the failure reported, so
-   the page goes on without it. */
+   drawn at once into the node the runtime gives it, each mount its own root whose
+   events reach only its owner, put away by what the mount returns, and, where the view
+   fails, an empty box in its place with the failure reported, so the page goes on
+   without it. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Html, Schema } from "/vendor/effect-ui.js";
-import { mountChrome } from "/runtime/readings/effect-root.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { afterDraw, mountChrome } from "/runtime/readings/effect-root.js";
+
+const CountMessage = UiSchema.TaggedEnum({ Pressed: {} });
+const CountEvent = UiSchema.TaggedEnum({ Pressed: { count: Schema.Number } });
 
 const Count = Html.component({
   name: "Count",
   props: Schema.Struct({ count: Schema.Number }),
   model: Schema.Struct({}),
-  message: Schema.Never,
+  message: CountMessage,
+  events: CountEvent,
 }).make({
   init: () => ({}),
-  update: {},
+  update: {
+    Pressed: ($) => $.emit(CountEvent.Pressed({ count: $.props.count })),
+  },
   view: (h) => {
     if (h.props.count < 0) throw new Error("no count below zero");
     return h.span.class("count").children(String(h.props.count));
   },
 });
 
-test("a chrome view draws as it mounts, and closing it takes its nodes away", () => {
-  const box = document.createElement("div");
-  const { root, close } = mountChrome(Count, { count: 3 }, box);
-  assert.equal(box.querySelector(".count")?.textContent, "3");
-  assert.equal(typeof root.setProps, "function");
-  close();
-  assert.equal(box.querySelector(".count"), null);
+test("each chrome view draws as it mounts, updates and emits to its own owner, and closes", async (t) => {
+  const mount = (count) => {
+    const box = document.createElement("div");
+    const heard = [];
+    const mounted = mountChrome(Count, { count }, box, {
+      onEmit: (event) => heard.push(event),
+    });
+    t.after(mounted.close);
+    return { box, heard, ...mounted };
+  };
+  const one = mount(3);
+  const two = mount(5);
+  assert.equal(one.box.querySelector(".count")?.textContent, "3");
+  assert.notEqual(one.root.path, two.root.path);
+
+  one.root.setProps({ count: 4 });
+  one.root.send(CountMessage.Pressed());
+  await new Promise((drawn) => afterDraw(drawn));
+  assert.equal(one.box.querySelector(".count")?.textContent, "4");
+  assert.deepEqual(one.heard, [{ _tag: "Pressed", count: 4 }]);
+  assert.deepEqual(two.heard, []);
+
+  one.close();
+  assert.equal(one.box.querySelector(".count"), null);
 });
 
-test("a chrome view that fails stands as an empty box and is reported", async (t) => {
+test("a chrome view that fails stands as an empty box and is reported once", async (t) => {
   const reported = [];
   const report = globalThis.reportError;
   globalThis.reportError = (error) => reported.push(error);
   t.after(() => (globalThis.reportError = report));
   const box = document.createElement("div");
-  mountChrome(Count, { count: -1 }, box);
-  assert.equal(box.textContent, "");
+  const { close } = mountChrome(Count, { count: -1 }, box);
+  t.after(close);
+  // An element stands where the view would, as a caller that measures it reads one.
+  assert.deepEqual(
+    [...box.children].map((node) => [node.localName, node.textContent]),
+    [["span", ""]],
+  );
   await Promise.resolve();
   assert.deepEqual(
     reported.map((error) => error.message),

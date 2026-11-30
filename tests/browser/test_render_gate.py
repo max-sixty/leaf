@@ -1048,18 +1048,25 @@ def test_page_navigation_reports_a_recurring_resize_notice(browser, serve):
 
 
 def test_replay_findings_keep_the_throw_site(browser, serve):
-    """A direct complete-state replay retains the package's original exception."""
+    """A replay whose `state` setter throws keeps the widget's original exception."""
     page = open_page(browser, serve(SHORT_SUGGESTION))
     page.evaluate("""async () => {
       const {validationWidgetStates} = await window.__lfCheckApi();
       const {widget} = validationWidgetStates().find(s => s.widget?.id === 'sug');
-      window.restoreReplay = () => { delete widget.redraw; };
-      widget.redraw = function replayProjection() { throw new TypeError('replay rejected'); };
+      const reading = widget.state;
+      window.restoreReplay = () => { delete widget.state; };
+      Object.defineProperty(widget, 'state', {
+        configurable: true,
+        get: () => reading,
+        set: function replayProjection() { throw new TypeError('replay rejected'); },
+      });
     }""")
     try:
-        findings = render_checks_model.evaluate_probe(page, "relativeReplays")
+        render_checks_model.evaluate_probe(page, "replayStates")
     finally:
         page.evaluate("restoreReplay()")
+    render_checks_model.wait_for_probe(page, "replayDrawn")
+    findings = render_checks_model.evaluate_probe(page, "relativeReplays")
     [finding] = findings
     assert finding["code"] == "render-threw", finding
     assert 'File "' not in finding["error"], finding

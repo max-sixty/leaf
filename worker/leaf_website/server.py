@@ -914,18 +914,17 @@ class WebsiteCodexHarness:
         return socket, result, pending
 
     def _follow(self, turn: HostedTurn, resources: ExitStack) -> None:
-        """Transfer the request's subscription to the turn's background follower."""
+        """Transfer the request's subscription to the turn's background follower.
+        The caller holds `self.lock` (`attach`)."""
         self.following_threads.add(turn.session_id)
         follower = threading.Thread(
             target=self._run_follow_turn, args=(turn,), daemon=True
         )
-        with self.lock:
-            self.followers.add(follower)
+        self.followers.add(follower)
         try:
             follower.start()
         except BaseException:
-            with self.lock:
-                self.followers.discard(follower)
+            self.followers.discard(follower)
             self.following_threads.discard(turn.session_id)
             self._interrupt(turn.session_id, "", **agent_event_fields(turn.event_ids))
             close_session_turn(turn.session_id)

@@ -189,7 +189,8 @@ def test_closing_the_harness_waits_for_each_turn_to_receipt_its_move(
         type("Process", (), {"pid": os.getpid()})(),
     )
     harness._hold_waiter(page_dir, "hosted-thread")
-    harness._follow(turn, ExitStack())
+    with harness.lock:  # as `attach` holds it
+        harness._follow(turn, ExitStack())
     harness.close()
 
     [reply] = [event for event in read_events(page_dir) if event["kind"] == "reply"]

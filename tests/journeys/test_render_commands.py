@@ -925,8 +925,9 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     inspection: the focused control, the view, the divider and 100%. A pair shot at two
     viewports, or a focus outside its captures, is refused in the shot with focus kept,
     and correcting it shows the new pair at its new size, in Firefox too, whose decode
-    of a reused image can be stale. In Pixels the old mask stays whole until the new
-    one is encoded, and a refusal arriving meanwhile leaves it alone."""
+    of a reused image can be stale. In Pixels a replaced pair's frames show as they
+    load, with no mask until their own is encoded, and a refused pair draws no frames
+    beside its refusal."""
     browser = request.getfixturevalue(engine)
     large = [
         solid_png(1200, 1000, colour) for colour in ((220, 230, 240), (240, 230, 220))
@@ -1028,14 +1029,17 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     )
     restate(shot, {"after": large_src[0]}, read=False)
     page.wait_for_function("window.heldShotMasks.length === 1")
-    assert shot.evaluate(painted) == previous
-    # A focus arriving while that pair prepares asks for a pair of its own, which is
-    # refused, and the mask held for the pair it replaced stays held.
+    # The old mask leaves with the old frames rather than stand over the new ones.
+    replaced = shot.evaluate(painted)
+    assert replaced["ground"].endswith(large_src[0]), replaced
+    assert replaced["mask"] == ""
+    # A focus arriving while that pair's mask encodes asks for a pair of its own,
+    # which is refused, and the shot draws no frames beside the refusal.
     restate(shot, {"focus-x": "900"}, read=False)
     error = "focus 900,200 200×200 CSS px falls outside its captured images"
     expect(shot.locator(".lf-error")).to_contain_text(error)
     reported_browser_errors(page, error)
-    assert shot.evaluate(painted) == previous
+    assert shot.evaluate(painted) == {"ground": "", "mask": ""}
     page.evaluate("window.releaseShotMasks()")
     # Correcting the focus alone recovers.
     restate(shot, {"focus-x": "300"})

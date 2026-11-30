@@ -579,6 +579,17 @@ def leave_go_to(tab: Tab) -> None:
     tab.page.keyboard.press("Escape")
 
 
+def unfocus(tab: Tab) -> Goals:
+    tab.page.evaluate("() => document.activeElement?.blur()")
+    return {}
+
+
+def arm_go_to(tab: Tab) -> None:
+    """Arm Go-to, whose map draws a chip on each target in view, or close it, in
+    turn."""
+    tab.page.keyboard.press("Escape" if tab.sample % 2 else "g")
+
+
 def leave_composer(tab: Tab) -> None:
     """Close the comment a press in Design mode opened, which holds no words and so
     leaves no draft, then leave Design mode."""
@@ -1066,6 +1077,7 @@ INPUTS: dict[str, Input] = {
         after=100,
         needs="lf-toc#contents",
     ),
+    "arm": Input(arm_go_to, 8, unfocus, each=False, after=400, needs="lf-toc"),
     "draw": Input(draw_key, 2, halfway, each=False, after=400),
     "capture": Input(capture_toggle, 2, open_annotations, each=False, after=400),
     "data": Input(

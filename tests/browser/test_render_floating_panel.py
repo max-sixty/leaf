@@ -4460,12 +4460,10 @@ def test_versions_travel_opens_in_the_panel(browser, serve):
     expect(versions.nth(1)).to_be_focused()
     expect(view.locator("[tabindex='0']")).to_have_count(1)
 
+    # Clicking the latest version returns to the live root URL rather than pinning it.
     other = view.locator(".lf-fp-version:not([data-lf-current]) .lf-fp-label")
-    match_2 = re.search(r"v\d+", other.inner_text())
-    assert match_2 is not None
-    number = match_2.group(0)
     other.click()
-    expect(page).to_have_url(re.compile(rf"/versions/{number}\b"))
+    expect(page).to_have_url(re.compile(r"^https?://[^/]+/$"))
 
 
 def test_a_finger_reads_a_version_s_note_whole(browser, serve):

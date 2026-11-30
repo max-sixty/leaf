@@ -73,6 +73,7 @@ const STACK = [
   // (panel/floating-panel.js, `openedIn`).
   "draw mode",
   "design mode",
+  "comparison mode",
   PAGE,
   // The preview where focus stands (annotations/preview.js), rooted at focus, so a modal dialog keeps
   // it, and below the page's own commands everywhere else.
@@ -91,6 +92,7 @@ const RUNG_LADDER = [
   "floating panel", // the menu or view the floating panel opened above its row
   "draw mode", // the drawing surface over the page
   "design mode", // the mode that comments on the layer
+  "comparison mode", // the version comparison overlay over the page
   "page", // whatever is left, in the chrome, and back onto the page
 ];
 
@@ -105,7 +107,6 @@ const PAGE_COMMANDS = [
   "page.search.repeat",
   "thread.walk",
   "queue.walk",
-  "change.walk",
   "page.move",
   "scroll.move",
   "reading.align.top",

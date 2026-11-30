@@ -134,6 +134,8 @@ import { createAnchorPaint } from "./runtime/annotations/anchor-paint.js";
 import { createVisualMarkPaint } from "./runtime/annotations/visual-mark-paint.js";
 import {
   createVersionController,
+  openedChange,
+  selectedBase,
   takeInitialDocument,
 } from "./runtime/features/version.js";
 import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
@@ -492,6 +494,8 @@ async function boot() {
         responseSurface.fabAnchorAt() ||
         designMode.active() ||
         drawing.drawModeActive() ||
+        openedChange() ||
+        selectedBase() ||
         app.overlay?.optionsRung(),
       ),
   });

@@ -342,18 +342,14 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
     rewrite of a message. Taking one back or an action superseded leaves the one
     before deciding, at the place where that happened, and a version restating what
     an action rests on leaves what the version reads of it (`InForce`), which answers
-    nothing. ``closures`` holds each time a closing answered for the thread
-    (`_ClosureHistory.answering`), in log order: the seq it ``closed`` at and the seq
-    it ``reopened`` at, or null while it stands, so what such a closing ended stayed
-    ended until then (`provenance.saved_after`). The user's own resolve begins none:
-    what the agent owes in the thread stays owed across it.
+    nothing.
     ``closings`` holds each closing still in force, in log order, however the thread
     reopened since, which ends every question asked before it (`obligations`).
     ``answered_by`` is the closing that answers for a closed thread
     (`_ClosureHistory.answering`), or null (`owed_turns`), and ``closed_by_user`` says
     whether the user's own resolve is among the closings in force since the thread
     last stood open, whatever closed it after (`thread.post_reply`). Only the server
-    reads these four. ``resolved`` is the closing that stands at the end of the log,
+    reads these three. ``resolved`` is the closing that stands at the end of the log,
     or null.
 
     Each thread is keyed by, and carries as ``id``, the id of the comment that
@@ -413,8 +409,8 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
         if home is not None and in_history(e, message_kinds):
             home["turns"].append(e)
             said_in[e["id"]] = home
-        # Whether each thread stands closed, at this place (``closures``): what the
-        # event puts in force and what it takes out of it.
+        # Whether each thread stands closed: what the event puts in force and what it
+        # takes out of it.
         kind = e["kind"]
         put, out = [], []
         if kind == "undo":
@@ -455,8 +451,7 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
         ):
             put.append((thread, e, False))
             rewrites.setdefault(e["message"], []).append(e["id"])
-        # An event admission is still deciding has no place in the log yet.
-        closures.step(e.get("seq"), put, out)
+        closures.step(put, out)
         # A gesture the user took back settles nothing, whichever way it settled:
         # the log holds it and no reading of the log stands on it.
         if e["id"] in withdrawn and e["id"] not in standing:
@@ -478,7 +473,6 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
                 "msgs": [message],
                 "revisions": [],
                 "turns": [],
-                "closures": [],
                 "closings": [],
                 "resolved": None,
                 "answered_by": None,
@@ -562,10 +556,9 @@ def _users_resolve(closing: dict) -> bool:
 
 
 class _ClosureHistory:
-    """Each thread's closings and reopenings in force, in log order, and when a
-    closing answered for it (`build_threads`, ``closures``). The latest in force decides; one
-    taken out leaves the one before it deciding, wherever it was put in. A step
-    costs what its threads hold in force: their spoken messages, rewrites and
+    """Each thread's closings and reopenings in force, in log order. The latest in force
+    decides; one taken out leaves the one before it deciding, wherever it was put in. A
+    step costs what its threads hold in force: their spoken messages, rewrites and
     closings."""
 
     def __init__(self):
@@ -608,30 +601,20 @@ class _ClosureHistory:
             event for _, _, closes, event in self._held.get(thread["id"], []) if closes
         ]
 
-    def step(self, at: float | None, put: list, out: list) -> None:
-        """Take out of force each event `out` names, put each `(thread, event,
-        closes)` in `put` into it, and record each thread a closing began or stopped
-        answering for at `at`."""
-        before = {}
+    def step(self, put: list, out: list) -> None:
+        """Take out of force each event `out` names and put each `(thread, event,
+        closes)` in `put` into it."""
         for identity in out:
             if (thread := self._thread.pop(identity, None)) is not None:
-                before.setdefault(thread["id"], (thread, self.answering(thread)))
                 held = self._held[thread["id"]]
                 held[:] = [entry for entry in held if entry[1] != identity]
         for thread, event, closes in put:
-            before.setdefault(thread["id"], (thread, self.answering(thread)))
             insort(
                 self._held.setdefault(thread["id"], []),
                 (event.get("seq", inf), event["id"], closes, event),
                 key=itemgetter(0),
             )
             self._thread[event["id"]] = thread
-        for thread, was in before.values():
-            now = self.answering(thread)
-            if now is not None and was is None:
-                thread["closures"].append({"closed": at, "reopened": None})
-            elif was is not None and now is None:
-                thread["closures"][-1]["reopened"] = at
 
 
 def in_history(event: dict, messages: frozenset[str]) -> bool:

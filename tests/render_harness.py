@@ -1021,9 +1021,8 @@ def cursor_over(page, locator):
 
 
 def comparison_view(url):
-    """Whether `url` is a comparison's own `/api/view` request, which names the revision
-    it is shown on (`shown=`); Versions' counts of changes ask without it."""
-    return "/api/view?" in url and "shown=" in url
+    """Whether `url` is a comparison's `/api/view` request."""
+    return "/api/view?" in url
 
 
 def holding(page, held, count, what):
@@ -3665,7 +3664,10 @@ def compare_with(page, version=None):
         versions.locator(".lf-fp-compare").first
         if version is None
         else versions.get_by_role(
-            "button", name=re.compile(rf"\bCompare with v{version}( |,|$)")
+            "button",
+            name=re.compile(
+                rf"\b(?:Compare with|Hide changes since) v{version}( |,|$)"
+            ),
         )
     )
     press.click()

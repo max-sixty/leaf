@@ -1655,14 +1655,13 @@ def test_a_change_opens_what_it_replaced_in_a_card_over_it(browser, serve):
     expect(step).to_have_attribute("aria-expanded", "true")
 
     # The card is the runtime's own (.lf-ui), so the page's reading does not move under
-    # it: both threads keep the passages they quote.
-    assert stranded_quotes(page) == []
+    # it: both threads keep the passages they quote. Escape closes the card while keeping
+    # the comparison, and stopping the comparison takes the marks.
     assert page.evaluate(marks) == 2
-
-    # Escape closes it, and stopping the comparison takes the marks.
     page.keyboard.press("Escape")
     expect(card).to_have_count(0)
     expect(step).to_have_attribute("aria-expanded", "false")
+    assert stranded_quotes(page) == []
     compare_with(page, 1)
     expect(page.locator("main .lf-ins-block")).to_have_count(0)
 

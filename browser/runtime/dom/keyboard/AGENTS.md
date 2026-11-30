@@ -102,9 +102,9 @@ same step, through its row's `keep` where `run` would throw away unsent words
   focus handed back as it closes or as Escape backs the user out (`return`), costs no
   Escape, and one put away stays away until the user aims again, whatever a widget
   declares meanwhile.
-- Draw and Design are page modes; surfaces opened inside them close first, and a
-  stance entered over a view of the floating panel ends before the view closes, so
-  Escape takes whichever of the two came last.
+- Draw, Design, and Comparison (Changes) are page modes; surfaces opened inside them
+  close first, and a stance entered over a view of the floating panel ends before the
+  view closes, so Escape takes whichever of the two came last.
 - A surface's own state, such as Threads' search, clears before the surface closes.
   Page-side selections, targets, margin clusters and the page composer coexist beside a view the
   floating panel opens, and focus decides which answers first.

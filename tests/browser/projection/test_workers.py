@@ -199,7 +199,9 @@ def test_a_comparison_retries_when_the_live_projection_advances(browser, serve):
             "v2"
         )
         expect(
-            versions.get_by_role("button", name=re.compile(r"\bCompare with v1\b"))
+            versions.get_by_role(
+                "button", name=re.compile(r"\bHide changes since v1\b")
+            )
         ).to_have_attribute("aria-pressed", "true")
         page.keyboard.press("Escape")
     finally:

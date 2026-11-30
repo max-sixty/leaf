@@ -554,6 +554,7 @@ function AxisMarks<Msg>(
 
 function MomentsLane<Msg>(
   h: Html.H<Msg>,
+  _moments: TimelineMarks["moments"],
   marks: TimelineMarks,
   zoom: number,
   width: number,
@@ -592,6 +593,7 @@ const under = (bar: Bar, time: number) => bar.start <= time && time <= bar.end;
 
 function InputLane<Msg>(
   h: Html.H<Msg>,
+  inputs: TimelineMarks["inputs"],
   marks: TimelineMarks,
   zoom: number,
   width: number,
@@ -616,7 +618,7 @@ function InputLane<Msg>(
         .prop("lfPreview", saidOfAll(cluster.items, "inputs"))
         .children(...labelWords(h, cluster, "input", (id) => id === action)),
     ),
-    ...marks.inputs.flatMap((input) =>
+    ...inputs.flatMap((input) =>
       input.send === null
         ? []
         : [
@@ -632,7 +634,7 @@ function InputLane<Msg>(
               .prop("lfPreview", said(input.tip)),
           ],
     ),
-    ...marks.inputs.map((input) =>
+    ...inputs.map((input) =>
       h.span
         .key(`bar-${input.id}`)
         .class("lf-trace-bar lf-trace-input-bar lf-on-axis")
@@ -650,6 +652,7 @@ function InputLane<Msg>(
 
 function CallsLane<Msg>(
   h: Html.H<Msg>,
+  calls: TimelineMarks["calls"],
   marks: TimelineMarks,
   action: string | null,
   time: number,
@@ -661,7 +664,7 @@ function CallsLane<Msg>(
     .class("lf-trace-lane lf-trace-lane-calls")
     .attr("style", `--lf-trace-rows: ${1 + Math.max(0, ...rows.values())}`)
     .children(
-      ...marks.calls.map((call) =>
+      ...calls.map((call) =>
         h.span
           .key(call.id)
           .class("lf-trace-bar lf-trace-call-bar lf-on-axis")
@@ -681,12 +684,13 @@ function CallsLane<Msg>(
 
 function CapturesLane<Msg>(
   h: Html.H<Msg>,
+  captures: TimelineMarks["captures"],
   marks: TimelineMarks,
   capture: string | null,
 ) {
   const at = fractionOf(marks);
   return h.div.class("lf-trace-lane lf-trace-lane-captures").children(
-    ...marks.captures.map((mark) =>
+    ...captures.map((mark) =>
       h.span
         .key(mark.id)
         .class("lf-trace-capture lf-on-axis")
@@ -702,7 +706,8 @@ function CapturesLane<Msg>(
 /** The timeline's box and everything in it; the owner adds its own attributes and
  *  issues `FollowTimeline` on it. Its lanes and ruler are drawn again only when what
  *  they show changes, so a playhead moving between captures redraws the playhead
- *  alone. */
+ *  alone. `h.lazy` tells its calls apart by their first argument, so each lane's
+ *  comes first: the marks it draws. */
 export function Timeline<Msg>(h: Html.H<Msg>, props: TimelineProps) {
   const { marks, time, frame, quoted, action, capture, moments } = props;
   const { zoom, start, width, font } = frame;
@@ -726,13 +731,24 @@ export function Timeline<Msg>(h: Html.H<Msg>, props: TimelineProps) {
               h.lazy(AxisMarks, "ruler", marks.duration, zoom, start, width),
               h.lazy(AxisMarks, "grid", marks.duration, zoom, start, width),
               marks.moments.length
-                ? h.lazy(MomentsLane, marks, zoom, width, font, moments)
+                ? h.lazy(MomentsLane, marks.moments, marks, zoom, width, font, moments)
                 : null,
               marks.inputs.length
-                ? h.lazy(InputLane, marks, zoom, width, font, action, props.at)
+                ? h.lazy(
+                    InputLane,
+                    marks.inputs,
+                    marks,
+                    zoom,
+                    width,
+                    font,
+                    action,
+                    props.at,
+                  )
                 : null,
-              marks.calls.length ? h.lazy(CallsLane, marks, action, props.at) : null,
-              h.lazy(CapturesLane, marks, capture),
+              marks.calls.length
+                ? h.lazy(CallsLane, marks.calls, marks, action, props.at)
+                : null,
+              h.lazy(CapturesLane, marks.captures, marks, capture),
               h.div
                 .class("lf-trace-playhead lf-on-axis")
                 .attr("aria-hidden", "true")

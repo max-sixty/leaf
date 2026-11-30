@@ -442,7 +442,7 @@ function AxisMarks(h, part, duration, zoom, start, width) {
     );
 }
 
-function MomentsLane(h, marks, zoom, width, font, current) {
+function MomentsLane(h, _moments, marks, zoom, width, font, current) {
   const labels = labelsOf(marks, { duration: marks.duration, zoom, width }, font);
   const shown = new Set(current ? current.split(",") : []);
   const at = fractionOf(marks);
@@ -473,7 +473,7 @@ function MomentsLane(h, marks, zoom, width, font, current) {
 // The calls under way at the capture's own time stand out.
 const under = (bar, time) => bar.start <= time && time <= bar.end;
 
-function InputLane(h, marks, zoom, width, font, action, time) {
+function InputLane(h, inputs, marks, zoom, width, font, action, time) {
   const labels = labelsOf(marks, { duration: marks.duration, zoom, width }, font);
   const at = fractionOf(marks);
   const length = lengthOf(marks);
@@ -491,7 +491,7 @@ function InputLane(h, marks, zoom, width, font, action, time) {
         .prop("lfPreview", saidOfAll(cluster.items, "inputs"))
         .children(...labelWords(h, cluster, "input", (id) => id === action)),
     ),
-    ...marks.inputs.flatMap((input) =>
+    ...inputs.flatMap((input) =>
       input.send === null
         ? []
         : [
@@ -507,7 +507,7 @@ function InputLane(h, marks, zoom, width, font, action, time) {
               .prop("lfPreview", said(input.tip)),
           ],
     ),
-    ...marks.inputs.map((input) =>
+    ...inputs.map((input) =>
       h.span
         .key(`bar-${input.id}`)
         .class("lf-trace-bar lf-trace-input-bar lf-on-axis")
@@ -523,7 +523,7 @@ function InputLane(h, marks, zoom, width, font, action, time) {
   );
 }
 
-function CallsLane(h, marks, action, time) {
+function CallsLane(h, calls, marks, action, time) {
   const rows = callRows(marks);
   const at = fractionOf(marks);
   const length = lengthOf(marks);
@@ -531,7 +531,7 @@ function CallsLane(h, marks, action, time) {
     .class("lf-trace-lane lf-trace-lane-calls")
     .attr("style", `--lf-trace-rows: ${1 + Math.max(0, ...rows.values())}`)
     .children(
-      ...marks.calls.map((call) =>
+      ...calls.map((call) =>
         h.span
           .key(call.id)
           .class("lf-trace-bar lf-trace-call-bar lf-on-axis")
@@ -549,10 +549,10 @@ function CallsLane(h, marks, action, time) {
     );
 }
 
-function CapturesLane(h, marks, capture) {
+function CapturesLane(h, captures, marks, capture) {
   const at = fractionOf(marks);
   return h.div.class("lf-trace-lane lf-trace-lane-captures").children(
-    ...marks.captures.map((mark) =>
+    ...captures.map((mark) =>
       h.span
         .key(mark.id)
         .class("lf-trace-capture lf-on-axis")
@@ -568,7 +568,8 @@ function CapturesLane(h, marks, capture) {
 /** The timeline's box and everything in it; the owner adds its own attributes and
  *  issues `FollowTimeline` on it. Its lanes and ruler are drawn again only when what
  *  they show changes, so a playhead moving between captures redraws the playhead
- *  alone. */
+ *  alone. `h.lazy` tells its calls apart by their first argument, so each lane's
+ *  comes first: the marks it draws. */
 export function Timeline(h, props) {
   const { marks, time, frame, quoted, action, capture, moments } = props;
   const { zoom, start, width, font } = frame;
@@ -592,13 +593,24 @@ export function Timeline(h, props) {
               h.lazy(AxisMarks, "ruler", marks.duration, zoom, start, width),
               h.lazy(AxisMarks, "grid", marks.duration, zoom, start, width),
               marks.moments.length
-                ? h.lazy(MomentsLane, marks, zoom, width, font, moments)
+                ? h.lazy(MomentsLane, marks.moments, marks, zoom, width, font, moments)
                 : null,
               marks.inputs.length
-                ? h.lazy(InputLane, marks, zoom, width, font, action, props.at)
+                ? h.lazy(
+                    InputLane,
+                    marks.inputs,
+                    marks,
+                    zoom,
+                    width,
+                    font,
+                    action,
+                    props.at,
+                  )
                 : null,
-              marks.calls.length ? h.lazy(CallsLane, marks, action, props.at) : null,
-              h.lazy(CapturesLane, marks, capture),
+              marks.calls.length
+                ? h.lazy(CallsLane, marks.calls, marks, action, props.at)
+                : null,
+              h.lazy(CapturesLane, marks.captures, marks, capture),
               h.div
                 .class("lf-trace-playhead lf-on-axis")
                 .attr("aria-hidden", "true")

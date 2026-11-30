@@ -2145,7 +2145,7 @@ const marks = (datum, label, path) => ({
 
 // The saved tree's rows, each a datum while the tree is open, drawn again only when
 // the checkpoint or the disclosure changes.
-function TreeRows(h, index, at, open) {
+function TreeRows(h, at, index, open) {
   const tree = checkpointOf(at?.action, at?.phase)?.tree;
   return h.ul.class("lf-trace-nodes").children(
     ...(index && at && tree
@@ -2183,7 +2183,7 @@ function TreeRows(h, index, at, open) {
 // that travels (`trace.moment-N`), since it brings the moment's evidence into view. It
 // is drawn again only when the moments, the scope or the current ones change, so a
 // playhead moving between captures draws none of it.
-function MomentList(h, index, all, scope, current, quoted) {
+function MomentList(h, all, index, scope, current, quoted) {
   const shown = new Set(scopeMoments(all, scope));
   const standing = new Set(current ? current.split(",").map(Number) : []);
   const list = h.div
@@ -2218,23 +2218,30 @@ function MomentList(h, index, all, scope, current, quoted) {
         .attr("hidden", shown.size || all.some((one) => !one.scope) ? "" : undefined)
         .children("No saved moments in this stream."),
     );
-  return quoted
-    ? list
-    : list.onMount(
-        Keys({
-          scope: {
-            title: "In a recording's moments",
-            rows: all.map((one) => ({
-              id: `trace.moment-${one.index + 1}`,
-              title: `moment ${one.number}${one.label ? `, ${one.label}` : ""}`,
-              travels: true,
-              control: `.lf-trace-bookmark[data-lf-moment="${one.index}"]`,
-              when: !!one.scope,
-              message: Message.PressedMoment({ index: one.index }),
-            })),
-          },
-        }),
-      );
+  return quoted ? list : list.onMount(Keys({ scope: momentKeys(all) }));
+}
+
+// The moments' keys, one scope for as long as the moments are the same, so a draw of
+// the list that moves the playhead's moments hands `Keys` the scope it holds.
+const momentScopes = new WeakMap();
+function momentKeys(all) {
+  let scope = momentScopes.get(all);
+  if (!scope)
+    momentScopes.set(
+      all,
+      (scope = {
+        title: "In a recording's moments",
+        rows: all.map((one) => ({
+          id: `trace.moment-${one.index + 1}`,
+          title: `moment ${one.number}${one.label ? `, ${one.label}` : ""}`,
+          travels: true,
+          control: `.lf-trace-bookmark[data-lf-moment="${one.index}"]`,
+          when: !!one.scope,
+          message: Message.PressedMoment({ index: one.index }),
+        })),
+      }),
+    );
+  return scope;
 }
 
 function draw(h, props, stored) {
@@ -2535,7 +2542,7 @@ function draw(h, props, stored) {
             })
             .children("Open in Playwright"),
         ),
-        h.lazy(MomentList, index, ctx.moments, model.scope, current, quoted),
+        h.lazy(MomentList, ctx.moments, index, model.scope, current, quoted),
         model.travel !== null
           ? h.span
               .key(`travel-${model.travel.visit}`)
@@ -3031,7 +3038,7 @@ function draw(h, props, stored) {
                         ? `${tree.nodes.length} elements · ${PHASES[treePoint.phase]} checkpoint at ${time(tree.timestamp, treePoint.action.stream)}. Saved element boxes may differ from the image.`
                         : "No accessibility tree was saved at this point.",
                     ),
-                  h.lazy(TreeRows, index, treePoint, model.treeOpen),
+                  h.lazy(TreeRows, treePoint, index, model.treeOpen),
                 ),
               h.p
                 .class("lf-trace-readout")

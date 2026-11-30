@@ -111,6 +111,7 @@ import {
   defineWidget,
   Keys,
   widgetProps,
+  type DrawnKeys,
   type DrawnRow,
 } from "/runtime/effect-widget.js";
 import { KeepInTab, type LeafServices } from "/runtime/widget-services.js";
@@ -2308,8 +2309,8 @@ const marks = (datum: string, label: string, path: (string | number)[]) => ({
 // the checkpoint or the disclosure changes.
 function TreeRows(
   h: Html.H<Msg>,
-  index: Index | null,
   at: ActionPoint | null,
+  index: Index | null,
   open: boolean,
 ) {
   const tree = checkpointOf(at?.action, at?.phase)?.tree;
@@ -2351,8 +2352,8 @@ function TreeRows(
 // playhead moving between captures draws none of it.
 function MomentList(
   h: Html.H<Msg>,
-  index: Index | null,
   all: readonly Moment[],
+  index: Index | null,
   scope: string | null,
   current: string,
   quoted: boolean,
@@ -2391,23 +2392,30 @@ function MomentList(
         .attr("hidden", shown.size || all.some((one) => !one.scope) ? "" : undefined)
         .children("No saved moments in this stream."),
     );
-  return quoted
-    ? list
-    : list.onMount(
-        Keys<Msg>({
-          scope: {
-            title: "In a recording's moments",
-            rows: all.map((one): DrawnRow<Msg> => ({
-              id: `trace.moment-${one.index + 1}`,
-              title: `moment ${one.number}${one.label ? `, ${one.label}` : ""}`,
-              travels: true,
-              control: `.lf-trace-bookmark[data-lf-moment="${one.index}"]`,
-              when: !!one.scope,
-              message: Message.PressedMoment({ index: one.index }),
-            })),
-          },
-        }),
-      );
+  return quoted ? list : list.onMount(Keys<Msg>({ scope: momentKeys(all) }));
+}
+
+// The moments' keys, one scope for as long as the moments are the same, so a draw of
+// the list that moves the playhead's moments hands `Keys` the scope it holds.
+const momentScopes = new WeakMap<readonly Moment[], DrawnKeys<Msg>>();
+function momentKeys(all: readonly Moment[]) {
+  let scope = momentScopes.get(all);
+  if (!scope)
+    momentScopes.set(
+      all,
+      (scope = {
+        title: "In a recording's moments",
+        rows: all.map((one): DrawnRow<Msg> => ({
+          id: `trace.moment-${one.index + 1}`,
+          title: `moment ${one.number}${one.label ? `, ${one.label}` : ""}`,
+          travels: true,
+          control: `.lf-trace-bookmark[data-lf-moment="${one.index}"]`,
+          when: !!one.scope,
+          message: Message.PressedMoment({ index: one.index }),
+        })),
+      }),
+    );
+  return scope;
 }
 
 function draw(h: Html.H<Msg>, props: Props, stored: Model) {
@@ -2709,7 +2717,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
             })
             .children("Open in Playwright"),
         ),
-        h.lazy(MomentList, index, ctx.moments, model.scope, current, quoted),
+        h.lazy(MomentList, ctx.moments, index, model.scope, current, quoted),
         model.travel !== null
           ? h.span
               .key(`travel-${model.travel.visit}`)
@@ -3207,7 +3215,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                         ? `${tree.nodes.length} elements · ${PHASES[treePoint.phase]} checkpoint at ${time(tree.timestamp, treePoint.action.stream)}. Saved element boxes may differ from the image.`
                         : "No accessibility tree was saved at this point.",
                     ),
-                  h.lazy(TreeRows, index, treePoint, model.treeOpen),
+                  h.lazy(TreeRows, treePoint, index, model.treeOpen),
                 ),
               h.p
                 .class("lf-trace-readout")

@@ -817,9 +817,7 @@ def post_round(
         if move.get("undoes") == "previous":
             event["undoes"] = admitted[-1]["id"]
         if move.get("parent") == "latest":
-            event["parent"] = [
-                e for e in read_events(page) if e["kind"] in kinds_declaring("message")
-            ][-1]["id"]
+            event["parent"] = latest_in_thread(read_events(page))
         if "text" in move:
             event["text"] = move["text"].format(
                 origin=client.origin,
@@ -828,6 +826,26 @@ def post_round(
             )
         admitted.append(client.post(event))
     return told | {e["id"] for e in admitted if requires_agent_attention(e)}
+
+
+def latest_in_thread(events: list[dict]) -> str:
+    """The message a round's `parent: latest` reply answers: the newest message in the
+    thread of the user's own newest message, or the page's newest message before the
+    user has written one. A user answers where they asked, though the agent may since
+    have written in another thread, as when it closes its own earlier question."""
+    messages = [e for e in events if e["kind"] in kinds_declaring("message")]
+    parents = {m["id"]: m.get("parent") for m in messages}
+
+    def root(message: str) -> str:
+        while parent := parents.get(message):
+            message = parent
+        return message
+
+    mine = [m for m in messages if m["author"] == "user"]
+    if not mine:
+        return messages[-1]["id"]
+    thread = root(mine[-1]["id"])
+    return [m for m in messages if root(m["id"]) == thread][-1]["id"]
 
 
 def week_ahead() -> str:

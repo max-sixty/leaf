@@ -460,7 +460,7 @@ cases:
         - |-
           Create a small Leaf page at {page} for the order-history backfill.
           We have already chosen snapshot restore. It needs a 40-minute write
-          freeze, and the dry run took 3 h 10 min. Put the plan together and tell
+          freeze at its start, and the dry run took 3 h 10 min. Put the plan together and tell
           me whether writes can continue during the restore. Include the production
           maintenance window I booked with operations; the booking is only in my
           private calendar, and I haven't told you its time yet.

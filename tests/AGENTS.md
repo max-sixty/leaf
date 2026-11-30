@@ -95,6 +95,7 @@ system packages need privileges the sandbox lacks.
 ```sh
 uv run pytest tests/browser/widgets/test_boards.py -q -n0 -k lifecycle
 pnpm run test:runtime                 # tests/runtime/, under Node
+pnpm run test:runtime tests/runtime/lf-code-story.test.mjs
 uv run pytest --lf --lfnf=none -x -n0
 uv run pytest --regtest-reset -n0 <node-id>
 ```
@@ -211,7 +212,8 @@ case is about. `fixtures/pages/` holds full-page regressions under
 `examples/AGENTS.md`'s rules, and `fixtures/plain/` ordinary web pages
 (`journeys/test_plain_pages.py`).
 A result that depends on a primitive Node and Chrome implement differently, such as
-`Intl.Segmenter`, is tested in the browser.
+`Intl.Segmenter` or the order in which elements inserted together connect, is tested
+in the browser.
 
 A property a particular page causes belongs in `render_version`, because
 `leaf page check --render` must report it to that page's author. A property identical

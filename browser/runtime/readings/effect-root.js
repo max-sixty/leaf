@@ -59,11 +59,16 @@ import {
   Exit,
   Html,
   Layer,
+  Mount,
   Scheduler,
+  Schema,
   Scope,
+  Stream,
 } from "/vendor/effect-ui.js";
 
 import { focusDestination, holdFocus } from "../dom/focus.js";
+import { leadChildren } from "../dom/dom-children.js";
+import { isNode } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "./landing-scroll.js";
 
 const microtasks = new Scheduler.MixedScheduler("sync");
@@ -178,3 +183,74 @@ export function mountChrome(
     },
   };
 }
+
+/** A node an arg or a prop holds, made in this window or another, compared as itself. */
+export const SameNode = Schema.declare(isNode).annotate({
+  toEquivalence: () => (a, b) => a === b,
+});
+const Nodes = Schema.Array(SameNode);
+const takeOut = (element, nodes) => {
+  for (const node of nodes) if (node.parentNode === element) element.removeChild(node);
+};
+
+/** The work of `Adopt`, which a Mount that adds its own bookkeeping, as a widget's
+ *  `Outlet` (effect-widget.ts) does, runs on its element: it keeps the nodes each of
+ *  `changes` names as `element`'s leading children, in order, and takes out each node a
+ *  change stops naming. As the Mount ends it hands every node it still holds to
+ *  `release`, which by default takes it out too. `placing` hears each change before it
+ *  places anything. A node that can't stand there, as an attribute or one holding the
+ *  element, ends the Mount, as a widget's failure reports it, unless `failed` hears it,
+ *  and the nodes after it stay out. */
+export const adoptNodes = (
+  element,
+  changes,
+  { release = (nodes) => takeOut(element, nodes), placing, failed } = {},
+) => {
+  // Each node an arg names, and what it put in the element: itself, or a fragment's
+  // children, which leave the fragment as they are placed.
+  let held = new Map();
+  const placedBy = (node) =>
+    held.get(node) ??
+    (node.nodeType === node.DOCUMENT_FRAGMENT_NODE ? [...node.childNodes] : [node]);
+  return Stream.runForEach(changes, ({ nodes }) =>
+    Effect.sync(() => {
+      placing?.(nodes);
+      const next = new Map(nodes.map((node) => [node, placedBy(node)]));
+      takeOut(
+        element,
+        [...held].flatMap(([node, placed]) => (next.has(node) ? [] : placed)),
+      );
+      held = next;
+      if (!failed) return leadChildren(element, [...next.values()].flat());
+      try {
+        leadChildren(element, [...next.values()].flat());
+      } catch (error) {
+        failed(error);
+      }
+    }),
+  ).pipe(
+    Effect.ensuring(Effect.sync(() => release([...held.values()].flat()))),
+    Effect.as(Component.noop),
+  );
+};
+
+/** Places `nodes`, which the caller made and keeps, as the leading children of the
+ *  element a view draws it on, ahead of whatever the view draws there:
+ *  `h.div.onMount(Adopt({ nodes: [editor] }))`. A node keeps its place, and whatever
+ *  it holds, such as an editor's words, caret and history, as long as the view issues
+ *  it, and a fragment places its children. It follows the nodes as each draw changes
+ *  them, and takes a node out of the element once no draw names it or the view stops
+ *  issuing it. It places them before the draw commits, so focus the draw places finds
+ *  them standing. A node that can't stand there is reported, and the view draws on.
+ *
+ *  The element draws no children of its own, or always draws at least one: Effect UI
+ *  empties an element whose drawn children all go (its host sets `textContent`), which
+ *  would take the adopted nodes with them. */
+export const Adopt = Mount.make(
+  "Adopt",
+  { args: { nodes: Nodes }, beforeCommit: true },
+  (element, _args, changes) =>
+    adoptNodes(element, changes, {
+      failed: (error) => queueMicrotask(() => reportError(error)),
+    }),
+);

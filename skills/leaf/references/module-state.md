@@ -296,11 +296,13 @@ and the marks mean nothing.
 A read whose result the widget follows for its current inputs is an Effect UI query, as
 lf-code follows the coloring of its source and language. The component names it in
 `queries`, the view reads it from `h.queries`, and `update` may consult it through
-`$.queries`. The args tell one cache entry from another, such as one entry per source
-and language, and Effect UI keeps each result beside the Model, so the Model holds no
-request number or copy of the result. While new args load, the result keeps the
-previous success with `waiting` set, so a view that would mislead by drawing it, as
-lf-code would draw an old source's colors, checks `waiting` first.
+`$.queries`. Its args hold every input the result is made from, such as the source and
+the language, since Effect UI answers equal args from its cache. Without the language
+in them, a block whose language changed would keep its old coloring. Effect UI keeps
+each result beside the Model, so the Model holds no request number or copy of the
+result, only what the user did. While new args load, the result keeps the previous
+success with `waiting` set, so a view that would mislead by drawing it, as lf-code
+would draw an old source's colors, checks `waiting` first.
 
 A read is a Command instead where that particular read must complete as a step of an
 operation on the user's own work, and `update` applies its answer to the Model as it

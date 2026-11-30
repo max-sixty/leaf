@@ -87,17 +87,25 @@ test("an entry's face shows its icon or glyph and its badges, and writes only wh
       control.querySelector(":scope > .lf-badges > .lf-badge-count")?.textContent ??
       null,
   });
+  // What a caller put in the control stays, before the face.
+  const own = document.createTextNode("Read");
+  control.append(own);
   presentContributionEntry(control, { key: "q", icon: "comment", label: "Thread" });
   assert.deepEqual(face(), { icon: "comment", glyph: null, dot: false, count: null });
   const thread = { key: "q", glyph: "🤔", label: "Thread", count: 3 };
   presentContributionEntry(control, thread, { unread: true });
   assert.deepEqual(face(), { icon: null, glyph: "🤔", dot: true, count: "3" });
+  presentContributionEntry(control, thread);
+  assert.deepEqual(face(), { icon: null, glyph: "🤔", dot: false, count: "3" });
+  presentContributionEntry(control, { ...thread, count: 1 }, { unread: true });
+  assert.deepEqual(face(), { icon: null, glyph: "🤔", dot: true, count: null });
+  assert.equal(control.firstChild, own);
 
   // Each pass presents every entry, so one presented unchanged writes nothing.
   const writes = [];
   const watch = new MutationObserver((records) => writes.push(...records));
   watch.observe(control, { subtree: true, childList: true, characterData: true });
-  presentContributionEntry(control, thread, { unread: true });
+  presentContributionEntry(control, { ...thread, count: 1 }, { unread: true });
   await Promise.resolve();
   assert.deepEqual(writes, []);
   watch.disconnect();

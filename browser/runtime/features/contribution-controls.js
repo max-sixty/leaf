@@ -7,7 +7,7 @@ import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { untracked } from "/vendor/signals-core.js";
 import { iconElement } from "../lib/icon-paths.js";
 import { el } from "../lib/elements.js";
-import { setChildren } from "../dom/dom-children.js";
+import { move } from "../dom/dom-move.js";
 import { progressFace, workflowWord } from "../records/thread/workflow.js";
 import { agentSays, linesOf, saidBy } from "../base/voice.js";
 import { agentName, readPart } from "../state/semantic-state.js";
@@ -437,14 +437,23 @@ function paintFace(control, record, unread) {
     }
     keepsText(mark, glyph);
   }
-  face.mark = mark;
+  // Each node goes in or out only where it changes, after whatever else the control
+  // holds, as Lit's part stood, so nothing else in the control moves and an unchanged
+  // face reads and writes nothing.
+  if (mark !== face.mark) {
+    if (face.mark?.parentNode === control) face.mark.replaceWith(mark);
+    else control.append(mark);
+    face.mark = mark;
+  }
   const counted = record.count > 1;
   if (counted) keepsText(face.count, record.count);
-  setChildren(face.badges, [
-    ...(unread ? [face.dot] : []),
-    ...(counted ? [face.count] : []),
-  ]);
-  setChildren(control, [mark, ...(unread || counted ? [face.badges] : [])]);
+  const { badges, dot, count } = face;
+  if (unread) move(badges, dot, badges.firstChild);
+  else dot.remove();
+  if (counted) move(badges, count);
+  else count.remove();
+  if (unread || counted) move(control, badges, mark.nextSibling);
+  else badges.remove();
 }
 
 // An entry's face is its icon, or its glyph where it has none, and its badges in one

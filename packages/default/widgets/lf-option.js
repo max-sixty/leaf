@@ -65,6 +65,8 @@ export const fieldOf = (host) =>
 // The thread the group's obligation names, where the user replies to the group. A page
 // obligation owns the ordinary add form below its options instead; an obligation
 // already inside a thread has no second form, so its surrounding thread owns the reply.
+// Read at a press, never as an input: an input reading it would draw every option on
+// the page again whenever any obligation moved, each searching all of them.
 /** @param {Element} host */
 const groupThread = (host) =>
   readObligations(host).all.find((item) => item.thread)?.thread ?? null;
@@ -82,8 +84,8 @@ const noPreview = () => false;
 // say-box, a tabbed exhibit — and a scope over the whole subtree would promise local
 // mechanics from any of them. Enter replies in the thread holding the group, which the
 // component asks Leaf to open on its reply box.
-/** @param {Element} option @param {string | null} thread */
-const markKeys = (option, thread) => {
+/** @param {Element} option */
+const markKeys = (option) => {
   const host = /** @type {HTMLElement} */ (option.parentElement);
   return {
     title: SECTION,
@@ -92,7 +94,7 @@ const markKeys = (option, thread) => {
         id: "option.reply",
         keys: ["Enter"],
         title: "reply",
-        when: () => thread !== null && !fieldOf(host),
+        when: () => !fieldOf(host) && groupThread(host) !== null,
         message: OptionMessage.PressedReply(),
       },
       ...rowWalk({
@@ -113,22 +115,21 @@ const OptionFace = Html.component({
     ...widgetProps,
     face: Schema.optional(Face),
     option: Schema.Unknown,
-    thread: Schema.NullOr(Schema.String),
   }),
   model: Schema.Struct({}),
   message: OptionMessage,
 }).make({
   init: () => ({}),
   update: {
-    PressedReply: ($) =>
-      $.props.thread
-        ? $.run(OpenThread.make({ thread: $.props.thread, part: "reply" }))
-        : $,
+    PressedReply: ($) => {
+      const host = /** @type {Element} */ ($.props.option).parentElement;
+      const thread = host && groupThread(host);
+      return thread ? $.run(OpenThread.make({ thread, part: "reply" })) : $;
+    },
   },
   view: (h) => {
     const { face } = h.props;
     const option = /** @type {Element} */ (h.props.option);
-    const { thread } = h.props;
     const pressable = face?.mark === "press";
     const mark =
       face && face.mark !== "none"
@@ -162,9 +163,7 @@ const OptionFace = Html.component({
       .attr("data-lf-settled", face?.settled ? "" : undefined)
       .children(
         pressable ? KeyBadge(h).key("key") : null,
-        mark && pressable
-          ? mark.onMount(Keys({ scope: markKeys(option, thread) }))
-          : mark,
+        mark && pressable ? mark.onMount(Keys({ scope: markKeys(option) })) : mark,
         h.slot.key("slot"),
         face?.ref ? Reference(h, face.ref, option).key("ref") : null,
       );
@@ -193,8 +192,5 @@ const Reference = (h, { target, text }, option) =>
 defineWidget("lf-option", OptionFace, {
   shadow: true,
   properties: ["face"],
-  inputs: (option) => ({
-    option,
-    thread: option.parentElement ? groupThread(option.parentElement) : null,
-  }),
+  inputs: (option) => ({ option }),
 });

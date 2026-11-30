@@ -143,7 +143,7 @@ const fabSuggest = responseAction(offerAction("response", "lf-fab-suggest"), {
   collapse: true,
 });
 fabOptions.append(fabSuggest);
-// It joins the field `wireInput` builds around the editor when the composer mounts.
+// It stands in the composer's field, which its frame holds beside the words (`fieldNodes`).
 export const fabOptionsTrigger = offerAction(
   "symbol",
   "lf-response-trigger",
@@ -776,6 +776,10 @@ export function createSelectionComposer({
         suggestionMode ? "Images can be added to comments, not replacement text" : true,
       hasContent: holdsContent,
       save: saveComposerDraft,
+      // Other responses stands in the field, which the frame holds beside the words.
+      fieldNodes: [fabOptionsTrigger],
+      // The floating composer stands for the page's life, moving between its seats.
+      lasting: true,
       drawing: {
         read: () => pendingDrawing,
         target: () => drawingEdits.target(pendingAnchor),
@@ -883,7 +887,6 @@ export function createSelectionComposer({
         landElsewhere();
       },
     });
-    syncComposer.composition().field.append(fabOptionsTrigger);
     fabSuggest.onclick = () => {
       setResponseOptions(false);
       setSuggestionMode(!suggestionMode);

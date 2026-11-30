@@ -16,6 +16,7 @@ import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { pressAttributes } from "../lib/controls.js";
 import { timeOfDay } from "../state/presence.js";
 import { PresentCopy, WaCopyButton } from "../transport/copy-control.js";
+import { menuRow } from "./menu-row.js";
 
 const ErrorRow = Schema.Struct({
   id: Schema.Number,
@@ -138,13 +139,10 @@ export const ErrorsList = Html.component({
       rows.length > 1
         ? [
             h.hr.class("lf-fp-rule"),
-            h.button
-              .attrs(pressAttributes("row", "lf-fp-item"))
-              .on("click", ErrorsListMessage.PressedDismissAll())
-              .children(
-                h.span.class("lf-fp-label lf-row-main").children("Dismiss all"),
-                h.span.class("lf-fp-end lf-row-end"),
-              ),
+            menuRow(h, "Dismiss all", null).on(
+              "click",
+              ErrorsListMessage.PressedDismissAll(),
+            ),
           ]
         : [],
     );

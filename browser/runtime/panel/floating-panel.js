@@ -214,6 +214,7 @@ import { signal } from "/vendor/signals-core.js";
 import { reveal } from "../dom/widget-elements.js";
 import { afterDraw, mountChrome } from "../readings/effect-root.js";
 import { ErrorsList } from "./errors-list.js";
+import { VersionsList } from "./versions-list.js";
 import { el } from "../lib/elements.js";
 import { offeredAction } from "../lib/controls.js";
 import { actionTemplate, iconTemplate } from "../lib/icons.js";
@@ -3171,16 +3172,8 @@ export function createFloatingPanel({
       .filter((entry) => groupOf(entry) === group && listed(entry))
       .map(rowFor);
   }
-  // Where the agent's latest save failed its check, first what the check found, which
-  // its error points here to read (features/version.js, `holdFailedSave`); then the versions
-  // the picker lists, each a press that travels there and says the note its stamp gave
-  // it after its name, cut to the row and whole on hover, or whole under the name for a
-  // pointer that can't hover (floating-panel.css). A column at the rows' end
-  // holds Compare (or Hide for the active comparison base) where the picker offers it and
-  // Showing for the version shown, so the two words line up. Showing stands outside the
-  // press, as Compare does, over the row's end; the press carries it as `aria-current`.
-  // Versions opens at the version it offers to compare with (features/version.js,
-  // `selection.offered`), else at the version shown, the row marked `data-lf-at`.
+  // A version the user chose, by its row, its number or the menu's search, shows once
+  // the panel is put away.
   /** @param {ReturnType<typeof versionsReading>["rows"][number]} entry */
   const showVersion = (entry) => putAwayThen(() => versionPicker.activate(entry));
   // Each row of Versions is named by the version it is (`rowKey`), so the row the
@@ -3189,77 +3182,42 @@ export function createFloatingPanel({
   /** @param {ReturnType<typeof versionsReading>["rows"][number]} entry */
   const versionKey = (entry) =>
     `${entry.version === null ? "draft" : "version"}:${entry.revision}`;
-  /** @param {ReturnType<typeof versionsReading>["rows"][number]} entry
-   * @param {ReturnType<typeof versionsReading>["selection"]} selection */
-  function comparePress(entry, selection) {
-    const active = selection.on && selection.base === entry.revision;
-    return html`<button
-      type="button"
-      tabindex="-1"
-      data-lf-key=${`compare:${versionKey(entry)}`}
-      ${offeredAction("word", "lf-fp-compare")}
-      aria-pressed=${String(active)}
-      aria-label=${active ? `Hide changes since ${entry.name}` : `Compare with ${entry.name}`}
-      @click=${() => putAwayThen(() => versionPicker.compare(entry.version))}
-    >
-      <span data-lf-room="Compare"><span>${active ? "Hide" : "Compare"}</span></span>
-    </button>`;
-  }
+  // Versions (panel/versions-list.js) as the picker reads now. It opens at the version
+  // it offers to compare with (features/version.js, `selection.offered`), else at the
+  // version shown.
   function versionsList() {
-    const { rows: versions, picker, selection, latest } = versionsReading();
-    /** @param {(typeof versions)[number]} entry */
-    const opensAt = (entry) =>
-      selection.offered === null
-        ? entry.current
-        : entry.comparable && entry.revision === selection.offered;
-    return html`
-      ${
-        latest.failed
-          ? html`<div class="lf-fp-failed">
-              <b>${latest.label}</b>
-              <p class="lf-fp-failed-error" data-lf-scroll>${latest.error}</p>
-            </div>`
-          : nothing
-      }
-      <div class="lf-fp-versions lf-rows">
-        ${repeat(
-          versions,
-          versionKey,
-          (entry) =>
-            html`<div
-              class="lf-fp-version"
-              ?data-lf-current=${entry.current}
-              ?data-lf-at=${opensAt(entry)}
-            >
-              ${menuItem(
-                html`${entry.name}${
-                  entry.note
-                    ? html` <span
-                        class="lf-fp-note"
-                        .lfPreview=${() => ({ name: entry.note })}
-                        >${entry.note}</span
-                      >`
-                    : nothing
-                }`,
-                nothing,
-                () => showVersion(entry),
-                { current: entry.current, key: versionKey(entry) },
-              )}${
-                entry.current
-                  ? html`<span class="lf-fp-showing" aria-hidden="true">Showing</span>`
-                  : nothing
-              }${entry.comparable ? comparePress(entry, selection) : nothing}
-            </div>`,
-        )}
-      </div>
-      ${
-        versions.length
-          ? nothing
-          : html`<p class="lf-rows-empty">Showing ${picker.token}</p>`
-      }
-    `;
+    const { rows, picker, selection, latest } = versionsReading();
+    return drawnView(
+      "versions",
+      VersionsList,
+      {
+        failed: latest.failed
+          ? { label: latest.label ?? "", error: latest.error ?? "" }
+          : null,
+        rows: rows.map((entry) => ({
+          key: versionKey(entry),
+          name: entry.name,
+          note: entry.note,
+          current: entry.current,
+          at:
+            selection.offered === null
+              ? entry.current
+              : entry.comparable && entry.revision === selection.offered,
+          comparable: entry.comparable,
+          comparing: selection.on && selection.base === entry.revision,
+        })),
+        token: picker.token,
+      },
+      heardVersions,
+    );
   }
-
+  /** @param {import("./versions-list.js").VersionsListEvents} event */
+  function heardVersions(event) {
+    const entry = versionsReading().rows.find((row) => versionKey(row) === event.key);
+    if (!entry) return;
+    if (event._tag === "RequestedShow") showVersion(entry);
+    else putAwayThen(() => versionPicker.compare(entry.version));
+  }
   // The errors the user has met, which the Errors list draws (panel/errors-list.js) from
   // the errors it opened with, each as it stands now, with what a copy adds after each:
   // what About this page copies to say which page, Leaf and agent session the page runs
@@ -5447,12 +5405,11 @@ export function createFloatingPanel({
 
     // Geometry, native focus and reading regions consume the committed tree.
     for (const copy of copyItems.values()) if (!copy.isConnected) copy.remove();
-    if (focusHold && focusHold.view === shownView()) {
-      focusHold.restore?.(focusHold.view);
-      // A view Effect UI draws (`drawnView`) draws its new props a microtask later, so
-      // the hold puts the user back again once that draw commits.
-      if (opening.views.size) afterDraw(() => focusHold.restore?.(focusHold.view));
-    }
+    const restoreHold = () => {
+      if (focusHold && focusHold.view === shownView())
+        focusHold.restore?.(focusHold.view);
+    };
+    restoreHold();
     drawing.drawn = true;
     regionViews();
     const contents = viewContents();
@@ -5463,22 +5420,35 @@ export function createFloatingPanel({
         for (const box of [contents.outlet, contents.view]) fit.observe(box);
       fitted = outlet;
     }
-    const listed = roveTargets();
     const declaredAt = top ? viewOf(top).at : undefined;
     // A notice's landing outranks the focused row, so its paint stands the walk on the
     // landing in one write; `showJoined` then moves focus there where it stood in the
     // list or on the notice.
-    rove(
-      listed,
-      listed.find((row) => {
-        const key = row.dataset.lfKey;
-        return key !== undefined && landingKeys?.has(key);
-      }) ??
-        listed.find((row) => row === focused()) ??
-        listed.find((row) => row.getAttribute("tabindex") === "0") ??
-        (declaredAt ? listed.find((row) => row.matches(declaredAt)) : undefined) ??
-        listed[0],
-    );
+    const roveRows = () => {
+      const listed = roveTargets();
+      rove(
+        listed,
+        listed.find((row) => {
+          const key = row.dataset.lfKey;
+          return key !== undefined && landingKeys?.has(key);
+        }) ??
+          listed.find((row) => row === focused()) ??
+          listed.find((row) => row.getAttribute("tabindex") === "0") ??
+          (declaredAt ? listed.find((row) => row.matches(declaredAt)) : undefined) ??
+          listed[0],
+      );
+    };
+    roveRows();
+    // A view Effect UI draws (`drawnView`) commits its new props a microtask later, so
+    // the hold puts the user back, and the rows it drew take their one stop, again once
+    // that draw commits, unless the view has gone by then.
+    const painted = opening;
+    if (painted.views.size)
+      afterDraw(() => {
+        if (opening !== painted) return;
+        restoreHold();
+        roveRows();
+      });
     if (leavesReply && hadEditorFocus && !search) focusDestination(leaf, "return");
     if (caretLands) {
       caretToField = false;

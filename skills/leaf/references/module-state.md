@@ -292,30 +292,19 @@ and the marks mean nothing.
 
 ### Asynchronous reads
 
-A read whose result the widget follows for its current inputs is an Effect UI query, as
-lf-code follows the coloring of its source and language. The component names it in
-`queries`, the view reads it from `h.queries`, and `update` may consult it through
-`$.queries`. Its args hold every input the result is made from, such as the source and
-the language, since Effect UI answers equal args from its cache. Without the language
-in them, a block whose language changed would keep its old coloring. Effect UI keeps
-each result beside the Model, so the Model holds no request number or copy of the
-result, only what the user did. While new args load, the result keeps the previous
-success with `waiting` set, so a view that would mislead by drawing it, as lf-code
-would draw an old source's colors, checks `waiting` first.
+A read whose result the widget follows for its current inputs is an Effect UI query,
+named in `queries` and drawn from `h.queries`. Its args hold every input the result is
+made from, such as the text to highlight and its language, since Effect UI answers
+equal args from its cache. The Model holds no request number or copy of the result,
+only what the user did. While new args load, the result keeps the last success with
+`waiting` set, so a view that would mislead by drawing it checks `waiting`.
 
-A read is a Command instead where that particular read must complete as a step of an
-operation on the user's own work, and `update` applies its answer to the Model as it
-stands when the answer arrives. The file editor's `Read` message carries the snapshot
-`ReadFile` returns ("Editing a bound file"). The editor adopts the disk text, or
-merges it with the current draft against the draft's base version, and where the edits
-conflict it keeps both versions for the reader to compare. The editor runs one read or
-save of a file at a time. A read started before a save could otherwise return the
-pre-save text after the save finishes, and the editor could take that text for a write
-from elsewhere.
+A read that must complete as a step of an operation on the user's own work is a
+Command, as the file editor's `ReadFile` is ("Editing a bound file"), and `update`
+applies its answer to the Model as it stands when the answer arrives.
 
-While a query's result is `waiting`, the view issues `HoldPresentation` from
-`/runtime/effect-widget.js` on a node it draws, which holds the page's presentation from
-before that draw commits until a draw removes the node:
+While a query's result is `waiting`, the view holds the page's presentation with
+`HoldPresentation` from `/runtime/effect-widget.js`, on a node it draws:
 
 ```js
 import {
@@ -331,7 +320,6 @@ import { defineWidget, HoldPresentation } from "/runtime/effect-widget.js";
 class Highlight extends Query.Service()("lf-snippet/Highlight", {
   args: { source: Schema.String },
   success: Schema.Array(Schema.String),
-  error: Schema.String,
   staleTime: "1 hour",
 }) {}
 
@@ -351,13 +339,14 @@ const Snippet = Html.component({
     const pre = lines.waiting
       ? h.pre.onMount(HoldPresentation({ host: h.props.host }))
       : h.pre;
-    const shown = AsyncResult.isSuccess(lines) ? lines.value : [h.props.source];
+    const shown =
+      AsyncResult.isSuccess(lines) && !lines.waiting ? lines.value : [h.props.source];
     return pre.children(...shown.map((line) => h.span.children(line)));
   },
 });
 
 const highlighted = Highlight.toLayer(({ source }) =>
-  Effect.tryPromise({ try: () => highlight(source), catch: () => "unhighlighted" }),
+  Effect.promise(() => highlight(source)),
 );
 defineWidget("lf-snippet", Component.provide(Snippet, highlighted), {
   inputs: (element) => ({
@@ -367,10 +356,9 @@ defineWidget("lf-snippet", Component.provide(Snippet, highlighted), {
 });
 ```
 
-Words that carry data marks name the delivery whose words are on screen ("Marking drawn
-data"), which a success kept while newer args load can't name, so they take that
-section's form, which keeps the earlier words, and the reader's place, until the new
-ones are ready.
+Words that carry data marks take the form "Marking drawn data" gives, which keeps the
+earlier words until the new ones are ready, since a success kept while newer args load
+names no delivery.
 
 ### Time readings
 

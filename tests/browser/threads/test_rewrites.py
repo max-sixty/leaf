@@ -25,17 +25,19 @@ from render_harness import (
     resized,
     rgb_pixel,
     round_trip,
+    scroll_settled,
     sending,
     stored_draft_text,
     told,
     write,
 )
 
-from browser.margin import MARGIN_EDITOR_ROOTS
+from browser.margin import MARGIN_EDITOR_ROOTS, open_long_thread
 from browser.test_render_drawing import draw_over
 from browser.threads import (
     LANDING_WORDS,
     PANEL_REPLY,
+    dispatch_paste,
     open_panel_thread,
 )
 from leaf.log import event_log as events_model
@@ -1696,3 +1698,33 @@ def test_a_refused_rewrite_puts_the_resolved_thread_back(browser, serve):
     expect(message.locator(".lf-msg-kept")).to_have_text("unsaved edit")
     expect_panel_says(page, "Couldn't save the edit — Please retry.")
     page.unroute_all(behavior="wait")
+
+
+def test_a_rewrite_s_late_picture_leaves_a_transcript_the_user_scrolled_away(
+    browser, serve
+):
+    """A picture attached to a rewrite comes into view as it arrives, unless the user
+    has moved on since attaching it: one whose upload ends after they scrolled the
+    transcript elsewhere arrives under its message and leaves the transcript where they
+    put it, as every reveal yields to the user's own scroll."""
+    page, card, transcript = open_long_thread(browser, serve)
+    held = []
+    page.route("**/api/media", lambda route: held.append(route))
+    root = card.locator(".lf-msg").first
+    root.locator(".lf-msg-edit").click()
+    editor = root.locator(".lf-msg-editor leaf-text")
+    expect(editor).to_be_focused()
+    dispatch_paste(editor, (example_media() / "051bee487bfb5d13.png").read_bytes())
+    holding(page, held, 1, "the picture's upload")
+    transcript.hover()
+    page.mouse.wheel(0, 4000)
+    past_end = "list => list.scrollHeight - list.clientHeight - list.scrollTop"
+    page.wait_for_function(
+        "list => list.scrollHeight - list.clientHeight - list.scrollTop <= 1",
+        arg=transcript.element_handle(),
+    )
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    held[0].continue_()
+    expect(root.locator(".lf-msg-editor .lf-composer-media-item")).to_have_count(1)
+    rendered(page)
+    assert transcript.evaluate(past_end) <= 1

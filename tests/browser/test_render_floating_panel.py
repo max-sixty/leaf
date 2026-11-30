@@ -1049,13 +1049,23 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     # Off the field, it says the thread's word before Reply, which isn't Resolved yet.
     page.locator(panel_view("thread")).focus()
     expect(lead(page)).not_to_contain_text("Resolved")
+    expect(page.locator(".lf-floating-panel")).not_to_have_attribute(
+        "data-lf-resolved", ""
+    )
+    expect(page.locator(".lf-fp-field .lf-compose-placeholder-enters")).to_have_text(
+        "Reply…"
+    )
     expect(notice).to_be_visible()
     settled(page)
     assert page.evaluate(SEATS) == seats
     notice.click()
     expect(page.locator(".lf-fp-head .lf-reopen")).to_be_visible()
+    expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-resolved", "")
     # Who resolved it, which Reopen's name says only to a pointer resting on it.
     expect(lead(page)).to_contain_text(re.compile(r"Resolved by \w+"))
+    expect(page.locator(".lf-fp-field .lf-compose-placeholder-enters")).to_have_text(
+        "Reply to reopen…"
+    )
     box.focus()
     expect(words).to_have_text("Reply to reopen…")
     settled(page)
@@ -4142,6 +4152,28 @@ def test_a_pointer_folds_the_panel_from_its_corner(browser, serve):
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
     expect(minimize).to_be_hidden()
     assert page.evaluate("window.invoked") == "panel.floating.fold"
+
+
+def test_enter_in_the_menu_s_search_says_once_which_command_it_ran(browser, serve):
+    """Enter in the menu's search presses the first row it found, which hands the user
+    back the place they had and runs its command: one gesture, said once, as the row's
+    command under Enter."""
+    page = floating(browser, serve(LONG_PAGE, comments=1))
+    panel_menu(page)
+    page.evaluate(
+        """() => {
+          window.said = [];
+          document.addEventListener('lf-command-invoked', ({detail}) =>
+            window.said.push([detail.id, detail.binding ?? null]));
+        }"""
+    )
+    page.keyboard.type("Capture area")
+    rendered(page)
+    page.keyboard.press("Enter")
+    expect(page.locator("html")).to_have_attribute("data-lf-region-capture", "")
+    assert page.evaluate("window.said") == [["capture.region.open", "Enter"]]
+    page.keyboard.press("Escape")
+    expect(page.locator("html")).not_to_have_attribute("data-lf-region-capture", "")
 
 
 def test_obligations_are_answered_where_they_are_read_on_me(browser, serve):

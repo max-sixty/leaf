@@ -72,7 +72,7 @@ def test_inline_retirement_is_resolved_before_its_pixels_finish(
         thread.get_by_role("button", name="Resolve thread", exact=True).focus()
         before = thread.locator("..").bounding_box()["height"]
         page.keyboard.press("Enter")
-        expect(thread).to_have_attribute("data-lf-resolved", "true")
+        expect(thread).to_have_attribute("data-lf-resolved", "")
         expect(thread).to_have_attribute("inert", "")
         expect(summary).to_be_focused()
         expect(summary).to_contain_text(

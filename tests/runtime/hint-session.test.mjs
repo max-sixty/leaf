@@ -12,6 +12,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate as afterTask } from "node:timers/promises";
 
 import { createHintSession, codedHints } from "/runtime/readings/key-badges/hints.js";
 import { declareCover } from "/runtime/dom/geometry.js";
@@ -24,7 +25,6 @@ import {
 } from "/runtime/transport/notifications.js";
 import { mountRepaint } from "/runtime/dom/repaint.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
-import { afterDraw } from "/runtime/readings/effect-root.js";
 
 // Three letters, so a fourth link branches: a, s, da, ds.
 const KEYS = ["a", "s", "d"];
@@ -131,11 +131,12 @@ function hintMap(t, names) {
   });
   return {
     session,
-    // A paint where a frame would run one, and the draw it starts, which a chip whose
-    // seat stood takes in Effect UI's flush (chip-seats.js).
+    // A paint where a frame would run one, and the draws it starts, which a chip whose
+    // seat stood takes in Effect UI's flush (chip-seats.js), and the seating after them,
+    // all in the microtasks that end this task.
     paint: async () => {
       session.paint();
-      await new Promise((drawn) => afterDraw(drawn));
+      await afterTask();
     },
     layer,
     taken,

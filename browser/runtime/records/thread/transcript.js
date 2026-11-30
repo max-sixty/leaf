@@ -85,8 +85,9 @@
    mounts it into the part's box, whose one child is the message.
 
    A draw lands a microtask after the owner gives the component new props, so what reads
-   the transcript a presentation leaves waits for that draw (`afterDraw`), as the
-   thread's readings of its first header and its foot do (thread-card.js). */
+   the transcript a presentation leaves waits on the promise of that draw
+   (`Transcript.committed`), as the thread's readings of its first header and its foot
+   do (thread-card.js). */
 import {
   Command,
   Component,
@@ -193,8 +194,6 @@ const ALONE        = Object.freeze({
   leaving: false,
   folded: false,
 });
-
-
 
 
 
@@ -995,11 +994,7 @@ function transcriptView(
   drawing                                          ,
   commands              ,
 ) {
-  const { committed } = commands;
-  const transcript = h.div.class("lf-thread-transcript");
-  return (
-    committed ? transcript.onMount(ReportCommit({ drawing, committed })) : transcript
-  ).children(
+  return h.div.class("lf-thread-transcript").children(
     ...drawing.rows.map((row) => {
       if (row.kind === "face") return faceView(h, row, commands, drawing.surface);
       if (row.kind === "summary") return summaryView(h, row, commands);
@@ -1065,33 +1060,33 @@ const drawn =                    (drawing   ) => Equal.byReferenceUnsafe(drawing
 
 let nextTranscript = 0;
 
-// Mounts the component into `container`, an empty box its owner keeps, standing until
+// A draw a drawing of one of its owner's messages asks for, as one taking that
+// message's widgets from another does: one for all that ask in this task, unless the
+// owner draws meanwhile, which it says by `drawing()` as each draw starts. `ask` gives
+// the draw's promise, and `committed` that one while it is pending, else `latest()`.
+const drawsSoon = (draw                     , latest                     ) => {
+  let soon                       = null;
+  return {
+    ask()                {
+      if (soon) return soon;
+      const asked                = Promise.resolve().then(() =>
+        soon === asked ? draw() : latest(),
+      );
+      return (soon = asked);
+    },
+    drawing() {
+      soon = null;
+    },
+    committed: () => soon ?? latest(),
+  };
+};
+
+// The component's view in `container`, an empty box its owner keeps, standing until
 // `close`; `heard` hears its events.
 const mountMessages = (
   container         ,
-  props                                      ,
   heard                                          ,
-) => mountChrome(ThreadMessages, props, container, { onEmit: heard });
-
-// Each drawing the transcript draws, reported as its draw commits: a Mount's args reach
-// it as the draw that gives them commits, and each drawing is new.
-const ReportCommit = Mount.make(
-  "ThreadMessages.commit",
-  {
-    args: {
-      drawing: Schema.declare((value)                   => isObject(value)).pipe(
-        Schema.overrideToEquivalence(Equivalence.strictEqual),
-      ),
-      committed: Schema.declare(
-        (value)                      => typeof value === "function",
-      ).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual)),
-    },
-  },
-  (_transcript             , _args, changes) =>
-    Stream.runForEach(changes, ({ committed }) => Effect.sync(committed)).pipe(
-      Effect.as(Component.noop),
-    ),
-);
+) => mountChrome(ThreadMessages, container, { onEmit: heard });
 
 // What a press on one of a reply's reactions sends: the reaction's opposite state there.
 function pickReaction(
@@ -1122,7 +1117,7 @@ export class Transcript {
   #messageCommands;
   #viewCommands              ;
   #pressedNewReply;
-  #mounted;
+  #view;
   #model                         = null;
   #awaited                           = null;
   #arrived = false;
@@ -1132,10 +1127,6 @@ export class Transcript {
   #rows        = [];
   // Each message folding away, by its key: its row as it last drew.
   #folding                                                 = new Map();
-  // Whether a draw the transcript started has yet to commit, and what its owner reads
-  // of the transcript once it has (`afterCommit`).
-  #drawing = false;
-  #afterCommit                 = [];
   // The face each step is drawn as, by the step's key.
   #facing                      = new Map();
   // The folds the user, the browser's find or the transcript itself opened, by
@@ -1162,13 +1153,11 @@ export class Transcript {
     this.#viewCommands = {
       read: commands.read,
       reaction: messageCommands.reaction,
-      committed: () => this.#committed(),
     };
     this.box = document.createElement("div");
     this.box.className = "lf-thread-transcript-box";
-    this.#mounted = mountMessages(this.box, this.#props([]), (event) =>
-      this.#heard(event),
-    );
+    this.#view = mountMessages(this.box, (event) => this.#heard(event));
+    void this.#view.draw(this.#props([]));
     const node = this.box.firstElementChild;
     if (!(node instanceof HTMLElement)) throw new Error("the transcript drew no root");
     this.node = node;
@@ -1292,7 +1281,7 @@ export class Transcript {
     const folded = this.#model?.summaries.find(({ covers }) => covers.includes(id));
     if (!folded) return;
     this.#expanded.add(folded.id);
-    this.#drawSoon();
+    void this.#soon.ask();
   }
 
   /** Draws `model`, a thread's reading (thread-card.js, `threadReading`), with `awaited`
@@ -1360,26 +1349,20 @@ export class Transcript {
     this.#draw();
   }
 
-  // A draw a drawing of one of its messages asks for, as one taking that message's
-  // widgets from another does: one for all that ask in this task, unless the owner
-  // draws meanwhile.
-  #asked = false;
-  #drawSoon() {
-    if (this.#asked) return;
-    this.#asked = true;
-    queueMicrotask(() => {
-      if (this.#asked) this.#draw();
-    });
-  }
+  // A draw a drawing of one of its messages asks for (`drawsSoon`).
+  #soon = drawsSoon(
+    () => this.#draw(),
+    () => this.#view.committed(),
+  );
 
   // The rows `#model` gives, drawn, while the transcript stands: a draw a drawing
   // asked for, or a fold finishing, after the thread let go of it draws nothing, which
   // would make its messages drawings again.
   #retired = false;
-  #draw() {
-    this.#asked = false;
+  #draw()                {
+    this.#soon.drawing();
     const model = this.#model;
-    if (!model || this.#retired) return;
+    if (!model || this.#retired) return this.#view.committed();
     // A step of the agent's work is drawn only as a face (`faceView`), never as a
     // message a fold holds, so only the conversation's turns get a drawing.
     const messages = model.messages
@@ -1389,7 +1372,8 @@ export class Transcript {
         if (!handle) {
           const key = message.key;
           handle = new MessageHandle(this.#messageCommands, {
-            redraw: () => this.#drawSoon(),
+            redraw: () => this.#soon.ask(),
+            committed: () => this.committed(),
           });
           this.#handles.set(key, handle);
         }
@@ -1476,10 +1460,10 @@ export class Transcript {
     if (tail?.kind === "face") tail.tail = true;
     this.#facing = facing;
     this.#rows = this.#withFolds(rows);
-    this.#mounted.root.setProps(this.#props(this.#rows));
-    this.#drawing = true;
+    const draw = this.#view.draw(this.#props(this.#rows));
     // Which drawing holds each authored message's widgets, once this draw shows them.
-    settleDrawn();
+    settleDrawn(draw);
+    return draw;
   }
 
   #coveredId(key        ) {
@@ -1533,18 +1517,11 @@ export class Transcript {
       }
   }
 
-  /** Run `then` once the draw the transcript last started has committed, or at once
-   *  where none is pending, so what it reads of the transcript is what that draw left. */
-  afterCommit(then            ) {
-    if (this.#drawing) this.#afterCommit.push(then);
-    else then();
-  }
-
-  #committed() {
-    this.#drawing = false;
-    const reads = this.#afterCommit;
-    this.#afterCommit = [];
-    for (const read of reads) read();
+  /** Resolves once the draw the transcript last started or asked for has committed,
+   *  at once where none is pending, so what reads the transcript after it reads what
+   *  that draw left. */
+  committed() {
+    return this.#soon.committed();
   }
 
   retire() {
@@ -1556,7 +1533,7 @@ export class Transcript {
   // The thread view goes for good, and its transcript with it.
   dispose() {
     this.retire();
-    this.#mounted.close();
+    this.#view.close();
   }
 }
 
@@ -1579,29 +1556,36 @@ export class MessageAlone {
 
   #box;
   #commands;
-  #mounted                                          = null;
+  #view                                          = null;
   #reading                        = null;
   #news                    = null;
+  // A draw the message asks for (`drawsSoon`).
+  #soon = drawsSoon(
+    () => this.#draw(),
+    () => this.#view?.committed() ?? Promise.resolve(),
+  );
 
   constructor(box             , commands                 ) {
     this.#box = box;
     this.#commands = commands;
     this.handle = new MessageHandle(commands, {
-      redraw: () => queueMicrotask(() => this.#draw()),
+      redraw: () => this.#soon.ask(),
+      committed: () => this.#soon.committed(),
     });
   }
 
   /** Draws `reading`, with `news`, the thread's notice of what its reader holds back,
-   * where this part says it, and null where it says none. */
+   * where this part says it, and null where it says none; the promise is the draw's. */
   present(reading                , news                   ) {
     this.#reading = reading;
     this.#news = news;
-    this.#draw();
+    return this.#draw();
   }
 
-  #draw() {
+  #draw()                {
+    this.#soon.drawing();
     const reading = this.#reading;
-    if (!reading) return;
+    if (!reading) return Promise.resolve();
     const props = {
       drawing: drawn({
         kind: "message"         ,
@@ -1610,22 +1594,21 @@ export class MessageAlone {
       }),
       commands: this.#commands,
     };
-    if (this.#mounted) this.#mounted.root.setProps(props);
-    else
-      this.#mounted = mountMessages(this.#box, props, (event) => {
-        if (event._tag === "RequestedEdit") this.handle.openEdit();
-        else if (event._tag === "RequestedTodo")
-          void this.#commands.showTodo(event.todo);
-        else if (event._tag === "PickedReaction")
-          pickReaction(this.#commands, this.handle, event.emoji);
-      });
-    settleDrawn();
+    this.#view ??= mountMessages(this.#box, (event) => {
+      if (event._tag === "RequestedEdit") this.handle.openEdit();
+      else if (event._tag === "RequestedTodo") void this.#commands.showTodo(event.todo);
+      else if (event._tag === "PickedReaction")
+        pickReaction(this.#commands, this.handle, event.emoji);
+    });
+    const draw = this.#view.draw(props);
+    settleDrawn(draw);
+    return draw;
   }
 
   retire() {
     this.#reading = null;
     this.handle.retire();
-    this.#mounted?.close();
-    this.#mounted = null;
+    this.#view?.close();
+    this.#view = null;
   }
 }

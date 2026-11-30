@@ -1508,18 +1508,19 @@ export function holdFocus(
 ): FocusRestore | null {
   const node = heldIn(scope);
   if (!node) return null;
-  const back = holdOn(node, { itself: !alike });
-  // Focus that isn't lost stays where the user has it, whether or not a keyed item
-  // holds it. The place last heard of can be one they have since left, as for a frame
-  // they went on into.
-  const restore: FocusRestore = alike
-    ? back
-    : (...standIns) => (focusLost() ? back(...standIns) : deepFocus() === node);
-  if (!key) return restore;
+  const restore = holdOn(node, { itself: !alike });
+  // A widget's hold leaves focus that isn't lost where the user has it, before any
+  // search of the items. The place last heard of can be one they have since left, as
+  // for a frame they went on into.
+  const guarded = (each: FocusRestore): FocusRestore =>
+    alike
+      ? each
+      : (...standIns) => (focusLost() ? each(...standIns) : deepFocus() === node);
+  if (!key) return guarded(restore);
   const isItem = (each: Element) => each.matches(`[${key}]`) && owns(each);
   let item: Element | null = node;
   while (item && !isItem(item)) item = renderedParent(item);
-  if (!item || item === scope || !renderedUnder(item, scope)) return restore;
+  if (!item || item === scope || !renderedUnder(item, scope)) return guarded(restore);
   // The items are read in the tree the held one stands in, which is the scope's own or a
   // shadow tree inside it.
   const tree = item.getRootNode() === scope.getRootNode() ? scope : item.getRootNode();
@@ -1556,7 +1557,7 @@ export function holdFocus(
     return place;
   };
   const [same, ...rest] = order;
-  return (...standIns) => {
+  return guarded((...standIns) => {
     // The items now present, by key, read once for the whole restore: a list whose keys
     // all changed tries every held key against it.
     let byKey: Map<string | null | undefined, Element[]> | null = null;
@@ -1619,7 +1620,7 @@ export function holdFocus(
       );
     }
     return restore(() => find(same), ...rest.map(neighbour), ...standIns);
-  };
+  });
 }
 const heldIn = (scope: Element) => {
   const held = heldByLabel();

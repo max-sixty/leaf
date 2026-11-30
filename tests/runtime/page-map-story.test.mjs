@@ -62,16 +62,11 @@ test("an opening on an entry brings its group into view and puts the user on its
     ]);
   }));
 
-test("Down in the search puts the user on the row it names, and Enter presses it", () =>
+test("Down in the search puts the user on the row it names", () =>
   story((s) => {
     s.send({ _tag: "SteppedIntoRows", key: "thread" });
     assert.deepEqual(settled(s), [
       ["HtmlCommand.focus", "PageMap.row[thread]"],
       ["HtmlCommand.scrollIntoView", "PageMap.row[thread]"],
     ]);
-    s.send({ _tag: "OpenedFirst", key: "thread" }).emitted({
-      _tag: "Pressed",
-      key: "thread",
-      keyboard: true,
-    });
   }));

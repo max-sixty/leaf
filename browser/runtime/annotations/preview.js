@@ -356,7 +356,7 @@
    corner for a new aim, which held a three-line reading above a point to the one line
    between that corner and the point. */
 import { Equal } from "/vendor/effect-ui.js";
-import { afterDraw, mountChrome } from "../readings/effect-root.js";
+import { mountChrome,                 } from "../readings/effect-root.js";
 import { countOf, PreviewFace, whole } from "./preview-face.js";
 
 import {
@@ -504,15 +504,15 @@ stage.append(mark, tip);
 // The chrome the preview stands in when no modal dialog does.
 let home                 = null;
 
-// The face's root and what closes it, which stand for the page's life
-// (`mountPreviews`), and what it draws now, which the owner gives it as each reading
-// shows and as each fit holds it to its room. It draws on Effect UI's flush, a microtask
-// later and before the next frame, so what reads the drawn face waits for that draw
-// (`afterDraw`). Each reading and fit compares as itself, since comparing them by value
-// would walk the elements a reading holds, and a reading is new each time it is read.
-let face
-
-         = null;
+// The face's view, which stands for the page's life (`mountPreviews`), and what it
+// draws now, which the owner gives it as each reading shows and as each fit holds it to
+// its room. It draws on Effect UI's flush, a microtask later and before the next frame,
+// so what reads the drawn face waits on that draw (`faceDrawn`). Each reading and fit
+// compares as itself, since comparing them by value would walk the elements a reading
+// holds, and a reading is new each time it is read.
+let face                                      = null;
+// The face's latest draw, which resolves once it has committed.
+let faceDrawn                = Promise.resolve();
 let held      = whole(null);
 // The reading the face was last given.
 let drawn                 = null;
@@ -525,7 +525,7 @@ function drawFace(reading         , holding     ) {
   };
   drawn = reading;
   if (failed) mountFace(props);
-  else face?.root.setProps(props);
+  else if (face) faceDrawn = face.draw(props);
 }
 // A face that fails to draw, as one a package's word breaks, is reported and puts its
 // preview away, unless another reading has taken that preview's place since, and the
@@ -536,7 +536,7 @@ let failed                                     = null;
 function mountFace(props                  ) {
   face?.close();
   failed = null;
-  face = mountChrome(PreviewFace, props, tip, {
+  face = mountChrome(PreviewFace, tip, {
     onFailure: () => {
       failed = { reading: drawn };
       const record = shown;
@@ -545,6 +545,7 @@ function mountFace(props                  ) {
       });
     },
   });
+  faceDrawn = face.draw(props);
   body = tip.querySelector             (":scope > .lf-preview-face") ?? tip;
 }
 // Each reading is drawn held as the last was, so words that come back the same draw
@@ -1347,7 +1348,7 @@ function show(
 // whose reading stands has read.
 function standDrawn(record       , standing         , aim          = false) {
   const { reading } = record;
-  afterDraw(() => {
+  void faceDrawn.then(() => {
     if (shown !== record || record.reading !== reading || failed?.reading === reading)
       return;
     if (stand(record, reading, standing, aim) && record.route === "hold" && hold)
@@ -2516,7 +2517,7 @@ export function mountPreviews(chrome             ) {
           // A reading no side has room for stands nowhere too, which is decided once the
           // face has drawn it.
           const record = shown;
-          afterDraw(() => {
+          void faceDrawn.then(() => {
             if (record && shown === record && record.away) none();
           });
         },

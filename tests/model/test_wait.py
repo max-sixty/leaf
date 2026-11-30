@@ -49,11 +49,12 @@ from interact_support import (
 
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
+from leaf.base import claims as claims_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
-from leaf.base import state as cleanup_model
+from leaf.base import sessions as sessions_model
 from leaf.base.detached import StartRefused
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.harnesses import claude_code as claude_code_model
@@ -381,7 +382,7 @@ def test_the_watch_between_turns_leaves_a_server_it_cannot_revive_to_the_next_pr
     says why it can't (`reconnect`). Its wake had told the agent to run `leaf
     server start`, and a prompt's watch woke the turn it followed, whose prompt
     hook said the same; each wake opened a prompt whose watch woke again."""
-    cleanup_model.record_hook_seen("s1")
+    sessions_model.record_hook_seen("s1")
     write_record(
         claimed / "service.json",
         {
@@ -596,7 +597,7 @@ def test_session_end_cannot_be_overtaken_by_wait_revival(claimed, spawn):
 
     wait_for(selected.exists, bool, failure="the waiter never selected its page")
 
-    cleanup_model.end_harness_instance("s1")
+    sessions_model.end_harness_instance("s1")
     assert read_record(page / "service.json")["enabled"] is True
     assert server_model.running_server(page) is None
 
@@ -658,7 +659,7 @@ def test_one_wait_watches_every_page_the_session_holds(
     them, and the line that wakes the session says which page spoke."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s9")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    cleanup_model.record_hook_seen("s9")  # its harness runs Leaf's hooks
+    sessions_model.record_hook_seen("s9")  # its harness runs Leaf's hooks
     second = tmp_path / "second"
     vendoring_model.cmd_init(second)
     session_model.cmd_waiting(second)
@@ -697,7 +698,7 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     between turns, and the model keeps no `leaf wait` alive. It wakes for input,
     holds input that was already pending as the turn ended until the Stop hook
     beside it has closed the turn, and ends silently where it has nothing to do."""
-    cleanup_model.record_hook_seen("s1")  # its harness runs Leaf's hooks
+    sessions_model.record_hook_seen("s1")  # its harness runs Leaf's hooks
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
     stop = {"hook_event_name": "Stop", "session_id": "s1"}
@@ -779,7 +780,7 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     )
     brisk.clear()
     assert outcome == []
-    cleanup_model.close_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     watch.join(timeout=STATED_TIMEOUT)
     assert not watch.is_alive(), "the watch never woke when the turn closed"
     [woke] = outcome
@@ -792,7 +793,7 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
 
     # Input arriving once the watch runs wakes the session at once, between turns
     # or within one, where it reaches the turn at its next tool result.
-    cleanup_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     receive_through(claimed, last_deliverable_seq(claimed))
     outcome = []
     watch = watching(outcome)
@@ -812,7 +813,7 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     # A watch whose harness process has gone, as a retired background job's worker
     # leaves it, ends silently and lets the lease go. Input admitted while it held
     # the lease was not nudged, so it nudges that input itself.
-    cleanup_model.close_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "orphaned"}
     )
@@ -829,7 +830,7 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
 
     # An idle page leaves nothing to watch, and that ending wakes nobody.
-    cleanup_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     receive_through(claimed, last_deliverable_seq(claimed))
     declare_idle(claimed)
     assert hooks_model.cmd_watch("claude-code", stop) is None
@@ -876,7 +877,7 @@ def test_a_pi_watch_goes_on_as_the_copy_pi_puts_in_its_place(
     transaction_model.claim_page(page_dir)
     serving(page_dir, 1)
     session_model.cmd_waiting(page_dir)
-    cleanup_model.prompt_turn("pi-s1")
+    sessions_model.prompt_turn("pi-s1")
     interrupt = {
         "hook_event_name": "Interrupt",
         "session_id": "pi-s1",
@@ -924,10 +925,10 @@ def test_a_watch_leaves_input_to_a_later_turn_while_it_runs(
     the earlier one still wakes nothing and gives way to it. Escape runs no Stop
     hook and leaves the turn's record open, so once Claude Code reads idle, the
     earlier watch wakes."""
-    cleanup_model.record_hook_seen("s1")
+    sessions_model.record_hook_seen("s1")
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
-    cleanup_model.close_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     live = {
         "state": "busy",
         "since": datetime.now().astimezone().isoformat(),
@@ -959,7 +960,7 @@ def test_a_watch_leaves_input_to_a_later_turn_while_it_runs(
     )
     watch.start()
     assert passed.wait(STATED_TIMEOUT), "the watch never made a pass"
-    cleanup_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "during"}
     )
@@ -970,7 +971,7 @@ def test_a_watch_leaves_input_to_a_later_turn_while_it_runs(
     )
     assert outcome == []
     if ending == "Stop":
-        cleanup_model.close_session_turn("s1")
+        sessions_model.close_session_turn("s1")
         passed.clear()
         assert passed.wait(STATED_TIMEOUT), "the watch never read the closed turn"
         assert outcome == []
@@ -1000,10 +1001,10 @@ def test_a_watch_superseded_during_a_pass_leaves_its_input_to_the_newer(
     """A watch the newer one displaces while it reads a page with input wakes
     nobody: the newer one carries that input, and a second wake would open a turn
     with nothing in it."""
-    cleanup_model.record_hook_seen("s1")
+    sessions_model.record_hook_seen("s1")
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
-    cleanup_model.close_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "race"}
     )
@@ -1080,10 +1081,10 @@ def test_a_watch_at_an_interrupted_ending_wakes_only_for_later_input(
     input was handed to, so that input waits for their next prompt, and only
     unreceived input wakes the session. A watch at a Stop ending wakes for later
     pending input at once."""
-    cleanup_model.record_hook_seen("s1")
+    sessions_model.record_hook_seen("s1")
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
-    cleanup_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     handed = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "handed over"}
     )
@@ -1109,7 +1110,7 @@ def test_a_watch_at_an_interrupted_ending_wakes_only_for_later_input(
     # A watch decides on its first pass; this one went on to wait for news.
     assert waiting.wait(STATED_TIMEOUT), "the watch never completed its first pass"
     assert outcome == []
-    turn_record_2 = cleanup_model.session_record("s1")
+    turn_record_2 = sessions_model.session_record("s1")
     assert turn_record_2 is not None
     assert turn_record_2["turn_closed"] is not None
     append_carried_log_record(
@@ -1135,10 +1136,10 @@ def test_a_watch_does_not_reopen_for_answered_unreceived_input(
     """A status-visible move can be answered before its delivery is received.
     It remains in the receipt batch, but that batch alone starts no new turn."""
     publish(claimed)
-    cleanup_model.record_hook_seen("s1")
+    sessions_model.record_hook_seen("s1")
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
-    cleanup_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     source = append_command(
         claimed,
         {
@@ -1163,7 +1164,7 @@ def test_a_watch_does_not_reopen_for_answered_unreceived_input(
     assert bool(
         thread_model.successful_replies(events_model.read_events(claimed), source["id"])
     ) is (failure != "turn_failed")
-    cleanup_model.close_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     observed, waiting = threading.Event(), threading.Event()
     await_news = session_model.Watch.await_news
 
@@ -1229,10 +1230,10 @@ def test_an_interrupt_watch_delivers_input_never_handed_to_the_stopped_turn(
     """Pi can hold a mid-run notification without entering it into context.
     Escape must not strand that input merely because it predates the watch."""
     publish(claimed)
-    cleanup_model.record_hook_seen("s1")
+    sessions_model.record_hook_seen("s1")
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
-    cleanup_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     source = append_command(claimed, {**event, "revision": 1})
     assert source["attention"]
     observed, waiting = threading.Event(), threading.Event()
@@ -1281,24 +1282,24 @@ def test_a_late_interrupt_leaves_a_turn_opened_after_it_open(claimed):
     again: the watch that goes on under a copy Pi put in place of its own answers
     the Interrupt its predecessor answered (`hooks.main`), and the close keeps the
     time it has."""
-    cleanup_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     ended = time.time()
     time.sleep(0.01)
-    cleanup_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     interrupt = {"hook_event_name": "Interrupt", "session_id": "s1"}
     hooks_model.cmd_hook("claude-code", {**interrupt, "ended_at": ended})
-    turn_record_3 = cleanup_model.session_record("s1")
+    turn_record_3 = sessions_model.session_record("s1")
     assert turn_record_3 is not None
     assert turn_record_3["turn_closed"] is None
 
     hooks_model.cmd_hook("claude-code", {**interrupt, "ended_at": time.time()})
-    turn_record_4 = cleanup_model.session_record("s1")
+    turn_record_4 = sessions_model.session_record("s1")
     assert turn_record_4 is not None
     assert turn_record_4["turn_closed"] is not None
 
     time.sleep(0.01)
     hooks_model.cmd_hook("claude-code", {**interrupt, "ended_at": time.time()})
-    assert cleanup_model.session_record("s1") == turn_record_4
+    assert sessions_model.session_record("s1") == turn_record_4
 
 
 def test_a_page_served_mid_wait_joins_the_running_watch(
@@ -1309,7 +1310,7 @@ def test_a_page_served_mid_wait_joins_the_running_watch(
     puts the page in front of the running wait."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s10")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    cleanup_model.record_hook_seen("s10")  # its harness runs Leaf's hooks
+    sessions_model.record_hook_seen("s10")  # its harness runs Leaf's hooks
     serving(page_dir, 1)
     assert transaction_model.claim_page(page_dir)
     joined = tmp_path / "joined"
@@ -1439,9 +1440,9 @@ def test_a_wait_delivers_input_even_after_its_hooks_stop(page_dir, monkeypatch, 
         "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "unhooked"}
     )
     capsys.readouterr()
-    assert cleanup_model.hooks_ran("unhooked")
-    cleanup_model.close_session_turn("unhooked")
-    turn_record = cleanup_model.session_record("unhooked")
+    assert sessions_model.hooks_ran("unhooked")
+    sessions_model.close_session_turn("unhooked")
+    turn_record = sessions_model.session_record("unhooked")
     assert turn_record is not None
     previous_turn = turn_record["turn"]
     # The next prompt hook fails before running Python: the last observed turn
@@ -1455,13 +1456,13 @@ def test_a_wait_delivers_input_even_after_its_hooks_stop(page_dir, monkeypatch, 
     assert page_state(page_dir)["pending"] == 1
     delivery_ack_model.cmd_delivery_ack(payload["id"])
     assert page_state(page_dir)["pending"] == 0
-    observed = cleanup_model.session_record("unhooked")
+    observed = sessions_model.session_record("unhooked")
     assert observed is not None
     assert observed["turn"] != previous_turn
     assert observed["turn_closed"] is None
 
-    cleanup_model.end_harness_instance("unhooked")
-    assert not cleanup_model.hooks_ran("unhooked")
+    sessions_model.end_harness_instance("unhooked")
+    assert not sessions_model.hooks_ran("unhooked")
 
 
 def test_a_wait_hands_a_new_owner_the_update_its_predecessor_left_unanswered(
@@ -1478,7 +1479,7 @@ def test_a_wait_hands_a_new_owner_the_update_its_predecessor_left_unanswered(
         page.take_claim(
             harness_base_model.EmbeddedHarness("prior", "Prior", os.getpid())
         )
-    cleanup_model.open_session_turn("prior")
+    sessions_model.open_session_turn("prior")
     asked = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "why here?"}
     )
@@ -1524,7 +1525,7 @@ def test_a_wait_for_no_session_leaves_an_unknown_harness_its_input(
     """A claim naming a harness this Leaf doesn't know, as a later Leaf's may, holds
     its page while its session lives, so a wait acting for no session takes none of
     the user's input to it."""
-    path = service_model.CLAIM.file(service_model.claim_path(claimed))
+    path = claims_model.CLAIM.file(claims_model.claim_path(claimed))
     stored = json.loads(path.read_text())
     stored["harness"] = "a-harness-a-later-leaf-named"
     path.write_text(json.dumps(stored))

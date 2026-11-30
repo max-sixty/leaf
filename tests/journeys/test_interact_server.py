@@ -37,12 +37,14 @@ from interact_support import (
 )
 
 from leaf.agents import presence as presence_model
+from leaf.base import claims as claims_model
 from leaf.base import files as files_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import rows as rows_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import cli as cli_model
@@ -725,9 +727,9 @@ def test_a_server_keeps_its_row_fresh_without_browser_visits(page_dir, spawn):
     )
     end_work(neighbor)
     declare(neighbor, "waiting")
-    session = cleanup_model.session_record("invisible")
+    session = sessions_model.session_record("invisible")
     assert session is not None
-    cleanup_model.write_session({**session, "turn_closed": cleanup_model.now_iso()})
+    sessions_model.write_session({**session, "turn_closed": cleanup_model.now_iso()})
     await_row(lambda row: row["activity"]["presence"] == "away")
     # The harness's dialog changes outside the page, with no lifecycle rewrite.
     harness_record = claude_code_model.claude_code_sessions() / f"{agent.pid}.json"
@@ -834,8 +836,8 @@ def test_neighbours_follow_their_servers_and_ignore_deleted_pages(page_dir, tmp_
         return [entry["title"] for entry in presence_model.other_leaves(page_dir)]
 
     assert titles() == ["Scratch"]
-    assert service_model.CLAIM.file(service_model.claim_path(deleted)).exists()
-    assert service_model.CLAIM.file(service_model.claim_path(stopped)).exists()
+    assert claims_model.CLAIM.file(claims_model.claim_path(deleted)).exists()
+    assert claims_model.CLAIM.file(claims_model.claim_path(stopped)).exists()
 
     lease = leases_model.take_lease(stopped / "server.lock")
     lease.write(read_record(stopped / "service.json")["server_id"].encode())
@@ -848,7 +850,7 @@ def test_neighbours_follow_their_servers_and_ignore_deleted_pages(page_dir, tmp_
 
     shutil.rmtree(stopped)
     assert titles() == ["Scratch"]
-    assert service_model.CLAIM.file(service_model.claim_path(stopped)).exists()
+    assert claims_model.CLAIM.file(claims_model.claim_path(stopped)).exists()
 
 
 def test_concurrent_posts_never_tear_the_log(server, page_dir):
@@ -910,7 +912,7 @@ def test_a_failed_row_producer_retires_and_revives_with_its_service(page_dir):
     )
     original = server_model.running_server(neighbor)
     assert original is not None
-    claim = service_model.CLAIM.file(service_model.claim_path(neighbor))
+    claim = claims_model.CLAIM.file(claims_model.claim_path(neighbor))
     claim.parent.mkdir(parents=True, exist_ok=True)
     claim.write_text("{invalid")
     wait_for(
@@ -1057,7 +1059,7 @@ def test_a_server_start_re_vendors_an_older_page_and_refuses_a_newer_one(page_di
 
     assert refused.exit_code != 0, refused.output
     assert "Use a newer Leaf" in refused.output
-    assert not service_model.CLAIM.file(service_model.claim_path(page_dir)).exists()
+    assert not claims_model.CLAIM.file(claims_model.claim_path(page_dir)).exists()
     assert read_record(page_dir / "service.json") is None
     assert not leases_model.lock_is_held(page_dir / "server.lock")
 
@@ -1360,7 +1362,7 @@ def test_test_teardown_ends_detached_delivery_before_removing_state(
     assert codex_adapter_model.adapter_is_live("codex-thread")
 
     retire_test_services(tmp_path, isolated_session)
-    turn_record = cleanup_model.session_record("codex-thread")
+    turn_record = sessions_model.session_record("codex-thread")
     assert turn_record is not None
     assert turn_record["ended"] is not None
     assert not codex_adapter_model.adapter_is_live("codex-thread")

@@ -69,6 +69,7 @@ from leaf.base.findings import Finding
 from leaf.base.json_block import json_block, read_json_block
 from leaf.base.refusals import Refused
 from leaf.base.service import may_receive
+from leaf.base.sessions import session_lock_path, session_record, turn_closed
 from leaf.base.state import (
     STRING,
     Record,
@@ -77,10 +78,7 @@ from leaf.base.state import (
     object_schema,
     record_since,
     retire_if_gone,
-    session_lock_path,
-    session_record,
     state_home,
-    turn_closed,
 )
 from leaf.log.event_log import jsonl_line
 from leaf.log.interaction_log import acting_on

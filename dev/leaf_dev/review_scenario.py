@@ -17,7 +17,7 @@ import click
 from leaf.agents.delivery import pickup_receipts
 from leaf.agents.thread import successful_replies
 from leaf.base.service import page_claim
-from leaf.base.state import turn_closed
+from leaf.base.sessions import turn_closed
 from leaf.commands.agent_state import cmd_page_state
 from leaf.log.event_log import read_events
 from leaf_dev import ROOT

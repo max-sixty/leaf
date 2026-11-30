@@ -22,10 +22,8 @@ from leaf.base.harnesses.base import (
 from leaf.base.machine import pid_alive, process_argv
 from leaf.base.page_memory import Slot
 from leaf.base.refusals import Refused
-from leaf.base.state import (
-    PLUGIN_ROOT,
+from leaf.base.sessions import (
     advance_turn,
-    flocked,
     mark_module,
     module_process,
     session_live,
@@ -33,6 +31,7 @@ from leaf.base.state import (
     session_record,
     turn_closed,
 )
+from leaf.base.state import PLUGIN_ROOT, flocked
 
 
 @dataclass(frozen=True)
@@ -151,7 +150,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
         in order, so a hook that names a prompt whose turn Leaf holds closed starts
         such a turn. Leaf names it by the prompt and an ordinal
         (`claude_code_turn`): a turn id Leaf holds closed never reopens
-        (`state.advance_turn`), and what an earlier turn under the prompt was
+        (`sessions.advance_turn`), and what an earlier turn under the prompt was
         handed must not read as handed into this one
         (`delivery.handed_into_turn`)."""
         prompt = payload.get("prompt_id")
@@ -239,7 +238,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
         name), so the user sees no more than Leaf's line above the prompt gone.
         `hooks/claude-code.ts` starts its pages follower once the session holds a
         page, after the `leaf` command that claims one and as each turn starts, and
-        the follower records the process it runs in (`state.mark_module`). At a
+        the follower records the process it runs in (`sessions.mark_module`). At a
         Stop in a session holding a page, a record naming another process means the
         module isn't running in this one; only a turn ending within the second the
         follower of its own first claim takes to start would read wrong. The notice

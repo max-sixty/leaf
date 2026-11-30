@@ -1,7 +1,7 @@
 /** Prints the newest pnpm release at least as many minutes old as its argument, which
- * the pnpm-update workflow reads from pnpm's `minimumReleaseAge`, for the workflow to
- * move `packageManager` to. `pnpm self-update` without a version would take the
- * `latest` tag whatever its age.
+ * Tend's weekly dependency run reads from pnpm's `minimumReleaseAge` to move
+ * `packageManager` to. `pnpm self-update` without a version would take the `latest` tag
+ * whatever its age.
  */
 import { pathToFileURL } from "node:url";
 

@@ -34,6 +34,7 @@ from render_harness import (
 )
 
 from leaf.agents import delivery as delivery_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
@@ -133,10 +134,10 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
     told(page)
     expect(held_workflow).to_have_text("Delivered")
 
-    cleanup_model.close_session_turn("s")
+    sessions_model.close_session_turn("s")
     told(page)
     expect(held_workflow).to_have_text("Stopped")
-    cleanup_model.open_session_turn("s")
+    sessions_model.open_session_turn("s")
 
     def start(item, line):
         started = CliRunner().invoke(

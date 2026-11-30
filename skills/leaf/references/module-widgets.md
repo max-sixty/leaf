@@ -291,8 +291,7 @@ element.dispatchEvent(hold);
   Mount settles as the hold ends, is cancelled, or the element leaves the page. Until
   the promise settles, Leaf applies no revision and takes nothing back with Undo, so
   nothing replaces the nodes under the user's hand. A promise never settled keeps both
-  waiting until the page is loaded again. Leaf goes on setting `state` meanwhile, and
-  reads the element's keys again as the hold starts and as it ends.
+  waiting until the page is loaded again. Leaf goes on setting `state` meanwhile.
 - **`lf-defer`.** An element whose own code rewrites its nodes for a while, as a drag
   that moves them does, dispatches `lf-defer` with a promise: Leaf counts a `state` it
   set meanwhile as drawn only once the promise settles, and reads the page again then.

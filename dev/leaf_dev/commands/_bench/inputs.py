@@ -502,6 +502,32 @@ def focus_film(tab: Tab) -> Goals:
     return {}
 
 
+def aim_at_trace(tab: Tab) -> Goals:
+    """Bring the middle recording's timeline into view, where a scrub presses."""
+    timelines = tab.page.locator("lf-trace.lf-rendered .lf-trace-ruler")
+    ruler = timelines.nth(timelines.count() // 2)
+    ruler.scroll_into_view_if_needed()
+    box = ruler.bounding_box()
+    assert box is not None
+    tab.target = {
+        "x": box["x"],
+        "y": box["y"] + box["height"] / 2,
+        "width": box["width"],
+    }
+    tab.quiet(600)
+    return {}
+
+
+def scrub_step(tab: Tab) -> None:
+    """Press the aimed recording's ruler at a time a tenth further along than the last
+    press, or back, and let go: a mouse's scrub, which seeks as it goes down."""
+    at = 0.3 + 0.1 * sum(WAYS[: tab.sample % len(WAYS) + 1])
+    x = tab.target["x"] + tab.target["width"] * min(0.9, max(0.1, at))
+    tab.page.mouse.move(x, tab.target["y"])
+    tab.page.mouse.down()
+    tab.page.mouse.up()
+
+
 def arrow_step(tab: Tab) -> None:
     way = WAYS[tab.sample % len(WAYS)]
     tab.page.keyboard.press("ArrowRight" if way > 0 else "ArrowLeft")
@@ -1044,6 +1070,9 @@ INPUTS: dict[str, Input] = {
     ),
     "film-step": Input(
         arrow_step, 16, focus_film, each=False, after=80, needs=FILM_PLAY
+    ),
+    "scrub": Input(
+        scrub_step, 16, aim_at_trace, each=False, after=80, needs="lf-trace"
     ),
     "playground-key": Input(
         type_letter,

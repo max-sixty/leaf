@@ -634,19 +634,10 @@ function rankCatalog(catalog, words) {
   };
 }
 
-// The keyboard's checks, the update and the view each ask for the ranking, several
-// times a key, so it is made once for each catalog and words.
-let ranking = null;
-function rankedBy(catalog, words) {
-  if (ranking?.catalog !== catalog || ranking.words !== words)
-    ranking = { catalog, words, ranked: rankCatalog(catalog, words) };
-  return ranking.ranked;
-}
-
 // What the reference shows for what the user did in it: the ranking, the command chosen
 // among those it shows, the results' one Tab stop, and the meta line.
 function projectCommandReference(catalog, state) {
-  const ranked = rankedBy(catalog, state.query);
+  const ranked = rankCatalog(catalog, state.query);
   const selectedCommandId =
     ranked.visibleCommands.find(({ entry }) => entry.id === state.selectedCommandId)
       ?.entry.id ?? null;
@@ -724,9 +715,11 @@ const SEARCH = searchFieldMarks("lf-command-reference-search", {
 const noop = () => Component.noop;
 
 // The search: Leaf's search field (`asSearchField`), whose words reach the Model as the
-// user types. The combobox is the native editor inside it rather than its host, so its
-// relations to the results, which stand in another tree, are element references: the
-// results once the editor stands, and the chosen row as each draw moves the choice.
+// user types. Its typing is the native editor's `input`, which carries no `detail`, the
+// one payload a custom element's handler reads, so the Mount hears it. The combobox is
+// that native editor rather than its host, so its relations to the results, which
+// stand in another tree, are element references: the results once the editor stands,
+// and the chosen row as each draw moves the choice.
 export const WireSearch = Mount.makeStream(
   "WireSearch",
   { args: { selected: Schema.NullOr(Schema.String) } },
@@ -1025,24 +1018,21 @@ let catalog = EMPTY_CATALOG;
 let commandReferenceReturn = null;
 
 const present = () => reference?.root.setProps({ catalog, quick: quickShortcuts() });
-// The commands the reference shows for the words the user typed there.
-const shownCommands = () =>
-  rankedBy(catalog, reference?.root.model()?.query ?? "").visibleCommands;
+// The commands the reference shows, as it drew them.
+const shownCommands = () => [
+  ...commandReferenceDialog.querySelectorAll(
+    ".lf-command-reference-command:not([hidden])",
+  ),
+];
 
-// What the component tells: a command picked, or quick shortcuts toggled. It
-// hears them in the component's update, where a throw would close the component for
-// good, so a command's failing run is reported as a click listener's would be.
+// What the component tells: a command picked, or quick shortcuts toggled.
 function heard(event) {
-  try {
-    if (event._tag === "Picked") activateCommand(event.id);
-    else {
-      setQuickShortcuts(event.checked);
-      catalog = captureCommandReferenceCatalog();
-      present();
-      repaint();
-    }
-  } catch (error) {
-    reportError(error);
+  if (event._tag === "Picked") activateCommand(event.id);
+  else {
+    setQuickShortcuts(event.checked);
+    catalog = captureCommandReferenceCatalog();
+    present();
+    repaint();
   }
 }
 
@@ -1163,13 +1153,6 @@ function showCommandReference(
 const searchInput = () =>
   commandReferenceDialog.querySelector(".lf-command-reference-search")?.input ?? null;
 
-const rowOf = (id) =>
-  id
-    ? document.getElementById(
-        catalog.entries.find((entry) => entry.id === id)?.rowId ?? "",
-      )
-    : null;
-
 const focusedCommandId = () => {
   const current = focused();
   return current?.matches(".lf-command-reference-command")
@@ -1178,7 +1161,9 @@ const focusedCommandId = () => {
 };
 
 const commandReferenceCommandActive = () =>
-  shownCommands().length > 0 &&
+  commandReferenceDialog.querySelector(
+    ".lf-command-reference-command:not([hidden])",
+  ) !== null &&
   (focused() === searchInput() || focusedCommandId() !== null);
 
 // ↑ or ↓ chooses the command after the one the user stands on, and the walk says where
@@ -1187,19 +1172,16 @@ function moveCommandReferenceSelection(step) {
   reference?.root.send(
     CommandReferenceMessage.Stepped({ step, from: focusedCommandId() }),
   );
-  const rows = shownCommands;
   afterDraw(() =>
     beginWalk(
       "shortcut-command",
       "Command",
       () =>
         listWalkPosition(
-          rows().map(({ entry }) => entry.id),
+          shownCommands().map((row) => row.dataset.lfCommand),
           focusedCommandId() ?? reference?.root.model()?.selectedCommandId,
         ),
-      {
-        list: () => [rows()[0], rows().at(-1)].map((record) => rowOf(record?.entry.id)),
-      },
+      { list: () => [shownCommands()[0], shownCommands().at(-1)] },
     ),
   );
 }

@@ -15,9 +15,12 @@ runs:
       with:
         tool: worktrunk@0.80.0
     # Setup installs the browsers' system packages only where some are missing,
-    # so installing them here first puts apt under a deadline. apt fetches from
-    # the mirrors the image lists in /etc/apt/apt-mirrors.txt: its cloud's
-    # regional mirror where it has one, then archive.ubuntu.com and
+    # so installing them here first puts apt under a deadline. Given no browser
+    # names, `install-deps` installs those of Playwright's default browsers, the
+    # set setup's `BROWSERS` names.
+    #
+    # apt fetches from the mirrors the image lists in /etc/apt/apt-mirrors.txt:
+    # its cloud's regional mirror where it has one, then archive.ubuntu.com and
     # security.ubuntu.com (configure-apt-sources.sh in actions/runner-images). It
     # moves to the next mirror only when a request fails, which can hold a job
     # for an hour or more. A mirror apt can't reach costs 15 seconds or more on
@@ -41,7 +44,7 @@ runs:
           for rank in "${!mirrors[@]}"; do
             printf '%s\tpriority:%d\n' "${mirrors[rank]}" $((rank + 1))
           done | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
-          sudo timeout 10m .venv/bin/python -B -m playwright install-deps chromium webkit firefox && exit 0
+          sudo timeout 10m .venv/bin/python -B -m playwright install-deps && exit 0
           echo "::warning::Installing through ${mirrors[0]} first exited with status $?"
           mirrors=("${mirrors[@]:1}" "${mirrors[0]}")
         done

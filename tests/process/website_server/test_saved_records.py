@@ -667,7 +667,9 @@ def test_a_write_during_the_last_upload_reaches_the_store_before_the_server_stop
         def held_until_the_stop(*arguments):
             monkeypatch.setattr(storage, "_store", store)
             uploading.set()
-            assert publications.closing.wait(timeout=STATED_TIMEOUT)
+            # With no deadline, which a follower would take for a failed upload and
+            # try again; the sweep's `close` ends the wait if the test's doesn't.
+            publications.closing.wait()
             return store(*arguments)
 
         monkeypatch.setattr(storage, "_store", held_until_the_stop)

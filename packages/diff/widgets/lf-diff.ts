@@ -1529,10 +1529,11 @@ const BodyRef = Html.ref("Diff.body", "div");
 const SearchRef = Html.ref("Diff.search", "wa-input");
 // A file's entry under the diff's body. Each entry is drawn by a component of its own
 // (`DiffFile`), and a ref resolves only within the instance that drew it, so the
-// diff's Commands find a file's nodes here.
+// diff's Commands find a file's nodes here. The path is compared as written, since a
+// selector can't name every path a document may carry, such as one holding a NUL.
 const fileIn = (body: HTMLElement | null, path: string) =>
-  body?.querySelector<HTMLElement>(
-    `.lf-diff-file[data-lf-path="${CSS.escape(path)}"]`,
+  [...(body?.querySelectorAll<HTMLElement>(".lf-diff-file") ?? [])].find(
+    (file) => file.dataset.lfPath === path,
   ) ?? null;
 const SearchField = Html.customElement({ tag: "wa-input" });
 

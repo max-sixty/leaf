@@ -572,7 +572,7 @@ test("a file drawn again for a thread on one of its lines reuses the rows of eve
       store,
     );
   const first = draw({});
-  // A draw that changes none of the rows, as a thread on the next file's header does.
+  // A draw that changes none of the file's rows.
   draw({ runEnd: false });
   const third = draw({ seats: "a:2" });
   assert.ok(keyed(third, "outlet:a:2"));

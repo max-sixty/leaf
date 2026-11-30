@@ -78,8 +78,10 @@ function openingTitle(element) {
   return null;
 }
 // Whether the registry registers the element, as it does each widget.
-const registered = (element) =>
-  isElementName(element.localName) && Object.hasOwn(registry, element.localName);
+const registered = (element) => registeredTag(element.localName);
+/** Whether the registry registers elements of `tag`, as it does each widget's. */
+export const registeredTag = (tag) =>
+  isElementName(tag) && Object.hasOwn(registry, tag);
 // The element a heading titles: the outermost one it names by the rule above, its
 // hgroup and the section or article that opens with it; or else the heading itself.
 // `lf-toc` starts each row's stretch of the page at it, a heading's link takes

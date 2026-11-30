@@ -5,7 +5,6 @@ resumed session's pages again."""
 import json
 import os
 import subprocess
-import sys
 
 import pytest
 from interact_support import (
@@ -22,6 +21,7 @@ from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
+from leaf.base.harnesses import base as harness_base_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
@@ -68,12 +68,11 @@ def test_a_session_keeps_its_files_only_while_something_can_read_them(page_dir):
     assert files("never-used-leaf") == []
 
     record_claim(page_dir, id="released")
-    leases_model.mark_hooks("released")
+    cleanup_model.record_hook_seen("released")
     lease_path = leases_model.waiter_lease_path(None, "released")
     assert lease_path is not None
     held = leases_model.take_wait_lease(lease_path)
     record_claim(page_dir, id="holder")
-    leases_model.mark_hooks("holder")
     cleanup_model.end_harness_instance("released")
     assert files("released") == ["wait"]
     leases_model.release_lease(held)
@@ -85,6 +84,18 @@ def test_a_session_keeps_its_files_only_while_something_can_read_them(page_dir):
     claim_record = service_model.page_claim(page_dir)
     assert claim_record is not None
     assert claim_record["turn_closed"] is not None
+
+    record_claim(page_dir, id="rooted")
+    cleanup_model.record_hook_seen("rooted", PLUGIN_ROOT)
+    cleanup_model.mark_module("rooted", os.getpid())
+    assert cleanup_model.first_hook_for_tool("rooted", "tool-1")
+    cleanup_model.end_harness_instance("rooted")
+    assert files("rooted") == ["delivery.lock", "lifecycle", "runtime"]
+    assert not cleanup_model.hooks_ran("rooted")
+    assert cleanup_model.hooks_root("rooted") == PLUGIN_ROOT.resolve()
+    assert cleanup_model.session_runtime("rooted") == {
+        "root": str(PLUGIN_ROOT.resolve())
+    }
 
 
 def test_desktop_codex_unloading_keeps_the_chat_page_owned(page_dir, native_codex_chat):
@@ -115,7 +126,7 @@ def test_a_hosted_thread_codex_unloads_keeps_its_page(page_dir):
     thread's."""
     with transaction_model.PageTransaction(page_dir) as page:
         page.take_claim(
-            harness_model.EmbeddedHarness("hosted-thread", "Agent", os.getpid())
+            harness_base_model.EmbeddedHarness("hosted-thread", "Agent", os.getpid())
         )
     before = service_model.page_claim(page_dir)
 
@@ -134,7 +145,7 @@ def test_a_hosted_claim_from_a_passed_generation_still_names_its_harness(page_di
     retry still read that claim's harness for the agent it names."""
     with transaction_model.PageTransaction(page_dir) as page:
         page.take_claim(
-            harness_model.EmbeddedHarness("hosted-thread", "Agent", os.getpid())
+            harness_base_model.EmbeddedHarness("hosted-thread", "Agent", os.getpid())
         )
     cleanup_model.ensure_session("hosted-thread", {"app_server": os.getppid()})
 
@@ -247,19 +258,17 @@ def test_session_lifecycle_is_shared_without_rewriting_page_claims(
     capsys.readouterr()
 
 
-def test_cold_session_end_does_not_wait_for_a_page_transaction(claimed):
+def test_session_end_does_not_wait_for_a_page_transaction(claimed):
     """A held page lock cannot consume the harness's three-second SessionEnd deadline.
 
     The transaction stays held for the whole run, so a SessionEnd that waited on it
     would never return: the suite's hang bound tells the two apart without timing
     the hook on a busy machine."""
+    from conftest import LEAF_COMMAND
+
     with transaction_model.PageTransaction(claimed):
         done = subprocess.run(
-            [
-                sys.executable,
-                "-S",
-                str(PLUGIN_ROOT / "src/leaf/base/state.py"),
-            ],
+            [*LEAF_COMMAND, "session-end"],
             input=json.dumps({"hook_event_name": "SessionEnd", "session_id": "s1"}),
             text=True,
             capture_output=True,

@@ -172,10 +172,6 @@ export const userIn = (scope: {
 // decisions fold and then every link on the page, once per keydown, from the first keystroke of
 // the first comment.
 const currentLocation = (scope: Scope) => userIn(scope) && pageHas(scope);
-/** The stances the user is in, innermost first, each with its way out (register.js,
- * `stances`). */
-export const standingStances = () =>
-  stances().filter(({ scope }) => currentLocation(scope));
 /** The stance the user is in, innermost, with its way out, or null. */
 export const innermostStance = () =>
   stances().find(({ scope }) => currentLocation(scope)) ?? null;

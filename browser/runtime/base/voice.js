@@ -59,9 +59,8 @@ export function voiceOf(words) {
   return voices.size === 1 ? voice : null;
 }
 
-/** The run's lines, split where a part is a line break ("\n"), as a change's account
- * stands over what its version was saved after (features/change-provenance.js), for a seat that
- * draws each line as its own. */
+/** The run's lines, split where a part is a line break ("\n"), for a seat that draws
+ * each line as its own. */
 export function linesOf(words) {
   const lines = [[]];
   for (const part of runOf(words))

@@ -478,7 +478,7 @@ def test_a_capture_that_fails_to_draw_stands_for_another_drag(browser, serve):
     assert image.size == (400, 240)
 
 
-def test_capture_temporarily_owns_page_input_without_leaving_draw_mode(browser, serve):
+def test_capture_replaces_draw_mode_and_owns_page_input(browser, serve):
     source = leaf_page(
         "Capture while drawing",
         """<h1>Capture while drawing</h1>
@@ -528,10 +528,14 @@ def test_capture_temporarily_owns_page_input_without_leaving_draw_mode(browser, 
             page.mouse.up()
         rendered(page)
         expect(surface).to_be_hidden()
-        expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
+        expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
         expect(page.locator(".lf-drawing-mark")).to_have_count(0)
         expect(control).not_to_be_checked()
         assert events_model.read_events(serve.page_dir) == before
+        if not attach:
+            # Re-enter Draw mode for the attach pass.
+            page.keyboard.press("w")
+            expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
 
 
 def test_a_capture_attaches_to_the_box_an_error_stood_over(browser, serve):

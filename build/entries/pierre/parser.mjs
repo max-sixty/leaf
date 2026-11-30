@@ -1,4 +1,4 @@
-export { parsePatchFiles, parseDiffFromFile } from "@pierre/diffs";
-// The patch of two texts, which `parseDiffFromFile` already draws on, for a diff that
-// compares two texts as it compares any patch.
-export { structuredPatch, formatPatch } from "diff";
+export { hydratePartialDiff, parseDiffFromFile, parsePatchFiles } from "@pierre/diffs";
+// Apply a file's Git patch to its preimage text so `hydratePartialDiff` can supply
+// both sides of a manifest file without storing two copies of it.
+export { applyPatch } from "diff";

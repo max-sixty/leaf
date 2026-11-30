@@ -12,9 +12,9 @@ def facts(command, module):
 
 # One press a line, each in a block of its own. The first four are presses the press
 # check once missed: spacing or a bound role that hid one, and a method named after
-# `copyControl` taken for it. Then the ways a role dresses a press: in its tag,
-# through a name, as it is made, in a copy control's options, around a trigger, and
-# through the name a made button is bound to; a scripted role never dressed; a name
+# `copyControl` taken for it. Then the ways a role dresses a press: in its tag, as
+# it is made, in a copy control's options, around a trigger, and through the name a
+# made button is bound to; a scripted role never dressed; a name
 # dressed and then given another button, over two lines of one block, whose buttons
 # neither reads as dressed; a pure template that writes a role's face into its
 # class; and a selectable button, made and in a template, each once naming its face
@@ -27,7 +27,6 @@ PRESSES = """\
 { html`<button class="own-face">`; }
 { offer("button", "own-face"); }
 { html`<button ${offeredAction("word", "lf-x")}>`; }
-{ const close = offeredAction("symbol", "", "Close"); html`<button ${close}>`; }
 { offerActionElement(document.createElement("button"), "symbol"); }
 { copyControl("lf-x", { role: "symbol" }); }
 { copyControl("lf-x", { trigger: true }); }
@@ -50,7 +49,6 @@ READ = [
     ("template", None),
     ("made", None),
     ("template", "role in its tag"),
-    ("template", "role through a name"),
     ("made", "role as it is made"),
     ("copy control", "role in its options"),
     ("copy control", "trigger in its options"),

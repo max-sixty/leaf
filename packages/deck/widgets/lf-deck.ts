@@ -17,10 +17,11 @@
  *
  * Motion holds the tallest height shown so Back at the page's end doesn't pull the
  * bar out from under the pointer. Outgoing cards take no focus, and an answer
- * briefly shields the next card from a second press. Delayed scroll and focus follow
- * the gesture only while it is current. Touch drags keep revisions and Undo from
- * replacing a held card. Mouse and pen drags remain text selection. Before upgrade
- * and on paper the authored content stands in the page.
+ * briefly shields the next card from a second press. Steps repeated within a card's
+ * arrival time land in one frame instead of trailing each press. Delayed scroll and
+ * focus follow the gesture only while it is current. Touch drags keep revisions and
+ * Undo from replacing a held card. Mouse and pen drags remain text selection. Before
+ * upgrade and on paper the authored content stands in the page.
  */
 import {
   Command,
@@ -238,6 +239,11 @@ const fade = (from: number, to: number, length: number): Keyframe[] => [
   { opacity: to },
 ];
 
+// Kept outside `Motion`, which unmounts whenever a move settles. Answers (`answered`)
+// and touch throws (`from !== "none"`) still animate within `ARRIVE_MS`, since each
+// completes a distinct card rather than stepping through a run.
+const lastStep = new WeakMap<HTMLElement, number>();
+
 const Motion = Mount.makeStream(
   "DeckMotion",
   {
@@ -289,7 +295,14 @@ const Motion = Mount.makeStream(
                 const played: Animation[] = [];
                 let leaving: HTMLElement | null = null;
                 const back = move.side === "back";
+                const now = performance.now();
+                const rapid =
+                  !move.answered &&
+                  move.from === "none" &&
+                  now - (lastStep.get(host) ?? -Infinity) < ARRIVE_MS;
+                lastStep.set(host, now);
                 const play = (node: HTMLElement, frames: Keyframe[], time: number) => {
+                  if (rapid) return null;
                   const animation = motion(node, frames, time);
                   if (animation) played.push(animation);
                   return animation;
@@ -383,7 +396,10 @@ const Motion = Mount.makeStream(
                 if (played.length) keeps(host, "data-lf-deck-flying", "");
                 layoutChanged(host);
                 if (above && canMove())
-                  scrollIntoView(host, { behavior: "smooth", block: "start" });
+                  scrollIntoView(host, {
+                    behavior: rapid ? "instant" : "smooth",
+                    block: "start",
+                  });
                 yield* Effect.all(
                   [
                     Effect.promise(() =>
@@ -407,7 +423,10 @@ const Motion = Mount.makeStream(
                   { concurrency: "unbounded", discard: true },
                 );
                 if (next && !above && canMove())
-                  scrollIntoView(next, { behavior: "smooth", block: "nearest" });
+                  scrollIntoView(next, {
+                    behavior: rapid ? "instant" : "smooth",
+                    block: "nearest",
+                  });
                 Queue.offerUnsafe(queue, Msg.FinishedMotion({ id: move.id }));
               }),
             ),

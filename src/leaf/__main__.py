@@ -1,13 +1,12 @@
 """The managed application entry for the console script and `python -m leaf`.
 
-Click parses and dispatches every command here, the harness entries `leaf hook` and
-`leaf session-end` included. Loading Click costs a managed hook about 8 ms of CPU
-(measured on macOS), which is accepted so that one parser owns every command's
-arguments, usage and errors rather than a second hand-rolled one for the hooks.
+Click parses and dispatches every command here, including the harness entries
+`leaf hook`, `leaf session-end`, and `leaf mcp`. Loading Click costs a managed hook
+about 8 ms of CPU (measured on macOS), which is accepted so that one parser owns
+every command's arguments, usage and errors rather than a second hand-rolled one.
 
-Two paths stay off this entry and Click: `bin/leaf` runs cold SessionEnd cleanup and
-its gate for hooks registered `--if-claimed` through `state.py` without a managed
-environment, and runs a sandboxed command through the bridge client (`bridge.py`),
+Only one path stays off this entry and Click: `bin/leaf` runs a command confined by
+Claude Code's sandbox (`SANDBOX_RUNTIME`) through the bridge client (`bridge.py`),
 which forwards its arguments to Leaf unparsed.
 """
 

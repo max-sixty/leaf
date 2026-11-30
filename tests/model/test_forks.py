@@ -21,11 +21,11 @@ from leaf.agents import forks as forks_model
 from leaf.agents import presence as presence_model
 from leaf.agents import thread as thread_model
 from leaf.agents.presence import read_work
-from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import page_memory as page_memory_model
 from leaf.base import service as service_model
 from leaf.base import state as state_model
+from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import hooks as hooks_model
 from leaf.log import event_log as events_model
 from leaf.log import file_changes as file_changes_model
@@ -120,7 +120,7 @@ def test_a_thread_message_reaches_the_session_at_once_and_its_line_goes_in_besid
     assert stamp(claimed).exit_code == 0
     nudged = []
     monkeypatch.setattr(
-        harness_model.ClaudeCodeHarness,
+        claude_code_model.ClaudeCodeHarness,
         "nudge",
         lambda harness, page, quoted: nudged.append(page) or True,
     )

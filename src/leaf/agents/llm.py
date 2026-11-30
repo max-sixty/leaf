@@ -19,7 +19,7 @@ from jsonschema.exceptions import SchemaError, ValidationError
 from referencing.exceptions import Unresolvable
 from websockets.exceptions import WebSocketException
 
-from leaf.agents.inference import harness_generator
+from leaf.agents.inference.dispatch import harness_generator
 from leaf.base.harness import claim_harness
 from leaf.base.refusals import Refused
 from leaf.records.transaction import PageTransaction

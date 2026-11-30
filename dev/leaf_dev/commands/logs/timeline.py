@@ -45,7 +45,7 @@ from pathlib import Path
 import click
 
 from leaf.agents.delivery import inline_delivery
-from leaf.base.harness import claude_code_config
+from leaf.base.harnesses.claude_code import claude_code_config
 from leaf.base.state import now_iso
 from leaf.log.event_log import read_stored_events
 from leaf.log.events import is_answer
@@ -458,7 +458,7 @@ def subagent_entries(meta: Path, session: str) -> list[dict]:
         "",
     )
     # What the agent did on the page: the `leaf` commands it ran, and any input a
-    # hook handed it, which Leaf's hooks never do (`leaf.base.state.worker_tool_batch`).
+    # hook handed it, which Leaf's hooks never do (`leaf.commands.hooks.worker_tool_batch`).
     done = []
     for record in dated:
         if record.get("type") == "assistant":

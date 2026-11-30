@@ -333,7 +333,7 @@ blue. A selector naming an element, as `p::highlight(m)`, `[data-m]::highlight(m
 `light-dark()` in a highlight, WPT `css/css-pseudo/highlight-styling-004.html` (added
 February 2025), names the element (`p::selection`). A web search on 2026-11-14 found
 no Chromium issue for the universal form; none is filed. Leaf writes no highlight rule
-that names no element (`browser/AGENTS.md`, "Runtime ownership").
+that names no element (`browser/AGENTS.md`, "What a style rule costs").
 
 ```html
 <style>
@@ -718,7 +718,7 @@ whose first assertion fails once Chromium draws the chart out of view.
 ### Page cache
 
 Every Leaf server, locally and on leaf.page, sends `no-cache` for a page's
-document and state (`CACHE_CONTROL`, `src/leaf/serving/http.py`), so a browser may keep
+document and state (`CACHE_CONTROL`, `src/leaf/serving/http_security.py`), so a browser may keep
 the page in its back/forward cache. On 2026-10-20, Chromium 153.0.8010.12 and
 installed Firefox 158.0.1 restored a local `release-notes` page on Back and
 applied state changes made while away. Firefox loaded a page containing samples

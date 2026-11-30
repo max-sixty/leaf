@@ -155,9 +155,10 @@ or in the host while no match exists. The declaration does not inherit. Declare
 `--lf-holds-height: 1` on the scrolling box (`packages.md`, "Seeing it",
 `grows-with-content`). A box that scrolls sideways
 needs nothing: Leaf fades its content at any edge with more beyond. A box can
-change the fade, as a diagram does: `--lf-more-fade` sets how deep it runs, and
-`--lf-more-fade-to`, a colour, sets by its alpha how much of the content still shows
-at the edge.
+change the fade, as a diagram does: `--lf-more-fade` sets how deep it runs,
+`--lf-more-fade-start` overrides the start edge's depth (as `0px` beside a sticky start
+column), and `--lf-more-fade-to`, a colour, sets by its alpha how much of the content
+still shows at the edge.
 
 Leaf rings every box that holds visible focus, at a control's gap outside it, and its
 own word and symbol presses one band inside their edge. A box

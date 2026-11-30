@@ -1,0 +1,1148 @@
+"""User and agent input drivers (`INPUTS`) and per-pass page session helpers for
+`leaf-dev bench`.
+"""
+
+import itertools
+import json
+import subprocess
+import time
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from functools import partial
+from pathlib import Path
+from typing import NamedTuple
+from urllib.parse import urlsplit
+
+import click
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import Page
+
+from leaf.source.data import PUBLICATION, source_file
+from leaf.source.render_checks import OUTSTANDING, wait_until_ready
+from leaf_dev.arms import ServedPage, environment
+from leaf_dev.browser import PANEL_THREAD, go_to_threads
+from leaf_dev.commands._bench.pages import WORD, document_text
+
+# How long any one wait may take: a superlinear path can hold the main thread for
+# seconds per input on a large page, which is what this measures rather than a
+# failure.
+DEADLINE_MS = 300_000
+# How long the page's ledger must stay quiet before a paint window closes.
+SETTLE_MS = 250
+# A notch of a mouse wheel, which Chromium and Firefox here both scroll 100 px.
+NOTCH = 100
+# How far the pointer moves at each step of a hover, about a line of the page's text.
+LINE = 24
+# A wheel, a hover or Tab takes RUN steps one way and then as many back, so it stays
+# among the same few rows or stops at every size, the smallest page's included.
+RUN = 4
+WAYS = (1,) * RUN + (-1,) * RUN
+
+THREAD_TEXT = "Bench thread.\n\n" + "\n\n".join(
+    f"Earlier conversation paragraph {line + 1}." for line in range(20)
+)
+# What the inputs on `side_documents`' pages need: its tab list and first document,
+# bound to a source, by the ids the page gives them, which the inputs find the other
+# tabs and documents by.
+DOCUMENTS = "#docs #d0[source]"
+BENCH_GLOSS = "#bench-gloss"
+BENCH_DIAL = "#bench-dial"
+FILM_PLAY = "lf-sort-film .sort-play, lf-merge-film .film-play"
+# A row of the margin, which a page whose Page Map lists anything holds.
+MARGIN_ROW = "[data-lf-margin-for]"
+
+# Leave nothing focused, put the scroller under the window's centre halfway down, less
+# half of `band`: the page, then any scroller inside it there, as a text document's
+# listing is; and return the centre. The generated pages' article fills the window,
+# so the centre is over the page's content.
+HALFWAY = """(band) => {
+  document.activeElement?.blur();
+  const [x, y] = [innerWidth / 2, innerHeight / 2];
+  const page = document.scrollingElement;
+  const halfway = (scroller) => {
+    scroller.scrollTop = (scroller.scrollHeight - scroller.clientHeight - band) / 2;
+  };
+  halfway(page);
+  let under = document.elementFromPoint(x, y);
+  while (under && under !== page && !(under.scrollHeight > under.clientHeight &&
+      /auto|scroll/.test(getComputedStyle(under).overflowY)))
+    under = under.parentElement;
+  if (under && under !== page) halfway(under);
+  return [x, y];
+}"""
+# The passage a comment selects, brought into view: the `nth` paragraph drawn after the
+# page's title, past any a comment's editor holds, or the title where none is.
+PASSAGE = """(nth) => {
+  const title = document.querySelector("h1");
+  const passage = [...document.querySelectorAll("p")].filter(
+    (p) =>
+      title.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING &&
+      !p.closest("[contenteditable]") &&
+      p.checkVisibility(),
+  )[nth] ?? title;
+  passage.scrollIntoView({ block: "nearest" });
+  const box = passage.getBoundingClientRect();
+  return [box.x, box.y];
+}"""
+# The centre of the control of the tab whose panel is `panel`, brought into view.
+TAB_CONTROL = """(panel) => {
+  const control = document.querySelector(`[role=tab][aria-controls="${panel}"]`);
+  control.scrollIntoView({ block: "nearest" });
+  const box = control.getBoundingClientRect();
+  return [box.x + box.width / 2, box.y + box.height / 2];
+}"""
+# The centre of the element `selector` names, or null where none shows yet.
+CENTRE = """(selector) => {
+  const node = document.querySelector(selector);
+  if (!node?.checkVisibility()) return null;
+  const box = node.getBoundingClientRect();
+  return [box.x + box.width / 2, box.y + box.height / 2];
+}"""
+# The centres of the page's first two tab controls, the first brought into view.
+TAB_CENTRES = """() => {
+  const controls = [...document.querySelectorAll("[role=tab]")].slice(0, 2);
+  controls[0].scrollIntoView({ block: "nearest" });
+  return controls.map((control) => {
+    const box = control.getBoundingClientRect();
+    return [box.x + box.width / 2, box.y + box.height / 2];
+  });
+}"""
+# The leaf, the menu's tab at the On view's foot, which the leaf may have opened on
+# another, its Annotations, and Capture area's row there.
+MENU_ROWS = (
+    ".lf-fp-leaf",
+    ".lf-fp-controls .lf-fp-filters > button:first-child",
+    '.lf-fp-item[data-lf-row="group:annotate"]',
+    '.lf-fp-item[data-lf-row="command:capture.region.open"]',
+)
+# The number of the document `side_documents` shows, in the tab open now.
+SHOWN_DOCUMENT = """() => Number(document
+  .querySelector('#docs [role=tab][aria-selected="true"]')
+  .getAttribute("aria-controls").slice(1))"""
+# Whether document `d`'s first line shows in its syntax colour.
+COLOURED = """(d) => {
+  const row = document.querySelector(`#d${d} .lf-text-document-run > div`);
+  if (!row?.checkVisibility()) return false;
+  for (const [name, highlight] of CSS.highlights)
+    if (name.startsWith("lf-token-"))
+      for (const range of highlight) if (range.startContainer === row.firstChild) return true;
+  return false;
+}"""
+# How tall the run of a text document's lines at a point stands.
+RUN_HEIGHT = """([x, y]) => document.elementFromPoint(x, y)
+  .closest(".lf-text-document-run").getBoundingClientRect().height"""
+# The target of the margin row whose thread card is open.
+OPEN_ROW = """() => document
+  .querySelector('[aria-controls="lf-margin-preview"][aria-expanded="true"]')
+  ?.closest("[data-lf-margin-for]")?.dataset.lfMarginFor"""
+# The first card not in its board's first column, and the column left of it.
+MOVABLE = """() => {
+  for (const card of document.querySelectorAll("lf-card")) {
+    const left = card.parentElement.previousElementSibling;
+    if (left?.matches("lf-column")) return [card.id, left.id];
+  }
+  return null;
+}"""
+# The page is still ready, read as `wait_until_ready` reads it, and every trip its
+# ledger counts has ended (`__leafBench.quiet`).
+TRIPS_ENDED = (
+    f"() => ({OUTSTANDING})({{held: null, through: null}}) === 'ready'"
+    " && window.__leafBench.quiet()"
+)
+
+
+@dataclass
+class BenchPage:
+    """A page one arm serves for one pass, and what its inputs make on it as the pass
+    goes: the agent's thread and the page's to-do, and the serial numbers that keep
+    each input's words unique."""
+
+    served: ServedPage
+    thread: str = ""
+    task: str = ""
+    serials: Iterator[int] = field(default_factory=lambda: itertools.count(1))
+
+    @property
+    def directory(self) -> str:
+        return str(self.served.directory)
+
+    def serial(self) -> str:
+        return f"{next(self.serials):03d}"
+
+    def leaf(self, *args: str) -> str:
+        """The arm's `leaf` with `args`, refusing a failed command; its output."""
+        return self.served.leaf(*args).stdout
+
+    def delivery(self) -> dict:
+        """What `leaf wait` hands the agent, unacknowledged. A delivery too long for
+        one output comes in parts, whose texts join into the whole, read part by part
+        as its `next` commands say; a page seeded with many events delivers them all
+        with its first question."""
+        part = json.loads(self.leaf("wait", self.directory))
+        if "part" not in part:
+            return part
+        texts = [part["text"]]
+        while part["next"]:
+            number = str(part["part"] + 1)
+            part = json.loads(
+                self.leaf("delivery", "read", part["id"], "--part", number)
+            )
+            texts.append(part["text"])
+        return json.loads("".join(texts))
+
+    def written(self, *args: str, file: Path | None = None) -> float:
+        """Run the arm's `leaf` with `args` and return when it first changed `file`,
+        by default the page's log, in epoch milliseconds: the write itself, whatever
+        the command spent starting up before it."""
+        file = file or self.served.directory / "events.jsonl"
+        command = [str(self.served.arm / "bin" / "leaf"), *args]
+        before = file.stat().st_mtime_ns
+        process = subprocess.Popen(
+            command,
+            env=environment(XDG_STATE_HOME=str(self.served.state)),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        while True:
+            exited = process.poll() is not None
+            written = file.stat().st_mtime_ns
+            if written != before or exited:
+                break
+            time.sleep(0.0005)
+        output, _ = process.communicate()
+        if process.returncode or written == before:
+            raise click.ClickException(
+                f"leaf {' '.join(args)} exited {process.returncode}, "
+                f"{'unchanged' if written == before else 'changed'} {file.name}:\n"
+                f"{output}"
+            )
+        return written / 1e6
+
+
+@dataclass
+class Tab:
+    """A tab open on a bench page for one pass, the index of the input's sample in it,
+    and what the input's preparation chose for the sample: its words and its target."""
+
+    page: Page
+    bench: BenchPage
+    sample: int = 0
+    words: str = ""
+    target: dict = field(default_factory=dict)
+
+    def quiet(self, ms: float) -> None:
+        self.page.wait_for_timeout(ms)
+
+
+# What an input's preparation returns: the goals a paint pass waits for, each a
+# painted fact (`leaf_dev.painted`) and its argument by the reading it times.
+Goals = dict[str, tuple[str, object]]
+
+
+class Input(NamedTuple):
+    """An input a user or agent makes on a page.
+
+    `ready` brings the page to where the input starts, outside every window read, and
+    returns the goals that mark its result painted; `act` makes the input and returns
+    when it started, in epoch milliseconds, where that is an agent's write, or None
+    for a gesture, whose own input event the time counts from. The CPU pass reads the
+    mean of `count`, with `ready` before each where `each`, each in its own window,
+    and otherwise once before a window over them all and a quiet after them; it waits
+    for the input's painted goals where it has them, for the POST's answer where they
+    include the server's reading of its event (`delivered`), and then `after` ms. The
+    paint pass times it `count` times, each after `ready`, where it `paints`, and a
+    page reads the input only where it holds `needs`. `leave` follows each `ready` once
+    the windows after it end, to take back a mode `ready` entered, so the inputs after
+    it meet the page as they would without it. An `agent` input is an agent's write,
+    which reaches the page only in the server's reading. A `whole` input's result is
+    made of the whole page, as a revision's new document or a search's count of its
+    matches is, so what it costs may grow with the page (`held`)."""
+
+    act: Callable[[Tab], float | None]
+    count: int = 1
+    ready: Callable[[Tab], Goals] = lambda _: {}
+    leave: Callable[[Tab], None] = lambda _: None
+    each: bool = True
+    paints: bool = False
+    after: float = 0
+    needs: str = ""
+    agent: bool = False
+    whole: bool = False
+
+
+def until(page: Page, script: str, what: str, arg=None):
+    """Poll a page reading until it is truthy, across a reload that may interrupt it."""
+    deadline = time.monotonic() + DEADLINE_MS / 1000
+    failure = None
+    while True:
+        try:
+            if value := page.evaluate(script, arg):
+                return value
+        except PlaywrightError as error:
+            failure = error  # Usually the document was replaced mid-read.
+        if time.monotonic() > deadline:
+            last = f" (last read failed: {failure.message})" if failure else ""
+            raise click.ClickException(f"{page.url}: {what} within the deadline{last}")
+        time.sleep(0.02)
+
+
+def ended(page: Page) -> None:
+    """Wait until the page is ready, as every reader outside it waits
+    (`wait_until_ready`), then until every trip its ledger counts has ended and they
+    have stayed ended for SETTLE_MS."""
+    wait_until_ready(page)
+    deadline = time.monotonic() + DEADLINE_MS / 1000
+    while time.monotonic() < deadline:
+        until(page, TRIPS_ENDED, "the page's trips never ended")
+        time.sleep(SETTLE_MS / 1000)
+        if page.evaluate(TRIPS_ENDED):
+            return
+    raise click.ClickException(f"{page.url}: the page's trips never stayed ended")
+
+
+def told(page: Page) -> None:
+    """Wait until the page has taken in what its server now holds, as after an
+    agent's command that made the thread or to-do an input then uses, so that taking
+    it in falls outside the input's window."""
+    origin = urlsplit(page.url)
+    state = page.request.get(f"{origin.scheme}://{origin.netloc}/api/state")
+    wait_until_ready(page, state.json(), through="state")
+    ended(page)
+
+
+def aim_at_press(tab: Tab, selector: str) -> Goals:
+    """Rest the mouse on the first press target, so the reading times only the press."""
+    target = tab.page.locator(selector).first
+    target.scroll_into_view_if_needed()
+    box = target.bounding_box()
+    assert box is not None
+    tab.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    tab.quiet(600)
+    return {}
+
+
+def aim_at_option(tab: Tab) -> Goals:
+    """Rest the mouse over the first option's centre, in view, since a locator's click
+    first runs its actionability checks on the page's main thread."""
+    aim_at_press(tab, "lf-option")
+    return {"shown": ("delivered", {"kind": "action"})}
+
+
+def press(tab: Tab) -> None:
+    tab.page.mouse.down()
+    tab.page.mouse.up()
+
+
+def aim_at_shot(tab: Tab) -> Goals:
+    """Aim into the first capture, clear of its slider handle."""
+    comparison = tab.page.locator("lf-shot wa-comparison").first
+    comparison.scroll_into_view_if_needed()
+    box = comparison.bounding_box()
+    assert box is not None
+    tab.page.mouse.move(box["x"] + box["width"] / 4, box["y"] + box["height"] / 2)
+    tab.quiet(600)
+    return {}
+
+
+def enter_field(tab: Tab) -> Goals:
+    tab.page.locator(".lf-fp-field").first.click()
+    tab.quiet(600)
+    return {}
+
+
+def type_letter(tab: Tab) -> None:
+    tab.page.keyboard.type("abcdefghijklmnopqrstuvwxyz"[tab.sample % 26])
+
+
+def leave_field(tab: Tab) -> None:
+    """Escape takes the caret out of the field and keeps its draft, the keys' words."""
+    tab.page.keyboard.press("Escape")
+
+
+def open_editor(tab: Tab) -> Goals:
+    """Click the first draft's prose, which opens its editor with the caret there."""
+    tab.page.locator("lf-draft .lf-markdown-body p").first.click()
+    tab.page.locator("lf-draft .lf-draft-edit").first.wait_for()
+    tab.quiet(600)
+    return {}
+
+
+def open_file_editor(tab: Tab) -> Goals:
+    editor = tab.page.locator("lf-file-editor .cm-content[aria-readonly=false]").first
+    editor.click()
+    tab.page.keyboard.press("ControlOrMeta+End")
+    tab.quiet(600)
+    return {}
+
+
+def discard_edit(tab: Tab) -> None:
+    """Escape throws the editor's words away and closes it, leaving no edit behind."""
+    tab.page.keyboard.press("Escape")
+
+
+def aim_at_depth(tab: Tab) -> Goals:
+    """Alternate Skim and Read on the page's dial."""
+    skim = tab.sample % 2 == 0
+    depth = "skim" if skim else "read"
+    aim_at_press(tab, f'{BENCH_DIAL} .lf-dial-depth[value="{depth}"]')
+    shown = ".lf-dial-more" if skim else ".detail"
+    return {"painted": ("shows", (f"#dial-section-1 {shown}", ""))}
+
+
+def focus_option(tab: Tab) -> Goals:
+    """Focus the first option's control, from which Tab crosses the same stops at every
+    size: its ask's other controls and, after a short ask, the first link or listing."""
+    tab.page.locator(".lf-pick").first.focus()
+    tab.quiet(600)
+    return {}
+
+
+def tab_step(tab: Tab) -> None:
+    way = WAYS[tab.sample % len(WAYS)]
+    tab.page.keyboard.press("Tab" if way > 0 else "Shift+Tab")
+
+
+def walk_step(tab: Tab) -> None:
+    """Step the On Me walk to the next question waiting on the user, or back, from
+    where `halfway` left the reader, so every size walks the same few questions."""
+    way = WAYS[tab.sample % len(WAYS)]
+    tab.page.keyboard.press("m" if way > 0 else "Shift+m")
+
+
+def halfway(tab: Tab) -> Goals:
+    x, y = tab.page.evaluate(HALFWAY, RUN * NOTCH)
+    tab.target = {"x": x, "y": y}
+    tab.page.mouse.move(x, y)
+    tab.quiet(600)
+    return {}
+
+
+def wheel_step(tab: Tab) -> None:
+    tab.page.mouse.wheel(0, NOTCH * WAYS[tab.sample % len(WAYS)])
+
+
+def announce_layout(tab: Tab) -> Goals:
+    """Start in the middle of the page and wait for the margin to handle the change."""
+    halfway(tab)
+    tab.page.evaluate("""() => new Promise(placed => {
+      document.addEventListener("lf-margin-layout", () => placed(), {once: true});
+      document.body.dispatchEvent(new CustomEvent("lf-layout", {
+        bubbles: true, composed: true,
+      }));
+    })""")
+    return {}
+
+
+def wheel_into_stale_band(tab: Tab) -> None:
+    viewport = tab.page.viewport_size
+    assert viewport is not None
+    # The first screen is already fresh. A second reaches seats kept from before
+    # the announcement on a page with enough rows.
+    tab.page.mouse.wheel(0, 2 * viewport["height"])
+
+
+def hover_step(tab: Tab) -> None:
+    """Move the pointer a LINE down or up the page's text from where `halfway` left
+    it, as a reader's hand drifts over what they read."""
+    lines = sum(WAYS[: tab.sample % len(WAYS) + 1])
+    tab.page.mouse.move(tab.target["x"], tab.target["y"] + LINE * lines)
+
+
+def focus_chart(tab: Tab) -> Goals:
+    charts = tab.page.locator("lf-chart.lf-rendered[tabindex]")
+    charts.nth(charts.count() // 2).focus()
+    tab.quiet(600)
+    return {}
+
+
+def enter_playground_title(tab: Tab) -> Goals:
+    """Put the caret in the first playground's text field, whose keys each edit the
+    playground's configuration."""
+    tab.page.locator('lf-playground input[name="title"]').first.click()
+    tab.quiet(600)
+    return {}
+
+
+def focus_playground_range(tab: Tab) -> Goals:
+    tab.page.locator('lf-playground input[type="range"]').first.focus()
+    tab.quiet(600)
+    return {}
+
+
+def focus_film(tab: Tab) -> Goals:
+    tab.page.locator(FILM_PLAY).first.focus()
+    tab.quiet(600)
+    return {}
+
+
+def aim_at_trace(tab: Tab) -> Goals:
+    """Bring the middle recording's timeline into view, where a scrub presses."""
+    timelines = tab.page.locator("lf-trace.lf-rendered .lf-trace-ruler")
+    ruler = timelines.nth(timelines.count() // 2)
+    ruler.scroll_into_view_if_needed()
+    box = ruler.bounding_box()
+    assert box is not None
+    tab.target = {
+        "x": box["x"],
+        "y": box["y"] + box["height"] / 2,
+        "width": box["width"],
+    }
+    tab.quiet(600)
+    return {}
+
+
+def scrub_step(tab: Tab) -> None:
+    """Press the aimed recording's ruler at a time a tenth further along than the last
+    press, or back, and let go: a mouse's scrub, which seeks as it goes down."""
+    at = 0.3 + 0.1 * sum(WAYS[: tab.sample % len(WAYS) + 1])
+    x = tab.target["x"] + tab.target["width"] * min(0.9, max(0.1, at))
+    tab.page.mouse.move(x, tab.target["y"])
+    tab.page.mouse.down()
+    tab.page.mouse.up()
+
+
+def arrow_step(tab: Tab) -> None:
+    way = WAYS[tab.sample % len(WAYS)]
+    tab.page.keyboard.press("ArrowRight" if way > 0 else "ArrowLeft")
+
+
+def hold_alt(tab: Tab) -> None:
+    """Hold ⌥ down, which arms the page under the pointer, or let it up."""
+    if tab.sample % 2:
+        tab.page.keyboard.up("Alt")
+    else:
+        tab.page.keyboard.down("Alt")
+
+
+def design_key(tab: Tab) -> None:
+    """Enter Design mode, or leave it."""
+    tab.page.keyboard.press("l")
+
+
+def draw_key(tab: Tab) -> None:
+    """Enter Draw mode, or leave it."""
+    tab.page.keyboard.press("w")
+
+
+def enter_design(tab: Tab) -> Goals:
+    """Leave nothing focused, rest the pointer on the first tab control, in view, with
+    its centre and the second's noted (`TAB_CENTRES`), and enter Design mode."""
+    tab.page.evaluate("() => document.activeElement?.blur()")
+    centres = tab.page.evaluate(TAB_CENTRES)
+    tab.target = {"centres": centres}
+    tab.page.mouse.move(*centres[0])
+    design_key(tab)
+    tab.quiet(600)
+    return {}
+
+
+def inspect_step(tab: Tab) -> None:
+    """Move the pointer onto the other of the two tab controls, each a part Design mode
+    names inside the tabs widget, as #4781's reader moved between its side tabs."""
+    tab.page.mouse.move(*tab.target["centres"][(tab.sample + 1) % 2])
+
+
+def open_picker(tab: Tab) -> Goals:
+    """Enter Design mode as `enter_design` does, open the target picker (`s`), and stand
+    its walk on the last hint in view: on `side_documents`' pages, the last tab the side
+    list shows, a part Design mode names inside the tabs widget."""
+    enter_design(tab)
+    tab.page.keyboard.press("s")
+    tab.page.keyboard.press("Shift+Tab")
+    tab.quiet(600)
+    return {}
+
+
+def pick_step(tab: Tab) -> None:
+    """Walk the picker's hints up from the last and back (`WAYS`), each step announcing
+    the hint it reaches, as #4781's reader heard the side tabs."""
+    way = WAYS[tab.sample % len(WAYS)]
+    tab.page.keyboard.press("Shift+Tab" if way > 0 else "Tab")
+
+
+def leave_picker(tab: Tab) -> None:
+    """Close the target picker, then leave Design mode."""
+    tab.page.keyboard.press("Escape")
+    design_key(tab)
+
+
+def leave_composer(tab: Tab) -> None:
+    """Close the comment a press in Design mode opened, which holds no words and so
+    leaves no draft, then leave Design mode."""
+    tab.page.keyboard.press("Escape")
+    tab.page.keyboard.press("Escape")
+
+
+def open_annotations(tab: Tab) -> Goals:
+    """Rest the pointer halfway down the page (`halfway`), then open the leaf's menu at
+    Annotations, so the next press chooses Capture area. The page finds each row
+    (`CENTRE`), as it finds everything on `side_documents`' pages."""
+    halfway(tab)
+    *doors, row = MENU_ROWS
+    for door in doors:
+        tab.page.mouse.click(*until(tab.page, CENTRE, f"{door} never showed", door))
+    tab.target["row"] = until(tab.page, CENTRE, "Capture area never showed", row)
+    tab.quiet(600)
+    return {}
+
+
+def capture_toggle(tab: Tab) -> None:
+    """Choose Capture area from the menu `open_annotations` opened, or leave it."""
+    if tab.sample % 2:
+        tab.page.keyboard.press("Escape")
+    else:
+        tab.page.mouse.click(*tab.target["row"])
+
+
+def aim_at_title(tab: Tab) -> Goals:
+    title = tab.page.locator("h1").first
+    title.scroll_into_view_if_needed()
+    box = title.bounding_box()
+    assert box is not None
+    tab.page.mouse.move(box["x"] + 8, box["y"] + box["height"] / 2)
+    tab.quiet(600)
+    return {}
+
+
+def triple_click(tab: Tab) -> None:
+    """Select the title's line, as a user does to comment on it."""
+    for clicks in (1, 2, 3):
+        tab.page.mouse.down(click_count=clicks)
+        tab.page.mouse.up(click_count=clicks)
+
+
+def write_comment(tab: Tab, nth: int = 0) -> Goals:
+    """Select the start of the `nth` passage (`PASSAGE`), open its comment and write
+    it. A selection an earlier input left, such as `select`'s of the title, goes
+    first, since its comment control can stand over the passage and take the drag."""
+    tab.words = f"Bench comment {tab.bench.serial()}."
+    tab.page.evaluate("() => getSelection().removeAllRanges()")
+    until(
+        tab.page,
+        "() => !document.querySelector('.lf-fab-input')?.checkVisibility()",
+        "the earlier selection's comment control never went",
+    )
+    x, y = tab.page.evaluate(PASSAGE, nth)
+    tab.page.mouse.move(x + 2, y + 10)
+    tab.page.mouse.down()
+    tab.page.mouse.move(x + 200, y + 10, steps=8)
+    tab.page.mouse.up()
+    until(
+        tab.page,
+        "() => (CSS.highlights.get('lf-pending')?.size ?? 0) > 0",
+        "the selection was never marked",
+    )
+    tab.page.locator(".lf-fab-input").click()
+    tab.page.locator(".lf-composer leaf-text").focus()
+    tab.page.keyboard.insert_text(tab.words)
+    return {
+        "painted": ("message", tab.words),
+        "shown": ("delivered", {"kind": "comment"}),
+    }
+
+
+def open_draft(tab: Tab) -> Goals:
+    """Open a comment on the third passage holding words that fill the box's least
+    width, so each key `draft` types widens the box, as each key of a long first line
+    does (placement-rules.json, `size-width`)."""
+    write_comment(tab, nth=2)
+    tab.page.keyboard.insert_text(" Its words fill the least width ")
+    tab.quiet(600)
+    return {}
+
+
+def drop_draft(tab: Tab) -> None:
+    """Take the draft's words out and close its box, so it leaves no draft behind."""
+    tab.page.keyboard.press("ControlOrMeta+a")
+    tab.page.keyboard.press("Backspace")
+    tab.page.keyboard.press("Escape")
+
+
+def aim_at_line(tab: Tab) -> Goals:
+    """Put away the comment box an earlier sample opened, and rest the mouse over the
+    comment control of one of `PATCH`'s lines, another line each sample."""
+    tab.page.keyboard.press("Escape")
+    until(
+        tab.page,
+        "() => !document.getElementById('patch').shadowRoot.querySelector('.lf-fab-bar')",
+        "the diff's comment box never closed",
+    )
+    tab.page.mouse.move(4, 4)
+    control = tab.page.locator("#patch .lf-diff-line-comment").nth(2 + 3 * tab.sample)
+    control.scroll_into_view_if_needed()
+    box = control.bounding_box()
+    assert box is not None
+    tab.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    tab.quiet(600)
+    return {"painted": ("composer", "patch")}
+
+
+def send(tab: Tab) -> None:
+    tab.page.keyboard.press("ControlOrMeta+Enter")
+
+
+def aim_at_resolve(tab: Tab) -> Goals:
+    """Send a comment as `comment` does, on the next passage so that its row is its
+    thread's alone, wait for the page to take in the server's reading of it, and rest
+    the mouse over Resolve in its thread's card. Resolving takes the thread's row out
+    of the margin, so the row's leaving marks it painted. A card an earlier input left
+    open is put away first, since it can stand over the passage."""
+    for _ in range(2):
+        tab.page.keyboard.press("Escape")
+    tab.page.mouse.move(4, 4)
+    ended(tab.page)
+    write_comment(tab, nth=1)
+    send(tab)
+    resolve = tab.page.locator(".lf-margin-preview .lf-resolve")
+    resolve.wait_for(state="visible")
+    ended(tab.page)
+    target = until(tab.page, OPEN_ROW, "the thread's card names no row")
+    box = resolve.bounding_box()
+    assert box is not None
+    tab.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    tab.quiet(400)
+    return {
+        "painted": ("rowLeft", target),
+        "shown": ("delivered", {"kind": "resolve"}),
+    }
+
+
+def lift_card(tab: Tab) -> Goals:
+    """Lift the first card that can move left (`MOVABLE`) by its grip's keys, and aim
+    it at the column left of it."""
+    found = tab.page.evaluate(MOVABLE)
+    if found is None:
+        raise click.ClickException("no card on the page has a column left of it")
+    card, to = found
+    tab.page.locator(f"#{card} .lf-grip").focus()
+    tab.page.keyboard.press("Enter")
+    tab.page.keyboard.press("ArrowLeft")
+    return {
+        "painted": ("card", {"card": card, "to": to}),
+        "shown": ("delivered", {"kind": "action", "unit": card}),
+    }
+
+
+def drop_card(tab: Tab) -> None:
+    tab.page.keyboard.press("Enter")
+
+
+def ask_agent(tab: Tab) -> Goals:
+    """The user's turn in the agent's thread, which the agent's reply answers, while
+    the user follows the conversation's tail in the floating panel's view of it.
+
+    The user asks first because the panel shows at once only news that answers the
+    user's last turn; any other reply waits behind New reply (primary-reader.js,
+    `answersAtOnce`). The agent answers as an agent does, through the delivery `leaf
+    wait` prints. The thread is a general one, made at the first reply, and long
+    enough to scroll, so the panel's pinned reply row takes each arriving turn."""
+    if not tab.bench.thread:
+        created = tab.bench.leaf(
+            "thread",
+            "create",
+            "--title",
+            "Bench thread",
+            tab.bench.directory,
+            "--text",
+            THREAD_TEXT,
+        )
+        tab.bench.thread = json.loads(created)["id"]
+        told(tab.page)
+    serial = tab.bench.serial()
+    question, tab.words = f"Bench question {serial}.", f"Bench reply {serial}."
+    opened = "selector => document.querySelector(selector)?.checkVisibility()"
+    message = f'{PANEL_THREAD}[data-lf-thread="{tab.bench.thread}"] .lf-msg'
+    if not tab.page.evaluate(opened, message):
+        go_to_threads(tab.page)
+        tab.page.locator(f'.lf-fp-thread[data-lf-key="{tab.bench.thread}"]').click()
+        until(tab.page, opened, "the agent thread never opened", message)
+    # The panel's field is the open thread's reply box.
+    tab.page.locator(".lf-fp-field leaf-text").focus()
+    tab.page.keyboard.insert_text(question)
+    tab.page.keyboard.press("ControlOrMeta+Enter")
+    until(
+        tab.page,
+        "([selector, words]) => [...document.querySelectorAll(selector)]"
+        ".some(node => node.textContent.includes(words) && node.checkVisibility())",
+        "the user's turn never showed",
+        [message, question],
+    )
+    tab.target = {
+        "ref": next(
+            event["answer"]["ref"]
+            for batch in tab.bench.delivery()["batches"]
+            for event in batch["events"]
+            if event.get("text") == question
+        )
+    }
+    ended(tab.page)
+    return {"painted": ("message", tab.words)}
+
+
+def agent_reply(tab: Tab) -> float:
+    return tab.bench.written(
+        "thread", "reply", tab.target["ref"], "--done", "--text", tab.words
+    )
+
+
+def name_status(tab: Tab) -> Goals:
+    """The next line of the page's own to-do, made at the first status."""
+    if not tab.bench.task:
+        created = tab.bench.leaf(
+            "task", "create", tab.bench.directory, "page", "--title", "Bench task"
+        )
+        tab.bench.task = json.loads(created)["id"]
+        told(tab.page)
+    tab.words = f"Bench status {tab.bench.serial()}"
+    return {"painted": ("status", tab.words)}
+
+
+def agent_status(tab: Tab) -> float:
+    return tab.bench.written(
+        "task", "start", tab.bench.directory, tab.bench.task, "--text", tab.words
+    )
+
+
+def name_revision(tab: Tab) -> Goals:
+    """The paragraph the next revision adds under the page's title, and the revision
+    it makes."""
+    tab.words = f"Bench revision {tab.bench.serial()}."
+    tab.target = {"id": f"bench-revision-{tab.words.split()[-1].rstrip('.')}"}
+    revision = tab.page.evaluate("() => window.__leafBench.revision()") + 1
+    return {
+        "painted": (
+            "revision",
+            {"revision": revision, **tab.target, "words": tab.words},
+        )
+    }
+
+
+def agent_revision(tab: Tab) -> float:
+    """Write the page's source with one more paragraph under its title, as an agent
+    writes the page; its server makes each valid save the next revision."""
+    source = tab.bench.served.directory / "index.html"
+    markup = source.read_text(encoding="utf-8")
+    paragraph = f'<p id="{tab.target["id"]}">{tab.words}</p>'
+    source.write_text(markup.replace("</h1>", f"</h1>{paragraph}", 1), "utf-8")
+    return source.stat().st_mtime_ns / 1e6
+
+
+def agent_stamp(tab: Tab) -> float:
+    """The same revision, stamped as soon as it is saved, as an agent publishes a
+    record's checkpoint (`leaf page stamp`). Whichever of the save and the stamp the
+    tab reads first makes the revision."""
+    saved = agent_revision(tab)
+    tab.bench.leaf("page", "stamp", tab.bench.directory, "--text", tab.words)
+    return saved
+
+
+def first_line(d: int) -> str:
+    """Document `d`'s first row (`side_documents`), which a tab's opening draws."""
+    return f"#d{d} .lf-text-document-run > div"
+
+
+def aim_at_tab(tab: Tab) -> Goals:
+    """Rest the mouse over the control of the second tab at the first sample and the
+    third at the next, each never opened. The page finds the control
+    (`TAB_CONTROL`), as it finds everything on `side_documents`' pages, since a
+    Playwright locator walks every element of a page for each query."""
+    d = tab.sample + 1
+    tab.page.mouse.move(*tab.page.evaluate(TAB_CONTROL, f"t{d}"))
+    tab.quiet(600)
+    return {"painted": ("shows", [first_line(d), ""])}
+
+
+def open_tabs(tab: Tab) -> Goals:
+    """Put away page search where an earlier input left it open, then open every
+    closed tab in turn, as a reader looks through the documents, each once the last
+    has drawn and coloured its lines in view (`COLOURED`), and ending on the last;
+    then rest the mouse over its listing halfway down (`halfway`), and read how tall
+    a run of its lines stands (`RUN_HEIGHT`), which a step scrolls."""
+    if tab.page.evaluate("() => window.__leafBench.met('searching')"):
+        tab.page.keyboard.press("Escape")
+    count = tab.page.evaluate(
+        "() => document.querySelectorAll('#docs [role=tab]').length"
+    )
+    for d in range(1, count):
+        tab.page.mouse.click(*tab.page.evaluate(TAB_CONTROL, f"t{d}"))
+        until(tab.page, COLOURED, "an opened tab's lines were never coloured", d)
+    ended(tab.page)
+    halfway(tab)
+    tab.target["run"] = tab.page.evaluate(
+        RUN_HEIGHT, [tab.target["x"], tab.target["y"]]
+    )
+    return {}
+
+
+def run_step(tab: Tab) -> None:
+    """Turn the wheel a run's height down or up the listing, so each step draws and
+    colours a run its last didn't."""
+    tab.page.mouse.wheel(0, tab.target["run"] * WAYS[tab.sample % len(WAYS)])
+
+
+def name_change(tab: Tab) -> Goals:
+    """The first line of the document shown, which the agent's next write changes,
+    and the file the write reads its source's new value from."""
+    d = tab.page.evaluate(SHOWN_DOCUMENT)
+    tab.words = f"# Bench change {tab.bench.serial()}"
+    value = tab.bench.served.directory.parent / f"s{d}.json"
+    value.write_text(json.dumps(document_text(d, tab.words)), encoding="utf-8")
+    tab.target = {"source": f"s{d}", "value": str(value)}
+    return {"painted": ("shows", [first_line(d), tab.words])}
+
+
+def agent_data(tab: Tab) -> float:
+    """Set the shown document's source to its text with the first line changed
+    (`leaf data set`), as an agent rewrites a file a page shows."""
+    source = tab.target["source"]
+    return tab.bench.written(
+        "data", "set", tab.bench.directory, source, "--file", tab.target["value"],
+        file=PUBLICATION.file(source_file(tab.bench.served.directory, source)),
+    )  # fmt: skip
+
+
+def aim_at_search(tab: Tab) -> Goals:
+    """Leave nothing focused, so `/` opens page search."""
+    tab.page.evaluate("() => document.activeElement?.blur()")
+    tab.quiet(400)
+    return {"painted": ("searching", None)}
+
+
+def open_search(tab: Tab) -> None:
+    tab.page.keyboard.press("/")
+
+
+def empty_search(tab: Tab) -> Goals:
+    """Open page search where it isn't open, and empty its field."""
+    if not tab.page.evaluate("() => window.__leafBench.met('searching')"):
+        aim_at_search(tab)
+        open_search(tab)
+        until(
+            tab.page, "() => window.__leafBench.met('searching')", "search never opened"
+        )
+    tab.page.keyboard.press("ControlOrMeta+a")
+    tab.page.keyboard.press("Backspace")
+    tab.quiet(600)
+    return {"painted": ("searched", WORD)}
+
+
+def search_word(tab: Tab) -> None:
+    tab.page.keyboard.insert_text(WORD)
+
+
+def aim_at_map(tab: Tab) -> Goals:
+    """Put away the Page Map an earlier sample opened, and leave nothing focused, so
+    `g` starts the go-to sequence."""
+    put_away_map(tab)
+    tab.page.evaluate("() => document.activeElement?.blur()")
+    tab.quiet(400)
+    return {}
+
+
+def open_map(tab: Tab) -> None:
+    """`g` `P`, which opens the Page Map, every group and row of it drawn, on its
+    search."""
+    tab.page.keyboard.press("g")
+    tab.page.keyboard.press("Shift+P")
+
+
+def put_away_map(tab: Tab) -> None:
+    if tab.page.evaluate("() => !!document.querySelector('.lf-page-map-dialog[open]')"):
+        tab.page.keyboard.press("Escape")
+
+
+# Every input, in the order a pass takes them. Those that open the panel's views or
+# add threads and to-dos to the page come after those on the page's own content, and
+# a selection after any revision, which the runtime holds back while the user's
+# selection stands beside what it changes. Design mode, Draw mode and Capture area are
+# each entered and left with the pointer resting on the page's content, or on the
+# menu row that chose the area, before any input adds a mark or opens a tab. Those
+# that open tabs come after every input on the document first shown, and a search
+# before `browse`, since each tab `browse` opens keeps its colour, which every later
+# input would meet.
+INPUTS: dict[str, Input] = {
+    "click": Input(
+        press,
+        4,
+        aim_at_option,
+        each=False,
+        paints=True,
+        after=400,
+        needs="lf-option",
+    ),
+    "flip-shot": Input(
+        press, 12, aim_at_shot, each=False, after=80, needs="lf-shot wa-comparison"
+    ),
+    "key": Input(type_letter, 20, enter_field, each=False, after=60),
+    "leave": Input(leave_field, 4, enter_field, after=200),
+    "edit": Input(
+        type_letter,
+        20,
+        open_editor,
+        leave=discard_edit,
+        each=False,
+        after=60,
+        needs="lf-draft",
+    ),
+    "file-key": Input(
+        type_letter,
+        20,
+        open_file_editor,
+        each=False,
+        after=60,
+        needs="lf-file-editor",
+    ),
+    "tab": Input(tab_step, 16, focus_option, each=False, after=100, needs="lf-option"),
+    "walk": Input(walk_step, 8, halfway, each=False, after=300, needs="lf-option"),
+    "scroll": Input(wheel_step, 32, halfway, each=False, after=50),
+    "wheel-after-layout": Input(
+        wheel_into_stale_band, 8, announce_layout, after=120, needs=".lf-margin-cluster"
+    ),
+    "chart-step": Input(
+        arrow_step, 16, focus_chart, each=False, after=80, needs="lf-chart"
+    ),
+    "film-step": Input(
+        arrow_step, 16, focus_film, each=False, after=80, needs=FILM_PLAY
+    ),
+    "scrub": Input(
+        scrub_step, 16, aim_at_trace, each=False, after=80, needs="lf-trace"
+    ),
+    "playground-key": Input(
+        type_letter,
+        20,
+        enter_playground_title,
+        each=False,
+        after=60,
+        needs="lf-playground",
+    ),
+    "playground-step": Input(
+        arrow_step,
+        16,
+        focus_playground_range,
+        each=False,
+        after=60,
+        needs="lf-playground",
+    ),
+    "hover": Input(hover_step, 32, halfway, each=False, after=50),
+    "aim": Input(hold_alt, 8, halfway, each=False, after=100),
+    "design": Input(design_key, 2, halfway, each=False, after=400),
+    "inspect": Input(
+        inspect_step,
+        16,
+        enter_design,
+        leave=design_key,
+        each=False,
+        after=50,
+        needs="[role=tab]",
+    ),
+    "pick": Input(
+        pick_step,
+        16,
+        open_picker,
+        leave=leave_picker,
+        each=False,
+        after=100,
+        needs="[role=tab]",
+    ),
+    "part": Input(
+        press, 4, enter_design, leave=leave_composer, after=400, needs="[role=tab]"
+    ),
+    "draw": Input(draw_key, 2, halfway, each=False, after=400),
+    "capture": Input(capture_toggle, 2, open_annotations, each=False, after=400),
+    "data": Input(
+        agent_data,
+        2,
+        name_change,
+        paints=True,
+        after=600,
+        needs=DOCUMENTS,
+        agent=True,
+    ),
+    "revision": Input(
+        agent_revision,
+        2,
+        name_revision,
+        paints=True,
+        after=600,
+        needs="h1",
+        agent=True,
+        whole=True,
+    ),
+    "stamp": Input(
+        agent_stamp,
+        ready=name_revision,
+        paints=True,
+        after=600,
+        needs="h1",
+        agent=True,
+        whole=True,
+    ),
+    "select": Input(triple_click, 4, aim_at_title, each=False, after=400, needs="h1"),
+    "map": Input(
+        open_map,
+        4,
+        aim_at_map,
+        leave=put_away_map,
+        after=400,
+        needs=MARGIN_ROW,
+        whole=True,
+    ),
+    "draft": Input(
+        type_letter, 20, open_draft, leave=drop_draft, each=False, after=60, needs="h1"
+    ),
+    "open": Input(press, 4, aim_at_line, paints=True, after=400, needs="#patch"),
+    "fold": Input(
+        press,
+        4,
+        partial(aim_at_press, selector="lf-call-diff .lf-call-group-summary"),
+        each=False,
+        after=100,
+        needs="lf-call-diff",
+    ),
+    "atlas-worker": Input(
+        press,
+        4,
+        partial(aim_at_press, selector="lf-atlas-worker .atlas-worker-state"),
+        each=False,
+        after=100,
+        needs="lf-atlas-worker",
+    ),
+    "gloss": Input(
+        press,
+        4,
+        partial(aim_at_press, selector=BENCH_GLOSS),
+        each=False,
+        after=100,
+        needs=BENCH_GLOSS,
+    ),
+    "dial": Input(
+        press, 4, aim_at_depth, paints=True, after=400, needs=BENCH_DIAL, whole=True
+    ),
+    "comment": Input(send, ready=write_comment, paints=True, after=400, needs="h1"),
+    "resolve": Input(press, ready=aim_at_resolve, paints=True, after=400, needs="h1"),
+    "move": Input(drop_card, ready=lift_card, paints=True, after=400, needs="lf-card"),
+    "reply": Input(agent_reply, ready=ask_agent, paints=True, after=300, agent=True),
+    "status": Input(
+        agent_status, ready=name_status, paints=True, after=300, agent=True
+    ),
+    "reveal": Input(press, 2, aim_at_tab, paints=True, after=600, needs=DOCUMENTS),
+    "search": Input(
+        open_search, ready=aim_at_search, after=400, needs="lf-text-document"
+    ),
+    "matches": Input(
+        search_word,
+        ready=empty_search,
+        after=400,
+        needs="lf-text-document",
+        whole=True,
+    ),
+    "browse": Input(run_step, 16, open_tabs, each=False, after=300, needs=DOCUMENTS),
+}
+
+
+def holds(tab: Tab, name: str) -> bool:
+    """Whether the page holds what input `name` needs, asked of the document itself,
+    since a Playwright locator walks every element of a large page for each query."""
+    needs = INPUTS[name].needs
+    return not needs or tab.page.evaluate("(s) => !!document.querySelector(s)", needs)

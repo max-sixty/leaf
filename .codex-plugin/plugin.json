@@ -11,8 +11,8 @@
   "hooks": "./hooks/codex.json",
   "mcpServers": {
     "leaf": {
-      "command": "python3",
-      "args": ["-I", "./src/leaf/agents/mcp_tool.py"],
+      "command": "./bin/leaf",
+      "args": ["mcp", "--harness", "codex"],
       "cwd": ".",
       "env_vars": [
         "XDG_STATE_HOME",
@@ -27,6 +27,7 @@
         "PLAYWRIGHT_NODEJS_PATH",
         "SSH_CONNECTION"
       ],
+      "startup_timeout_sec": 120,
       "tool_timeout_sec": 300
     }
   },

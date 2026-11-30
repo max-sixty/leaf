@@ -31,11 +31,11 @@ from urllib.parse import urlsplit
 from leaf.base.detached import Handshake, StartRefused, starting_detached
 from leaf.base.findings import Finding, note, with_held
 from leaf.base.harness import (
-    Harness,
     claim_harness,
     harness_argument,
     session_harness,
 )
+from leaf.base.harnesses.base import Harness
 from leaf.base.leases import (
     end_if_terminated,
     lock_is_held,
@@ -614,10 +614,11 @@ def _service_record(
 
 def preparing_delivery(harness: Harness) -> contextlib.AbstractContextManager:
     """Prepare `harness`'s watcher before the caller publishes its page, and retain
-    it until then. A task whose watcher is an adapter (`Harness.adapter`) starts or
-    joins it (`codex_adapter.preparing_adapter`); hooks or a host own every other
-    harness's delivery, which needs no process of its own."""
-    if not harness.adapter:
+    it until then. A harness whose delivery travels through the detached adapter's
+    record (`Harness.delivery_receipt == "record"`) starts or joins it
+    (`codex_adapter.preparing_adapter`); hooks, push wakes, or a host own every
+    other harness's delivery, which needs no process of its own."""
+    if harness.delivery_receipt != "record":
         return contextlib.nullcontext()
     from leaf.agents.codex_adapter import preparing_adapter
 

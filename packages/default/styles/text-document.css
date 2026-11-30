@@ -105,7 +105,7 @@ lf-text-document .lf-text-document-run > *::before {
    highlight for each colour of the token theme (build/entries/syntax/entry.mjs,
    `leafTheme`), named by its variable. A test holds this list to the theme's. Each
    rule names the rows, whose text is all these ranges paint (browser/AGENTS.md,
-   "Runtime ownership"). */
+   "What a style rule costs"). */
 lf-text-document .lf-text-document-run > *::highlight(lf-token-syn-comment) {
   color: var(--lf-syn-comment);
 }

@@ -24,13 +24,13 @@ from interact_support import (
 )
 
 from leaf.agents import delivery as delivery_model
-from leaf.agents import inference as inference_model
 from leaf.agents import thread as thread_model
 from leaf.agents import thread_titles as thread_titles_model
-from leaf.base import leases as leases_model
+from leaf.agents.inference import claude_code as claude_code_inference
 from leaf.base import rows as rows_model
 from leaf.base import server as server_model
-from leaf.base.harness import NUDGE_WORDS
+from leaf.base import state as cleanup_model
+from leaf.base.harnesses.base import NUDGE_WORDS
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
@@ -131,7 +131,7 @@ def holding_page(
         serving(page_dir, 1)
     session_model.cmd_waiting(page_dir)
     # hooks.json's prompt hook has run for the session by the time it holds a page.
-    leases_model.mark_hooks(driven.session)
+    cleanup_model.record_hook_seen(driven.session)
     driven.emit("session.start", {"cwd": str(page_dir), "isInteractive": True})
 
 
@@ -898,7 +898,7 @@ def test_leaf_hears_nothing_from_a_subagent_and_hands_it_nothing(
     hears from it nor hands it input, since the main session passes it what it
     needs. The module reports none of its calls or turns, so the first report Leaf
     hears is that of the main thread's turn ending after them; and `leaf hook` skips
-    its PostToolBatch (`state.worker_tool_batch`), which hands over nothing and
+    its PostToolBatch (`hooks.worker_tool_batch`), which hands over nothing and
     records no pickup, while the main thread's next boundary hands over the user's
     message."""
     driven = ClaudeCode(spawn, "cc-subagent", {})
@@ -979,7 +979,7 @@ def test_a_comment_is_titled_by_a_completion_on_the_sessions_own_model(
     )
     assert status == 200, body
     refused = driven.completions.get(timeout=STATED_TIMEOUT)
-    assert refused["model"] == inference_model.CLAUDE_CODE_MODEL
+    assert refused["model"] == claude_code_inference.CLAUDE_CODE_MODEL
     assert "Why does it poll 2 s?" in refused["prompt"]
     assert driven.completions.get(timeout=STATED_TIMEOUT) == refused
     [title] = wait_for(

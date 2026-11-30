@@ -25,7 +25,7 @@ the receipt as it hands the delivery over. Claude Code reads a hook's output onl
 once the hook exits, and drops it if Escape lands first, so its hook records only
 the opened pickup, which the page shows as Delivered at once. The receipt follows
 once Claude Code's own record, its transcript, shows the handover in the model's
-context (`confirm_entered`, `Harness.commits_hook_context`), which every later
+context (`confirm_entered`, `Harness.delivery_receipt == "transcript"`), which every later
 hook checks first. Until then the input is not
 deliverable while its turn runs; once that turn reads ended, or a dropped prompt
 is submitted again as a new turn, what the transcript does not show is input
@@ -46,7 +46,7 @@ session's process keeps it working. An update still owed then reaches the new
 owner in its next delivery, with a ref of its own (`deliverable`).
 
 Admission messages a session no watch follows for input nothing else will carry,
-once per ending of its turn (`nudge_unwatched`). That message, and the line a watch
+once per ending of its turn (`wake.wake_page`). That message, and the line a watch
 wakes its session with, quote what the user said or chose in the input
 (`quoted_input`). Claude Code's auto mode judges each gated tool call from the
 session's user turns and tool calls, which hold those lines but not the delivery a
@@ -66,9 +66,7 @@ from typing import TYPE_CHECKING, Literal
 from xml.etree import ElementTree
 
 from leaf.base.findings import Finding
-from leaf.base.harness import claim_harness
 from leaf.base.json_block import json_block, read_json_block
-from leaf.base.leases import wait_is_live
 from leaf.base.refusals import Refused
 from leaf.base.service import may_receive
 from leaf.base.state import (
@@ -129,7 +127,9 @@ _THREAD_DIGEST = object_schema(
         ),
         "anchor": described("Where the thread stands on the page.", _ANCHOR),
         "detached_from": described(
-            "The anchor a detached thread last had, or null.", _ANCHOR
+            "What a detached thread was about: the anchor whose quote a version's "
+            "rewrite had moved it off, else the anchor it last had; or null.",
+            _ANCHOR,
         ),
         "rewritten_from": described(
             "The anchor a revision's rewrite moved the thread off, whose `quote` "
@@ -1123,7 +1123,7 @@ def deliverable(
     `received=False`, as Claude Code's does before it folds its pages
     (`hook_transport.new_input`), and hands over only what the cursor has not
     passed, read from the log alone, without the page's layer. The adapter, or the
-    Stop hook where no adapter runs, hands over the rest (`hooks.offer_at_step`)."""
+    Stop hook where no adapter runs, hands over the rest (`hook_transport.carry_turn`)."""
     cursor = page.cursor
     pending = unacknowledged(page.events, cursor)
     held = awaiting_receipt(page) if pending else ()
@@ -1152,52 +1152,6 @@ def deliverable(
         and event["id"] not in held
     ]
     return sorted([*owed, *pending, *advice], key=lambda event: event["seq"])
-
-
-def nudge_unwatched(page: PageTransaction) -> None:
-    """Message the claimant of a page holding input nothing will carry, once per
-    ending of its turn.
-
-    Nothing carries it when no wait lease is held and the activity fold reads a
-    nudge as due (`activity.nudge_due`): the claimant takes no input, because its
-    turn was seen to end, closed by the Stop hook or interrupted as its harness's
-    record says. Each ending gets one nudge per page, named by the claim's turn
-    and the stamp that ended or last renewed it, so a user ticking three boxes queues
-    one turn or one approval rather than three, while a turn interrupted again after
-    a new prompt is messaged again. The claimant's harness decides whether its
-    session can be reached at all and what to say; a harness whose watcher is a
-    process of its own has nowhere to put this and answers no.
-
-    Admission calls it, and so does a watch giving up its lease, and the page's
-    server once it reads a turn interrupted (`server_rows.nudge_interrupted`). It
-    runs under the page's lock, so the mark it leaves is exact: a local socket
-    accepts or refuses at once, and input after a refusal tries again."""
-    from leaf.agents.presence import claimant_reading, turn_ending
-    from leaf.records.activity import nudge_due
-
-    claim, page_dir = page.active_claim, page.page_dir
-    if not claim or wait_is_live(page_dir, claim["id"]):
-        return
-    present, turn = claimant_reading(page_dir, page.events)
-    mark = turn_ending(claim)
-    if (
-        nudge_due(present, turn)
-        and claim.get("messaged_ending") != mark
-        and (harness := claim_harness(claim)) is not None
-        and harness.nudge(page_dir, lambda: unwatched_input(page))
-    ):
-        page.note_messaged(mark)
-
-
-def unwatched_input(page: PageTransaction) -> str:
-    """What the user said or chose in the input a nudge carries, the input a watch
-    would wake the session for (`wake_inputs`), quoted
-    (`quoted_input`)."""
-    from leaf.agents.presence import read_work
-
-    work = read_work(page.page_dir, page.events)
-    inputs = wake_inputs(deliverable(page, work), work)
-    return quoted_input(page.page_dir, page.events, inputs)
 
 
 def quoted_input(page_dir: Path, events: list[dict], inputs: list[dict]) -> str:
@@ -1262,7 +1216,8 @@ def wake_inputs(batch: list[dict], work: "WorkState") -> list[dict]:
 
     A settled thread input has already had its meaning answered, even when its
     delivery was never received. Unsettled inputs read their existing canonical
-    workflow. A completed receipt advances the cursor, so handed input is absent
+    workflow. A reaction of the user's owes no answer, so it has no workflow and
+    wakes as other attention does (`events.users_reaction`). A completed receipt advances the cursor, so handed input is absent
     from this unreceived batch, except an update still owed an answer whose owner
     holds no usable `answer.ref`, as on a page that changed hands, which
     `deliverable` hands over again (`unreferenced`). An opened record without the
@@ -1273,6 +1228,7 @@ def wake_inputs(batch: list[dict], work: "WorkState") -> list[dict]:
     advice rides in the batch beside such input (`deliverable`) and wakes nobody,
     even once that input has settled.
     """
+    from leaf.log.events import users_reaction
     from leaf.records.workflows import agent_inputs
 
     agents = agent_inputs(work.durable)
@@ -1280,7 +1236,11 @@ def wake_inputs(batch: list[dict], work: "WorkState") -> list[dict]:
     for event in batch:
         if not requires_agent_attention(event):
             continue
-        if event["kind"] in kinds_declaring("message") and event["id"] not in agents:
+        if (
+            event["kind"] in kinds_declaring("message")
+            and not users_reaction(event)
+            and event["id"] not in agents
+        ):
             continue
         pending.append(event)
     return pending
@@ -1491,7 +1451,7 @@ def receive_held(
     """Record each batch of a delivery its hook is handing to `session_id`'s open
     turn, the lifecycle `expected` it planned under, as opened in it, and return
     the batches it recorded. `confirm` also records the receipt, where the harness
-    has the context once the hook returns (`Harness.commits_hook_context`).
+    has the context once the hook returns (`Harness.delivery_receipt == "on_return"`).
 
     A refusal is the batch's own: a page that changed hands or went, a turn that
     ended or was replaced, a log this Leaf may not write

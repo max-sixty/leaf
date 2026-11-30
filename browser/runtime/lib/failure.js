@@ -26,8 +26,8 @@ import { describeFailure, exceptionError } from "./exception.js";
 /** Show `err` where `el` stands and dispatch it as `el`'s `error` event.
  * @param {Element} el @param {unknown} err @param {string} [source] */
 export function failSoft(el, err, source) {
-  reportFailure(el, err);
   showFailure(el, err, source);
+  reportFailure(el, err);
 }
 
 /** Dispatch `err` as `el`'s `error` event, on the window while `el` stands in no

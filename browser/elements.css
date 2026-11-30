@@ -109,7 +109,7 @@ lf-new {
  * through the highlight registry (lf-suggestion.js #emphasize), so no node is
  * wrapped. Layout-free
  * properties only, which is all ::highlight() may carry. Each rule names its slot,
- * whose text is all these ranges paint (AGENTS.md, "Runtime ownership"). */
+ * whose text is all these ranges paint (browser/AGENTS.md, "What a style rule costs"). */
 lf-old::highlight(lf-sug-del),
 lf-old *::highlight(lf-sug-del) {
   background-color: color-mix(in srgb, var(--lf-danger) 30%, transparent);

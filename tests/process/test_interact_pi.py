@@ -21,6 +21,8 @@ from interact_support import (
 
 from leaf.base import harness as harness_model
 from leaf.base import service as service_model
+from leaf.base.harnesses import claude_code as claude_code_model
+from leaf.base.harnesses import pi as pi_model
 from leaf.base.refusals import Refused
 from leaf.commands import session as session_model
 from leaf.records import transaction as transaction_model
@@ -192,14 +194,14 @@ def test_pi_and_claude_code_nested_either_way_rank_by_process(monkeypatch):
     monkeypatch.setenv("CLAUDE_PID", str(os.getppid()))
     harness = harness_model.session_harness()
     assert harness is not None
-    assert (type(harness), harness.session) == (harness_model.PiHarness, "inner-pi")
+    assert (type(harness), harness.session) == (pi_model.PiHarness, "inner-pi")
 
     monkeypatch.setenv("LEAF_PI_PID", str(os.getppid()))
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     harness = harness_model.session_harness()
     assert harness is not None
     assert (type(harness), harness.session) == (
-        harness_model.ClaudeCodeHarness,
+        claude_code_model.ClaudeCodeHarness,
         "outer-claude",
     )
 

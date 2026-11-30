@@ -51,8 +51,7 @@
  * key there would only join them. The end shows the page's shortcuts, so a press stands
  * there only while one of its keys would make it now, as the dispatcher reads it, and
  * otherwise the end shows nothing: with the caret in a card's reply, `m` types a letter,
- * so Next On Me leaves the end; with a thread opened inside a stance, Escape closes the
- * thread before the stance, so Close leaves it (annotations/composing/input.js, `enters`). A finger,
+ * so Next On Me leaves the end (annotations/composing/input.js, `enters`). A finger,
  * which is shown no keys, is shown no press there: the user judged that a word alone at
  * the end reads as status rather than a control, and the panel's menu and lists reach
  * each press's result, as the ✕ beside a stance's name is Close's (floating-panel.js,

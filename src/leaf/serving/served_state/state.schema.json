@@ -1442,6 +1442,22 @@
         "anchor": { "$ref": "#/$defs/Anchor" },
         "detached_from": { "$ref": "#/$defs/Anchor" },
         "rewritten_from": { "$ref": "#/$defs/Anchor" },
+        "gone_element": {
+          "description": "The element the thread is about, where the latest version doesn't hold it, as the version of the message that placed the thread on it read it (`served_state.thread.gone_element`); else null.",
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "tag": { "type": "string" },
+                "name": { "type": "string" },
+                "says": { "type": "string" }
+              },
+              "required": ["tag", "name", "says"],
+              "additionalProperties": false
+            },
+            { "type": "null" }
+          ]
+        },
         "msgs": { "type": "array", "items": { "$ref": "#/$defs/Message" } },
         "revisions": {
           "description": "The user's edits in log order, each with `was`, the words it replaced.",
@@ -1506,6 +1522,7 @@
         "anchor",
         "detached_from",
         "rewritten_from",
+        "gone_element",
         "msgs",
         "revisions",
         "resolved",
@@ -1530,38 +1547,9 @@
       "description": "The answer `GET /api/view` gives (`served_state.service.PageStateService.page_comparison`): what a version comparison folds of one revision at an exact log boundary.",
       "type": "object",
       "properties": {
-        "document": { "$ref": "#/$defs/ViewDocument" },
-        "saved_after": {
-          "description": "Where the request names `shown`, the user's messages that waited while the version at that revision was saved, compared with this one, in the order they were sent (`provenance.saved_after`); null where it names none, or where nothing can be said.",
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "thread": { "type": "string" },
-                  "message": {
-                    "description": "The message as its thread held it at the latest of the version's revisions it waited at (`event_facts.EventFacts.message_at`), which the browser reads as a thread reads a message (`records/thread/messages.js`, `messageWords`): its words then, `edited` by the rewrite then standing.",
-                    "anyOf": [
-                      { "$ref": "leaf:message/comment" },
-                      { "$ref": "leaf:message/reply" }
-                    ],
-                    "properties": {
-                      "edited": { "$ref": "#/$defs/MessageEdited" },
-                      "withdrawn": { "$ref": "#/$defs/MessageWithdrawn" }
-                    },
-                    "unevaluatedProperties": false
-                  }
-                },
-                "required": ["thread", "message"],
-                "additionalProperties": false
-              }
-            },
-            { "type": "null" }
-          ]
-        }
+        "document": { "$ref": "#/$defs/ViewDocument" }
       },
-      "required": ["document", "saved_after"],
+      "required": ["document"],
       "additionalProperties": false
     },
     "Tail": {
@@ -1663,7 +1651,7 @@
           "additionalProperties": false
         },
         {
-          "description": "Refused, and final: nothing was appended. `error` is the words the tab shows its user. A refusal admission made carries `state`, which restores the tab from current truth; a gate's refusal (`http.PageEndpoint._refuse`) carries none.",
+          "description": "Refused, and final: nothing was appended. `error` is the words the tab shows its user. A refusal admission made carries `state`, which restores the tab from current truth; a gate's refusal (`http.PageEndpoint.refuse`) carries none.",
           "type": "object",
           "properties": {
             "ok": { "const": false },
@@ -1709,7 +1697,7 @@
       "additionalProperties": false
     },
     "SampleAnswer": {
-      "description": "The answer `POST /api/samples` gives: the new live sample's address, and its interaction page (`http.PageEndpoint._create_sample`).",
+      "description": "The answer `POST /api/samples` gives: the new live sample's address, and its interaction page (`http_routes.create_sample`).",
       "type": "object",
       "properties": {
         "url": { "type": "string" },
@@ -1789,7 +1777,7 @@
       "required": ["page_key", "url", "title", "session_cwd", "activity"]
     },
     "NewsAnswer": {
-      "description": "The answer `GET /api/news` gives (`http.PageEndpoint._news`): three readings the tab follows apart. `reading` names the page's own reading, the one an `/api/state` answer carries; `pages` names the list `/api/pages` answers (`presence.pages_reading`), or is null while no other page is live, and moves on its own, so another page's change never asks the tab to read this page's state again; `drafts` names the store of the user's drafts `/api/drafts` answers and its version (`drafts.py`), which a keystroke moves without moving the page's reading.",
+      "description": "The answer `GET /api/news` gives (`http_routes.news_route`): three readings the tab follows apart. `reading` names the page's own reading, the one an `/api/state` answer carries; `pages` names the list `/api/pages` answers (`presence.pages_reading`), or is null while no other page is live, and moves on its own, so another page's change never asks the tab to read this page's state again; `drafts` names the store of the user's drafts `/api/drafts` answers and its version (`drafts.py`), which a keystroke moves without moving the page's reading.",
       "type": "object",
       "properties": {
         "reading": { "type": "string" },
@@ -1852,14 +1840,14 @@
       "items": { "$ref": "#/$defs/LivePage" }
     },
     "Refusal": {
-      "description": "Any route's refusal of a request (`http.PageEndpoint._refuse`): the words the page shows.",
+      "description": "Any route's refusal of a request (`http.PageEndpoint.refuse`): the words the page shows.",
       "type": "object",
       "properties": { "error": { "type": "string" } },
       "required": ["error"],
       "additionalProperties": false
     },
     "LayerAnswer": {
-      "description": "A write held because the tab speaks another layer (`http.PageEndpoint._layer_gate`): the generation it should speak, which the `Leaf-Layer` header also carries, so the tab reloads without reading this.",
+      "description": "A write held because the tab speaks another layer (`http_routes.layer_gate`): the generation it should speak, which the `Leaf-Layer` header also carries, so the tab reloads without reading this.",
       "type": "object",
       "properties": { "layer": { "type": "string" } },
       "required": ["layer"],

@@ -1902,7 +1902,7 @@ flowchart LR
               <a href="/using/#thread-readings">What a thread shows</a> lists what the
               conversation readings say, and the
               <a
-                href="https://github.com/max-sixty/leaf/blob/main/browser/AGENTS.md#one-answer-for-each-question"
+                href="https://github.com/max-sixty/leaf/blob/main/browser/runtime/AGENTS.md#one-answer-for-each-question"
                 >runtime owner table</a
               >
               names each reading's owner. The code that measures a position or size
@@ -2553,14 +2553,14 @@ flowchart TD
             </p>
             <p id="version-comparison">
               The Versions list (<kbd>g</kbd> <kbd>V</kbd>) holds each stamped version.
-              Each version older than the one shown offers Compare, which says how many
-              changes stand since that version and marks them. The version the user last
-              saw reads <em>last seen</em> while the page has changed since. Versions
-              opens on that version, else on the newest older one, and
-              <kbd>v</kbd> there presses the Compare of the version it stands on, so
-              <kbd>g</kbd> <kbd>V</kbd> <kbd>v</kbd> marks what changed since the user
-              last looked. Pressing the lit Compare again, or the same keys, clears the
-              marks.
+              Each version older than the one shown offers Compare, which marks what
+              changed since that version in Changes mode. The version the user last saw
+              reads <em>last seen</em> while the page has changed since. Versions opens
+              on that version, else on the newest older one, and <kbd>v</kbd> there
+              presses Compare on the version it stands on, so <kbd>g</kbd> <kbd>V</kbd>
+              <kbd>v</kbd> marks what changed since the user last looked. Pressing
+              <kbd>Escape</kbd>, the panel's exit button, Hide, or the same keys clears
+              the marks.
             </p>
             <p id="live-revisions">
               An open tab installs a live revision while preserving reading position and
@@ -3646,7 +3646,7 @@ EOF</code></pre>
               </p>
               <lf-text-document
                 id="prompt-title-system"
-                label="system prompt, src/leaf/agents/thread_titles.py and src/leaf/agents/inference.py"
+                label="system prompt, src/leaf/agents/thread_titles.py and src/leaf/agents/inference/base.py"
                 data-prompt="title-system"
               ></lf-text-document>
               <lf-text-document
@@ -4541,9 +4541,12 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
                   href="https://github.com/max-sixty/leaf/blob/main/src/leaf/base/state.py"
                   ><code>src/leaf/base/state.py</code></a
                 >: the turn a <code>leaf</code> command acts in, the session's whoever
-                ran it, a fork subagent included (<code>acting_turn</code>), and the
-                subagent's tool boundary Leaf's hooks skip
-                (<code>worker_tool_batch</code>).
+                ran it, a fork subagent included (<code>acting_turn</code>);
+                <a
+                  href="https://github.com/max-sixty/leaf/blob/main/src/leaf/commands/hooks.py"
+                  ><code>src/leaf/commands/hooks.py</code></a
+                >
+                skips the subagent's tool boundary (<code>worker_tool_batch</code>).
               </li>
               <li id="source-clerk">
                 <a

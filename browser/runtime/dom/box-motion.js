@@ -38,11 +38,9 @@
  *   An editor carries its words inside its own box (`--lf-field-carry`,
  *   `--lf-field-cut`, annotations/composing/text-field.js), so the field's own box stays where
  *   the user types. That box cuts its words off at its edges, so where the editor's
- *   start moved up or back, as more room re-wrapping a paragraph moves it, the editor
- *   is carried whole instead; while the user types, as when a line is removed, the
- *   box stops cutting them as far as they travel (`--lf-field-reach`). A line a key
- *   takes away moves the words after it with the field's end edge rather than its
- *   start, as far as the field's box holds them (`--lf-field-after`). A field that
+ *   start moved down or toward its end, as Less room moves it, the editor is carried
+ *   whole instead; where a field that stops scrolling carries its words past its box's
+ *   top edge, the box stops cutting them as far as they travel (`--lf-field-reach`). A
  *   stops scrolling carries its words by the scroll it gave up too. A part that
  *   scrolls and changed size shows what its scroll puts in it, which the reader
  *   landing in it measures mid-tween, so it only grows from where it stood; one that
@@ -72,14 +70,19 @@
  * decide (browser/AGENTS.md, "The page holds still under the user's aim"); the carry
  * only draws the way there, and tests/shift_watch.js judges the step it draws ("Carries
  * of a step"). Typing is the exception: a key changes the box in the frame it lands, as
- * it changes a textarea sized to its words, since what a key adds is what the user
- * reads next: a tween would cut off the glyph just typed for its first frames as the
- * box widens, and the word and caret a new line takes, and a tween each key restarts
- * never settles. Only a line a key takes away travels, both edges on the one tween, as
- * anything leaving the page folds (motion.js), so words the box carries down with its
- * top edge stay where the eye can follow them, and nothing the user reads waits on it.
- * The user asked for typing to grow the box as a textarea's grows, and chose to keep a
- * removed line's travel.
+ * it changes a textarea sized to its words, since the words the user is editing are the
+ * key subject. A typing change travels only when the box shrinks upward from its foot
+ * while its top and start edges stay put and every text field inside it keeps its start
+ * corner and scroll state (such as removing a line in a top-anchored comment box or in
+ * a top-anchored margin card's reply field), so all words stay stationary and only the
+ * box's bottom edge closes up behind them. Where the foot stays and the top moves down
+ * (the floating panel or a box held at the window's foot), where another text field
+ * shifts, or where a field stops scrolling, the change lands in one frame. The user approved keeping the foot-closing glide where only
+ * the bottom moves, and landing in one frame where the bottom stays and the words move.
+ * Rejected: gliding the panel's words down on Backspace, which felt slow because the
+ * edited words are the key subject and required extra per-line split-carry compensation;
+ * and gliding the panel's top edge while the words jumped into place, which disconnected
+ * the words from the box's edge.
  *
  * A change arriving during the tween starts each part from where it is drawn then. A
  * part placed against the window, as the attachment shelf is, moves with no ancestor's
@@ -813,11 +816,32 @@ export function boxMotion({
     /** @param {Element} scroller */
     const joins = (scroller) =>
       gesture === "send" || (gesture === null && changed.has(scroller));
-    // The first reading, and any while motion does not play, is taken as it stands, as
-    // is one a key makes, but for a line it takes away.
+    const boxStyle = getComputedStyle(box);
+    const startEdge = boxStyle.direction === "rtl" ? "right" : "left";
+    // The first reading, and any while motion does not play, is taken as it stands.
+    // Typing also lands in one frame unless the box's foot rises while its top and
+    // start edges stay put and every text field keeps its start corner and scroll
+    // state, leaving all edited words stationary.
     const previous = motionPlays() && rests ? drawn(progress, carried, rests) : null;
     const drawnBox = previous?.get(box)?.from;
-    const closes = drawnBox && height(boxAt) < height(drawnBox) - 0.5;
+    const fields = [...next].filter(([element]) => element.matches(TEXT_FIELD));
+    const closes =
+      drawnBox &&
+      boxAt.bottom < drawnBox.bottom - 0.5 &&
+      near(boxAt.top, drawnBox.top) &&
+      near(boxAt[startEdge], drawnBox[startEdge]) &&
+      fields.every(([field, at]) => {
+        const wasAt = previous?.get(field)?.from;
+        const gaveUpScroll =
+          (fieldScrolls.get(field) ?? 0) > 0.5 &&
+          field.scrollHeight <= field.clientHeight;
+        return (
+          wasAt &&
+          near(at.top, wasAt.top) &&
+          near(at[startEdge], wasAt[startEdge]) &&
+          !gaveUpScroll
+        );
+      });
     const was = gesture === "typing" && !closes ? null : previous;
     // A part holding parts of its own that was growing is drawn at a size of its own,
     // so its parts are placed again from where each is drawn.
@@ -853,7 +877,6 @@ export function boxMotion({
       ],
       radii.map((corner) => (corner > 0 ? Math.max(0, corner + grow) : 0)),
     ];
-    const boxStyle = getComputedStyle(box);
     const boxRadii = radiiOf(boxStyle);
     for (const [layer, reach, paint] of surface())
       keeps(
@@ -869,7 +892,7 @@ export function boxMotion({
     }
     const boxFrom = previousBox.from;
     shapeUntil = compact ? 0.55 : 1;
-    rtl = getComputedStyle(box).direction === "rtl";
+    rtl = boxStyle.direction === "rtl";
     // Every part moves on one clock, through the one door for motion; it plays here,
     // since this reading found that it does.
     /** @param {Element} element @param {Keyframe[]} keyframes @param {string | null} [pseudoElement] */
@@ -946,15 +969,13 @@ export function boxMotion({
     }
 
     // Its content carried by its start corner, where its layout sets it from, cut to its
-    // outline growing from where it stood: a field losing a line or the room it was
-    // given carries its words down with its top edge, as one given more room carries
-    // them up. An emptied field is the exception, a send's included, and in a send the
+    // outline growing from where it stood: a field whose room changes, as More room or
+    // Less room moves it, carries its words with its top edge so they stay attached to
+    // the frame. An emptied field is the exception, a send's included, and in a send the
     // frames around it: its words left, so nothing in it carries on. On an axis where
     // such a part shrank and its far edge stayed, it travels by that edge, so the
     // emptied field standing at its box's foot stays there while the box closes onto
-    // it, rather than showing at its old top and sliding down. The user asked for a line
-    // removed to move the words with the field's top edge, rather than the edge
-    // traveling while the words jump.
+    // it, rather than showing at its old top and sliding down.
     /** @param {Part} part @param {Box} from */
     function carryContent(part, from) {
       const to = part.box;
@@ -990,44 +1011,26 @@ export function boxMotion({
         from.left - (to.left + dx),
       ];
       // The editor's own box cuts its words off at its edges, so it carries them
-      // inside itself as far as that box holds them. Where its start moved up or back,
-      // as more room re-wrapping a paragraph moves it, the editor is carried whole
-      // instead, except while the user types in it, since typing never moves the field
-      // (browser/AGENTS.md, "The page holds still under the user's aim"): a line the user removed carries the words
-      // down from above the field's box, which stops cutting them off that far
-      // (`--lf-field-reach`, annotations/composing/text-field.js) and stops scrolling while they
-      // travel, since what it holds now fits.
+      // inside itself as far as that box holds them. Where its start moved down or
+      // toward its end, as Less room moves it, the editor is carried whole instead.
       const editor = part.element.matches(TEXT_FIELD);
       const inside = (rtl ? dx <= 0 : dx >= 0) && dy >= 0;
-      if (!editor || (!inside && gesture !== "typing")) {
+      if (!editor || !inside) {
         motions.set(part.element, { from, to, carries });
         move(part.element, dx, dy);
         cutFrom(part.element, cut(), radiiOf(part.style));
         return;
       }
-      // A field the change lets stop scrolling, as deleting lines below its cap does,
-      // moves its words by the scroll it gave up as well as by its edge, and the cut
-      // keeps what that scroll hid out of sight until the outline reaches it. Its box
-      // follows the edge, so a change mid-tween carries on what is left of that scroll.
+      // A field the change lets stop scrolling, as More room opening over a scrolled
+      // draft does, moves its words by the scroll it gave up as well as by its edge,
+      // and the cut keeps what that scroll hid out of sight until the outline reaches
+      // it. Its box follows the edge, so a change mid-tween carries on what is left of
+      // that scroll.
       const fits = part.element.scrollHeight <= part.element.clientHeight;
       const gaveUp = fits && !emptied ? (scrolledFrom.get(part.element) ?? 0) : 0;
       const left = (moved.get(part.element)?.gaveUp ?? 0) * (1 - progress);
       dy -= gaveUp + left;
       motions.set(part.element, { from, to, gaveUp: gaveUp + left });
-      // A line a key takes away leaves the words before it where they stand from the
-      // field's start edge and those after it where they stand from its end edge, so
-      // the words after the change ride the end edge, drawn farther than the rest by
-      // `--lf-field-after` (annotations/composing/text-field.js). Where the end edge rose, as on a
-      // box standing on its top, they would set out from below the field's box, which
-      // cuts them off, so they stand where layout puts them. Rejected: carrying every
-      // word by one edge, the start edge or the edge that stayed, either of which moved
-      // the words on the other side of the line two ways; and drawing them below a
-      // rising edge by holding the field's overflow open, which lays a one-line
-      // field's caret out below its box.
-      const after =
-        gesture === "typing"
-          ? Math.max(0, Math.min(from.bottom - to.bottom, 0) - dy)
-          : 0;
       const reach = Math.max(0, rtl ? dx : -dx, -dy);
       if (reach > 0) hold(part.element, "overflow", "visible");
       // The field's line-end caret needs its 2px paint margin during motion too,
@@ -1037,13 +1040,11 @@ export function boxMotion({
       start(part.element, [
         {
           "--lf-field-carry": `${dx}px ${dy}px`,
-          "--lf-field-after": `0px ${after}px`,
           "--lf-field-cut": fieldCut.map((side) => `${side}px`).join(" "),
           "--lf-field-reach": `${Math.max(caretRoom, reach)}px`,
         },
         {
           "--lf-field-carry": "0px 0px",
-          "--lf-field-after": "0px 0px",
           "--lf-field-cut": `0px -${caretRoom}px 0px -${caretRoom}px`,
           "--lf-field-reach": `${Math.max(caretRoom, reach)}px`,
         },
@@ -1241,11 +1242,12 @@ export function boxMotion({
         return gesture === "send"
           ? rise(part, frame, siblings)
           : reveal(part, frame, siblings);
-      const { from, rest } = previous;
+      const { from } = previous;
       const sized =
         !framed.has(element) &&
-        near(width(rest), width(to)) &&
-        near(height(rest), height(to));
+        !((moved.get(element)?.gaveUp ?? 0) * (1 - progress)) &&
+        near(width(from), width(to)) &&
+        near(height(from), height(to));
       let within = frame;
       if (element !== box && element !== root) {
         if (sized && !part.holdsWindow) {

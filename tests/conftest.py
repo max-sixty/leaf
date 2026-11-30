@@ -26,9 +26,9 @@ from click.testing import CliRunner
 from playwright.sync_api import Frame, Page, sync_playwright
 
 from leaf.base import harness as harness_model
-from leaf.base import leases as leases_model
 from leaf.base import machine as machine_model
 from leaf.base import state as cleanup_model
+from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import cli as cli_model
 from leaf.pages.render_gate import browser as browser_model
 from leaf.pages.render_gate import command as render_command_model
@@ -603,7 +603,7 @@ def _touches(item, base):
 # `session_harness` answers with it wherever no nearer harness's process runs above
 # the command, so a test about a Codex session takes this away, and a test about
 # no session at all takes the whole set (`sessionless`).
-CLAUDE_IDENTITY = harness_model.ClaudeCodeHarness.identity_variables
+CLAUDE_IDENTITY = claude_code_model.ClaudeCodeHarness.identity_variables
 # The Claude Code sessions `isolated_session` marks as hooked: the worker's own
 # and the id lifecycle fixtures claim under (`record_claim`).
 HOOKED_SESSIONS = (f"pytest-{os.getpid()}", "s1")
@@ -654,7 +654,7 @@ def isolated_session(tmp_path_factory, monkeypatch):
     for name in (*harness_model.IDENTITY_VARIABLES, *machine_model.SANDBOX_REMEDIES):
         monkeypatch.delenv(name, raising=False)
     # Claude Code's session registry, where a live turn is read
-    # (`harness.claude_code_session_records`): empty, so no session of the developer's
+    # (`harnesses/claude_code.py`, `claude_code_session_records`): empty, so no session of the developer's
     # answers for a test's.
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / "claude"))
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", f"pytest-{os.getpid()}")
@@ -667,8 +667,8 @@ def isolated_session(tmp_path_factory, monkeypatch):
     # worker's process, as the plugin installs them, supplying capability evidence
     # to hook transport and turn activity.
     for session in HOOKED_SESSIONS:
-        leases_model.mark_hooks(session)
-        leases_model.mark_module(session, os.getpid())
+        cleanup_model.record_hook_seen(session)
+        cleanup_model.mark_module(session, os.getpid())
     return cleanup_model.state_home()
 
 

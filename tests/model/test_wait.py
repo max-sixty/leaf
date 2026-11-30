@@ -55,6 +55,8 @@ from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
 from leaf.base.detached import StartRefused
+from leaf.base.harnesses import base as harness_base_model
+from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.state import kernel_protocol
 from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
@@ -379,7 +381,7 @@ def test_the_watch_between_turns_leaves_a_server_it_cannot_revive_to_the_next_pr
     says why it can't (`reconnect`). Its wake had told the agent to run `leaf
     server start`, and a prompt's watch woke the turn it followed, whose prompt
     hook said the same; each wake opened a prompt whose watch woke again."""
-    leases_model.mark_hooks("s1")
+    cleanup_model.record_hook_seen("s1")
     write_record(
         claimed / "service.json",
         {
@@ -656,7 +658,7 @@ def test_one_wait_watches_every_page_the_session_holds(
     them, and the line that wakes the session says which page spoke."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s9")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    leases_model.mark_hooks("s9")  # its harness runs Leaf's hooks
+    cleanup_model.record_hook_seen("s9")  # its harness runs Leaf's hooks
     second = tmp_path / "second"
     vendoring_model.cmd_init(second)
     session_model.cmd_waiting(second)
@@ -695,7 +697,7 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     between turns, and the model keeps no `leaf wait` alive. It wakes for input,
     holds input that was already pending as the turn ended until the Stop hook
     beside it has closed the turn, and ends silently where it has nothing to do."""
-    leases_model.mark_hooks("s1")  # its harness runs Leaf's hooks
+    cleanup_model.record_hook_seen("s1")  # its harness runs Leaf's hooks
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
     stop = {"hook_event_name": "Stop", "session_id": "s1"}
@@ -703,9 +705,9 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     # The hook names another session: nothing to watch, and nothing wakes.
     assert hooks_model.cmd_watch("claude-code", {**stop, "session_id": "s2"}) is None
     # Under plain `--print` Claude Code would wait on the hook, holding the turn.
-    launched = harness_model.process_argv
+    launched = claude_code_model.process_argv
     argv = ["claude", "-p", "hello"]
-    monkeypatch.setattr(harness_model, "process_argv", lambda pid: argv)
+    monkeypatch.setattr(claude_code_model, "process_argv", lambda pid: argv)
     assert hooks_model.cmd_watch("claude-code", stop) is None
     # Its stream-json output alone changes nothing; streamed input does.
     argv = ["claude", "-p", "hello", "--output-format", "stream-json"]
@@ -716,7 +718,7 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     harness_4 = harness_model.session_harness()
     assert harness_4 is not None
     assert harness_4.watches_between_turns()
-    monkeypatch.setattr(harness_model, "process_argv", launched)
+    monkeypatch.setattr(claude_code_model, "process_argv", launched)
 
     initialized = threading.Event()
     passes = []
@@ -816,7 +818,7 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     )
     nudged = []
     monkeypatch.setattr(
-        harness_model.ClaudeCodeHarness,
+        claude_code_model.ClaudeCodeHarness,
         "nudge",
         lambda harness, page, quoted: nudged.append(page) or True,
     )
@@ -922,7 +924,7 @@ def test_a_watch_leaves_input_to_a_later_turn_while_it_runs(
     the earlier one still wakes nothing and gives way to it. Escape runs no Stop
     hook and leaves the turn's record open, so once Claude Code reads idle, the
     earlier watch wakes."""
-    leases_model.mark_hooks("s1")
+    cleanup_model.record_hook_seen("s1")
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
     cleanup_model.close_session_turn("s1")
@@ -938,7 +940,7 @@ def test_a_watch_leaves_input_to_a_later_turn_while_it_runs(
         asked.set()
         return live
 
-    monkeypatch.setattr(harness_model.ClaudeCodeHarness, "live_turn", live_turn)
+    monkeypatch.setattr(claude_code_model.ClaudeCodeHarness, "live_turn", live_turn)
     passed = threading.Event()
     await_news = session_model.Watch.await_news
 
@@ -998,7 +1000,7 @@ def test_a_watch_superseded_during_a_pass_leaves_its_input_to_the_newer(
     """A watch the newer one displaces while it reads a page with input wakes
     nobody: the newer one carries that input, and a second wake would open a turn
     with nothing in it."""
-    leases_model.mark_hooks("s1")
+    cleanup_model.record_hook_seen("s1")
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
     cleanup_model.close_session_turn("s1")
@@ -1078,7 +1080,7 @@ def test_a_watch_at_an_interrupted_ending_wakes_only_for_later_input(
     input was handed to, so that input waits for their next prompt, and only
     unreceived input wakes the session. A watch at a Stop ending wakes for later
     pending input at once."""
-    leases_model.mark_hooks("s1")
+    cleanup_model.record_hook_seen("s1")
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
     cleanup_model.prompt_turn("s1")
@@ -1133,7 +1135,7 @@ def test_a_watch_does_not_reopen_for_answered_unreceived_input(
     """A status-visible move can be answered before its delivery is received.
     It remains in the receipt batch, but that batch alone starts no new turn."""
     publish(claimed)
-    leases_model.mark_hooks("s1")
+    cleanup_model.record_hook_seen("s1")
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
     cleanup_model.prompt_turn("s1")
@@ -1227,7 +1229,7 @@ def test_an_interrupt_watch_delivers_input_never_handed_to_the_stopped_turn(
     """Pi can hold a mid-run notification without entering it into context.
     Escape must not strand that input merely because it predates the watch."""
     publish(claimed)
-    leases_model.mark_hooks("s1")
+    cleanup_model.record_hook_seen("s1")
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
     cleanup_model.prompt_turn("s1")
@@ -1307,7 +1309,7 @@ def test_a_page_served_mid_wait_joins_the_running_watch(
     puts the page in front of the running wait."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s10")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    leases_model.mark_hooks("s10")  # its harness runs Leaf's hooks
+    cleanup_model.record_hook_seen("s10")  # its harness runs Leaf's hooks
     serving(page_dir, 1)
     assert transaction_model.claim_page(page_dir)
     joined = tmp_path / "joined"
@@ -1437,7 +1439,7 @@ def test_a_wait_delivers_input_even_after_its_hooks_stop(page_dir, monkeypatch, 
         "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "unhooked"}
     )
     capsys.readouterr()
-    assert leases_model.hooks_ran("unhooked")
+    assert cleanup_model.hooks_ran("unhooked")
     cleanup_model.close_session_turn("unhooked")
     turn_record = cleanup_model.session_record("unhooked")
     assert turn_record is not None
@@ -1459,7 +1461,7 @@ def test_a_wait_delivers_input_even_after_its_hooks_stop(page_dir, monkeypatch, 
     assert observed["turn_closed"] is None
 
     cleanup_model.end_harness_instance("unhooked")
-    assert not leases_model.hooks_ran("unhooked")
+    assert not cleanup_model.hooks_ran("unhooked")
 
 
 def test_a_wait_hands_a_new_owner_the_update_its_predecessor_left_unanswered(
@@ -1473,7 +1475,9 @@ def test_a_wait_hands_a_new_owner_the_update_its_predecessor_left_unanswered(
     serving(page_dir, 1)
     session_model.cmd_waiting(page_dir)
     with transaction_model.PageTransaction(page_dir) as page:
-        page.take_claim(harness_model.EmbeddedHarness("prior", "Prior", os.getpid()))
+        page.take_claim(
+            harness_base_model.EmbeddedHarness("prior", "Prior", os.getpid())
+        )
     cleanup_model.open_session_turn("prior")
     asked = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "why here?"}

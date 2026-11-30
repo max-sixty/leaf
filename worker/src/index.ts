@@ -848,7 +848,7 @@ async function staticState(
   const state = (await response.json()) as ServedState;
   prepareStateDelivery(state, request);
   // Stored and asked for again before each reuse, as every Leaf server's state answer
-  // is (`CACHE_CONTROL`, `src/leaf/serving/http.py`), so it names the request headers its body
+  // is (`CACHE_CONTROL`, `src/leaf/serving/http_security.py`), so it names the request headers its body
   // turns on.
   const answer = Response.json(state, {
     headers: {

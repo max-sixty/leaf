@@ -36,9 +36,12 @@ lf-code {
 /* The source wears a code block's frame and type (reading.css, `pre`), which are the
    widget's own whatever look the page takes. The gutter's ground runs the block's full
    height, notes included, so a note stands inside one block of code rather than cutting
-   it in two. The lines paint the same ground in their own gutter cells, over a
+   it in two, and stays pinned to the scrollport's start edge while unwrapped code scrolls
+   horizontally. The lines paint the same ground in their own gutter cells, over a
    highlighted line's tint. Each line hangs its wrapped rows from its own indent
-   (below). It scrolls only sideways, `hidden` down, as a code block does. */
+   (below). It scrolls only sideways, `hidden` down, as a code block does, and suppresses
+   the start-edge scroll fade (`--lf-more-fade-start: 0px`) so sticky line numbers stay
+   crisp while the trailing edge fades. */
 .lf-code-source {
   display: block;
   margin: 0;
@@ -46,6 +49,7 @@ lf-code {
   border: 1px solid var(--lf-code-border);
   border-radius: var(--lf-r);
   overflow: auto hidden;
+  --lf-more-fade-start: 0px;
   background-color: var(--lf-pre-bg);
   color: var(--lf-code-ink);
   font-family: var(--lf-mono);
@@ -56,13 +60,16 @@ lf-code {
   --lf-block-frame: 1;
   --lf-code-gutter: max(38px, calc(var(--lf-code-digits, 2) * 1ch + 16px));
   --lf-code-ch: 1ch;
+  --lf-code-gutter-dir: right;
   background-image: linear-gradient(
-    to right,
+    to var(--lf-code-gutter-dir),
     var(--lf-code-chrome) calc(var(--lf-code-gutter) - 1px),
     var(--lf-code-border) calc(var(--lf-code-gutter) - 1px) var(--lf-code-gutter),
     transparent var(--lf-code-gutter)
   );
-  background-attachment: local;
+}
+.lf-code-source[data-lf-scroll-direction="rtl"] {
+  --lf-code-gutter-dir: left;
 }
 /* A line wraps inside the frame, on screen as on paper. Scrolled, a line longer than the
    frame hid its end behind a scrollbar at the block's foot, and the end is where a log
@@ -77,8 +84,9 @@ lf-code {
 .lf-code-line {
   display: block;
   position: relative;
-  padding: 0 var(--lf-code-inset-inline) 0
-    calc(var(--lf-code-gutter) + var(--lf-code-gap));
+  padding-block: 0;
+  padding-inline: calc(var(--lf-code-gutter) + var(--lf-code-gap))
+    var(--lf-code-inset-inline);
   text-indent: calc(min(var(--lf-code-indent, 0), 22) * 1ch + 2ch) hanging;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -88,12 +96,12 @@ lf-code {
   content: attr(data-lf-line);
   display: inline-block;
   width: var(--lf-code-gutter);
-  margin-right: var(--lf-code-gap);
-  padding-right: 10px;
+  margin-inline-end: var(--lf-code-gap);
+  padding-inline-end: 10px;
   box-sizing: border-box;
-  border-right: 1px solid var(--lf-code-border);
+  border-inline-end: 1px solid var(--lf-code-border);
   background: var(--lf-code-chrome);
-  text-align: right;
+  text-align: end;
   color: var(--lf-code-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -111,7 +119,8 @@ lf-code {
 .lf-code-elided {
   display: flex;
   align-items: baseline;
-  padding: 0 var(--lf-code-inset-inline) 0 0;
+  padding-block: 0;
+  padding-inline: 0 var(--lf-code-inset-inline);
   color: var(--lf-code-muted);
   user-select: none;
 }
@@ -152,7 +161,7 @@ lf-code {
   background: var(--lf-hi-tint);
 }
 :is(.lf-code-line, .lf-code-elided)[data-lf-hi]::before {
-  border-right-color: var(--lf-warn);
+  border-inline-end-color: var(--lf-warn);
 }
 :is(.lf-code-line, .lf-code-elided)[data-lf-at]::before {
   box-shadow: inset 3px 0 0 var(--lf-accent);
@@ -288,16 +297,47 @@ lf-code.lf-rendered > pre {
 }
 
 /* An explicit reading choice owns wrapping above the page's presentation rules, its
-   importance in this layer outranking the page's own. Paper includes line endings even
-   when the reader panned the source on screen. */
+   importance in this layer outranking the page's own. In horizontal-scroll mode, a
+   single-column `minmax(max-content, 1fr)` grid stretches short lines and row tints
+   across the full scroll width so every line's sticky gutter stays pinned at the start
+   edge, while `container-type: inline-size` keeps elided rows and docked notes pinned
+   inside the visible `100cqw` scrollport (matching `lf-diff`). Paper includes line
+   endings even when the reader panned the source on screen. */
 @media screen {
   .lf-code-source[data-lf-reader-wrap="wrap"] > .lf-code-line {
     white-space: pre-wrap !important;
     overflow-wrap: anywhere !important;
   }
+  .lf-code-source[data-lf-reader-wrap="scroll"] {
+    display: grid;
+    grid-template-columns: minmax(max-content, 1fr);
+    container-type: inline-size;
+  }
   .lf-code-source[data-lf-reader-wrap="scroll"] > .lf-code-line {
     white-space: pre !important;
     overflow-wrap: normal !important;
+    text-indent: 0;
+  }
+  .lf-code-source[data-lf-reader-wrap="scroll"] > .lf-code-line::before {
+    position: sticky;
+    inset-block: auto;
+    inset-inline-start: 0;
+    z-index: 1;
+    margin-inline-start: calc(-1 * (var(--lf-code-gutter) + var(--lf-code-gap)));
+  }
+  .lf-code-source[data-lf-reader-wrap="scroll"] > .lf-code-elided {
+    position: sticky;
+    inset-inline-start: 0;
+    inline-size: 100cqw;
+    box-sizing: border-box;
+  }
+  .lf-code-source[data-lf-reader-wrap="scroll"] > .lf-code-note {
+    position: sticky;
+    inset-inline-start: 0;
+    max-inline-size: min(
+      100cqw - var(--lf-code-note-indent),
+      calc(var(--lf-code-note-at) + 24px + 66ch + var(--lf-code-inset-inline))
+    );
   }
 }
 @media print {

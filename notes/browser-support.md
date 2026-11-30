@@ -1688,7 +1688,8 @@ data-lf-gen="1">` sibling before each shadow stage's content, keeping `marksShee
 widgets into a `<div style="display: contents">` sibling so Effect UI clears only its
 own container. `<style>` cascades before `adoptedStyleSheets`, so renderer-owned sheets
 still cascade after the theme. Recheck by adopting one constructed `CSSStyleSheet` in
-`browser/runtime/stage-integration.ts` and running `uv run leaf-dev bench asks --input
-reply --read cpu --sizes 64,256 --rounds 3 --base`: once load and reply CPU no longer
-regress at 256 sections, `stage-integration.ts` can adopt one shared sheet again and
-shadow widgets can mount directly into `shadowRoot`.
+`browser/runtime/stage-integration.ts` and running a bench page with many declared shadow
+stages — `uv run leaf-dev bench boards --read cpu --sizes 64,256 --rounds 3 --base` (or
+`asks` while `lf-options` / `lf-option` use shadow roots): once load and interaction CPU
+no longer regress at 256 sections, `stage-integration.ts` can adopt one shared sheet again
+and shadow widgets can mount directly into `shadowRoot`.

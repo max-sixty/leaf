@@ -673,7 +673,7 @@ def test_a_pin_keeps_off_a_control_its_targets_own_shadow_tree_gains(browser, se
             top: `${pin.y - box.top}px`, width: `${pin.width}px`,
             height: `${pin.height}px`,
           });
-          card.shadowRoot.querySelector('div').append(button);
+          card.shadowRoot.append(button);
         }""",
         pin,
     )

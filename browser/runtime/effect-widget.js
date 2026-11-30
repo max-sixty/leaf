@@ -18,14 +18,18 @@
      author's nodes among what it draws, as lf-playground.js places the author's fields
      in the regions of the `<form>` it draws, places them in an `Outlet` (below), where
      they stay the author's words for every reading though the box is generated.
-   - With `shadow: true` it draws in an open shadow root of its own, where a `<slot>`
-     the view draws shows the authored children in place, and a bare slot shows them
-     while a connection waits for its root. A widget that draws on both sides of those
-     children, or around them, draws its controls around the slot and exposes them to
-     the theme as shadow parts (`part=` / `::part`), as lf-options.js's header says
-     ("How it is drawn: a decorating widget"). A page's own stylesheets stay in the
-     document, so a widget in a page's `page/` styles what its root draws through
-     those parts or a sheet it adopts into the root.
+   - With `shadow: true` it draws in an open shadow root of its own, mounted inside an
+     unmarked `display: contents` `div` appended beside `<style data-lf-gen="1">` (so
+     Effect UI's mount clears only its own box and leaves the theme `<style>` sibling
+     intact; shadow stylesheets should therefore use descendant combinators rather than
+     `:host >` against the view root). A `<slot>` the view draws shows the authored
+     children in place, and a bare slot shows them while a connection waits for its root.
+     A widget that draws on both sides of those children, or around them, draws its
+     controls around the slot and exposes them to the theme as shadow parts
+     (`part=` / `::part`), as lf-options.js's header says ("How it is drawn: a decorating
+     widget"). A page's own stylesheets stay in the document, so a widget in a page's
+     `page/` styles what its root draws through those parts or a sheet it adopts into the
+     root.
 
    The slotted children stay in the document's tree, and what the root draws stands in
    another, so nothing the browser keeps within one tree crosses between them: a

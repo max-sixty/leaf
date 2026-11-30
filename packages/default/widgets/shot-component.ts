@@ -461,8 +461,8 @@ const WatchLayout = Mount.make(
       Stream.drop(1),
       Stream.runForEach(() =>
         Effect.callback<void>((resume) => {
-          // Effect UI publishes new args inline during the patch
-          // (@effect/ui/src/internal/mountRun.ts:118). Wait for the draw to commit.
+          // Effect UI publishes new args inline during the patch, before the draw
+          // that shows them commits. Wait for the draw to commit.
           queueMicrotask(() => resume(Effect.sync(() => layoutChanged(host))));
         }),
       ),

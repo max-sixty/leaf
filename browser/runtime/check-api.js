@@ -134,8 +134,13 @@ export {
   nativeLayers,
   showNativeLayer,
 } from "./dom/keyboard/layer-stack.js";
-export { scrollAxes, elementFrame } from "./dom/element-frame.js";
-export { carriedBox, elementBorderFrame, innerBox } from "./dom/element-axes.js";
+export { elementFrame } from "./dom/element-frame.js";
+export {
+  carriedBox,
+  elementBorderFrame,
+  innerBox,
+  scrollAxes,
+} from "./dom/element-axes.js";
 export { fitsWhole, alreadyShown } from "./readings/landing-scroll.js";
 export {
   browserScrolls,

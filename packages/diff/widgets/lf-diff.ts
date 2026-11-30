@@ -486,9 +486,9 @@ function parsedFiles(source: string): ParsedFile[] {
 // Pierre splits a change whose deleted and added line counts differ into pieces, so
 // its most similar lines pair up (`realignChangeContentBySimilarity`, run by
 // `parsePatchFiles` since @pierre/diffs 1.3.0). That serves a split view, which Leaf
-// never draws. In the unified view it moved a rewrite's four deleted lines between the
-// 11th and 12th of its 19 added ones, cutting the new function in two and painting the
-// indentation it had paired as changed words. Leaf joins the pieces back into the one
+// never draws. In the unified view it interleaves a rewrite's deleted lines among its
+// added ones, cutting the new code apart and painting the text it paired as changed
+// words. Leaf joins the pieces back into the one
 // change git wrote, its deletions above its additions. A git patch never puts two
 // changes side by side without context, so a one-sided change beside another is always
 // such a piece. The rows, line numbers and comment coordinates are the same either way.

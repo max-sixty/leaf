@@ -506,6 +506,8 @@ const DRESSERS = {
   selectableOffered: [2, 1],
   selectableAttributes: [2, 1],
   copyControl: ["role", 0],
+  // A symbol's or a mark's press, as an Effect UI view builds one (lib/controls.js).
+  actionPress: [1, 2],
 };
 
 // Every call that dresses an element in a role's face: `{line, roles, classes}`, the
@@ -610,10 +612,11 @@ function templatePresses(node, parents, press) {
 // templates and HTML strings (a start tag's `class` words and `data-` attributes,
 // Lit's `?`, `.` and `@` prefixes dropped), from `className` and `dataset`
 // assignments, from `classList.add` and `toggle`, from `setAttribute`,
-// `toggleAttribute`, `keeps` and `keepsAttribute`, and from the class an element
+// `toggleAttribute`, `keeps` and `keepsAttribute`, from the class an element
 // maker or a role's builder is handed (`el`, `offer`, `offerAction`,
-// `offeredAction`). Only words `words` can read count: a name built from a dynamic
-// part is unknown and left out.
+// `offeredAction`), and from an Effect UI element's `class`, `attr` and `attrs`. Only
+// words `words` can read count: a name built from a dynamic part is unknown and left
+// out.
 function marks() {
   const read = {};
   for (const file of files) {
@@ -651,6 +654,13 @@ function marks() {
           classes(arg, node.start);
       if (["el", "offer", "offerAction", "offeredAction"].includes(name))
         classes(args[1], node.start);
+      // An Effect UI view's element: `h.div.class(...)`, `.attr(name, …)` and
+      // `.attrs({name: …})`.
+      if (method(node) === "class") for (const arg of args) classes(arg, node.start);
+      if (method(node) === "attr") attributes(args[0], node.start);
+      if (method(node) === "attrs")
+        for (const key of objectKeys(args[0]))
+          if (key.startsWith("data-")) add(node.start, "attribute", key);
       if (
         node.type === "AssignmentExpression" &&
         node.left.type === "MemberExpression"
@@ -673,6 +683,28 @@ function marks() {
     read[file] = found;
   }
   return JSON.stringify(read);
+}
+
+// The quoted keys an object literal can hold, as a data attribute's name is written,
+// through the objects it spreads, conditionally or not.
+function objectKeys(node) {
+  switch (node?.type) {
+    case "ObjectExpression":
+      return node.properties.flatMap((property) =>
+        property.type === "SpreadElement"
+          ? objectKeys(property.argument)
+          : !property.computed && typeof property.key.value === "string"
+            ? [property.key.value]
+            : [],
+      );
+    case "ConditionalExpression":
+    case "LogicalExpression":
+      return [node.consequent ?? node.left, node.alternate ?? node.right].flatMap(
+        objectKeys,
+      );
+    default:
+      return [];
+  }
 }
 
 // The classes and data attributes a template literal or an HTML string writes

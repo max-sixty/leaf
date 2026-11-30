@@ -8,7 +8,9 @@
    The typing scope claims those text-editing keys, so a user reaches a surface's
    letters and walks from its list rather than from its composer.
 
-   Core registers scopes through internal `keys(el, title, rows)`; a package widget
+   Core registers scopes through internal `keys(el, title, rows)`, or declares them in
+   a view it draws, a Lit template's with `commandsOn` and an Effect UI view's with
+   `DeclareKeys`; a package widget
    declares the same scope as data on its element, `lfCommands`, which this module reads
    when the element says it changed (`lf-commands`, lib/widget-events.js). A module
    loaded on a page with no instance must contribute no scope or reference section. Runtime
@@ -45,6 +47,14 @@ import {
   onCurrentLocation,
 } from "../focus.js";
 import { AsyncDirective, PartType, directive, nothing } from "/vendor/lit.js";
+import {
+  Component,
+  Effect,
+  Equivalence,
+  Mount,
+  Schema,
+  Stream,
+} from "/vendor/effect-ui.js";
 import { computed, effect, untracked } from "/vendor/signals-core.js";
 import {
   ariaShortcuts,
@@ -425,6 +435,37 @@ function claimButton(control: HTMLButtonElement) {
   if (control.disabled) control.disabled = false;
   rememberScopedElement(control);
 }
+// Say that a command runs, before it does, however it was invoked: by its key, from
+// the command reference, or by a click on the control it names, which carries no
+// binding. A listener reads what ran, as the interaction log records it and a region
+// capture gives way to another command, and whether it takes the user somewhere
+// (`travels`), as the suite's shift watch reads it. `title` names a step the row took in
+// place of its `run`, as a close request's `keep`.
+export function announceInvocation(
+  invocation: {
+    id: string;
+    row: Command;
+    entry: { route: CommandRoute | null };
+    binding: string | undefined;
+  },
+  title: string | null = null,
+) {
+  const { row, entry } = invocation;
+  const route = entry.route;
+  document.dispatchEvent(
+    new window.CustomEvent("lf-command-invoked", {
+      // Dynamic words are facts of this invocation. Reading the register later
+      // would describe the state after the command changed it.
+      detail: {
+        id: invocation.id,
+        binding: invocation.binding,
+        title: title ?? titleOf(route?.title === undefined ? row : route),
+        description: descriptionOf(route?.description === undefined ? row : route),
+        travels: Boolean(row.travels),
+      },
+    }),
+  );
+}
 // Run a row's result and put the user where it says they land (`lands`, bindings.js),
 // given the element the press came from.
 export function runLanding(row: Command, run: () => unknown, from: Element | null) {
@@ -448,6 +489,7 @@ function wireButton(control: HTMLButtonElement) {
     const route = entry === row ? null : entry;
     event.preventDefault();
     if ((scope.when && !scope.when()) || !commandAvailable(row, route)) return;
+    announceInvocation({ id: entry.id, row, entry: { route }, binding: undefined });
     runLanding(row, run, control);
   });
 }
@@ -854,6 +896,41 @@ export const commandsOn = directive(
     disconnected() {
       this.#disconnect();
     }
+  },
+);
+
+/** The keys an Effect UI view declares on a node it draws, given that node: where the
+ *  scope stands, and its title and rows. */
+export type DeclaredKeys = (node: HTMLElement) => {
+  at: Element;
+  title: string | null;
+  rows: readonly Command[];
+};
+// A function compares as itself, so an owner that makes its declaration once declares
+// it once for each node drawn for it.
+export const DeclaredKeysSchema = Schema.declare<DeclaredKeys>(
+  (value): value is DeclaredKeys => typeof value === "function",
+).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
+
+// `commandsOn` in an Effect UI view: the Mount stands the declaration its args give
+// while the view draws the node it stands on, and withdraws it as the view takes that
+// node away. The scope stands where the declaration says (`at`), which may be an element
+// that holds the node, such as one that holds another Mount.
+export const DeclareKeys = Mount.make(
+  "DeclareKeys",
+  { args: { declared: DeclaredKeysSchema } },
+  (node: HTMLElement, _args, changes) => {
+    let withdraw = () => {};
+    return Stream.runForEach(changes, ({ declared }) =>
+      Effect.sync(() => {
+        withdraw();
+        const { at, title, rows } = declared(node);
+        const scope = attachScope(at, declaredScope(title, rows, undefined));
+        withdraw = () => {
+          if (detachScope(at, scope)) repaint();
+        };
+      }),
+    ).pipe(Effect.ensuring(Effect.sync(() => withdraw())), Effect.as(Component.noop));
   },
 );
 

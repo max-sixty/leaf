@@ -379,7 +379,7 @@ def test_pending_progress_is_the_threads_working_message_and_never_unread(
     expect(line.locator(".lf-thread-working-words")).to_have_text(
         "Trying a lighter weight"
     )
-    # The working line is actual agent feedback, though no step has a MessageView.
+    # The working line is actual agent feedback, though no message draws a step.
     # It uses the input's exact workflow identity, not the
     # thread parent, and carries no copy of the agent's words in diagnostics. A later
     # acknowledged gesture flushes every observation made before it.

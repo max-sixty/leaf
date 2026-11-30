@@ -35,8 +35,11 @@
  * while the file is wanted and its current rendering is missing (`subscriptions`), and
  * come back as data, each line's attributes and highlighted markup, which the Model
  * keeps by path (`rendered`) and the view draws. Each file's `DiffHunksRenderer` stays
- * cached beside its parse (`prepared`), so expanding hidden lines re-slices the already
- * highlighted rows synchronously in the task that handles the press. A revision keeps a
+ * cached beside its parse (`prepared`), so the Subscription that draws a file again
+ * with more of its hidden lines re-slices the already highlighted rows rather than
+ * highlighting them anew. A press on a separator leaves the user on what it showed once
+ * those rows arrive, while the press's gesture still stands (`pressed`, held as a step's
+ * is by `StepHold`). A revision keeps a
  * file's rendering where its parse is unchanged. A changed open file shows its previous
  * rows until its current ones arrive, so the reader's place holds. A closed or
  * filtered-out one draws none of them, and drops them as it comes into view (`inView`),
@@ -95,13 +98,14 @@
  * to the filter and Escape clears it, then leaves it. A step starts in the file the user
  * is in (`FindStep`) and lands at once where its destination is drawn. One that reaches
  * a closed or rendering file opens it and keeps its destination in the Model; the
- * Mount that holds the pressing gesture's intent (`Connect`, `retainUserIntent`) says
+ * Mount that holds the pressing gesture's intent (`StepHold`, `retainUserIntent`) says
  * whether it still stands once the destination is drawn, and only then does the step
- * land (`Land`). Each landing says where it stopped for Leaf's panel (`lf-walk`). */
+ * land (`Land`). A press on a separator waits on the same hold. Each landing says where it stopped for Leaf's panel (`lf-walk`). */
 import {
   Command,
   Component,
   Effect,
+  Equivalence,
   Html,
   HtmlCommand,
   Mount,
@@ -706,8 +710,8 @@ function fileGaps(file: FileDiffMetadata): Gap[] {
 }
 
 // The Model keeps each file's expanded 1-based base-file line ranges, so Story tests see
-// every expansion and revisions inserting hunks keep the same lines open; `applyExpansion`
-// re-slices the cached renderer from those ranges in the same update.
+// every expansion and revisions inserting hunks keep the same lines open; the file's
+// Subscription re-slices the cached renderer from those ranges.
 function mergeRanges(
   a: FileExpansion | undefined,
   b: FileExpansion | undefined,
@@ -1199,8 +1203,9 @@ const Step = Schema.Struct({
 // the user or a datum reveal opened; `active` the file `view="file"` shows; `rendered`
 // and `refused` what Pierre made of each file's parse; `outlets` the datums whose
 // thread outlets the view draws, and `seats` how many asks for them the update has
-// heard; `step` a step awaiting its destination; `arrived` whether the files have stood
-// drawn, after which the authored slot never returns.
+// heard; `step` a step awaiting its destination, and `pressed` a separator press
+// awaiting the rows it showed, numbered from one count (`steps`); `arrived` whether the
+// files have stood drawn, after which the authored slot never returns.
 const DiffModel = Schema.Struct({
   query: Schema.String,
   hold: Schema.String,
@@ -1218,6 +1223,18 @@ const DiffModel = Schema.Struct({
   seats: Schema.Number,
   step: Schema.NullOr(Step),
   steps: Schema.Number,
+  pressed: Schema.NullOr(
+    Schema.Struct({
+      id: Schema.Number,
+      path: Schema.String,
+      // The parse the pressed separator was drawn from.
+      fileKey: Schema.NullOr(Schema.String),
+      gapKey: Schema.String,
+      direction: ExpansionDirection,
+      start: Schema.Number,
+      end: Schema.Number,
+    }),
+  ),
   arrived: Schema.Boolean,
 });
 type DiffModel = typeof DiffModel.Type;
@@ -1511,10 +1528,6 @@ function placeNotes(notes: readonly Note[], entries: readonly Entry[]): NotePlac
 
 const BodyRef = Html.ref("Diff.body", "div");
 const SearchRef = Html.ref("Diff.search", "wa-input");
-const FileRef = Html.ref("Diff.file", "div");
-const FoldRef = Html.ref("Diff.fold", "details");
-const LineRef = Html.ref("Diff.line", "div");
-const ExpandRef = Html.ref("Diff.expand", "button");
 const SearchField = Html.customElement({ tag: "wa-input" });
 
 const SEARCH = searchFieldMarks("lf-diff-tools lf-diff-search", {
@@ -1575,10 +1588,19 @@ function land(box: Element, node: Element) {
   focusDestination(node, "move");
 }
 
+// The files' entries, the body's children, those the filter hides included where
+// `every` is set.
 const filesIn = (body: Element, every: boolean) =>
   [...body.querySelectorAll<HTMLElement>(":scope > .lf-diff-file")].filter(
     (file) => every || !file.hidden,
   );
+
+// A file's entry. Each entry is drawn by a component of its own (`DiffFile`), and a
+// ref resolves only within the instance that drew it, so the diff's Commands find a
+// file's nodes here. The path is compared as written, since a selector can't name
+// every path a document may carry, such as one holding a NUL.
+const fileIn = (body: Element | null, path: string) =>
+  (body && filesIn(body, true).find((file) => file.dataset.lfPath === path)) ?? null;
 
 /** Land on the hunk head `key` or the file `path` heads, and say where. */
 function landOn(
@@ -1588,7 +1610,7 @@ function landOn(
   key: string,
   every: boolean,
 ) {
-  const file = filesIn(body, true).find((node) => node.dataset.lfPath === path);
+  const file = fileIn(body, path);
   if (!file) return null;
   if (unit === "hunk") {
     const stops = headsIn(file);
@@ -1704,11 +1726,17 @@ export const FoldAll = Command.make(
   ({ paths }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const folds: HTMLDetailsElement[] = [];
-      for (const path of paths) {
-        const fold = Option.getOrNull(yield* refs.lookup(FoldRef.at(path)));
-        if (fold) folds.push(fold);
-      }
+      const body = Option.getOrNull(yield* refs.lookup(BodyRef));
+      // One pass over the entries, rather than one for each path.
+      const files = new Map(
+        (body ? filesIn(body, true) : []).map((file) => [file.dataset.lfPath, file]),
+      );
+      const folds = paths.flatMap((path) => {
+        const fold = files
+          .get(path)
+          ?.querySelector<HTMLDetailsElement>(":scope > details.lf-diff-fold");
+        return fold ? [fold] : [];
+      });
       const open = folds.some((fold) => !fold.open);
       for (const fold of folds) if (fold.open !== open) fold.open = open;
       return DiffMessage.FoldedAll({ paths, open });
@@ -1724,7 +1752,7 @@ export const OpenComment = Command.make(
   ({ host, path, key }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const file = Option.getOrNull(yield* refs.lookup(FileRef.at(path)));
+      const file = fileIn(Option.getOrNull(yield* refs.lookup(BodyRef)), path);
       const node = !file
         ? null
         : key === null
@@ -1733,6 +1761,31 @@ export const OpenComment = Command.make(
               `[data-lf-hunk-row] > [data-lf-datum="${CSS.escape(key)}"]`,
             );
       if (node) threadSurface(host).open?.(node);
+      return Component.noop;
+    }),
+);
+
+/** Put the user on what a press left them on in the file at `path`, since the control
+ *  they pressed went: the `Show all` of the gap `gap`, or the line `line`. */
+export const FocusRow = Command.make(
+  "FocusDiffRow",
+  {
+    args: {
+      path: Schema.String,
+      gap: Schema.NullOr(Schema.String),
+      line: Schema.NullOr(Schema.String),
+    },
+  },
+  ({ path, gap, line }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const file = fileIn(Option.getOrNull(yield* refs.lookup(BodyRef)), path);
+      const target = file?.querySelector(
+        gap !== null
+          ? `[data-lf-gap="${CSS.escape(gap)}"] [data-lf-expand="both"]`
+          : `[data-lf-hunk-row] > [data-lf-datum="${CSS.escape(line ?? "")}"]`,
+      );
+      if (target) focusDestination(target, "return");
       return Component.noop;
     }),
 );
@@ -1797,9 +1850,9 @@ const StepHold = Mount.makeStream(
 );
 
 const ParsedFileRef = Schema.NullOr(
-  Data((value): value is ParsedFile => isObject(value)).annotate({
-    toEquivalence: () => (a: ParsedFile, b: ParsedFile) => a === b,
-  }),
+  Data((value): value is ParsedFile => isObject(value)).pipe(
+    Schema.overrideToEquivalence(Equivalence.strictEqual),
+  ),
 );
 
 /** Each file the element's declarations read, as the view drew it. */
@@ -1845,10 +1898,7 @@ const Connect = Mount.makeStream(
           const entry = findDiffFile(current.files, coordinate);
           return coordinate && entry ? { coordinate, entry } : null;
         };
-        const fileNode = (path: string) =>
-          [...body.querySelectorAll<HTMLElement>(":scope > .lf-diff-file")].find(
-            (node) => node.dataset.lfPath === path,
-          ) ?? null;
+        const fileNode = (path: string) => fileIn(body, path);
         const lineNode = (path: string, coordinate: DiffCoordinate) => {
           const rows = [
             ...(fileNode(path)?.querySelectorAll<HTMLElement>(
@@ -2086,16 +2136,18 @@ const Connect = Mount.makeStream(
                 revealing.splice(revealing.indexOf(reveal), 1);
                 reveal.done();
               }
-              // The files shown, their folds, whether their rows have loaded, and their
-              // expanded gaps, which seat threads: an unloaded, closed, or collapsed gap
-              // seats none on its lines, so Leaf asks for the seats again. Expand all
-              // folds every file in one draw, which asks once.
+              // The files shown, whether each seats threads on its lines, and their
+              // expanded gaps: a file closed or still loading its rows seats none, nor
+              // does a collapsed gap, so Leaf asks for the seats again once a file both
+              // stands open and holds its rows. A file opening ahead of its rows changes
+              // no seat, so Expand all, which folds every file in one draw and loads
+              // their rows in another, asks once.
               const seating = (files: readonly ConnectFile[]) =>
                 files
                   .filter((file) => !file.filtered)
                   .map(
                     (file) =>
-                      `${file.path}\t${file.open}\t${file.loaded}\t${file.expanded}`,
+                      `${file.path}\t${file.open && file.loaded}\t${file.expanded}`,
                   )
                   .join("\n");
               if (seating(was.files) !== seating(next.files)) layoutChanged(host);
@@ -2208,12 +2260,14 @@ const WatchPath = Mount.make("WatchDiffPath", {}, (path: HTMLElement) => {
 /** A failure the root reports, once each time it arrives. */
 const Failure = Schema.Struct({ key: Schema.String, message: Schema.String });
 /** A value compared as itself: a source by its identity, a text by its words. */
-const Itself = Schema.Unknown.annotate({
-  toEquivalence: () => (a: unknown, b: unknown) => a === b,
-});
+const Itself = Schema.Unknown.pipe(
+  Schema.overrideToEquivalence(Equivalence.strictEqual),
+);
 // What Leaf hears of a drawing it can't read itself, once the draw has committed: each
 // authored note named for the slot it shows in, or its lost address; each new failure
-// as the element's `error`; and the value the datums were drawn from (`drawn`,
+// as the element's `error`; whether a refusal of the whole diff stands in the root,
+// as `data-lf-failed`, since page layout can't see that box and keeps a failed
+// widget to the prose's measure; and the value the datums were drawn from (`drawn`,
 // module-state.md, "Marking drawn data"), said only once every wanted file is drawn
 // from its current parse (`marked`), so Leaf stamps the marks with the value they show.
 // It says the files stand drawn as it starts, which keeps the authored slot from
@@ -2232,6 +2286,7 @@ const Present = Mount.makeStream(
       value: Itself,
       compared: Schema.Boolean,
       rendered: Schema.Boolean,
+      refused: Schema.Boolean,
     },
   },
   (_foot: HTMLDivElement, args, changes) =>
@@ -2249,6 +2304,7 @@ const Present = Mount.makeStream(
             keeps(node, "data-lf-unmatched", place?.unmatched ?? null);
           }
           host.classList.toggle("lf-rendered", next.rendered);
+          keeps(host, "data-lf-failed", next.refused ? "" : null);
           const reported = new Set(previous?.failures.map(({ key }) => key));
           for (const { key, message } of next.failures)
             if (!reported.has(key)) reportFailure(host, new Error(message));
@@ -2269,6 +2325,7 @@ const Present = Mount.makeStream(
           Effect.sync(() => {
             for (const [node, slot] of own) keeps(node, "slot", slot);
             host.classList.toggle("lf-rendered", false);
+            keeps(host, "data-lf-failed", null);
           }),
         );
         show(args);
@@ -2393,7 +2450,6 @@ function lineRow(
     .children(
       gutter(h, row, coordinate, opener),
       h.div
-        .ref(LineRef.at(row.key))
         .attrs({
           ...row.attrs,
           "data-lf-line": row.key,
@@ -2444,7 +2500,6 @@ function separatorRow(h: H, row: SeparatorRow, path: string) {
   ) =>
     h.button
       .key(`expand:${direction}`)
-      .ref(ExpandRef.at(`${path}\0${row.gapKey}\0${direction}`))
       .attrs(pressAttributes("inline", "lf-diff-expand"))
       .attr("aria-label", label)
       .attr("data-lf-expand", direction)
@@ -2484,6 +2539,7 @@ function separatorRow(h: H, row: SeparatorRow, path: string) {
   return h.div
     .key(`sep:${row.gapKey}`)
     .attrs(row.attrs)
+    .attr("data-lf-gap", row.gapKey)
     .children(
       h.div
         .class("lf-diff-separator-bar")
@@ -2580,27 +2636,26 @@ function fileStat(h: H, summary: FileSummary) {
 // window's top while its rows go past, and the press sticks with it only as a box in
 // the flow ahead of the disclosure. Only the header represents the file datum. The
 // body holds independently addressed lines and authored prose, whose comments must
-// not inherit its identity. Every argument is a value `h.lazy` compares, so a file
-// nothing changed in draws nothing.
-function fileEntry(
-  h: H,
-  host: HTMLElement,
-  source: SourceFile,
-  index: number,
-  rendering: Rendering | null,
-  error: string | null,
-  openAtFirst: boolean,
-  preparing: boolean,
-  kept: boolean,
-  filtered: boolean,
-  opener: boolean,
-  manifest: boolean,
-  runStart: boolean,
-  runEnd: boolean,
-  seats: string,
-  lineNotes: string,
-  footNotes: string,
-) {
+// not inherit its identity. It is the view of the file's own component (`DiffFile`).
+function fileEntry(h: H, props: FileProps) {
+  const {
+    host,
+    source,
+    index,
+    rendering,
+    error,
+    openAtFirst,
+    preparing,
+    kept,
+    filtered,
+    opener,
+    manifest,
+    runStart,
+    runEnd,
+    seats,
+    lineNotes,
+    footNotes,
+  } = props;
   const { path } = source;
   const summary: FileSummary = "file" in source ? source.file.record : { path };
   const verified = error === null;
@@ -2614,7 +2669,7 @@ function fileEntry(
   const counted = verified && !kept;
   const words = counted ? evidenceWords(summary) : "";
   const textual = kept || !verified || "error" in source || summary.hunkCount !== 0;
-  const fold = h.details.key("fold").ref(FoldRef.at(path)).class("lf-diff-fold");
+  const fold = h.details.key("fold").class("lf-diff-fold");
   const body = textual
     ? (preparing ? fold.onMount(HoldPresentation({ host })) : fold)
         // Open as it arrives; from then on the fold is the browser's, which no draw
@@ -2648,8 +2703,8 @@ function fileEntry(
                 .attr("data-lf-gen", "1")
                 .children(`That file's diff cannot be shown: ${error}`)
             : rendering
-              ? h.lazy(
-                  fileRows,
+              ? fileRows(
+                  h,
                   rendering,
                   path,
                   opener,
@@ -2672,7 +2727,6 @@ function fileEntry(
   return (
     h.div
       .key(`file:${path}`)
-      .ref(FileRef.at(path))
       .class(
         ["lf-diff-file", runStart && "lf-diff-run-start", runEnd && "lf-diff-run-end"]
           .filter(Boolean)
@@ -2789,32 +2843,78 @@ function files(
   return [...derived.entries, ...derived.leaving].map((entry) => {
     if (!entry.filtered && !(entry.kept && entry.index < 0)) at += 1;
     const notes = noted.get(entry.path) ?? [];
-    return h.lazy(
-      fileEntry,
-      props.host,
-      entry.source,
-      entry.index,
-      entry.rendering,
-      entry.error,
-      entry.openAtFirst,
-      entry.wanted && !entry.current,
-      entry.kept,
-      entry.filtered,
-      props.commentable,
-      // A file the source no longer holds came from no field of it.
-      manifest && entry.index >= 0,
-      at === 0 || talks(shown[at - 1]),
-      at === shown.length - 1 || talks(entry),
-      joined((seats.get(entry.path) ?? []).map(({ key }) => key)),
-      joined(
-        notes.flatMap(({ slot, after }) =>
-          after === null ? [] : [`${slot}\t${after}`],
+    return DiffFile(h, {
+      key: entry.path,
+      props: {
+        host: props.host,
+        source: entry.source,
+        index: entry.index,
+        rendering: entry.rendering,
+        error: entry.error,
+        openAtFirst: entry.openAtFirst,
+        preparing: entry.wanted && !entry.current,
+        kept: entry.kept,
+        filtered: entry.filtered,
+        opener: props.commentable,
+        // A file the source no longer holds came from no field of it.
+        manifest: manifest && entry.index >= 0,
+        runStart: at === 0 || talks(shown[at - 1]),
+        runEnd: at === shown.length - 1 || talks(entry),
+        seats: joined((seats.get(entry.path) ?? []).map(({ key }) => key)),
+        lineNotes: joined(
+          notes.flatMap(({ slot, after }) =>
+            after === null ? [] : [`${slot}\t${after}`],
+          ),
         ),
-      ),
-      joined(notes.flatMap(({ slot, after }) => (after === null ? [slot] : []))),
-    );
+        footNotes: joined(
+          notes.flatMap(({ slot, after }) => (after === null ? [slot] : [])),
+        ),
+      },
+      onEmit: (message) => message,
+    });
   });
 }
+
+// What a file's entry draws from (`fileEntry`). Each is a value the props compare as
+// itself or by its words, so a draw of the diff that leaves a file as it was leaves
+// its component alone.
+const FileProps = Schema.Struct({
+  host: ElementNode,
+  source: Data((value): value is SourceFile => isObject(value)),
+  index: Schema.Number,
+  rendering: Schema.NullOr(RenderingSchema),
+  error: Schema.NullOr(Schema.String),
+  openAtFirst: Schema.Boolean,
+  preparing: Schema.Boolean,
+  kept: Schema.Boolean,
+  filtered: Schema.Boolean,
+  opener: Schema.Boolean,
+  manifest: Schema.Boolean,
+  runStart: Schema.Boolean,
+  runEnd: Schema.Boolean,
+  seats: Schema.String,
+  lineNotes: Schema.String,
+  footNotes: Schema.String,
+});
+type FileProps = typeof FileProps.Type;
+
+// Each file's entry is a component of its own, keyed by its path, since Effect UI keeps
+// one cache of `h.lazy` nodes for each instance and drops from it every call a draw
+// didn't make. A draw of the diff that leaves a file's props as they were doesn't run
+// the file's view, and one that changes them, as a thread on one of its lines does,
+// runs that view alone: it asks for every row, so the rows nothing changed come from
+// its cache. A press in the entry is the diff's own message, which it hands up.
+export const DiffFile = Html.component({
+  name: "DiffFile",
+  props: FileProps,
+  model: Schema.Null,
+  message: DiffMessage,
+  events: DiffMessage,
+}).make({
+  init: () => null,
+  update: ($, message) => $.emit(message),
+  view: (h) => fileEntry(h, h.props),
+});
 
 function keysOf(
   props: DiffProps,
@@ -2901,6 +3001,15 @@ function stepReady(step: DiffModel["step"], derived: Derived): Step | null {
   return { id: step.id, ready };
 }
 
+// Whether the rows a press asked for stand, or nothing will draw them: the file is gone,
+// closed, filtered out or refused.
+function pressReady(pressed: DiffModel["pressed"], derived: Derived): Step | null {
+  if (!pressed) return null;
+  const entry = derived.entries.find(({ path }) => path === pressed.path);
+  const ready = !entry || entry.filtered || !entry.wanted || entry.current;
+  return { id: pressed.id, ready };
+}
+
 // What refuses the whole diff, its markup or its source, with the patch text the box
 // quotes; a manifest or two compared texts have none to quote.
 function refusalOf(props: DiffProps, derived: Derived) {
@@ -2970,7 +3079,10 @@ function view(h: H, props: DiffProps, model: DiffModel) {
             filtered: entry.filtered,
             loaded: entry.rendering !== null,
             open: entry.open,
-            expanded: entry.expandedKey,
+            // The expansion the drawn rows show, which can trail the Model's while
+            // the file draws again, so a reveal waiting on a line of a gap, and the
+            // seats for threads there, are asked again as those rows arrive.
+            expanded: entry.rendering?.expandedKey ?? "",
           })),
         outlets: model.outlets,
         seats: model.seats,
@@ -3013,12 +3125,14 @@ function view(h: H, props: DiffProps, model: DiffModel) {
   const held = sourceOf(props);
   const compared = held !== null && held.before !== undefined;
   const step = stepReady(model.step, derived);
+  const press = pressReady(model.pressed, derived);
   return h.div
     .style({ display: "contents" })
     .onMount(Keys({ scope: keysOf(props, model, derived) }))
     .children(
       drawn,
       step ? h.span.key("step").attr("hidden", "").onMount(StepHold(step)) : null,
+      press ? h.span.key("press").attr("hidden", "").onMount(StepHold(press)) : null,
       ready || failed
         ? h.div
             .key("foot")
@@ -3039,6 +3153,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
                 value: compared ? props.afterText : (props.value ?? null),
                 compared,
                 rendered: records !== null && !failed,
+                refused: failed !== null,
               }),
             )
             .children(
@@ -3108,55 +3223,43 @@ const inView = (props: DiffProps, model: DiffModel, paths: readonly string[]) =>
     : model.rendered;
 };
 
-/** Synchronously apply an updated expansion for `path` through the cached Pierre
- *  renderer when available, so clicking an expand control paints in the same task. */
-function applyExpansion(
-  props: DiffProps,
-  model: DiffModel,
-  path: string,
-  gapKey: string | null,
-  nextRanges: FileExpansion,
-): {
-  expanded: Record<string, FileExpansion>;
-  rendered: Record<string, Rendering>;
-  firstRevealed: string | null;
-  remaining: SeparatorRow | null;
-} {
-  const expanded = { ...model.expanded, [path]: nextRanges };
-  const nextModel: DiffModel = { ...model, expanded };
-  const entry = derive(props, nextModel).entries.find((item) => item.path === path);
-  if (!entry || !("file" in entry.source)) {
-    return { expanded, rendered: model.rendered, firstRevealed: null, remaining: null };
-  }
-  const cached = prepared.get(entry.source.file);
-  if (!cached || cached.overflow !== entry.overflow) {
-    return { expanded, rendered: model.rendered, firstRevealed: null, remaining: null };
-  }
-  const nextRendering = resliceFile(entry.source, cached, entry.expanded);
-  if (!nextRendering) {
-    return { expanded, rendered: model.rendered, firstRevealed: null, remaining: null };
-  }
-  const prev = model.rendered[path];
-  const prevKeys = new Set(
-    (prev?.rows ?? []).flatMap((row) => (row.kind === "line" ? [row.key] : [])),
+/** Where a press on the separator `gapKey` of `path` leaves the user once `rendering`
+ *  draws what it showed: on the gap's `Show all` where a step leaves too few hidden
+ *  lines for another step, since the pressed control goes; on the first line the press
+ *  showed where the gap is gone; and where the pressed control stays, on it. */
+function pressedFocus(
+  { path, gapKey, direction, start, end }: NonNullable<DiffModel["pressed"]>,
+  rendering: Rendering,
+) {
+  const remaining = rendering.rows.find(
+    (row): row is SeparatorRow => row.kind === "separator" && row.gapKey === gapKey,
   );
-  const firstRevealed =
-    nextRendering.rows.find(
-      (row): row is LineRow => row.kind === "line" && !prevKeys.has(row.key),
-    )?.key ?? null;
-  const remaining =
-    gapKey === null
-      ? null
-      : (nextRendering.rows.find(
-          (row): row is SeparatorRow =>
-            row.kind === "separator" && row.gapKey === gapKey,
-        ) ?? null);
-  return {
-    expanded,
-    rendered: { ...model.rendered, [path]: nextRendering },
-    firstRevealed,
-    remaining,
-  };
+  if (remaining)
+    return direction !== "both" && !remaining.chunked
+      ? FocusRow.make({ path, gap: gapKey, line: null })
+      : null;
+  const shown = rendering.rows.find(
+    (row): row is LineRow =>
+      row.kind === "line" &&
+      row.oldLine !== null &&
+      row.oldLine >= start &&
+      row.oldLine <= end,
+  );
+  return shown ? FocusRow.make({ path, gap: null, line: shown.key }) : null;
+}
+
+/** Where a press leaves the user once its hold has asked after its gesture: nowhere
+ *  where the gesture no longer stands, or where the file's rows are not yet current or
+ *  are of another parse than the rows the press was made on. */
+export function pressLanding(
+  pressed: NonNullable<DiffModel["pressed"]>,
+  entry: Pick<Entry, "current" | "rendering"> | undefined,
+  stands: boolean,
+) {
+  const rendering = entry?.current ? entry.rendering : null;
+  return stands && rendering && rendering.fileKey === pressed.fileKey
+    ? pressedFocus(pressed, rendering)
+    : null;
 }
 
 export const Diff = Html.component({
@@ -3178,6 +3281,7 @@ export const Diff = Html.component({
     seats: 0,
     step: null,
     steps: 0,
+    pressed: null,
     arrived: false,
   }),
   subscriptions: ($) =>
@@ -3239,29 +3343,24 @@ export const Diff = Html.component({
           ? $.evolve({ query: "", hold: "" }).run(keepQuery(""))
           : $.model,
     PressedExpand: ($, { path, gapKey, direction, start, end }) => {
-      const nextRanges = mergeRanges($.model.expanded[path], [{ start, end }]);
-      const applied = applyExpansion($.props, $.model, path, gapKey, nextRanges);
-      const next = $.evolve({
-        expanded: applied.expanded,
-        rendered: applied.rendered,
-      }).run(keepExpanded(applied.expanded));
-      if (!applied.remaining && applied.firstRevealed)
-        return next.run(HtmlCommand.focus(LineRef.at(applied.firstRevealed), noop));
-      if (applied.remaining && direction !== "both" && !applied.remaining.chunked)
-        return next.run(
-          HtmlCommand.focus(ExpandRef.at(`${path}\0${gapKey}\0both`), noop),
-        );
-      return next;
+      const expanded = {
+        ...$.model.expanded,
+        [path]: mergeRanges($.model.expanded[path], [{ start, end }]),
+      };
+      const id = $.model.steps + 1;
+      const fileKey = $.model.rendered[path]?.fileKey ?? null;
+      return $.evolve({
+        expanded,
+        steps: id,
+        pressed: { id, path, fileKey, gapKey, direction, start, end },
+      }).run(keepExpanded(expanded));
     },
     ExpandedForLine: ($, { path, start, end }) => {
       const current = $.model.expanded[path];
-      const nextRanges = mergeRanges(current, [{ start, end }]);
-      if (sameRanges(current, nextRanges)) return $.model;
-      const applied = applyExpansion($.props, $.model, path, null, nextRanges);
-      return $.evolve({
-        expanded: applied.expanded,
-        rendered: applied.rendered,
-      }).run(keepExpanded(applied.expanded));
+      const ranges = mergeRanges(current, [{ start, end }]);
+      if (sameRanges(current, ranges)) return $.model;
+      const expanded = { ...$.model.expanded, [path]: ranges };
+      return $.evolve({ expanded }).run(keepExpanded(expanded));
     },
     RenderedFile: ($, { path, rendering }) =>
       $.evolve({ rendered: (rendered) => ({ ...rendered, [path]: rendering }) }),
@@ -3314,7 +3413,17 @@ export const Diff = Html.component({
       }).run(keepFolds(folds));
     },
     CheckedStep: ($, { id, stands }) => {
-      const step = $.model.step;
+      const { step, pressed } = $.model;
+      // A press's rows stand: where its gesture still does, they leave the user on what
+      // the press showed.
+      if (pressed?.id === id) {
+        const cleared = $.evolve({ pressed: null });
+        const entry = derive($.props, $.model).entries.find(
+          ({ path }) => path === pressed.path,
+        );
+        const focus = pressLanding(pressed, entry, stands);
+        return focus ? cleared.run(focus) : cleared;
+      }
       if (step?.id !== id) return $.model;
       const cleared = $.evolve({ step: null });
       return stands

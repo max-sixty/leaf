@@ -129,6 +129,7 @@
    exception: it draws its lists at first paint, with "Lists current" as the control.
    A fixed-height box that scrolls the rows is no answer: a scroller shows no edge until
    it is scrolled, so nothing tells the reader a row is cut off. */
+import { afterDraw } from "../../readings/effect-root.js";
 import { counted } from "../../lib/words.js";
 import { growthIsSeen, whenNone } from "../../dom/geometry.js";
 import { offerAction } from "../../lib/controls.js";
@@ -472,11 +473,25 @@ export function newsNotice() {
   // Its whole label, under the count it shows, is what the preview reads (annotations/preview.js).
   let label = "";
   node.lfPreview = () => (label ? { detail: [label] } : null);
-  // A key on the notice, which stands the user on it, lands them on the thread, since
-  // the notice goes with what it held. A pointer's press takes no focus itself, and
-  // its owner's `open` decides where the press lands: a thread's leaves the user where
-  // they stand, so a reply being written keeps its caret rather than the press taking
-  // it out of the box.
+  pressNews(node, () => open());
+  return {
+    node,
+    set(news: NewsNotice) {
+      keepsText(words, news.text);
+      label = news.label;
+      open = news.open;
+    },
+  };
+}
+
+/** What a press on a notice of news does, on `node`, a notice `newsNotice` built or a
+ * view drew (records/thread/transcript.js): `open` shows what it holds, and answers
+ * where the user goes. A key on the notice, which stands the user on it, lands them on
+ * the thread, since the notice goes with what it held. A pointer's press takes no focus
+ * itself, and its owner's `open` decides where the press lands: a thread's leaves the
+ * user where they stand, so a reply being written keeps its caret rather than the press
+ * taking it out of the box. */
+export function pressNews(node: HTMLElement, open: () => Element | null) {
   node.addEventListener("mousedown", (event) => event.preventDefault());
   const show = () => {
     const currentLocation = focused() === node;
@@ -492,14 +507,6 @@ export function newsNotice() {
       run: show,
     },
   ]);
-  return {
-    node,
-    set(news: NewsNotice) {
-      keepsText(words, news.text);
-      label = news.label;
-      open = news.open;
-    },
-  };
 }
 
 // Every live seat's HeldNews, so an arrival can show what any of them holds of its
@@ -537,7 +544,8 @@ onCurrentLocation((node: Node | null, cause: string) => {
   const keep = node === thread ? () => {} : holdUserPlace();
   if (cause === "press") for (const held of holders) held.redraw(id);
   else showHeld(id);
-  keep();
+  // The views those draws release draw a microtask later (transcript.js).
+  afterDraw(keep);
 });
 
 export type ThreadChange = NonNullable<ReturnType<typeof threadChange>>;

@@ -942,6 +942,40 @@ def test_one_key_keeps_one_keyboard_face_across_the_page(browser, serve):
     assert hint_face["emphasis"] == option["emphasis"]
 
 
+def test_opening_the_target_picker_over_a_panel_thread_paints_its_row_once(
+    browser, serve
+):
+    """Opening the target picker from a thread in the panel puts the thread away and
+    stands the picker's stance in one drawing of the row. When the row still shows
+    Go-to's stance, as on a host whose frame after Escape has not run before the next
+    key, a paint without either stance would write the mode chip's `hidden` and the
+    leaf's label for the picker's paint to put back, which the write watch reports."""
+    url = serve(ADDRESSED_PAGE)
+    for event in THREAD_OBLIGATIONS:
+        append_carried_log_record(serve.page_dir, event)
+    page = open_page(browser, url)
+    open_panel_thread(page, "c-which")
+    page.locator(f"{PANEL_THREAD} #tq-one .lf-pick").first.focus()
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+    # Escape and `s` in one task, so no frame repaints the row between them.
+    page.evaluate(
+        """() => {
+          for (const [key, code] of [["Escape", "Escape"], ["s", "KeyS"]]) {
+            let at = document.activeElement ?? document.body;
+            while (at.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+            at.dispatchEvent(new KeyboardEvent("keydown", {
+              key, code, bubbles: true, composed: true, cancelable: true,
+            }));
+          }
+        }"""
+    )
+    expect(
+        page.locator(".lf-target-picker-hints .lf-target-picker-hint").first
+    ).to_be_visible()
+    expect(page.locator(PANEL_THREAD)).to_have_count(0)
+
+
 def test_a_drag_that_overshoots_the_layer_is_not_a_passage(browser, serve):
     """A hand that runs past the right edge of the document lands in the layer, and the
     browser extends its selection through everything in between — a paragraph and a
@@ -6785,11 +6819,14 @@ def test_enter_selects_the_match_while_a_change_to_the_page_searches_again(
     status = page.locator(".lf-page-search-status")
     # Run the held slices until the search lands on the first match, then change the
     # page's words and run them until the search starts again.
-    page.evaluate(
+    # The count draws a microtask after the slice that moves it, so each poll reads
+    # what the slice before it drew, and runs one more slice only where that wasn't it.
+    page.wait_for_function(
         """() => {
-          const status = document.querySelector(".lf-page-search-status");
-          while (!/ of /.test(status.textContent) && window.__held.length)
-            window.__held.shift()();
+          if (/ of /.test(document.querySelector(".lf-page-search-status").textContent))
+            return true;
+          window.__held.shift()?.();
+          return false;
         }"""
     )
     expect(status).to_have_text("1 of 1")
@@ -6802,10 +6839,10 @@ def test_enter_selects_the_match_while_a_change_to_the_page_searches_again(
     )
     page.wait_for_function(
         """() => {
-          const status = document.querySelector(".lf-page-search-status");
-          while (status.textContent !== "…" && window.__held.length)
-            window.__held.shift()();
-          return status.textContent === "…";
+          if (document.querySelector(".lf-page-search-status").textContent === "…")
+            return true;
+          window.__held.shift()?.();
+          return false;
         }"""
     )
     page.keyboard.press("Enter")
@@ -6838,14 +6875,20 @@ def test_a_step_back_past_the_first_search_match_stays_while_the_search_runs(
     page.get_by_role("searchbox", name="Search page text").fill("needle")
     status = page.locator(".lf-page-search-status")
     # Run the held slices until the search lands on the first match.
-    page.evaluate(
+    # The count draws a microtask after the slice that moves it, so each poll reads
+    # what the slice before it drew, and runs one more slice only where that wasn't it.
+    page.wait_for_function(
         """() => {
-          const status = document.querySelector(".lf-page-search-status");
-          while (!/ of /.test(status.textContent) && window.__held.length)
-            window.__held.shift()();
+          if (/ of /.test(document.querySelector(".lf-page-search-status").textContent))
+            return true;
+          window.__held.shift()?.();
+          return false;
         }"""
     )
+    # The count stays busy while the search still finds, and says so no longer once
+    # it ends, so a listener hears it once.
     expect(status).to_have_text("1 of 1")
+    expect(status).to_have_attribute("aria-busy", "true")
     page.keyboard.press("Shift+Tab")
     expect(status).to_have_text("1 of 1")
     expect(page.locator(".lf-live")).to_have_text("Searching")
@@ -6861,6 +6904,7 @@ def test_a_step_back_past_the_first_search_match_stays_while_the_search_runs(
         }"""
     )
     expect(status).to_have_text("2 of 4")
+    expect(status).not_to_have_attribute("aria-busy", re.compile(".*"))
 
 
 def test_a_step_back_after_the_page_changed_keeps_the_match_it_stood_on(browser, serve):

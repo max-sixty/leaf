@@ -20,7 +20,7 @@
  * after it; and the map with its labels always shown at the column's width, which gave
  * up the quiet resting state.
  *
- * The start row repeats the page title in that map, and on paper, where the outline is
+ * The start row names the document in that map, by its title or a part's label, and on paper, where the outline is
  * the one reading of the route and keeps every word the map says; the in-flow
  * disclosure and the outline beside the body leave it out, since the title stands just
  * above, below or beside them, and their head, the toggle or the "On this page" label,
@@ -410,8 +410,11 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
      * still fade out. Revealed, the paper's box (`::before`) and the labels on the map
      * take the pointer. The layer's own setting stays the same, since every label
      * inherits it: switching it would restyle each label, those off the map too, and
-     * the reveal would cost more on a route of five hundred sections than of ten
-     * (`data-lf-toc-off` marks the labels off the map, lf-toc.js). Each label stands
+     * the reveal would cost more on a route of five hundred sections than of ten. The
+     * rule names the labels on the map by the mark they wear (`data-lf-toc-on`,
+     * lf-toc.js) rather than as links not off it, since the browser restyles every
+     * element a revealing rule names by its class or tag, whatever else the rule asks,
+     * and the map holds only the labels the track has room for. Each label stands
      * at its marker's place, hanging half a line above it. Go-to shows the labels at once
      * rather than fading them in: it reads which controls show once the frame arming paints
      * is drawn, and a fade begun that frame still stands at opacity 0, so the labels would
@@ -437,9 +440,7 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
       opacity: 1;
     }
     lf-toc:is(:hover, [data-lf-focus-within]) .lf-toc-labels::before,
-    lf-toc:is(:hover, [data-lf-focus-within])
-      .lf-toc-labels
-      .lf-toc-link:not([data-lf-toc-off]) {
+    lf-toc:is(:hover, [data-lf-focus-within]) .lf-toc-labels [data-lf-toc-on] {
       pointer-events: auto;
     }
     @scope (body[data-lf-go-to-active] lf-toc) {
@@ -448,7 +449,7 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
         transition: none;
       }
       :scope:is(lf-toc) .lf-toc-labels::before,
-      :scope:is(lf-toc) .lf-toc-labels .lf-toc-link:not([data-lf-toc-off]) {
+      :scope:is(lf-toc) .lf-toc-labels [data-lf-toc-on] {
         pointer-events: auto;
       }
     }

@@ -8,7 +8,6 @@ import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 
 const WorktreeProps = Schema.Struct({
   ...widgetProps,
-  id: Schema.String,
   label: Schema.String,
   path: Schema.String,
   identity: Schema.String,
@@ -29,7 +28,7 @@ const Worktree = Html.component({
   init: () => ({}),
   update: {},
   view: (h) => {
-    const { id, label, path, identity, status, files, binary, additions, deletions } =
+    const { label, path, identity, status, files, binary, additions, deletions } =
       h.props;
     // Counts already say a row changed; only Clean/Unavailable need another word.
     const word =
@@ -37,7 +36,7 @@ const Worktree = Html.component({
     return h.details
       .class("lf-worktree-disclosure")
       .attr("open", h.props.open ? "" : undefined)
-      .attr("data-lf-open-key", `worktree:${id}`)
+      .attr("data-lf-open-key", "fold")
       .children(
         h.summary
           .class("lf-worktree-summary lf-disclosure-marker")
@@ -86,7 +85,6 @@ defineWidget("lf-worktree", Worktree, {
     const branch = host.getAttribute("branch");
     const head = host.getAttribute("head");
     return {
-      id: host.getAttribute("id") ?? "",
       label: host.getAttribute("label") ?? "",
       path: host.getAttribute("path") ?? "",
       identity: [branch || (head ? "Detached HEAD" : null), head?.slice(0, 8)]

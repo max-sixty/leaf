@@ -694,11 +694,16 @@
     margin-block: 0;
   }
   .lf-margin-thread
-    .lf-page-thread:has(> .lf-thread-transcript[data-lf-more-above])
+    .lf-page-thread:has(
+      > .lf-thread-transcript-box > .lf-thread-transcript[data-lf-more-above]
+    )
     > .lf-thread-jump[data-lf-jump="start"],
   .lf-margin-thread
-    .lf-thread-transcript[data-lf-more-below]:not([data-lf-awaits])
-    ~ .lf-thread-jump[data-lf-jump="end"] {
+    .lf-page-thread:has(
+      > .lf-thread-transcript-box
+        > .lf-thread-transcript[data-lf-more-below]:not([data-lf-awaits])
+    )
+    > .lf-thread-jump[data-lf-jump="end"] {
     opacity: 1;
     visibility: visible;
   }

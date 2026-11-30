@@ -369,8 +369,8 @@ def test_the_reference_keeps_its_top_and_search_still_when_filtering(
             expect(reference).to_be_hidden()
 
 
-def test_the_reference_keeps_local_search_state_on_one_lit_surface(browser, serve):
-    """Filtering and selection update one stable search surface through Lit.
+def test_the_reference_keeps_local_search_state_on_one_surface(browser, serve):
+    """Filtering and selection update one stable search surface.
 
     The input owns its native value and caret while the projected result model owns the
     selected command. Filtering a selection out clears it rather than retaining a hidden
@@ -411,8 +411,9 @@ def test_the_reference_keeps_local_search_state_on_one_lit_surface(browser, serv
     row = result
     expect(row).to_have_attribute("aria-selected", "true")
     assert search.evaluate(
-        "input => input.ariaActiveDescendantElement?.id"
-    ) == row.get_attribute("id")
+        "(input, row) => input.ariaActiveDescendantElement === row",
+        row.element_handle(),
+    )
     assert page.evaluate(
         """() =>
           window.__commandReferenceSearch === document.querySelector(
@@ -584,8 +585,9 @@ def test_the_reference_reads_the_same_way_twice(browser, serve):
 def test_the_reference_lists_each_of_the_panel_s_keys_once(browser, serve):
     """Read once for the leaf's menu and once for the open view, the floating panel's
     section would list ↑ ↓ Home End twice under the same words. One walk over the open
-    view's list, the menu's among them, lists each key once, beside the ← → that turn
-    the panel's tabs."""
+    view's list, the menu's among them and Versions' Compare buttons too, lists each
+    walk key once, beside the ← → that turn the panel's tabs and the ← → that cross a
+    version row to its Compare."""
     page = open_page(browser, serve(LONG_PAGE))
     page.keyboard.press("?")
     expect(page.locator(".lf-command-reference")).to_be_visible()
@@ -611,8 +613,11 @@ def test_the_reference_lists_each_of_the_panel_s_keys_once(browser, serve):
         ("panel.floating.rows.first", "First row"),
         ("panel.floating.rows.last", "Last row"),
         ("panel.floating.tabs", "Move through the tabs"),
+        ("panel.floating.versions.column", "Switch between version and Compare"),
     ], rows
-    assert [keys for _, keys, _ in rows] == ["↑", "↓", "home", "end", "← →"], rows
+    assert [keys for _, keys, _ in rows] == ["↑", "↓", "home", "end", "← →", "← →"], (
+        rows
+    )
 
 
 def test_the_reference_keeps_its_count_line_whole_above_the_results(browser, serve):

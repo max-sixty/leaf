@@ -63,7 +63,8 @@ const Card = Mount.makeStream(
     Stream.callback                     ((queue) =>
       Effect.acquireRelease(
         Effect.sync(() => {
-          card.classList.add("lf-gloss-popover", "lf-popover");
+          for (const name of ["lf-gloss-popover", "lf-popover"])
+            card.classList.toggle(name, true);
           keeps(card, "role", "note");
           const controller = new AbortController();
           const { signal } = controller;

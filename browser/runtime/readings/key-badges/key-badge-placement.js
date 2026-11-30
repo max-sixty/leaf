@@ -197,8 +197,8 @@ export function keyBadgePlacement() {
   // that place, pulled back inside the window, covers no other control and no chrome or
   // badge, and otherwise moves to the first corner whose place does, failing every one
   // keeping the first corner's place where that is free. A
-  // chip with no room is hidden rather than removed, so a pass that changes nothing
-  // writes nothing.
+  // chip with no room is hidden at its seat rather than removed (chip-seats.js,
+  // `place`), so a pass that changes nothing writes nothing.
   function paint(seats                              , chips                        ) {
     const { right, bottom } = layoutWindow();
     const measured = chips.map((one) => ({
@@ -208,7 +208,7 @@ export function keyBadgePlacement() {
     const free = (box     , owner         ) =>
       box.right > box.left && box.bottom > box.top && clear(box, owner);
     const seated = [];
-    for (const { chip, seat, owner, corner, box: start } of measured) {
+    for (const { seat, owner, corner, box: start } of measured) {
       const corners                     = [
         [corner.left, corner.top],
         [corner.right, corner.top],
@@ -238,8 +238,7 @@ export function keyBadgePlacement() {
       seatedCorner.set(seat, Math.max(places.indexOf(box), 0));
       seated.push({
         seat,
-        chip,
-        shows: reserve(box, owner),
+        hidden: !reserve(box, owner),
         target: owner,
         at: corner,
         start,
@@ -249,9 +248,6 @@ export function keyBadgePlacement() {
     }
     // Written once every chip is placed: a chip takes no presses (chrome.css,
     // `.lf-chip-seat`), so none is in the stack another chip's place reads.
-    for (const { chip, shows } of seated)
-      if (shows) chip.style.removeProperty("visibility");
-      else chip.style.visibility = "hidden";
     seats.place(seated);
   }
 

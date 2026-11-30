@@ -4,17 +4,29 @@
    targets, and the target picker's map of addressable elements. Arming reads a
    scene, gives each member an opaque prefix-free code, and paints a chip on it. Typed
    letters narrow the map, Tab walks it aloud, Enter takes the one just heard, and
-   Escape gives a letter back. A letter that names nothing is reported and the current
-   map is left alone, because a mistyped route should not cost the user the letters
-   they had right. A scroll holds the map as it stands, each chip riding with what it
-   names, and the map is read and seated again once the scroll settles, so a target
-   arriving mid-scroll is named at rest rather than on the frame it appears.
+   Escape gives a letter back. A letter that names nothing is spoken, shown as a
+   transient panel notice paired with the leaf's shake until the next valid step or
+   exit, and leaves the current map alone, because a mistyped route should not cost the
+   user the letters they had right. A scroll holds the map as it stands, each chip
+   riding with what it names, and the map is read and seated again once the scroll
+   settles, so a target arriving mid-scroll is named at rest rather than on the frame it
+   appears.
    A candidate is revalidated against a fresh reading before it is taken, so a target
-   that left the scene cannot be worked by a stale label. Disabled character routes
-   remove their chips and spoken codes; the target inventory and Tab/Enter walk remain.
+   that left the scene cannot be worked by a stale label. Taking a visible chip leaves a
+   brief pressed-state afterimage at its viewport seat while the action runs immediately
+   (the user chose this zero-delay fade over a pre-action beat, a target flash, or a
+   panel chord echo, keeping input unblocked and finishing the pressed-keycap grammar
+   multi-letter codes already begin); a Go-to command with no chip on screen confirms
+   its chord over the stance's anchor through the same afterimage (`confirmChord`).
+   Disabled character routes remove their chips and spoken codes; the target inventory
+   and Tab/Enter walk remain.
 
-   What the members are, what a chip says, what taking one does, and where chrome stands
-   belong to the caller. Everything above is here once.
+   What the members are, what taking one does, and where chrome stands belong to the
+   caller, which also names the class and marks of its chips (`ChipFace`). Everything
+   above is here once, and so is how a chip draws: one Effect UI component
+   (`HintChip`) in each member's seat (chip-seats.js), drawn from the member's code,
+   the letters typed and where the walk stands, and another (`TakenChip`) for the
+   afterimage a taken chip leaves.
 
    A hint code is generated from a caller-owned alphabet. Replacing one leaf with all of
    its children keeps the result prefix-free while leaving most targets on one letter;
@@ -39,18 +51,24 @@ import {
   hasRows,
   spell,
 } from "../../dom/keyboard/bindings.js";
-import { html, render } from "/vendor/lit.js";
+import { Html, Schema } from "/vendor/effect-ui.js";
+import { signal } from "/vendor/signals-core.js";
 import {
+  KeySequence,
   keySequenceModel,
-  keySequenceTemplate,
+  progressSteps,
 } from "../../dom/keyboard/key-sequence.js";
+import { afterDraw, mountChrome } from "../effect-root.js";
 import { saying } from "../../dom/keyboard/control-keys.js";
 import { clamp, overlaps, overlapsAcross } from "../../dom/rect.js";
 import { chipSeats } from "./chip-seats.js";
 import { coverBoxes, layoutWindow } from "../../dom/geometry.js";
 import { scrollDrawn, scrolling, watchScrollEnds } from "../../dom/arrivals.js";
 import { nextFrame } from "../../lib/frame-pass.js";
-import { announce } from "../../transport/notifications.js";
+import { layoutPx } from "../../lib/keeps.js";
+import { motionTime } from "../../lib/motion-timing.js";
+import { motionPlays, playMotion } from "../../dom/motion.js";
+import { announce, gesture, notice } from "../../transport/notifications.js";
 import { repaint } from "../../dom/repaint.js";
 
 
@@ -172,11 +190,11 @@ function nearestOpenTop(
 // chip in its seat first and provide the visible rectangle each chip names and the
 // place `at` its seat is drawn from; each face is read there, and the answer is where
 // each seat stands (chip-seats.js), its `box` a barrier for a following pass. A chip
-// withheld for want of a seat that reads as its target's stays where it was drawn,
-// hidden rather than removed, so a pass that changes nothing writes nothing.
-// `placement` chooses the corner, before or above the target (`seatHints`).
+// withheld for want of a seat that reads as its target's stays where it was drawn, its
+// seat hidden rather than removed (`revealed`), so a pass that changes nothing moves
+// nothing. `placement` chooses the corner, before or above the target (`seatHints`).
 function spreadHints(
-  seats                              ,
+  seats                                                         ,
   hints
 
 
@@ -192,10 +210,9 @@ function spreadHints(
       getComputedStyle(document.documentElement).getPropertyValue("--lf-focus-ring-w"),
     ) || 0;
   const faces = hints.map((hint) => {
-    const { chip, box: start } = seats.measure(hint.seat, hint.at);
+    const { box: start } = seats.measure(hint.seat, hint.at);
     return {
       start,
-      chip,
       target: hint.target,
       ...(hint.placement === undefined ? {} : { placement: hint.placement }),
       barriers: hint.barriers,
@@ -208,19 +225,15 @@ function spreadHints(
     viewport: layoutWindow(),
     browsed,
   });
-  return seated.map(({ face, box }) => {
-    if (box) face.chip.style.removeProperty("visibility");
-    else face.chip.style.visibility = "hidden";
-    return {
-      seat: face.hint.seat,
-      target: face.hint.element,
-      at: face.hint.at,
-      start: face.start,
-      box: box ?? face.start,
-      held: Boolean(box?.held || face.target.clippedTop),
-      withheld: !box,
-    };
-  });
+  return seated.map(({ face, box }) => ({
+    seat: face.hint.seat,
+    target: face.hint.element,
+    at: face.hint.at,
+    start: face.start,
+    box: box ?? face.start,
+    held: Boolean(box?.held || face.target.clippedTop),
+    withheld: !box,
+  }));
 }
 
 // Whether `outer` encloses `inner` and is larger across or down: an equal box is the same
@@ -536,11 +549,108 @@ export function seatHints                    (
   return faces.map((face) => ({ face, box: boxes.get(face) ?? null }));
 }
 
-// Settles once the scene arming paints has been drawn (`arm`).
-const armingDrawn = () =>
-  scrollDrawn() ??
-  new Promise((drawn) => nextFrame(() => nextFrame(() => drawn(undefined))));
+// Whether the scene arming paints is still arriving. Chrome may be on its way to its
+// rest, as the floating panel's box is while it takes the size of a view the user opened
+// as they pressed, revealing the view's rows only as its edges reach them, so a row
+// below the edge reads as covered. A motion on the document's timeline may not yet have
+// drawn a frame past its start, as a fade that began at the press stands at opacity 0
+// until then, which a busy host can put off past the frame arming paints. Only a motion
+// that moves forward on the document's timeline ever passes its start: a scroll-driven
+// one whose scroller can't scroll stays pending until it can, and one held at a rate of
+// zero stands at its start for good.
+const arriving = () =>
+  !sameBoxes(coverBoxes(), coverBoxes(null, { rest: true })) ||
+  document
+    .getAnimations()
+    .some(
+      (played) =>
+        played.timeline === document.timeline &&
+        played.playState === "running" &&
+        played.playbackRate > 0 &&
+        (played.pending || Number(played.currentTime ?? 0) <= 0),
+    );
 
+const frame = () => new Promise((drawn) => nextFrame(() => drawn(undefined)));
+// Looks again each frame while the scene is arriving and `wanted` still holds, so a map
+// disarmed meanwhile stops looking.
+const arrived = (wanted               )                               =>
+  wanted() && arriving() ? frame().then(() => arrived(wanted)) : undefined;
+// Settles once the scene arming paints has been drawn (`arm`), the frame a scroll just
+// written draws (dom/arrivals.js, `scrollDrawn`) or else two frames, and has arrived.
+const armingDrawn = (wanted               ) =>
+  Promise.resolve(scrollDrawn() ?? frame().then(frame)).then(() => arrived(wanted));
+
+// What a chip says, the same way in every map (`HintChip`): its member's code, as keys
+// with those the user has typed so far marked, whether the walk stands on it, and what
+// its caller marks it with. Where the character routes are off it names the key that
+// takes it, Enter, and shows only while the walk stands on it (`shown`): every such
+// chip is drawn and seated with that face, and only the one the walk stands on wears
+// its marks. `inside` hangs it inside its target's top edge, for a target that starts
+// above the window.
+const HintChipProps = Schema.Struct({
+  code: Schema.String,
+  typed: Schema.String,
+  current: Schema.Boolean,
+  native: Schema.Boolean,
+  className: Schema.String,
+  inside: Schema.Boolean,
+  marks: Schema.Record(Schema.String, Schema.String),
+});
+const ENTER = { text: spell("Enter"), keys: [spell("Enter")], spoken: "Enter" };
+const TAKE = keySequenceModel([{ ...ENTER, state: "neutral" }]);
+const TAKEN = keySequenceModel([{ ...ENTER, state: "pressed" }]);
+const HintChip = Html.component({
+  name: "HintChip",
+  props: HintChipProps,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) => {
+    const { code, typed, current, native, className, inside, marks } = h.props;
+    return native
+      ? h.span
+          .class("lf-key-hint", current && "lf-current", inside && "lf-in")
+          .attr("data-lf-hint-native", current ? "Enter" : undefined)
+          .children(KeySequence(h, TAKE))
+      : h.span
+          .class(
+            "lf-key-badge lf-key-hint",
+            className,
+            current && "lf-current",
+            inside && "lf-in",
+          )
+          .attr("data-lf-hint-code", code)
+          .attrs(marks)
+          .children(
+            KeySequence(h, keySequenceModel(progressSteps([...code], [...typed]))),
+          );
+  },
+});
+
+// The afterimage a taken chip or completed chord leaves (`flashChip`, `confirmChord`):
+// its keys, every one pressed, in the box the session stands where the chip stood.
+const TakenChip = Html.component({
+  name: "TakenChip",
+  props: Schema.Struct({ steps: Schema.Array(Schema.String), native: Schema.Boolean }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) =>
+    KeySequence(
+      h,
+      h.props.native
+        ? TAKEN
+        : keySequenceModel(progressSteps(h.props.steps, h.props.steps)),
+    ),
+});
+
+// What a caller says of each member's chip: the key that keeps its seat from one
+// paint to the next, the class its layer's rules name its chips by, whether it hangs
+// inside its target (`inside`), and the caller's own data marks.
 
 
 
@@ -581,9 +691,10 @@ const armingDrawn = () =>
    narrowing the map, by a letter or by `kept`, hides the chips it rules out and moves
    none, so the chips the user is reading stay where they stood. A walk holds the seats
    too, except where it reaches a withheld chip, which seats the map again with that chip
-   first (`seatHints`, `browsed`). A paint between readings measures nothing, and Lit
-   writes only the faces that changed, so a Tab writes the two chips it moves between
-   however many the map holds. The map is read and seated again once a scroll settles,
+   first (`seatHints`, `browsed`). A paint between readings measures nothing, and a
+   chip draws only where what it says changed, so a Tab redraws the two chips it moves
+   between and a typed letter those whose codes start with it, however many the map
+   holds. The map is read and seated again once a scroll settles,
    on a resize, when the chrome comes to cover other boxes, as a panel view the user
    opens does, when a member leaves the document, and when the caller invalidates it.
    Between readings a chip rides its target by its anchor (chip-seats.js), so a
@@ -601,60 +712,191 @@ const armingDrawn = () =>
    wait for the scene to settle. A map armed into a page already in flight has stood
    still for nobody, and shows nothing until it settles rather than putting codes on a
    scene that is leaving. */
-export function createHintSession
-
-
- ({
+export function createHintSession                            ({
   layer,
   read,
   identity,
   kept = () => true,
   layout,
-  template,
   take: takeCandidate,
   words,
-}                          ) {
+}                       ) {
   let armed = false;
   let prefix = "";
   let candidates      = [];
   // Where the audible walk stands in `hinted()`, or -1 when no hint has been heard.
   let at = -1;
   let stale = false;
+  // Whether an armed map is yet to be read (`arm`).
+  let unread = false;
   // The members `kept` keeps, taken when the map is read or `kept` changes.
   let mapped      = [];
   // What the seats were measured against, until a new reading: the chrome's barriers,
   // and the members withheld.
   let seating                                                       = null;
-  const seats = chipSeats(layer);
+  // The draw whose chips are yet to be measured and seated (`draw`), which a newer
+  // draw or reading replaces.
+  let seatingDrawn                = null;
+  // The member whose chip was last drawn as the one the walk stands on (`show`).
+  let drawnCurrent               ;
+  const seats = chipSeats(layer, HintChip);
   // The row that takes the member the walk stands on (`walkRows`), whose key a heard
   // member says.
   let choosing            = [];
+  // The fading pressed-chip afterimage of the last taken hint, if one is still playing:
+  // what puts away its node and the root drawing in it (`TakenChip`), and its motion.
+  let confirming                                                       = null;
+  // Bumped on each miss and cleared on any valid step or exit so a miss notice retires
+  // as soon as the user recovers or leaves the sequence.
+  const miss = signal(0);
+  const clearMiss = () => {
+    if (miss.peek()) miss.value = 0;
+  };
 
-  const members = () => mapped;
+  function clearConfirm() {
+    if (!confirming) return;
+    const { putAway, animation } = confirming;
+    confirming = null;
+    animation.cancel();
+    putAway();
+  }
+
+  function animateConfirm(ghost             , putAway            , duration        ) {
+    const animation = playMotion(
+      ghost,
+      [
+        { opacity: 1, transform: "scale(1.08)", offset: 0, easing: "ease-out" },
+        { opacity: 1, transform: "scale(1)", offset: 0.43, easing: "ease-out" },
+        { opacity: 0, transform: "scale(0.98)", offset: 1 },
+      ],
+      { duration, easing: "linear" },
+    );
+    if (!animation) {
+      putAway();
+      return false;
+    }
+    const record = { putAway, animation };
+    confirming = record;
+    const cleanup = () => {
+      if (confirming !== record) return;
+      confirming = null;
+      putAway();
+    };
+    animation.finished.then(cleanup, cleanup);
+    return true;
+  }
+
+  function flashChip(candidate   ) {
+    clearConfirm();
+    if (!motionPlays()) return false;
+    const [plan] = layout([candidate]);
+    const seat = plan ? seats.seated(plan.face.key) : null;
+    const chip = seat?.firstElementChild;
+    if (!seat || !(chip instanceof HTMLElement) || seat.style.visibility === "hidden")
+      return false;
+    const duration = motionTime("--lf-motion-hint-confirm", layer);
+    if (!(duration > 0)) return false;
+    const rect = chip.getBoundingClientRect();
+    const ghost = document.createElement("span");
+    ghost.className = "lf-hint-confirm";
+    ghost.dataset.lfHintConfirm = candidate.code;
+    ghost.style.left = layoutPx(rect.left);
+    ghost.style.top = layoutPx(rect.top);
+    const taken = mountChrome(
+      TakenChip,
+      { steps: [...candidate.code], native: !enabled(candidate) },
+      ghost,
+    );
+    const putAway = () => {
+      taken.close();
+      ghost.remove();
+    };
+    layer.append(ghost);
+    return animateConfirm(ghost, putAway, duration);
+  }
+
+  // A map not yet read has no chip seated to flash, so it finds no match.
+  function confirm(code        ) {
+    const match = hinted().find((candidate) => candidate.code === code);
+    return Boolean(match && flashChip(match));
+  }
+
+  // Confirm a completed sequence with no on-screen chip (such as `g H` or `g p`) above
+  // `anchor`, reusing the same pressed-keycap afterimage.
+  function confirmChord(
+    steps                   ,
+    anchor                                                                  ,
+  ) {
+    clearConfirm();
+    if (!motionPlays() || !steps.length || !anchor) return false;
+    const duration = motionTime("--lf-motion-hint-confirm", layer);
+    if (!(duration > 0)) return false;
+    const anchorRect =
+      anchor instanceof Element ? anchor.getBoundingClientRect() : anchor;
+    const view = layoutWindow();
+    const ghost = document.createElement("span");
+    ghost.className = "lf-hint-confirm";
+    ghost.dataset.lfHintConfirm = steps.join(" ");
+    const taken = mountChrome(TakenChip, { steps: [...steps], native: false }, ghost);
+    const putAway = () => {
+      taken.close();
+      ghost.remove();
+    };
+    layer.append(ghost);
+    const size = ghost.getBoundingClientRect();
+    const gap = 10;
+    const left = clamp(
+      anchorRect.left + (anchorRect.width - size.width) / 2,
+      view.left + gap,
+      Math.max(view.left + gap, view.right - size.width - gap),
+    );
+    const top = clamp(
+      anchorRect.top - size.height - gap,
+      view.top + gap,
+      Math.max(view.top + gap, view.bottom - size.height - gap),
+    );
+    ghost.style.left = layoutPx(left);
+    ghost.style.top = layoutPx(top);
+    return animateConfirm(ghost, putAway, duration);
+  }
+
   const hinted = () => mapped.filter(({ code }) => code.startsWith(prefix));
+  // Reads a map armed but not yet read, for a key that needs it before the scene arming
+  // paints has been drawn (`arm`).
+  const ready = () => {
+    if (!unread) return;
+    unread = false;
+    hold(read());
+  };
+  // Whether the map may hold a member: until it is read, it may, so a caller's rows and
+  // words stand as they will for a map that holds members, and change only where the
+  // reading finds none.
+  const offered = () => unread || mapped.length > 0;
   const enabled = (candidate   ) => [...candidate.code].every(bindingEnabled);
-  const shown = (plan                  ) =>
-    enabled(plan.candidate) || plan.candidate === hinted()[at];
-  const nativeTake = keySequenceModel([
-    { text: spell("Enter"), keys: [spell("Enter")], state: "neutral", spoken: "Enter" },
-  ]);
-  const face = (plan                            ) =>
-    !enabled(plan.candidate)
-      ? html`<span
-          class=${`lf-key-hint lf-current${plan.model.className.includes(" lf-in") ? " lf-in" : ""}`}
-          data-lf-hint-native="Enter"
-          >${keySequenceTemplate(nativeTake)}</span
-        >`
-      : template(plan.model);
+  // Whether a plan's chip shows, the walk standing on `heard`.
+  const shown = (plan                  , heard               ) =>
+    enabled(plan.candidate) || plan.candidate === heard;
+  // What `plan`'s chip says (`HintChip`), the walk standing on `heard`.
+  const chip = (plan                                  , heard               ) => ({
+    code: plan.candidate.code,
+    typed: prefix,
+    current: plan.candidate === heard,
+    native: !enabled(plan.candidate),
+    className: plan.face.className,
+    inside: plan.face.inside ?? false,
+    marks: plan.face.marks ?? {},
+  });
 
   // Every way the map is replaced whole puts the user back at its head, with no letters
   // typed and nothing heard. Whether the page is moving is a fact about the page rather
   // than about the map (dom/arrivals.js, `scrolling`).
   function hold(found     ) {
+    clearMiss();
     prefix = "";
     at = -1;
     stale = false;
     seating = null;
+    seatingDrawn = null;
     candidates = found;
     mapped = found.filter(kept);
     return found;
@@ -678,25 +920,35 @@ export function createHintSession
   // it stood until the next rendering update (dom/arrivals.js, `scrollDrawn`), so a map
   // read then would name a margin entry the thread card the walk opened is arriving to
   // cover, and Tab would walk to it. Arming changes the scene too, in the frame it
-  // paints: a decision's picks show again once their digits go, and a panel view or a
-  // thread card that began to fade in as the user pressed shows its controls from that
-  // frame on. Armed before then, the map is read at once, for a
-  // key typed meanwhile, and shows no chip (`paint`); it is read again once that scene is drawn,
-  // unless a letter typed meanwhile holds it, so no code the user sees changes as the
-  // map settles. `then` hears what the map found then, unless the user has typed or
-  // walked meanwhile.
+  // paints: a decision's picks show again once their digits go. A panel view the user
+  // opened as they pressed shows all its controls only once its fade has begun and the
+  // panel's box has reached its new size (`arriving`). So the map is read once that scene
+  // is drawn and has arrived, and shows no chip before then (`paint`). A key typed
+  // meanwhile reads it at once (`ready`), and it is read again once the scene has
+  // arrived unless a letter typed meanwhile holds it, so no code the user sees changes
+  // as the map settles. Until it is read, the map may hold members (`offered`), so a
+  // caller's rows and words change once, where the reading finds none, rather than going
+  // as `g` is pressed and coming back as the chips show. `then` hears what the map found,
+  // unless the user has typed or walked meanwhile. Rejected: reading the map as it is
+  // armed as well, for a key typed in those frames, which tested every member in view
+  // twice on each arming.
   let reading                          = null;
   function arm(then                       = () => {})                {
+    clearConfirm();
     armed = true;
-    hold(read());
-    const drawn = (reading = armingDrawn());
+    hold([]);
+    unread = true;
+    const drawn                   = (reading = armingDrawn(
+      () => armed && reading === drawn,
+    ));
     return drawn.then(() => {
       if (!armed || reading !== drawn) return;
       reading = null;
       // A letter or a walk meanwhile has answered in its own words, which the map's
       // would cut off.
       const answered = prefix !== "" || at >= 0;
-      if (!prefix) readAgain();
+      if (unread) ready();
+      else if (!prefix) readAgain();
       if (!answered) then(candidates);
       repaint();
     });
@@ -705,6 +957,7 @@ export function createHintSession
   function disarm() {
     armed = false;
     reading = null;
+    unread = false;
     hold([]);
     seats.clear();
   }
@@ -713,6 +966,8 @@ export function createHintSession
   // its reading and its seats, and shows the members `kept` keeps with no letters typed.
   // It answers them, for a caller that speaks their number in this press.
   function narrow() {
+    ready();
+    clearMiss();
     prefix = "";
     at = -1;
     mapped = candidates.filter(kept);
@@ -723,6 +978,7 @@ export function createHintSession
   // The scene the caller reads has changed meaning, as the character routes it may
   // show have: the frame that paints reads it again.
   function invalidate() {
+    clearMiss();
     prefix = "";
     at = -1;
     stale = true;
@@ -733,18 +989,30 @@ export function createHintSession
     const current = read();
     const found =
       candidate && current.find((one) => identity(one) === identity(candidate));
-    if (found) return takeCandidate(found);
+    if (found) {
+      flashChip(candidate);
+      return takeCandidate(found);
+    }
     hold(current);
     announce("That target is no longer visible. The hints are reset.");
     repaint();
   }
 
   function type(key        ) {
+    ready();
     const next = prefix + key;
-    if (!members().some(({ code }) => code.startsWith(next))) {
+    if (!mapped.some(({ code }) => code.startsWith(next))) {
+      const stamp = miss.peek() + 1;
+      miss.value = stamp;
       announce(`No hint ${next}. The current hints are unchanged.`);
+      notice(`No hint ${next}`, {
+        announce: false,
+        stands: () => miss.value === stamp,
+      });
+      gesture("error");
       return;
     }
+    clearMiss();
     prefix = next;
     at = -1;
     const complete = hinted().find(({ code }) => code === prefix);
@@ -754,8 +1022,10 @@ export function createHintSession
   }
 
   function walk(direction      ) {
+    ready();
     const targets = hinted();
     if (!hasRows(targets)) return;
+    clearMiss();
     // Nothing heard yet, the walk starts at whichever end it walks from. Every hint
     // stands on screen, so the step says no position.
     const target = cycledRow(targets, targets[at], direction);
@@ -771,6 +1041,7 @@ export function createHintSession
   // own next step on false.
   function backOneLetter() {
     if (!prefix) return false;
+    clearMiss();
     prefix = prefix.slice(0, -1);
     at = -1;
     announce(prefix ? `Hint ${prefix}.` : words.all);
@@ -783,7 +1054,7 @@ export function createHintSession
   // `choose`, and decides `when` the walk is offered.
   function walkRows({
     id,
-    when = () => members().length > 0,
+    when = offered,
     choose,
   }
 
@@ -824,73 +1095,100 @@ export function createHintSession
     ];
   }
 
-  // Seats every member's chip, whatever narrowing or character routes leave showing,
-  // and stands the seats of the chips that show where the seating puts them. Widening
-  // the map onto a chip with no seat seats the whole map anew.
+  // Seats every member's chip where the seating puts it, whatever narrowing or character
+  // routes leave showing, and shows those that show (`revealed`), so a walk or a letter
+  // that shows another chip finds it seated and drawn. A chip whose seat stood draws its
+  // new face in Effect UI's flush (chip-seats.js), so the chips are measured once that
+  // draw has committed, before the frame paints.
   function draw(plans                           , barriers               ) {
     const browsed = hinted()[at];
-    const drawn = plans.map((plan) => {
-      const seat = seats.seat(plan.model.key);
-      render(face(plan), seat);
-      const element = identity(plan.candidate);
-      return {
-        seat,
-        element,
-        at: { left: plan.left, top: plan.top },
-        target: plan.target,
-        placement: plan.placement,
-        barriers: coverBoxes(element),
-        browsed: plan.candidate === browsed,
-      };
-    });
-    // The coded map is spread around the fixed chrome.
-    const placed = plans.length ? spreadHints(seats, drawn) : [];
-    const showing = new Set(showable(plans));
-    seats.place(
-      placed.filter((_, index) => {
-        const plan = plans[index];
-        return plan !== undefined && showing.has(plan);
-      }),
-    );
-    seating = {
-      barriers,
-      withheld: new Set(
-        plans.flatMap(({ candidate }, index) =>
-          placed[index]?.withheld ? [candidate] : [],
+    // What each member keeps clear of is read before any chip draws, so the reads share
+    // the layout the paint began with rather than each forcing one after a chip's write.
+    const kept = plans.map((plan) => coverBoxes(identity(plan.candidate)));
+    const drawn = plans.map((plan, index) => ({
+      seat: seats.draw(plan.face.key, chip(plan, browsed)),
+      element: identity(plan.candidate),
+      at: { left: plan.left, top: plan.top },
+      target: plan.target,
+      placement: plan.placement,
+      barriers: kept[index] ?? [],
+      browsed: plan.candidate === browsed,
+    }));
+    drawnCurrent = browsed;
+    const pass = (seatingDrawn = {});
+    afterDraw(() => {
+      if (seatingDrawn !== pass) return;
+      seatingDrawn = null;
+      // The coded map is spread around the fixed chrome.
+      const placed = plans.length ? spreadHints(seats, drawn) : [];
+      seating = {
+        barriers,
+        withheld: new Set(
+          plans.flatMap(({ candidate }, index) =>
+            placed[index]?.withheld ? [candidate] : [],
+          ),
         ),
-      ),
-    };
+      };
+      seats.place(placed, revealed(showable(plans)));
+    });
   }
 
   // The plans whose chips show: those the narrowing keeps, as far as the character
   // routes show them.
   function showable(plans                           ) {
-    const narrowed = new Set(hinted());
-    return plans.filter((plan) => narrowed.has(plan.candidate) && shown(plan));
+    const narrowed = hinted();
+    const heard = narrowed[at];
+    const kept = new Set(narrowed);
+    return plans.filter((plan) => kept.has(plan.candidate) && shown(plan, heard));
   }
 
   // Whether the seats still stand for the whole map's `plans`, which the map's reading
   // holds where they were seated: the chrome's barriers stand where the seats were
   // measured against them, every chip that shows has a seat, and the walk is not on a
   // withheld chip, which seats the map again with that chip first (`seatHints`,
-  // `browsed`).
+  // `browsed`). Seats a draw has yet to measure stand for no one: a paint before that
+  // draw has committed draws again, for the map as it then stands.
   function standing(plans                           , barriers               ) {
-    if (!seating) return false;
+    if (!seating || seatingDrawn) return false;
     const heard = hinted()[at];
     return (
       !(heard && seating.withheld.has(heard)) &&
-      showable(plans).every(({ model }) => seats.seated(model.key)) &&
+      showable(plans).every(({ face }) => seats.seated(face.key)) &&
       sameBoxes(barriers, seating.barriers)
     );
   }
 
-  // Shows the chips of `plans` in the seats they stand in, and hides every other.
+  // Draws the chips of the `plans` that show in the seats they stand in, and shows them
+  // (`reveal`). The chip last drawn as the one the walk stands on is drawn again where
+  // the walk has left it, though it no longer shows, so no hidden chip says it is where
+  // the user is.
   function show(plans                           ) {
-    for (const plan of plans) {
-      const seat = seats.seated(plan.model.key);
-      if (seat) render(face(plan), seat);
-    }
-    seats.keepOnly(new Set(plans.map(({ model }) => model.key)));
+    const heard = hinted()[at];
+    const showing = showable(plans);
+    const left =
+      drawnCurrent === heard
+        ? undefined
+        : plans.find(({ candidate }) => candidate === drawnCurrent);
+    for (const plan of left ? [...showing, left] : showing)
+      if (seats.seated(plan.face.key)) seats.draw(plan.face.key, chip(plan, heard));
+    drawnCurrent = heard;
+    reveal(showing);
+  }
+
+  // The keys of the seats that show: those of `plans` but those withheld for want of a
+  // seat that reads as their targets' (`seatHints`), which stay where they were drawn.
+  function revealed(plans                           ) {
+    const withheld = seating?.withheld;
+    return new Set(
+      plans.flatMap(({ candidate, face }) =>
+        withheld?.has(candidate) ? [] : [face.key],
+      ),
+    );
+  }
+
+  // Shows the seats of `plans` that show (`revealed`), and hides every other.
+  function reveal(plans                           ) {
+    seats.keepOnly(revealed(plans));
   }
 
   function paint() {
@@ -901,7 +1199,7 @@ export function createHintSession
     // A page in flight, or a map whose arming hasn't yet been drawn (`arm`).
     const moving = scrolling() || scrollDrawn() !== null || reading !== null;
     const wasWalking = at >= 0;
-    const emptyBefore = mapped.length === 0;
+    const offeredBefore = offered();
     const detached = candidates.some((candidate) => !identity(candidate).isConnected);
     const barriers = coverBoxes();
     // Chrome the user has opened over the page, such as a panel view, covers other boxes
@@ -911,15 +1209,15 @@ export function createHintSession
     // the user completes or backs out of that prefix.
     if (!moving && !prefix && (stale || covered || detached || !candidates.length))
       readAgain();
-    const plans = layout(candidates, { current: hinted()[at] });
+    const plans = layout(candidates);
     // A scroll holds the seats, and so does every paint while they stand, the map the
     // user has read keeping its faces up to date in them as they type or walk it.
     if (!moving && !standing(plans, barriers)) draw(plans, barriers);
-    show(showable(plans));
+    show(plans);
     if (moving) return;
     // The keys were painted before a reading retired the browsed hint, and a map that
     // has just emptied or filled changes which of the caller's rows stand.
-    if ((wasWalking && at < 0) || emptyBefore !== (mapped.length === 0)) repaint();
+    if ((wasWalking && at < 0) || offeredBefore !== offered()) repaint();
   }
 
   // A page that moves under an armed map makes opaque labels temporarily untrustworthy,
@@ -946,11 +1244,13 @@ export function createHintSession
     arm,
     armed: () => armed,
     backOneLetter,
-    candidates: members,
+    confirm,
+    confirmChord,
     disarm,
     invalidate,
     mount,
     narrow,
+    offered,
     paint,
     prefix: () => prefix,
     type,

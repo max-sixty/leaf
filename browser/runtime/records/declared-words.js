@@ -42,11 +42,12 @@ import { focused } from "../dom/focus.js";
 import { dressCode } from "../readings/code-dressing.js";
 import { keeps } from "../lib/keeps.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
-import { tabStore } from "../state/tab-store.js";
+import { tabStore, widgetKey } from "../state/tab-store.js";
 import { move } from "../dom/dom-move.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks } from "../state/kernel-facts.js";
 import { generatedElement } from "../dom/widget-elements.js";
+import { drawingWidget } from "../base/widget-roots.js";
 
 
 
@@ -138,13 +139,18 @@ export function watchPanes() {
 export const opensElsewhere = (href               ) =>
   window.lfLinks.opensElsewhere(href);
 
-// A disclosure a widget draws keeps its fold for the tab under the key its
-// `data-lf-open-key` names, restored as it arrives and kept at each toggle against its
-// first `open` (module-state.md, "State only this tab keeps", owns the rules).
+// A disclosure a widget draws keeps its fold for the tab under the name its
+// `data-lf-open-key` gives, kept under the element of the widget that drew it as
+// `KeepInTab` keeps a choice, apart from those choices (state/tab-store.js,
+// `widgetKey`), restored as it arrives and kept at each toggle against its first
+// `open` (module-state.md, "State only this tab keeps", owns the rules).
 const keptFolds = new WeakSet                    ();
 function keepFold(tree                    ) {
-  const key = tree.dataset.lfOpenKey;
-  if (!key || tree.name || keptFolds.has(tree)) return;
+  const name = tree.dataset.lfOpenKey;
+  if (!name || tree.name || keptFolds.has(tree)) return;
+  const owner = drawingWidget(tree);
+  const key = owner && widgetKey(owner, "fold", name);
+  if (!key) return;
   keptFolds.add(tree);
   const first = window.lfStorage.initialDisclosureOpen(tree);
   const keep = () =>

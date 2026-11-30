@@ -75,7 +75,10 @@
    `set` throws a value the widget won't take, which the script hears at its
    assignment, as lf-sample.ts's read-only readings do; a message the Model ignores
    would tell it nothing. Out of the document a member reads the Model the closed root
-   ended with, and a set waits for the next root. A property or member the page set before
+   ended with, and a set waits for the next root, which takes the waiting sets in the
+   order they were made. A member set from a listener while the root takes them lands
+   ahead of those still to come, since Effect UI dispatches the events a message's
+   update emits before its `send` returns. A property or member the page set before
    the tag was defined counts, so either module may load first.
 
    `options.statics` are the class's static members Leaf reads off a widget's class,
@@ -294,15 +297,15 @@ import { signal, effect as watch, untracked } from "/vendor/signals-core.js";
 import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
 import { holdFocus } from "./dom/focus.js";
 import { AUTHORED } from "./base/ui-marks.js";
-import { setChildren } from "./dom/dom-children.js";
 import { move } from "./dom/dom-move.js";
-import { afterDraw, mountRoot } from "./readings/effect-root.js";
+import { SameNode, adoptNodes, afterDraw, mountRoot } from "./readings/effect-root.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import { leafServices,                   } from "./widget-services.js";
 import { mounted } from "./host/mounted.js";
 import { share } from "./base/snapshot.js";
+import { drawsInto } from "./base/widget-roots.js";
 
 
 
@@ -426,8 +429,8 @@ const drawerOf = (at             ) => {
  *  node to close over. `message` is a message of the component's own, which a press
  *  sends to the instance whose view drew the row, as a click's message reaches it;
  *  `control` may be a selector, read as the first element at or under the node `Keys`
- *  stands on; and `when` may be the boolean the Model gives. A row names one of
- *  `message`, `run` and `runKey` at most. */
+ *  stands on (`controlAt`); and `when` may be the boolean the Model gives. A row names
+ *  one of `message`, `run` and `runKey` at most. */
 
 
 
@@ -441,6 +444,20 @@ const drawerOf = (at             ) => {
 
 
 
+
+// A row's control, the first element at or under `node` that `selector` matches. Leaf
+// reads every row's control on each reading of the scope, so a query per read would
+// cost a scope of n rows n searches of its n controls. The element found answers again
+// while it still stands under `node` and still matches; one that left or changed is
+// searched for afresh.
+const controlAt = (node         , selector        ) => {
+  let found                 = null;
+  return () => {
+    if (found?.isConnected && found.matches(selector) && node.contains(found))
+      return found;
+    return (found = node.matches(selector) ? node : node.querySelector(selector));
+  };
+};
 
 // The rows Leaf reads, each bound to the node `Keys` stands on and to the instance that
 // sends its messages.
@@ -465,10 +482,7 @@ const bound = (
         when: typeof when === "boolean" ? () => when : when,
       }),
       ...(control !== undefined && {
-        control:
-          typeof control === "string"
-            ? () => (node.matches(control) ? node : node.querySelector(control))
-            : control,
+        control: typeof control === "string" ? controlAt(node, control) : control,
       }),
     };
   }),
@@ -753,11 +767,6 @@ const OutputsMount = Mount.make(
  *  `Outputs` stands on another. */
 export const Outputs = (values        ) => OutputsMount({ values });
 
-// A node an arg holds, compared as itself.
-const SameNode = Schema.instanceOf(Node).annotate({
-  toEquivalence: () => (a      , b      ) => a === b,
-});
-
 // The boxes the adapter puts among a light widget's children: the one its view draws
 // in and Leaf's failure box. They are told by identity, since an author's node may be
 // marked generated too, as a playground's output is once a script writes its words.
@@ -780,8 +789,8 @@ const placeIn = (places                   , node      ) => places.get(node) ?? I
  *  element whose drawn children all go, which would drop the author's nodes and the
  *  words typed in them. The outlet marks itself the author's, so what it holds, bare
  *  words included, reads as the author's words for every reading though the box the
- *  view draws in is generated (readings/passages.js, `generatedOver`). Effect UI has
- *  no outlet for a retained node, so this is Leaf's. */
+ *  view draws in is generated (readings/passages.js, `generatedOver`). It places them
+ *  as Leaf's chrome adopts a retained node (readings/effect-root.ts, `adoptNodes`). */
 export const Outlet = Mount.make(
   "Outlet",
   { args: { nodes: Schema.Array(SameNode) } },
@@ -795,7 +804,6 @@ export const Outlet = Mount.make(
         );
       const order = authoredOrders.get(element) ?? { places: new Map(), outlets: 0 };
       const { places } = order;
-      let held                  = [];
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           outlet.toggleAttribute(AUTHORED, true);
@@ -805,27 +813,28 @@ export const Outlet = Mount.make(
         () =>
           Effect.sync(() => {
             outlet.removeAttribute(AUTHORED);
-            for (const node of held) {
-              if (node.parentNode !== outlet) continue;
-              const place = placeIn(places, node);
-              const after = [...element.childNodes].find(
-                (child) => !boxes.has(child) && placeIn(places, child) > place,
-              );
-              move(element, node, after ?? null);
-            }
             order.outlets -= 1;
             if (!order.outlets) authoredOrders.delete(element);
           }),
       );
-      yield* Stream.runForEach(changes, ({ nodes }) =>
-        Effect.sync(() => {
+      return yield* adoptNodes(outlet, changes, {
+        // The order the author wrote the element's children in, recorded before the
+        // outlet takes any.
+        placing: () => {
           for (const node of element.childNodes)
             if (!boxes.has(node) && !places.has(node)) places.set(node, places.size);
-          held = nodes;
-          setChildren(outlet, nodes);
-        }),
-      );
-      return Component.noop;
+        },
+        release: (held) => {
+          for (const node of held) {
+            if (node.parentNode !== outlet) continue;
+            const place = placeIn(places, node);
+            const after = [...element.childNodes].find(
+              (child) => !boxes.has(child) && placeIn(places, child) > place,
+            );
+            move(element, node, after ?? null);
+          }
+        },
+      });
     }),
 );
 
@@ -1013,7 +1022,7 @@ export function defineWidget                                  (
 
     constructor() {
       super();
-      if (shadow) this.attachShadow({ mode: "open" });
+      if (shadow) drawsInto(this.attachShadow({ mode: "open" }), this);
       // A page may set a property before this module defines the tag, which leaves an
       // own property hiding the accessor. Each such value goes through its accessor
       // instead, which keeps it for the mount: an element upgraded in the document
@@ -1356,6 +1365,7 @@ export function defineWidget                                  (
       boxes.add(box);
       box.style.display = "contents";
       box.style.setProperty("--lf-full-height", "inherit");
+      drawsInto(box, this);
       this.prepend(box);
       return box;
     }

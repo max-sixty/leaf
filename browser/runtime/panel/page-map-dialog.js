@@ -50,16 +50,15 @@
    load Effect UI, so every page loads it as it boots. */
 
 import {
-  Cause,
   Component,
   Effect,
   Equal,
+  Equivalence,
   Html,
   HtmlCommand,
   Mount,
   Queue,
   Schema,
-  Scope,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -98,7 +97,7 @@ import {
   trackContributionControl,
 } from "../features/contribution-controls.js";
 import { railStands } from "../readings/content-layout.js";
-import { afterDraw, mountRoot } from "../readings/effect-root.js";
+import { afterDraw, mountChrome } from "../readings/effect-root.js";
 
 import { effect as watch } from "/vendor/signals-core.js";
 
@@ -131,19 +130,15 @@ import { voicedNodes, wordsText } from "../base/voice.js";
 // ---------------------------------------------------------------------------
 
 // What the owner derives, which no one decodes, so each Schema checks only its shape.
-const GroupsSchema = Schema.declare                  (
-  (value)                            => Array.isArray(value),
-);
-const ActionSchema = Schema.declare        (
-  (value)                  => typeof value === "object" && value !== null,
-);
+// A Mount's args compare as themselves (`Equivalence.strictEqual`), since comparing
+// them by value would walk an entry's records and the elements they hold.
+const isGroups = (value         )                            => Array.isArray(value);
+const isAction = (value         )                  =>
+  typeof value === "object" && value !== null;
+const GroupsSchema = Schema.declare(isGroups);
 const HeadingsSchema = Schema.declare          (
   (value)                    => value instanceof Map,
 );
-// Mount args compared as themselves: Effect UI compares args that differ by reference
-// with `Equal.equals`, which would walk an entry's records and the elements they hold.
-const itself =    (schema                   ) =>
-  schema.annotate({ toEquivalence: () => (a   , b   ) => a === b });
 
 const PageMapProps = Schema.Struct({
   // The groups `marginMapGroups` derives, compared as themselves, and what each
@@ -223,7 +218,12 @@ const noop = () => Component.noop;
 const PresentRow = Mount.make(
   "PageMap.row",
   {
-    args: { action: itself(ActionSchema), related: Schema.Array(Schema.String) },
+    args: {
+      action: Schema.declare(isAction).pipe(
+        Schema.overrideToEquivalence(Equivalence.strictEqual),
+      ),
+      related: Schema.Array(Schema.String),
+    },
     beforeCommit: true,
   },
   (
@@ -326,7 +326,9 @@ const Repaint = Mount.make(
   "PageMap.repaint",
   {
     args: {
-      groups: itself(GroupsSchema),
+      groups: Schema.declare(isGroups).pipe(
+        Schema.overrideToEquivalence(Equivalence.strictEqual),
+      ),
       query: Schema.String,
       hasEntries: Schema.Boolean,
     },
@@ -837,16 +839,9 @@ export function createPageMapDialog({
     });
     root.append(dialog);
     // The dialog stands for the page's life, and its view with it.
-    view = Effect.runSync(
-      mountRoot(PageMap, { groups, headings, hasEntries: false }, dialog, {
-        key: "page-map",
-        onEmit: heard,
-        fallback: (failure, h) => {
-          queueMicrotask(() => reportError(Cause.squash(failure.cause)));
-          return h.span;
-        },
-      }).pipe(Scope.provide(Scope.makeUnsafe())),
-    );
+    view = mountChrome(PageMap, { groups, headings, hasEntries: false }, dialog, {
+      onEmit: heard,
+    }).root;
     list = dialog.querySelector             (".lf-page-map-list") ?? dialog;
     search = dialog.querySelector             (".lf-page-map-search") ?? dialog;
   }

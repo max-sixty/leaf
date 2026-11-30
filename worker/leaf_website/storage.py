@@ -574,7 +574,8 @@ class Publications:
 
     def close(self) -> None:
         """Stop following the site's pages, as the server does when it stops, and
-        return once each follower's publication under way has ended."""
+        return once each follower has published its page as the directory stands
+        (`_follow`)."""
         with self.lock:
             self.closing.set()
             watches = list(self.watches.values())
@@ -661,11 +662,7 @@ class Publications:
                 generation = changes.mark()
                 self.settle(page_dir)
             except Exception as error:
-                log_agent(
-                    "page_publication_failed",
-                    route=self.roots[page_dir],
-                    **fault_fields(error),
-                )
+                self._failed(page_dir, error)
                 # The container may stop before another change or request comes, so
                 # try again, with a watch taken afresh in case the failure was its.
                 retry = min(2 * retry, RETRY_CAP) if retry else 1.0
@@ -678,3 +675,16 @@ class Publications:
             changes.wait(generation, None)
         if changes is not None:
             changes.close()
+        # A stop ends the loop once the publication under way ends, so what landed
+        # during it is published now: a replacement container restores the page from
+        # the store alone. It runs here rather than in `close`, which a stop signal
+        # calls inside the server's event loop, where a capture can't run its own.
+        try:
+            self.settle(page_dir)
+        except Exception as error:
+            self._failed(page_dir, error)
+
+    def _failed(self, page_dir: Path, error: Exception) -> None:
+        log_agent(
+            "page_publication_failed", route=self.roots[page_dir], **fault_fields(error)
+        )

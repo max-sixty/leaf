@@ -206,6 +206,9 @@ def test_contents_in_a_view_lists_its_topic_and_reveals_closed_details(
             "Take inventory",
             "Save a snapshot",
         ]
+    with subtests.test(scope="start row names the view"):
+        # The page's title stands outside the view, so the view's label names its start.
+        expect(contents.locator(".lf-toc-start a")).to_have_text("Prepare")
     contents.get_by_role("link", name="Save a snapshot").click()
     expect(page.locator("#preparation-details")).to_have_attribute("open", "")
     expect(page.locator("#snapshot")).to_be_visible()

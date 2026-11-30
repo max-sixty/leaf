@@ -249,8 +249,8 @@ importers:
         specifier: 1.6.1
         version: 1.6.1(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.4)(google-auth-library@11.3.4(supports-color@10.2.2))(supports-color@10.2.2)(ws@8.22.0)(zod@4.6.7)
       '@effect/ui':
-        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@b0c604f
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@b0c604f(effect@4.1.6)
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@6679263
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@6679263(effect@4.1.6)
       '@eslint/js':
         specifier: 10.0.1
         version: 10.0.1(eslint@10.15.0(jiti@2.7.0)(supports-color@10.2.2))
@@ -1034,8 +1034,8 @@ packages:
     resolution: {integrity: sha512-6WQPbhuoQKCIiu5Jp4S/cFdeqdm4SbAXlgCytsY/4ycR1sqHY4nB8xPTfGUucn61hVnN7hkOzI1CWNmE8UDQ3A==}
     engines: {node: '>=22.19.0'}
 
-  '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@b0c604f':
-    resolution: {integrity: sha512-FVaBFuj867QalaLzpLPlZR0w7oRK0Lr5YViNh4K/lcbhUhfaV8Pjm1diCoa+djZX6xqy2K0JDeuOVF6tks1PRQ==, tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui@b0c604f}
+  '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@6679263':
+    resolution: {integrity: sha512-6me3Hc4i3BleHBD3UOKr3fdH2nZegOQ0RvxquNiNM//os0NCO3nyMDiToBWOkhgFYPpx01L5VXGqEdSbp91MaQ==, tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui@6679263}
     version: 0.0.0
     peerDependencies:
       effect: ^4.1.4
@@ -6678,7 +6678,7 @@ snapshots:
       marked: 18.0.11
       marked-cjk-friendly: 0.1.2(marked@18.0.11)
 
-  '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@b0c604f(effect@4.1.6)':
+  '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@6679263(effect@4.1.6)':
     dependencies:
       effect: 4.1.6
 

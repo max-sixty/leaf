@@ -200,7 +200,6 @@
  * change moves by the surface's clip, which hides each part that moved until the clip
  * reaches it. */
 import {
-  guard,
   html,
   noChange,
   keyed as keyedBy,
@@ -210,8 +209,11 @@ import {
   render,
   repeat,
 } from "/vendor/lit.js";
+import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
 import { reveal } from "../dom/widget-elements.js";
+import { afterDraw, mountChrome } from "../readings/effect-root.js";
+import { ErrorsList } from "./errors-list.js";
 import { el } from "../lib/elements.js";
 import { offeredAction } from "../lib/controls.js";
 import { actionTemplate, iconTemplate } from "../lib/icons.js";
@@ -225,7 +227,6 @@ import { keys } from "../dom/keyboard/scopes.js";
 import { pageCommand, pageDoor, pageRung } from "../dom/keyboard/register.js";
 import {
   advertisesKeys,
-  clampedRow,
   cycledRow,
   parsed,
   spell,
@@ -266,6 +267,7 @@ import {
   saidBy,
   voiceOf,
   voiced,
+  voicedNodes,
   wordsText,
   COMMENT_HINT,
   REOPEN_HINT,
@@ -279,6 +281,8 @@ import {
   messageText,
   PREVIEWED_LINE,
   threadHeading,
+  threadHeadingNodes,
+  threadHeadingWords,
   threadName,
   threadPassage,
   threadPreview,
@@ -330,7 +334,7 @@ import {
   itemOutcome,
   onList,
 } from "../state/queues.js";
-import { agePreview, ago, clockTime, shortAgo, timeOfDay } from "../state/presence.js";
+import { agePreview, ago, clockTime, shortAgo } from "../state/presence.js";
 import { userChoice } from "../state/storage.js";
 import { obligationEnding } from "../records/obligations/answer.js";
 import { answeredInWords } from "../records/obligations/model.js";
@@ -586,7 +590,7 @@ const panelAge = (ts, { face = "lf-fp-age", spoken = false, long = false } = {})
 // the face says only how long ago (browser/AGENTS.md, "A preview says what its target
 // doesn't"). The keyboard reads it at the row, where it can't point at the age.
 /** @param {import("../base/voice.js").Words} word @param {string} ts */
-const ageLine = (word, ts) => html`${voiced(word)} ${clockTime(ts)}`;
+const ageLine = (word, ts) => [word, ` ${clockTime(ts)}`];
 
 /** @typedef {(typeof GROUPS)[number]} MenuGroup */
 /** @typedef {({view: "thread", thread: string} | {view: "group", group: MenuGroup} |
@@ -1175,6 +1179,58 @@ export function createFloatingPanel({
         >${part.text}</span
       >`;
     });
+  // The same words as the leaf's preview draws them, with its face's builder, the
+  // agent's sentence on a node whose exposure reports as the panel's own does.
+  /** @param {import("../state/activity-words.js").Words} words
+   * @returns {import("../base/preview-declaration.js").Draw} */
+  const previewedStatus = (words) => (h) =>
+    [words].flat().flatMap((part) =>
+      typeof part === "string" || !part.source
+        ? voicedNodes(h, part)
+        : [
+            h.span
+              .class("lf-fp-status-feedback")
+              .attr("data-lf-voice", part.voice)
+              .onMount(
+                ObserveFeedback({
+                  feedback: {
+                    input_id: part.source.item,
+                    reply_id: part.source.event_id,
+                    reply_kind: "work",
+                    presentation_kind: "status_words",
+                    surface: "panel",
+                  },
+                }),
+              )
+              .children(part.text),
+          ],
+    );
+  // Each node of the agent's sentence is observed while the preview draws it, and let
+  // go as it stops.
+  const ObserveFeedback = Mount.make(
+    "FloatingPanel.observeFeedback",
+    {
+      args: {
+        feedback: Schema.Struct({
+          input_id: Schema.String,
+          reply_id: Schema.String,
+          reply_kind: Schema.String,
+          presentation_kind: Schema.String,
+          surface: Schema.String,
+        }),
+      },
+    },
+    (/** @type {Element} */ node, _args, changes) => {
+      /** @type {(() => void) | null} */
+      let stop = null;
+      return Stream.runForEach(changes, ({ feedback }) =>
+        Effect.sync(() => {
+          stop?.();
+          stop = observeFeedback(node, feedback);
+        }),
+      ).pipe(Effect.ensuring(Effect.sync(() => stop?.())), Effect.as(Component.noop));
+    },
+  );
   // The trail of views open above the row, innermost last; empty at rest. It is a
   // signal, since the panel's keys read it and follow the signals they read
   // (dom/keyboard/scopes.js): a press that opens Threads gives the panel its `/` with no
@@ -2002,6 +2058,7 @@ export function createFloatingPanel({
    *   seatHeights: Map<string, number>,
    *   menuSeats: { key: string, draw: (gone: boolean) => unknown }[] | null,
    *   menuLines: { summary: number, explain: number } | null,
+   *   views: Map<string, {node: Element, root: {setProps: (props: any) => void}, close: () => void}>,
    * }} Opening
    */
   /** @returns {Opening} */
@@ -2017,8 +2074,27 @@ export function createFloatingPanel({
     seatHeights: new Map(),
     menuSeats: null,
     menuLines: null,
+    views: new Map(),
   });
   let opening = freshOpening();
+  // A view Effect UI draws, mounted into a node of its own as its opening first draws it
+  // and given its props at each paint after, which stands in the stage where the view's
+  // Lit template stood. Each lasts as long as its opening (`transition`). This is how a
+  // ported view stands in the panel's Lit stage until the panel draws with Effect UI
+  // itself and each view is its child.
+  /** @param {string} name @param {any} component @param {unknown} props
+   * @param {(event: any) => void} onEmit */
+  function drawnView(name, component, props, onEmit) {
+    const kept = opening.views.get(name);
+    if (kept) {
+      kept.root.setProps(props);
+      return kept.node;
+    }
+    const node = document.createElement("div");
+    const { root, close } = mountChrome(component, props, node, { onEmit });
+    opening.views.set(name, { node, root, close });
+    return node;
+  }
 
   // ---------- navigation ----------
   // The trail a route opens at from anywhere but a list it opens over.
@@ -2701,7 +2777,10 @@ export function createFloatingPanel({
       seatOnMe(queueLists());
     const changed =
       (before ? routeKey(before) : null) !== (after ? routeKey(after) : null);
-    if (changed) opening = freshOpening();
+    if (changed) {
+      for (const view of opening.views.values()) view.close();
+      opening = freshOpening();
+    }
     // Taking the panel away from a thread ends the editing session of its reply, as a
     // press elsewhere does (records/thread/replies.js), keeping the draft: the field no longer
     // draws that reply, and a session left standing would carry the user back to it.
@@ -3181,132 +3260,52 @@ export function createFloatingPanel({
     `;
   }
 
-  // What a copied error says, for whoever the user hands it to, a person or an agent:
-  // the error, when, on which revision and from which stack it was raised (transport/errors.js),
-  // then what About this page copies to say which page, Leaf and agent session the page
-  // runs as it is pressed (page-about.js). The page's link stays out, since it grants
-  // access to every page on this machine.
-  /** @param {import("../transport/errors.js").RaisedError} error */
-  const errorReport = (error) =>
-    [
-      [
-        `Leaf error: ${error.message}`,
-        `raised: ${new Date(error.at).toISOString()}`,
-        ...(error.revision === null ? [] : [`revision: ${error.revision}`]),
-        error.stack,
-      ].join("\n"),
-      ...pageControls()
-        .filter((entry) => entry.group === "about" && entry.copies)
-        .map((entry) => entry.copies),
-    ].join("\n\n");
-  // The errors the user has met, newest first, each saying what failed and when, with
-  // a press that copies it with its context (`errorReport`), where the browser can copy,
-  // and one that dismisses it, whose names carry both, since a list's keys reach only
-  // its presses. The list keeps the reading it opened with: new errors wait behind the
-  // leaf's dot until reopening. An error whose cause ends
-  // clears its words but keeps its space, so the next control stays under the reader.
-  // A dismissal removes that space by the user's gesture and leaves them on the next
-  // error's press, or on the way back once none is left.
+  // The errors the user has met, which the Errors list draws (panel/errors-list.js) from
+  // the errors it opened with, each as it stands now, with what a copy adds after each:
+  // what About this page copies to say which page, Leaf and agent session the page runs
+  // as (page-about.js).
   /** @param {RouteFor<"errors">} route */
   function errorsList({ errors }) {
     const live = new Set(errorsReading().map((error) => error.id));
-    if (!errors.length) return html`<p class="lf-rows-empty">No errors.</p>`;
-    /** @param {number | null} dismissed */
-    const movePast = (dismissed) => {
-      const presses = [...stage.querySelectorAll(".lf-fp-error .lf-fp-dismiss")];
-      const at = errors.findIndex((error) => error.id === dismissed);
-      const after = errors.findIndex(
-        (error, index) => index > at && live.has(error.id),
-      );
-      const before = errors.findLastIndex(
-        (error, index) => index < at && live.has(error.id),
-      );
-      const next = dismissed === null ? null : presses[after >= 0 ? after : before];
-      const target = next ?? controls.querySelector(".lf-fp-back");
-      if (target) focusDestination(target, "move");
-    };
-    // An error clearing itself also hands focus off before its control disappears.
-    const currentLocation = focused(document)?.closest(".lf-fp-error");
-    const currentLocationId = Number(currentLocation?.getAttribute("data-lf-key"));
-    if (currentLocation && !live.has(currentLocationId)) movePast(currentLocationId);
-    // The user moves on before the list repaints, so its roving stop lands once.
-    /** @param {number | null} dismissed */
-    const dismiss = (dismissed) => {
-      movePast(dismissed);
-      trail.value = [
-        ...trail.value.slice(0, -1),
-        {
-          view: "errors",
-          errors:
-            dismissed === null ? [] : errors.filter((error) => error.id !== dismissed),
-        },
-      ];
-      if (dismissed === null) dismissErrors();
-      else dismissError(dismissed);
-    };
-    return html`${repeat(
-      errors,
-      (error) => error.id,
-      (error) =>
-        html`<div
-          class="lf-fp-error"
-          data-lf-key=${error.id}
-          style=${live.has(error.id) ? nothing : "visibility: hidden"}
-        >
-          <p class="lf-fp-error-words" aria-hidden="true">
-            <b>${error.message}</b
-            ><span class="lf-fp-note">${timeOfDay(error.at)}</span>
-          </p>
-          ${
-            error.press
-              ? html`<button
-                  type="button"
-                  ${offeredAction("word", "lf-fp-error-press")}
-                  ?disabled=${!live.has(error.id) || !error.press.stands()}
-                  aria-label=${`${actionName(error.press.action)}: ${error.message}, ${timeOfDay(error.at)}`}
-                  @click=${() =>
-                    putAwayThen(() => error.press && pressReading(error.press).run())}
-                >
-                  ${actionName(error.press.action)}
-                </button>`
-              : nothing
-          }
-          ${
-            canCopy()
-              ? guard([error.id], () => {
-                  const copy = copyControl("lf-fp-error-copy", {
-                    label: `Copy with page details: ${error.message}, ${timeOfDay(error.at)}`,
-                    success: "Error copied",
-                    error: "Error not copied",
-                    role: "symbol",
-                  });
-                  copy.addEventListener(
-                    "click",
-                    () => {
-                      copy.value = errorReport(error);
-                    },
-                    { capture: true },
-                  );
-                  return copy;
-                })
-              : nothing
-          }
-          <button
-            type="button"
-            ${offeredAction("word", "lf-fp-dismiss")}
-            ?disabled=${!live.has(error.id)}
-            aria-label=${`Dismiss: ${error.message}, ${timeOfDay(error.at)}`}
-            @click=${() => dismiss(error.id)}
-          >
-            Dismiss
-          </button>
-        </div>`,
-    )}${
-      errors.length > 1
-        ? html`<hr class="lf-fp-rule" />
-            ${menuItem("Dismiss all", nothing, () => dismiss(null))}`
-        : nothing
-    }`;
+    const rows = errors.map((error) => ({
+      id: error.id,
+      message: error.message,
+      at: error.at,
+      revision: error.revision,
+      stack: error.stack,
+      press: error.press ? actionName(error.press.action) : null,
+      stands: Boolean(error.press?.stands()),
+      live: live.has(error.id),
+    }));
+    const details = canCopy()
+      ? pageControls()
+          .filter((entry) => entry.copies && entry.group === "about")
+          .map((entry) => entry.copies)
+          .join("\n\n")
+      : null;
+    return drawnView("errors", ErrorsList, { rows, details }, heardErrors);
+  }
+  // What the Errors list tells: an error's press, which puts the list away and runs it,
+  // and a dismissal, which the list stands without from then on.
+  /** @param {import("./errors-list.js").ErrorsListEvents} event */
+  function heardErrors(event) {
+    const route = trail.value.at(-1);
+    if (route?.view !== "errors") return;
+    if (event._tag === "Pressed") {
+      const press = route.errors.find((error) => error.id === event.id)?.press;
+      if (press) putAwayThen(() => pressReading(press).run());
+      return;
+    }
+    const { id } = event;
+    trail.value = [
+      ...trail.value.slice(0, -1),
+      {
+        view: "errors",
+        errors: id === null ? [] : route.errors.filter((error) => error.id !== id),
+      },
+    ];
+    if (id === null) dismissErrors();
+    else dismissError(id);
   }
 
   // The open threads, then the resolved ones folded under Resolved (`settledHeading`),
@@ -4641,6 +4640,14 @@ export function createFloatingPanel({
     else if (where) end = html`<span class="lf-fp-value">${where}</span>`;
     const name =
       heading || (thread ? threadHeading(thread) : queueTitle(item.obligation));
+    // The name as the line's preview draws it: a thread's pending name as Threads draws
+    // it (`threadHeadingNodes`), the only name that isn't words alone.
+    const previewName =
+      typeof name === "string" || !thread
+        ? name
+        : /** @type {import("../base/preview-declaration.js").Draw} */ (
+            (h) => threadHeadingNodes(h, threadHeadingWords(thread))
+          );
     // An opened line draws a card under it only where the card holds something, such
     // as Discuss. A to-do on the whole page has nothing there, so opening it only shows
     // its running line whole.
@@ -4672,7 +4679,7 @@ export function createFloatingPanel({
         ${offeredAction("row", "lf-fp-item lf-fp-on-line")}
         aria-expanded=${String(opened)}
         ?data-lf-resolved=${!opened && (list === "done" || Boolean(answered))}
-        .lfPreview=${() => (ageSaid ? { name, detail: [ageSaid] } : null)}
+        .lfPreview=${() => (ageSaid ? { name: previewName, detail: [ageSaid] } : null)}
         @click=${() => toggleItem(key)}
       >
         <span class="lf-fp-value lf-fp-on-noun lf-row-lead">${kind}</span
@@ -5440,8 +5447,12 @@ export function createFloatingPanel({
 
     // Geometry, native focus and reading regions consume the committed tree.
     for (const copy of copyItems.values()) if (!copy.isConnected) copy.remove();
-    if (focusHold && focusHold.view === shownView())
+    if (focusHold && focusHold.view === shownView()) {
       focusHold.restore?.(focusHold.view);
+      // A view Effect UI draws (`drawnView`) draws its new props a microtask later, so
+      // the hold puts the user back again once that draw commits.
+      if (opening.views.size) afterDraw(() => focusHold.restore?.(focusHold.view));
+    }
     drawing.drawn = true;
     regionViews();
     const contents = viewContents();
@@ -5620,7 +5631,7 @@ export function createFloatingPanel({
     return {
       name: "Unfold Leaf",
       keys: fold.length ? [fold] : [],
-      detail: [counts, pagePresented() && statusParts(status().explanationParts)],
+      detail: [counts, pagePresented() && previewedStatus(status().explanationParts)],
     };
   }
   // What stands open above the row, the menu as any view, is a step of the page's Escape,
@@ -5694,10 +5705,14 @@ export function createFloatingPanel({
   // takes the user from the chrome back onto the page (page-keys/page.js), and a step
   // declared over the whole panel would claim Escape on its every control, where the
   // Go-to sequence refuses to arm.
+  // Focus stands in the open list on the view itself or on any stop of its Tab stop,
+  // a Versions row's Compare included (`roveTargets`).
   const inList = () => {
     const at = focused();
-    const rows = listRows();
-    return rows.length > 0 && (at === shownView() || rows.some((row) => row === at));
+    const stops = roveTargets();
+    return (
+      stops.length > 0 && (at === shownView() || stops.some((stop) => stop === at))
+    );
   };
   // The On view's tab it shows, or null where the view standing is no tab of it, as a
   // thread or Versions is.
@@ -5750,6 +5765,13 @@ export function createFloatingPanel({
       // A list names its rows' places to a screen reader itself; the walk shows no
       // position over it.
       position: () => null,
+      // From a Versions row's Compare, the walk steps from that row's version.
+      from: () => {
+        const at = focused();
+        return at?.matches(".lf-fp-compare")
+          ? (at.parentElement?.querySelector(":scope > .lf-fp-item") ?? at)
+          : at;
+      },
       landed: (row) => rove(roveTargets(), row),
     }).map((row) => ({ ...row, when: inList })),
     {
@@ -5787,31 +5809,6 @@ export function createFloatingPanel({
         if (target instanceof HTMLElement) {
           focusDestination(target, "move");
           rove(roveTargets(), target);
-        }
-      },
-    },
-    {
-      id: "panel.floating.versions.compare.rows",
-      keys: ["ArrowUp", "ArrowDown", "Home", "End"],
-      title: "move between versions",
-      touch: false,
-      travels: true,
-      when: () => versionsShown() && Boolean(focused()?.matches(".lf-fp-compare")),
-      runKey: (binding) => {
-        const rows = listRows();
-        const item = standingVersion()?.querySelector(":scope > .lf-fp-item");
-        const next =
-          binding === "Home"
-            ? rows[0]
-            : binding === "End"
-              ? rows.at(-1)
-              : item
-                ? clampedRow(rows, item, binding === "ArrowDown" ? 1 : -1, 0)
-                : rows[0];
-        if (next) {
-          focusDestination(next, "move");
-          scrollIntoView(next, { block: "nearest" });
-          rove(roveTargets(), next);
         }
       },
     },
@@ -6463,6 +6460,19 @@ export function createFloatingPanel({
       !activeSearch() &&
       element.closest(".lf-fp-row") !== null &&
       element.closest(".lf-fp-leaf") === null,
+    // Where a stance's own label stands horizontally (the row's mode chip when expanded,
+    // else the folded panel itself) and the row's outer top edge so a chip-less Go-to
+    // chord floats clear of the panel border.
+    stanceAnchor: () => {
+      const row = host.querySelector(".lf-fp-row") ?? host;
+      const rowRect = row.getBoundingClientRect();
+      const mode = host.querySelector(".lf-fp-mode");
+      if (mode instanceof HTMLElement && mode.checkVisibility()) {
+        const modeRect = mode.getBoundingClientRect();
+        return new DOMRect(modeRect.left, rowRect.top, modeRect.width, rowRect.height);
+      }
+      return rowRect;
+    },
     /** @param {import("../records/history.js").RecordList | null} list @param {string | null} from
      * @param {import("../dom/user-intent.js").UserIntent} intent */
     putThreadAway: (list, from, intent) => {

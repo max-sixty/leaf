@@ -7,7 +7,10 @@
    ranges, and the geometry types — in this process.
 
    Node resolves the runtime's imports through the same composed paths as a served
-   page (`tests/served-paths.mjs`).
+   page (`tests/served-paths.mjs`), but for Effect UI: a test loads the package the
+   vendored bundle is built from (`build/entries/effect-ui/entry.mjs`), under the
+   bundle's `production` condition, so a widget and `@effect/ui/testing` share one copy
+   of it, as an app's components and their tests do.
 
    This is not Chrome, and which readings may be asked of it is `tests/AGENTS.md`'s,
    under "Put each assertion at the boundary that owns it". */
@@ -193,6 +196,11 @@ window.getComputedStyle = (element, pseudo) => {
 const UNTRANSFORMED = { rotate: "none", scale: "none", transform: "none", zoom: "1" };
 // A test's comparisons go through `assert.mjs`, which writes a node as its opening tag.
 const ASSERT = new URL("./assert.mjs", import.meta.url).href;
+// The bundle a page serves, however a module spells its path, and what a test loads
+// in its place.
+const BUNDLE = served("/vendor/effect-ui.js");
+const EFFECT_UI = new URL("../../build/entries/effect-ui/entry.mjs", import.meta.url)
+  .href;
 
 // Replace `url`'s `.js` path with its `.ts` source when one exists under `ROOTS`,
 // preserving any `?query` or `#hash`.
@@ -220,7 +228,10 @@ registerHooks({
         ? served(`${specifier.slice(0, -3)}.ts`, context.parentURL)
         : undefined);
     if (file)
-      return { url: pathToFileURL(typescriptSource(file)).href, shortCircuit: true };
+      return {
+        url: file === BUNDLE ? EFFECT_UI : pathToFileURL(typescriptSource(file)).href,
+        shortCircuit: true,
+      };
     // Relative imports from tests into `browser/` or `packages/` resolve to `.ts` before
     // `next()` checks disk, so a new `.ts` module works even before its `.js` is compiled.
     if (
@@ -230,7 +241,10 @@ registerHooks({
       const mapped = withTypescriptSource(new URL(specifier, context.parentURL).href);
       if (mapped) return { url: mapped, shortCircuit: true };
     }
-    const resolved = next(specifier, context);
+    const resolved = next(specifier, {
+      ...context,
+      conditions: [...context.conditions, "production"],
+    });
     const mapped = withTypescriptSource(resolved.url);
     if (mapped) return { url: mapped, shortCircuit: true };
     return resolved;

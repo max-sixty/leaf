@@ -93,7 +93,6 @@ import {
   declaredBindings,
   allBindings,
   titleOf,
-  descriptionOf,
   commandEntries,
   commandRoutes,
   commandReady,
@@ -113,7 +112,13 @@ import {
 } from "./register.js";
 import { EVERYTHING, nativeActivationAt, nativeClaimAt } from "./text-entry.js";
 import { takesLetters, focused, recoveredLabelFocus } from "../focus.js";
-import { runLanding, scopesAt, scopesFor, scopeIdentity } from "./scopes.js";
+import {
+  announceInvocation,
+  runLanding,
+  scopesAt,
+  scopesFor,
+  scopeIdentity,
+} from "./scopes.js";
 import { nativeModes } from "./layer-stack.js";
 import {
   composedParentNode,
@@ -441,25 +446,6 @@ function invocationFor(
         native: Boolean(row.native),
       }
     : null;
-}
-
-// `title` names a step the row took in place of its `run`, as a close request's `keep`.
-function announceInvocation(invocation            , title                = null) {
-  const { row, entry } = invocation;
-  const route = entry.route;
-  document.dispatchEvent(
-    new window.CustomEvent("lf-command-invoked", {
-      // Dynamic words are facts of this invocation. Reading the register later
-      // would describe the state after the command changed it.
-      detail: {
-        id: invocation.id,
-        binding: invocation.binding,
-        title: title ?? titleOf(route?.title === undefined ? row : route),
-        description: descriptionOf(route?.description === undefined ? row : route),
-        travels: Boolean(row.travels),
-      },
-    }),
-  );
 }
 
 function invokeCommand(command                ) {

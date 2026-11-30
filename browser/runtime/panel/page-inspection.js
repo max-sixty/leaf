@@ -1,17 +1,51 @@
-/* About this page brings page identity and on-demand diagnostics together. The server
- * owns exact source attribution; user-view.js owns passive browser observations. Capture the tab before opening the modal, keep
- * that revision throughout the request, and label the captured reading rather than
- * pretending it follows later edits or resizes. Closing releases the request. Nothing
- * here changes authored content, starts a website session, or polls for updates.
- * Page controls own identity values; copyable-text.js supplies every read-only text
- * block with its copy control. This module loads only when About opens. */
+/* Compiled from page-inspection.ts by build/typescript.mjs; edit that file. */ /* About this page brings page identity and on-demand diagnostics together. The server
+   owns exact source attribution; user-view.js owns passive browser observations.
+   Capture the tab before opening the modal, keep that revision throughout the request,
+   and label the captured reading rather than pretending it follows later edits or
+   resizes. Closing releases the request. Nothing here changes authored content,
+   starts a website session, or polls for updates. Page controls own identity values.
+   This module loads only when About opens.
+
+   The dialog's contents are one Effect UI component (`PageInspection`), which the
+   owner mounts into the native dialog it keeps (readings/effect-root.ts) at each
+   opening and closes as the dialog closes, so each opening starts from its own
+   capture. Its props are what the owner captured as About opened: the rows of the
+   page's controls that copy a text, the tab's reading, the revision whose source the
+   page's server can read (none in an export or a public preview), the observations
+   whose place on the page was found, and whether a Show on page found its place gone
+   since. The source is the component's query
+   (`InspectSource`, which `page_inspection.inspect_artifact` answers), fetched once per
+   opening; Retry fetches it again. The component's Model is how the head's copy of
+   the whole report went, which it says beside that copy.
+
+   Every read-only text brings Leaf's copy control (transport/copy-control.js): the
+   view draws Web Awesome's copy button beside the text's name with what it copies
+   (`CopyableText`), and a Mount makes it Leaf's control, so a refused clipboard leaves
+   the text to select. Each line stands in a box of its own, as a page's code block's
+   do (readings/code-lines.js), so a row a long line wraps onto hangs from its indent
+   behind the face's mark.
+
+   A press on an observation's Show on page tells the owner, which holds the places it
+   found: it closes the dialog and takes the user there, or, where the page has moved
+   on since the capture, says so in the dialog. */
+import {
+  AsyncResult,
+  Command,
+  Component,
+  Effect,
+  Html,
+  HtmlCommand,
+  Option,
+  Query,
+  Renderer,
+  Schema,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import { capitalized } from "../lib/words.js";
 import { describeFailure } from "../lib/exception.js";
-import { html, nothing, render } from "/vendor/lit.js";
 import { chromeForeground } from "../base/chrome.js";
 import { offlineInteractive, pageUrl, runtime } from "../state/context.js";
-import { copyControl } from "../transport/copy-control.js";
-import { copyableText } from "./copyable-text.js";
+import { PresentCopy, WaCopyButton } from "../transport/copy-control.js";
 import { pageControls } from "../base/page-controls.js";
 import {
   closeLayer,
@@ -19,7 +53,6 @@ import {
   handBack,
   openLayer,
   openerOf,
-  currentLocationIn,
 } from "../dom/focus.js";
 import { showNativeLayer, closeNativeLayer } from "../dom/keyboard/layer-stack.js";
 import { requestJson, sessionIsActive } from "../transport/layer-client.js";
@@ -27,101 +60,183 @@ import { retainUserIntent } from "../dom/user-intent.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { scrollBehavior } from "../dom/motion.js";
 import { readCurrentUserView } from "./user-view.js";
-import { closeControl, reveal } from "../dom/widget-elements.js";
+import { reveal } from "../dom/widget-elements.js";
 import { el } from "../lib/elements.js";
-import { offerAction, offeredAction } from "../lib/controls.js";
+import { actionPress, pressAttributes } from "../lib/controls.js";
+import { indentColumns } from "../readings/code-lines.js";
+import { afterDraw, mountChrome } from "../readings/effect-root.js";
 
-/** Source diagnostics are served by `page_inspection.inspect_artifact`.
- * @typedef {{bytes: number, rules: number, declarations: number, inline_styles: number, important: number}} CssCounts
- * @typedef {{page: CssCounts, layer: CssCounts, sources: (CssCounts & {owner: string, path: string, line: number, kind: string, documents: string[], syntax_errors: {text: string}[]})[], coverage: string[]}} CssReport
- * @typedef {{page: {bytes: number, inline_scripts: number, files: number}, sources: {path: string, line: number, owner: string, kind: string, bytes: number}[]}} ScriptReport
- * @typedef {{basis: {revision: number | null}, css: CssReport, javascript: ScriptReport, page_widgets: {tag: string, path: string}[]}} SourceReport
- * @typedef {Awaited<ReturnType<typeof readCurrentUserView>>} CurrentView
- * @typedef {(SourceReport | {basis: {revision: number | null} | null, css: null, javascript?: never, page_widgets?: never}) & {current_view: CurrentView, source_unavailable?: string | null, source_pending?: boolean}} Report
- * @typedef {{at: string, place?: import("/checks/locate.js").Place}} Observation
- */
-const dialog = el("dialog", "lf-ui lf-inspection-dialog");
-dialog.setAttribute("aria-label", "About this page");
-const head = el("div", "lf-dialog-head");
-head.append(el("strong", "lf-dialog-title", "About this page"));
-const copyLabel = offerAction("word", "", "Copy diagnostics");
-const copy = copyControl("", {
-  label: "Copy diagnostics",
-  success: "Diagnostics copied",
-  error: "Diagnostics not copied. Select the report text to copy it manually.",
-  trigger: copyLabel,
+/** Source diagnostics as `page_inspection.inspect_artifact` serves them. */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// What the owner captured, which no one decodes, so each Schema checks only its shape.
+const ViewSchema = Schema.declare             (
+  (value)                       => typeof value === "object" && value !== null,
+);
+const ObservationSchema = Schema.declare             (
+  (value)                       => typeof value === "object" && value !== null,
+);
+const LocatedSchema = Schema.declare                          (
+  (value)                                    => value instanceof Set,
+);
+const SourceSchema = Schema.declare              (
+  (value)                        => typeof value === "object" && value !== null,
+);
+
+/** The page's source as its server reads it at `revision`, the one the opening
+ *  captured. Each opening mounts a root of its own, whose cache fetches it afresh. */
+class InspectSource extends Query.Service               ()(
+  "lf-page-inspection/InspectSource",
+  {
+    args: { revision: Schema.Number },
+    success: SourceSchema,
+    error: Schema.String,
+    staleTime: "Infinity",
+  },
+) {}
+
+const inspectSource = InspectSource.toLayer(({ revision }) =>
+  Effect.tryPromise({
+    try: (signal) =>
+      requestJson              (
+        pageUrl(`api/inspect?revision=${revision}`),
+        { signal },
+        "Page diagnostics",
+      ),
+    catch: (error) => `Source inspection unavailable: ${describeFailure(error)}`,
+  }),
+);
+
+const UNAVAILABLE =
+  "Source inspection is unavailable in this export or public preview. Browser context is shown below.";
+const COPIED = "Diagnostics copied";
+const NOT_COPIED =
+  "Diagnostics not copied. Select the report text to copy it manually.";
+
+const PageInspectionProps = Schema.Struct({
+  // The rows of the page's controls that copy a text, each under its name and what it
+  // grants beyond what it says (base/page-controls.js, `title`). A row's terse `value`
+  // only shortens its text, so it stands in the menu alone.
+  identity: Schema.Array(
+    Schema.Struct({
+      label: Schema.String,
+      copies: Schema.String,
+      title: Schema.String,
+    }),
+  ),
+  view: ViewSchema,
+  // The revision whose source the server reads, or null where none can.
+  revision: Schema.NullOr(Schema.Number),
+  // The observations whose place the opening found on the page.
+  located: LocatedSchema,
+  // Whether a Show on page found its place gone since the capture.
+  moved: Schema.Boolean,
 });
-const close = closeControl({ name: "Close about this page" });
-head.append(copy, close);
-// The page's status line is behind this modal. Keep copy outcomes beside its
-// trigger; Web Awesome still owns clipboard access and the spoken announcement.
-const copyResult = el("p");
-copyResult.hidden = true;
-const scroll = el("div", "lf-inspection-body");
-const identity = el("section");
-identity.setAttribute("aria-label", "Page details");
-const body = el("div");
-scroll.append(identity, body);
-dialog.append(head, copyResult, scroll);
-for (const type of ["wa-copy", "wa-error"]) {
-  copy.addEventListener(type, () => {
-    if (!dialog.open) return;
-    const failed = type === "wa-error";
-    const fallback = failed
-      ? html`<button ${offeredAction("word")} @click=${selectReport}>
-          Select report text
-        </button>`
-      : nothing;
-    render(
-      html`<span>${failed ? copy.errorLabel : copy.successLabel}</span> ${fallback}`,
-      copyResult,
+
+
+const PageInspectionModel = Schema.Struct({
+  // How the head's copy of the whole report went, once pressed.
+  copied: Schema.NullOr(Schema.Literals(["success", "error"])),
+});
+
+const PageInspectionMessage = UiSchema.TaggedEnum({
+  // The owner opened the modal the view stands in.
+  Opened: {},
+  PressedClose: {},
+  PressedRetry: {},
+  PressedShow: { observation: ObservationSchema },
+  PressedSelectReport: {},
+  CopiedReport: {},
+  FailedCopyingReport: {},
+});
+
+
+
+const PageInspectionEvents = UiSchema.TaggedEnum({
+  RequestedClose: {},
+  RequestedShow: { observation: ObservationSchema },
+});
+
+
+const CloseRef = Html.ref("PageInspection.close", "button");
+const ReportRef = Html.ref("PageInspection.report", "pre");
+// The whole report's id, which the head's copy copies from.
+const REPORT = "lf-inspection-report";
+
+const noop = () => Component.noop;
+
+// Selecting the report's text, for a user whose clipboard refused it: the report comes
+// into view, its disclosure opened, with focus on it.
+export const SelectReport = Command.make("SelectReport", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const text = Option.getOrNull(yield* refs.lookup(ReportRef));
+    const selection = getSelection();
+    if (text && selection) {
+      reveal(text, retainUserIntent());
+      focusDestination(text, "move");
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      scrollIntoView(text, { block: "start", behavior: scrollBehavior() });
+    }
+    return Component.noop;
+  }),
+);
+
+// Reading the source again, the one this opening's query reads.
+export const RefetchSource = Command.make("RefetchSource", {}, () =>
+  InspectSource.invalidate().pipe(Effect.as(Component.noop)),
+);
+
+const number = (value        ) => value.toLocaleString();
+
+const Counts = (h   , values                        ) =>
+  h.dl
+    .class("lf-facts")
+    .children(
+      Object.entries(values).map(([label, value]) =>
+        h.div.children(h.dt.children(label), h.dd.children(number(value))),
+      ),
     );
-    if (copyResult.hidden) copyResult.hidden = false;
-  });
-}
 
-function selectReport() {
-  const text = body.querySelector('pre[aria-label="Structured diagnostics"]');
-  const selection = getSelection();
-  if (!text || !selection) return;
-  const intent = retainUserIntent();
-  reveal(text, intent);
-  focusDestination(text, "move");
-  const range = document.createRange();
-  range.selectNodeContents(text);
-  selection.removeAllRanges();
-  selection.addRange(range);
-  scrollIntoView(text, { block: "start", behavior: scrollBehavior() });
-}
-chromeForeground.append(dialog);
-
-/** @type {AbortController | null} */
-let request = null;
-/** @type {Report | null} */
-let report = null;
-/** @type {string | null} */
-let sourceError = null;
-let loading = false;
-/** @type {WeakMap<object, WeakRef<Element>>} */
-let destinations = new WeakMap();
-/** @type {string | null} */
-let navigationError = null;
-/** @param {number} value */
-const number = (value) => value.toLocaleString();
-/** @param {Record<string, number>} values */
-const counts = (values) =>
-  html`<dl class="lf-facts">
-    ${Object.entries(values).map(
-      ([label, value]) =>
-        html`<div>
-          <dt>${label}</dt>
-          <dd>${number(value)}</dd>
-        </div>`,
-    )}
-  </dl>`;
-/** @param {CssCounts} values */
-const metrics = (values) =>
-  counts({
+const Metrics = (h   , values           ) =>
+  Counts(h, {
     "UTF-8 bytes": values.bytes,
     "CSS rules": values.rules,
     Declarations: values.declarations,
@@ -129,65 +244,432 @@ const metrics = (values) =>
     "!important": values.important,
   });
 
-/** @param {CssReport} css @param {string} owner */
-const sourcesOf = (css, owner) =>
+const sourcesOf = (css           , owner        ) =>
   css.sources.filter((source) => source.owner === owner);
-/** @param {CssReport} css @param {string} owner */
-const sourceRows = (css, owner) =>
-  html`<dl>
-    ${sourcesOf(css, owner).map(
-      (source) => html`
-        <dt><code>${source.path}:${source.line}</code></dt>
-        <dd>
-          ${number(source.bytes)} bytes · ${number(source.rules)} rules ·
-          ${number(source.declarations)} declarations · ${number(source.inline_styles)}
-          inline · ${number(source.important)} !important
-          <br />${[source.kind, ...source.documents].join(" · ")}
-          ${source.syntax_errors.map((finding) => html`<p>${finding.text}</p>`)}
-        </dd>
-      `,
-    )}
-  </dl>`;
 
-/** @template {Observation} T @param {string} label @param {readonly T[]} rows @param {(row: T) => string} describe */
-const observations = (label, rows, describe) =>
-  html` <dt>${label}</dt>
-    <dd>
-      ${
-        rows.length
-          ? html`<ul>
-              ${rows.map(
-                (row) =>
-                  html` <li>
-                    <code>${row.at}</code>: ${describe(row)}
-                    ${
-                      destinations.has(row)
-                        ? html`<button
-                            ${offeredAction("symbol", "", "Show on page", { action: "show" })}
-                            @click=${() => showOnPage(row)}
-                          ></button>`
-                        : nothing
-                    }
-                  </li>`,
-              )}
-            </ul>`
-          : "None observed"
-      }
-    </dd>`;
+const SourceRows = (h   , css           , owner        ) =>
+  h.dl.children(
+    sourcesOf(css, owner).flatMap((source) => [
+      h.dt.children(h.code.children(`${source.path}:${source.line}`)),
+      h.dd.children(
+        `${number(source.bytes)} bytes · ${number(source.rules)} rules · ` +
+          `${number(source.declarations)} declarations · ${number(source.inline_styles)} ` +
+          `inline · ${number(source.important)} !important`,
+        h.br,
+        [source.kind, ...source.documents].join(" · "),
+        source.syntax_errors.map((finding) => h.p.children(finding.text)),
+      ),
+    ]),
+  );
 
-/** @param {Observation} row */
-async function showOnPage(row) {
-  const target = destinations.get(row)?.deref();
-  const view = report?.current_view;
-  if (!view) return;
+// A text the user reads and copies: its name, Leaf's copy control beside it, and the
+// text, one box to a line, which `ref` names where a Command acts on it.
+const CopyableText = (
+  h   ,
+  label        ,
+  value        ,
+  ref                          = null,
+) =>
+  h.div
+    .key(label)
+    .class("lf-copyable-text")
+    .children(
+      h.div.class("lf-copyable-head").children(
+        h.span.children(label),
+        WaCopyButton(h)
+          .prop("value", value)
+          .onMount(
+            PresentCopy({
+              label: `Copy ${label}`,
+              success: `${capitalized(label)} copied`,
+              error: `${capitalized(label)} not copied · select the text to copy`,
+              trigger: false,
+            }),
+          ),
+      ),
+      (ref ? h.pre.ref(ref).attr("id", REPORT) : h.pre)
+        .attr("tabindex", "0")
+        .attr("aria-label", label)
+        .children(
+          value.split(/(?<=\n)/).map((line) => {
+            const indent = indentColumns(line, 8);
+            return h.span
+              .attr("data-lf-pre-line", "")
+              .attr("style", indent ? `--lf-code-indent: ${indent}` : undefined)
+              .children(line);
+          }),
+        ),
+    );
+
+const Observations =                        (
+  h   ,
+  located                          ,
+  label        ,
+  rows              ,
+  describe                    ,
+) => [
+  h.dt.children(label),
+  h.dd.children(
+    rows.length
+      ? h.ul.children(
+          rows.map((row) =>
+            h.li.children(
+              h.code.children(row.at),
+              `: ${describe(row)} `,
+              located.has(row)
+                ? actionPress(h, "symbol", "", "Show on page", { action: "show" }).on(
+                    "click",
+                    PageInspectionMessage.PressedShow({ observation: row }),
+                  )
+                : null,
+            ),
+          ),
+        )
+      : "None observed",
+  ),
+];
+
+const BrowserReading = (h   , view             , located                          ) => {
+  if (!("viewport" in view)) return [h.p.children(view.unavailable)];
+  const checks = view.checks?.reading.checks;
+  return [
+    h.p.children(
+      `Captured ${new Date(view.observed_at).toLocaleString()} · ` +
+        `${view.revision === null ? "export" : `r${view.revision}`} · ` +
+        `${view.viewport.width} × ${view.viewport.height} · ${view.color_scheme}`,
+    ),
+    h.details.children(
+      h.summary.class("lf-disclosure-marker").children("Rendering environment"),
+      CopyableText(h, "rendering environment", JSON.stringify(view.identity, null, 2)),
+    ),
+    view.unavailable ? h.p.children(view.unavailable) : null,
+    view.readiness
+      ? h.p.children(`Captured while the page was settling: ${view.readiness}.`)
+      : null,
+    checks
+      ? h.dl.children(
+          h.dt.children("Horizontal overflow"),
+          h.dd.children(`${number(checks.horizontal_overflow_px)} px`),
+          ...Observations(
+            h,
+            located,
+            "Overflowing regions",
+            checks.overflowing_regions,
+            (row) => `${row.over} px beyond its scrollport`,
+          ),
+          ...Observations(
+            h,
+            located,
+            "Scrollbar clearance",
+            checks.scrollbar_clearance,
+            (row) =>
+              `${row.clear} px available; ${row.required} px needed for ${row.content}`,
+          ),
+          ...Observations(
+            h,
+            located,
+            `Scaled labels below ${checks.shrunk_labels.threshold_px} px (heuristic)`,
+            checks.shrunk_labels.drawings,
+            (row) =>
+              `${row.labels} labels; smallest ${row.drawn} px, authored ${row.set} px; “${row.words}”`,
+          ),
+          ...Observations(
+            h,
+            located,
+            "Arrangement",
+            view.checks?.reading.layout.arrangement ?? [],
+            (row) => `${row.rows} items by row · ${row.path}`,
+          ),
+        )
+      : null,
+    h.details.children(
+      h.summary
+        .class("lf-disclosure-marker")
+        .children("Browser observations and locations"),
+      CopyableText(
+        h,
+        "browser observations and locations",
+        JSON.stringify(view, null, 2),
+      ),
+    ),
+  ];
+};
+
+// The source's sections, read for the revision the opening captured, and what went
+// wrong where the server could not read it.
+const SourceSections = (
+  h   ,
+  source                     ,
+  failure               ,
+  retries         ,
+) => [
+  h.section.attr("aria-label", "Authored CSS").children(
+    h.h2.class("lf-label").children("Authored CSS"),
+    failure ? h.p.attr("role", "status").children(failure) : null,
+    failure && retries
+      ? actionPress(h, "symbol", "", "Retry source inspection", {
+          action: "retry",
+        }).on("click", PageInspectionMessage.PressedRetry())
+      : null,
+    // What the counts cover stands over them, and the page's sources under them
+    // where it has any; its counts already say where it has none.
+    ...(source
+      ? [
+          h.p.children(
+            [
+              `Source captured for r${source.basis.revision}.`,
+              ...source.css.coverage,
+            ].join(" "),
+          ),
+          Metrics(h, source.css.page),
+          ...(sourcesOf(source.css, "page").length
+            ? [
+                h.h3.children("Page sources and locations"),
+                SourceRows(h, source.css, "page"),
+              ]
+            : []),
+          h.details.children(
+            h.summary.class("lf-disclosure-marker").children("Selected layer CSS"),
+            Metrics(h, source.css.layer),
+            SourceRows(h, source.css, "layer"),
+          ),
+        ]
+      : []),
+  ),
+  source
+    ? h.section.attr("aria-label", "Authored JavaScript").children(
+        h.h2.class("lf-label").children("Authored JavaScript"),
+        Counts(h, {
+          "Page-owned bytes": source.javascript.page.bytes,
+          "Inline scripts": source.javascript.page.inline_scripts,
+          Files: source.javascript.page.files,
+        }),
+        h.details.children(
+          h.summary.class("lf-disclosure-marker").children("JavaScript sources"),
+          h.dl.children(
+            source.javascript.sources.flatMap((script) => [
+              h.dt.children(h.code.children(`${script.path}:${script.line}`)),
+              h.dd.children(
+                `${script.owner} · ${script.kind} · ${number(script.bytes)} bytes`,
+              ),
+            ]),
+          ),
+        ),
+      )
+    : null,
+  source?.page_widgets.length
+    ? h.section
+        .attr("aria-label", "Page-owned widgets")
+        .children(
+          h.h2.class("lf-label").children("Page-owned widgets"),
+          h.dl.children(
+            source.page_widgets.flatMap((widget) => [
+              h.dt.children(h.code.children(widget.tag)),
+              h.dd.children(h.code.children(widget.path)),
+            ]),
+          ),
+        )
+    : null,
+];
+
+// What the opening read of the page: the source, the tab and the whole report, or that
+// the source is still being read. It is drawn again only when what it reads changes,
+// not for a copy's outcome, and the report, the capture with the source in it, is made
+// here, where it is drawn.
+const SourceView = (
+  h   ,
+  source                     ,
+  failure               ,
+  loading         ,
+  { view, revision, located, moved }                     ,
+) =>
+  h.div.attr("aria-busy", loading ? "true" : "false").children(
+    ...(loading
+      ? [h.p.attr("role", "status").children("Reading source…")]
+      : [
+          h.p.children(
+            "Source inventory and passive browser observations. Counts " +
+              "describe the page; they do not rate its design.",
+          ),
+          moved
+            ? h.p
+                .attr("role", "status")
+                .children(
+                  "This location changed. Close and reopen diagnostics to inspect the current page.",
+                )
+            : null,
+          ...SourceSections(h, source, failure, revision !== null),
+          h.section
+            .attr("aria-label", "Browser observation")
+            .children(
+              h.h2.class("lf-label").children("This tab at opening"),
+              ...BrowserReading(h, view, located),
+              h.p.children(
+                "The captured view stays fixed while this dialog is open. " +
+                  "Close and reopen to inspect again.",
+              ),
+            ),
+          h.details.children(
+            h.summary.class("lf-disclosure-marker").children("Structured report"),
+            CopyableText(
+              h,
+              "Structured diagnostics",
+              JSON.stringify(
+                {
+                  ...(source ?? {
+                    basis: revision === null ? null : { revision },
+                    css: null,
+                  }),
+                  current_view: view,
+                  source_unavailable: failure,
+                  source_pending: loading,
+                },
+                null,
+                2,
+              ),
+              ReportRef,
+            ),
+          ),
+        ]),
+  );
+
+export const PageInspectionNoDeps = Html.component({
+  name: "PageInspection",
+  props: PageInspectionProps,
+  model: PageInspectionModel,
+  message: PageInspectionMessage,
+  events: PageInspectionEvents,
+  queries: {
+    source: {
+      query: InspectSource,
+      args: ({ props }) =>
+        props.revision === null ? undefined : { revision: props.revision },
+    },
+  },
+}).make({
+  init: () => ({ copied: null }),
+  update: {
+    // The dialog opens with the user on Close, the one press every opening offers.
+    Opened: ($) => $.run(HtmlCommand.focus(CloseRef, noop)),
+    PressedClose: ($) => $.emit(PageInspectionEvents.RequestedClose()),
+    // Retry goes as the source is read again, so the user waits on Close.
+    PressedRetry: ($) =>
+      $.run(HtmlCommand.focus(CloseRef, noop)).run(RefetchSource.make({})),
+    PressedShow: ($, { observation }) =>
+      $.emit(PageInspectionEvents.RequestedShow({ observation })),
+    PressedSelectReport: ($) => $.run(SelectReport.make({})),
+    CopiedReport: ($) => $.evolve({ copied: "success" }),
+    FailedCopyingReport: ($) => $.evolve({ copied: "error" }),
+  },
+  view: (h, model) => {
+    const { revision } = h.props;
+    const result = h.queries.source;
+    const loading =
+      revision !== null && (AsyncResult.isInitial(result) || result.waiting);
+    const source = !loading && AsyncResult.isSuccess(result) ? result.value : null;
+    const failure =
+      revision === null
+        ? UNAVAILABLE
+        : !loading && AsyncResult.isFailure(result)
+          ? Option.getOrElse(
+              AsyncResult.error(result),
+              () => "Source inspection unavailable.",
+            )
+          : null;
+    return h.div.class("lf-inspection-view").children(
+      h.div.class("lf-dialog-head").children(
+        h.strong.class("lf-dialog-title").children("About this page"),
+        // It copies the report the dialog draws, which stands once the source is read.
+        WaCopyButton(h)
+          .attr("from", REPORT)
+          .prop("disabled", loading)
+          .on("wa-copy", PageInspectionMessage.CopiedReport())
+          .on("wa-error", PageInspectionMessage.FailedCopyingReport())
+          .onMount(
+            PresentCopy({
+              label: "Copy diagnostics",
+              success: COPIED,
+              error: NOT_COPIED,
+              trigger: true,
+            }),
+          )
+          .children(
+            h.button
+              .attrs(pressAttributes("word"))
+              .prop("disabled", loading)
+              .children("Copy diagnostics"),
+          ),
+        actionPress(h, "symbol", "", "Close about this page", { action: "close" })
+          .ref(CloseRef)
+          .on("click", PageInspectionMessage.PressedClose()),
+      ),
+      // The page's status line is behind this modal, so a copy's outcome stands
+      // beside its press; Web Awesome still owns the clipboard and the announcement.
+      model.copied
+        ? h.p.children(
+            h.span.children(model.copied === "success" ? COPIED : NOT_COPIED),
+            " ",
+            model.copied === "error"
+              ? h.button
+                  .attrs(pressAttributes("word"))
+                  .on("click", PageInspectionMessage.PressedSelectReport())
+                  .children("Select report text")
+              : null,
+          )
+        : null,
+      h.div.class("lf-inspection-body").children(
+        h.section.attr("aria-label", "Page details").children(
+          h.h2.class("lf-label").children("Page details"),
+          h.props.identity.flatMap((entry) => [
+            h.lazy(CopyableText, entry.label, entry.copies),
+            entry.title ? h.p.children(entry.title) : null,
+          ]),
+        ),
+        h.lazy(SourceView, source, failure, loading, h.props),
+      ),
+    );
+  },
+});
+
+const PageInspection = Component.provide(PageInspectionNoDeps, inspectSource);
+
+// ---------------------------------------------------------------------------
+// The owner
+// ---------------------------------------------------------------------------
+
+const dialog = el("dialog", "lf-ui lf-inspection-dialog");
+dialog.setAttribute("aria-label", "About this page");
+chromeForeground.append(dialog);
+
+let shown
+
+
+
+
+
+
+         = null;
+let props                             = null;
+// Where each located observation was found as About opened. The captured node itself,
+// so a later redraw can't retarget an old observation.
+let destinations = new WeakMap                               ();
+
+function heard(event                      ) {
+  if (event._tag === "RequestedClose") dismiss();
+  else void showOnPage(event.observation);
+}
+
+async function showOnPage(observation             ) {
+  const target = destinations.get(observation)?.deref();
+  const captured = props;
+  if (!captured) return;
   // Whether the place still stands in the version the report read, before the reveal
   // and after it.
-  const stands = (/** @type {Element} */ place) =>
-    place.isConnected && runtime.currentRevision === view.revision;
+  const stands = (place         ) =>
+    place.isConnected && runtime.currentRevision === captured.view.revision;
   if (!target || !stands(target)) {
-    navigationError =
-      "This location changed. Close and reopen diagnostics to inspect the current page.";
-    present();
+    props = { ...captured, moved: true };
+    shown?.root.setProps(props);
     return;
   }
   const intent = retainUserIntent();
@@ -199,270 +681,60 @@ async function showOnPage(row) {
   scrollIntoView(target, { block: "center", behavior: scrollBehavior() });
 }
 
-/** @param {CurrentView} view */
-function browserReading(view) {
-  if (!("viewport" in view)) return html`<p>${view.unavailable}</p>`;
-  const checks = view.checks?.reading.checks;
-  return html` <p>
-      Captured ${new Date(view.observed_at).toLocaleString()} ·
-      ${view.revision === null ? "export" : `r${view.revision}`} ·
-      ${view.viewport.width} × ${view.viewport.height} · ${view.color_scheme}
-    </p>
-    <details>
-      <summary class="lf-disclosure-marker">Rendering environment</summary>
-      ${copyableText("rendering environment", JSON.stringify(view.identity, null, 2))}
-    </details>
-    ${view.unavailable ? html`<p>${view.unavailable}</p>` : nothing}
-    ${
-      view.readiness
-        ? html`<p>Captured while the page was settling: ${view.readiness}.</p>`
-        : nothing
-    }
-    ${
-      checks
-        ? html`<dl>
-            <dt>Horizontal overflow</dt>
-            <dd>${number(checks.horizontal_overflow_px)} px</dd>
-            ${observations(
-              "Overflowing regions",
-              checks.overflowing_regions,
-              (row) => `${row.over} px beyond its scrollport`,
-            )}
-            ${observations(
-              "Scrollbar clearance",
-              checks.scrollbar_clearance,
-              (row) =>
-                `${row.clear} px available; ${row.required} px needed for ${row.content}`,
-            )}
-            ${observations(
-              `Scaled labels below ${checks.shrunk_labels.threshold_px} px (heuristic)`,
-              checks.shrunk_labels.drawings,
-              (row) =>
-                `${row.labels} labels; smallest ${row.drawn} px, authored ${row.set} px; “${row.words}”`,
-            )}
-            ${observations(
-              "Arrangement",
-              view.checks?.reading.layout.arrangement ?? [],
-              (row) => `${row.rows} items by row · ${row.path}`,
-            )}
-          </dl>`
-        : nothing
-    }
-    <details>
-      <summary class="lf-disclosure-marker">Browser observations and locations</summary>
-      ${copyableText("browser observations and locations", JSON.stringify(view, null, 2))}
-    </details>`;
-}
-
-function present() {
-  if (!report) return;
-  report.source_unavailable = sourceError;
-  report.source_pending = loading;
-  const serialized = JSON.stringify(report, null, 2);
-  copy.value = serialized;
-  copy.disabled = loading;
-  copyLabel.disabled = loading;
-  if (body.ariaBusy !== String(loading)) body.ariaBusy = String(loading);
-  if (loading) {
-    render(html`<p role="status">Reading source…</p>`, body);
-    return;
-  }
-  render(
-    html`
-      <p>
-        Source inventory and passive browser observations. Counts describe the page;
-        they do not rate its design.
-      </p>
-      ${navigationError ? html`<p role="status">${navigationError}</p>` : nothing}
-      <section aria-label="Authored CSS">
-        <h2 class="lf-label">Authored CSS</h2>
-        ${
-          sourceError
-            ? html`<p role="status">${sourceError}</p>
-                ${
-                  report.basis
-                    ? html`<button
-                        ${offeredAction("symbol", "", "Retry source inspection", {
-                          action: "retry",
-                        })}
-                        @click=${loadSource}
-                      ></button>`
-                    : nothing
-                }`
-            : nothing
-        }
-        ${
-          // What the counts cover stands over them, and the page's sources under them
-          // where it has any; its counts already say where it has none.
-          report.css
-            ? html`
-                <p>
-                  ${[
-                    `Source captured for r${report.basis.revision}.`,
-                    ...report.css.coverage,
-                  ].join(" ")}
-                </p>
-                ${metrics(report.css.page)}
-                ${
-                  sourcesOf(report.css, "page").length
-                    ? html`<h3>Page sources and locations</h3>
-                        ${sourceRows(report.css, "page")}`
-                    : nothing
-                }
-                <details>
-                  <summary class="lf-disclosure-marker">Selected layer CSS</summary>
-                  ${metrics(report.css.layer)}${sourceRows(report.css, "layer")}
-                </details>
-              `
-            : nothing
-        }
-      </section>
-      ${
-        report.javascript
-          ? html`<section aria-label="Authored JavaScript">
-              <h2 class="lf-label">Authored JavaScript</h2>
-              ${counts({
-                "Page-owned bytes": report.javascript.page.bytes,
-                "Inline scripts": report.javascript.page.inline_scripts,
-                Files: report.javascript.page.files,
-              })}
-              <details>
-                <summary class="lf-disclosure-marker">JavaScript sources</summary>
-                <dl>
-                  ${report.javascript.sources.map(
-                    (source) =>
-                      html`<dt><code>${source.path}:${source.line}</code></dt>
-                        <dd>
-                          ${source.owner} · ${source.kind} · ${number(source.bytes)}
-                          bytes
-                        </dd>`,
-                  )}
-                </dl>
-              </details>
-            </section>`
-          : nothing
-      }
-      ${
-        report.page_widgets?.length
-          ? html`<section aria-label="Page-owned widgets">
-              <h2 class="lf-label">Page-owned widgets</h2>
-              <dl>
-                ${report.page_widgets.map(
-                  (widget) =>
-                    html`<dt><code>${widget.tag}</code></dt>
-                      <dd><code>${widget.path}</code></dd>`,
-                )}
-              </dl>
-            </section>`
-          : nothing
-      }
-      <section aria-label="Browser observation">
-        <h2 class="lf-label">This tab at opening</h2>
-        ${browserReading(report.current_view)}
-        <p>
-          The captured view stays fixed while this dialog is open. Close and reopen to
-          inspect again.
-        </p>
-      </section>
-      <details>
-        <summary class="lf-disclosure-marker">Structured report</summary>
-        ${copyableText("Structured diagnostics", serialized)}
-      </details>
-    `,
-    body,
-  );
-}
-
-async function loadSource() {
-  const current = report;
-  if (!current?.basis) return;
-  request?.abort();
-  const attempt = new AbortController();
-  request = attempt;
-  sourceError = null;
-  loading = true;
-  if (currentLocationIn(body)) focusDestination(close, "move");
-  present();
-  try {
-    /** @type {SourceReport} */
-    const source = await requestJson(
-      pageUrl(`api/inspect?revision=${current.basis.revision}`),
-      { signal: attempt.signal },
-      "Page diagnostics",
-    );
-    if (request !== attempt || !dialog.open) return;
-    report = { ...source, current_view: current.current_view };
-  } catch (error) {
-    if (request !== attempt || !dialog.open) return;
-    sourceError = `Source inspection unavailable: ${describeFailure(error)}`;
-  } finally {
-    if (request === attempt && dialog.open) {
-      loading = false;
-      present();
-    }
-  }
-}
-
-/** @param {ReturnType<typeof retainUserIntent>} intent */
-export async function openPageInspection(intent) {
+export async function openPageInspection(intent                                     ) {
   const resolver = offlineInteractive
     ? null
     : await import("/checks/locate.js").catch(() => null);
-  const current_view = await readCurrentUserView();
+  const view = await readCurrentUserView();
   if (!intent()) return;
   destinations = new WeakMap();
-  navigationError = null;
-  if (!copyResult.hidden) copyResult.hidden = true;
-  // Keep the captured node itself: a later redraw must not retarget an old observation.
-  if (resolver && "checks" in current_view && current_view.checks) {
-    const { checks, layout } = current_view.checks.reading;
-    const observations = [
+  const located = new Set             ();
+  if (resolver && "checks" in view && view.checks) {
+    const { checks, layout } = view.checks.reading;
+    for (const observation of [
       ...checks.overflowing_regions,
       ...checks.scrollbar_clearance,
       ...checks.shrunk_labels.drawings,
       ...layout.arrangement,
-    ];
-    for (const observation of observations) {
+    ]) {
       const target = resolver.resolvePlace(observation.place);
-      if (target) destinations.set(observation, new WeakRef(target));
+      if (!target) continue;
+      destinations.set(observation, new WeakRef(target));
+      located.add(observation);
     }
   }
   const available =
-    !offlineInteractive && sessionIsActive() && Number.isInteger(current_view.revision);
-  report = {
-    basis: available ? { revision: current_view.revision } : null,
-    css: null,
-    current_view,
-  };
-  sourceError = available
-    ? null
-    : "Source inspection is unavailable in this export or public preview. Browser context is shown below.";
-  loading = available;
-  // Each text the menu copies, under its name, then what it grants beyond what it says
-  // (base/page-controls.js, `title`). A row's terse `value` only shortens its text, so it
-  // stands in the menu alone.
-  render(
-    html`<h2 class="lf-label">Page details</h2>
-      ${pageControls()
-        .filter((entry) => entry.copies)
-        .map(
-          (entry) =>
-            html`${copyableText(capitalized(entry.label), entry.copies)}${
-              entry.title ? html`<p>${entry.title}</p>` : nothing
-            }`,
-        )}`,
+    !offlineInteractive && sessionIsActive() && Number.isInteger(view.revision);
+  const identity = pageControls()
+    .filter((entry) => entry.copies)
+    .map((entry) => ({
+      label: capitalized(entry.label),
+      copies: entry.copies,
+      title: entry.title ?? "",
+    }));
+  props = {
     identity,
-  );
+    view,
+    revision: available ? view.revision : null,
+    located,
+    moved: false,
+  };
+  shown?.close();
   openLayer(dialog);
-  if (available) void loadSource();
-  else present();
-  showNativeLayer(dialog);
-  focusDestination(close, "move");
+  const opening = mountChrome(PageInspection, props, dialog, { onEmit: heard });
+  shown = opening;
+  // The view's query asks the page's server for the source as the view mounts, a
+  // microtask on, and the modal opens after it: making the page behind a modal inert
+  // can hold a large page's main thread for a while, which the request then spends
+  // in flight rather than waiting for.
+  afterDraw(() => {
+    if (shown !== opening) return;
+    showNativeLayer(dialog);
+    opening.root.send(PageInspectionMessage.Opened());
+  });
 }
 
 function dismiss(returnFocus = true) {
-  request?.abort();
-  request = null;
   const returnTo = openerOf(dialog);
   closeLayer(
     () => closeNativeLayer(dialog),
@@ -471,8 +743,15 @@ function dismiss(returnFocus = true) {
     },
   );
 }
-close.onclick = () => dismiss();
 dialog.addEventListener("cancel", (event) => {
   event.preventDefault();
   dismiss();
+});
+// The view goes as the dialog closes, however it closes, and its request and the
+// capture with it. A close a reopening overtook leaves the new opening's view.
+dialog.addEventListener("close", () => {
+  if (dialog.open) return;
+  shown?.close();
+  shown = null;
+  props = null;
 });

@@ -1,21 +1,26 @@
 /* Compiled from anchor-controls.ts by build/typescript.mjs; edit that file. */ /* Retained controls derived from the canonical current anchor reading.
  *
  * This view owns visual comment proxies and message fragment state. The dedicated
- * anchor-note projection owns accessible comment notes. Visual proxies are keyed Lit
- * controls, one group per drawing's seat, standing on the
- * details shelf with the seat naming the group as its details (features/details-shelf.js). A
- * screen reader reaches them from the drawing; a keyboard reaches the drawing and each
- * declared part through the target picker (`s`). A failed thread presentation withdraws
- * visual proxies until a valid reading replaces them. Commands enter only through the
- * constructor.
+ * anchor-note projection owns accessible comment notes. Visual proxies are one group
+ * per drawing's seat, standing on the details shelf with the seat naming the group as
+ * its details (features/details-shelf.js). A screen reader reaches them from the
+ * drawing; a keyboard reaches the drawing and each declared part through the target
+ * picker (`s`). A failed thread presentation withdraws visual proxies until a valid
+ * reading replaces them. Commands enter only through the constructor.
+ *
+ * Each group's holder is this module's node, which the shelf places, and one Effect UI
+ * component (`VisualActions`) draws the group's proxies into it for as long as the
+ * group stands (readings/effect-root.ts, `mountChrome`). This module is its owner: it
+ * gives the component the group's targets as a prop and hears a press on one from its
+ * events.
  */
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { holdFocus } from "../dom/focus.js";
 import { fragmentId } from "../base/anchor-coordinate.js";
 import { sameAnchor } from "../base/anchor-coordinate.js";
 import { sectionLabel } from "../readings/addressable-names.js";
 import { createAnchorNoteProjection } from "./anchor-note-view.js";
 import { shelve, unshelve } from "../features/details-shelf.js";
-import { html, nothing, render as renderTemplate, repeat } from "/vendor/lit.js";
 import {
   fragmentTarget,
   annotationAt,
@@ -42,10 +47,11 @@ import {
   targetParts,
   targetSegments,
 } from "../readings/resolved-target.js";
-import { offer, offeredAction } from "../lib/controls.js";
+import { offer, pressAttributes } from "../lib/controls.js";
 import { keeps, keepsText } from "../lib/keeps.js";
 import { raiseError } from "../transport/errors.js";
 import { inChrome } from "../base/ui-marks.js";
+import { afterDraw, mountChrome } from "../readings/effect-root.js";
 
 
 
@@ -58,6 +64,59 @@ const MSG_REF = '.lf-msg-body a[href^="#"]';
 const missingReference = (id               ) => `§ ${id} isn't in the version shown`;
 
 
+
+
+// A group's proxies: a press for each target, in the plan's order and keyed by what it
+// stands for, so a plan that keeps a target keeps its press, and the focus on it. Each
+// press carries its anchor (`lfAnchor`), which readers find it by
+// (`visualActionAnchor`), and a press on one asks its owner to comment there.
+// An anchor comes from the plan, which no one decodes, so its Schema checks its shape.
+const AnchorSchema = Schema.declare        (
+  (value)                  => typeof value === "object" && value !== null,
+);
+const VisualActionsProps = Schema.Struct({
+  targets: Schema.Array(
+    Schema.Struct({
+      key: Schema.String,
+      label: Schema.String,
+      anchor: AnchorSchema,
+    }),
+  ),
+});
+// A press names the anchor its proxy was drawn with, which stands until the next draw
+// takes the proxy away.
+const VisualActionsMessage = UiSchema.TaggedEnum({
+  PressedProxy: { anchor: AnchorSchema },
+});
+const VisualActionsEvent = UiSchema.TaggedEnum({
+  Pressed: { anchor: AnchorSchema },
+});
+const VisualActions = Html.component({
+  name: "VisualActions",
+  props: VisualActionsProps,
+  model: Schema.Struct({}),
+  message: VisualActionsMessage,
+  events: VisualActionsEvent,
+}).make({
+  init: () => ({}),
+  update: {
+    PressedProxy: ($, { anchor }) => $.emit(VisualActionsEvent.Pressed({ anchor })),
+  },
+  // A view draws one node, so the presses stand in a span of no role, which assistive
+  // technology passes through to the holder's group.
+  view: (h) =>
+    h.span.children(
+      ...h.props.targets.map(({ key, label, anchor }) =>
+        h.button
+          .key(key)
+          .attrs(pressAttributes("proxy", "lf-visual-action"))
+          .attr("tabindex", "-1")
+          .prop("lfAnchor", anchor)
+          .on("click", VisualActionsMessage.PressedProxy({ anchor }))
+          .children(`Respond to ${label}`),
+      ),
+    ),
+});
 
 
 
@@ -83,7 +142,15 @@ export function createAnchorControls({
 
 
  ) {
-  const visualActionHolders = new Map                         ();
+  // Each seat's group: the holder its proxies draw in, and their view.
+  const visualActionGroups = new Map
+
+
+   ();
+  const mountVisualActions = (holder         , targets                         ) =>
+    mountChrome(VisualActions, { targets }, holder, {
+      onEmit: ({ anchor }                    ) => commentOnTarget({ anchor }),
+    });
   const anchorNotes = createAnchorNoteProjection({ openThread, labelAnchor });
   let mounted = false;
   let stopHearing                      = null;
@@ -153,49 +220,33 @@ export function createAnchorControls({
     return targetParts(current)[0] ?? targetElement(current);
   }
 
-  function activateVisualAction(
-    event                                                     ,
-  ) {
-    const control = event.currentTarget;
-    commentOnTarget({ anchor: control.lfAnchor });
-  }
-
-  const visualActionTemplate = ({ anchor, label }              ) => html`
-    <button
-      ${offeredAction("proxy", "lf-visual-action")}
-      tabindex="-1"
-      .lfAnchor=${anchor}
-      .textContent=${`Respond to ${label}`}
-      @click=${activateVisualAction}
-    ></button>
-  `;
-
+  // A group the plan keeps draws its targets in Effect UI's flush, after the shelf has
+  // moved it, so the hold on focus around both puts the user back once that draw has
+  // committed. A new group draws as it mounts.
   function reconcileVisualActions(groups                              ) {
     const kept = new Set();
     for (const [seat, targets] of groups) {
       const first = targets[0];
       if (!first) continue;
-      let holder = visualActionHolders.get(seat);
-      if (!holder) {
-        holder = offer("div", "lf-visual-actions");
-        holder.setAttribute("role", "group");
-        visualActionHolders.set(seat, holder);
-      }
       kept.add(seat);
-      const restoreFocus = holdFocus(holder);
-      keeps(holder, "aria-label", `Responses to ${first.label}`);
-      renderTemplate(
-        html`${repeat(targets, ({ key }) => key, visualActionTemplate)}`,
-        holder,
-      );
-      shelve(seat, holder, visualActionTarget);
-      restoreFocus?.();
+      let group = visualActionGroups.get(seat);
+      const restoreFocus = group && holdFocus(group.holder);
+      if (group) group.view.root.setProps({ targets });
+      else {
+        const holder = offer("div", "lf-visual-actions");
+        holder.setAttribute("role", "group");
+        group = { holder, view: mountVisualActions(holder, targets) };
+        visualActionGroups.set(seat, group);
+      }
+      keeps(group.holder, "aria-label", `Responses to ${first.label}`);
+      shelve(seat, group.holder, visualActionTarget);
+      if (restoreFocus) afterDraw(() => restoreFocus());
     }
-    for (const [seat, holder] of visualActionHolders)
+    for (const [seat, group] of visualActionGroups)
       if (!kept.has(seat)) {
-        renderTemplate(nothing, holder);
-        unshelve(seat, holder);
-        visualActionHolders.delete(seat);
+        group.view.close();
+        unshelve(seat, group.holder);
+        visualActionGroups.delete(seat);
       }
   }
 

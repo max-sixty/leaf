@@ -297,8 +297,8 @@ and `primary` reads false until the next `update()` takes them back.
 `false` to leave the part to the thread's place on the page, such as its margin card.
 Where nothing there shows it, Leaf asks again with `request.last` set, and a second
 `false` leaves the thread unopened. When the page shows the thread, in a margin card or a widget's seat, Leaf calls `reveal`
-with `request.page` set. The reader then puts away its view of any thread, so one thread
-stands open; Leaf ignores what it returns. `request` also carries `part`, `message`, `focus`, `signal` and
+with `request.page` set. A reader holding a dismissible view of a thread puts it away so
+one thread stands open, and returns `false`; Leaf ignores what it returns. `request` also carries `part`, `message`, `focus`, `signal` and
 `current()`; Leaf handles focus, scrolling and arrival.
 
 ### Widget-local Thread placement

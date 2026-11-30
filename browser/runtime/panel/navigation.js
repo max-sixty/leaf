@@ -155,10 +155,10 @@ async function arriveAtThread(id, { openPageThread }, intent) {
 }
 
 const THREAD_WALK_KEYS = Object.freeze(["t", "Shift+t"]);
-// Draft box left at the start of an in-flight thread walk chain, so a rapid press chain
-// stepping off a draft still closes that draft box when the final arrival lands.
-/** @type {string | null} */
-let pendingLeftDraft = null;
+// Draft boxes left along an in-flight thread walk chain, so rapid presses stepping off
+// or through draft stops close every draft box left behind once the final arrival lands.
+/** @type {Set<string>} */
+let pendingLeftDrafts = new Set();
 
 // t/T walk the stops in page order, coming round from either end to the other
 // (`cycledRow`). A thread's stop opens the thread (`arriveAtThread`). A comment's
@@ -182,7 +182,7 @@ function stepThread(dir, { destinations, placedAt, savedAt, showDraft }) {
   const stops = walkStops(placedAt, savedAt);
   const { keys, placeOf, drafts } = stops;
   if (!keys.length) {
-    pendingLeftDraft = null;
+    pendingLeftDrafts.clear();
     notice(readThreads().phase === "offline" ? THREADS_OFFLINE : NO_OPEN_THREADS);
     return;
   }
@@ -194,7 +194,7 @@ function stepThread(dir, { destinations, placedAt, savedAt, showDraft }) {
     current = origin.target;
     next = cycledRow(keys, current, dir);
   } else {
-    pendingLeftDraft = null;
+    pendingLeftDrafts.clear();
     const settled = origin.kind === "flight" ? walkOrigin() : origin;
     current = currentStop(stops, settled);
     const targetId =
@@ -228,12 +228,9 @@ function stepThread(dir, { destinations, placedAt, savedAt, showDraft }) {
     reportPosition();
     return;
   }
-  const leftDraft = inFlight
-    ? pendingLeftDraft
-    : current !== null && drafts.has(current)
-      ? current
-      : null;
-  pendingLeftDraft = leftDraft;
+  const leftDrafts = new Set(inFlight ? pendingLeftDrafts : []);
+  if (current !== null && drafts.has(current)) leftDrafts.add(current);
+  pendingLeftDrafts = leftDrafts;
   const flight = startWalkFlight("thread", next, THREAD_WALK_KEYS);
   const arrival = drafts.has(next)
     ? showDraft(next)
@@ -243,10 +240,10 @@ function stepThread(dir, { destinations, placedAt, savedAt, showDraft }) {
   const ready = arrival.then((arrived) => {
     flight.finish();
     if (!arrived) return;
-    if (pendingLeftDraft === leftDraft) pendingLeftDraft = null;
+    if (pendingLeftDrafts === leftDrafts) pendingLeftDrafts = new Set();
     // The comment's box the walk stood the user on goes, as the last thread's view does
     // when the walk opens another (records/thread/destination.js).
-    if (leftDraft !== null && leftDraft !== next) closeDraft(leftDraft);
+    for (const context of leftDrafts) if (context !== next) closeDraft(context);
     reportPosition();
   });
   flight.attach(ready);

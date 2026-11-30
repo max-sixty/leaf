@@ -76,7 +76,13 @@ import {
   workflowTitle,
   workflowWord,
 } from "./workflow.js";
-import { agentSays, leafSays, voiced, wordsText } from "../../base/voice.js";
+import {
+  agentSays,
+  leafSays,
+  voiced,
+  voicedNodes,
+  wordsText,
+} from "../../base/voice.js";
 import { markDeclared, renderQuiet } from "../declared-words.js";
 import { dressCode } from "../../readings/code-dressing.js";
 import { agePreview, ago, clockTime, saidAt } from "../../state/presence.js";
@@ -312,8 +318,12 @@ export function saidTime(timestamp) {
 export function threadPreview(threads, said = null) {
   const [only] = threads;
   if (!only) return null;
-  const standing = ({ turn, words }, lead = "") =>
-    html`<span data-lf-turn=${turn ?? nothing}>${lead}${voiced(words)}</span>`;
+  const standing =
+    ({ turn, words }, lead = "") =>
+    (h) =>
+      h.span
+        .attr("data-lf-turn", turn ?? undefined)
+        .children(lead, ...voicedNodes(h, words));
   if (threads.length === 1) {
     const last = turns(only).at(-1) ?? only.root;
     const opening = last.id === only.root.id && only.title == null;
@@ -322,9 +332,7 @@ export function threadPreview(threads, said = null) {
       detail: [
         `${authorName(last)} · ${ago(last.ts)}`,
         !opening &&
-          (deleted(last)
-            ? voiced(DELETED)
-            : excerptWords(openingLine(last), PREVIEWED_LINE)),
+          (deleted(last) ? DELETED : excerptWords(openingLine(last), PREVIEWED_LINE)),
         standing(threadStands(only, said)),
       ],
     };
@@ -338,8 +346,7 @@ export function threadPreview(threads, said = null) {
           `${excerptWords(threadName(thread), LISTED_NAME)} · `,
         ),
       ),
-      more: (count) =>
-        voiced(leafSays(`and ${counted(count, "more thread", "more threads")}`)),
+      more: (count) => leafSays(`and ${counted(count, "more thread", "more threads")}`),
     },
   };
 }
@@ -363,14 +370,12 @@ export const draftLine = (draft) => excerptWords(draftWords(draft), PREVIEWED_LI
 export function draftPreview(drafts, about = null) {
   const [only] = drafts;
   if (!only) return null;
-  if (drafts.length === 1)
-    return { name: about ? voiced(about) : "Draft", detail: [draftLine(only)] };
+  if (drafts.length === 1) return { name: about || "Draft", detail: [draftLine(only)] };
   return {
     name: counted(drafts.length, "draft"),
     list: {
       items: drafts.map(draftLine),
-      more: (count) =>
-        voiced(leafSays(`and ${counted(count, "more draft", "more drafts")}`)),
+      more: (count) => leafSays(`and ${counted(count, "more draft", "more drafts")}`),
     },
   };
 }

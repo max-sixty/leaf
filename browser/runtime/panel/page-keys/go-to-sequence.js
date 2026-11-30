@@ -93,6 +93,7 @@ import {
 } from "../../dom/keyboard/bindings.js";
 import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
 import { drawnBox, layoutWindow, shownWindow } from "../../dom/geometry.js";
+import { overlaps } from "../../dom/rect.js";
 import {
   createHintSession,
   HINT_KEYS,
@@ -536,17 +537,6 @@ export function createGoToSequence({
     "label" in member && typeof member.label === "string" ? member.label.trim() : "";
   /** @param {Element} member */
   const placeholderWords = (member) => member.getAttribute("placeholder")?.trim() || "";
-  // Whether `member`'s box meets the window `view`, edges included.
-  /** @param {Element} member @param {{left: number, top: number, right: number, bottom: number}} view */
-  const inView = (member, view) => {
-    const box = member.getBoundingClientRect();
-    return (
-      box.right >= view.left &&
-      box.left <= view.right &&
-      box.bottom >= view.top &&
-      box.top <= view.bottom
-    );
-  };
   /** Anchor a field's Go-to chip at the start of its text area inside its padding and
    * border, so a chip centered on `at` stays inside the field and its surrounding card
    * regardless of whether the field is empty, drafted, or a closed shadow component.
@@ -585,15 +575,15 @@ export function createGoToSequence({
     for (const [order, entry] of TARGET_KINDS.entries())
       for (const candidate of entry.list()) {
         const { member } = candidate;
-        // A member whose box stands wholly outside the window is unseen, and reading its
-        // box costs less than any test below, each of which reads its ancestors or the
-        // rendered stack: so those tests run for what the window shows, not for every
-        // member of the page. Its box is read at once rather than from an observer, which
+        // A member whose box shares no pixel with the window is unseen, as `badgeBox`
+        // would find, and reading its box costs less than any test below, each of which
+        // reads its ancestors or the rendered stack: so those tests run for what the
+        // window shows, not for every member of the page. Its box is read at once rather than from an observer, which
         // answers a frame late for a member shown in this very reading, as a page jump
         // standing again here is. A member in content the browser skips, as in a closed
         // tab, is unseen too, and is asked first, since reading its box would make the
         // browser lay out what it skips (lib/shadow-tree.js, `drawn`).
-        if (!drawn(member) || !inView(member, view)) continue;
+        if (!drawn(member) || !overlaps(member.getBoundingClientRect(), view)) continue;
         // A role=tab anchor is one activation surface, not a tab and a link. TARGET_KINDS
         // orders the more specific meaning first; genuinely different nested elements stay.
         // A transparent control is unseen, though it takes the pointer, as a message's

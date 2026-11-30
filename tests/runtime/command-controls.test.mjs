@@ -2781,6 +2781,40 @@ test("keys a view draws on its own node answer on the widget's element too", asy
   }
 });
 
+test("a row's control selector names the node that stands now, after a draw replaces it under the same keys", async () => {
+  const { Keys } = await import("/runtime/effect-widget.js");
+  const { el } = await keysWidget((h, model) =>
+    h.div
+      .onMount(
+        Keys({
+          scope: {
+            title: "Going",
+            rows: [{ id: "keys.go", title: "Go", control: ".go" }],
+          },
+        }),
+      )
+      .children(
+        h.button.key(`go-${model.step}`).class("go").children("Go"),
+        h.button
+          .class("bump")
+          .on("click", { _tag: "Went", step: model.step + 1 })
+          .children("Bump"),
+      ),
+  );
+  const control = () => el.lfCommands?.rows[0]?.control?.();
+  try {
+    const first = el.querySelector(".go");
+    assert.equal(control(), first);
+    /** @type {HTMLElement} */ (el.querySelector(".bump")).click();
+    await settle();
+    const second = el.querySelector(".go");
+    assert.notEqual(second, first);
+    assert.equal(control(), second);
+  } finally {
+    el.remove();
+  }
+});
+
 test("Keys states each draw's keys once it commits, reports a refused one and reads the next", async () => {
   const { Keys } = await import("/runtime/effect-widget.js");
   /** @type {unknown[]} */

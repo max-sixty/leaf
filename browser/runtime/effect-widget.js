@@ -378,8 +378,22 @@ const drawerOf = (at) => {
  *  node to close over. `message` is a message of the component's own, which a press
  *  sends to the instance whose view drew the row, as a click's message reaches it;
  *  `control` may be a selector, read as the first element at or under the node `Keys`
- *  stands on; and `when` may be the boolean the Model gives. A row names one of
- *  `message`, `run` and `runKey` at most. */
+ *  stands on (`controlAt`); and `when` may be the boolean the Model gives. A row names
+ *  one of `message`, `run` and `runKey` at most. */
+
+// A row's control, the first element at or under `node` that `selector` matches. Leaf
+// reads every row's control on each reading of the scope, so a query per read would
+// cost a scope of n rows n searches of its n controls. The element found answers again
+// while it still stands under `node` and still matches; one that left or changed is
+// searched for afresh.
+const controlAt = (node, selector) => {
+  let found = null;
+  return () => {
+    if (found?.isConnected && found.matches(selector) && node.contains(found))
+      return found;
+    return (found = node.matches(selector) ? node : node.querySelector(selector));
+  };
+};
 
 // The rows Leaf reads, each bound to the node `Keys` stands on and to the instance that
 // sends its messages.
@@ -400,10 +414,7 @@ const bound = (keys, node, send) => ({
         when: typeof when === "boolean" ? () => when : when,
       }),
       ...(control !== undefined && {
-        control:
-          typeof control === "string"
-            ? () => (node.matches(control) ? node : node.querySelector(control))
-            : control,
+        control: typeof control === "string" ? controlAt(node, control) : control,
       }),
     };
   }),

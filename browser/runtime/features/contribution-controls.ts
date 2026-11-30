@@ -509,7 +509,7 @@ function paintFace(control: HTMLElement, record: Entry, unread: boolean) {
   const { icon, glyph } = record;
   let mark = face.mark;
   if (icon) {
-    // Another icon keeps its <svg>, which a press may have started on, as Lit's did.
+    // Another icon keeps its <svg>, so a press that started on it still ends on it.
     if (!mark?.hasAttribute("data-lf-icon")) mark = iconElement(icon);
     else if (mark.getAttribute("data-lf-icon") !== icon) {
       mark.innerHTML = iconMarkup(icon);
@@ -522,9 +522,11 @@ function paintFace(control: HTMLElement, record: Entry, unread: boolean) {
     }
     keepsText(mark, glyph);
   }
-  // Each node goes in or out only where it changes, after whatever else the control
-  // holds, as Lit's part stood, so nothing else in the control moves and an unchanged
-  // face reads and writes nothing.
+  // The face goes after whatever the caller put in the control, so the caller's nodes
+  // don't move, and each of its nodes goes in or out only where it changes, so an
+  // unchanged face writes nothing and reads no selection, which in Chromium lays out
+  // whatever an earlier write left dirty (dom/dom-children.js, `setChildren`, reads
+  // one wherever a node it places stands in the document).
   if (mark !== face.mark) {
     if (face.mark?.parentNode === control) face.mark.replaceWith(mark);
     else control.append(mark);

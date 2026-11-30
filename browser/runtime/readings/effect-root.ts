@@ -111,7 +111,8 @@ let chromeMounts = 0;
  *  into `container`, an empty node the caller owns, with `props`, and draws it at once:
  *  its root, and what closes it. `onEmit` hears the root's events. A root that fails
  *  stands as an empty box, and its failure is reported as an uncaught error is, so the
- *  page goes on without the view. */
+ *  page goes on without the view; `onFailure` hears that it failed, in the draw that
+ *  failed, for an owner that puts the view away or mounts it again. */
 export function mountChrome<Props, Model, Msg, Events>(
   component: Component.Component<
     string,
@@ -125,7 +126,12 @@ export function mountChrome<Props, Model, Msg, Events>(
   >,
   props: Props,
   container: Element,
-  options: Pick<BrowserHost.MountOptions<Html.Elements, never, Events>, "onEmit"> = {},
+  {
+    onFailure,
+    ...options
+  }: Pick<BrowserHost.MountOptions<Html.Elements, never, Events>, "onEmit"> & {
+    onFailure?: () => void;
+  } = {},
 ) {
   const scope = Scope.makeUnsafe();
   const root = Effect.runSync(
@@ -133,6 +139,7 @@ export function mountChrome<Props, Model, Msg, Events>(
       ...options,
       key: `chrome-${++chromeMounts}`,
       fallback: (failure, h) => {
+        onFailure?.();
         queueMicrotask(() => reportError(Cause.squash(failure.cause)));
         return h.span;
       },

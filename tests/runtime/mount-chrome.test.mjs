@@ -60,8 +60,14 @@ test("a chrome view that fails stands as an empty box and is reported once", asy
   globalThis.reportError = (error) => reported.push(error);
   t.after(() => (globalThis.reportError = report));
   const box = document.createElement("div");
-  const { close } = mountChrome(Count, { count: -1 }, box);
+  // The owner hears of the failure in the draw that failed, as the preview does to put
+  // itself away and mount its face afresh for the next reading.
+  let failures = 0;
+  const { close } = mountChrome(Count, { count: -1 }, box, {
+    onFailure: () => (failures += 1),
+  });
   t.after(close);
+  assert.equal(failures, 1);
   // An element stands where the view would, as a caller that measures it reads one.
   assert.deepEqual(
     [...box.children].map((node) => [node.localName, node.textContent]),
@@ -72,4 +78,5 @@ test("a chrome view that fails stands as an empty box and is reported once", asy
     reported.map((error) => error.message),
     ["no count below zero"],
   );
+  assert.equal(failures, 1);
 });

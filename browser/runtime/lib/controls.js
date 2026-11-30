@@ -91,7 +91,7 @@ const writeAttributes = (node, attributes) => {
   for (const [name, value] of Object.entries(attributes)) keeps(node, name, value);
 };
 /** @template {Element} T @param {T} node @param {string} [cls] @param {boolean} [pressable] @returns {T} */
-const offerElement = (node, cls, pressable = false) => {
+export const offerElement = (node, cls, pressable = false) => {
   writeAttributes(
     node,
     offerAttributes(node.localName, cls, { type: ownType(node), pressable }),

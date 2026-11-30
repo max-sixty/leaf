@@ -852,6 +852,32 @@ def agent_reply(tab: Tab) -> float:
     )
 
 
+def name_seated_reply(tab: Tab) -> Goals:
+    """The agent's next message in the first seated thread (`seated_sections`), which
+    its card on the patch's line draws at once, as the user stands in its reply box: a
+    thread the user is not in holds news behind its notice (held-news.js)."""
+    reply = tab.page.locator(
+        '#seat-1 .lf-page-thread[data-lf-thread="c0"] .lf-thread-reply leaf-text'
+    )
+    if not reply.evaluate("box => box.matches(':focus-within')"):
+        reply.click()
+    tab.words = f"Bench seated reply {tab.bench.serial()}."
+    return {"painted": ("seated", tab.words)}
+
+
+def agent_seated_reply(tab: Tab) -> float:
+    return tab.bench.written(
+        "thread",
+        "reply",
+        tab.bench.directory,
+        "c0",
+        "--title",
+        "Bench seated thread",
+        "--text",
+        tab.words,
+    )
+
+
 def name_status(tab: Tab) -> Goals:
     """The next line of the page's own to-do, made at the first status."""
     if not tab.bench.task:
@@ -1219,6 +1245,14 @@ INPUTS: dict[str, Input] = {
     "resolve": Input(press, ready=aim_at_resolve, paints=True, after=400, needs="h1"),
     "move": Input(drop_card, ready=lift_card, paints=True, after=400, needs="lf-card"),
     "reply": Input(agent_reply, ready=ask_agent, paints=True, after=300, agent=True),
+    "seated-reply": Input(
+        agent_seated_reply,
+        ready=name_seated_reply,
+        paints=True,
+        after=300,
+        agent=True,
+        needs="#seat-1",
+    ),
     "status": Input(
         agent_status, ready=name_status, paints=True, after=300, agent=True
     ),

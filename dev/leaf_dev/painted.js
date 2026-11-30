@@ -17,11 +17,11 @@
  * true counts at the next frame: each time is at most a frame above the moment the
  * frame that first showed it was laid out. That holds only for a goal that stays met
  * once met, since a later callback in the same frame could otherwise undo it after it
- * was read. `message`, `card`, `composer`, `shows`, `searched` and `delivered`'s
- * event stay once there, and `delivered` and `revision` also ask that presentation
- * has finished, which a later reading can only delay. `status` stays only while
- * nothing else sets the page's status, as in bench's runs. `met` reads one goal's
- * fact once, without sampling, for a reader that only waits for the result.
+ * was read. `message`, `seated`, `card`, `composer`, `shows`, `searched` and
+ * `delivered`'s event stay once there, and `delivered` and `revision` also ask that
+ * presentation has finished, which a later reading can only delay. `status` stays
+ * only while nothing else sets the page's status, as in bench's runs. `met` reads one
+ * goal's fact once, without sampling, for a reader that only waits for the result.
  */
 (() => {
   if (window !== window.top || location.protocol === "about:") return;
@@ -57,8 +57,17 @@
       new URL("runtime/check-api.js", new URL(entry, location.href)).href
     );
   }
+  // A seated thread's messages, which a patch draws in its own shadow tree, as a page
+  // seats threads on its diffs' lines.
+  const seated = (words) =>
+    [...document.querySelectorAll("lf-diff")].some((diff) =>
+      [
+        ...(diff.shadowRoot?.querySelectorAll(".lf-page-thread [data-lf-event]") ?? []),
+      ].some((node) => node.textContent.includes(words) && shown(node)),
+    );
   const facts = {
     message: (words) => messages(words).length > 0,
+    seated,
     // No margin row shows for `target`, as once a resolved thread's row leaves.
     rowLeft: (target) =>
       ![...document.querySelectorAll("[data-lf-margin-for]")].some(

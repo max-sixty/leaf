@@ -97,7 +97,7 @@ import {
   trackContributionControl,
 } from "../features/contribution-controls.js";
 import { railStands } from "../readings/content-layout.js";
-import { afterDraw, mountChrome } from "../readings/effect-root.js";
+import { afterDraw, itself, mountChrome } from "../readings/effect-root.js";
 
 import { effect as watch } from "/vendor/signals-core.js";
 
@@ -114,14 +114,12 @@ import { voicedNodes, wordsText } from "../base/voice.js";
 // ---------------------------------------------------------------------------
 
 // What the owner derives, which no one decodes, so each Schema checks only its shape.
-const GroupsSchema = Schema.declare((value) => Array.isArray(value));
-const ActionSchema = Schema.declare(
-  (value) => typeof value === "object" && value !== null,
-);
+// A Mount's args compare as themselves (`itself`), since comparing them by value would
+// walk an entry's records and the elements they hold.
+const isGroups = (value) => Array.isArray(value);
+const isAction = (value) => typeof value === "object" && value !== null;
+const GroupsSchema = Schema.declare(isGroups);
 const HeadingsSchema = Schema.declare((value) => value instanceof Map);
-// Mount args compared as themselves: Effect UI compares args that differ by reference
-// with `Equal.equals`, which would walk an entry's records and the elements they hold.
-const itself = (schema) => schema.annotate({ toEquivalence: () => (a, b) => a === b });
 
 const PageMapProps = Schema.Struct({
   // The groups `marginMapGroups` derives, compared as themselves, and what each
@@ -199,7 +197,7 @@ const noop = () => Component.noop;
 const PresentRow = Mount.make(
   "PageMap.row",
   {
-    args: { action: itself(ActionSchema), related: Schema.Array(Schema.String) },
+    args: { action: itself(isAction), related: Schema.Array(Schema.String) },
     beforeCommit: true,
   },
   (control, _args, changes) => {
@@ -294,7 +292,7 @@ const Repaint = Mount.make(
   "PageMap.repaint",
   {
     args: {
-      groups: itself(GroupsSchema),
+      groups: itself(isGroups),
       query: Schema.String,
       hasEntries: Schema.Boolean,
     },

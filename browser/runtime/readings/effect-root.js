@@ -4,7 +4,7 @@
    into a node the runtime made, as the Page Map mounts into its dialog
    (panel/page-map-dialog.ts). The chrome mounts with `mountChrome`, which runs
    `mountRoot` at once for a view that asks for no services, under a scope of its own,
-   and reports a root that fails.
+   and reports a root that fails, or an owner's handling of its events that throws.
 
    `mountRoot(component, props, container, options)` is the Effect that mounts
    `component` into `container`, an empty node the caller owns, with
@@ -94,20 +94,24 @@ let chromeMounts = 0;
 /** Mounts `component`, a view of the runtime's own chrome that asks for no services,
  *  into `container`, an empty node the caller owns, with `props`, and draws it at once:
  *  its root, and what closes it, which frees `container` at once. `onEmit` hears the
- *  root's events. A root that fails stands as an empty box, and its failure is reported
- *  as an uncaught error is, so the page goes on without the view; `onFailure` hears
- *  that it failed, in the draw that failed, for an owner that puts the view away or
- *  mounts it again. */
-export function mountChrome(
-  component,
-  props,
-  container,
-  { onFailure, ...options } = {},
-) {
+ *  root's events. A throw in it is the owner's defect, reported as a listener's throw
+ *  is, and the view stays; Effect UI would fail the root for it. A root that fails
+ *  stands as an empty box, and its failure is reported as an uncaught error is, so the
+ *  page goes on without the view; `onFailure` hears that it failed, in the draw that
+ *  failed, for an owner that puts the view away or mounts it again. */
+export function mountChrome(component, props, container, { onFailure, onEmit } = {}) {
   const scope = Scope.makeUnsafe();
   const root = Effect.runSync(
     mountRoot(component, props, container, {
-      ...options,
+      onEmit:
+        onEmit &&
+        ((event) => {
+          try {
+            onEmit(event);
+          } catch (error) {
+            reportError(error);
+          }
+        }),
       key: `chrome-${++chromeMounts}`,
       fallback: (failure, h) => {
         onFailure?.();
@@ -121,14 +125,21 @@ export function mountChrome(
   return { root, close: () => void Effect.runFork(Scope.close(scope, Exit.void)) };
 }
 
+/** A Schema for a value a Mount's args hold that compares as itself, which `guard`
+ *  checks the shape of, as a node or a drawing the owner derives: Effect UI compares
+ *  args that differ by reference by their Schema's equivalence, and the default one
+ *  would walk the value. Props never read it, since Effect UI compares them with
+ *  `Equal.equals`, so an owner gives a prop holding such a value marked
+ *  `Equal.byReferenceUnsafe`. */
+export const itself = (guard) =>
+  Schema.declare(guard).annotate({ toEquivalence: () => (a, b) => a === b });
+
 /** Run `then` once the draw a `setProps` or `send` just started has committed, where
  *  no view transition holds the commit back (above). */
 export const afterDraw = (then) => Promise.resolve().then(then);
 
 /** A node an arg or a prop holds, made in this window or another, compared as itself. */
-export const SameNode = Schema.declare(isNode).annotate({
-  toEquivalence: () => (a, b) => a === b,
-});
+export const SameNode = itself(isNode);
 const Nodes = Schema.Array(SameNode);
 const takeOut = (element, nodes) => {
   for (const node of nodes) if (node.parentNode === element) element.removeChild(node);

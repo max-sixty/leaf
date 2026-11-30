@@ -313,7 +313,7 @@ def test_the_newest_watch_takes_the_session_over(claimed, monkeypatch, capsys):
     earlier one may run a Leaf that cannot read a page the session now holds,
     while the new one runs the Leaf the harness runs now. A `leaf wait` the
     model left running gives way to it too."""
-    leases_model.mark_hooks("s1")
+    cleanup_model.record_hook_seen("s1")
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
     stop = {"hook_event_name": "Stop", "session_id": "s1"}
@@ -405,7 +405,7 @@ def test_a_harness_claim_supersedes_a_bare_shell_wait(page_dir, sessionless, spa
         "CLAUDE_CODE_SESSION_ID": "harness-owner",
         "CLAUDE_PID": str(os.getpid()),
     }
-    leases_model.mark_hooks("harness-owner")  # its harness runs Leaf's hooks
+    cleanup_model.record_hook_seen("harness-owner")  # its harness runs Leaf's hooks
     subprocess.run(
         [*LEAF_COMMAND, "page", "claim", str(page_dir)], env=harness_env, check=True
     )

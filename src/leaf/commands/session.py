@@ -4,7 +4,6 @@ A watch discovers its pages before loading delivery or page projections, and
 loads the HTTP server only to revive a dead one. Status writes use those same
 projections without importing a server. Receipt remains `delivery`'s."""
 
-import contextlib
 import shlex
 import time
 from collections.abc import Callable
@@ -14,8 +13,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, NamedTuple
 
 from leaf.agents.clerk import QUEUED, waking
-from leaf.agents.delivery import nudge_unwatched, quoted_input
+from leaf.agents.delivery import quoted_input
 from leaf.agents.presence import read_work, turn_ending
+from leaf.agents.wake import note_woken, wake_session
 from leaf.base.detached import StartRefused
 from leaf.base.files import file_stamp
 from leaf.base.findings import Finding, note, with_held
@@ -887,7 +887,7 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
                 return None
             if reading.delivered is not None:
                 ended = "woke"
-                woke_after(harness.session)
+                note_woken(harness.session)
                 return reading.delivered
             if reading.outcome is not None:
                 # No page it watches has a server, and reviving them failed. It
@@ -906,27 +906,5 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
         record_watch(watch.watched, harness.session, began, ended)
     # Input admitted while this watch held the lease was not nudged, so now the
     # lease is gone, any such input is nudged as admission would have.
-    nudge_pending(harness.session)
+    wake_session(harness.session)
     return None
-
-
-def woke_after(session: str) -> None:
-    """Mark each page the session holds as messaged for the ending of its turn, as a
-    watch exits to wake the session, so admission does not nudge it too in the
-    moment before the woken turn starts (`delivery.nudge_unwatched`)."""
-    for page_dir in owned_pages(session):
-        with contextlib.suppress(FileNotFoundError), PageTransaction(page_dir) as page:
-            if claim := page.active_claim:
-                page.note_messaged(turn_ending(claim))
-
-
-def nudge_pending(session: str) -> None:
-    """Nudge the session for each page it holds whose input could wake it, as
-    admission would have with no watch holding the lease (`nudge_unwatched`)."""
-    from leaf.agents.delivery import deliverable, wake_inputs
-
-    for page_dir in owned_pages(session):
-        with contextlib.suppress(FileNotFoundError), PageTransaction(page_dir) as page:
-            work = read_work(page_dir, page.events)
-            if wake_inputs(deliverable(page, work), work):
-                nudge_unwatched(page)

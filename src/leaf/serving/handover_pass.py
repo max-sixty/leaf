@@ -71,8 +71,8 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from leaf.agents.delivery import nudge_unwatched
 from leaf.agents.presence import claimant_reading
+from leaf.agents.wake import wake_page
 from leaf.base.findings import Finding
 from leaf.base.harness import detached_environment
 from leaf.log.event_log import read_events
@@ -218,7 +218,7 @@ def _tell(
                 },
             )
             if requires_agent_attention(event):
-                nudge_unwatched(page)
+                wake_page(page)
         write_reading(page_dir, digest, data, found, visuals)
     return told
 

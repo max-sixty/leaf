@@ -21,6 +21,7 @@ from interact_support import (
 )
 
 from leaf.agents import inference
+from leaf.agents import wake as wake_model
 from leaf.base import state as state_model
 from leaf.base.harnesses import antigravity as antigravity_model
 from leaf.commands import hooks as hooks_model
@@ -171,7 +172,7 @@ def test_stop_allow_nudges_pending_input_after_closing_turn(
     monkeypatch.setattr(
         antigravity_model.AntigravityHarness, "input_wakes", lambda self: True
     )
-    monkeypatch.setattr(session_model, "nudge_pending", lambda s: nudged.append(s))
+    monkeypatch.setattr(wake_model, "wake_session", lambda s: nudged.append(s))
     # Open turn, then mark page idle so Stop allows closing.
     state_model.open_session_turn(sid)
     session_model.cmd_idle(page_dir)

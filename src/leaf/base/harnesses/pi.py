@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from leaf.base.harnesses.base import EnvironmentHarness
+from leaf.base.harnesses.base import EnvironmentHarness, WakeChannel
 from leaf.base.machine import pid_alive
 from leaf.base.refusals import Refused
 
@@ -36,7 +36,7 @@ class PiHarness(EnvironmentHarness):
     default_agent = "Pi"
     session_variables = ("PI_SESSION_ID",)
     identity_variables = (*session_variables, "LEAF_PI_PID")
-    hook_delivers = True
+    delivery_receipt = "on_return"
     # The extension adds a hook's whole context to the session as text, at any
     # size, so `hook_context_bytes` stays None.
     inference = "print"
@@ -53,12 +53,12 @@ class PiHarness(EnvironmentHarness):
             )
         return {"pid": pid}
 
-    def watches_between_turns(self) -> bool:
+    def wake_channel(self) -> WakeChannel:
         """The extension starts the watch only in a Pi that can start a run, the
         TUI or RPC mode, and says so as LEAF_PI_WATCH. Under `--print` the
         session ends with its run, so the Stop hook hands input that arrives as
         the run ends into it."""
-        return os.environ.get("LEAF_PI_WATCH") == "1"
+        return "watch" if os.environ.get("LEAF_PI_WATCH") == "1" else "none"
 
     def process_runs(self) -> bool:
         return pid_alive(int(os.environ["LEAF_PI_PID"]))

@@ -14,8 +14,12 @@ from datetime import datetime
 from pathlib import Path
 
 from leaf.base.files import read_json
-from leaf.base.harnesses.base import NUDGE_WORDS, REGISTRY_READ_S, EnvironmentHarness
-from leaf.base.leases import mark_module, module_process
+from leaf.base.harnesses.base import (
+    NUDGE_WORDS,
+    REGISTRY_READ_S,
+    EnvironmentHarness,
+    WakeChannel,
+)
 from leaf.base.machine import pid_alive, process_argv
 from leaf.base.page_memory import Slot
 from leaf.base.refusals import Refused
@@ -23,6 +27,8 @@ from leaf.base.state import (
     PLUGIN_ROOT,
     advance_turn,
     flocked,
+    mark_module,
+    module_process,
     session_live,
     session_lock_path,
     session_record,
@@ -56,14 +62,12 @@ class ClaudeCodeHarness(EnvironmentHarness):
         "CLAUDE_JOB_DIR",
         "CLAUDE_CODE_HOST_SESSION_ID",
     )
-    # Claude Code runs the prompt hook on every turn a background task's end
-    # opens, idle or mid-turn, and adds what it returns to that turn's context.
-    hook_delivers = True
-    # It reads a hook's output only once every hook of that event has exited, and
-    # Escape before then drops the whole prompt, Leaf's context with it (measured
-    # at 2.1.304 with a second prompt hook sleeping 6 s). No hook says the output
-    # was taken; the transcript does (`entered_context`).
-    commits_hook_context = False
+    # Claude Code runs hooks on every turn and reads hook output only once every
+    # hook of that event has exited; Escape before then drops the whole prompt,
+    # Leaf's context with it (measured at 2.1.304 with a second prompt hook
+    # sleeping 6 s). No hook says the output was taken; the transcript does
+    # (`entered_context`).
+    delivery_receipt = "transcript"
     # It writes a larger hook context to a file and hands the turn a 2 KB preview
     # and the path instead: measured at 2.1.283 with ASCII, 9,990 characters
     # arrived whole and 10,010 did not. Which unit it counts is unmeasured, so the
@@ -205,7 +209,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
     def from_claim(cls, claim: dict) -> ClaudeCodeHarness:
         return cls(session=claim["id"], agent=claim["agent"], job=claim.get("job"))
 
-    def watches_between_turns(self) -> bool:
+    def wake_channel(self) -> WakeChannel:
         """Claude Code keeps an `asyncRewake` hook in the background and wakes the
         session when it exits 2, except under plain `--print`, where it waits on
         the hook as on any other and the turn would hold until input came
@@ -213,12 +217,15 @@ class ClaudeCodeHarness(EnvironmentHarness):
         backgrounds it like an interactive one; `--output-format stream-json`
         alone does not. Only the process's own argv tells the two apart: the
         hook's input and environment are the same."""
-        argv = process_argv(int(os.environ["CLAUDE_PID"])) or []
+        pid = self.process_pid()
+        if pid is None:
+            return "none"
+        argv = process_argv(pid) or []
         printing = "-p" in argv or "--print" in argv
         streaming = "--input-format=stream-json" in argv or (
             ("--input-format", "stream-json") in itertools.pairwise(argv)
         )
-        return not printing or streaming
+        return "watch" if (not printing or streaming) else "none"
 
     def process_runs(self) -> bool:
         """The process the hook ran under is CLAUDE_PID. A background job's daemon
@@ -233,7 +240,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
         name), so the user sees no more than Leaf's line above the prompt gone.
         `hooks/claude-code.ts` starts its pages follower once the session holds a
         page, after the `leaf` command that claims one and as each turn starts, and
-        the follower records the process it runs in (`leases.mark_module`). At a
+        the follower records the process it runs in (`state.mark_module`). At a
         Stop in a session holding a page, a record naming another process means the
         module isn't running in this one; only a turn ending within the second the
         follower of its own first claim takes to start would read wrong. The notice

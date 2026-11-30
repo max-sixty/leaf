@@ -9,7 +9,12 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from leaf.base.harnesses.base import NUDGE_WORDS, REGISTRY_READ_S, EnvironmentHarness
+from leaf.base.harnesses.base import (
+    NUDGE_WORDS,
+    REGISTRY_READ_S,
+    EnvironmentHarness,
+    WakeChannel,
+)
 from leaf.base.machine import ancestry, pid_alive
 from leaf.base.page_memory import Slot
 from leaf.base.refusals import Refused
@@ -114,8 +119,7 @@ class AntigravityHarness(EnvironmentHarness):
         "ANTIGRAVITY_AGENTAPI_EXE",
         "ANTIGRAVITY_APP_DATA_DIR",
     )
-    hook_delivers = True
-    commits_hook_context = True
+    delivery_receipt = "on_return"
     # Measured at agy 1.5.11: a 50,000-byte PreInvocation systemMessage was
     # truncated by 1,160 bytes at Antigravity's 48 KiB step cap (wrapper included).
     hook_context_bytes = 48_000
@@ -224,6 +228,11 @@ class AntigravityHarness(EnvironmentHarness):
 
     def input_unpicked(self, page_dir: Path, *, listening: bool) -> str:
         return "Leaf's Antigravity hooks put them in your context at your next turn."
+
+    def wake_channel(self) -> WakeChannel:
+        """Antigravity keeps no background watch; admission and turn-end push a
+        wake directly via `agentapi send-message` when its endpoint is reachable."""
+        return "push" if self.input_wakes() else "none"
 
     def input_wakes(self) -> bool:
         endpoint = antigravity_endpoint(self.session)

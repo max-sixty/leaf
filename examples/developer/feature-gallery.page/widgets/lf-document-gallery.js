@@ -1,55 +1,30 @@
-// Hold a document as the `document` output and say `change`; the reader that names this
-// element owns its views.
-import {
-  Command,
-  Component,
-  Effect,
-  Html,
-  Schema,
-  UiSchema,
-} from "/vendor/effect-ui.js";
-import { defineWidget } from "/runtime/effect-widget.js";
+// Hold a document as the `document` output; the reader that names this element owns
+// its views.
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Outputs, defineWidget } from "/runtime/effect-widget.js";
 
-const Host = Schema.instanceOf(HTMLElement);
 const Message = UiSchema.TaggedEnum({ Updated: {} });
-
-export const Publish = Command.make(
-  "PublishGalleryDocument",
-  { args: { host: Host } },
-  ({ host }) =>
-    Effect.sync(() => {
-      host.dispatchEvent(new Event("change"));
-      return Component.noop;
-    }),
-);
 
 export const DocumentGallery = Html.component({
   name: "DocumentGallery",
-  props: Schema.Struct({ host: Host }),
+  props: Schema.Struct({}),
   model: Schema.Struct({ edition: Schema.Number }),
   message: Message,
 }).make({
-  init: ($) => $.set({ edition: 1 }).run(Publish.make({ host: $.props.host })),
+  init: () => ({ edition: 1 }),
   update: {
-    Updated: ($) =>
-      $.set({ edition: $.model.edition + 1 }).run(Publish.make({ host: $.props.host })),
+    Updated: ($) => $.evolve({ edition: $.model.edition + 1 }),
   },
-  view: (h) =>
+  view: (h, { edition }) =>
     h.button
       .attr("type", "button")
       .on("click", Message.Updated())
+      .onMount(
+        Outputs({
+          document: `# Release note ${edition}\n\nThe library opens on **Sunday**.\n`,
+        }),
+      )
       .children("Update document"),
 });
 
-defineWidget("lf-document-gallery", DocumentGallery, {
-  inputs: (host) => ({ host }),
-  members: {
-    document: {
-      get: ({ edition }) =>
-        `# Release note ${edition}\n\nThe library opens on **Sunday**.\n`,
-      set: () => {
-        throw new TypeError("The gallery document is a read-only output");
-      },
-    },
-  },
-});
+defineWidget("lf-document-gallery", DocumentGallery);

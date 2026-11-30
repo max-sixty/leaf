@@ -270,9 +270,7 @@ function dress(host, panels, side) {
     keeps(panel, "role", "tabpanel");
     keeps(panel, "aria-label", panel.getAttribute("label"));
     // Its tab names it, as in the ARIA tabs pattern, unless its author named it
-    // otherwise. An assistive technology reads the tab's name over the label above,
-    // and Leaf stands the marker of a thread the panel hides by the tab, where the
-    // user opens the panel (margin-layout.js, `closedFaceOver`).
+    // otherwise. An assistive technology reads the tab's name over the label above.
     const named = panel.getAttribute("aria-labelledby");
     if (!named || named.startsWith("lf-tab-"))
       keeps(panel, "aria-labelledby", tabId(panel.id));

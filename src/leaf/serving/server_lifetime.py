@@ -17,8 +17,8 @@ from leaf.base.leases import end_if_terminated
 from leaf.base.refusals import Refused
 from leaf.base.schema import ORPHAN_GRACE_SECS
 from leaf.base.server import read_service
-from leaf.base.service import page_claim, page_holder
-from leaf.base.state import LoadedCopy
+from leaf.base.service import is_preview, page_claim, page_holder
+from leaf.base.state import PLUGIN_ROOT, LoadedCopy
 from leaf.records.transaction import PageTransaction
 
 
@@ -65,19 +65,20 @@ def stop_when_service_ends(page_dir: Path) -> None:
     A server outlives the hooks that start it, while the session holding its page
     runs the Leaf its hooks run (`session-lifetime.md`, "Which Leaf runs a
     session"). Where that is another Leaf, the agent checks the page with one Leaf
-    while the user's tab draws it with another. Where Codex or Pi updated the
-    server's copy in place, the server has lost its environment too: it would import
-    each module it loads later from the new copy, beside the old modules it holds,
-    and the browser would load the new copy's runtime from it. So each pass, while
-    the service is persistent or a live session holds the page, asks which copy
-    should run the server now (`state.LoadedCopy.successor`), and has the copy it
-    names restart it (`_follow_copy`). It asks again only once it names another
-    copy, so a copy that declines, as one that can't serve the page does, isn't
-    asked on every pass. A server whose session has ended retires on its copy after
-    its grace, which leaves its service enabled for a resumed session's prompt to
-    serve again; a restart would instead disable it (`hosting.restarting_server`)."""
+    while the user's tab draws it with another. Where Codex, Pi or Antigravity
+    updated the server's copy in place, the server has lost its environment too: it
+    would import each module it loads later from the new copy, beside the old
+    modules it holds, and the browser would load the new copy's runtime from it. So
+    each pass, while the service is persistent or a live session holds the page,
+    asks which copy should run the server now (`state.LoadedCopy.successor`), and
+    has the copy it names restart it (`_follow_copy`). It asks again only once it
+    names another copy, so a copy that declines, as one that can't serve the page
+    does, isn't asked on every pass. A server whose session has ended retires on
+    its copy after its grace, which leaves its service enabled for a resumed
+    session's prompt to serve again; a restart would instead disable it
+    (`hosting.restarting_server`)."""
 
-    copy = LoadedCopy()
+    copy = LoadedCopy(follow_hooks=not is_preview(page_dir))
     asked = None
     orphaned_at = None
     while True:
@@ -156,6 +157,12 @@ def _follow_copy(page_dir: Path, server_id: str, root: Path) -> None:
             ):
                 return
         except (Refused, OSError) as error:
+            if (
+                isinstance(error, FileNotFoundError)
+                and root != PLUGIN_ROOT
+                and not root.is_dir()
+            ):
+                return
             failures += 1
             print(f"Leaf's new copy did not start: {error}", file=sys.stderr)
         time.sleep(retry_delay(failures))

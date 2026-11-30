@@ -75,7 +75,8 @@
  * contract), named as the Markdown file it reads as, `<id>.md`, so a reading bound to
  * it, such as a diff against an earlier text, shows it as it would a file's: the saved
  * text, the words a save sends while it travels, or the open editor's unsent words once
- * typing in them rests.
+ * typing in them rests. The view states it with `Outputs`, from the Model and Leaf's
+ * reading, so the Model holds the editor's words as of its opening and of each rest.
  *
  * The shared draft store holds an open editor's words, so they survive a reload, a live
  * revision that replaces this element, the element leaving the page and coming back,
@@ -94,13 +95,14 @@
  * - `EditDraft` owns the editor, a `leaf-text` (CodeMirror inside), on a box of its
  *   own, together with what has to reach that editor synchronously: the draft store's
  *   words, the command rows whose Save reads them, the press away and Android's back,
- *   the caret a click carries in, focus as the editor opens, and the `text` output,
- *   which `defineWidget` has no option for. It reports what the user did as messages,
- *   and its args are Leaf's reading and the Model. The editor's words and caret live
- *   only in the editor and the store, so no redraw, new reading or revision touches
- *   them.
- * - The Model is what the toolbar draws: whether the editor stands, the words of a
- *   save in flight, whether one was refused, and the typing rest above.
+ *   the caret a click carries in, focus as the editor opens, and the pause after
+ *   typing that moves the `text` output. It reports what the user did as messages,
+ *   and its args are Leaf's reading and the Model. The editor's live words and caret
+ *   live only in the editor and the store, so no redraw, new reading or revision
+ *   touches them.
+ * - The Model is what the toolbar and the `text` output draw: whether the editor
+ *   stands, its words as of their last rest, the words of a save in flight, whether
+ *   one was refused, and the typing rest above.
  * - A save is `StartedSave`, whose update records the edit with `SendDraft`
  *   (widget-services.js) under the draft's attempt. A refusal gives the words back to
  *   the draft, where `EditDraft` hears them and opens the editor on them again, and
@@ -138,7 +140,7 @@ import {
   pageLinks,
 } from "/runtime/widget-api.js";
 import { SendDraft } from "/runtime/widget-services.js";
-import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { Outputs, declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { actionPress, offerAttributes, offer } from "/runtime/lib/controls.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
@@ -165,6 +167,9 @@ const DraftProps = Schema.Struct({
 });
 const DraftModel = Schema.Struct({
   editing: Schema.Boolean,
+  // The open editor's words as of its opening and its typing's last rest, which the
+  // `text` output holds while it stands.
+  held: Schema.NullOr(Schema.String),
   // The words a save in flight sends, which the `text` output holds meanwhile.
   submitted: Schema.NullOr(Schema.String),
   failed: Schema.Boolean,
@@ -172,10 +177,13 @@ const DraftModel = Schema.Struct({
   pointed: Schema.Boolean,
 });
 export const DraftMessage = UiSchema.TaggedEnum({
-  OpenedEditor: {},
+  // The words the editor opened on.
+  OpenedEditor: { text: Schema.String },
   // Whether the user was in the draft as its editor closed.
   ClosedEditor: { focused: Schema.Boolean },
   TypedInEditor: {},
+  // The editor's words once typing in them has rested.
+  RestedTyping: { text: Schema.String },
   KeptTools: {},
   PointedAtTools: {},
   LeftTools: {},
@@ -334,25 +342,16 @@ class DraftEditing {
     // loaded, startup hands the focus to the page after this runs either way.
     const pending = this.#edit.read();
     if (pending) this.#open(pending.text, undefined, false);
-    this.#holdText();
-  }
-
-  // Hold the source the box shows as the `text` output: the editor's words, those of
-  // a save in flight, or the saved source.
-  #holdText(submitted = this.#args.submitted) {
-    clearTimeout(this.#rests);
-    this.#rests = 0;
-    const host = this.#host;
-    const text = this.#editor?.value ?? submitted ?? this.#args.saved;
-    if (host.text?.text === text) return;
-    host.text = { name: `${host.id}.md`, text };
-    host.dispatchEvent(new Event("change"));
   }
 
   // Typing moves the output once it rests.
   #restText() {
     clearTimeout(this.#rests);
-    this.#rests = window.setTimeout(() => this.#holdText(), PAUSE);
+    this.#rests = window.setTimeout(() => {
+      this.#rests = 0;
+      if (this.#editor)
+        this.#send(DraftMessage.RestedTyping({ text: this.#editor.value }));
+    }, PAUSE);
   }
 
   #listen() {
@@ -466,7 +465,6 @@ class DraftEditing {
       this.#host.removeAttribute("aria-busy");
     this.#args = args;
     if (this.#editor) this.#editor.readOnly = !args.available;
-    if (!this.#rests) this.#holdText();
     // The toolbar has drawn the controls and title the rows name: Leaf reads them again.
     if (drew) this.#sayKeys(this.#host);
   }
@@ -534,8 +532,7 @@ class DraftEditing {
     this.#editor = editor;
     editor.lfCommands = this.#commands;
     this.#room.append(editor);
-    this.#holdText();
-    this.#send(DraftMessage.OpenedEditor());
+    this.#send(DraftMessage.OpenedEditor({ text: editor.value }));
     this.#sayKeys(editor);
     // Its toolbar stands inside the draft, so Discard and Copy are no press away.
     this.#stopPressAway = onPressAway(
@@ -553,9 +550,8 @@ class DraftEditing {
     }
   }
 
-  // Close the editor, throwing its words away where `discard` says so, or as a save
-  // of `submitted` starts.
-  #close(discard, submitted = null) {
+  // Close the editor, throwing its words away where `discard` says so.
+  #close(discard) {
     const editor = this.#editor;
     if (!editor) return;
     const before = this.#cancelSize;
@@ -579,7 +575,8 @@ class DraftEditing {
     const focused = this.#host.contains(document.activeElement);
     editor.remove();
     this.#editor = null;
-    this.#holdText(submitted ?? this.#args.submitted);
+    clearTimeout(this.#rests);
+    this.#rests = 0;
     this.#arming.reset();
     this.#send(DraftMessage.ClosedEditor({ focused }));
   }
@@ -595,7 +592,7 @@ class DraftEditing {
     const text = editor.value === saved ? saved : editor.valueToSave;
     if (text === saved) return this.#close(true);
     this.#send(DraftMessage.StartedSave({ text }));
-    this.#close(false, text);
+    this.#close(false);
   }
 }
 
@@ -654,20 +651,24 @@ export const Draft = Html.component({
   model: DraftModel,
   message: DraftMessage,
 }).make({
-  init: () => ({
+  // Words the draft store holds open an editor on them as the draft first draws, so
+  // the first `text` the draft holds is already theirs.
+  init: ($) => ({
     editing: false,
+    held: draft($.props.draft).read()?.text ?? null,
     submitted: null,
     failed: false,
     typing: false,
     pointed: false,
   }),
   update: {
-    OpenedEditor: ($) => $.evolve({ editing: true }),
+    OpenedEditor: ($, { text }) => $.evolve({ editing: true, held: text }),
     // The user goes back to Edit, or waits on the draft while Edit can't act, as a save
     // travels.
     ClosedEditor: ($, { focused }) => {
       const closed = $.evolve({
         editing: false,
+        held: null,
         failed: false,
         typing: false,
         pointed: false,
@@ -680,6 +681,7 @@ export const Draft = Html.component({
       );
     },
     TypedInEditor: ($) => $.evolve({ typing: true, pointed: false, failed: false }),
+    RestedTyping: ($, { text }) => ($.model.editing ? $.evolve({ held: text }) : $),
     KeptTools: ($) => $.evolve({ typing: false, pointed: false }),
     PointedAtTools: ($) => $.evolve({ pointed: true }),
     LeftTools: ($) => $.evolve({ pointed: false }),
@@ -711,8 +713,8 @@ export const Draft = Html.component({
     // controls, box press or editing shortcuts. Quoting gates the action channel, not
     // presentation.
     if (h.props.exhibit) return face;
-    const { editing, submitted, failed, typing, pointed } = model;
-    const { named, draft } = h.props;
+    const { editing, held, submitted, failed, typing, pointed } = model;
+    const { named, draft, host } = h.props;
     return face.children(
       h.div.class("lf-draft-room").onMount(
         EditDraft({
@@ -735,6 +737,11 @@ export const Draft = Html.component({
         .attr("data-lf-joined", "")
         .attr("data-lf-typing", typing ? "" : undefined)
         .attr("data-lf-pointed", pointed ? "" : undefined)
+        .onMount(
+          Outputs({
+            text: { name: `${host.id}.md`, text: held ?? submitted ?? saved },
+          }),
+        )
         .children(
           h.span
             .attrs(offerAttributes("span", "lf-draft-status"))

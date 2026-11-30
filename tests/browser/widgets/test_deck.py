@@ -705,3 +705,38 @@ def test_as_a_workspace_body_a_tall_card_scrolls_under_the_bar(browser, serve):
     assert (
         store_box["y"] + store_box["height"] < deck_box["y"] + deck_box["height"] - 100
     )
+
+
+def test_below_workspace_breakpoint_stepping_keeps_the_deck_bar_below_sticky_header(
+    browser, serve
+):
+    """Below the workspace breakpoint the page header sticks above the deck, so stepping
+    into a tall card keeps the deck bar visible below that header rather than scrolling
+    the bar behind it."""
+    context = browser.new_context(viewport={"width": 640, "height": 800})
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Deck below workspace breakpoint",
+                "<header><h1>Before the release</h1></header>"
+                + '<lf-deck id="deck">'
+                + card("store", "Keep Redis?")
+                + TALL_CARD
+                + "</lf-deck>",
+                layout="workspace",
+            )
+        ),
+        context=context,
+    )
+    open_card(page, "store-ask")
+    page.wait_for_function(LANDED)
+    page.locator(".lf-deck-forward").click()
+    open_card(page, "tall-ask")
+    page.wait_for_function(LANDED)
+    header_box = page.locator("header").bounding_box()
+    bar_box = page.locator("lf-deck .lf-deck-bar").bounding_box()
+    assert bar_box["y"] >= header_box["y"] + header_box["height"] - 1, (
+        header_box,
+        bar_box,
+    )

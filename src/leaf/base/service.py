@@ -20,6 +20,7 @@ from typing import Protocol
 from leaf.base.files import read_json
 from leaf.base.machine import pid_alive, sandbox_remedy
 from leaf.base.refusals import Refused
+from leaf.base.schema import PREVIEW_FILE
 from leaf.base.state import (
     CLAIM,
     SESSION,
@@ -267,17 +268,13 @@ def held_elsewhere(page_dir: Path, harness: Claimant | None) -> str | None:
 def refuse_held(page_dir: Path, harness: Claimant | None) -> None:
     """Refuse to serve `page_dir` or change its layer record for anyone but the
     session holding it (`held_elsewhere`). Another session takes the page over first
-    by claiming it (`leaf server start`). Since only the Leaf a session's hooks run
-    acts for it (`harness.session_harness`), no other Leaf, such as a checkout's or a
-    terminal's, moves a held page to a protocol those hooks can't read, whatever the
-    protocols are."""
+    by claiming it (`leaf server start`)."""
     if (holder := held_elsewhere(page_dir, harness)) is None:
         return
     raise Refused(
-        f"{page_dir} is held by {holder}, and only the Leaf that session's hooks run "
-        "serves it or changes its layer. Work on the page through that session, or "
-        f"take it over first by running `leaf server start {page_dir}` in an agent "
-        "session"
+        f"{page_dir} is held by {holder}, and only that session serves it or changes "
+        "its layer. Work on the page through that session, or take it over first by "
+        f"running `leaf server start {page_dir}` in an agent session"
     )
 
 
@@ -346,3 +343,10 @@ PREVIEW = Record(
     ),
     since=13,
 )
+
+
+def is_preview(page_dir: Path) -> bool:
+    """Whether `page_dir` is a developer preview (`PREVIEW`), which exempts it from
+    the Stop hook's watcher guard, prompt reconnect, hook-driven protocol renewal,
+    and `hooks_root` server replacement."""
+    return PREVIEW.file(page_dir / PREVIEW_FILE).exists()

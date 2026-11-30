@@ -144,8 +144,14 @@ lf-deck[data-lf-deck-flying] {
           var(--lf-rule);
       /* A sideways touch drag is the card's; a vertical one still scrolls the page. */
       touch-action: pan-y;
-      /* A card scrolled into view keeps the bar above it and the waiting edges below. */
-      scroll-margin-block: var(--lf-deck-bar-h) calc(2 * var(--lf-deck-edge));
+      /* A card scrolled into view keeps the bar above it (clearing any sticky headers
+         the scroller's own padding does not cover, element-marks.css) and the waiting
+         edges below. */
+      scroll-margin-block: calc(
+          max(0px, var(--lf-deck-top) - var(--lf-top-covered, var(--lf-deck-top))) +
+            var(--lf-deck-bar-h)
+        )
+        calc(2 * var(--lf-deck-edge));
     }
 
     /* The deck holds the tallest height it has stood at (lf-deck.js, `holdHeight`) so a
@@ -216,11 +222,11 @@ lf-deck[data-lf-deck-flying] {
 @media screen {
   html[data-lf-interactive] lf-deck {
     --lf-deck-fills: 0;
+    --lf-deck-top: var(--lf-top);
   }
   @container style(--lf-full-height: 1) {
     html[data-lf-interactive] lf-deck {
       --lf-deck-fills: 1;
-      --lf-deck-top: var(--lf-top);
     }
   }
   @container style(--lf-deck-fills: 1) {

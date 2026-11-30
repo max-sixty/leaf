@@ -22,17 +22,14 @@ A command goes to the Leaf that owns what it acts on (`src/leaf/session-lifetime
   session's own `leaf`, the copy its hooks run, which is the bare `leaf` on `PATH`
   in a session started normally.
 - **This checkout's runtime**: `<root>/bin/leaf` for a preview, a fixture or another
-  page the session doesn't hold, and `uv run` from `<root>` for the tests and
+  page that tests this branch's runtime, and `uv run` from `<root>` for the tests and
   `leaf-dev`. `<root>` is the repository root three directories above this
-  `SKILL.md`, which `<root>/bin/leaf --root` prints. The checkout acts for no
-  session, as a dev server of any project would: it serves a page unclaimed,
-  `leaf-dev preview --user` included, and `<root>/bin/leaf wait PAGE` hears it.
+  `SKILL.md`, which `<root>/bin/leaf --root` prints.
 
 So serve the user the page you talk to them on as a session in any other project
 would, through the session's own `leaf`, even when its subject is a change to Leaf.
 A checkout preview reaches the user as a link from that page, for trying a runtime
-change, as a dev server's URL would. Only the session's own pages reach its hooks
-and Leaf's line above Claude Code's prompt.
+change, as a dev server's URL would.
 
 ## Read the owning contract
 
@@ -81,8 +78,10 @@ review checks whether the user can work it without the author's knowledge.
 
 Prefer outputs the user can review quickly. Do the reviews you can do as well as the
 user, and report the results. Choose the decisions the page puts to the user from
-their request, and show visible and interaction changes with the proof below,
-including the picture root `AGENTS.md` asks for with each UI option you leave to them.
+their request, and show visible and interaction changes with the proof below, pairing
+each UI option you leave to them with its picture and code cost. Brief any fresh
+reviewer of a decision page to verify that code cost stays beside each option rather
+than cutting it as implementation detail.
 
 ## Prove and hand off a visible change
 

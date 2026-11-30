@@ -69,7 +69,6 @@ from leaf_dev.arms import (
 )
 from leaf_dev.startup import observe_startup as record_startup
 from leaf_website import SITE_MANIFEST
-from leaf_website.commit import PUBLISHER
 
 # Where `leaf-dev site build` writes the site by default, and verification reads it.
 SITE = ROOT / ".tmp" / "site"
@@ -627,8 +626,6 @@ class LocalWorker:
         result = docker_command(
             "exec",
             "--interactive",
-            "--env",
-            f"LEAF_PAGE_COMMIT={PUBLISHER}",
             container,
             # The image's PATH leads with Leaf's environment.
             "python",
@@ -678,6 +675,16 @@ class LocalWorker:
             "the page container started again after it stopped",
         )
         wait_for_host_network()
+
+    def empty(self, container: str, paths: list[str]) -> None:
+        """Empty each file at `paths` in a stopped container's filesystem."""
+        check(
+            container not in self.containers(),
+            "refusing to change a running page container's files",
+        )
+        with tempfile.NamedTemporaryFile() as empty:
+            for path in paths:
+                docker_command("cp", empty.name, f"{container}:{path}")
 
 
 @contextmanager

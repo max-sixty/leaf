@@ -1115,27 +1115,23 @@ TAB_PIN_PAGE = leaf_page(
 )
 
 
-def test_a_row_behind_an_inactive_tab_stands_on_its_tab(browser, serve):
-    """An inactive tab keeps its content laid out under `content-visibility: hidden`,
-    where an anchor is invalid and a row would be drawn wherever it stood with no
-    anchor at all. The row stands level with the tab that shows the panel instead,
-    which the page draws, and moves to its passage as that tab opens."""
+def test_a_row_behind_an_inactive_tab_stays_withheld_until_chosen(browser, serve):
+    """An inactive tab keeps its content hidden under `hidden="until-found"`, so its
+    margin row stays withheld until the user selects that tab, then appears beside its
+    passage."""
     page = open_page(browser, serve(TAB_PIN_PAGE, events=[_comment_on("behind")]))
     resized(page, 1440, 900)
     margins_laid_out(page)
     row = page.locator('.lf-margin-cluster[data-lf-margin-for="behind"]')
 
-    def level_with(selector):
-        top = page.locator(selector).bounding_box()["y"]
-        assert abs(row.bounding_box()["y"] - top) <= 2, selector
-
-    expect(row).to_be_visible()
-    # The second tab's name, which the panel's label names.
-    level_with("#" + page.locator("#second-view").get_attribute("aria-labelledby"))
+    expect(row).to_have_class(re.compile(r"\blf-withheld\b"))
+    expect(row).to_be_hidden()
     page.get_by_role("tab", name="Second").click()
     margins_laid_out(page)
+    expect(row).not_to_have_class(re.compile(r"\blf-withheld\b"))
     expect(row).to_be_visible()
-    level_with("#behind")
+    top = page.locator("#behind").bounding_box()["y"]
+    assert abs(row.bounding_box()["y"] - top) <= 2
 
 
 # A deck whose script moves its slides with transitions: the next slide hidden below the
@@ -1168,10 +1164,10 @@ DECK_PAGE = leaf_page(
 
 def test_rows_follow_slides_a_transition_shows_and_hides(browser, serve):
     """A slide hidden by `visibility`, or moved out of the box that clips it, withholds
-    its comment's row, while a closed disclosure stands its row on itself. When the deck
-    swaps slides by a transition, the class change that starts it is read while the
-    transition still holds the old values, and nothing after it resizes or mutates; the
-    rows follow once the transitions end, without a reload."""
+    its comment's row, as a closed disclosure does. When the deck swaps slides by a
+    transition, the class change that starts it is read while the transition still holds
+    the old values, and nothing after it resizes or mutates; the rows follow once the
+    transitions end, without a reload."""
     page = open_page(
         browser,
         serve(
@@ -1191,8 +1187,7 @@ def test_rows_follow_slides_a_transition_shows_and_hides(browser, serve):
     }
     withheld = re.compile(r"\blf-withheld\b")
     expect(row["slide-one"]).to_be_visible()
-    expect(row["note"]).to_be_visible()
-    for hidden in ("slide-two", "slide-three"):
+    for hidden in ("slide-two", "slide-three", "note"):
         expect(row[hidden]).to_have_class(withheld)
         expect(row[hidden]).to_be_hidden()
 

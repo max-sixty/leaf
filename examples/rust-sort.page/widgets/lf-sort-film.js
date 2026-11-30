@@ -2,8 +2,8 @@
 // The view draws the whole frame, with each slice slot, scratch lane, run stack,
 // collapse clause and moment marked as a Leaf visual part.
 //
-// After each changed source-line range commits, the film publishes it as playhead and
-// says change, so each lf-code excerpt follows the slice.rs lines it holds. Following
+// The view states the source-line range of the step it draws as the playhead output,
+// so each lf-code excerpt follows the slice.rs lines it holds. Following
 // a moment thread restores its input and shuffle, then holds that step. A moment
 // already on screen can be held as Leaf reads it; a moment in another frame travels
 // through lfRevealDatum, which lets Leaf wait for the new drawing.
@@ -17,7 +17,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Keys, declare, defineWidget } from "/runtime/effect-widget.js";
+import { Keys, Outputs, declare, defineWidget } from "/runtime/effect-widget.js";
 import { frameFor } from "/runtime/widget-api.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -208,7 +208,6 @@ const PublishFrame = Mount.makeStream(
   "PublishSortFrame",
   {
     args: {
-      lines: Schema.NullOr(Schema.String),
       moment: Schema.String,
       width: Schema.Number,
     },
@@ -219,14 +218,12 @@ const PublishFrame = Mount.makeStream(
         /** @type {Queue.Queue<typeof SortMessage.Type, import("effect/Cause").Done>} */ queue,
       ) =>
         Effect.gen(function* () {
-          const film = drawing.closest("lf-sort-film");
-          let published;
           const reveal = (id) => {
             const target = moment(id);
             if (target) Queue.offerUnsafe(queue, SortMessage.RevealedMoment(target));
             return target;
           };
-          yield* Stream.runForEach(changes, ({ lines, moment: shown }) =>
+          yield* Stream.runForEach(changes, ({ moment: shown }) =>
             Effect.andThen(
               afterCommit,
               Effect.sync(() => {
@@ -244,10 +241,6 @@ const PublishFrame = Mount.makeStream(
                   lfRevealDatum: (id) =>
                     reveal(id) ? new Promise((resolve) => nextRender(resolve)) : null,
                 });
-                if (published !== lines) {
-                  published = lines;
-                  film?.dispatchEvent(new Event("change"));
-                }
               }),
             ),
           );
@@ -392,7 +385,7 @@ export const SortFilm = Html.component({
           .onMount(WatchStage({ autoplay: model.autoplay }))
           .children(
             drawSort(h, fr, film.n, model.width, SortMessage.Paused()).onMount(
-              PublishFrame({ lines: playhead(model), moment: id, width: model.width }),
+              PublishFrame({ moment: id, width: model.width }),
             ),
           ),
         h.div.class("sort-controls").children(
@@ -403,6 +396,7 @@ export const SortFilm = Html.component({
               "data-phase": step.phase,
               "data-lf-said": "",
             })
+            .onMount(Outputs({ playhead: playhead(model) }))
             .children(
               h.strong(PHASE_NAME[step.phase]),
               h.span
@@ -539,11 +533,6 @@ export const SortFilm = Html.component({
   },
 });
 
-const readOnly = () => {
-  throw new TypeError("playhead is read-only");
-};
-
 defineWidget("lf-sort-film", SortFilm, {
   inputs: (element) => ({ id: element.id }),
-  members: { playhead: { get: playhead, set: readOnly } },
 });

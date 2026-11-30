@@ -102,13 +102,13 @@ sequenceDiagram
           directory, without changing the page anyone else sees.
         </p>
         <p id="sessions-storage">
-          Each successful page transaction saves the canonical page files and matching
-          HTTP responses together in the Durable Object before acknowledging the write.
-          Agent commands use the same transaction boundary. Python computes the saved
-          responses, including widget state and agent activity; the Worker stores and
-          serves them without interpreting the event log. When Python resumes, it
-          derives state from the restored document and log rather than from those
-          responses.
+          The container's server saves the canonical page files and matching HTTP
+          responses together in the Durable Object whenever a page changes. It answers a
+          visitor's write only once the Durable Object holds it, and saves the agent's
+          edits and replies as they land. Python computes the saved responses, including
+          widget state and agent activity; the Worker stores and serves them without
+          interpreting the event log. When Python resumes, it derives state from the
+          restored document and log rather than from those responses.
         </p>
         <p id="sessions-documents">
           An active page loads its private document and versions on ordinary visits and

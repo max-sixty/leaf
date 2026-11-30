@@ -2289,13 +2289,6 @@ _TEXT = {
         f"{v['page']} is at an older page protocol, and this Leaf could not take it"
         f" to its own: {v['error']}"
     ),
-    # A start from a Leaf that doesn't act for the session the environment names
-    # (`hosting.claim_and_start`, `harness.unserved_session`).
-    "serves-for-no-session": lambda at, v: (
-        f"this Leaf ({v['leaf']}) isn't the one session {v['session']}'s hooks run,"
-        f" so it serves {v['page']} for no session: the session's hooks won't hear"
-        f" it. Hear it with `{v['leaf']}/bin/leaf wait {v['page']}`."
-    ),
     "server-stays-stopped": lambda at, v: (
         f"{v['page']}'s server stays stopped; `leaf server start {v['page']}` serves"
         " it again."
@@ -2309,10 +2302,16 @@ _TEXT = {
         " stays stopped."
     ),
     # `page check`'s advice on a page whose live server runs another Leaf
-    # (`layer.other_serving_leaf`), named by the path and commit it records.
+    # (`layer.other_serving_leaf`), named by the path and commit or install timestamp.
     "another-leaf-serving": lambda at, v: (
         f"{v['page']}'s server runs the Leaf at {v['path']}"
-        + (f" ({v['commit']})" if v["commit"] else "")
+        + (
+            f" ({v['commit']})"
+            if v["commit"]
+            else f" (installed {v['installed']})"
+            if v.get("installed")
+            else ""
+        )
         + ", not this one, so the user's tab may not draw what this Leaf checked;"
         f" restart it with `leaf server stop {v['page']}` then"
         f" `leaf server start {v['page']}`"

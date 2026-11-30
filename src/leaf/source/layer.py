@@ -46,7 +46,7 @@ from leaf.base.schema import (
     RUNTIME_ENTRY,
 )
 from leaf.base.server import running_server
-from leaf.base.state import PLUGIN_ROOT, installed_copy
+from leaf.base.state import PLUGIN_ROOT
 from leaf.source.registry.contract import MODULES, is_element_name, registry_error
 from leaf.source.registry.storage import layer_metadata_of
 
@@ -951,14 +951,17 @@ def payload_server_inputs(root: Path) -> list[Path]:
     ]
 
 
+_COMMIT_NAME = re.compile(r"[0-9a-f]{7,40}")
+
+
 def payload_provenance(*, include_path: bool = False, root: Path | None = None) -> dict:
     """Describe the Leaf payload that is running this command, when its source can.
 
     Beside the commit, one of two dates says how old the payload is: `committed`,
-    the commit's committer date, where Git can read it; or `installed`, when a harness
-    copied the payload into its plugin cache without `.git`. Both are ISO 8601 with
-    an offset. Developer preparations can pass `root` to read another checkout
-    through the same provenance rules.
+    the commit's committer date, where Git can read it; or `installed`, when the
+    payload has no `.git` directory. Both are ISO 8601 with an offset. Developer
+    preparations can pass `root` to read another checkout through the same
+    provenance rules.
     """
     source = Path(__file__) if root is None else root / "src/leaf/source/layer.py"
     root = PLUGIN_ROOT if root is None else root.resolve()
@@ -968,22 +971,20 @@ def payload_provenance(*, include_path: bool = False, root: Path | None = None) 
         published = json.loads(distribution.read_text())
         provenance.update(published["producer"])
         return provenance
-    # Claude Code copies a marketplace plugin without its .git directory into a cache
-    # whose final component is the resolved plugin version. Leaf leaves its manifest
-    # version unset, so that component is the source commit SHA. Codex's and Pi's
-    # copies are clones, which Git reads below. The default root follows this module: a newer
-    # sibling cannot change the running copy's identity.
-    if installed_copy(root) and not (root / ".git").exists():
-        # The copy stamps every file with the time it was made, and Leaf never
-        # rewrites its own modules. A harness copies only the marketplace's newest
-        # commit, one update sweep after it lands, so this dates the commit to
-        # within that sweep; the commit date itself left with `.git`.
-        installed = datetime.fromtimestamp(source.stat().st_mtime, UTC)
-        provenance.update(
-            commit=root.name,
-            dirty=False,
-            installed=installed.astimezone().isoformat(timespec="seconds"),
-        )
+    # A payload copied without `.git` (Claude Code's `<cache>/leaf/<sha>`,
+    # Antigravity's `plugins/leaf`, or an extracted arm) dates itself from its
+    # module's mtime rather than invoking Git, which would otherwise walk up into
+    # any enclosing repo. Where the directory name is a commit SHA, as Claude Code
+    # names its cache entries, record that commit too.
+    if not (root / ".git").exists():
+        if source.is_file():
+            installed = datetime.fromtimestamp(source.stat().st_mtime, UTC)
+            provenance.update(
+                dirty=False,
+                installed=installed.astimezone().isoformat(timespec="seconds"),
+            )
+            if _COMMIT_NAME.fullmatch(root.name):
+                provenance["commit"] = root.name
         return provenance
 
     # Reading provenance must leave the payload untouched. Optional locks suppress
@@ -1011,11 +1012,9 @@ def payload_provenance(*, include_path: bool = False, root: Path | None = None) 
         text=True,
         check=True,
     ).stdout.strip()
-    if installed_copy(root):
-        # Nobody edits a harness's clone, but Codex's lacks what it strips on
-        # install, such as the `.agents/skills` link, and adds its own record,
-        # which Git would count as changes; and a status costs a hook that asks
-        # which Leaf it runs (`other_serving_leaf`) most of its reading.
+    if (root / ".codex-marketplace-install.json").is_file():
+        # Codex strips links such as `.agents/skills` and writes this marker into
+        # its clone on install, which Git would otherwise report as dirty.
         provenance["dirty"] = False
         return provenance
     try:
@@ -1047,9 +1046,10 @@ def other_serving_leaf(page_dir: Path) -> dict | None:
 
     A server keeps the runtime and layer it started with, so what this process checks
     may not be what the user's tab draws until the server restarts. Another Leaf is
-    another install or checkout, or this one at another commit, as a checkout is after
-    a commit, or a copy Codex or Pi updated in place is until its server follows the
-    update (`server_lifetime.stop_when_service_ends`). Uncommitted edits don't count,
+    another install or checkout, this one at another commit, as a checkout is after
+    a commit or a Codex/Pi copy updated in place is, or an Antigravity copy without
+    `.git` at another install timestamp, until its server follows the update
+    (`server_lifetime.stop_when_service_ends`). Uncommitted edits don't count,
     since the record can't say whether they changed after the server started.
     `leaf server start` restarts such a server under this Leaf
     (`hosting.start_page`), and `page check` notes it
@@ -1058,7 +1058,10 @@ def other_serving_leaf(page_dir: Path) -> dict | None:
     if server is None:
         return None
     served = server["runtime"]
-    here = {"path": str(PLUGIN_ROOT), "commit": running_leaf().get("commit")}
+    current = running_leaf()
+    here = {"path": str(PLUGIN_ROOT), "commit": current.get("commit")}
+    if current.get("commit") is None and "installed" in current:
+        here["installed"] = current["installed"]
     if all(served.get(key) == value for key, value in here.items()):
         return None
     return served
@@ -1071,7 +1074,11 @@ def provenance_label(provenance: dict) -> str:
     """
     commit = provenance.get("commit")
     if not commit:
-        return "unknown source"
+        return (
+            f"installed {provenance['installed']}"
+            if "installed" in provenance
+            else "unknown source"
+        )
     label = commit + ("+" if provenance.get("dirty") else "")
     for kind in ("committed", "installed"):
         if kind in provenance:

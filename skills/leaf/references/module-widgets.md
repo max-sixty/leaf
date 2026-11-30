@@ -158,7 +158,7 @@ and its release, come from one Mount.
 The component's own events, which its `events` schema declares and its `update` emits,
 are for the page around it: each reaches the page as a bubbling, composed `CustomEvent`
 named by its lowercased tag. Some of what Leaf hears or reads off the element has no
-prop, Command or declaration, such as `drawn`, an output's `change` or `lf-hold`. The
+prop, Command or declaration, such as `drawn` or `lf-hold`. The
 component dispatches it on the element from a Mount ("Effect lifetimes").
 From that node, `closestAcross(node, tag)`, from the library's
 [`shadow-tree.js`](../../../browser/runtime/lib/shadow-tree.js), finds the element,
@@ -314,6 +314,9 @@ element.dispatchEvent(hold);
   margin and in Page Map are a contribution its view states with `Margin`, built from
   its Model, whose actions each send a `message` when pressed
   (`module-annotations.md`, "Margin contributions").
+- **Outputs.** The values the widget holds for other widgets to read are what its
+  view states with `Outputs`, from its Model and props (`package-data.md`, "Widget
+  outputs").
 - **`lf-walk`.** A widget whose keys step the user through something of its own, as a
   diff's do through its hunks, says where each step landed with an `lf-walk` event from
   the step's `run` (`module-input.md`, "Walks").
@@ -424,8 +427,8 @@ element.dispatchEvent(hold);
   Later args that differ reach `changes` as their draw patches the Mount's node, once
   the node's children stand and before the rest of the view does, and a busy reader
   may skip args a newer draw replaced. So work in `changes` that reads what the draw
-  writes outside the Mount's node, or tells another reader to, as an output's `change`
-  does, waits a microtask first, as `Keys` in `effect-widget.js` does. Work that
+  writes outside the Mount's node, or tells another reader to, waits a microtask
+  first, as `Keys` and `Outputs` in `effect-widget.js` do. Work that
   waits on what a draw starts listens from the `changes` that hears that draw, as for
   a frame's `load` after the draw writes its `srcdoc`, and a measurement of geometry
   another draw sets waits for that draw.

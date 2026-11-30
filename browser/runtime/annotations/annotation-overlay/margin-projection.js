@@ -71,7 +71,6 @@ import { afterScript } from "../../base/rendering.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { spokenSubject } from "../../base/contribution-model.js";
 import {
-  closedFaceOver,
   layoutMarginRows,
   marginColumn,
   mountMarginLayer,
@@ -98,7 +97,6 @@ import {
   readingChoices,
   primaryReading,
   threadReading,
-  marginEntry,
   entryHasMarginHost,
   optionsOffered,
   canFold,
@@ -134,10 +132,9 @@ import {
 import { focusByKey, focusKey } from "../../records/carry.js";
 import { rove } from "../../lib/roving.js";
 
-import { generatedElement, reveal as openFolds } from "../../dom/widget-elements.js";
+import { generatedElement } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
 import { offerActionElement } from "../../lib/controls.js";
-import { readingPlace } from "../../readings/resolved-target.js";
 import { keeps, keepsHidden } from "../../lib/keeps.js";
 
 import { cycledRow, nativePress } from "../../dom/keyboard/bindings.js";
@@ -148,9 +145,7 @@ import { readingRegionFor } from "../../readings/reading-regions.js";
 import { keys, paintKeys } from "../../dom/keyboard/scopes.js";
 import { pageRung, pageScope } from "../../dom/keyboard/register.js";
 import {
-  closedOver,
   nativeLayerHolding,
-  renderedParent,
   skipped,
   renderedOrder,
   renderedUnder,
@@ -292,8 +287,7 @@ export function createMarginProjection({
   /** @type {WeakMap<Host, {entry: Entry, expanded: string | boolean, forced: boolean, folded: boolean, agent: string}>} */
   const drawnFrom = new WeakMap();
   // Each marker's place in the walk, and how many markers it walks, from the last
-  // render, which only a render changes. A marker another stands for while a closed box
-  // hides its threads (`gatherFaces`) takes no place.
+  // render, which only a render changes.
   /** @type {WeakMap<Host, number>} */
   const walkPlace = new WeakMap();
   let walkLength = 0;
@@ -302,8 +296,7 @@ export function createMarginProjection({
   // whole reads them again only then (`renderNow`).
   let rowsChanged = true;
   // Where a marker stands, as its name says while it holds focus (`markerName`): its place
-  // among the markers and how far down the column its target stands, in whole percent,
-  // or the box it stands by while a closed box hides its threads (`faceOf`). Any other
+  // among the markers and how far down the column its target stands, in whole percent. A
   // target in skipped content stands nowhere down the page, and asking would force that
   // content's style and layout (`skipped`). The target and the column
   // are both read as the window draws them, so a zoom or transform on the column scales
@@ -312,15 +305,10 @@ export function createMarginProjection({
   function spokenPlace(host) {
     const entry = host.lfEntry;
     const target = targetFor(entry);
-    const face = faceOf(entry);
-    const place = face ?? entryPlace(entry);
+    const place = entryPlace(entry);
     const column = marginColumn().getBoundingClientRect();
     const position =
-      target &&
-      place &&
-      (face || !skipped(target)) &&
-      !readingRegionFor(target) &&
-      column.height
+      target && place && !skipped(target) && !readingRegionFor(target) && column.height
         ? Math.round(
             ((place.getBoundingClientRect().top - column.top) / column.height) * 100,
           )
@@ -330,10 +318,7 @@ export function createMarginProjection({
   // A marker's name, with where it stands while focus is on it.
   /** @param {Host} host */
   const spokenName = (host) =>
-    markerName(
-      shownEntry(host),
-      host.marker === focusedRow() ? spokenPlace(host) : null,
-    );
+    markerName(host.lfEntry, host.marker === focusedRow() ? spokenPlace(host) : null);
   // Names a marker with where it stands while focus is on it, and leaves that out again
   // as focus leaves.
   /** @param {Host} host */
@@ -377,10 +362,6 @@ export function createMarginProjection({
     const host = hosts.get(entry.key);
     return host ? standsFolded(host) : false;
   };
-  // A layout pass that reads another face than the render gathered by (`gatherFaces`)
-  // presents the clusters again once that pass has written, before the frame paints,
-  // however many rows it changed.
-  const refreshAfterPass = () => afterScript(renderAnnotations.refresh);
   // A pass that folds a row presents the clusters again on a microtask of its own,
   // once, however many rows it folded. A row the reading presents unfolded and an
   // immediate pass then folds is still presented twice in one task (#7500).
@@ -489,117 +470,15 @@ export function createMarginProjection({
     return closestAcross(at, "[data-lf-margin-for]")?.lfTarget ?? null;
   }
 
-  // What a row holding a thread stands by while a closed box hides the place the thread
-  // is about, its line or the first of its words or else its target (margin-layout.js,
-  // `closedFaceOver`), so the page shows that the box holds a thread. The row's layout,
-  // its trace, its spoken place and a press on its marker all read this one answer. Any
-  // other row is withheld until the box opens: one that offers an action on its target,
-  // as a suggestion's Accept does, so the user never decides on content they can't see,
-  // and one marking only what the user owes there, whose widget, such as a deck,
-  // already counts what it holds.
-  /** @param {Entry | null | undefined} entry */
-  const faceOf = (entry) => {
-    if (
-      !entry ||
-      !threadReading(entry) ||
-      entry.controls.length ||
-      entry.afterControls.length
-    )
-      return null;
-    const place = threadsPlace(entry);
-    return place ? closedFaceOver(place) : null;
-  };
-  // The node a thread's words start in is asked itself, since words that stand
-  // straight in a closed disclosure, beside its summary, are hidden though the
-  // disclosure is not.
-  /** @param {Entry} entry */
-  const threadsPlace = (entry) =>
-    readingPlace(entryPassage(entry), entryPoint(entry)).node ?? targetFor(entry);
-
-  // The threads one closed box hides stand one marker by the face it shows, badged with
-  // how many it holds: a marker each crowded a face as narrow as a part's name and
-  // spilled onto the next one's line (the user's choice). That marker is the row of the
-  // first such entry in reading order, painted with every thread the box hides, so its
-  // preview lists them all and a press opens the box on the first, where each then
-  // stands by its own words. The other rows stand nowhere until the box opens
-  // (margin-layout.js, `gathered`), their other readings with them, as a row offering an
-  // action is withheld (`faceOf`). Rows gather by the box, not by its face, since boxes
-  // apart can show one face, as cards of a deck show the deck. Each row keeps its own
-  // entry, so every route to a thread finds the thread's own row, and a card open on a
-  // thread the box gathers withholds itself with that row until the box opens.
-  // The box each entry was gathered by is the one the render read (`gatheredBy`), and a
-  // pass that reads another draws the margin again (`markerOptions`), which gathers or
-  // parts the threads.
-  /** @type {Map<string, Element | null>} */
-  let gatheredBy = new Map();
-  /** @type {Map<string, Entry>} */
-  let gatheredInto = new Map();
-  // Each row another stands for, by its key, and the key of the row standing for it.
-  /** @type {Map<string, string>} */
-  let gatheredAway = new Map();
-  /** @type {WeakMap<Entry, {members: Entry[], entry: Entry}>} */
-  const gatherings = new WeakMap();
-  /** @param {Entry} entry @param {Element | null} face */
-  const hidingBox = (entry, face) => {
-    const place = face && threadsPlace(entry);
-    return place ? closedOver(place) : null;
-  };
-  // What a row draws: its own entry, or every thread a closed box hides.
-  /** @param {Host} host */
-  const shownEntry = (host) => gatheredInto.get(host.lfEntry.key) ?? host.lfEntry;
-  /** @param {readonly Entry[]} inventory */
-  function gatherFaces(inventory) {
-    /** @type {Map<Element, Entry[]>} */
-    const byBox = new Map();
-    gatheredBy = new Map();
-    gatheredInto = new Map();
-    gatheredAway = new Map();
-    for (const entry of inventory) {
-      const box = hidingBox(entry, faceOf(entry));
-      gatheredBy.set(entry.key, box);
-      if (!box) continue;
-      const members = byBox.get(box);
-      if (members) members.push(entry);
-      else byBox.set(box, [entry]);
-    }
-    for (const members of byBox.values()) {
-      const [first, ...rest] = members;
-      if (!first || !rest.length) continue;
-      const kept = gatherings.get(first);
-      const entry =
-        kept?.members.length === members.length &&
-        kept.members.every((member, at) => member === members[at])
-          ? kept.entry
-          : marginEntry({
-              ...first,
-              items: [
-                ...first.items,
-                ...rest.flatMap((member) => threadReading(member)?.items ?? []),
-              ],
-            });
-      gatherings.set(first, { members, entry });
-      gatheredInto.set(first.key, entry);
-      for (const member of rest) gatheredAway.set(member.key, first.key);
-    }
-  }
-
   // Every row lives in the chrome's margin layer, whatever it holds, and the layout owns
   // where: which lane, in which posture, at what offset (margin-layout.js). The row states
-  // its target, what it stands by while a closed box hides that, and its place among the
-  // others.
+  // its target and its place among the others.
   /** @param {Host} row @param {number} order */
   function markerOptions(row, order) {
     return {
       anchor: () => targetFor(row.lfEntry),
       point: () => entryPoint(row.lfEntry),
       passage: () => entryPassage(row.lfEntry),
-      face: () => {
-        const face = faceOf(row.lfEntry);
-        if (hidingBox(row.lfEntry, face) !== (gatheredBy.get(row.lfEntry.key) ?? null))
-          refreshAfterPass();
-        return face;
-      },
-      gathered: () => gatheredAway.has(row.lfEntry.key),
       order,
       fold: {
         able: () =>
@@ -1378,7 +1257,6 @@ export function createMarginProjection({
     const selectedTarget = selected
       ? (hosts.get(selected.entry.key)?.lfTarget ?? null)
       : null;
-    gatherFaces(inventory);
     const forcedKey = selected?.forced ? selected.entry.key : null;
     const threadOwnerHeld = transferThreadFocus || focused() === selected?.control;
     transferThreadFocus = false;
@@ -1498,38 +1376,28 @@ export function createMarginProjection({
         hosts.set(entry.key, created);
       }
       const { marker, more } = host;
-      walkPlace.set(host, walked);
-      const standsFor = gatheredAway.get(entry.key);
-      if (!standsFor) walked += 1;
-      // A marker joining another's group hands focus to that marker, the one the walk
-      // now reaches for it, before the layout withholds it.
-      else if (currentLocationIn(host)) {
-        const marker = hosts.get(standsFor)?.marker;
-        if (marker) focusDestination(marker, "return");
-      }
+      walkPlace.set(host, walked++);
       registerMarginRow(host, markerOptions(host, rank++));
       // Insert in inventory order; the theme keeps the row unpainted and measurable
       // until the layout pass assigns its anchored posture.
       if (!host.isConnected) move(toolbar, host, toolbarAfter(order));
       host.lfEntry = entry;
       host.lfTarget = targetFor(entry);
-      // A row standing for the threads a closed box hides draws them all (`gatherFaces`).
-      const shows = shownEntry(host);
-      marker.lfEntry = shows;
+      marker.lfEntry = entry;
       const expanded =
         expandedOptionsKey === entry.key && (expandedOptionsOwner ?? true);
       const forced = forcedKey === entry.key;
       const isFolded = folded(entry);
       const drawn = drawnFrom.get(host);
       if (
-        drawn?.entry === shows &&
+        drawn?.entry === entry &&
         drawn.expanded === expanded &&
         drawn.forced === forced &&
         drawn.folded === isFolded &&
         drawn.agent === agent
       )
         return;
-      drawnFrom.set(host, { entry: shows, expanded, forced, folded: isFolded, agent });
+      drawnFrom.set(host, { entry, expanded, forced, folded: isFolded, agent });
       drawnHosts.push(host);
       rowsChanged = true;
       const focus = {
@@ -1540,7 +1408,7 @@ export function createMarginProjection({
         // that may replace its control (dom/focus.js, keyed `holdFocus`).
         restore: holdFocus(host, { key: "data-lf-margin-entry-identity" }),
       };
-      const projection = clusterProjection(shows, {
+      const projection = clusterProjection(entry, {
         expandedKey: expandedOptionsKey,
         expandedOwner: expandedOptionsOwner,
         forcedInlineKey: forcedKey,
@@ -1550,15 +1418,15 @@ export function createMarginProjection({
         expandedOptionsKey = null;
         expandedOptionsOwner = null;
       }
-      presentCluster(host, marker, more, shows, projection, focus);
+      presentCluster(host, marker, more, entry, projection, focus);
     });
     walkLength = walked;
     // Each drawn cluster's marker takes its new face once every row has reconciled, so
     // focus a paint hands to a marker moves after the clusters that read it.
     for (const host of drawnHosts)
-      paintMarker(host.marker, shownEntry(host), Boolean(host.primary), {
+      paintMarker(host.marker, host.lfEntry, Boolean(host.primary), {
         suppressed: Boolean(
-          focusedOfferOf(shownEntry(host), expandedOptionsKey, expandedOptionsOwner),
+          focusedOfferOf(host.lfEntry, expandedOptionsKey, expandedOptionsOwner),
         ),
         accessibleLabel: spokenName(host),
       });
@@ -1692,10 +1560,8 @@ export function createMarginProjection({
       threadReading(entry)?.items.some((item) => item.thread.id === currentLocation);
     const target = targetFor(entry) ?? null;
     // An entry about a part of a picture traces that part, not the picture
-    // (features/annotation-inventory.js, `entryPart`). One whose target a closed box hides traces
-    // the box its marker stands by.
+    // (features/annotation-inventory.js, `entryPart`).
     const part = entryPart(entry);
-    const face = faceOf(entry);
     // A Change entry under the pointer or focus outlines its whole change, every block
     // and its gap, in place of the brackets round its first block (features/margin-bars.js), until
     // its card stands open over the change. A reading names its own change, as each of
@@ -1715,8 +1581,8 @@ export function createMarginProjection({
     );
     const marked = !(changeSource || drawingOnly || currentLocationShown);
     highlight(
-      marked ? (face ?? part?.element ?? target) : null,
-      marked && !face ? (part?.surface ?? null) : null,
+      marked ? (part?.element ?? target) : null,
+      marked ? (part?.surface ?? null) : null,
     );
   }
 
@@ -1771,27 +1637,13 @@ export function createMarginProjection({
   // (records/thread/destination.js): the floating panel. Either
   // way the user lands where every opening puts them (records/thread/focus.js, `openingPart`).
   // A marker may stand for its thread's part rather than by it: by what a widget gives
-  // in place of a part it hasn't drawn (readings/anchor-resolution.js, `standsIn`), or by a
-  // closed box that hides the part (`faceOf`). A press on it asks for the part, so the
-  // thread opens by travel, which opens the box or has the widget draw the part
-  // (features/anchor-travel.js, `revealThread`) and lands where the thread then stands. A box
-  // closed round the card it hid leaves that card selected, so the box is asked about
-  // first. A window with no room for the card opens the thread in the floating panel,
-  // which moves nothing on the page, so the press opens the box itself, as the
-  // browser's find would, once the route has read where the user stood
-  // (records/thread/destination.js) and before a reader that takes the thread lands, so that
-  // reader's own view stays open. That route adds no history entry, so the entry the
-  // user is on names what the box opened.
+  // in place of a part it hasn't drawn (readings/anchor-resolution.js, `standsIn`). A press
+  // on it asks for the part, so the thread opens by travel, which has the widget draw
+  // the part (features/anchor-travel.js, `revealThread`) and lands where the thread then
+  // stands.
   /** @param {Entry} entry @param {ThreadChoice} choice @param {Element} button */
   function togglePinned(entry, choice, button) {
     const id = threadIdOf(choice);
-    if (faceOf(entry)) {
-      const place = threadsPlace(entry);
-      const intent = retainUserIntent();
-      void openPageThread(id, { intent });
-      openFolds(place instanceof Element ? place : renderedParent(place), intent);
-      return;
-    }
     const selected = card.selection();
     if (selected?.entry.key === entry.key && selected.control === button) {
       closePreview();

@@ -1,24 +1,24 @@
 """Commit website page records and frozen HTTP delivery outside the container.
 
-Python remains the sole owner of activation, event admission and projection. A
-successful page transaction publishes its canonical record and asleep responses
-together to the container's Durable Object before acknowledging the write. The
-record is the page's whole directory as the session left it (`_record_files`): every
-revision it reads, each file it binds from inside the directory, and each file the
-hosted agent writes there, since the agent works in that directory. The record
-replaces the image's copy of the page on startup. So a later release at the same
-page protocol serves the visitor's page as they left it, as a local Leaf serves a
-page an earlier Leaf wrote, rather than reading their log against the revisions it
-publishes itself. The container's page commit provider (`commit`) decides which
-commits publish, and this module publishes them (`publish_record`). Captured
-responses are disposable delivery output and never an input to a fold. Responses
-retain their exact bytes: the separately bundled public assets are a different module
-graph.
+Python remains the sole owner of activation, event admission and projection. The
+website's server publishes each page's canonical record and asleep responses
+together to the container's Durable Object whenever the page changes
+(`Publications`), and answers a request only once the Durable Object holds the page
+as the request left it. The record is the page's whole directory as the session left
+it (`_record_files`): every revision it reads, each file it binds from inside the
+directory, and each file the hosted agent writes there, since the agent works in that
+directory. The record replaces the image's copy of the page on startup. So a later
+release at the same page protocol serves the visitor's page as they left it, as a
+local Leaf serves a page an earlier Leaf wrote, rather than reading their log against
+the revisions it publishes itself. Captured responses are disposable delivery output
+and never an input to a fold. Responses retain their exact bytes: the separately
+bundled public assets are a different module graph.
 
 The user's drafts change with every keystroke and move no page reading
 (`page_inputs.UNWATCHED`), so they take a path of their own. Each write of a page's
 drafts store replaces the Durable Object's copy of the store before the container
-replaces its file or answers the write (`save_drafts`), so a replacement container
+replaces its file or answers the write (`Publications.hold_drafts`), so a
+replacement container
 restores every write a tab was answered for. The object's copy is the store of
 record: it takes a save only over the store the container's file held, so a save that
 reaches it late finds a newer store and changes nothing. While the container sleeps,
@@ -35,6 +35,7 @@ import json
 import os
 import shutil
 import ssl
+import stat
 import tarfile
 import threading
 import time
@@ -56,29 +57,33 @@ import anyio
 from starlette.datastructures import Headers
 from starlette.requests import Request
 
-from leaf.base.files import STAGED, latest_revision, revision_path
+from leaf.base.files import STAGED, file_stamp, latest_revision, revision_path
+from leaf.base.page_memory import PageMemory, memory_of
 from leaf.base.schema import (
     DATA_DIR,
     DRAFTS_FILE,
     FILE_BINDINGS_FILE,
+    INTERACTIONS_FILE,
     MEDIA_DIR,
-    PAGE_PROCESS_FILES,
+    SESSION_FILES,
 )
 from leaf.base.state import record_name
+from leaf.log.file_changes import FileChanges
 from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.records.revisioning import activate_source
+from leaf.records.revisioning import activate_source, held_activation
 from leaf.records.transaction import PageTransaction
 from leaf.serving.drafts import DRAFTS, read_drafts
 from leaf.serving.http import assets_path
 from leaf.source.data import PUBLICATION
-from leaf.source.file_bindings import BINDINGS
-from leaf.source.page_inputs import record_reading
+from leaf.source.file_bindings import BINDINGS, bound_paths, observed
+from leaf.source.page_inputs import source_readings
 from leaf.source.revision_artifact import read_revision
 from leaf.source.runtime_selection import executing, execution_identity
 from leaf_website import SITE_MANIFEST
 from leaf_website.server import (
     WebsitePageEndpoint,
     elapsed_ms,
+    fault_fields,
     log_agent,
     page_routes,
 )
@@ -86,6 +91,13 @@ from leaf_website.server import (
 CHUNK_BYTES = 1024 * 1024
 # Chunk uploads in flight at once.
 UPLOADS = 8
+# The longest a followed page waits before it tries again to publish a change the store
+# refused, in seconds; each retry waits twice as long as the one before, from one.
+RETRY_CAP = 60.0
+# What a page directory holds for the process serving it, which no record carries:
+# process declarations, leases, browser observations and diagnostics, and the drafts
+# store, which is saved on its own (`Publications.hold_drafts`).
+UNRECORDED = frozenset({*SESSION_FILES, INTERACTIONS_FILE, DRAFTS_FILE})
 
 
 class PageStoreRefused(OSError):
@@ -164,14 +176,14 @@ class _BlobSet:
             return self.buffer.read(length)
 
 
-def restore(site_root: Path) -> bool:
+def restore(site_root: Path) -> Publications | None:
     """Restore before serving, from the snapshot contract in worker/src/storage.ts, and
-    say whether a page store backs the site, as the container then declares its
-    commits are published there (`commit.PUBLISHER`). A store serving another release
-    refuses this container, as it does one still running a previous image after a
-    deploy, and the refusal ends its start."""
+    return the publications through which the server keeps the store holding the
+    site's pages, or None where no page store backs the site. A store serving another
+    release refuses this container, as it does one still running a previous image
+    after a deploy, and the refusal ends its start."""
     if not os.environ.get("LEAF_PAGE_STORE_URL"):
-        return False
+        return None
     started = time.monotonic()
     files = 0
     manifest = json.loads((site_root / SITE_MANIFEST).read_text())
@@ -244,7 +256,7 @@ def restore(site_root: Path) -> bool:
             chunks=len(blobs.offsets),
             bytes=sum(length for _, length in blobs.offsets.values()),
         )
-    return True
+    return Publications(site_root, frozenset(records))
 
 
 def _page_directory(site_root: Path, manifest: dict, root: str) -> Path:
@@ -259,49 +271,122 @@ def _upload(blobs: _BlobSet, release: str, digest: str) -> None:
         pass
 
 
-def _record_files(page_dir: Path) -> list[Path]:
-    """Every regular file in the page directory, whoever wrote it, but those that
-    belong to the serving process and the drafts store, which is published on its
-    own (`save_drafts`). So the record holds Leaf's files, the author's and the
-    agent's, and each file the page binds from inside its directory, where a reader's
-    saves land."""
-    # A record of another shape is no part of this release's page (`state.Record`),
-    # and a staged file is a write still under way (`files.STAGED`).
+def _recorded(page_dir: Path, path: Path) -> bool:
+    """Whether a page's record may carry what `path` names, by its name: anything in
+    the page directory but what `UNRECORDED` names, and a staged file, a write still
+    under way (`files.STAGED`)."""
+    return (
+        path != page_dir
+        and path.is_relative_to(page_dir)
+        and not STAGED.fullmatch(path.name)
+        and record_name(path.relative_to(page_dir).parts[0]) not in UNRECORDED
+    )
+
+
+def _plan(page_dir: Path) -> tuple[dict[Path, bool], frozenset[Path]]:
+    """What a follower of the page watches: the page directory, whole, and each file
+    the page binds from outside it, by its directory."""
+    outside = frozenset(
+        path
+        for path in bound_paths(page_dir).values()
+        if not path.is_relative_to(page_dir)
+    )
+    return {
+        page_dir: True,
+        **dict.fromkeys({path.parent for path in outside}, False),
+    }, outside
+
+
+def _followed(page_dir: Path, outside: frozenset[Path], path: Path) -> bool:
+    """Whether a change at `path` may move the page's reading (`_current`)."""
+    return _recorded(page_dir, path) or path in outside
+
+
+def _unwalked(error: OSError) -> None:
+    # A directory removed while it is walked is gone from the page. One that can't be
+    # read would leave its files out of a record that replaces the page whole.
+    if not isinstance(error, FileNotFoundError):
+        raise error
+
+
+def _record_files(page_dir: Path) -> dict[Path, os.stat_result]:
+    """Every regular file in the page directory the record carries (`_recorded`),
+    whoever wrote it, with what the filesystem says of it. So the record holds Leaf's
+    files, the author's and the agent's, and each file the page binds from inside its
+    directory, where a reader's saves land."""
+    # A record of another shape is no part of this release's page (`state.Record`).
     stale = {
         *BINDINGS.others(page_dir / FILE_BINDINGS_FILE),
         *PUBLICATION.others(page_dir / DATA_DIR / "*.json"),
     }
-    files = []
-    for directory, _subdirectories, names in os.walk(page_dir):
+    files = {}
+    for directory, _subdirectories, names in os.walk(page_dir, onerror=_unwalked):
         for name in names:
             path = Path(directory, name)
-            if (
-                not STAGED.fullmatch(name)
-                and path not in stale
-                and path.is_file()
-                and not path.is_symlink()
-                and record_name(path.relative_to(page_dir).parts[0])
-                not in (*PAGE_PROCESS_FILES, DRAFTS_FILE)
-            ):
-                files.append(path)
-    return sorted(files)
+            if not _recorded(page_dir, path) or path in stale:
+                continue
+            # `is_file` would take a file the server can't look at for none, and
+            # leave it out of a record that replaces the page whole.
+            try:
+                status = path.lstat()
+            except FileNotFoundError:
+                continue
+            if stat.S_ISREG(status.st_mode):
+                files[path] = status
+    return dict(sorted(files.items()))
 
 
-def _record(page_dir: Path, files: list[Path], blobs: _BlobSet) -> dict:
-    record = {}
+def _bound(page_dir: Path) -> list[tuple[str, tuple]]:
+    """Each file the page binds, which its state answers with, stamped as its readers
+    stamp it (`file_bindings.observed`)."""
+    return sorted(
+        (name, observed(path)) for name, path in bound_paths(page_dir).items()
+    )
+
+
+def _reading(page_dir: Path, stamps: dict[str, object], bound: list) -> str:
+    """The reading of a page whose recorded files have `stamps`, each a stamp
+    (`files.file_stamp`) by its name in the record, and whose bindings have `bound`
+    (`_bound`)."""
+    return hashlib.sha256(repr((sorted(stamps.items()), bound)).encode()).hexdigest()
+
+
+def _current(page_dir: Path) -> str:
+    """The page's reading as its directory stands (`_reading`)."""
+    stamps = {
+        path.relative_to(page_dir).as_posix(): file_stamp(path)
+        for path in _record_files(page_dir)
+    }
+    return _reading(page_dir, stamps, _bound(page_dir))
+
+
+def _record(
+    page_dir: Path, files: list[Path], blobs: _BlobSet
+) -> tuple[dict, dict[str, object]]:
+    """The record of `files`, and the stamp of each (`files.file_stamp`) where the
+    bytes read are the file it names, else None, which no reading matches."""
+    record, stamps = {}, {}
     for path in files:
+        stamp = file_stamp(path)
         # The agent works in the page directory, and may remove or replace a file of
         # its own while the record is taken.
         try:
             with path.open("rb") as file:
-                data, modified = file.read(), os.fstat(file.fileno()).st_mtime
+                opened = os.fstat(file.fileno())
+                data = file.read()
+                read = os.fstat(file.fileno())
         except (FileNotFoundError, IsADirectoryError):
             continue
-        record[path.relative_to(page_dir).as_posix()] = {
-            **blobs.chunks(data),
-            "modified": modified,
-        }
-    return record
+        name = path.relative_to(page_dir).as_posix()
+        record[name] = {**blobs.chunks(data), "modified": read.st_mtime}
+        # The file opened is the one stamped, and nothing wrote it while it was read.
+        exact = stamp is not None and stamp[:3] == (
+            opened.st_ino,
+            opened.st_mtime_ns,
+            opened.st_size,
+        ) == (read.st_ino, read.st_mtime_ns, read.st_size)
+        stamps[name] = stamp if exact else None
+    return record, stamps
 
 
 def _responses(
@@ -312,17 +397,6 @@ def _responses(
     source_error: str | None,
     blobs: _BlobSet,
 ) -> dict:
-    # A transaction can finish inside the website's event loop. Capture its ASGI
-    # responses in one other thread then, where anyio can own a fresh loop.
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        pass
-    else:
-        with ThreadPoolExecutor(max_workers=1) as executor:
-            return executor.submit(
-                _responses, page, site_root, manifest, root, source_error, blobs
-            ).result()
     revision = latest_revision(page.page_dir)
     assert revision is not None
     source = read_revision(page.page_dir, revision)
@@ -334,8 +408,8 @@ def _responses(
         transaction=page,
         process=False,
     )
-    # Reading the drafts settles the generations this commit's sends carried, and
-    # starts a store for a page that has none, publishing either (`save_drafts`).
+    # Reading the drafts settles the generations this publication's sends carried,
+    # and starts a store for a page that has none, publishing either (`hold_drafts`).
     # The Durable Object serves its own copy of the store in place of the one
     # captured here.
     snapshot = replace(
@@ -419,32 +493,34 @@ def _responses(
     return result
 
 
-def publish_record(
-    page: PageTransaction, site_root: Path, manifest: dict, root: str
-) -> str:
-    """Activate the page's source and publish its record and responses as the site's
-    `root`, under the caller's append lease, and return the reading they were taken at
-    (`record_reading`)."""
+def _capture(
+    page: PageTransaction, site_root: Path, manifest: dict, root: str, blobs: _BlobSet
+) -> tuple[dict, str]:
+    """Activate the page's source and capture its record and responses as the site's
+    `root` into `blobs`, under the caller's append lease, with the reading of the
+    files as the record read them and of the bindings as the responses were about to
+    read them (`_reading`), so a write while either is read leaves the page past it."""
     activation = activate_source(page.page_dir, transaction=page)
-    fingerprint = record_reading(page.page_dir)
-    files = _record_files(page.page_dir)
-    with TemporaryFile() as buffer:
-        blobs = _BlobSet(buffer)
-        record = _record(page.page_dir, files, blobs)
-        responses = _responses(page, site_root, manifest, root, activation.error, blobs)
-        release = manifest["release"]
-        publication = {"root": root, "record": record, "responses": responses}
-        with _request("/prepare", release, publication) as response:
-            prepared = json.load(response)
-        # Each upload is a round trip to the Durable Object, and a session's first
-        # write uploads its whole record, so they overlap rather than queue.
-        with ThreadPoolExecutor(max_workers=UPLOADS) as uploads:
-            for _ in uploads.map(partial(_upload, blobs, release), prepared["missing"]):
-                pass
-        commit = {"root": root, "identity": prepared["identity"]}
-        with _request("/publication", release, commit):
+    record, stamps = _record(page.page_dir, list(_record_files(page.page_dir)), blobs)
+    bound = _bound(page.page_dir)
+    responses = _responses(page, site_root, manifest, root, activation.error, blobs)
+    publication = {"root": root, "record": record, "responses": responses}
+    return publication, _reading(page.page_dir, stamps, bound)
+
+
+def _store(release: str, publication: dict, blobs: _BlobSet) -> None:
+    """Stage `publication` in the page store, upload the chunks the store lacks, and
+    commit it."""
+    with _request("/prepare", release, publication) as response:
+        prepared = json.load(response)
+    # Each upload is a round trip to the Durable Object, and a session's first
+    # write uploads its whole record, so they overlap rather than queue.
+    with ThreadPoolExecutor(max_workers=UPLOADS) as uploads:
+        for _ in uploads.map(partial(_upload, blobs, release), prepared["missing"]):
             pass
-    return fingerprint
+    commit = {"root": publication["root"], "identity": prepared["identity"]}
+    with _request("/publication", release, commit):
+        pass
 
 
 def save_drafts(
@@ -452,8 +528,201 @@ def save_drafts(
 ) -> dict | None:
     """Replace the Durable Object's copy of the drafts store of the site's `root` where
     it still holds `replaces`, and return the store it holds once it answers
-    (`commit.publish_drafts`). The store travels whole in one request, since it holds
-    only what the user is writing."""
+    (`Publications.hold_drafts`). The store travels whole in one request, since it
+    holds only what the user is writing."""
     body = {"root": root, "replaces": replaces, "drafts": drafts}
     with _request("/drafts", release, body) as response:
         return json.load(response)["drafts"]
+
+
+@dataclass
+class _Page:
+    """What the server keeps of one page it publishes: the lock that runs its
+    publications one at a time, the reading the store holds it at (`_reading`, None
+    where that is unknown), whether a thread follows it, and the page's memory, which
+    keeps its activation answer (`revisioning.held_activation`)."""
+
+    published: str | None
+    memory: PageMemory
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    followed: bool = False
+
+
+class Publications:
+    """Keep the page store holding each page of a site as its directory stands in this
+    container. `restore` makes the server's, which it holds for its life
+    (`server.main`), and no other process publishes: the hosted agent, its hooks and
+    its commands write the page directory as they would on any machine.
+
+    The server opens each page a request binds before the request reads or writes it
+    (`open`), and settles it before answering (`settle`), so a write is answered only
+    once the store holds it, and failing to publish fails the request. A read waits
+    for no publication already under way, since the page's follower publishes what
+    the read shows. An opened page
+    is followed: a thread waits on changes to the files its record carries and to the
+    files it binds from elsewhere, and settles the page after each, so what the agent
+    writes between requests reaches the store as it lands, as a development server
+    publishes what an editor saves. A change the store refuses is tried again, at
+    growing intervals, until the store takes it.
+
+    A page is published only where it moved from what the store holds. The store holds
+    a page it restored at its last publication, so the server publishes a restored
+    page once, which saves its responses for this release (`worker/src/storage.ts`),
+    and any other page as the release's image holds it, which the edge serves. So a
+    page a visitor only opened, as focusing a text box opens one to prewarm it, keeps
+    no record, and a later release's copy replaces it.
+
+    A publication captures the page under its append lease and uploads it after, so
+    the agent's next transaction waits only for the capture. It records the reading it
+    captured only where the activation it captured with covers the page's source as
+    the capture left it (`revisioning.held_activation`), so a write that lands while
+    the source is checked leaves the page to publish again."""
+
+    def __init__(self, site_root: Path, restored: frozenset[str] = frozenset()):
+        self.site_root = site_root.resolve()
+        self.manifest = json.loads((self.site_root / SITE_MANIFEST).read_text())
+        self.roots = {
+            _page_directory(self.site_root, self.manifest, root): root
+            for root in self.manifest["pages"]
+        }
+        self.restored = restored
+        self.lock = threading.Lock()
+        self.pages: dict[Path, _Page] = {}
+        # Each follower's thread and its watch, and whether the server has stopped
+        # them (`close`).
+        self.followers: list[threading.Thread] = []
+        self.watches: dict[Path, FileChanges] = {}
+        self.closing = threading.Event()
+
+    def open(self, page_dir: Path) -> None:
+        """Take `page_dir` as the store holds it, where the server hasn't yet, and
+        follow it from now on, in a thread of its own. A page the site doesn't serve
+        is left alone."""
+        page_dir = page_dir.resolve()
+        if page_dir not in self.roots:
+            return
+        page = self._page(page_dir)
+        with self.lock:
+            if page.followed or self.closing.is_set():
+                return
+            page.followed = True
+            follower = threading.Thread(
+                target=self._follow,
+                args=(page_dir,),
+                name=f"publish {self.roots[page_dir]}",
+                daemon=True,
+            )
+            self.followers.append(follower)
+        follower.start()
+
+    def close(self) -> None:
+        """Stop following the site's pages, as the server does when it stops, and
+        return once each follower's publication under way has ended."""
+        with self.lock:
+            self.closing.set()
+            watches = list(self.watches.values())
+            followers = list(self.followers)
+        for changes in watches:
+            changes.close()
+        for follower in followers:
+            follower.join()
+
+    def settle(self, page_dir: Path, *, wait: bool = True) -> None:
+        """Publish `page_dir` where it moved from what the store holds, and return
+        once the store holds it. Without `wait`, return at once where a publication of
+        the page is under way, whose follower publishes what moved since. A page the
+        site doesn't serve is left alone."""
+        page_dir = page_dir.resolve()
+        if (root := self.roots.get(page_dir)) is None:
+            return
+        page = self._page(page_dir)
+        if not page.lock.acquire(blocking=wait):
+            return
+        try:
+            self._publish(page_dir, root, page)
+        finally:
+            page.lock.release()
+
+    def _publish(self, page_dir: Path, root: str, page: _Page) -> None:
+        if page.published == _current(page_dir):
+            return
+        page.published = None
+        with TemporaryFile() as buffer:
+            blobs = _BlobSet(buffer)
+            with PageTransaction(page_dir) as transaction:
+                publication, reading = _capture(
+                    transaction, self.site_root, self.manifest, root, blobs
+                )
+                # Asked under the lease, where no other read of the page can activate
+                # it again and replace the answer the capture used.
+                covered = held_activation(page_dir, *source_readings(page_dir))
+            _store(self.manifest["release"], publication, blobs)
+        if covered is not None:
+            page.published = reading
+
+    def hold_drafts(
+        self, page_dir: Path, drafts: dict, replaces: dict | None
+    ) -> dict | None:
+        """Save a page's drafts store in the page store over `replaces`, and answer
+        with the store the page store holds (`drafts.host`). A page the site doesn't
+        serve keeps its store in its file."""
+        if (root := self.roots.get(page_dir.resolve())) is None:
+            return drafts
+        return save_drafts(self.manifest["release"], root, drafts, replaces)
+
+    def _page(self, page_dir: Path) -> _Page:
+        with self.lock:
+            if (page := self.pages.get(page_dir)) is None:
+                restored = self.roots[page_dir] in self.restored
+                page = self.pages[page_dir] = _Page(
+                    published=None if restored else _current(page_dir),
+                    memory=memory_of(page_dir),
+                )
+            return page
+
+    def _follow(self, page_dir: Path) -> None:
+        changes: FileChanges | None = None
+        watched = None
+        retry = None
+        while not self.closing.is_set():
+            try:
+                # A new watch where the page's bindings or its directory moved, taken
+                # before the old one closes, so a change between the two is heard.
+                roots, outside = plan = _plan(page_dir)
+                if changes is None or plan != watched or not changes.matches(roots):
+                    replaced, changes = (
+                        changes,
+                        FileChanges(roots, partial(_followed, page_dir, outside)),
+                    )
+                    watched = plan
+                    with self.lock:
+                        self.watches[page_dir] = changes
+                    if replaced is not None:
+                        replaced.close()
+                    if self.closing.is_set():
+                        break
+                # Taken before `settle` reads the page, so a write during a
+                # publication wakes the next wait, and before the plan is read again,
+                # so a binding that moved since the watch was taken is watched anew.
+                generation = changes.mark()
+                if _plan(page_dir) != watched:
+                    continue
+                self.settle(page_dir)
+            except Exception as error:
+                log_agent(
+                    "page_publication_failed",
+                    route=self.roots[page_dir],
+                    **fault_fields(error),
+                )
+                # The container may stop before another change or request comes, so
+                # try again, with a watch taken afresh in case the failure was its.
+                retry = min(2 * retry, RETRY_CAP) if retry else 1.0
+                if changes is not None:
+                    changes.close()
+                    changes = None
+                self.closing.wait(retry)
+                continue
+            retry = None
+            changes.wait(generation, None)
+        if changes is not None:
+            changes.close()

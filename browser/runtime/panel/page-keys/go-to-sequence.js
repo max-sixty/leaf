@@ -512,11 +512,10 @@ export function createGoToSequence({
   );
   const GO_TO_HINT_KEYS = HINT_KEYS.filter((key) => !STRUCTURAL_KEYS.has(key));
   // The page keys targets have worn as their codes since the sequence armed
-  // (`namedKey`), which the map answers beside its letters (`navigation.target`), or
-  // null while the armed map is yet to be read, when it answers every key a target may
-  // wear (`wearableKeys`), so one typed before the scene is drawn reaches the target
-  // wearing it rather than its page command.
-  /** @type {string[] | null} */
+  // (`namedKey`), which the map answers beside its letters (`navigation.target`). Until
+  // the map is read none is (hints.js, `arm`), so one typed sooner closes the sequence
+  // and does on the page what taking the target that wears it would do.
+  /** @type {string[]} */
   let pageCodes = [];
   // The keys that reach the page's controls and commands from where the user stood as
   // they pressed `g`, read before the sequence takes the keyboard; null while it rests.
@@ -531,15 +530,6 @@ export function createGoToSequence({
     !(goRows ??= build()).some(
       (row) => row.id !== "navigation.target" && bindings(row).includes(binding),
     );
-  const wearableKeys = () =>
-    [
-      ...new Set(
-        [
-          ...(pageKeys?.controls.values() ?? []),
-          ...(pageKeys?.commands.values() ?? []),
-        ].flat(),
-      ),
-    ].filter(wearable);
 
   /** @param {Element} member */
   const visibleWords = (member) =>
@@ -678,10 +668,7 @@ export function createGoToSequence({
     // A key stays claimed until the sequence rests, so one whose target the scene has
     // since lost reports the miss, as a retired letter does.
     pageCodes = [
-      ...new Set([
-        ...(pageCodes ?? []),
-        ...scene.flatMap(({ named }) => named?.binding ?? []),
-      ]),
+      ...new Set([...pageCodes, ...scene.flatMap(({ named }) => named?.binding ?? [])]),
     ];
     return [
       ...codedHints(
@@ -819,10 +806,7 @@ export function createGoToSequence({
     // map typed after them would read the page (dom/scrolling.js, `landGlides`); stopped
     // where they stood, `g` pressed as `t` set off left the page short of the thread.
     if (on) landGlides();
-    if (on && !goToActive) {
-      pageKeys = readReaching();
-      pageCodes = null;
-    }
+    if (on && !goToActive) pageKeys = readReaching();
     goToActive = on;
     document.body.toggleAttribute(PAGE_PAINT_ATTRIBUTE.goto, on);
     targetFilter = null;
@@ -970,10 +954,7 @@ export function createGoToSequence({
         // page key a target wears is answered as its code, spelled as its chip spells it,
         // and a hidden one reports the miss too.
         keys: () => [
-          ...new Set([
-            ...(hints.prefix() ? HINT_KEYS : GO_TO_HINT_KEYS),
-            ...(pageCodes ?? wearableKeys()),
-          ]),
+          ...new Set([...(hints.prefix() ? HINT_KEYS : GO_TO_HINT_KEYS), ...pageCodes]),
         ],
         label: "letters",
         sequenceSteps: () => [

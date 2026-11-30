@@ -1,5 +1,4 @@
-// Compiled from walk-position.ts by build/typescript.mjs; edit that file.
-/* Where a keyboard walk stands, what Leaf's panel says of it, and the walk over a flat
+/* Compiled from walk-position.ts by build/typescript.mjs; edit that file. */ /* Where a keyboard walk stands, what Leaf's panel says of it, and the walk over a flat
    list of focusable rows (`rowWalk`). Walk owners keep their list and motion. Native
    focus traversal and gestures that rearrange state are not walks through a named list.
 
@@ -58,21 +57,50 @@ import {
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { WALK } from "../lib/widget-events.js";
 
-let walking = null;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+let walking                 = null;
 
 // "Thread 2 of 5"; for a walk over several kinds, which names its list in the
 // qualifier, "2 of 5 waiting on me".
-export function walkPositionLabel(noun, position, total, qualifier = "") {
+export function walkPositionLabel(
+  noun               ,
+  position        ,
+  total        ,
+  qualifier         = "",
+) {
   return [noun, `${position} of ${total}`, qualifier].filter(Boolean).join(" ");
 }
 
 // The common reading for a DOM or model list. `identity` is the owner's stable key;
 // the current item may be a fresh projection of the same destination on a later paint.
-export function listWalkPosition(
-  items,
-  current,
-  { identity = (item) => item, qualifier = "" } = {},
-) {
+export function listWalkPosition   (
+  items              ,
+  current                      ,
+  {
+    identity = (item) => item,
+    qualifier = "",
+  }                                                          = {},
+)                      {
   if (!current) return null;
   const target = identity(current);
   const index = items.findIndex((item) => identity(item) === target);
@@ -106,7 +134,8 @@ export function walkPosition() {
 // The place a widget's latest step said (the `WALK` listener), while it stands: the
 // stop it was said on, whether the user's focus has been on that stop or inside it
 // since, and what stops the watch on the stop.
-let said = null;
+let said                                                                              =
+  null;
 function endSaid() {
   const ended = said;
   if (!ended) return;
@@ -127,7 +156,7 @@ function endSaid() {
 // at the step, before a landing that scrolls, so a list running past the window's edge
 // says its place even where the landing brings the rest into view, and by each end's
 // own box, since whether the user sees it doesn't hang on the room its ring would take.
-function stepTo(walk, ends) {
+function stepTo(walk         , ends                             ) {
   endSaid();
   if (ends?.length && ends.every((end) => end && alreadyShown(end, { ringed: false })))
     return;
@@ -148,7 +177,12 @@ function stepTo(walk, ends) {
 // whose stops all stand in view whenever it can be walked, as Go-to's hints do,
 // declares no walk. `about` names the fact where the user stands whose list the walk
 // is over (panel/floating-panel.js, `standing`), as "comparison" does for its changes.
-export function beginWalk(key, noun, read, { list = null, about = null } = {}) {
+export function beginWalk(
+  key        ,
+  noun               ,
+  read                           ,
+  { list = null, about = null }            = {},
+) {
   const position = read();
   if (!position) {
     walking = null;
@@ -200,8 +234,10 @@ effect(() => {
 // is about (`says`), as the page field's "5 changes since v2 · 1 of 5" does, and else
 // the whole position, "Thread 2 of 5", "Tab 2 of 14", since the panel stands apart from
 // the list it counts.
-export const walkWords = (walk, says) =>
-  walk.about !== null && says.has(walk.about) ? walk.place : walk.text;
+export const walkWords = (
+  walk                                              ,
+  says                     ,
+) => (walk.about !== null && says.has(walk.about) ? walk.place : walk.text);
 
 // The walk over a flat list of focusable rows, declared once for every list that has
 // one: ArrowUp and ArrowDown step and clamp, Home and End land on the ends, and a
@@ -227,7 +263,12 @@ export const walkWords = (walk, says) =>
 // visible markers, where scrolling to the landed row would change the list the walk
 // is over. A walk that comes round at its ends steps with `cycledRow`
 // (dom/keyboard/bindings.js); the page's queue walk steps by document position.
-const STEPS = Object.freeze(["previous", "next", "first", "last"]);
+const STEPS                                            = Object.freeze([
+  "previous",
+  "next",
+  "first",
+  "last",
+]);
 export function rowWalk({
   id,
   noun,
@@ -238,18 +279,28 @@ export function rowWalk({
   steps = STEPS,
   landed,
   scroll = true,
-}) {
+}
+
+
+
+
+
+
+
+
+
+ ) {
   const [up, down, home, end] = steps;
   const ends = () => {
     const all = rows();
     return [all[0], all.at(-1)];
   };
-  const route = (binding, step) => ({
+  const route = (binding        , step        ) => ({
     id: `${id}.${step}`,
     binding,
     title: `${capitalized(step)} ${noun.toLowerCase()}`,
   });
-  const land = (pick) => {
+  const land = (pick                                                  ) => {
     const was = focused();
     const row = pick(rows());
     if (!row) return;
@@ -268,7 +319,7 @@ export function rowWalk({
       title: `walk the ${plural}`,
       repeat: true,
       travels: scroll,
-      runKey: (binding) =>
+      runKey: (binding        ) =>
         land((list) => clampedRow(list, from(), binding === "ArrowDown" ? 1 : -1, 0)),
     },
     {
@@ -277,7 +328,8 @@ export function rowWalk({
       routes: [route("Home", home), route("End", end)],
       title: `${home} / ${end}`,
       travels: scroll,
-      runKey: (binding) => land((list) => (binding === "Home" ? list[0] : list.at(-1))),
+      runKey: (binding        ) =>
+        land((list) => (binding === "Home" ? list[0] : list.at(-1))),
     },
   ];
 }

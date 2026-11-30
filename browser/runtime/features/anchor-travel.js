@@ -1,5 +1,4 @@
-// Compiled from anchor-travel.ts by build/typescript.mjs; edit that file.
-/* Travel to a place on the page: open what hides it, scroll to it, focus it, and
+/* Compiled from anchor-travel.ts by build/typescript.mjs; edit that file. */ /* Travel to a place on the page: open what hides it, scroll to it, focus it, and
  * record the departure in history.
  *
  * A place is what an anchor names (readings/anchor-resolution.js): an element with an id, a
@@ -41,6 +40,8 @@
  * (`returnToFragment`) is a navigation step that adds no entry.
  */
 
+
+
 import { selectEnds } from "../dom/native-selection.js";
 import { focusElement, focused } from "../dom/focus.js";
 import { referencedProjection, requireReference } from "../readings/references.js";
@@ -81,12 +82,30 @@ import { passageStart, rangeOf } from "../readings/passages.js";
 import { livePoint } from "../readings/pointed-place.js";
 import { notice } from "../transport/notifications.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // The browser's rule for landing the element a fragment names: its start at its
 // scroller's landing edge, which a sticky header's stated height keeps clear. Travel
 // applies it where the browser's own landing does not reach the element: at an arrival
 // the page reshapes after the browser landed it (version.js, `aimArrival`), and at a
 // traversal, where the browser restores an offset instead (`returnToFragment`).
-export function scrollToFragment(element) {
+export function scrollToFragment(element             ) {
   scrollIntoView(element, { behavior: "auto", block: "start" });
 }
 
@@ -95,8 +114,16 @@ export function scrollToFragment(element) {
 // part and shows it: a file view keeps an unselected file's node hidden until found,
 // so a node existing is not the widget having drawn it. A traversal and a load ask the
 // widget for the part only where this is false.
-export const fragmentShown = (address) =>
+export const fragmentShown = (address                                    ) =>
   Boolean(address?.place && showsContents(address.place));
+
+
+
+
+
+
+
+
 
 export function createAnchorTravel({
   anchors,
@@ -105,7 +132,7 @@ export function createAnchorTravel({
   threadFocusTarget,
   clearFor,
   announce,
-}) {
+}               ) {
   let travelIntent = 0;
   const retainTravel = (retained = retainUserIntent()) => {
     const intent = ++travelIntent;
@@ -121,7 +148,10 @@ export function createAnchorTravel({
   // closing a view the user stood in hands focus on, which the retained intent carries.
   // An empty scroll list preserves the reader's existing scroll, as a continuation
   // can request. Visibility conditions on a placement are read after cancellation.
-  async function arrive(resolve, { intent, present = null, departure = null }) {
+  async function arrive(
+    resolve                                  ,
+    { intent, present = null, departure = null }                ,
+  ) {
     if (!intent()) return false;
     const initial = resolve();
     if (!initial) return false;
@@ -171,8 +201,8 @@ export function createAnchorTravel({
         if (current.selection === null) getSelection()?.removeAllRanges();
         else if (current.selection) {
           const { range, backward } = current.selection;
-          const head = [range.startContainer, range.startOffset];
-          const tail = [range.endContainer, range.endOffset];
+          const head                 = [range.startContainer, range.startOffset];
+          const tail                 = [range.endContainer, range.endOffset];
           selectEnds(backward ? tail : head, backward ? head : tail);
         }
         for (const placement of current.scroll) placeScroll(placement, replacedView);
@@ -191,9 +221,12 @@ export function createAnchorTravel({
   // A remembered passage carries semantic words, never retained DOM endpoints.
   // Resolve on each side of reveal/focus so a revision cannot leave stale nodes in
   // the native selection. Ordinary arrival owns clearance, history and reading band.
-  async function restoreSelection(anchor, { backward, intent }) {
+  async function restoreSelection(
+    anchor                         ,
+    { backward, intent }                                           ,
+  ) {
     const mayArrive = retainTravel(intent);
-    const resolve = () => {
+    const resolve = ()                 => {
       const target = resolveAnchor(anchor);
       const segments = targetSegments(target);
       if (!segments.length) return null;
@@ -232,8 +265,18 @@ export function createAnchorTravel({
   // the editor drops them (annotations/composing/surface.js, `commentOnTarget`), so the box is
   // where the user is and where `c` writes.
   async function arriveEditor(
-    resolve,
-    { intent, caret, onFrame = false, travel = true },
+    resolve                                            ,
+    {
+      intent,
+      caret,
+      onFrame = false,
+      travel = true,
+    }
+
+
+
+
+     ,
   ) {
     const mayArrive = retainTravel(intent);
     const destination = resolve();
@@ -310,13 +353,13 @@ export function createAnchorTravel({
   // yet placed (a datum a widget has yet to hydrate) is somewhere else. `there` is the
   // caller's reading of already being there where it asks more than the destination's
   // own (an obligation's arrival region), built on the reading it is handed.
-  function prepareNavigationStep(url) {
+  function prepareNavigationStep(url      )                 {
     // Travel lands a destination at its start or centre, alike for one taller than its
     // room, so it is already there where that landing would move nothing.
-    const travelShown = (where) => alreadyShown(where, { block: "start" });
+    const travelShown = (where             ) => alreadyShown(where, { block: "start" });
     const write = prepareEntry();
     const left = focused();
-    let moving;
+    let moving                     ;
     return {
       plan(where, { there } = {}) {
         moving = !(where && (there ? there(travelShown) : travelShown(where)));
@@ -347,7 +390,7 @@ export function createAnchorTravel({
   // user's current location, so subsequent commands would still act from the source.
   // Every activation route shares this arrival rather than supplying its own focus. A
   // fragment naming nothing here is not claimed, and the browser keeps it.
-  function followFragment(url) {
+  function followFragment(url     ) {
     return fragmentTarget(url.hash) && fragmentNavigationStep(url, true);
   }
 
@@ -363,7 +406,7 @@ export function createAnchorTravel({
   // offset, so travel lands the place by the fragment rule itself (`scrollToFragment`).
   // It runs under the intent of the traversal's restoration (records/history.js), which a
   // later navigation ends.
-  function returnToFragment(url, intent) {
+  function returnToFragment(url     , intent                                     ) {
     const address = fragmentAddress(url.hash);
     if (!address) return null;
     return fragmentShown(address) ? null : fragmentNavigationStep(url, false, intent);
@@ -371,7 +414,11 @@ export function createAnchorTravel({
 
   // A key's part is asked for first, as `navigateToDatum` asks for it, and a key the
   // widget draws nothing for lands on the widget.
-  function fragmentNavigationStep(url, focus, intent) {
+  function fragmentNavigationStep(
+    url     ,
+    focus         ,
+    intent                                      ,
+  ) {
     const mayArrive = retainTravel(intent);
     return async () => {
       const address = fragmentAddress(url.hash);
@@ -401,10 +448,14 @@ export function createAnchorTravel({
   }
 
   async function navigateToDatum(
-    owner,
-    attribute,
-    key,
-    { success = "", missing = "", focus = true } = {},
+    owner         ,
+    attribute        ,
+    key        ,
+    {
+      success = "",
+      missing = "",
+      focus = true,
+    }                                                          = {},
   ) {
     const mayArrive = retainTravel();
     requireReference(owner, attribute);
@@ -477,7 +528,7 @@ export function createAnchorTravel({
   // holds drawn (`drawForLanding`) counts though its style reads `visible`: read from
   // the style alone, a second `t` within those frames, as a held key repeats, glided
   // and left the line 1,220 px out of view.
-  const skippableBox = (at) => {
+  const skippableBox = (at                 ) => {
     for (let box = placeHolder(at); box; box = renderedParent(box))
       if (
         drawnForLanding.has(box) ||
@@ -493,8 +544,8 @@ export function createAnchorTravel({
   // text that breaks other than as its estimate assumes, such as base64 in Firefox,
   // that drew lines 26 past the destination. Drawn for the jump, the box lands where
   // it is read; two frames later the browser has found it in view, and it is released.
-  const drawnForLanding = new Map();
-  function drawForLanding(box) {
+  const drawnForLanding = new Map                 ();
+  function drawForLanding(box         ) {
     if (!(box instanceof HTMLElement) || drawnForLanding.has(box)) return;
     drawnForLanding.set(box, box.style.getPropertyValue("content-visibility"));
     box.style.setProperty("content-visibility", "visible");
@@ -509,8 +560,14 @@ export function createAnchorTravel({
   }
 
   function placeScroll(
-    { at, align = at, block = "center", behavior = scrollBehavior(), when },
-    replacedView,
+    {
+      at,
+      align = at,
+      block = "center",
+      behavior = scrollBehavior(),
+      when,
+    }                 ,
+    replacedView         ,
   ) {
     if (when && !when()) return;
     if (block === "fragment") scrollToFragment(at);
@@ -526,13 +583,17 @@ export function createAnchorTravel({
   }
 
   // Synchronous: the move is the caller's gesture, so its intent is the current one.
-  function scrollToElement(element, behavior = scrollBehavior(), block = "center") {
+  function scrollToElement(
+    element                ,
+    behavior                 = scrollBehavior(),
+    block                        = "center",
+  ) {
     if (!element) return;
     const { replacedView } = reveal(element, retainUserIntent());
     placeScroll({ at: element, behavior, block }, replacedView);
   }
 
-  function scrollToRange(where, behavior = scrollBehavior()) {
+  function scrollToRange(where       , behavior                 = scrollBehavior()) {
     const holder = placeHolder(where);
     if (!holder) return;
     const { replacedView } = reveal(holder, retainUserIntent());
@@ -541,7 +602,10 @@ export function createAnchorTravel({
   // A passage is scrolled to where its words start (readings/passages.js, `passageStart`), as a
   // thread is travelled to (`threadDestination`): a search's match, the comment box
   // brought back to its passage.
-  function scrollToPassage(segments, behavior = scrollBehavior()) {
+  function scrollToPassage(
+    segments                    ,
+    behavior                 = scrollBehavior(),
+  ) {
     const start = passageStart(segments);
     if (start.length) scrollToRange(rangeOf(start), behavior);
   }
@@ -554,7 +618,7 @@ export function createAnchorTravel({
   // A thread pointed into its target is travelled to at the row its own margin row
   // stands by (readings/pointed-place.js), which a target taller than the window would otherwise
   // leave off screen.
-  const threadDestination = (id) => {
+  const threadDestination = (id        ) => {
     const placement = anchors.placedAt(id);
     const start = passageStart(targetSegments(placement));
     const where = start.length
@@ -574,11 +638,15 @@ export function createAnchorTravel({
   // element, skips the second landing, since landing the place would scroll the part
   // back out of view. A card stands fixed over the page by its thread's place, so an
   // arrival in it, as `m` reaching a question in an agent's answer, lands here too.
-  const threadLanding = (id, target, block = "center") => {
+  const threadLanding = (
+    id        ,
+    target                         ,
+    block                       = "center",
+  ) => {
     const where = threadDestination(id);
     if (!where) return null;
     const at = target && focusElement(target);
-    const scroll = [];
+    const scroll                    = [];
     if (at) scroll.push({ at, block: "nearest" });
     const inside =
       at !== null && at !== where && where instanceof Element && under(at, where);
@@ -595,10 +663,10 @@ export function createAnchorTravel({
   // stands on, and the thread pass then carries them to where it stands (records/thread/focus.js,
   // `holdThreadPlace`); a travel that may still land takes them there instead, as its
   // departure says.
-  const travelling = new Map();
-  const travellingTo = (id) =>
+  const travelling = new Map                         ();
+  const travellingTo = (id        ) =>
     [...(travelling.get(threadNamed(id)?.id ?? id) ?? [])].some((intent) => intent());
-  async function travelTo(id, intent, work) {
+  async function travelTo   (id        , intent            , work                  ) {
     const key = threadNamed(id)?.id ?? id;
     const intents = travelling.get(key) ?? new Set();
     travelling.set(key, intents.add(intent));
@@ -617,7 +685,7 @@ export function createAnchorTravel({
   // earlier data asks its widget too. The thread stays on the place the widget now
   // gives that datum (`lfDataDatum`'s `outdated`), and the widget opens what holds it,
   // as a diff opens the file an earlier line was in.
-  async function drawThread(id, mayArrive) {
+  async function drawThread(id        , mayArrive            ) {
     const anchor = threadNamed(id)?.anchor;
     if (!anchor?.visual && !anchor?.datum) return mayArrive();
     const source = sectionOf(anchor);
@@ -630,21 +698,32 @@ export function createAnchorTravel({
 
   // The same, for a route that has yet to choose where the thread shows, since drawing
   // its part can give it a seat on the page (records/thread/destination.js).
-  const revealThread = (id, intent) => {
+  const revealThread = (id        , intent                        ) => {
     const mayArrive = retainTravel(intent);
     return travelTo(id, mayArrive, () => drawThread(id, mayArrive));
   };
 
   // `departure` is the route's, read where the user stood before the route changed
   // anything (records/thread/destination.js), or null for an arrival that adds no entry.
-  const scrollToThread = (id, options) => {
+  const scrollToThread = (
+    id        ,
+    options
+
+
+
+
+
+
+
+     ,
+  ) => {
     const mayArrive = retainTravel(options.intent);
     return travelTo(id, mayArrive, () => travelToThread(id, mayArrive, options));
   };
 
   async function travelToThread(
-    id,
-    mayArrive,
+    id        ,
+    mayArrive            ,
     {
       part = null,
       focus = true,
@@ -652,7 +731,14 @@ export function createAnchorTravel({
       departure,
       block = "center",
       drawn = false,
-    },
+    }
+
+
+
+
+
+
+     ,
   ) {
     const anchor = threadNamed(id)?.anchor;
     const placement = anchors.placedAt(id);

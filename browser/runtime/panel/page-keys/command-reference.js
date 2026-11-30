@@ -1,5 +1,4 @@
-// Compiled from command-reference.ts by build/typescript.mjs; edit that file.
-/* The command reference: the complete command catalog behind `?` and its modal search
+/* Compiled from command-reference.ts by build/typescript.mjs; edit that file. */ /* The command reference: the complete command catalog behind `?` and its modal search
    context.
 
    Opening remembers the user's command context and cancellation destination, dismisses
@@ -144,7 +143,7 @@ import {
 import { returnPlace } from "../../records/history.js";
 import { reachScrollers } from "../../dom/reach.js";
 import { registerReadingRegion } from "../../readings/reading-regions.js";
-import { mountChrome } from "../../readings/effect-root.js";
+import { mountChrome,                 } from "../../readings/effect-root.js";
 
 export const commandReferenceDialog = document.createElement("dialog");
 commandReferenceDialog.id = "lf-command-reference";
@@ -153,11 +152,65 @@ commandReferenceDialog.setAttribute("aria-label", "Command reference");
 commandReferenceDialog.setAttribute("closedby", "any");
 // Focused on open, so the dialog is not silent to a screen reader.
 commandReferenceDialog.tabIndex = -1;
-let stopReferenceReading = null;
+let stopReferenceReading                      = null;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // Contributor scope liveness is joined; the innermost active contributor supplies each row.
-const either = (left, right) => (left && right ? () => left() || right() : undefined);
-function merge(sections, { title, reach, when, at, liveInCommandReference, rows }) {
+const either = (left               , right               ) =>
+  left && right ? () => left() || right() : undefined;
+function merge(
+  sections                                       ,
+  {
+    title,
+    reach,
+    when,
+    at,
+    liveInCommandReference,
+    rows,
+  }                                                                                  ,
+) {
   if (when && !when()) return;
   const seen = sections.get(title);
   if (!seen) {
@@ -181,14 +234,14 @@ function merge(sections, { title, reach, when, at, liveInCommandReference, rows 
 // stack: the catalog answers what the user could do here, so it includes a card grip's
 // commands even while that grip does not hold focus. Rows in the active scope still apply
 // their liveness because a visible command must not promise a press that would be refused.
-function declaredStack(origin) {
+function declaredStack(origin                ) {
   pruneScopedElements();
-  const sections = new Map();
+  const sections = new Map                                  ();
   // Capture this before the dialog takes focus. Repeated widgets share command ids, but
   // their words can name the particular thing in front of the user; active contributors
   // therefore get the last word in their section.
   const activeScopes = scopesFor(origin);
-  const named = (section) =>
+  const named = (section                  ) =>
     activeScopes.some(
       (scope) => scope.title === section.title && (!scope.when || scope.when()),
     );
@@ -197,8 +250,8 @@ function declaredStack(origin) {
   // Intrinsic and contextual presentations share a canonical command id, but must survive
   // the section merge independently until reachability chooses one. Internal map keys
   // occupy a separate identity space; no authored command id can collide with them.
-  const contextualIds = new Map();
-  const referenceIdentity = (scope, row) => {
+  const contextualIds = new Map                ();
+  const referenceIdentity = (scope       , row         ) => {
     if (!scope.contextual) return row.id;
     let id = contextualIds.get(row.id);
     if (!id) {
@@ -207,7 +260,7 @@ function declaredStack(origin) {
     }
     return id;
   };
-  const referenceRows = (scope) => {
+  const referenceRows = (scope       )                                    => {
     const sequence = doorSteps(scope) ?? scope.sequence;
     return scope.rows.map((row) => [
       referenceIdentity(scope, row),
@@ -221,7 +274,7 @@ function declaredStack(origin) {
       merge(sections, { ...scope, rows: referenceRows(scope) });
       continue;
     }
-    const declared = new Map();
+    const declared = new Map                                  ();
     // Registration order follows asynchronous upgrade. Document order gives the reference
     // a stable shape across loads.
     const held = [...scopeRefs].flatMap((ref) => {
@@ -249,7 +302,7 @@ function declaredStack(origin) {
       merge(sections, { ...section, at: () => named(section) });
   }
   // A way out reads after the interaction it exits.
-  const exit = (row) => (bindings(row).includes("Escape") ? 1 : 0);
+  const exit = (row         ) => (bindings(row).includes("Escape") ? 1 : 0);
   return [...sections.values()].map((section) => ({
     ...section,
     rows: [...section.rows.values()].sort(
@@ -258,20 +311,24 @@ function declaredStack(origin) {
   }));
 }
 
-let commandRoutesAtOpen = { on: new Map(), off: new Map() };
-let commandReferenceInvoke = null;
+let commandRoutesAtOpen
 
-const EMPTY_CATALOG = Object.freeze({
+
+  = { on: new Map(), off: new Map() };
+let commandReferenceInvoke                       = null;
+
+const EMPTY_CATALOG                   = Object.freeze({
   total: 0,
   entries: Object.freeze([]),
   sections: Object.freeze([]),
 });
 
-const commandReferenceWords = (value) => labelWords(value).toLocaleLowerCase();
+const commandReferenceWords = (value                           ) =>
+  labelWords(value).toLocaleLowerCase();
 
 // A binding query retains a trailing separator: `g ` means the routes below the `g`
 // prefix. Case is retained for the first rank so `g t` and `g T` remain distinct.
-const commandReferenceBinding = (value) =>
+const commandReferenceBinding = (value                           ) =>
   String(value ?? "")
     .replace(/^\s+/, "")
     .replace(/\s+/g, " ");
@@ -279,15 +336,23 @@ const commandReferenceBinding = (value) =>
 // Titles are written for the surface that shows them most: a compact lowercase word
 // for a hint, a sentence for a route only the reference shows. Listed
 // together, the reference starts every one with a capital, as a menu does.
-const listedTitle = (title) =>
+const listedTitle = (title        ) =>
   `${title.charAt(0).toLocaleUpperCase()}${title.slice(1)}`;
 
-const availableWhere = (row, scopeTitle, scopeReach) => {
+const availableWhere = (
+  row         ,
+  scopeTitle        ,
+  scopeReach                ,
+) => {
   const place = word(row.reach) ?? word(scopeReach) ?? scopeTitle;
   return `Available ${place.charAt(0).toLocaleLowerCase()}${place.slice(1)}`;
 };
 
-const referenceKeySteps = (route, keys, declared) => {
+const referenceKeySteps = (
+  route                     ,
+  keys                                ,
+  declared                   ,
+)                    => {
   const alternatives = route?.binding === undefined ? declared : [route.binding];
   const [binding, ...rest] = alternatives;
   const spokenIndex =
@@ -308,7 +373,7 @@ const referenceKeySteps = (route, keys, declared) => {
 
 // Evaluate every dynamic declaration once while opening. Search never calls back into the
 // register, and rendered records retain no executable command or liveness function.
-function captureCommandReferenceCatalog() {
+function captureCommandReferenceCatalog()                   {
   const referenceScopes = declaredStack(openerOf(commandReferenceDialog))
     .map((scope) => {
       const inScope = userIn(scope) || scope.liveInCommandReference;
@@ -355,7 +420,8 @@ function captureCommandReferenceCatalog() {
     })
     .filter(({ rows }) => rows.length);
 
-  const available = (rowInfo, route) => {
+
+  const available = (rowInfo         , route                     ) => {
     const routes =
       commandRoutesAtOpen[quickShortcuts() ? "on" : "off"].get(rowInfo.row) ??
       new Set();
@@ -368,7 +434,7 @@ function captureCommandReferenceCatalog() {
   // can run it now is `available`'s. It runs what the row's key runs (dom/keyboard/dispatch.js,
   // `invocationFor`): its action, the command it routes to, or the press of the control
   // it names, as `r` presses a thread's Resolve (dom/keyboard/bindings.js, `commandRun`).
-  const actionable = (row, route) =>
+  const actionable = (row         , route                     ) =>
     Boolean(
       (row.run ||
         (commandBinding(row, route) != null && row.runKey) ||
@@ -384,8 +450,17 @@ function captureCommandReferenceCatalog() {
   // prefer the reachable one (an obligation digit can replace a shadowed intrinsic key).
   // Invoking the reference names the capability, so any executable route makes the
   // entry available even when its displayed sequence has not been entered yet.
-  const preferred = new Map();
-  const executable = new Set();
+  const preferred = new Map
+
+
+
+
+
+
+
+
+   ();
+  const executable = new Set        ();
   for (const { rows } of referenceScopes)
     for (const rowInfo of rows)
       for (const { id, route } of rowInfo.presentations) {
@@ -410,13 +485,13 @@ function captureCommandReferenceCatalog() {
           preferred.set(id, candidate);
       }
 
-  const presented = new Set();
-  const sections = [];
-  const entries = [];
+  const presented = new Set        ();
+  const sections                   = [];
+  const entries                   = [];
   for (const { scope, rows } of referenceScopes) {
     const sectionOrder = sections.length;
     const sectionTitle = scope.title ?? "On this page";
-    const sectionEntries = [];
+    const sectionEntries                   = [];
     for (const rowInfo of rows) {
       for (const { id, route } of rowInfo.presentations) {
         const chosen = preferred.get(id);
@@ -444,7 +519,7 @@ function captureCommandReferenceCatalog() {
         const steps = keySteps.map(stepText);
         const isAvailable = executable.has(id);
         const spokenSteps = referenceKeySteps(route, keySteps, rowInfo.declared);
-        const entry = Object.freeze({
+        const entry                 = Object.freeze({
           id,
           sectionId: `lf-command-reference-section-${sectionOrder}`,
           sectionTitle,
@@ -494,24 +569,23 @@ function captureCommandReferenceCatalog() {
   });
 }
 
+
+
+
+
+
+
+
+
+
 const BINDING_MATCHES = "lf-command-reference-binding-matches";
-const headingItem = (key, id, title, hidden = false) => ({
-  kind: "heading",
-  key,
-  id,
-  title,
-  hidden,
-});
-const commandItem = (entry, promoted, hidden = false) => ({
-  kind: "entry",
-  key: `entry:${entry.id}`,
-  entry,
-  promoted,
-  hidden,
-});
+const headingItem = (key        , id        , title        , hidden = false) =>
+  ({ kind: "heading", key, id, title, hidden })         ;
+const commandItem = (entry                , promoted         , hidden = false) =>
+  ({ kind: "entry", key: `entry:${entry.id}`, entry, promoted, hidden })         ;
 
 // What the meta line says of the row ↑↓ selects. The row already shows its title.
-const selectionMeta = (entry) =>
+const selectionMeta = (entry                ) =>
   [entry.description || entry.title, entry.steps[0], "⏎ activate"]
     .filter(Boolean)
     .join(" · ");
@@ -521,7 +595,7 @@ const selectionMeta = (entry) =>
 // row of the catalog, the shown ones in their order and the rest hidden after them,
 // all under one keyed parent, so filtering and promotion reorder the rows the reference
 // drew rather than drawing them again.
-function rankCatalog(catalog, words) {
+function rankCatalog(catalog                  , words        ) {
   const query = commandReferenceWords(words);
   const bindingQuery = commandReferenceBinding(words);
   const foldedBindingQuery = bindingQuery.toLocaleLowerCase();
@@ -601,7 +675,7 @@ function rankCatalog(catalog, words) {
   const shown = ranked.filter(({ rank }) => Number.isFinite(rank)).length;
   // What the results show, in order: the commands whose keys the words begin, under a
   // heading of their own, then each section the words reach, under its own.
-  const items = [
+  const items                  = [
     ...(bindingMatches.length
       ? [headingItem("heading:bindings", BINDING_MATCHES, "Matching shortcuts")]
       : []),
@@ -633,7 +707,7 @@ function rankCatalog(catalog, words) {
 
 // What the reference shows for what the user did in it: the ranking, the command chosen
 // among those it shows, the results' one Tab stop, and the meta line.
-function projectCommandReference(catalog, state) {
+function projectCommandReference(catalog                  , state       ) {
   const ranked = rankCatalog(catalog, state.query);
   const selectedCommandId =
     ranked.visibleCommands.find(({ entry }) => entry.id === state.selectedCommandId)
@@ -655,8 +729,8 @@ function projectCommandReference(catalog, state) {
 // ---------------------------------------------------------------------------
 
 // The catalog an opening captured, which no one decodes, compared as itself.
-const CatalogSchema = Schema.declare(
-  (value) => typeof value === "object" && value !== null,
+const CatalogSchema = Schema.declare                  (
+  (value)                            => typeof value === "object" && value !== null,
 );
 
 const CommandReferenceProps = Schema.Struct({
@@ -672,6 +746,7 @@ const CommandReferenceModel = Schema.Struct({
   // pressed one can't run from here.
   metaOverride: Schema.NullOr(Schema.String),
 });
+
 
 const CommandReferenceMessage = UiSchema.TaggedEnum({
   // The owner opened the reference, or asked again while it stood. A fresh opening
@@ -694,11 +769,14 @@ const CommandReferenceMessage = UiSchema.TaggedEnum({
   PressedClose: {},
 });
 
+
+
 const CommandReferenceEvents = UiSchema.TaggedEnum({
   Picked: { id: Schema.String },
   ToggledQuickShortcuts: { checked: Schema.Boolean },
   RequestedClose: {},
 });
+
 
 const SearchRef = Html.ref("CommandReference.search", "wa-input");
 const CloseRef = Html.ref("CommandReference.close", "button");
@@ -724,8 +802,12 @@ const noop = () => Component.noop;
 export const WireSearch = Mount.makeStream(
   "WireSearch",
   { args: { selected: Schema.NullOr(Schema.String) } },
-  (field, _args, changes) =>
-    Stream.callback((queue) =>
+  (
+    field                                   ,
+    _args         ,
+    changes                                            ,
+  ) =>
+    Stream.callback                           ((queue) =>
       Effect.gen(function* () {
         asSearchField(field, SEARCH);
         const typed = () =>
@@ -780,7 +862,14 @@ export const ShowTop = UiCommand.make("ShowTop", {}, () =>
 // says any of the words the row shows reaches it (WCAG 2.5.3, Label in Name). The
 // results are one roving group: Tab reaches the selected command, or the first, and the
 // arrows walk the rest. A row draws again only where its own facts change.
-const EntryView = (h, entry, promoted, hidden, selected, stop) => {
+const EntryView = (
+  h   ,
+  entry                ,
+  promoted         ,
+  hidden         ,
+  selected         ,
+  stop         ,
+) => {
   // Whitespace in these cells is observable to accessibility and command consumers.
   const cells = [
     h.span
@@ -845,7 +934,7 @@ const EntryView = (h, entry, promoted, hidden, selected, stop) => {
 // one parent (`referenceItems`), and takes no layout box (chrome.css).
 // The band's words stand in a part of their own, which cuts them where the band
 // ends, with no space around them, so the heading reads as its title alone.
-const HeadingView = (h, item) =>
+const HeadingView = (h   , item                                             ) =>
   h.div
     .key(item.key)
     .class("lf-rows-group")
@@ -1005,20 +1094,20 @@ export const CommandReference = Html.component({
 // The owner
 // ---------------------------------------------------------------------------
 
-let reference = null;
-let catalog = EMPTY_CATALOG;
-let commandReferenceReturn = null;
+let reference                                = null;
+let catalog                   = EMPTY_CATALOG;
+let commandReferenceReturn                 = null;
 
 const present = () => reference?.draw({ catalog, quick: quickShortcuts() });
 // The commands the reference shows, as it drew them.
 const shownCommands = () => [
-  ...commandReferenceDialog.querySelectorAll(
+  ...commandReferenceDialog.querySelectorAll             (
     ".lf-command-reference-command:not([hidden])",
   ),
 ];
 
 // What the component tells: a command picked, quick shortcuts toggled, or Close.
-function heard(event) {
+function heard(event       ) {
   if (event._tag === "Picked") activateCommand(event.id);
   else if (event._tag === "RequestedClose") closeCommandReference();
   else {
@@ -1030,7 +1119,7 @@ function heard(event) {
 }
 
 // The command picked runs from where the reference opened, as its key would there.
-function activateCommand(id) {
+function activateCommand(id        ) {
   // Native modal close and the origin handoff are synchronous, so fresh dispatch sees
   // the original gesture's context before another input can change it.
   const invokeCommand = commandReferenceInvoke;
@@ -1062,12 +1151,12 @@ commandReferenceDialog.addEventListener("cancel", (event) => {
 });
 
 function showCommandReference(
-  open,
-  restoreFocus,
-  invokeCommand,
-  returnTo,
+  open         ,
+  restoreFocus         ,
+  invokeCommand                      ,
+  returnTo                ,
   query = "",
-  notice = null,
+  notice                = null,
 ) {
   const fresh = open && !commandReferenceDialog.open;
   // Focusing a text input replaces the document selection. Keep a passage the user has
@@ -1144,7 +1233,9 @@ function showCommandReference(
 }
 
 const searchInput = () =>
-  commandReferenceDialog.querySelector(".lf-command-reference-search")?.input ?? null;
+  commandReferenceDialog.querySelector                                   (
+    ".lf-command-reference-search",
+  )?.input ?? null;
 
 const focusedCommandId = () => {
   const current = focused();
@@ -1161,7 +1252,7 @@ const commandReferenceCommandActive = () =>
 
 // ↑ or ↓ chooses the command after the one the user stands on, and the walk says where
 // the chosen command stands among the commands shown, once the draw has shown it.
-function moveCommandReferenceSelection(step) {
+function moveCommandReferenceSelection(step        ) {
   void reference
     ?.send(CommandReferenceMessage.Stepped({ step, from: focusedCommandId() }))
     .then(() =>
@@ -1189,8 +1280,11 @@ function activateSelectedCommand() {
 
 // The opening command supplies the action chosen from this particular reference. The
 // rendered catalog retains only ids and sends one back through that injected authority.
-const openCommandReference = (invokeCommand, returnTo = null, query = "") =>
-  showCommandReference(true, true, invokeCommand, returnTo, query);
+const openCommandReference = (
+  invokeCommand                      ,
+  returnTo                 = null,
+  query = "",
+) => showCommandReference(true, true, invokeCommand, returnTo, query);
 const closeCommandReference = (restoreFocus = true) =>
   showCommandReference(false, restoreFocus, null, null);
 
@@ -1247,7 +1341,9 @@ pageScope("command reference", {
       keys: ["Escape"],
       title: "close command reference",
       control: () =>
-        commandReferenceDialog.querySelector(".lf-command-reference-close"),
+        commandReferenceDialog.querySelector             (
+          ".lf-command-reference-close",
+        ),
       runFromCommandReference: false,
     },
   ],
@@ -1257,20 +1353,25 @@ pageScope("command reference", {
 // sequence or react mode, which boot supplies (`mountCommandReference`). Boot also
 // mounts the dialog's view, so its search and Close stand before the first opening.
 let closeInteractions = () => {};
-export function mountCommandReference({ beforeOpening }) {
+export function mountCommandReference({
+  beforeOpening,
+}
+
+ ) {
   closeInteractions = beforeOpening;
   reference ??= mountChrome(CommandReference, commandReferenceDialog, {
     onEmit: heard,
   });
   void present();
 }
-const openReference = (returnTo = null, query = "") => {
+const openReference = (returnTo                 = null, query = "") => {
   closeInteractions();
   openCommandReference((id) => executeCommand(id), returnTo, query);
 };
 // The reference opened on words already typed, as the leaf's menu passes on those its
 // own search holds, so one catalog answers every search for a command.
-export const findCommands = (query, returnTo = null) => openReference(returnTo, query);
+export const findCommands = (query        , returnTo                 = null) =>
+  openReference(returnTo, query);
 
 // `?`, from wherever a key reaches.
 pageCommand({

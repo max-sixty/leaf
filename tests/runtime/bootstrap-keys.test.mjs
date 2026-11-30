@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { compile } from "../../build/typescript.mjs";
 
 test("an empty bootstrap handover preserves native Space", () => {
   const script = document.createElement("script");
@@ -14,9 +15,12 @@ test("an empty bootstrap handover preserves native Space", () => {
   window.lfKeyboard = { quick: true };
   try {
     (0, eval)(
-      readFileSync(
-        new URL("../../browser/runtime/bootstrap.js", import.meta.url),
-        "utf8",
+      compile(
+        readFileSync(
+          new URL("../../browser/runtime/bootstrap.ts", import.meta.url),
+          "utf8",
+        ),
+        "browser/runtime/bootstrap.ts",
       ),
     );
     const detail = { ready: () => true, keep: () => true };

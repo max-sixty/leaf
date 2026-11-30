@@ -1,5 +1,4 @@
-// Compiled from margin-bars.ts by build/typescript.mjs; edit that file.
-/* Bars in the margin beside a block: where the agent is at work, and what changed since
+/* Compiled from margin-bars.ts by build/typescript.mjs; edit that file. */ /* Bars in the margin beside a block: where the agent is at work, and what changed since
    the version the page is compared with; and the comparison's other paint, the outline
    round the change the user points at and the open change's card.
 
@@ -96,6 +95,10 @@ import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { keeps, layoutPx } from "../lib/keeps.js";
 import { pageRung } from "../dom/keyboard/register.js";
 
+
+
+
+
 // The bar's width, and how far every bar stands clear of the marks Leaf draws round its
 // target, in CSS pixels: one lane for both kinds, so no ring or bracket touches a bar.
 const BAR = 3;
@@ -103,7 +106,7 @@ const CLEAR = 6;
 const KINDS = {
   change: "lf-change-bar",
   work: "lf-at-work-bar",
-};
+}         ;
 
 // A gap's bar is as tall as the gap it stands in, within these bounds, so it shows
 // between blocks set close and stays a mark between blocks set far apart.
@@ -114,28 +117,28 @@ const CARD_INSET = 13;
 /** What the chrome mounts: the stands the bars stand in. */
 export const marginBarLayer = el("div", "lf-ui lf-margin-bars");
 
-const outlined = signal(null);
+const outlined = signal               (null);
 // Each gap's stand-in, by its change, and the change each stands in for.
-const proxies = new Map();
-const proxied = new WeakMap();
+const proxies = new Map                     ();
+const proxied = new WeakMap                 ();
 /** Where the keys stand for a change that only took blocks out: its gap's stand-in. */
-export const removalProxy = (change) => proxies.get(change) ?? null;
+export const removalProxy = (change        ) => proxies.get(change) ?? null;
 /** Outline the change the user points at, or nothing. */
-export function outlineChange(change) {
+export function outlineChange(change               ) {
   outlined.value = change;
 }
 
 // What a block draws (dom/geometry.js, `inkedBox`), reaching over a list marker beside it,
 // as the marks it draws round itself do, so the paint beside an item stands clear of
 // its marker; or `rect`, its placement's reading, where no part of it shows.
-const inked = (target, rect) => inkedBox(target) ?? rect;
+const inked = (target         , rect     )      => inkedBox(target) ?? rect;
 // Where a bar stands: `CLEAR` outside the marks round what the target draws and round
 // each box about it whose marks reach the lane (readings/mark-room.js, `markRoom`), on its start
 // edge, which is its right in right-to-left text, and outside its table's marks for a
 // cell, so the bar stands in the margin rather than in the cell before it. A target
 // with no room before it, such as a site header standing at the window's edge beside
 // `main`, keeps its bar inside the window, over its own edge.
-function barLeft(target, rect) {
+function barLeft(target         , rect     ) {
   const box = inked(target, rect);
   const room = markRoom(target, box, CLEAR + BAR);
   const table = target.closest("table");
@@ -152,12 +155,12 @@ function barLeft(target, rect) {
 // where the parent leaves room, as at the foot of a `details`, else the parent's own
 // sibling and so up; no further than a bar's length from a parent's edge. A gap in an
 // element is that element's box.
-function gapOf({ at, gap }, rect) {
+function gapOf({ at, gap }        , rect     ) {
   if (gap === "in")
     return { top: rect.top, bottom: Math.max(rect.bottom, rect.top + GAP_BAR.min) };
   const after = gap === "after";
   const reach = after ? rect.bottom + GAP_BAR.max : rect.top - GAP_BAR.max;
-  const across = (edge) => (after ? edge > rect.bottom : edge < rect.top);
+  const across = (edge        ) => (after ? edge > rect.bottom : edge < rect.top);
   let far = reach;
   for (let box = at; box.parentElement && box !== document.body;) {
     let sibling = after ? box.nextElementSibling : box.previousElementSibling;
@@ -180,7 +183,7 @@ function gapOf({ at, gap }, rect) {
 // Where a scroll finds a gap: from the last words before it to the first after it, so
 // the gap shows with a line either side, and within the scroller holding it, so that
 // scroller is the one that moves; or the element a gap is in.
-function gapRange(change) {
+function gapRange(change        )                  {
   const { at, gap } = change;
   if (gap === "in") return at;
   let within = gapHolder(change);
@@ -194,7 +197,7 @@ function gapRange(change) {
   });
   // Where the gap meets `at`: `at` itself for a gap before it, and its last descendant
   // for a gap after it, from which the words either side are found.
-  let edge = at;
+  let edge = at        ;
   if (gap === "after") while (edge.lastChild) edge = edge.lastChild;
   words.currentNode = edge;
   const before =
@@ -213,7 +216,7 @@ function gapRange(change) {
 // What a change covers on the page: what its blocks draw together, or its gap the width
 // of what the block it stands by draws. `rect` is that block's box, as its placement
 // read it.
-function extentOf(change, rect) {
+function extentOf(change        , rect     )      {
   if (!change.blocks.length) {
     const { left, right } = inked(change.at, rect);
     return { left, right, ...gapOf(change, rect) };
@@ -223,13 +226,13 @@ function extentOf(change, rect) {
 
 // Where a change's trace stands: on the marks its blocks draw round themselves
 // (dom/geometry.js, `markedBox`), as each block's own trace would, or round its gap.
-const tracedExtent = (change, rect) =>
+const tracedExtent = (change        , rect     )      =>
   (change.blocks.length && union(change.blocks.flatMap((b) => markedBox(b) ?? []))) ||
   extentOf(change, rect);
 
 // The open change's card: a head saying what the change did between which versions,
 // then one line a block.
-function cardFor(change) {
+function cardFor(change        ) {
   const redline = changeRedline(change);
   if (!redline) return null;
   const card = el("div", "lf-ui lf-change-card");
@@ -253,29 +256,35 @@ function cardFor(change) {
   return card;
 }
 
-export function createMarginBars(inventory) {
+export function createMarginBars(
+  inventory                                              ,
+) {
   const bars = paintSet(marginBarLayer);
-  const drawn = {
+  const drawn                                          = {
     change: new Map(),
     work: new Map(),
   };
   // The gaps of the changes that only took blocks out, by the change.
-  const gaps = new Map();
+  const gaps = new Map                     ();
   const outline = el("span", "lf-change-outline");
   keeps(outline, "data-lf-traced", "");
   const ring = el("span", "lf-change-outline lf-change-ring");
-  let card = null;
-  let pointed = null;
+  let card                                               = null;
+  let pointed                = null;
   // The change whose gap's stand-in holds focus.
-  let ringed = null;
+  let ringed                = null;
   let frame = 0;
 
-  function items() {
-    const barsOf = (kind) =>
+  function items()
+
+
+
+      {
+    const barsOf = (kind      ) =>
       [...drawn[kind]].map(([target, node]) => ({
         node,
         target,
-        rect: ({ rect }) => {
+        rect: ({ rect }           ) => {
           const left = barLeft(target, rect);
           return { left, right: left + BAR, top: rect.top, bottom: rect.bottom };
         },
@@ -283,7 +292,7 @@ export function createMarginBars(inventory) {
     const gapBars = [...gaps].map(([change, node]) => ({
       node,
       target: change.at,
-      rect: ({ rect }) => {
+      rect: ({ rect }           ) => {
         const { top, bottom } = gapOf(change, rect);
         const tall = Math.min(Math.max(bottom - top, GAP_BAR.min), GAP_BAR.max);
         const middle = (top + bottom) / 2;
@@ -297,7 +306,7 @@ export function createMarginBars(inventory) {
       },
     }));
     // The ring gives way to its change's card, as the outline does (margin-projection.js).
-    const rounds = [
+    const rounds                                                  = [
       [pointed, outline, tracedExtent],
       [ringed === card?.change ? null : ringed, ring, extentOf],
     ];
@@ -307,7 +316,7 @@ export function createMarginBars(inventory) {
             {
               node,
               target: reach.at,
-              rect: ({ rect }) => extent(reach, rect),
+              rect: ({ rect }           ) => extent(reach, rect),
             },
           ]
         : [],
@@ -320,7 +329,7 @@ export function createMarginBars(inventory) {
             target: open.change.at,
             // A point: the card keeps the size its words give it, at its blocks' width,
             // over the change's blocks, or hung from its gap over what follows.
-            rect: ({ rect }) => {
+            rect: ({ rect }           ) => {
               const box = extentOf(open.change, rect);
               const top = open.change.blocks.length ? box.top - CARD_INSET : box.top;
               return { left: box.left - CARD_INSET, top };
@@ -351,7 +360,7 @@ export function createMarginBars(inventory) {
   };
   // A target whose size changes, as a revision rewording it does, is placed again.
   const sizes = sizeObserver(schedule, { counted: false });
-  let observed = new Set();
+  let observed = new Set         ();
   // Every target the boxes read, watched for its size; and nothing drawn clears the set.
   function redraw() {
     const targets = new Set(items().flatMap(({ target }) => target));
@@ -369,7 +378,7 @@ export function createMarginBars(inventory) {
     }
   }
 
-  function show(kind, places) {
+  function show(kind      , places              ) {
     const targets = drawn[kind];
     let changed = false;
     for (const target of targets.keys())
@@ -388,7 +397,7 @@ export function createMarginBars(inventory) {
   }
 
   inventory.watch((entries) => {
-    const places = new Set();
+    const places = new Set         ();
     for (const entry of entries) {
       const target = entry.atWork ? inventory.targetFor(entry) : null;
       if (target?.isConnected) places.add(target);
@@ -448,7 +457,7 @@ export function createMarginBars(inventory) {
   });
   // Clicking outside the open change card closes it, leaving presses on the card
   // itself or on a Change trigger to toggle normally.
-  function dismissCardOnPointer(event) {
+  function dismissCardOnPointer(event              ) {
     if (!card) return;
     const path = event.composedPath();
     if (

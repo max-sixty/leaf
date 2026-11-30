@@ -41,3 +41,12 @@ export function served(specifier, parentURL) {
   if (composed.test(specifier))
     return ROOTS.map((root) => root + specifier).findLast(existsSync);
 }
+
+// A runtime or package module's `.ts` source when one exists beside its compiled `.js`.
+export function typescriptSource(file) {
+  if (!file.endsWith(".js")) return file;
+  const root = ROOTS.find((base) => file.startsWith(`${base}/`));
+  if (!root || file.startsWith(`${root}/vendor/`)) return file;
+  const source = `${file.slice(0, -3)}.ts`;
+  return existsSync(source) ? source : file;
+}

@@ -1,5 +1,4 @@
-// Compiled from carry.ts by build/typescript.mjs; edit that file.
-/* Mechanical user state carried across a live document replacement.
+/* Compiled from carry.ts by build/typescript.mjs; edit that file. */ /* Mechanical user state carried across a live document replacement.
  *
  * Capture matches live elements to the outgoing authored source by id and tag. Restore
  * matches those identities in the arriving document and skips nodes the patch retained,
@@ -63,10 +62,11 @@ import { ADDRESSABLE } from "../readings/anchor-resolution.js";
 import { runtime } from "../state/context.js";
 import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selectors.js";
 
+
 // The named element a generated control's key is unique within: the nearest above it,
 // out through the shadow root a widget draws into, where the page's own tree holds only
 // the host.
-const partOwner = (part) => closestAcross(upFrom(part), "[id]");
+const partOwner = (part         ) => closestAcross(upFrom(part), "[id]");
 
 const { controlState, putControlState } = inputs;
 
@@ -76,9 +76,20 @@ const { controlState, putControlState } = inputs;
 // drawing. `at` is an unnamed element's place in its holder, and `revision` the page's
 // as the key was read, which a place in the page needs (the header).
 
+
+
+
+
+
+
+
+
+
+
+
 // The elements like `like` that `root` holds, its own shadow tree's after its light
 // tree's, so a control a named widget draws in its root has a place in the widget.
-const placesIn = (root, like) => [
+const placesIn = (root         , like        )            => [
   ...root.querySelectorAll(like),
   ...(root.shadowRoot?.querySelectorAll(like) ?? []),
 ];
@@ -87,11 +98,11 @@ const placesIn = (root, like) => [
 // control by its named owner's id and its `data-lf-carry` key and tag; the element
 // focus is on by its id; else its place among the elements like it in the nearest
 // element with an id inside the holder, its shadow tree included, or the holder.
-export function nameIn(holder, active) {
+export function nameIn(holder         , active         )           {
   const page = holder === pageDocument();
-  const inside = (node) =>
+  const inside = (node                            )                  =>
     Boolean(node && node !== holder && renderedUnder(node, holder)) &&
-    (!page || inPage(node));
+    (!page || inPage(node           ));
   const part = active.getAttribute("data-lf-carry");
   const owner = part === null ? null : partOwner(active);
   if (part !== null && inside(owner))
@@ -108,13 +119,13 @@ export function nameIn(holder, active) {
   const nth = placesIn(root, like).indexOf(standIn);
   return {
     ...(named && { id: named.id, name: named.localName }),
-    ...(nth >= 0 && { at: [like, nth] }),
+    ...(nth >= 0 && { at: [like, nth]                     }),
   };
 }
-export function focusKey(active) {
+export function focusKey(active                )                  {
   if (!active || active === document.body) return null;
   const caret = readCaret(active);
-  const withCaret = (key) => (caret ? { ...key, caret } : key);
+  const withCaret = (key          )           => (caret ? { ...key, caret } : key);
   const drawing = closestAcross(active, THREAD);
   const whole = drawing && wholeThread(drawing);
   const thread = drawnThreadId(whole);
@@ -145,7 +156,10 @@ export function focusKey(active) {
 // else the message, else the drawing; a page
 // element by its id or its owner's key, else at its place in its holder while the page
 // shows the key's revision, else that holder.
-function focusedBy(key, drawing) {
+function focusedBy(
+  key          ,
+  drawing                                    ,
+)                 {
   if (key.thread) {
     const whole = drawing(key.thread);
     if (!whole) return null;
@@ -178,7 +192,7 @@ function focusedBy(key, drawing) {
 // the element with its id, or its owner's generated control, else at its place, else
 // the holder; a place inside a holder that isn't the page stays valid across
 // revisions.
-export function namedIn(holder, key) {
+export function namedIn(holder         , key          )                 {
   const owner = key.id ? holder.querySelector(`[id="${CSS.escape(key.id)}"]`) : holder;
   if (!owner || (key.name && owner.localName !== key.name)) return holder;
   if (key.part !== undefined) return keyedFocus(owner, key);
@@ -187,7 +201,11 @@ export function namedIn(holder, key) {
 
 // Returns the user to what `key` names (`focusedBy`), with the caret it kept, where
 // `accept` takes the element; answers the element, or null where nothing took focus.
-export function focusByKey(key, drawing, accept = () => true) {
+export function focusByKey(
+  key          ,
+  drawing                                    ,
+  accept                               = () => true,
+)                 {
   const target = focusedBy(key, drawing);
   if (!target || !accept(target)) return null;
   focusDestination(target, "return", { caret: key.caret ?? null });
@@ -197,7 +215,10 @@ export function focusByKey(key, drawing, accept = () => true) {
 // The element a page key names under `owner`, the element with its id: the owner, or
 // the generated control of its key and tag whose nearest named owner it is, in the
 // owner's own tree or in its shadow root.
-function keyedFocus(owner, { part, partName }) {
+function keyedFocus(
+  owner         ,
+  { part, partName }                                      ,
+) {
   if (part === undefined) return owner;
   const keyed = `[data-lf-carry="${CSS.escape(part)}"]`;
   return (
@@ -207,10 +228,22 @@ function keyedFocus(owner, { part, partName }) {
   );
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
 // Capture before replacement. JSON records can cross a reload; held nodes remain local
 // so an in-place install can skip restoration on the nodes it kept. Only a key naming
 // an element by its id or its owner's key carries focus here (the header).
-export function captureCarry(root, authored) {
+export function captureCarry(root            , authored            ) {
   // The focused control in whichever tree holds it, a widget's shadow root included.
   const key = focusKey(focused());
   const focus = key?.id && !key.at && !key.thread ? key : null;
@@ -221,7 +254,7 @@ export function captureCarry(root, authored) {
     if (!inPage(node)) continue;
     const wrote = authored.querySelector(`#${CSS.escape(node.id)}`);
     if (wrote?.localName !== node.localName) continue;
-    const record = { id: node.id, name: node.localName };
+    const record              = { id: node.id, name: node.localName };
     if (focus?.id === node.id && focus.name === node.localName)
       Object.assign(record, focus, { focus: true });
     const state = controlState(node);
@@ -243,7 +276,9 @@ export function captureCarry(root, authored) {
 // within one document keeps too, without where the user was in it, focus, caret and
 // scroll offsets, which belong to the entry the records were read on
 // (features/version.js, `installArrival`).
-export const documentState = (records) =>
+export const documentState = (
+  records                                           ,
+)                =>
   (records ?? []).map(({ id, name, state }) => ({ id, name, ...(state && { state }) }));
 
 // Restore authored values, disclosures, focus and caret in the replacement turn, so
@@ -253,11 +288,11 @@ export const documentState = (records) =>
 // A kept node keeps its state, apart from a select's choice (the header), and a
 // changed tag is a different control.
 export function restoreCarry(
-  records,
-  held = new Map(),
-  handoffFocus = (move) => move(),
+  records                                           ,
+  held                               = new Map(),
+  handoffFocus                                = (move) => move(),
 ) {
-  const positions = [];
+  const positions                                              = [];
   for (const record of records ?? []) {
     const arrived = elementById(record.id, pageDocument());
     if (!arrived || arrived.localName !== record.name) continue;
@@ -269,7 +304,7 @@ export function restoreCarry(
   // Values and disclosures are owed even when a connected widget took focus during
   // replacement. Only focus yields to that newer owner; its handoff keeps the same
   // input generation and adopts the synchronous transfer when still permitted.
-  const restoreFocus = (parts) =>
+  const restoreFocus = (parts         ) =>
     handoffFocus(() => {
       for (const { arrived, record } of positions) {
         if (!record.focus || (record.part !== undefined) !== parts) continue;

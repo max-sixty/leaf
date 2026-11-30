@@ -1,5 +1,4 @@
-// Compiled from widget-state.ts by build/typescript.mjs; edit that file.
-/* A widget's reading as Leaf hands it to the widget's element: the immutable `state`
+/* Compiled from widget-state.ts by build/typescript.mjs; edit that file. */ /* A widget's reading as Leaf hands it to the widget's element: the immutable `state`
    Leaf sets on it (`widgetState`), the Undo each of its units offers
    (`undoCandidates`), and what the widget says of its obligation as that state stands
    (`widgetAnswered`), which each gesture of it carries to the log. */
@@ -9,7 +8,12 @@ import { registry } from "../state/registry.js";
 import { widgetStatic } from "../records/obligations/answer.js";
 import { reportFailure } from "../lib/failure.js";
 
-export const immutable = (value) => {
+
+
+
+
+
+export const immutable =    (value   )    => {
   if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
     for (const child of Object.values(value)) immutable(child);
     Object.freeze(value);
@@ -19,9 +23,12 @@ export const immutable = (value) => {
 
 // Each unit of a verb whose action in force the user may take back, with the Undo
 // candidate that takes it back.
-export const undoCandidates = (action) => {
+export const undoCandidates = (
+  action                                              ,
+) => {
   const undo = new Map(action?.undo.map((event) => [event.id, event]));
-  const units = new Map();
+  const units                                                                =
+    new Map();
   for (const { unit, event } of action?.inForce ?? []) {
     const candidate = undo.get(event.id);
     if (candidate) units.set(unit, candidate);
@@ -35,7 +42,7 @@ export const undoCandidates = (action) => {
 // has one to give (`unavailable`), and whether `lf-undo` would take back the action in
 // force (`undoable`), which a verb holding a state for each unit says on each unit. A
 // verb the agent writes reads as one the user may neither act on nor take back.
-export const widgetState = ({ state, actions }) =>
+export const widgetState = ({ state, actions }               )              =>
   immutable(
     Object.fromEntries(
       Object.entries(state).map(([verb, held]) => {
@@ -77,7 +84,10 @@ export const widgetState = ({ state, actions }) =>
 // kind where no captured descriptor does, as for an undo of an action in a message
 // nobody has drawn. A widget that asks always says, and one that asks nothing says
 // nothing.
-export function widgetAnswered(widget, tag) {
+export function widgetAnswered(
+  widget        ,
+  tag               ,
+)                      {
   const root = readApplication();
   const descriptor = root.document.descriptors.get(widget);
   const kind = descriptor?.tag ?? tag;
@@ -91,7 +101,7 @@ export function widgetAnswered(widget, tag) {
   // there is to say from.
   const state = descriptor
     ? widgetState(applicationState.selectWidget(descriptor).read())
-    : (folded?.state ?? {});
+    : ((folded?.state ?? {})               );
   if (!own.element) {
     console.error(
       `leaf: <${kind} id="${widget}"> has no markup to say its answer from`,

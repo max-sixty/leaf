@@ -1,5 +1,4 @@
-// Compiled from views.ts by build/typescript.mjs; edit that file.
-/* The members a widget shows one at a time (`views`), and what Leaf keeps of the one
+/* Compiled from views.ts by build/typescript.mjs; edit that file. */ /* The members a widget shows one at a time (`views`), and what Leaf keeps of the one
  * it shows: which it is, its name in the address, and the user's place in it.
  *
  * A tag declares which of its direct children are its members. Delivery carries that
@@ -66,17 +65,20 @@ const PLACE_KEY = "lf-view-place:";
 // The member each holder shows, or null where it shows none: what the next switch
 // leaves. A holder absent from it has shown nothing through here, so its first member
 // is an arrival rather than a switch.
-const shown = new WeakMap();
+const shown = new WeakMap                         ();
 
 // Reading members or the opening choice changes no DOM.
-const memberSelector = (holder) => registry[holder.localName]?.views?.members;
-export function viewMembers(holder) {
+const memberSelector = (holder         ) => registry[holder.localName]?.views?.members;
+export function viewMembers(holder         ) {
   return window.lfViews.members(holder, memberSelector(holder));
 }
-export function openingView(holder, fallback = undefined) {
+export function openingView(
+  holder         ,
+  fallback                             = undefined,
+) {
   return window.lfViews.opening(holder, fallback, memberSelector(holder));
 }
-export function markViews(holder) {
+export function markViews(holder         ) {
   const declaration = registry[holder.localName]?.views;
   if (!declaration) return;
   keeps(holder, marks.views.attribute, declaration.parts ? "parts" : "");
@@ -84,7 +86,11 @@ export function markViews(holder) {
 }
 // Show `member` and remember it, or show none where it is null, without forgetting the
 // last member. `leaving` keeps one outgoing member visible too, for its exit.
-export function keepView(holder, member, leaving = null) {
+export function keepView(
+  holder         ,
+  member                ,
+  leaving                 = null,
+) {
   markViews(holder);
   show(holder, member, leaving, false);
 }
@@ -94,7 +100,12 @@ export function keepView(holder, member, leaving = null) {
 // press, finds it showing and switches nothing.
 window.lfViews.reveal = (holder, member) => show(holder, member, null, true);
 
-function show(holder, member, leaving, revealed) {
+function show(
+  holder         ,
+  member                ,
+  leaving                ,
+  revealed         ,
+) {
   const previous = shown.get(holder);
   const switched = member !== null && previous !== undefined && member !== previous;
   if (member && holder.hasAttribute(PAGE_VIEWS))
@@ -118,7 +129,7 @@ function show(holder, member, leaving, revealed) {
 // Name `member` in the address (the header): a new entry for the user's step to it,
 // and otherwise a rename of the entry they are on, where that entry names no place, or
 // a reveal took them out of the view its fragment names.
-function name(member, stepped, revealed) {
+function name(member         , stepped         , revealed         ) {
   if (!member.id) return;
   const url = new URL(location.href);
   url.hash = member.id;
@@ -130,27 +141,28 @@ function name(member, stepped, revealed) {
 
 // Whether `member` holds the place a fragment names, which reaches inside a widget's
 // shadow tree as Leaf's own arrival does.
-const holds = (member, fragment) => {
+const holds = (member         , fragment        ) => {
   const target = elementNamed(fragment);
   return Boolean(target) && under(target, member);
 };
 
 // Whether the holder's members stand in the page's flow, each a view with a place of
 // its own (the header).
-const inPageFlow = (holder) =>
+const inPageFlow = (holder         ) =>
   holder.hasAttribute(marks.flow.attribute) ||
   (holder.getAttribute(marks.views.attribute) === "parts" &&
     holder.hasAttribute(PAGE_VIEWS));
 
-const placeKey = (holder, member) => `${PLACE_KEY}${holder.id}:${member.id}`;
+const placeKey = (holder         , member         ) =>
+  `${PLACE_KEY}${holder.id}:${member.id}`;
 
 // How far the page is scrolled past `member`'s start (the header), negative short of
 // it: how far the member's top stands above the band the headers over it leave.
-const pastStart = (member) =>
+const pastStart = (member         ) =>
   (visibleBand(pageScroller, member)?.top ?? 0) - member.getBoundingClientRect().top;
 
 // A member read past its start keeps that place; one left at its start keeps none.
-function leave(holder, member) {
+function leave(holder         , member         ) {
   tabStore.set(
     placeKey(holder, member),
     pastStart(member) > 0.5 ? JSON.stringify(capturePlace()) : null,
@@ -159,7 +171,7 @@ function leave(holder, member) {
 
 // `from` is where the page stood before the switch, which hiding the member left can
 // clamp.
-function open(holder, member, from) {
+function open(holder         , member         , from        ) {
   let place = null;
   try {
     const stored = tabStore.get(placeKey(holder, member));
@@ -179,7 +191,7 @@ function open(holder, member, from) {
 // page's views: the handler that reveals that view, as travel reveals one, and leaves
 // the page to the entry's record (history.js, `mountHistory`). Nothing where the entry
 // names no such place, or the view already shows.
-export function entryView(url, mayReveal) {
+export function entryView(url     , mayReveal               ) {
   const holder = document.querySelector(`[${PAGE_VIEWS}]`);
   const target = holder && elementNamed(url.hash);
   const member =

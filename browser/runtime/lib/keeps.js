@@ -1,5 +1,4 @@
-// Compiled from keeps.ts by build/typescript.mjs; edit that file.
-/* Writes that say only what changed.
+/* Compiled from keeps.ts by build/typescript.mjs; edit that file. */ /* Writes that say only what changed.
 
    A write that restates what a node already says still reaches everything watching
    the page: the mutation stream a screen reader rebuilds its buffer from, a fresh dirty
@@ -34,7 +33,11 @@
 // Set attribute `name` on `node` to `value` as a string, or remove it for null or
 // undefined, writing only where the attribute would read back differently. Pass a
 // boolean or a count as it is. A missing node writes nothing.
-export const keeps = (node, name, value) => {
+export const keeps = (
+  node                            ,
+  name        ,
+  value         ,
+) => {
   const next = value == null ? null : String(value);
   if (!node || node.getAttribute(name) === next) return;
   if (next === null) node.removeAttribute(name);
@@ -42,13 +45,16 @@ export const keeps = (node, name, value) => {
 };
 
 // Set `node.hidden`, writing only where it changes; `"until-found"` is a value too.
-export function keepsHidden(node, hidden) {
+export function keepsHidden(
+  node                                ,
+  hidden                       ,
+) {
   if (node && node.hidden !== hidden) node.hidden = hidden;
 }
 
 // Set the words of `node` to `text` as a string, writing only where they differ. Null
 // clears the words, as the `textContent` setter reads it.
-export function keepsText(node, text) {
+export function keepsText(node                         , text         ) {
   const said = String(text ?? "");
   if (node && node.textContent !== said) node.textContent = said;
 }
@@ -57,9 +63,9 @@ export function keepsText(node, text) {
 // the pointer: the returned call moves it to `element`, or takes it off with null,
 // writing only when that changes. An element can arrive wearing it already, as a copy
 // of the one that wore it does.
-export function keepsOnOne(name) {
-  let on = null;
-  return (element) => {
+export function keepsOnOne(name        ) {
+  let on                 = null;
+  return (element                ) => {
     if (element === on) return;
     on?.removeAttribute(name);
     element?.toggleAttribute(name, true);
@@ -73,9 +79,9 @@ export function keepsOnOne(name) {
 // what changes, and answers every element that wore it before the call or wears it
 // after. It must be the attribute's only writer: it finds what to take the attribute
 // off by what it gave it to, not by a query of the page.
-export function keepsOnEach(name) {
-  let on = new Map();
-  return (next) => {
+export function keepsOnEach(name        ) {
+  let on                                = new Map();
+  return (next                               ) => {
     const reached = new Set(on.keys());
     for (const element of reached) if (!next.has(element)) keeps(element, name, null);
     for (const [element, value] of next) {
@@ -89,24 +95,26 @@ export function keepsOnEach(name) {
 
 // `length` rounded to layout's 1/64px, for a measure written where a unit can't go,
 // such as a scale.
-export const atLayoutPrecision = (length) => Math.round(length * 64) / 64;
+export const atLayoutPrecision = (length        ) => Math.round(length * 64) / 64;
 
 // `length` in pixels at layout's 1/64px, for a measure written into a style.
-export const layoutPx = (length) => `${atLayoutPrecision(length)}px`;
+export const layoutPx = (length        ) => `${atLayoutPrecision(length)}px`;
 
 // A room a box must fit in, at layout precision and never past it: rounding a room
 // up would leave its box a fraction too large for the space it was measured from.
-export const roomPx = (length) => `${Math.floor(length * 64) / 64}px`;
+export const roomPx = (length        ) => `${Math.floor(length * 64) / 64}px`;
 
 /** Native inline style belongs to HTML, SVG and MathML elements, in any window. */
-const isStyledElement = (node) =>
+const isStyledElement = (
+  node         ,
+)                                                   =>
   node.namespaceURI === "http://www.w3.org/1999/xhtml" ||
   node.namespaceURI === "http://www.w3.org/2000/svg" ||
   node.namespaceURI === "http://www.w3.org/1998/Math/MathML";
 
 // The inline style of `element`, or a TypeError where it has none, as an element in
 // another namespace has none.
-export function inlineStyle(element) {
+export function inlineStyle(element         ) {
   if (isStyledElement(element)) return element.style;
   throw new TypeError("This element has no native inline style");
 }

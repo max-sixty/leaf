@@ -1,5 +1,4 @@
-// Compiled from queue-api.ts by build/typescript.mjs; edit that file.
-/* Complete obligation selections and typed activation, shared by core and packages.
+/* Compiled from queue-api.ts by build/typescript.mjs; edit that file. */ /* Complete obligation selections and typed activation, shared by core and packages.
 
    The application publisher alone derives membership. This boundary selects its
    immutable lists and correlates workflow context, without folding events or
@@ -18,9 +17,14 @@ export const onUserCount = () => {
 };
 export const readPlan = readPart((root) => root.effective.plan);
 
-export function createQueueActions({ arrive }) {
+
+export function createQueueActions({
+  arrive,
+}
+
+ ) {
   return Object.freeze({
-    open(id) {
+    open(id        ) {
       const reading = readQueues();
       const item = [...reading.on_user, ...reading.on_agent, ...reading.done].find(
         (candidate) => candidate.id === id,

@@ -1,5 +1,4 @@
-// Compiled from scroll-range.ts by build/typescript.mjs; edit that file.
-/* The positions a box's scroll can take, and whether a write would move it.
+/* Compiled from scroll-range.ts by build/typescript.mjs; edit that file. */ /* The positions a box's scroll can take, and whether a write would move it.
 
    A scroll write that leaves its box where it stands still does something, which
    nobody asked for: it stops a scroll the browser drives there, and in Firefox it
@@ -16,7 +15,10 @@
 // zero to the side where the box's content flows from, the negative one where that is
 // the bottom or right edge (`scrollsBack`). Off zero, where the box stands says which;
 // at zero on an axis whose side the style leaves open, both sides, so no move is lost.
-export function scrollRange(box) {
+export function scrollRange(box         )
+
+
+  {
   const { scrollTop: top, scrollLeft: left } = box;
   const down = Math.max(box.scrollHeight - box.clientHeight, 0);
   const across = Math.max(box.scrollWidth - box.clientWidth, 0);
@@ -24,7 +26,7 @@ export function scrollRange(box) {
     (top === 0 && down) || (left === 0 && across)
       ? scrollsBack(box)
       : { top: false, left: false };
-  const reach = (at, span, side) =>
+  const reach = (at        , span        , side                )                   =>
     at > 0 || (at === 0 && side === false)
       ? [0, span]
       : at < 0 || side
@@ -46,7 +48,7 @@ export function scrollRange(box) {
 // it. Which one applies turns on containment, content visibility, a hidden body or a
 // frameset, and the engines differ on some of those, so where the root and the body
 // agree that is the side, and where they don't it is open.
-function scrollsBack(box) {
+function scrollsBack(box         )                                                {
   const page = box.ownerDocument;
   if (box !== page.scrollingElement) return flowsBack(getComputedStyle(box), true);
   const root = flowsBack(getComputedStyle(box), false);
@@ -59,7 +61,7 @@ function scrollsBack(box) {
 }
 // Whether each axis of a box with `style` starts its flow at the bottom or right edge,
 // counting its flex flow where `flex` asks.
-function flowsBack(style, flex) {
+function flowsBack(style                     , flex         ) {
   const { writingMode, direction, display, flexDirection, flexWrap } = style;
   const vertical = writingMode !== "horizontal-tb";
   // Whether the inline axis starts at its bottom or right end, and the block axis.
@@ -78,9 +80,12 @@ function flowsBack(style, flex) {
 // stands, once the browser clamps it to the box's range. Where the box stands is read to
 // the pixel: its scroll size is a whole number of pixels, so an end read from it stands
 // up to a pixel short of the browser's own.
-export const scrollMoves = (box, { top, left }) => {
+export const scrollMoves = (
+  box         ,
+  { top, left }                                 ,
+) => {
   const range = scrollRange(box);
-  const along = (to, at, [low, high]) =>
+  const along = (to                    , at        , [low, high]                  ) =>
     to !== undefined && Math.abs(Math.min(Math.max(to, low), high) - at) >= 1;
   return (
     along(top, box.scrollTop, range.top) || along(left, box.scrollLeft, range.left)

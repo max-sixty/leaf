@@ -1,5 +1,4 @@
-// Compiled from lf-diagram.ts by build/typescript.mjs; edit that file.
-/* Pele parses Mermaid source, lays it out and writes inert SVG. One Mount holds Pele
+/* Compiled from lf-diagram.ts by build/typescript.mjs; edit that file. */ /* Pele parses Mermaid source, lays it out and writes inert SVG. One Mount holds Pele
  * for the drawing it shows: it parses the source once, observes the width the box
  * gives it, lays the diagram out again where that width calls for it (`widthToDraw`),
  * installs each drawing that differs from the last and names its comment targets.
@@ -32,7 +31,7 @@ import { labelWords } from "/runtime/lib/words.js";
 // classic track consume this same padding, retaining 1px around the marks.
 const drawingPadding = 16;
 
-let rendererReady;
+let rendererReady                                                           ;
 const loadRenderer = () => (rendererReady ??= import("/vendor/pele.esm.js"));
 
 // For `maxWidth`, Pele turns a left-to-right flowchart and tightens its spacing, but
@@ -79,17 +78,17 @@ const NAMING = new Set([
 const NAMED =
   'g[data-id]:not([data-id=""]):is(.pele-node,.pele-cluster):not(.pele-note,' +
   ".pele-state-start,.pele-state-end,.pele-state-divider,.pele-actor-footer)";
-function namedParts(type, drawn) {
+function namedParts(type        , drawn         )                                {
   if (!NAMING.has(type)) return [];
   const boxes = [...drawn.querySelectorAll(NAMED)];
-  const id = (box) => box.getAttribute("data-id") ?? "";
-  const group = (box) => box.matches(".pele-cluster");
+  const id = (box         ) => box.getAttribute("data-id") ?? "";
+  const group = (box         ) => box.matches(".pele-cluster");
   const named = new Set(boxes.filter((box) => !group(box)).map(id));
   const kept = boxes.filter(
     (box) =>
       !group(box) || !(named.has(id(box)) || /^(?:id-|subGraph)\d+$/.test(id(box))),
   );
-  const seen = new Map();
+  const seen = new Map                ();
   for (const box of kept) seen.set(id(box), (seen.get(id(box)) ?? 0) + 1);
   return kept.flatMap((box) =>
     seen.get(id(box)) === 1 ? [[`node:${encodeURIComponent(id(box))}`, box]] : [],
@@ -102,7 +101,7 @@ function namedParts(type, drawn) {
 // together as "Startrequest", which named its Respond control and its Comment target.
 // A `title` is a tooltip, not the box's words, and nor are the words of a named box
 // Pele draws inside it, as a journey's section holds its tasks.
-function wordsOf(box) {
+function wordsOf(box         ) {
   let words = "";
   for (const text of box.querySelectorAll("text")) {
     if (text.closest(NAMED) !== box) continue;
@@ -122,7 +121,7 @@ function wordsOf(box) {
 // drawing's `<title>`, which the browser also shows as a tooltip over every part of the
 // drawing that has none of its own, saying a name the caption or heading beside it
 // usually says already. The same words as `aria-label` name it with no tooltip.
-function nameWithoutTooltip(drawing) {
+function nameWithoutTooltip(drawing         ) {
   const id = drawing.getAttribute("aria-labelledby");
   const title = id ? drawing.querySelector(`:scope > title#${CSS.escape(id)}`) : null;
   if (!title) return;
@@ -133,12 +132,17 @@ function nameWithoutTooltip(drawing) {
 
 /** The room a drawing was laid out for, and the width it came to. */
 
+
 /** The width to lay a diagram out at, or null to keep the drawing it shows: the room
  *  its box last reported, or, before the box reports any, the natural size (0) of a box
  *  that isn't shown, as a folded one, so it can name its parts; a shown box waits for
  *  its report. A drawing isn't laid out again for the room it was laid out for, nor for
  *  its own width, so a box that shrinks to its drawing doesn't chase it. */
-export function widthToDraw(room, shown, drawn) {
+export function widthToDraw(
+  room                    ,
+  shown         ,
+  drawn              ,
+) {
   if (room === undefined) return shown || drawn ? null : 0;
   return drawn && (room === drawn.room || room === Math.floor(drawn.width))
     ? null
@@ -146,10 +150,10 @@ export function widthToDraw(room, shown, drawn) {
 }
 
 // Each width the box comes to, as a whole number of px, once a frame at most.
-const rooms = (node, host) =>
-  Stream.callback((queue) =>
+const rooms = (node             , host             ) =>
+  Stream.callback        ((queue) =>
     Effect.gen(function* () {
-      let room;
+      let room                    ;
       const measured = frameFor(node, () => {
         if (room !== undefined) Queue.offerUnsafe(queue, room);
       });
@@ -164,7 +168,12 @@ const rooms = (node, host) =>
     }),
   );
 
-function installDrawing(node, host, type, { svg: markup, height }) {
+function installDrawing(
+  node             ,
+  host             ,
+  type        ,
+  { svg: markup, height }                                 ,
+) {
   node.innerHTML = markup;
   const svg = node.querySelector(":scope > svg");
   if (!svg) throw new Error("Pele returned no SVG");
@@ -195,9 +204,9 @@ const Host = Schema.instanceOf(HTMLElement);
 const Paint = Mount.make(
   "PaintDiagram",
   { args: { host: Host, source: Schema.String } },
-  (node, { host, source }) =>
+  (node             , { host, source }) =>
     Effect.gen(function* () {
-      const first = Promise.withResolvers();
+      const first = Promise.withResolvers      ();
       host.dispatchEvent(new PendingTaskEvent(first.promise));
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
@@ -222,10 +231,10 @@ const Paint = Mount.make(
         directionBreakpoint: Infinity,
       };
       const normal = pele.parse(source);
-      let compact;
-      let drawn = null;
-      let shown;
-      const paint = (room, visible) => {
+      let compact                           ;
+      let drawn               = null;
+      let shown                    ;
+      const paint = (room                    , visible         ) => {
         const width = widthToDraw(room, visible, drawn);
         if (width === null) return;
         const sized = { ...options, ...(width ? { maxWidth: width } : {}) };

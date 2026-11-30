@@ -1,5 +1,4 @@
-// Compiled from margin-model.ts by build/typescript.mjs; edit that file.
-/* What each margin cluster shows, chosen from values the browser captured.
+/* Compiled from margin-model.ts by build/typescript.mjs; edit that file. */ /* What each margin cluster shows, chosen from values the browser captured.
 
    `marginEntry` takes a target's margin contributions and the readings Leaf generated
    for it (threads and notices), and fixes its controls, reading choices and
@@ -35,6 +34,102 @@ import {
 import { threadAttention } from "../records/thread/workflow.js";
 import { leafSays, wordsText } from "../base/voice.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 const RESTING_MARGIN_ENTRY_BUDGET = 2;
 // The options toggle uses the shared kind face when folded; each face retains identity.
 const TOGGLE = Object.freeze({ action: "more", label: "More options" });
@@ -42,7 +137,7 @@ const EXPANDED_MARGIN_ENTRY_BUDGET = 6;
 
 // A contributed native control represents its owner's generated reading. Complete
 // views retain owned readings only while that owner supplies no visible control.
-export function annotationItems(entry) {
+export function annotationItems                 (entry                ) {
   const represented = new Set(
     entry.offers.flatMap(({ reading }) =>
       reading.entries.filter((record) => record.visible).map((record) => record.owner),
@@ -51,7 +146,7 @@ export function annotationItems(entry) {
   return entry.items.filter((item) => !item.owner || !represented.has(item.owner));
 }
 
-const noticeItems = (entry) =>
+const noticeItems =                  (entry                ) =>
   entry.offers.flatMap((offered) => {
     const notice = offered.reading.notice;
     if (!notice) return [];
@@ -61,7 +156,7 @@ const noticeItems = (entry) =>
 // outranks an open interaction; the ordinary idle state never forces peers open.
 // Generated acknowledgment readings are settled server facts, so only a face that
 // explicitly declares an interaction state joins this axis.
-const deriveEntryState = (entry) => {
+const deriveEntryState = (entry                                       ) => {
   const states = [
     ...entry.offers.map(contributionState),
     ...entry.items.map((item) => item.state ?? item.workflowFace?.state ?? "idle"),
@@ -75,17 +170,23 @@ const deriveEntryState = (entry) => {
 };
 // Every state but idle keeps the cluster open, so the reading is the absence of idle
 // rather than a second list of states beside the grammar's.
-const entryState = (entry) => entry.state;
-export const entryEngaged = (entry) => entry.state !== "idle";
+const entryState =                  (entry                ) => entry.state;
+export const entryEngaged =                  (entry                ) =>
+  entry.state !== "idle";
 
 // A target's agent work rides on its primary control (`workflowCarrier`); every other
 // control shows the receipt its contribution gave it. Each control item carries the
 // receipt this rule gives it, and every seat that shows the control paints that one.
-const controlReceipt = (carrier, record) =>
+const controlReceipt = (carrier                        , record             ) =>
   carrier?.key === record.key && carrier.owner === record.owner
     ? carrier.receipt
     : record.workflowReceipt;
-const contributionItem = (offered, record, carrier, cluster = null) =>
+const contributionItem =                  (
+  offered   ,
+  record             ,
+  carrier                        ,
+  cluster                        = null,
+)                       =>
   Object.freeze({
     cluster,
     kind: "contribution",
@@ -93,7 +194,7 @@ const contributionItem = (offered, record, carrier, cluster = null) =>
     record,
     receipt: controlReceipt(carrier, record),
   });
-const visibleRecords = (offers) =>
+const visibleRecords =                  (offers              ) =>
   offers.flatMap((offered) =>
     offered.reading.entries
       .filter((record) => record.visible)
@@ -101,14 +202,19 @@ const visibleRecords = (offers) =>
   );
 // Every control a target offers, before and after it alike, in canonical order, each
 // with its receipt. The Page Map lists a target's controls so.
-export const entryControls = (entry) =>
+export const entryControls =                  (entry                ) =>
   [...entry.controls, ...entry.afterControls].sort(compareContributionEntryRecords);
-export const choosePrimary = (entry) => entry.controls[0] ?? null;
-export const entryHasMarginHost = (entry) => entry.hasMarginHost;
-export const readingKey = (entry, choice) => JSON.stringify([entry.key, choice.key]);
-const deriveReadingChoices = (items) => {
-  const threadList = [];
-  const choices = [];
+export const choosePrimary =                  (entry                ) =>
+  entry.controls[0] ?? null;
+export const entryHasMarginHost =                  (entry                ) =>
+  entry.hasMarginHost;
+export const readingKey = (entry                          , choice               ) =>
+  JSON.stringify([entry.key, choice.key]);
+const deriveReadingChoices = (
+  items                           ,
+)                           => {
+  const threadList               = [];
+  const choices                  = [];
   for (const item of items) {
     if (item.marker === false) continue;
     if (item.kind === "comment") threadList.push(item);
@@ -144,14 +250,20 @@ const deriveReadingChoices = (items) => {
       ),
   );
 };
-export const readingChoices = (entry) => entry.choices;
-export const primaryReading = (entry) => readingChoices(entry)[0] ?? null;
-export const threadReading = (entry) =>
+export const readingChoices =                  (entry                ) => entry.choices;
+export const primaryReading =                  (entry                ) =>
+  readingChoices(entry)[0] ?? null;
+export const threadReading =                  (entry                ) =>
   readingChoices(entry).find((choice) => choice.kind === "comment") ?? null;
-const secondaryReadings = (entry, primaryControl) =>
-  readingChoices(entry).slice(primaryControl ? 0 : 1);
+const secondaryReadings =                  (
+  entry                ,
+  primaryControl                   ,
+) => readingChoices(entry).slice(primaryControl ? 0 : 1);
 
-export const secondaryCount = (entry, primary) =>
+export const secondaryCount =                  (
+  entry                ,
+  primary                   ,
+) =>
   secondaryReadings(entry, primary).length +
   entry.controls.length -
   Number(Boolean(primary)) +
@@ -159,20 +271,22 @@ export const secondaryCount = (entry, primary) =>
 // One peer is not overflow. It costs the same second entry as `…`, but the peer says
 // what it does and is immediately usable. Ellipsis earns its place only from the third
 // margin entry onward.
-export const optionsOffered = (entry, primary) =>
-  secondaryCount(entry, primary) > RESTING_MARGIN_ENTRY_BUDGET - 1;
+export const optionsOffered =                  (
+  entry                ,
+  primary                   ,
+) => secondaryCount(entry, primary) > RESTING_MARGIN_ENTRY_BUDGET - 1;
 
 // The words a reading's control shows: its kind's word, plural for several items, or
 // the one item's own label where it has one (an item's question). Accessible names keep
 // the kind's word and say the subject beside it.
-export function readingLabel(choice) {
+export function readingLabel(choice                                  ) {
   const face = readingFace(choice);
   const items = choice?.items ?? [];
   if (items.length > 1) return `${face.label}s`;
   return items[0]?.label || face.label;
 }
 
-export function markerFace(entry) {
+export function markerFace                 (entry                ) {
   const kinds = kindsIn(entry, { markerOnly: true });
   const choice = primaryReading(entry);
   const face = readingFace(choice);
@@ -187,7 +301,7 @@ export function markerFace(entry) {
   };
 }
 
-export function readingFace(choice) {
+export function readingFace(choice                                  ) {
   return (
     (choice?.items.length === 1 && choice.items[0].workflowFace) ||
     (choice && KINDS[choice.kind]) ||
@@ -195,7 +309,7 @@ export function readingFace(choice) {
   );
 }
 
-export function readingState(choice) {
+export function readingState(choice                                  ) {
   return (
     (choice?.items ?? [])
       .map((item) => item.state ?? item.workflowFace?.state ?? "idle")
@@ -206,12 +320,13 @@ export function readingState(choice) {
   );
 }
 
-export const readingBehavior = (face) => (face.indication ? "status" : "disclosure");
+export const readingBehavior = (face          ) =>
+  face.indication ? "status" : "disclosure";
 
 // Each member already carries canonical Thread attention. An aggregate keeps a concrete
 // obligation ahead of a resend; it never re-derives attention from turns or
 // workflow stages.
-const userAttention = (items) => {
+const userAttention = (items                           ) => {
   let first = null;
   for (const item of items) {
     const attention = item.userAttention;
@@ -221,10 +336,11 @@ const userAttention = (items) => {
   }
   return first;
 };
-export const awaitingUser = (items) => Boolean(userAttention(items));
+export const awaitingUser = (items                           ) =>
+  Boolean(userAttention(items));
 // Agent messages the user has not taken in, across every thread a reading
 // carries: each Thread's canonical `unread`, summed rather than re-derived.
-export const unreadIn = (items) =>
+export const unreadIn = (items                           ) =>
   items.reduce((sum, item) => sum + (item.unread ?? 0), 0);
 
 // What a thread's margin item and its Page Map row carry of it beside its name and
@@ -234,7 +350,7 @@ export const unreadIn = (items) =>
 // and its line, the thread's word wherever no such receipt says it, else how many of
 // its messages the user has not read. A blocked receipt, such as a response
 // that failed, paints no progress (`progressFace`), so the line says its word.
-export function threadMarks(thread, agent) {
+export function threadMarks(thread              , agent        ) {
   const attention = threadAttention(thread, agent);
   const onUser = attention?.turn === "user";
   const receipt = attention?.turn === "agent" ? attention.workflow : null;
@@ -261,7 +377,7 @@ export function threadMarks(thread, agent) {
 // A reading of one item says that item's own line, as a thread's says its word or its
 // unread count (`threadMarks`); an aggregate says the turn it owes the user, else what
 // its threads hold unread. Each line is said by whoever says it (base/voice.js).
-export function readingContext(choice) {
+export function readingContext(choice                                  ) {
   const items = choice?.items ?? [];
   const attention = userAttention(items);
   if (attention) return attention.word;
@@ -273,15 +389,18 @@ export function readingContext(choice) {
 // The line a reading's name says too: a thread's, which is its word or what it holds
 // unread (`threadMarks`), and an aggregate's turn or unread count. Another reading's
 // line, such as a change's offer, is said by its control.
-export const spokenContext = (choice) => {
+export const spokenContext = (choice                                  ) => {
   const items = choice?.items ?? [];
   return choice?.kind === "comment" || awaitingUser(items) || unreadIn(items)
     ? wordsText(readingContext(choice) ?? "") || null
     : null;
 };
 
-function kindsIn(entry, { markerOnly = false } = {}) {
-  const counts = new Map();
+function kindsIn(
+  entry             ,
+  { markerOnly = false }                           = {},
+) {
+  const counts = new Map              ();
   for (const item of entry.items) {
     if (!markerOnly || item.marker !== false)
       counts.set(item.kind, (counts.get(item.kind) ?? 0) + 1);
@@ -289,7 +408,7 @@ function kindsIn(entry, { markerOnly = false } = {}) {
   return [...counts].map(([kind, count]) => ({ kind, count, ...KINDS[kind] }));
 }
 
-const readingItem = (entry, choice) =>
+const readingItem =                  (entry                , choice               ) =>
   Object.freeze({
     kind: "reading",
     key: `reading:${readingKey(entry, choice)}`,
@@ -297,7 +416,14 @@ const readingItem = (entry, choice) =>
     choice,
   });
 
-function optionItems(entry, primary, focusedOffer = null) {
+function optionItems                 (
+  entry                ,
+  primary                   ,
+  focusedOffer           = null,
+)
+
+
+    {
   if (focusedOffer) {
     return focusedOffer.reading.entries
       .filter((record) => record.visible)
@@ -314,13 +440,13 @@ function optionItems(entry, primary, focusedOffer = null) {
   ];
 }
 
-function optionGroupProjection(
-  entry,
-  primary,
-  optionsOpen,
-  focusedOffer = null,
-  forcedInlineKey = null,
-  folded = false,
+function optionGroupProjection                 (
+  entry                ,
+  primary                   ,
+  optionsOpen         ,
+  focusedOffer           = null,
+  forcedInlineKey                = null,
+  folded          = false,
 ) {
   const items = optionItems(entry, primary, focusedOffer);
   // Peers may use the whole cluster budget only when no margin entry stands outside this
@@ -366,7 +492,11 @@ function optionGroupProjection(
   });
 }
 
-export const focusedOfferOf = (entry, expandedKey, expandedOwner) =>
+export const focusedOfferOf =                  (
+  entry                ,
+  expandedKey                           ,
+  expandedOwner                           ,
+) =>
   expandedKey === entry.key && expandedOwner
     ? (entry.offers.find((offered) => offered.key === expandedOwner) ?? null)
     : null;
@@ -375,7 +505,10 @@ export const focusedOfferOf = (entry, expandedKey, expandedOwner) =>
 // more control, a peer or More, and nothing else, so folding it trades exactly one of
 // them for the toggle. A cluster that shows a reading or a notice, or is engaged, keeps
 // its face, since what it shows there is what the user returns to.
-export function canFold(entry, { expandedKey = null, expandedOwner = null } = {}) {
+export function canFold                 (
+  entry                ,
+  { expandedKey = null, expandedOwner = null }                    = {},
+) {
   if (focusedOfferOf(entry, expandedKey, expandedOwner)) return false;
   const primary = choosePrimary(entry);
   return (
@@ -387,14 +520,14 @@ export function canFold(entry, { expandedKey = null, expandedOwner = null } = {}
   );
 }
 
-export function clusterProjection(
-  entry,
+export function clusterProjection                 (
+  entry                ,
   {
     expandedKey = null,
     expandedOwner = null,
     forcedInlineKey = null,
     folded = false,
-  } = {},
+  }                    = {},
 ) {
   const focusedOffer = focusedOfferOf(entry, expandedKey, expandedOwner);
   const primary = focusedOffer ? null : choosePrimary(entry);
@@ -443,7 +576,9 @@ export function clusterProjection(
 
 // Inputs are captured by the browser adapter. DOM targets, registrations, and activation
 // callbacks stay there; an entry owns only values.
-export function marginEntry(group) {
+export function marginEntry                 (
+  group                ,
+)                           {
   const represented = group.items.some(
     (item) => item.marker === false && item.represents,
   );
@@ -473,7 +608,7 @@ export function marginEntry(group) {
           receipt,
         })
       : null;
-  const controlsFrom = (records) =>
+  const controlsFrom = (records                                       ) =>
     records.map(({ offered, record }) =>
       contributionItem(offered, record, workflowCarrier),
     );

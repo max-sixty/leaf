@@ -1,5 +1,4 @@
-// Compiled from dial.ts by build/typescript.mjs; edit that file.
-/* lf-dial: how much of the page to show, from the author's gists to every detail.
+/* Compiled from dial.ts by build/typescript.mjs; edit that file. */ /* lf-dial: how much of the page to show, from the author's gists to every detail.
  *
  * Three depths, each showing all the one before it shows and more, so turning the
  * dial only ever adds or removes text and never swaps one wording for another:
@@ -173,8 +172,8 @@ const PARTIAL = "data-lf-partial";
 // Motion past this many blocks would cost more than the eye can follow.
 const MOVING = 120;
 
-const isLeafElement = (node) => node.localName.startsWith("lf-");
-const rank = (heading) =>
+const isLeafElement = (node         ) => node.localName.startsWith("lf-");
+const rank = (heading         ) =>
   Number(
     (heading.matches(RANKED) ? heading : heading.querySelector(RANKED))?.localName[1] ??
       7,
@@ -183,7 +182,7 @@ const rank = (heading) =>
 // children all stand in a line of words (`phrasing`), as an image beside a link and an
 // `em` does. A block among its children makes it structure, whose stray inline
 // children, such as a button, fold as blocks.
-const isLine = (element) => {
+const isLine = (element         ) => {
   if (
     [...element.childNodes].some(
       (node) => node.nodeType === Node.TEXT_NODE && /\S/.test(node.textContent ?? ""),
@@ -195,7 +194,7 @@ const isLine = (element) => {
 };
 // The headings in `blocks` that no earlier one among them outranks: the sections a run
 // folds, rather than each of their subsections.
-const outermost = (blocks) => {
+const outermost = (blocks                    ) => {
   const found = [];
   let top = 7;
   for (const block of blocks)
@@ -206,7 +205,7 @@ const outermost = (blocks) => {
     }
   return found;
 };
-const shown = (node) => node.isConnected && !node.closest(`[${FOLDED}]`);
+const shown = (node         ) => node.isConnected && !node.closest(`[${FOLDED}]`);
 
 // A depth's time is its words at a silent reading rate of 238 a minute, Brysbaert's
 // (2019) mean for non-fiction, and 12 seconds for each picture.
@@ -225,8 +224,8 @@ const GHOST = "data-lf-dial-ghost";
 const TALL = 112;
 const ROW = 3;
 
-const minutes = (seconds) => `${Math.max(1, Math.round(seconds / 60))} min`;
-const secondsAt = (block, depth) =>
+const minutes = (seconds        ) => `${Math.max(1, Math.round(seconds / 60))} min`;
+const secondsAt = (block       , depth       ) =>
   depth === "skim"
     ? block.skim
       ? block.read
@@ -240,8 +239,8 @@ const secondsAt = (block, depth) =>
 // a picture a row at least, where that leaves the sheet no more than a row past its
 // length. A block with no row of its own is drawn with the bar after it, so a sheet
 // draws at most a bar a row however long the page.
-const barsAt = (blocks, depth, scale) => {
-  const bars = [];
+const barsAt = (blocks         , depth       , scale        ) => {
+  const bars        = [];
   let length = 0;
   let rows = 0;
   for (const block of blocks) {
@@ -255,12 +254,12 @@ const barsAt = (blocks, depth, scale) => {
   }
   return bars;
 };
-const rowsOf = (bars) => bars.reduce((sum, bar) => sum + bar.rows, 0);
+const rowsOf = (bars                ) => bars.reduce((sum, bar) => sum + bar.rows, 0);
 
 // The nodes among `nodes`, in document order down the page, that stand within a
 // window's height of what the window shows, found by halving, so pointing marks the
 // same few blocks on a page of any length.
-const nearWindow = (nodes) => {
+const nearWindow =                    (nodes              ) => {
   const window = shownWindow();
   const reach = window.bottom - window.top;
   let low = 0;
@@ -283,7 +282,14 @@ const nearWindow = (nodes) => {
 
 const BlockKind = Schema.Literals(["heading", "picture", "text"]);
 
+
+
+
+
+
 const Bar = Schema.Struct({ kind: BlockKind, rows: Schema.Number });
+
+
 
 const ElementNode = Schema.instanceOf(Element);
 const Host = Schema.instanceOf(HTMLElement);
@@ -295,20 +301,21 @@ const SizesRead = Schema.Struct({
   bars: Schema.Struct({ skim: Bars, read: Bars, all: Bars }),
 });
 
+
 const OPENED = "data-lf-dial-opened";
 const MORE = ".lf-dial-more";
 
 class Reading {
-  host;
-  scope;
+           host             ;
+           scope         ;
 
-  constructor(host, scope) {
+  constructor(host             , scope         ) {
     this.host = host;
     this.scope = scope;
   }
 
   // Words in the block as Read or Everything shows it.
-  #wordsIn(block, all) {
+  #wordsIn(block         , all         ) {
     let words = 0;
     if (!block.matches(UNREAD)) {
       const walker = block.ownerDocument.createTreeWalker(
@@ -332,7 +339,7 @@ class Reading {
   }
 
   measure() {
-    const sized = [];
+    const sized          = [];
     for (const block of this.blocks(this.scope)) {
       if (block === this.host) continue;
       const skim = this.#kept(block);
@@ -347,7 +354,7 @@ class Reading {
           this.#picturesIn(block, true) * PICTURE_SECONDS,
       });
     }
-    const total = (depth) =>
+    const total = (depth       ) =>
       sized.reduce((sum, block) => sum + secondsAt(block, depth), 0);
     const all = total("all");
     const scale = TALL / Math.max(all, 1);
@@ -365,7 +372,7 @@ class Reading {
 
   // Whether `node` is a disclosure whose body Read shows none of, so Skim keeps
   // nothing inside it, counting those Everything opened as closed.
-  #closed(node) {
+  #closed(node         ) {
     return (
       node instanceof HTMLDetailsElement && (!node.open || node.hasAttribute(OPENED))
     );
@@ -373,7 +380,7 @@ class Reading {
   // How many pictures in `block` the estimate times: each outermost one in the
   // author's markup in `scope`, so not decoration, Leaf's chrome or a widget's own
   // icons, and with `all` false, not inside a closed disclosure.
-  #picturesIn(block, all) {
+  #picturesIn(block         , all         ) {
     return [block, ...block.querySelectorAll(PICTURE)].filter((node) => {
       if (!node.matches(PICTURE) || node.matches(DECORATIVE)) return false;
       for (let at = node.parentElement; at && at !== this.scope; at = at.parentElement)
@@ -388,7 +395,7 @@ class Reading {
   }
   // Whether a child is kept whole at Skim: what Skim shows, or a block holding some of
   // it that the dial doesn't enter.
-  #kept(child) {
+  #kept(child         ) {
     return (
       child === this.host ||
       child.matches(SUMMARY) ||
@@ -398,18 +405,18 @@ class Reading {
   }
   // Whether the dial may lay out a child's children in its place: plain structure
   // that is no line of text and no block it keeps whole.
-  #enters(child) {
+  #enters(child         ) {
     return !isLeafElement(child) && !child.matches(WHOLE) && !isLine(child);
   }
   // Whether Read shows `node` inside `child`: no closed disclosure between them.
-  #open(node, child) {
+  #open(node         , child         ) {
     if (this.#closed(child)) return false;
     for (let at = node.parentElement; at && at !== child; at = at.parentElement)
       if (this.#closed(at)) return false;
     return true;
   }
   // Whether a child holds the dial, a lede or a gist.
-  #summarizes(child) {
+  #summarizes(child         ) {
     return (
       (child.contains(this.host) && !this.#closed(child)) ||
       [...child.querySelectorAll(SUMMARY)].some((node) => this.#open(node, child))
@@ -417,7 +424,7 @@ class Reading {
   }
   // Whether a child holds anything Skim shows: the dial, a lede, a gist or a heading
   // that stands.
-  #holds(child) {
+  #holds(child         ) {
     return (
       this.#summarizes(child) ||
       [...child.querySelectorAll(HEADING)].some(
@@ -428,7 +435,7 @@ class Reading {
   // Whether a lede or gist follows a heading in `scope`, in document order,
   // before the next heading of its rank or above. Reading past the heading's parent
   // lets a heading inside a `header` or other wrapper head the section it opens.
-  #heads(heading) {
+  #heads(heading         ) {
     const own = rank(heading);
     const walker = heading.ownerDocument.createTreeWalker(
       this.scope,
@@ -441,7 +448,7 @@ class Reading {
     walker.currentNode = heading;
     // Step past the heading's own content.
     while (!walker.nextSibling()) if (!walker.parentNode()) return false;
-    let node = walker.currentNode;
+    let node              = walker.currentNode;
     for (; node; node = walker.nextNode()) {
       if (!(node instanceof Element)) continue;
       const element = node;
@@ -455,7 +462,7 @@ class Reading {
   // the children of the plain structure it descends into in place of that structure,
   // leaving out an element already hidden. A snapshot of each container's children,
   // since folding puts its markers among them as the walk goes.
-  *blocks(container) {
+  *blocks(container         )                     {
     for (const child of [...container.children]) {
       if (child.matches(STANDS)) continue;
       if (
@@ -472,9 +479,9 @@ class Reading {
 
   // The runs Skim folds in `scope`: each the blocks between two it keeps, and the kept
   // block they follow, or null where nothing kept precedes them.
-  runs(blocks) {
-    const runs = [];
-    let run = { after: null, blocks: [] };
+  runs(blocks                    ) {
+    const runs            = [];
+    let run          = { after: null, blocks: [] };
     for (const block of blocks) {
       if (this.#kept(block)) {
         if (run.blocks.length) runs.push(run);
@@ -487,20 +494,20 @@ class Reading {
 }
 
 // A gap keeps the membership it had when folded, even if a gist later closes.
-const gapPrefix = (host) => `${encodeURIComponent(host.id)}:`;
-const gapOf = (host, node) => {
+const gapPrefix = (host             ) => `${encodeURIComponent(host.id)}:`;
+const gapOf = (host             , node         ) => {
   const token = node.getAttribute(FOLDED);
   return token?.startsWith(gapPrefix(host)) ? token : null;
 };
 
-function restoreBlock(block) {
+function restoreBlock(block         ) {
   block.removeAttribute(FOLDED);
   if (block.getAttribute("hidden") === "until-found") block.removeAttribute("hidden");
 }
 
 // Effect UI has no portal into the author's sections. The button belongs in
 // the box the gap starts in, even when the gap crosses section boundaries.
-function makeGapMarker(token) {
+function makeGapMarker(token        ) {
   const marker = offer("div", "lf-dial-more");
   marker.setAttribute(FOLDED, token);
   marker.append(
@@ -509,10 +516,15 @@ function makeGapMarker(token) {
   return marker;
 }
 
-function applyDepth(host, scope, depth, runs) {
+function applyDepth(
+  host             ,
+  scope         ,
+  depth       ,
+  runs                    ,
+) {
   const prefix = gapPrefix(host);
   const old = scope.querySelectorAll(`[${FOLDED}^="${CSS.escape(prefix)}"]`);
-  const markers = new Map();
+  const markers = new Map                 ();
   for (const node of old) {
     const token = node.getAttribute(FOLDED);
     if (token && node.matches(MORE)) markers.set(token, node);
@@ -520,7 +532,7 @@ function applyDepth(host, scope, depth, runs) {
 
   // Refolding opens and hides only what changed. The buttons for standing gaps
   // remain in place, so a repeated Skim does not rewrite their parents' children.
-  const kept = new Set();
+  const kept = new Set         ();
   if (depth === "skim")
     runs.forEach(({ blocks }, i) => {
       const folded = blocks.filter(
@@ -538,7 +550,7 @@ function applyDepth(host, scope, depth, runs) {
         button.lfPreview = () => {
           const items = outermost(folded).map(nameOf).filter(Boolean);
           return items.length
-            ? { list: { items, more: (count) => `and ${count} more` } }
+            ? { list: { items, more: (count        ) => `and ${count} more` } }
             : null;
         };
       if (last.nextElementSibling !== marker) move(firstBox, marker, last.nextSibling);
@@ -557,13 +569,15 @@ function applyDepth(host, scope, depth, runs) {
   }
 
   if (depth === "all") {
-    for (const details of scope.querySelectorAll("details:not([open])")) {
+    for (const details of scope.querySelectorAll                    (
+      "details:not([open])",
+    )) {
       if (details.closest(STANDS)) continue;
       keeps(details, OPENED, host.id);
       details.open = true;
     }
   } else
-    for (const details of scope.querySelectorAll(
+    for (const details of scope.querySelectorAll                    (
       `details[${OPENED}="${CSS.escape(host.id)}"]`,
     )) {
       details.removeAttribute(OPENED);
@@ -571,10 +585,10 @@ function applyDepth(host, scope, depth, runs) {
     }
 }
 
-function positions(blocks) {
+function positions(blocks                    ) {
   const { top, bottom } = shownWindow();
   const span = bottom - top;
-  const at = new Map();
+  const at = new Map                 ();
   for (const block of blocks) {
     if (at.size >= MOVING) break;
     if (!shown(block)) continue;
@@ -584,7 +598,7 @@ function positions(blocks) {
   return at;
 }
 
-function glide(blocks, before) {
+function glide(blocks                    , before                      ) {
   const duration = motionTime("--lf-motion-fold");
   const window = shownWindow();
   for (const [node, top] of positions(blocks)) {
@@ -606,11 +620,11 @@ function glide(blocks, before) {
 }
 
 const Nodes = { host: Host, scope: ElementNode };
-const gapMarkers = (host, scope) => [
+const gapMarkers = (host             , scope         ) => [
   ...scope.querySelectorAll(`${MORE}[${FOLDED}^="${CSS.escape(gapPrefix(host))}"]`),
 ];
 
-function previewTargets(host, scope, runs) {
+function previewTargets(host             , scope         , runs                    ) {
   return {
     folds: runs.flatMap(({ blocks }) => blocks),
     details: [...scope.querySelectorAll("details")].filter(
@@ -620,8 +634,14 @@ function previewTargets(host, scope, runs) {
   };
 }
 
-function previewMarks(host, { folds, details, gaps }, depth, pointed, partial) {
-  const marks = new Map();
+function previewMarks(
+  host             ,
+  { folds, details, gaps }                                   ,
+  depth       ,
+  pointed              ,
+  partial         ,
+) {
+  const marks = new Map                 ();
   if (!pointed || (pointed === depth && !partial)) return marks;
   if (pointed === "skim")
     for (const block of nearWindow(folds)) if (shown(block)) marks.set(block, "goes");
@@ -638,8 +658,8 @@ function previewMarks(host, { folds, details, gaps }, depth, pointed, partial) {
   return marks;
 }
 
-function revealGap(scope, gap) {
-  let first;
+function revealGap(scope         , gap        ) {
+  let first                     ;
   for (const node of scope.querySelectorAll(`[${FOLDED}="${CSS.escape(gap)}"]`)) {
     if (node.matches(MORE)) node.remove();
     else {
@@ -672,12 +692,13 @@ const Message = UiSchema.TaggedEnum({
   Released: {},
 });
 
+
 const ReadPage = Command.make("MeasureDialPage", { args: Nodes }, ({ host, scope }) =>
   Effect.sync(() => Message.Measured({ sizes: new Reading(host, scope).measure() })),
 );
 
 const radioSelector = ".lf-dial-depth";
-function aim(host, depth) {
+function aim(host             , depth              ) {
   const target = depth && host.querySelector(`${radioSelector}[value="${depth}"]`);
   (target || host).dispatchEvent(
     new CustomEvent("lf-preview", {
@@ -707,7 +728,7 @@ const TurnPage = Command.make(
       const blocks = [...read.blocks(scope)];
       const before = positions(blocks);
       const runs = read.runs(blocks);
-      const standIns = new Map();
+      const standIns = new Map                  ();
       for (const run of runs)
         for (const block of run.blocks) standIns.set(block, run.after ?? scope);
       // A departing gap stands for the same heading or gist as its folded words.
@@ -753,7 +774,7 @@ const PressedGap = Command.make(
 );
 
 const isDepth = Schema.is(Depth);
-const checkedDepth = (value) => (isDepth(value) ? value : null);
+const checkedDepth = (value         ) => (isDepth(value) ? value : null);
 
 const ended = Schema.is(
   Schema.Struct({ declared: Schema.Struct({ serial: Schema.Number }) }),
@@ -770,24 +791,24 @@ const DialPage = Mount.makeStream(
       revision: Schema.Number,
     },
   },
-  (root, args, changes) =>
-    Stream.callback((queue) =>
+  (root             , args, changes) =>
+    Stream.callback     ((queue) =>
       Effect.gen(function* () {
         const { host } = args;
         const group = root.querySelector(".lf-dial-depths");
         if (!group) return;
         const controller = new AbortController();
         const { signal } = controller;
-        const listen = (at, event, callback) =>
+        const listen = (at             , event        , callback               ) =>
           at.addEventListener(event, callback, { signal });
-        const send = (message) => Queue.offerUnsafe(queue, message);
-        const later = (message) =>
+        const send = (message     ) => Queue.offerUnsafe(queue, message);
+        const later = (message     ) =>
           nextRender(() => {
             if (!signal.aborted) send(message);
           });
-        const radios = [...group.querySelectorAll(radioSelector)];
+        const radios = [...group.querySelectorAll             (radioSelector)];
         let nextSerial = 0;
-        const read = (depth) => {
+        const read = (depth       ) => {
           const serial = ++nextSerial;
           const from = host.getBoundingClientRect().left;
           const columns = radios.map((radio) => {
@@ -837,8 +858,8 @@ const DialPage = Mount.makeStream(
         // The dial sticks to the top, so landings arrive below it.
         host.toggleAttribute("data-lf-root-header", true);
         const writeGhosts = keepsOnEach(GHOST);
-        let previous;
-        let targets;
+        let previous                         ;
+        let targets                                               ;
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             controller.abort();
@@ -891,12 +912,18 @@ const WAGroup = Html.customElement({
 });
 const WARadio = Html.customElement({ tag: "wa-radio" });
 
-const plainClick = ({ button, alt, ctrl, meta, shift }) =>
+const plainClick = ({ button, alt, ctrl, meta, shift }                     ) =>
   button === 0 && !alt && !ctrl && !meta && !shift;
-const reaim = (press) => (plainClick(press) ? Message.Reaimed() : undefined);
+const reaim = (press                     ) =>
+  plainClick(press) ? Message.Reaimed() : undefined;
 
 const emptyColumn = { left: 0, width: 0 };
-const sizeHang = (h, sizes, depth, preview) => {
+const sizeHang = (
+  h             ,
+  sizes       ,
+  depth       ,
+  preview                     ,
+) => {
   const frame = preview.columns[DEPTHS.indexOf(depth)] ?? emptyColumn;
   const sheet = rowsOf(sizes.bars[depth]) * ROW + 10;
   return h.span
@@ -940,7 +967,7 @@ const Props = Schema.Struct({
   stored: Depth,
   groupName: Schema.String,
 });
-const measure = ({ host, scope }) => ReadPage.make({ host, scope });
+const measure = ({ host, scope }                   ) => ReadPage.make({ host, scope });
 
 const Dial = Html.component({
   name: "Dial",

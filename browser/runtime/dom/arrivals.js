@@ -1,5 +1,4 @@
-// Compiled from arrivals.ts by build/typescript.mjs; edit that file.
-/* Elements of one kind, held while they stand in the page, and the stages they stand in.
+/* Compiled from arrivals.ts by build/typescript.mjs; edit that file. */ /* Elements of one kind, held while they stand in the page, and the stages they stand in.
 
    Some of the runtime's paint belongs to an element for as long as it stands, whoever
    put it there: an external link's mark, and the bounded block that is a reading
@@ -104,16 +103,26 @@ import { reportFailure } from "../lib/failure.js";
 
 /** The elements a watch holds: whether `is` one, and every one `within` a tree. */
 
-const watches = new Set();
-const stageRefs = new Set();
+
+
+
+
+
+
+
+
+
+
+const watches = new Set              ();
+const stageRefs = new Set                     ();
 // Each stage by its host, closed ones included, which no host answers through
 // `shadowRoot`.
-const hostStages = new WeakMap();
-export const stageOf = (host) => hostStages.get(host) ?? null;
-const owners = new WeakMap();
-let offerOwner;
+const hostStages = new WeakMap                     ();
+export const stageOf = (host         ) => hostStages.get(host) ?? null;
+const owners = new WeakMap                          ();
+let offerOwner                                          ;
 
-function notifyOwners(element, method) {
+function notifyOwners(element         , method                  ) {
   for (const subscription of owners.get(element) ?? []) {
     try {
       subscription[method]();
@@ -135,13 +144,13 @@ const ownerWatch = () =>
   }));
 
 /** Synchronously flush pending owner mutations and connect `owner` if it stands. */
-export const connectOwner = (owner) => {
+export const connectOwner = (owner         ) => {
   if (owners.has(owner)) offerOwner?.(owner);
 };
 
 // Independent subscriptions share their element's connection lifetime. The arrival
 // batch decides whether it actually left, so an in-document move retains them.
-export function watchOwner(owner, lifecycle) {
+export function watchOwner(owner         , lifecycle                     ) {
   let connected = false;
   const subscriptions = owners.get(owner) ?? new Set();
   owners.set(owner, subscriptions);
@@ -179,12 +188,15 @@ export function watchOwner(owner, lifecycle) {
 /** Start mechanical resources for each connection, abort their listeners and run
  * the optional returned cleanup when the owner leaves. Register once: moves within
  * an arrival batch retain the same scope, and the returned stop retires it. */
-export function whileConnected(owner, start) {
+export function whileConnected(
+  owner         ,
+  start                                              ,
+) {
   let disconnect = () => {};
   return watchOwner(owner, {
     connect() {
       const controller = new AbortController();
-      let cleanup;
+      let cleanup                     ;
       // Install disposal before setup, so a failed start releases its signal too.
       disconnect = () => {
         controller.abort();
@@ -201,7 +213,7 @@ export function whileConnected(owner, start) {
 /** One coalesced nextRender callback while the owner stands. A departure cancels
  * pending work; the callback also checks connection before the arrival batch runs.
  * A return permits fresh scheduling, without replaying the cancelled callback. */
-export function frameFor(owner, run) {
+export function frameFor(owner         , run            ) {
   let frame = 0;
   watchOwner(owner, {
     disconnect() {
@@ -228,19 +240,19 @@ export function liveStages() {
   return live;
 }
 
-export const isStage = (root) => {
+export const isStage = (root      )                     => {
   const host = shadowHost(root);
   return host !== null && hostStages.get(host) === root;
 };
 
-const stands = (el) => {
+const stands = (el         ) => {
   const root = el.getRootNode();
   return root === document || (isStage(root) && root.host.isConnected);
 };
 
 // An owner (`watchOwner`) can be any element, so finding the owners in what a mutation
 // added visits every element there, and offers only the owners.
-const ownerKind = {
+const ownerKind       = {
   is: (el) => owners.has(el),
   *within(root) {
     for (const el of root.querySelectorAll("*")) if (owners.has(el)) yield el;
@@ -254,17 +266,21 @@ const ownerKind = {
 // and the stages hold matches. A closed root is seen only once it is enrolled as a stage
 // (`adoptShadowStage`, shadow-stage.js), so a stage behind one that isn't is heard only
 // by records of its own.
-function* matching(node, kind) {
+function* matching(node             , kind      )                     {
   if (!isElement(node)) return;
   if (kind.is(node)) yield node;
   for (const tree of treesUnder(node, seenRoot))
     if (tree === node || isStage(tree)) yield* kind.within(tree);
 }
 // The tree a host holds that this module can see: its open root, or its closed stage.
-const seenRoot = (host) => openRoot(host) ?? hostStages.get(host) ?? null;
+const seenRoot = (host         ) => openRoot(host) ?? hostStages.get(host) ?? null;
 
 /** @param watcher Each arrival goes to `arriveBatch` where there is one, else to `arrive`. */
-export const watchArrivals = (selector, attributes, watcher) =>
+export const watchArrivals = (
+  selector        ,
+  attributes          ,
+  watcher         ,
+) =>
   watchKind(
     {
       is: (el) => el.matches(selector),
@@ -274,10 +290,20 @@ export const watchArrivals = (selector, attributes, watcher) =>
     watcher,
   );
 
-function watchKind(kind, attributes, { arrive, arriveBatch, leave }) {
+
+
+
+
+
+
+function watchKind(
+  kind      ,
+  attributes          ,
+  { arrive, arriveBatch, leave }         ,
+) {
   const arrived = new WeakSet();
   // Every departure a batch shows is decided before any arrival in it.
-  const offerMany = (elements) => {
+  const offerMany = (elements                   ) => {
     const present = [];
     for (const el of elements) {
       if (stands(el) && kind.is(el)) present.push(el);
@@ -289,17 +315,17 @@ function watchKind(kind, attributes, { arrive, arriveBatch, leave }) {
       arriveBatch(present);
     }
   };
-  const offer = (el) => {
+  const offer = (el         ) => {
     if (stands(el) && kind.is(el)) {
       arrived.add(el);
       if (arriveBatch) arriveBatch([el]);
       else arrive(el);
     } else if (arrived.delete(el)) leave(el);
   };
-  const beside = (node) =>
+  const beside = (node             ) =>
     isElement(node) && (arrived.has(node) || kind.is(node)) ? [node] : [];
-  const read = (records) => {
-    const offered = new Set();
+  const read = (records                  ) => {
+    const offered = new Set         ();
     for (const record of records) {
       if (record.type === "attributes") {
         if (isElement(record.target)) offered.add(record.target);
@@ -322,14 +348,17 @@ function watchKind(kind, attributes, { arrive, arriveBatch, leave }) {
   const watch = { kind, attributes, observer, offerMany };
   watches.add(watch);
   for (const root of [document.documentElement, ...liveStages()]) enroll(watch, root);
-  return (el) => {
+  return (el          ) => {
     const made = observer.takeRecords();
     if (made.length) read(made);
     if (el) offer(el);
   };
 }
 
-function enroll({ kind, attributes, observer, offerMany }, root) {
+function enroll(
+  { kind, attributes, observer, offerMany }              ,
+  root                      ,
+) {
   observer.observe(root, {
     childList: true,
     subtree: true,
@@ -339,7 +368,7 @@ function enroll({ kind, attributes, observer, offerMany }, root) {
   offerMany(kind.within(root));
 }
 
-export function watchArrivalsIn(stage) {
+export function watchArrivalsIn(stage            ) {
   if (hostStages.get(stage.host) === stage) return;
   hostStages.set(stage.host, stage);
   stageRefs.add(new WeakRef(stage));
@@ -361,9 +390,9 @@ export function watchArrivalsIn(stage) {
 // page's script attached or an element opened without saying `lf-connect`, reaches
 // neither Leaf nor this report.
 const BUBBLED = [COMMANDS, CONNECT, DEFER, HOLD, LAYOUT, WALK];
-function reportUnheardIn(root) {
+function reportUnheardIn(root                       ) {
   const staged = root !== document;
-  const report = (event) => {
+  const report = (event       ) => {
     const [origin] = event.composedPath();
     if (!isElement(origin) || (staged ? event.composed : event.bubbles)) return;
     reportFailure(
@@ -388,9 +417,9 @@ reportUnheardIn(document);
 // itself. Leaf's instant scroll writes announce their completed position here too: a
 // write in resize delivery paints before the browser sends its scroll event, so
 // dependent paint cannot wait on that event.
-const scrollListeners = new Set();
+const scrollListeners                                     = new Set();
 const SCROLL = { capture: true, passive: true };
-function announceScroll(box) {
+function announceScroll(box                ) {
   if (box) {
     heardAt.set(box, standing(box));
     inSequence(box);
@@ -405,7 +434,10 @@ function announceScroll(box) {
 // (lib/scroll-range.js, `scrollMoves`, says what such a write would do), so a writer may
 // restate a position as often as it likes, as `keeps` lets one restate a DOM value.
 // Stopping a scroll is a write of its own (`stopWhereItStands`).
-export function setScroll(box, to) {
+export function setScroll(
+  box         ,
+  to                                                       ,
+) {
   const { scrollTop, scrollLeft } = box;
   if (!scrollMoves(box, to)) return;
   unheardWrite(box, { ...to, behavior: "instant" });
@@ -417,7 +449,7 @@ export function setScroll(box, to) {
 // before it paints, and readers of the whole scene wait for it to be drawn
 // (`scrollDrawn`). A write that left the box where it stood records nothing: the
 // browser moves the box later, as for a smooth write, or not at all.
-function wrote(box, top, left, places = true) {
+function wrote(box         , top        , left        , places          = true) {
   if (box.scrollTop === top && box.scrollLeft === left) return;
   if (places) placed.set(box, { top: box.scrollTop, left: box.scrollLeft });
   drawLater();
@@ -450,8 +482,8 @@ function wrote(box, top, left, places = true) {
 let writing = false;
 
 /** @param page Whether the call scrolls the page, as the window's do. */
-function hearsWrite(native, page = false) {
-  return function heardWrite(...args) {
+function hearsWrite(native            , page          = false) {
+  return function heardWrite(               ...args           ) {
     const box = page ? document.scrollingElement : this;
     if (writing || !isElement(box)) return native.apply(this, args);
     const { scrollTop, scrollLeft } = box;
@@ -469,7 +501,7 @@ function hearsWrite(native, page = false) {
 }
 // Record a write the hearing made for a caller (`wrote`). What fails here is reported
 // once that call has returned.
-function heard(box, top, left, places) {
+function heard(box         , top        , left        , places         ) {
   try {
     wrote(box, top, left, places);
   } catch (error) {
@@ -478,7 +510,7 @@ function heard(box, top, left, places) {
     });
   }
 }
-for (const method of ["scrollTo", "scroll", "scrollBy"]) {
+for (const method of ["scrollTo", "scroll", "scrollBy"]         ) {
   Element.prototype[method] = hearsWrite(Element.prototype[method]);
   window[method] = hearsWrite(window[method], true);
 }
@@ -497,11 +529,11 @@ for (const offset of ["scrollTop", "scrollLeft"]) {
 // moves are heard by their events. The call reveals in the documents around this one
 // too, as in a live sample's host page, whose own runtime hears that scroll by its
 // events.
-function hearsReveal(native) {
-  return function heardWrite(...args) {
+function hearsReveal(native            ) {
+  return function heardWrite(               ...args           ) {
     if (writing || !isElement(this)) return native.apply(this, args);
     const stood = [];
-    for (let box = this; box; box = renderedParent(box))
+    for (let box = this                  ; box; box = renderedParent(box))
       stood.push({
         box,
         top: box.scrollTop,
@@ -520,14 +552,17 @@ function hearsReveal(native) {
   };
 }
 {
-  const reveals = Element.prototype;
+  const reveals = Element.prototype
+
+
+   ;
   for (const method of ["scrollIntoView", "scrollIntoViewIfNeeded"]) {
     const native = reveals[method];
     // Firefox lacks scrollIntoViewIfNeeded.
     if (native) reveals[method] = hearsReveal(native);
   }
 }
-function unheardWrite(box, options) {
+function unheardWrite(box         , options                 ) {
   writing = true;
   try {
     box.scrollTo(options);
@@ -547,7 +582,7 @@ function unheardWrite(box, options) {
 // again (readings/key-badges/hints.js). Two frame callbacks enclose the update. A reader waits for the
 // writes made before it asks, not for later ones, so a log a stream keeps at its end
 // holds no reading back for as long as it streams.
-let undrawn = null;
+let undrawn                                    = null;
 function drawLater() {
   const write = (undrawn = Promise.withResolvers());
   nextFrame(() =>
@@ -570,7 +605,7 @@ export const scrollDrawn = () => undrawn?.promise ?? null;
 // `m` pressed as PageDown moved the page lost its landing to PageDown. A smooth write
 // takes the box from whatever moves it, in both, and the instant one after ends that
 // write's own motion where the box stands.
-export function stopWhereItStands(box) {
+export function stopWhereItStands(box         ) {
   const at = { top: box.scrollTop, left: box.scrollLeft };
   unheardWrite(box, { ...at, behavior: "smooth" });
   unheardWrite(box, { ...at, behavior: "instant" });
@@ -598,8 +633,11 @@ export function stopWhereItStands(box) {
 // `whereGlidesLand`), which nothing else moves: their events fold into those of the
 // glide's own writes, or read as a frame of the glide that moved nothing, and the
 // glide holds the box's scroll sequence open (`holdScroll`), so they end nothing.
-export function readScrolled(at, read) {
-  const stood = [];
+export function readScrolled   (
+  at                                      ,
+  read         ,
+)    {
+  const stood                      = [];
   try {
     for (const [box, top] of at) {
       if (!scrollMoves(box, { top })) continue;
@@ -612,11 +650,11 @@ export function readScrolled(at, read) {
       if (box.scrollTop !== top) unheardWrite(box, { top, behavior: "instant" });
   }
 }
-const hearing = new WeakSet();
-export function hearScrollsIn(root) {
+const hearing = new WeakSet                       ();
+export function hearScrollsIn(root                       ) {
   if (hearing.has(root)) return;
   hearing.add(root);
-  const heard = ({ type, target }) => {
+  const heard = ({ type, target }       ) => {
     const box =
       target === document
         ? root === document
@@ -633,7 +671,7 @@ export function hearScrollsIn(root) {
   root.addEventListener("scrollend", heard, SCROLL);
 }
 hearScrollsIn(document);
-export function watchScrolls(listener) {
+export function watchScrolls(listener                               ) {
   scrollListeners.add(listener);
   return () => scrollListeners.delete(listener);
 }
@@ -661,24 +699,30 @@ export function watchScrolls(listener) {
 // subscribes as it loads, so who chose the position is decided before any later reader
 // asks (features/version.js reads it).
 const SETTLE_MS = 80;
-const endListeners = new Set();
+const endListeners                              = new Set();
+
+
+
+
+
 
 // Each box whose sequence runs, with how many of its scrolls have been heard, when the
 // last one was, and where the box stood when the reader's input started it
 // (`startReaderScroll`).
-const sequences = new Map();
-const holds = new Map();
+const sequences = new Map                   ();
+const holds = new Map                 ();
 // Where a script last put each box (`setScroll`), until the box's sequence ends.
-const placed = new WeakMap();
+const placed                                                  = new WeakMap();
 // Where the page last heard each box stand: at its scroll events, Leaf's own writes and
 // stops (`startReaderScroll`).
-const heardAt = new WeakMap();
-function sequenceIn(box) {
+const heardAt                                                                   =
+  new WeakMap();
+function sequenceIn(box         )           {
   let sequence = sequences.get(box);
   if (!sequence) sequences.set(box, (sequence = { heard: 0, at: performance.now() }));
   return sequence;
 }
-function inSequence(box) {
+function inSequence(box         ) {
   const sequence = sequenceIn(box);
   const heard = ++sequence.heard;
   sequence.at = performance.now();
@@ -689,7 +733,7 @@ function inSequence(box) {
   };
   nextFrame(() => nextFrame(quiet));
 }
-function endSequence(box) {
+function endSequence(box         ) {
   if (!sequences.has(box) || holds.has(box)) return;
   sequences.delete(box);
   placed.delete(box);
@@ -700,7 +744,7 @@ function endSequence(box) {
 // it less than a pixel, owes the box no scroll event and no `scrollend`, so its release
 // ends the sequence. Any other release ends it as a glide's last frame would: at the
 // `scrollend` the last write owes, or after the quiet spell.
-export function holdScroll(box) {
+export function holdScroll(box         )                             {
   holds.set(box, (holds.get(box) ?? 0) + 1);
   sequenceIn(box);
   let held = true;
@@ -734,7 +778,11 @@ export function holdScroll(box) {
 // keeps the box's end where the page last heard it, so its `scrollend` still ends
 // nothing of the reader's.
 // It returns where the input found the box.
-export function startReaderScroll(box) {
+export function startReaderScroll(box         )
+
+
+
+  {
   placed.delete(box);
   const now = standing(box);
   const heard = heardAt.get(box);
@@ -744,13 +792,13 @@ export function startReaderScroll(box) {
   inSequence(box);
   return found;
 }
-const standing = (box) => ({
+const standing = (box         ) => ({
   top: box.scrollTop,
   left: box.scrollLeft,
   fromEnd: fromEnd(box),
 });
-const fromEnd = (box) => box.scrollHeight - box.clientHeight - box.scrollTop;
-const awaitsReader = (box) => {
+const fromEnd = (box         ) => box.scrollHeight - box.clientHeight - box.scrollTop;
+const awaitsReader = (box         ) => {
   const at = sequences.get(box)?.reader;
   return Boolean(
     at &&
@@ -765,7 +813,7 @@ export const scrolling = () => sequences.size > 0;
 // that the reader's input has just asked of it (`startReaderScroll`). A script's last
 // write keeps the sequence open while it settles (`inSequence`), and that settling is
 // still the script's.
-export const browserScrolls = (box) => {
+export const browserScrolls = (box         ) => {
   if (!sequences.has(box) || holds.has(box)) return false;
   const at = placed.get(box);
   return !at || at.top !== box.scrollTop || at.left !== box.scrollLeft;
@@ -773,8 +821,8 @@ export const browserScrolls = (box) => {
 // Whether the reader's input has set `box` scrolling: a sequence it started
 // (`startReaderScroll`), from the input, before the browser moves the box, until the
 // sequence ends. A sequence layout starts, as a clamp does, is not the reader's.
-export const readerScrolls = (box) => Boolean(sequences.get(box)?.reader);
-export function watchScrollEnds(listener) {
+export const readerScrolls = (box         ) => Boolean(sequences.get(box)?.reader);
+export function watchScrollEnds(listener                        ) {
   endListeners.add(listener);
   return () => endListeners.delete(listener);
 }

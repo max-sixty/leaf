@@ -1,5 +1,4 @@
-// Compiled from effect-root.ts by build/typescript.mjs; edit that file.
-/* The mount every Effect UI view Leaf draws stands on: a widget's, which its element
+/* Compiled from effect-root.ts by build/typescript.mjs; edit that file. */ /* The mount every Effect UI view Leaf draws stands on: a widget's, which its element
    mounts (effect-widget.ts), and a surface of the runtime's own chrome, which mounts
    into a node the runtime made, as the Page Map mounts into its dialog
    (panel/page-map-dialog.ts). A view of the chrome is `mountChrome`'s, which its
@@ -95,15 +94,41 @@ const leafHost = Layer.succeed(Html.Host, {
  *  with `props`. `key` tells repeated mounts of one component apart; `onEmit` hears the
  *  root's events and `fallback` draws in the root's place where it fails, as
  *  `BrowserHost.mountEffect` takes them. */
-export const mountRoot = (component, props, container, options) =>
-  BrowserHost.mountEffect(Component.provide(component, leafHost), props, container, {
-    head: false,
-    ...options,
-  }).pipe(Effect.provideService(Scheduler.Scheduler, microtasks));
+export const mountRoot =                               (
+  component
+
+
+
+
+
+
+
+
+   ,
+  props       ,
+  container         ,
+  options
+
+
+   ,
+) =>
+  BrowserHost.mountEffect                                                     (
+    Component.provide(component, leafHost),
+    props,
+    container,
+    {
+      head: false,
+      ...options,
+    },
+  ).pipe(Effect.provideService(Scheduler.Scheduler, microtasks));
 
 // Runs `then` once the draw a `setProps` or `send` just started has committed, where
 // no view transition holds the commit back (above).
-const afterDraw = (then) => Promise.resolve().then(then);
+const afterDraw =    (then         ) => Promise.resolve().then(then);
+
+
+
+
 
 /** Keeps where the user is in `scope` across each draw of a view drawn there. `drawn`,
  *  called in the task that started a draw, holds the node the user is on
@@ -116,12 +141,18 @@ const afterDraw = (then) => Promise.resolve().then(then);
  *  comes between. `drawn`'s promise resolves after that, and `committed` gives the
  *  latest draw's promise while it is pending, and a resolved one where none is.
  *  `cancel` drops a hold whose draw won't come, as a view closed before its flush. */
-export function keepAcross(scope, { standIns = [], ...keep } = {}, latest) {
-  let pending;
+export function keepAcross(
+  scope         ,
+  { standIns = [], ...keep }       = {},
+  latest             ,
+) {
+  let pending
+
+               ;
   return {
-    drawn() {
+    drawn()                {
       const restore = holdFocus(scope, keep) ?? pending?.restore ?? null;
-      const drawn = afterDraw(() => {
+      const drawn                = afterDraw(() => {
         if (pending?.drawn !== drawn) return;
         pending = undefined;
         restore?.(...standIns);
@@ -142,6 +173,12 @@ let chromeMounts = 0;
 /** A view of the runtime's own chrome (`mountChrome`), drawn with `Props` and given
  *  messages of `Msg`. */
 
+
+
+
+
+
+
 /** A view of the runtime's own chrome that asks for no services, drawn into
  *  `container`, an empty node the caller owns. `draw(props)` mounts `component` on its
  *  first call, which draws at once, so its nodes stand as `draw` returns, and gives the
@@ -155,12 +192,32 @@ let chromeMounts = 0;
  *  uncaught error is, so the page goes on without the view; `onFailure` hears that it
  *  failed, in the draw that failed, for an owner that puts the view away or mounts it
  *  again. The root stays inside, so no owner draws around the hold. */
-export function mountChrome(component, container, { onFailure, keep, onEmit } = {}) {
+export function mountChrome                           (
+  component
+
+
+
+
+
+
+
+
+   ,
+  container         ,
+  {
+    onFailure,
+    keep,
+    onEmit,
+  }
+
+
+    = {},
+)                         {
   const scope = Scope.makeUnsafe();
   const keeper = keepAcross(container, keep);
-  let root = null;
+  let root                                          = null;
   return {
-    draw(props) {
+    draw(props       )                {
       if (root) {
         root.setProps(props);
         return keeper.drawn();
@@ -186,7 +243,7 @@ export function mountChrome(component, container, { onFailure, keep, onEmit } = 
       );
       return Promise.resolve();
     },
-    send(message) {
+    send(message     )                {
       root?.send(message);
       return keeper.drawn();
     },
@@ -210,7 +267,7 @@ export const SameNode = Schema.declare(isNode).pipe(
   Schema.overrideToEquivalence(Equivalence.strictEqual),
 );
 const Nodes = Schema.Array(SameNode);
-const takeOut = (element, nodes) => {
+const takeOut = (element         , nodes                 ) => {
   for (const node of nodes) if (node.parentNode === element) element.removeChild(node);
 };
 
@@ -223,20 +280,28 @@ const takeOut = (element, nodes) => {
  *  element, ends the Mount, as a widget's failure reports it, unless `failed` hears it,
  *  and the nodes after it stay out. */
 export const adoptNodes = (
-  element,
-  changes,
-  { release = (nodes) => takeOut(element, nodes), placing, failed } = {},
+  element         ,
+  changes                                                    ,
+  {
+    release = (nodes) => takeOut(element, nodes),
+    placing,
+    failed,
+  }
+
+
+
+    = {},
 ) => {
   // Each node an arg names, and what it put in the element: itself, or a fragment's
   // children, which leave the fragment as they are placed.
-  let held = new Map();
-  const placedBy = (node) =>
+  let held = new Map                       ();
+  const placedBy = (node      ) =>
     held.get(node) ??
     (node.nodeType === node.DOCUMENT_FRAGMENT_NODE ? [...node.childNodes] : [node]);
   return Stream.runForEach(changes, ({ nodes }) =>
     Effect.sync(() => {
       placing?.(nodes);
-      const next = new Map(nodes.map((node) => [node, placedBy(node)]));
+      const next = new Map(nodes.map((node) => [node, placedBy(node)]         ));
       takeOut(
         element,
         [...held].flatMap(([node, placed]) => (next.has(node) ? [] : placed)),
@@ -270,7 +335,7 @@ export const adoptNodes = (
 export const Adopt = Mount.make(
   "Adopt",
   { args: { nodes: Nodes }, beforeCommit: true },
-  (element, _args, changes) =>
+  (element         , _args, changes) =>
     adoptNodes(element, changes, {
       failed: (error) => queueMicrotask(() => reportError(error)),
     }),

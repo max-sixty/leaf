@@ -1,5 +1,4 @@
-// Compiled from stage-integration.ts by build/typescript.mjs; edit that file.
-/* Leaf's augmentation of portable shadow stages. The widget owns its root and
+/* Compiled from stage-integration.ts by build/typescript.mjs; edit that file. */ /* Leaf's augmentation of portable shadow stages. The widget owns its root and
    rendering; this owner adds the page's theme, shared marks and cross-root watches.
    The theme is one adopted sheet every stage shares, first among its adopted sheets,
    so the browser parses and holds the layer's shadow rules once for the page.

@@ -1,5 +1,4 @@
-// Compiled from errors.ts by build/typescript.mjs; edit that file.
-/* Errors the user should know about: one call raises each, whatever failed, and the
+/* Compiled from errors.ts by build/typescript.mjs; edit that file. */ /* Errors the user should know about: one call raises each, whatever failed, and the
    chrome decides where it shows, so no producer chooses a seat or a flag.
 
    An error is something the user did that did not take, such as a send the server
@@ -49,16 +48,30 @@ import { runtime } from "../state/context.js";
 import { recordInteraction } from "./interaction-log.js";
 import { announce, gesture } from "./notifications.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // The list keeps the latest errors only; older ones have long stopped mattering.
 const KEPT = 20;
 
 let raised = 0;
 // Errors raised in one task are announced together: the live region keeps only the
 // last of several words written to it at once (notifications.js, `announce`).
-let unsaid = [];
-const errors = signal(Object.freeze([]));
+let unsaid           = [];
+const errors                                 = signal(Object.freeze([]));
 
-const publish = (next) => {
+const publish = (next                        ) => {
   errors.value = Object.freeze(next.slice(0, KEPT));
 };
 
@@ -67,22 +80,32 @@ export const errorsReading = () => errors.value;
 
 /** The newest error about a text field the user has not come back to, which covers its
  * words. */
-export const errorOver = (subject) =>
+export const errorOver = (subject                            ) =>
   errorsReading().find((error) => error.subject === subject && !error.passed) ?? null;
 
 /** Tell the user something failed. `subject` is the text field it concerns, if any;
  * `announce: false` leaves the words to a producer that already says them aloud;
  * `press` is the press that recovers from an error about no field. */
 export function raiseError(
-  message,
-  { subject = null, announce: speak = true, press = null } = {},
+  message        ,
+  {
+    subject = null,
+    announce: speak = true,
+    press = null,
+  }                                                                               = {},
 ) {
   return raise(message, subject, speak, null, press);
 }
 
 // Raise an error, taking the one `replaced` names down in the same reading, so the
 // chrome never draws the moment between them.
-function raise(message, subject, speak, replaced, press = null) {
+function raise(
+  message        ,
+  subject                ,
+  speak         ,
+  replaced               ,
+  press                     = null,
+) {
   const id = ++raised;
   if (speak && !unsaid.length)
     queueMicrotask(() => {
@@ -124,7 +147,7 @@ addEventListener("lf-error", (event) => {
 });
 
 /** The user edited past these errors where the field said them. */
-export function passErrors(ids) {
+export function passErrors(ids                   ) {
   if (errors.peek().some((entry) => ids.includes(entry.id) && !entry.passed))
     publish(
       errors
@@ -138,7 +161,7 @@ export function passErrors(ids) {
 }
 
 /** The user came back to the words in `subject`, so every error about it is passed. */
-export function passErrorsAt(subject) {
+export function passErrorsAt(subject                ) {
   passErrors(
     errors
       .peek()
@@ -157,7 +180,7 @@ export function seeErrors() {
     );
 }
 
-export function dismissError(id) {
+export function dismissError(id        ) {
   if (errors.peek().some((entry) => entry.id === id))
     publish(errors.peek().filter((entry) => entry.id !== id));
 }
@@ -168,9 +191,9 @@ export function dismissError(id) {
  * with null clears it.
  */
 export function holdingError({ announce: speak = true } = {}) {
-  let held = null;
-  let said = null;
-  return (message) => {
+  let held                                  = null;
+  let said                = null;
+  return (message               ) => {
     if (message === said) return;
     if (message) held = raise(message, null, speak, held?.id ?? null);
     else {

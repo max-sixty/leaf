@@ -1,5 +1,4 @@
-// Compiled from mark-room.ts by build/typescript.mjs; edit that file.
-/* The room the marks round a subject take beside it, which every surface that stands
+/* Compiled from mark-room.ts by build/typescript.mjs; edit that file. */ /* The room the marks round a subject take beside it, which every surface that stands
  * beside the subject keeps clear of: a thread's card, the comment box and a preview.
  *
  * The marks are the subject's own (dom/geometry.js, `markedBox`), and those of each box
@@ -25,10 +24,18 @@ import { markedBox } from "../dom/geometry.js";
 import { closestAcross, renderedParent } from "../lib/shadow-tree.js";
 import { isAddressable } from "./anchor-resolution.js";
 
-const EDGES = ["left", "top", "right", "bottom"];
+
+
+
+const EDGES                                              = [
+  "left",
+  "top",
+  "right",
+  "bottom",
+];
 
 // How far `outer` reaches past `box` on each side.
-const reachPast = (outer, box) => ({
+const reachPast = (outer     , box     )           => ({
   left: box.left - outer.left,
   top: box.top - outer.top,
   right: outer.right - box.right,
@@ -37,7 +44,7 @@ const reachPast = (outer, box) => ({
 
 // The room the marks round `subject` take past `box`, its box, on each side, for a
 // surface that stands `gap` past them; none where no part of the subject shows.
-export function markRoom(subject, box, gap) {
+export function markRoom(subject         , box     , gap        )           {
   const own = markedBox(subject);
   if (!own) return { left: 0, top: 0, right: 0, bottom: 0 };
   const room = reachPast(own, box);

@@ -1,8 +1,9 @@
-// Compiled from control-labels.ts by build/typescript.mjs; edit that file.
-/* Leaf's search field; an ordinary host needs no page services to build one. Which
+/* Compiled from control-labels.ts by build/typescript.mjs; edit that file. */ /* Leaf's search field; an ordinary host needs no page services to build one. Which
    kind of word a label is, and the markers that say so, is base/ui-marks.js's. */
 import { searchFieldMarks } from "../lib/controls.js";
 import { keepFieldKeys } from "../base/field-keys.js";
+
+
 
 // Runtime searches share the vendor's native editor, frame and focus band. Callers
 // own their query and results; an auxiliary reading, such as a match count, belongs
@@ -13,13 +14,16 @@ import { keepFieldKeys } from "../base/field-keys.js";
 // `asSearchField` from a Mount, as the Page Map does (panel/page-map-dialog.ts).
 
 /** Make `field`, a `wa-input` carrying the marks' attributes, Leaf's search field. */
-export function asSearchField(field, { properties }) {
+export function asSearchField(
+  field                                   ,
+  { properties }                                     ,
+) {
   Object.assign(field, properties);
   keepFieldKeys(field);
   return field;
 }
 
-export function searchField(cls, options) {
+export function searchField(cls        , options               ) {
   const marks = searchFieldMarks(cls, options);
   const field = document.createElement("wa-input");
   for (const [name, value] of Object.entries(marks.attributes))

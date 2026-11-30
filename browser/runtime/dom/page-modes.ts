@@ -30,6 +30,10 @@ export type PageModeOptions = {
   /** True when the mode borrows the panel's row over an open panel view or margin card
    * (page search) instead of closing the view. */
   keepsView?: boolean;
+  /** Draws the mode's own stance once the modes it replaces have exited and before
+   * open surfaces yield, so neither an exiting mode nor a yielding view paints over a
+   * stance drawn for the other. */
+  stand?: () => void;
 };
 
 type ModeEntry = {
@@ -61,17 +65,19 @@ export function onPageModesLeave(fn: () => void): () => void {
 }
 
 /** Claim the page-mode slot for `id`, exiting any incompatible active modes first
- * (innermost first) and notifying surfaces that yield to page modes. Passing `nestIn`
- * keeps that parent mode standing underneath `id`. */
+ * (innermost first), standing the mode (`stand`), and then notifying surfaces that
+ * yield to page modes. Passing `nestIn` keeps that parent mode standing underneath
+ * `id`. */
 export function enterPageMode(
   id: string,
   exit: () => void,
   options: PageModeOptions = {},
 ): void {
-  const { nestIn } = options;
+  const { nestIn, stand } = options;
   const top = active.at(-1);
   if (top?.id === id) {
     top.exit = exit;
+    stand?.();
     return;
   }
   // Pop before calling `exit` so a re-entrant `leavePageMode` is a no-op.
@@ -83,6 +89,7 @@ export function enterPageMode(
     const [entry] = active.splice(index, 1);
     entry?.exit();
   }
+  stand?.();
   for (const yieldSurface of [...modeYields]) yieldSurface(options);
   const kept = active.find((entry) => entry.id === id);
   if (kept) kept.exit = exit;

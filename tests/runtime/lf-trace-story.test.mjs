@@ -267,6 +267,12 @@ const saved = JSON.stringify({
   pace: "review",
 });
 
+// The same view, zoomed to twice the fit.
+const zoomed = JSON.stringify({
+  ...JSON.parse(saved),
+  views: { s: { ...JSON.parse(saved).views.s, image: { width: 2, x: 0, y: 0 } } },
+});
+
 test("a view the tab kept for this recording is where it opens", () =>
   story(
     (s) => {
@@ -371,9 +377,9 @@ test("a page with no image shows none, so no capture stands for it", () =>
   ));
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
-
-test("a recording taken out and put back in a later task keeps how the user looked at it", async () => {
-  // happy-dom's form internals lack the validity the scope chooser's radios read.
+// Gives happy-dom's form internals the validity the scope chooser's radios read, and
+// says how to take it back.
+const formInternals = () => {
   const attach = HTMLElement.prototype.attachInternals;
   HTMLElement.prototype.attachInternals = function () {
     const internals = attach.call(this);
@@ -387,6 +393,13 @@ test("a recording taken out and put back in a later task keeps how the user look
       willValidate: false,
     });
   };
+  return () => {
+    HTMLElement.prototype.attachInternals = attach;
+  };
+};
+
+test("a recording taken out and put back in a later task keeps how the user looked at it", async () => {
+  const restore = formInternals();
   const el = /** @type {HTMLElement & {value: unknown, pairedMoment: unknown}} */ (
     document.createElement("lf-trace")
   );
@@ -448,7 +461,7 @@ test("a recording taken out and put back in a later task keeps how the user look
   } finally {
     el.remove();
     tabStore.set("trace-view:kept-trace", null);
-    HTMLElement.prototype.attachInternals = attach;
+    restore();
   }
 });
 
@@ -496,11 +509,27 @@ test("a fit asked for before the recording arrives replaces the view the tab kep
       kept(s);
       assert.equal(here(s.model).image, null);
     },
-    {
-      value: undefined,
-      saved: JSON.stringify({
-        ...JSON.parse(saved),
-        views: { s: { ...JSON.parse(saved).views.s, image: { width: 2, x: 0, y: 0 } } },
-      }),
-    },
+    { value: undefined, saved: zoomed },
   ));
+
+test("a member asked to fit before its recording arrives reports the fit", async () => {
+  const el = /** @type {HTMLElement & {inspectionView: unknown}} */ (
+    document.createElement("lf-trace")
+  );
+  el.id = "fit-trace";
+  const restore = formInternals();
+  tabStore.set("trace-view:fit-trace", zoomed);
+  document.body.append(el);
+  try {
+    await settled();
+    assert.deepEqual(el.inspectionView, { width: 2, x: 0, y: 0 });
+    // A comparison reads the view as it leaves a member, to give the next one.
+    el.inspectionView = null;
+    await settled();
+    assert.equal(el.inspectionView, null);
+  } finally {
+    el.remove();
+    tabStore.set("trace-view:fit-trace", null);
+    restore();
+  }
+});

@@ -3634,10 +3634,10 @@ defineWidget("lf-trace", Trace, {
       },
     },
     inspectionView: {
+      // A view asked for before the recording arrives, a fit included, is the one it
+      // will show.
       get: (model) =>
-        model.archive === null
-          ? (model.pendingInspection?.view ?? null)
-          : here(model).image,
+        model.pendingInspection ? model.pendingInspection.view : here(model).image,
       set: (value) => {
         const view = Schema.decodeUnknownOption(Schema.NullOr(ImageView))(value);
         if (Option.isNone(view))

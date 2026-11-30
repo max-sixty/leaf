@@ -3044,12 +3044,8 @@ test("a chosen contribution offer retains its exact reading across a later updat
       activateContributionControl,
     )(chosen.reading.entries[0]);
     // What an entry says is its preview (annotations/preview.js).
-    const { render } = await import("/vendor/lit.js");
-    const said = (control) => {
-      const box = document.createElement("div");
-      render(control.lfPreview().name, box);
-      return box.textContent;
-    };
+    const { wordsText } = await import("/runtime/base/voice.js");
+    const said = (control) => wordsText(control.lfPreview().name);
     assert.match(said(before), /Before the update/);
     const after = materializeContributionControls(
       source.model,

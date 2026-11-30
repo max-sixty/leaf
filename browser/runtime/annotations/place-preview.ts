@@ -61,7 +61,6 @@
    shows only its name and words, since copying its drawing would carry its controls.
    Rejected: a clone of the place made inert, which repeats every id it holds and
    upgrades every widget in it. */
-import { html, nothing } from "/vendor/lit.js";
 import { fragmentTarget } from "../readings/anchor-resolution.js";
 import { leadingTitle, ownNaming } from "../readings/addressable-names.js";
 import { addressableWord } from "../lib/element-word.js";
@@ -91,9 +90,10 @@ import {
   headingAfter,
   partOver,
 } from "../records/thread/placement.js";
-import { leafSays, voiced } from "../base/voice.js";
+import { leafSays, voicedNodes } from "../base/voice.js";
 import { capitalized, counted, excerptWords, labelWords } from "../lib/words.js";
 import type { Words } from "../base/voice.js";
+import type { Draw } from "../base/preview-declaration.js";
 import type { Naming } from "../readings/addressable-names.js";
 
 type Part =
@@ -171,7 +171,8 @@ export function linkPreview(link: Element) {
 }
 
 /** A place on the page as a preview shows it (preview.js, `Preview`): its name, then
- * each of its parts and the conversations about it as a line of detail, so a face held to
+ * each of its parts and the conversations about it as a line of detail, each a view
+ * function the face draws with its builder (`Draw`), so a face held to
  * a short room keeps the parts that fit whole and cuts the one the room ends in
  * (preview.js, `fit`), in the face's excerpt room, about the place itself, so where the
  * page shows the place, the card stands clear of it rather than over what it previews. */
@@ -494,63 +495,70 @@ function question(element: Element): { words: Words; settled: boolean } | null {
 // How many conversations stand open about the place or anything in it, a heading's
 // about the part it heads, and the user's turn where one is theirs, as the outline's
 // owner gathered them (`conversationsAbout`).
-function conversations(place: Element) {
+function conversations(place: Element): Draw | null {
   const about = conversationsAbout(place);
   if (!about) return null;
-  return html`<span class="lf-place-foot"
-    ><span>${counted(about.threads, "thread")}</span>${
-      about.turn
-        ? html`<span class="lf-place-turn">${voiced(about.turn.word)}</span>`
-        : nothing
-    }</span
-  >`;
+  return (h) =>
+    h.span
+      .class("lf-place-foot")
+      .children(
+        h.span.children(counted(about.threads, "thread")),
+        about.turn
+          ? h.span.class("lf-place-turn").children(...voicedNodes(h, about.turn.word))
+          : null,
+      );
 }
 
-function partView(part: Part) {
-  switch (part.kind) {
-    case "heading":
-      return html`<span class="lf-place-heading">${part.words}</span>`;
-    case "text":
-      return html`<span class="lf-place-text">${part.words}</span>`;
-    case "state":
-      return html`<span class="lf-place-state">${voiced(part.words)}</span>`;
-    case "code":
-      return html`<span class="lf-place-code">${part.lines}</span>`;
-    case "figure":
-      return html`<span class="lf-place-figure"
-        ><img src=${part.src} alt="" />${
-          part.caption
-            ? html`<span class="lf-place-text">${part.caption}</span>`
-            : nothing
-        }</span
-      >`;
-    case "list":
-      return html`<span class="lf-place-list"
-        >${part.items.map(
-          (item) =>
-            html`<span class="lf-place-item" ?data-lf-chosen=${item.chosen}
-              >${item.words}</span
-            >`,
-        )}${more(part.more)}</span
-      >`;
-    case "table":
-      return html`<span
-        class="lf-place-table"
-        style=${`--lf-columns: ${Math.max(...part.rows.map((row) => row.length))}`}
-        >${part.rows.map(
-          (row) =>
-            html`<span class="lf-place-row"
-              >${row.map(
-                (cell) =>
-                  html`<span class="lf-place-cell" ?data-lf-head=${cell.head}
-                    >${cell.words}</span
-                  >`,
-              )}</span
-            >`,
-        )}${more(part.more)}</span
-      >`;
-  }
-}
-
-const more = (words: string | null) =>
-  words ? html`<span class="lf-place-more">${words}</span>` : nothing;
+// A part as the preview's face draws it, with the face's builder.
+const partView =
+  (part: Part): Draw =>
+  (h) => {
+    const words = (kind: string, said: string) =>
+      h.span.class(`lf-place-${kind}`).children(said);
+    const more = (said: string | null) => (said ? words("more", said) : null);
+    switch (part.kind) {
+      case "heading":
+      case "text":
+        return words(part.kind, part.words);
+      case "state":
+        return h.span.class("lf-place-state").children(...voicedNodes(h, part.words));
+      case "code":
+        return words("code", part.lines);
+      case "figure":
+        return h.span
+          .class("lf-place-figure")
+          .children(
+            h.img.attr("src", part.src).attr("alt", ""),
+            part.caption ? words("text", part.caption) : null,
+          );
+      case "list":
+        return h.span.class("lf-place-list").children(
+          ...part.items.map((item) =>
+            h.span
+              .class("lf-place-item")
+              .attr("data-lf-chosen", item.chosen ? "" : undefined)
+              .children(item.words),
+          ),
+          more(part.more),
+        );
+      case "table":
+        return h.span
+          .class("lf-place-table")
+          .style({
+            "--lf-columns": String(Math.max(...part.rows.map((row) => row.length))),
+          })
+          .children(
+            ...part.rows.map((row) =>
+              h.span.class("lf-place-row").children(
+                ...row.map((cell) =>
+                  h.span
+                    .class("lf-place-cell")
+                    .attr("data-lf-head", cell.head ? "" : undefined)
+                    .children(cell.words),
+                ),
+              ),
+            ),
+            more(part.more),
+          );
+    }
+  };

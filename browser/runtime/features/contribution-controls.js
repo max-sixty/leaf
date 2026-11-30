@@ -8,7 +8,7 @@ import { html, render } from "/vendor/lit.js";
 import { untracked } from "/vendor/signals-core.js";
 import { iconTemplate } from "../lib/icons.js";
 import { progressFace, workflowWord } from "../records/thread/workflow.js";
-import { agentSays, linesOf, saidBy, voiced } from "../base/voice.js";
+import { agentSays, linesOf, saidBy } from "../base/voice.js";
 import { agentName, readPart } from "../state/semantic-state.js";
 import { offerActionElement } from "../lib/controls.js";
 import { keeps, inlineStyle } from "../lib/keeps.js";
@@ -267,12 +267,12 @@ function entryPreview() {
     )
     .flatMap((part, index) => (index ? [" · ", part] : [part]));
   return {
-    name: record.voice ? voiced(saidBy(record.voice, label)) : label,
+    name: record.voice ? saidBy(record.voice, label) : label,
     about: closestAcross(this, "[data-lf-margin-for]")?.lfTarget ?? null,
     detail: [
       // A context of several lines says each on its own (base/voice.js, `linesOf`).
-      ...(record.context ? linesOf(record.context).map(voiced) : []),
-      more.length ? voiced(more) : null,
+      ...(record.context ? linesOf(record.context) : []),
+      more.length ? more : null,
     ],
   };
 }

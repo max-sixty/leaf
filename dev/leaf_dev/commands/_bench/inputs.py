@@ -51,6 +51,8 @@ BENCH_DIAL = "#bench-dial"
 FILM_PLAY = "lf-sort-film .sort-play, lf-merge-film .film-play"
 # A row of the margin, which a page whose Page Map lists anything holds.
 MARGIN_ROW = "[data-lf-margin-for]"
+# The margin entry of section 1, where `crowd` puts every thread and `passages` one.
+ENTRY = '[data-lf-margin-for="s1"] > .lf-margin-marker'
 
 # Leave nothing focused, put the scroller under the window's centre halfway down, less
 # half of `band`: the page, then any scroller inside it there, as a text document's
@@ -451,6 +453,21 @@ def hover_step(tab: Tab) -> None:
     it, as a reader's hand drifts over what they read."""
     lines = sum(WAYS[: tab.sample % len(WAYS) + 1])
     tab.page.mouse.move(tab.target["x"], tab.target["y"] + LINE * lines)
+
+
+def focus_entry(tab: Tab) -> Goals:
+    """Focus section 1's margin entry, whose preview lists the threads it holds, with
+    no preview standing, so `K` draws it afresh."""
+    tab.page.locator(ENTRY).first.focus()
+    if tab.page.evaluate("() => !!document.querySelector('#lf-preview:popover-open')"):
+        tab.page.keyboard.press("Escape")
+    tab.quiet(600)
+    return {}
+
+
+def preview_key(tab: Tab) -> None:
+    """Read the focused entry's preview (annotations/preview.js, `preview.show`)."""
+    tab.page.keyboard.press("Shift+K")
 
 
 def focus_chart(tab: Tab) -> Goals:
@@ -1162,6 +1179,7 @@ INPUTS: dict[str, Input] = {
         whole=True,
     ),
     "browse": Input(run_step, 16, open_tabs, each=False, after=300, needs=DOCUMENTS),
+    "preview": Input(preview_key, 8, focus_entry, after=100, needs=ENTRY),
 }
 
 

@@ -702,15 +702,13 @@ def test_a_notice_over_a_thread_s_field_ends_in_reply_and_its_key(browser, serve
     expect(placeholder.locator(".lf-key-badge")).to_have_text("c")
 
 
-def test_a_stance_entered_from_a_thread_owns_the_row_and_escape_ends_it_first(
+def test_entering_a_mode_closes_a_panel_thread_while_go_to_keeps_it_open(
     browser, serve
 ):
-    """A stance entered while a thread stands open in the panel owns the row: its ✕
-    takes the seat, the field's mode chip names it in a word right beside that ✕, as a
-    search's chip names its scope, and the reply box takes no words, offering neither
-    Reply nor its key; whose turn it is stays beside the leaf. Escape ends the stance
-    before the thread, since it came last, and the ✕ ends it too, leaving the thread
-    open with its Reply back."""
+    """Entering a page mode from an open panel thread closes the thread and owns the
+    row; arming the Go-to leader over an open thread keeps the thread open, makes its
+    reply box read-only, and closes Go-to on Escape or ✕ leaving the thread and its
+    Reply intact."""
     url = serve(LONG_PAGE)
     panel_comment(serve.page_dir, "Is the window long enough?")
     page = floating(browser, url)
@@ -721,10 +719,9 @@ def test_a_stance_entered_from_a_thread_owns_the_row_and_escape_ends_it_first(
     thread.focus()
     page.keyboard.press("w")
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
+    expect(thread).to_have_count(0)
     name = page.locator(".lf-fp-mode")
     expect(name).to_have_text("Draw")
-    expect(field(page)).to_have_attribute("data-lf-says", "turn")
-    expect(field(page)).not_to_have_attribute("placeholder", re.compile("Reply"))
     assert field(page).evaluate("el => el.readOnly")
     expect(lead(page)).not_to_have_text(re.compile("Draw"))
     leave = page.locator('.lf-fp-row > .lf-fp-exit[aria-label="Exit Draw mode"]')
@@ -733,24 +730,24 @@ def test_a_stance_entered_from_a_thread_owns_the_row_and_escape_ends_it_first(
     assert 0 <= seat["x"] - (named["x"] + named["width"]) < 12, (named, seat)
     page.keyboard.press("Escape")
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
-    expect(thread).to_be_visible()
     expect(name).to_be_hidden()
     expect(leave).to_have_count(0)
-    expect(field(page)).to_have_attribute("placeholder", re.compile("^Reply"))
     assert not field(page).evaluate("el => el.readOnly")
 
-    thread.focus()
-    page.keyboard.press("w")
-    leave.click()
-    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+    page.locator("body").focus()
+    page.keyboard.press("t")
     expect(thread).to_be_visible()
-
     thread.focus()
     page.keyboard.press("g")
     expect(name).to_have_text("Go to")
+    expect(field(page)).to_have_attribute("data-lf-says", "turn")
+    expect(field(page)).not_to_have_attribute("placeholder", re.compile("Reply"))
+    assert field(page).evaluate("el => el.readOnly")
     page.locator('.lf-fp-row > .lf-fp-exit[aria-label="Close Go to"]').click()
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
     expect(thread).to_be_visible()
+    expect(field(page)).to_have_attribute("placeholder", re.compile("^Reply"))
+    assert not field(page).evaluate("el => el.readOnly")
 
 
 def test_the_thread_walk_stands_on_each_thread_it_opens(browser, serve):
@@ -4603,8 +4600,8 @@ def test_a_mode_entered_from_the_panel_owns_the_row(browser, serve):
     word beside the ✕, which stands a symbol wide at the field's end, as far off the
     leaf as the field stood, the leaf keeping its place; the ✕ leaves the mode.
     A press on the field leaves the caret where it was and moves neither the field nor
-    its ✕, and `c`, which would write there, leaves it too. A thread opened in the mode,
-    as Threads is, closes before the mode on Escape, since it came last. Annotations
+    its ✕, and `c`, which would write there, leaves it too. Opening Threads exits the
+    mode cleanly (`leavePageModes`). Annotations
     also lists Select mode for a mouse, with the `s` that reaches it from the keyboard,
     since selecting words picks no widget or picture. The row previews nothing: it
     shows its words and key whole, and how the mode works is the command reference's
@@ -4659,8 +4656,12 @@ def test_a_mode_entered_from_the_panel_owns_the_row(browser, serve):
     page.keyboard.press("g")
     page.keyboard.press("Shift+T")
     expect(page.locator(panel_view("threads"))).to_be_visible()
+    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+    expect(exit_step).to_have_count(0)
     page.keyboard.press("Escape")
     expect(page.locator(panel_view("threads"))).to_have_count(0)
+    expect(field(page)).to_have_attribute("data-lf-says", "status")
+    page.keyboard.press("w")
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
     expect(close.locator("kbd")).to_have_text("esc")
     exit_step.click()

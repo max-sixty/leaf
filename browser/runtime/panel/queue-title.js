@@ -11,7 +11,6 @@ import { threadName } from "../records/thread/messages.js";
 /** The title On Me and On <agent> give an obligation record, whichever list it is on.
     @param {import("../state/semantic-application.js").ObligationRecord} record */
 export function queueTitle(record) {
-  // A thread a reaction opened is named too, by its emoji until it has a title.
   const thread = record.thread ? threadNamed(record.thread) : null;
   const topic = thread ? threadName(thread) : "";
   // An obligation's prompt, which a to-do's title is.

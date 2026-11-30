@@ -3,7 +3,8 @@
  * cards keep comments and native disclosures attached by GitHub id.
  *
  * A Mount uses HeldReading against the committed list. It reports bound data and
- * resolves datum navigation once the requested card draws. A collection Command
+ * resolves datum navigation once the requested card draws. The view states the live
+ * stories as the `stories` output (`Outputs`). A collection Command
  * takes one pass through GitHub with a copy of its retrieval state. Its progress
  * and result return to update, which decides what the feed draws next.
  */
@@ -17,7 +18,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { Outputs, declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import {
   clockValue,
   HeldReading,
@@ -153,8 +154,6 @@ const PresentFeed = Mount.makeStream(
         Effect.gen(function* () {
           const { host } = initial;
           let current = initial;
-          /** @type {typeof Reading.Type} */
-          let output = null;
           /** @type {Map<string, PromiseWithResolvers<void>>} */
           const reveals = new Map();
           yield* Effect.addFinalizer(() =>
@@ -183,11 +182,6 @@ const PresentFeed = Mount.makeStream(
               Effect.sync(() => {
                 current = args;
                 const { live, shown, visible } = args;
-                if (live && live !== output) {
-                  output = live;
-                  Reflect.set(host, "stories", live);
-                  host.dispatchEvent(new Event("change"));
-                }
                 if (shown) {
                   host.dispatchEvent(
                     new CustomEvent("drawn", {
@@ -540,6 +534,7 @@ export const RepoFeed = Html.component({
       return root.children(
         h.p
           .class("feed-empty")
+          .onMount(Outputs({ stories: live }))
           .children(
             "The stream is waiting for its first collection of repository changes.",
           ),
@@ -552,6 +547,7 @@ export const RepoFeed = Html.component({
     return root.children(
       h.div
         .class("feed-layout")
+        .onMount(Outputs({ stories: live }))
         .children(
           sidebar(h, distance),
           h.div
@@ -939,11 +935,19 @@ defineWidget("lf-repo-feed", RepoFeed, {
     if (!presented)
       page.addEventListener("lf-presentation", reread, { once: true, signal });
     const { value, stories } = host;
-    // A property setter updates the view. Its draw reports when to read a new source.
+    // A property setter updates the view. Its draw reports when to read a new source,
+    // and its `change` when the `stories` output has moved.
     host.addEventListener(
       "drawn",
       () => {
-        if (host.value !== value || host.stories !== stories) reread();
+        if (host.value !== value) reread();
+      },
+      { signal },
+    );
+    host.addEventListener(
+      "change",
+      (event) => {
+        if (event.target === host && host.stories !== stories) reread();
       },
       { signal },
     );

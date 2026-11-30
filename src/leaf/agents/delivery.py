@@ -1262,7 +1262,8 @@ def wake_inputs(batch: list[dict], work: "WorkState") -> list[dict]:
 
     A settled thread input has already had its meaning answered, even when its
     delivery was never received. Unsettled inputs read their existing canonical
-    workflow. A completed receipt advances the cursor, so handed input is absent
+    workflow. A reaction of the user's owes no answer, so it has no workflow and
+    wakes as other attention does (`events.users_reaction`). A completed receipt advances the cursor, so handed input is absent
     from this unreceived batch, except an update still owed an answer whose owner
     holds no usable `answer.ref`, as on a page that changed hands, which
     `deliverable` hands over again (`unreferenced`). An opened record without the
@@ -1273,6 +1274,7 @@ def wake_inputs(batch: list[dict], work: "WorkState") -> list[dict]:
     advice rides in the batch beside such input (`deliverable`) and wakes nobody,
     even once that input has settled.
     """
+    from leaf.log.events import users_reaction
     from leaf.records.workflows import agent_inputs
 
     agents = agent_inputs(work.durable)
@@ -1280,7 +1282,11 @@ def wake_inputs(batch: list[dict], work: "WorkState") -> list[dict]:
     for event in batch:
         if not requires_agent_attention(event):
             continue
-        if event["kind"] in kinds_declaring("message") and event["id"] not in agents:
+        if (
+            event["kind"] in kinds_declaring("message")
+            and not users_reaction(event)
+            and event["id"] not in agents
+        ):
             continue
         pending.append(event)
     return pending

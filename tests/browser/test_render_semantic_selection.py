@@ -212,17 +212,37 @@ def test_target_picker_takes_a_margin_press_as_the_target_it_stands_by(browser, 
 
 
 def test_select_element_obeys_covering_surfaces_and_pointer_modes(browser, serve):
-    """The picker shares Design targets, while Draw mode owns input."""
+    """Select and page search nest inside Design mode (keeping Design targets), and
+    replace Draw mode through the shared activity slot."""
     page = open_page(browser, serve(TARGETS_PAGE))
-    for key, available in (("l", True), ("w", False)):
-        page.keyboard.press(key)
-        assert ("target.picker.open" in available_commands(page)) is available, key
-        # Text search remains available inside these pointer modes.
-        page.keyboard.press("/")
-        page.get_by_role("searchbox", name="Search page text").fill("paragraph")
-        expect(page.locator(".lf-page-search-match")).not_to_have_count(0)
-        page.keyboard.press("Escape")
-        page.keyboard.press("Escape")
+    page.keyboard.press("l")
+    assert "target.picker.open" in available_commands(page)
+    page.keyboard.press("/")
+    page.get_by_role("searchbox", name="Search page text").fill("paragraph")
+    expect(page.locator(".lf-page-search-match")).not_to_have_count(0)
+    page.keyboard.press("Escape")
+    # Leaving nested search returns to Design mode.
+    expect(page.locator(".lf-fp-mode")).to_have_text("Design")
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-fp-mode")).to_be_hidden()
+
+    page.keyboard.press("w")
+    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
+    assert "target.picker.open" in available_commands(page)
+    page.keyboard.press("/")
+    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+    page.get_by_role("searchbox", name="Search page text").fill("paragraph")
+    expect(page.locator(".lf-page-search-match")).not_to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-fp-mode")).to_be_hidden()
+
+    page.keyboard.press("w")
+    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
+    page.keyboard.press("s")
+    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+    expect(page.locator(".lf-fp-mode")).to_have_text("Select")
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-fp-mode")).to_be_hidden()
 
 
 def test_the_picker_s_way_out_stays_available_across_pointer_changes(browser, serve):

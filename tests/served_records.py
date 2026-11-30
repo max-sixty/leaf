@@ -341,10 +341,6 @@ def build() -> dict:
             },
             # The agent asked the user a question, the only thing On Me holds.
             "question": served_answer(PAGE, (QUESTION,)),
-            # The user's reaction on the page, which the agent owes an answer.
-            "a reaction waiting": served_answer(
-                PAGE, ({"kind": "comment", "emoji": "✂️"},)
-            ),
             "queues on both sides": served_reading(
                 OBLIGATION_PAGE,
                 BOTH_SIDES,

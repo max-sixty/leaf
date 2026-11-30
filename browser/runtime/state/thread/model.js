@@ -1,8 +1,8 @@
 // Compiled from model.ts by build/typescript.mjs; edit that file.
 /* Pure thread structure and turn-taking projected by the server.
 
-   A reaction is a message whose content is an emoji, and takes its turn as words do
-   (events.md, "Reactions"). Every drawing of a thread, a card or the message parts a
+   A reaction is a message whose content is an emoji; the user's reaches the agent but
+   owes it no answer (events.md, "Reactions"). Every drawing of a thread, a card or the message parts a
    presentation names (records/thread/primary-reader.js), shows its turns: each message
    but the user's reactions on the agent's messages, which stand as chips in the strip
    of the message they are on. So a thread a reaction opened opens on its emoji, and an
@@ -300,7 +300,8 @@ export function foldThreads(threads, gestures) {
       if (!named) continue;
       const thread = own(named);
       thread.msgs = [...thread.msgs, gesture];
-      thread.resolved = null;
+      // A reaction leaves a closed thread closed (`events._resumes`).
+      if (!gesture.emoji) thread.resolved = null;
     } else if (gesture.kind === "edit") {
       // An edit shows as its message's new words, and is a turn as a reply is, under
       // the edit's own pending id (`events.exchange`).

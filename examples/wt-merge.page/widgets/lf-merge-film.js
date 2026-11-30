@@ -3,7 +3,8 @@
 // and its native disclosure in place when the film crosses that boundary.
 //
 // The film opens on the complete setup. Step buttons invoke --seek to hold a step's
-// outcome. Steps reads frame after change says the new drawing has committed.
+// outcome. The view states the frame it draws as the frame output, and Steps reads it
+// after change says the new drawing has committed.
 
 import {
   Command,
@@ -20,7 +21,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { declare, defineWidget, Keys } from "/runtime/effect-widget.js";
+import { declare, defineWidget, Keys, Outputs } from "/runtime/effect-widget.js";
 
 import { frameFor, scrollIntoView, shownWindow } from "/runtime/widget-api.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
@@ -236,7 +237,6 @@ const PublishFrame = Mount.make(
         Effect.sync(() => {
           if (!drawing.isConnected) return;
           layoutChanged(drawing);
-          drawing.closest("lf-merge-film")?.dispatchEvent(new Event("change"));
         }),
       ),
     ).pipe(Effect.as(Component.noop)),
@@ -534,6 +534,7 @@ export const MergeFilm = Html.component({
       .children(
         h.p
           .class("film-caption")
+          .onMount(Outputs({ frame: reading(model) }))
           .attrs(words)
           .attr("data-tone", current.captionTone)
           .children(current.caption),
@@ -624,11 +625,6 @@ export const MergeFilm = Html.component({
   },
 });
 
-const readOnly = () => {
-  throw new TypeError("Film frame is read-only");
-};
-
 defineWidget("lf-merge-film", MergeFilm, {
   inputs: (host) => ({ id: host.id }),
-  members: { frame: { get: reading, set: readOnly } },
 });

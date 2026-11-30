@@ -25,8 +25,7 @@
         "CHROME_PATH",
         "CHROME_BIN",
         "PLAYWRIGHT_NODEJS_PATH",
-        "SSH_CONNECTION",
-        "LEAF_PAGE_COMMIT"
+        "SSH_CONNECTION"
       ],
       "tool_timeout_sec": 300
     }

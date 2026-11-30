@@ -13,6 +13,7 @@
    the next for as long as what it is made from holds still (`keptEntry`), so a reader
    learns whether an entry changed by comparing the two. */
 import { share } from "../base/snapshot.js";
+import { leavePageModes } from "../dom/page-modes.js";
 import { replyIsEditing } from "../records/thread/replies.js";
 import { KINDS } from "../base/contribution-model.js";
 import { excerptWords, labelWords } from "../lib/words.js";
@@ -603,7 +604,10 @@ export function createAnnotationInventory({
       // drafts list publishes no keystroke, so words copied here would go stale.
       text: `${draftSends(draft)} draft`,
       context: leafSays(draftSends(draft)),
-      activate: (route) => resumeDraft(draft.context, route),
+      activate: (route) => {
+        leavePageModes();
+        return resumeDraft(draft.context, route);
+      },
     });
     const threadDrafts = new Map<string, LiveItem[]>();
     const placedDrafts = [];

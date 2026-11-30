@@ -66,10 +66,10 @@ const STACK: readonly (string | typeof ELEMENTS | typeof PAGE | typeof RUNGS)[] 
   // A heading or the section it opens, whose link Enter copies (records/heading-links.js).
   "heading",
   // The modes keep their own letters here and declare their Escape on the ladder,
-  // because a mode is the stance the whole page is in and a surface opened while one
-  // holds is opened inside it: a view the floating panel opens in Design mode comes off
-  // first. A mode entered over a view comes off before it: the panel's rung yields to it
-  // (panel/floating-panel.js, `openedIn`).
+  // because a mode is a stance over the whole page and surfaces opened inside it
+  // (such as a composer, the leaf's menu, or a forced last-resort thread landing) close
+  // first. Entering a mode closes open panel views unless the mode sets `keepsView`
+  // (`dom/page-modes.js`).
   "draw mode",
   "design mode",
   PAGE,

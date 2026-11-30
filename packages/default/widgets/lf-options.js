@@ -140,11 +140,11 @@
  *   turns gestures into Leaf's services (`RecordAction`, `TakeBack`), and one Mount on
  *   its slot (`ShowChoice`) does what only a host's own code can: it writes the light
  *   DOM record above, gives each option its face (the `face` property, which the
- *   option's widget declares, as a host sets `state`), states the group's `choice`
- *   output on the host, and hears the host's events — a click on
- *   an option's own words, an invoker command, `beforematch` — as messages. The add
- *   field is an editor Leaf hosts, so a Mount of its own builds it
- *   (lf-options-addition.js). */
+ *   option's widget declares, as a host sets `state`), and hears the host's events —
+ *   a click on an option's own words, an invoker command, `beforematch` — as
+ *   messages. The view states the group's `choice` output with `Outputs`, on a hidden
+ *   node of its own, since every other node it draws holds a Mount. The add field is
+ *   an editor Leaf hosts, so a Mount of its own builds it (lf-options-addition.js). */
 import {
   Command,
   Effect,
@@ -165,7 +165,7 @@ import {
   scrollIntoView,
   tabStore,
 } from "/runtime/widget-api.js";
-import { Keys, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { Keys, Outputs, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { RecordAction, KeepInTab, TakeBack } from "/runtime/widget-services.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -596,6 +596,7 @@ export const Options = Html.component({
         },
       };
     });
+    const choice = choiceOutput(options, picked, available(state, "choose"));
     const numbered = new Set(model.numbered);
     const fresh = identitiesOf(
       props,
@@ -628,7 +629,7 @@ export const Options = Html.component({
               collapsed,
               numbered: choosable,
               fresh,
-              choice: choiceOutput(options, picked, available(state, "choose")),
+              choice,
             },
           }),
         ),
@@ -677,6 +678,7 @@ export const Options = Html.component({
                   .children("Done", KeyBadge(h)),
               )
           : null,
+        h.span.attr("hidden", "").onMount(Outputs({ choice })),
       );
   },
 });
@@ -688,7 +690,6 @@ const drawnBy = new WeakMap();
 class GroupLight {
   /** @type {any} */
   args = null;
-  #choiceSaid = "null";
   // The options this group's `add`s drew and the marker after them, kept by the host
   // across mounts, since they stand in its light tree after its root closes: a group
   // put back on the page takes up the nodes it drew rather than drawing them again.
@@ -747,7 +748,6 @@ class GroupLight {
         option.removeAttribute("hidden");
     }
     this.#controls();
-    this.#hold(args.choice);
     // A command the view numbered after the rest, now drawn, keeps its digit.
     if (args.fresh.length) this.send(OptionsMessage.Numbered({ ids: args.fresh }));
   }
@@ -765,16 +765,6 @@ class GroupLight {
     const was = row.ariaControlsElements ?? [];
     if (was.length !== options.length || was.some((el, i) => el !== options[i]))
       row.ariaControlsElements = options;
-  }
-
-  // The `choice` output, said with `change` each time it moves.
-  /** @param {any} choice */
-  #hold(choice) {
-    const said = JSON.stringify(choice);
-    if (said === this.#choiceSaid) return;
-    this.#choiceSaid = said;
-    /** @type {any} */ (this.host).choice = choice;
-    this.host.dispatchEvent(new Event("change"));
   }
 
   // A click ending a drag-select belongs to the selection rather than the option. A
@@ -798,7 +788,9 @@ class GroupLight {
 
   // Record the pick a `--choose` asks for: the one option whose value the sending
   // button's `value` names, or the empty pick for the empty string, named by the words
-  // the button says. Refused where the group takes no such pick.
+  // the button says. Refused where the group takes no such pick. It matches the
+  // options of the latest draw, which `update` picks among, rather than the `choice`
+  // output, which follows them once that draw commits.
   #command = (/** @type {Event} */ event) => {
     const { command, source } = /** @type {CommandEvent} */ (event);
     if (command !== "--choose") return;

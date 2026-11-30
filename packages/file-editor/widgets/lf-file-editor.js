@@ -21,7 +21,8 @@
  * page's server gives it and keyed by its binding, with the open one `current`, so a
  * navigator beside it lists them, and the open file's name and its text as the reader
  * has it, saved or not, as its `text` output, so a reading bound to it, such as a
- * Markdown preview, follows their typing once it rests (`heldText`). A reveal of a
+ * Markdown preview, follows their typing once it rests (`heldText`). The view states
+ * both with `Outputs` (`filesOf`, `textOf`). A reveal of a
  * binding (`NavigateToDatum`, a link to `#<editor>:<binding>`) opens that file. Which
  * file is open is how this tab looks at the files, not a change to them, so it enters
  * no log; a reload opens the one its address names, else the first. Each file keeps
@@ -98,7 +99,7 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, declare, Keys } from "/runtime/effect-widget.js";
+import { defineWidget, declare, Keys, Outputs } from "/runtime/effect-widget.js";
 import {
   afterPresentation,
   boundFile,
@@ -228,6 +229,32 @@ const saveKey = (hostId, binding) => `file:${hostId}:${binding}`;
 const label = (props, file) =>
   props.labels[file.binding] ?? file.base?.label ?? file.binding;
 const published = (file) => (file.base ? file.text : null);
+
+// The `files` output: each file the page's server names, one row a path, with the open
+// one `current`. The rows are built once for each set of labels, so a keystroke costs
+// nothing here however many files the editor binds.
+const rowsOf = new WeakMap();
+const filesOf = (model, { labels, bindings }) => {
+  let files = rowsOf.get(labels);
+  if (!files) {
+    const seen = new Set();
+    files = bindings.flatMap((key) => {
+      const path = labels[key];
+      if (!path || seen.has(path)) return [];
+      seen.add(path);
+      return [{ path, key }];
+    });
+    rowsOf.set(labels, files);
+  }
+  const current = labels[model.open.binding];
+  return files.length ? { files, ...(current && { current }) } : null;
+};
+
+// The `text` output: the open file's name and its text as the reader has it.
+const textOf = (model, props) =>
+  model.heldText === null
+    ? null
+    : { key: model.open.binding, name: label(props, model.open), text: model.heldText };
 
 function initialFile(binding, draft) {
   return {
@@ -946,65 +973,6 @@ const BindEditor = Mount.makeStream(
     ),
 );
 
-const Publish = Mount.makeStream(
-  "PublishFileEditorOutputs",
-  {
-    args: {
-      host: Props.fields.host,
-      bindings: Props.fields.bindings,
-      labels: Props.fields.labels,
-      binding: Schema.String,
-      name: Schema.String,
-      words: Model.fields.heldText,
-    },
-  },
-  (_node, _args, changes) =>
-    // Keep the navigator's list while typing. Only a new label or a different open
-    // file rebuilds it. One path may have several bindings, and has just one row.
-    Stream.unwrap(
-      Effect.sync(() => {
-        let labels;
-        let binding;
-        let text;
-        return Stream.map(changes, (next) => {
-          let changed = false;
-          if (labels !== next.labels || binding !== next.binding) {
-            const seen = new Set();
-            const files = next.bindings.flatMap((key) => {
-              const path = next.labels[key];
-              if (!path || seen.has(path)) return [];
-              seen.add(path);
-              return [{ path, key }];
-            });
-            const current = next.labels[next.binding];
-            Object.assign(next.host, {
-              files: files.length ? { files, ...(current && { current }) } : null,
-            });
-            labels = next.labels;
-            binding = next.binding;
-            changed = true;
-          }
-          if (
-            next.words === null
-              ? text !== null
-              : text?.text !== next.words ||
-                text.key !== next.binding ||
-                text.name !== next.name
-          ) {
-            text =
-              next.words === null
-                ? null
-                : { key: next.binding, name: next.name, text: next.words };
-            Object.assign(next.host, { text });
-            changed = true;
-          }
-          if (changed) next.host.dispatchEvent(new Event("change"));
-          return Component.noop;
-        });
-      }),
-    ),
-);
-
 const CompareVersions = Mount.make(
   "CompareFileVersions",
   { args: { text: Schema.String, original: Schema.String, filename: Schema.String } },
@@ -1043,8 +1011,8 @@ const MENU_CHOICES = [
 ];
 
 function draw(h, model, props) {
-  const { open, heldText, menuOpen, choice } = model;
-  const { host, labels, bindings, writable } = props;
+  const { open, menuOpen, choice } = model;
+  const { host, labels, writable } = props;
   const { latest, failure, base, comparing } = open;
   const busy = open.request !== null && writable;
   const name = label(props, open);
@@ -1069,16 +1037,7 @@ function draw(h, model, props) {
     .children(
       h.div
         .class("lf-file-editor-head")
-        .onMount(
-          Publish({
-            host,
-            labels,
-            bindings,
-            binding: open.binding,
-            name,
-            words: heldText,
-          }),
-        )
+        .onMount(Outputs({ files: filesOf(model, props), text: textOf(model, props) }))
         .children(
           h.span.class("lf-file-editor-name").attr("data-lf-scroll", "").children(name),
           h.span

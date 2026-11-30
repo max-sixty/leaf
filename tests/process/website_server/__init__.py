@@ -55,6 +55,27 @@ def _no_harness_outlives_its_test_fixture(monkeypatch):
         harness.close()
 
 
+@pytest.fixture(name="_no_publications_outlive_their_test", autouse=True)
+def _no_publications_outlive_their_test_fixture(monkeypatch):
+    """Close every server's publications a test made, as `_no_harness_outlives_its_test`
+    closes every harness, so no follower of one test's page publishes into the next
+    test's page store, which the process's environment names by then. `restore` makes
+    them, so the sweep takes every construction."""
+    from leaf_website import storage
+
+    made = []
+
+    class Swept(storage.Publications):
+        def __init__(self, *arguments, **named):
+            super().__init__(*arguments, **named)
+            made.append(self)
+
+    monkeypatch.setattr(storage, "Publications", Swept)
+    yield
+    for publications in made:
+        publications.close()
+
+
 # The response headers as the message, not a plain dict: header names are
 # case-insensitive and arrive lowercased, as they do in a browser.
 def get(url: str) -> tuple[bytes, Message]:

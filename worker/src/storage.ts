@@ -32,8 +32,9 @@
  * it as a local Leaf serves a page an earlier Leaf wrote. A captured response names the
  * assets of the release whose container captured it, so the store keeps that release
  * beside each committed page and serves the page's responses only to it; under another
- * release the request wakes the container, which serves the page on its own runtime;
- * its first read of the page, a transaction like any write, saves the responses again.
+ * release the request wakes the container, which serves the page on its own runtime
+ * and saves the page's responses again after its first request on the page
+ * (`Publications` in `worker/leaf_website/storage.py`).
  * Each request a container makes names the release its image runs (`Leaf-Release`).
  * A container running when a deploy lands keeps the previous image until its session's
  * first request after the deploy stops it (`LeafSession` in `index.ts`). The session

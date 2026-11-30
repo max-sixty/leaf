@@ -65,6 +65,7 @@ import {
   pageScope,
   pageScopes,
 } from "../../dom/keyboard/register.js";
+import { enterPageMode, leavePageMode } from "../../dom/page-modes.js";
 import { inChrome } from "../../base/ui-marks.js";
 import type { Segment } from "../../readings/passages.js";
 import type { AimTarget } from "../../readings/anchor-resolution.js";
@@ -149,7 +150,6 @@ export type TargetPickerOptions = {
   scrollToPassage: ReturnType<typeof createAnchorTravel>["scrollToPassage"];
   commentOnTarget: (target: PickerTarget) => unknown;
   updateFab: () => unknown;
-  pointerModeActive: () => boolean;
   readTargets: () => PickerTarget[];
   armChanged: () => unknown;
   searchInPanel: (reading: {
@@ -167,13 +167,12 @@ export function createTargetPicker({
   scrollToPassage,
   commentOnTarget,
   updateFab,
-  pointerModeActive,
   readTargets,
   armChanged,
   searchInPanel,
 }: TargetPickerOptions) {
   const searchQuery = () => pageSearchInput.value?.trim() ?? "";
-  const canChoose = () => anchoringIsReady() && !pointerModeActive();
+  const canChoose = () => anchoringIsReady();
 
   // Mode predicates feed tracked keyboard controls and the shared panel, so mode
   // changes publish themselves even when accepting a match retains its list.
@@ -310,10 +309,15 @@ export function createTargetPicker({
   ) {
     if (on && (!anchoringIsReady() || (mode === "hints" && !canChoose()))) return;
     if (on) {
+      enterPageMode("target-picker", () => closeTargetPicker(), {
+        nestIn: "design",
+        keepsView: mode === "search",
+      });
       openLayer(pageSearchInput);
       paintTargetPicker(on, mode);
       return;
     }
+    leavePageMode("target-picker");
     // An opener of nowhere hands back nothing, and `handBack` lets the user go.
     const landing = restore && targetPickerOpen();
     const opener = openerOf(pageSearchInput);

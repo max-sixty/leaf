@@ -21,8 +21,8 @@ from interact_support import (
 )
 
 from leaf.agents import inference
-from leaf.base import harness as harness_model
 from leaf.base import state as state_model
+from leaf.base.harnesses import antigravity as antigravity_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 
@@ -154,7 +154,7 @@ def test_pre_invocation_uses_pointer_above_48kb_cap(agy_claimed, capsys):
         capsys,
     )
     msg = out["injectSteps"][0]["systemMessage"]["systemMessage"]
-    limit = harness_model.AntigravityHarness.hook_context_bytes
+    limit = antigravity_model.AntigravityHarness.hook_context_bytes
     assert limit is not None
     assert len(msg.encode()) < limit
     assert "<leaf-delivery" in msg
@@ -169,7 +169,7 @@ def test_stop_allow_nudges_pending_input_after_closing_turn(
     page_dir, sid = agy_claimed
     nudged = []
     monkeypatch.setattr(
-        harness_model.AntigravityHarness, "input_wakes", lambda self: True
+        antigravity_model.AntigravityHarness, "input_wakes", lambda self: True
     )
     monkeypatch.setattr(session_model, "nudge_pending", lambda s: nudged.append(s))
     # Open turn, then mark page idle so Stop allows closing.
@@ -197,7 +197,7 @@ def test_antigravity_endpoint_matching_app_and_nonblocking_nudge(monkeypatch, tm
     fake_exe.write_text("#!/bin/sh\nexit 0\n")
     fake_exe.chmod(0o755)
     # Live Desktop App endpoint (current PID stands in for live LS).
-    harness_model.ANTIGRAVITY_APP_ENDPOINT.write(
+    antigravity_model.ANTIGRAVITY_APP_ENDPOINT.write(
         state_model.state_home() / "antigravity-app.json",
         {
             "address": "127.0.0.1:58802",
@@ -209,19 +209,19 @@ def test_antigravity_endpoint_matching_app_and_nonblocking_nudge(monkeypatch, tm
 
     # Dead session never falls back to the running Desktop App's endpoint.
     sid_dead = "agy-dead-cli"
-    harness_model.ANTIGRAVITY_ENDPOINT.write(
+    antigravity_model.ANTIGRAVITY_ENDPOINT.write(
         state_model.session_file(sid_dead, "antigravity"),
         {"address": "127.0.0.1:11111", "token": "", "pid": 999999},
     )
-    assert harness_model.antigravity_endpoint(sid_dead) is None
+    assert antigravity_model.antigravity_endpoint(sid_dead) is None
 
     # Sandboxed Desktop App session (no ANTIGRAVITY_LS_ADDRESS in env) inherits
     # the App endpoint when its language server PID matches.
     sid = "agy-mcp-conv"
     monkeypatch.delenv("ANTIGRAVITY_LS_ADDRESS", raising=False)
-    harness = harness_model.AntigravityHarness(sid, "Antigravity")
+    harness = antigravity_model.AntigravityHarness(sid, "Antigravity")
     harness.record_endpoint(os.getpid())
-    ep = harness_model.antigravity_endpoint(sid)
+    ep = antigravity_model.antigravity_endpoint(sid)
     assert ep is not None
     assert ep["address"] == "127.0.0.1:58802"
     assert ep["token"] == "fresh-tok"
@@ -231,10 +231,10 @@ def test_antigravity_endpoint_matching_app_and_nonblocking_nudge(monkeypatch, tm
     sid_empty = "agy-cli-empty-csrf"
     monkeypatch.setenv("ANTIGRAVITY_LS_ADDRESS", "127.0.0.1:54321")
     monkeypatch.setenv("ANTIGRAVITY_CSRF_TOKEN", "")
-    harness_model.AntigravityHarness(sid_empty, "Antigravity").record_endpoint(
+    antigravity_model.AntigravityHarness(sid_empty, "Antigravity").record_endpoint(
         os.getpid()
     )
-    ep_empty = harness_model.antigravity_endpoint(sid_empty)
+    ep_empty = antigravity_model.antigravity_endpoint(sid_empty)
     assert ep_empty is not None
     assert ep_empty["address"] == "127.0.0.1:54321"
     assert ep_empty["token"] == ""
@@ -269,11 +269,11 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
     """Desktop App's `ConversationService/GetConversation` drives `live_turn()`
     and `session_name()`; CLI's HTTP 404 is negative-cached per LS address."""
     sid = "agy-live-1"
-    harness_model.ANTIGRAVITY_ENDPOINT.write(
+    antigravity_model.ANTIGRAVITY_ENDPOINT.write(
         state_model.session_file(sid, "antigravity"),
         {"address": "127.0.0.1:58802", "token": "tok", "pid": os.getpid()},
     )
-    harness = harness_model.AntigravityHarness(sid, "Antigravity")
+    harness = antigravity_model.AntigravityHarness(sid, "Antigravity")
     responses = [
         {
             "annotations": {"title": "Build Antigravity plugin"},
@@ -313,9 +313,9 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
         ),
     )
     monkeypatch.setattr(
-        harness_model, "_antigravity_conversations", harness_model.Slot()
+        antigravity_model, "_antigravity_conversations", antigravity_model.Slot()
     )
-    harness_model._antigravity_no_conversation_service.clear()
+    antigravity_model._antigravity_no_conversation_service.clear()
 
     turn = harness.live_turn()
     assert turn == {
@@ -327,7 +327,7 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
 
     # Expire cache and verify IDLE + summary fallback.
     monkeypatch.setattr(
-        harness_model, "_antigravity_conversations", harness_model.Slot()
+        antigravity_model, "_antigravity_conversations", antigravity_model.Slot()
     )
     turn2 = harness.live_turn()
     assert turn2 == {
@@ -339,7 +339,7 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
 
     # CLI 404 negative cache: second call skips opener.open completely.
     sid_cli = "agy-cli-404"
-    harness_model.ANTIGRAVITY_ENDPOINT.write(
+    antigravity_model.ANTIGRAVITY_ENDPOINT.write(
         state_model.session_file(sid_cli, "antigravity"),
         {"address": "127.0.0.1:59999", "token": "tok", "pid": os.getpid()},
     )
@@ -356,7 +356,7 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
         "build_opener",
         lambda *_args: SimpleNamespace(open=fail_404),
     )
-    cli_harness = harness_model.AntigravityHarness(sid_cli, "Antigravity")
+    cli_harness = antigravity_model.AntigravityHarness(sid_cli, "Antigravity")
     assert cli_harness.live_turn() is None
     assert cli_harness.session_name() is None
     assert len(attempts) == 1
@@ -373,23 +373,23 @@ def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
     from leaf.records import activity as activity_model
 
     sid = "agy-busy-pin"
-    harness_model.ANTIGRAVITY_ENDPOINT.write(
+    antigravity_model.ANTIGRAVITY_ENDPOINT.write(
         state_model.session_file(sid, "antigravity"),
         {"address": "127.0.0.1:58803", "token": "tok", "pid": os.getpid()},
     )
-    harness = harness_model.AntigravityHarness(sid, "Antigravity")
+    harness = antigravity_model.AntigravityHarness(sid, "Antigravity")
 
     current_response: dict = {}
 
     def poll(run_state: str, update_time: str) -> dict | None:
         current_response["state"] = {"runState": run_state, "updateTime": update_time}
         monkeypatch.setattr(
-            harness_model, "_antigravity_conversations", harness_model.Slot()
+            antigravity_model, "_antigravity_conversations", antigravity_model.Slot()
         )
         return harness.live_turn()
 
     monkeypatch.setattr(
-        harness_model,
+        antigravity_model,
         "_fetch_antigravity_conversation",
         lambda _sid, _ep: dict(current_response),
     )
@@ -505,7 +505,7 @@ def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_
 
     # Wired into harness_generator for antigravity claims.
     gen = inference.harness_generator(
-        harness_model.AntigravityHarness("agy-1", "Antigravity")
+        antigravity_model.AntigravityHarness("agy-1", "Antigravity")
     )
     assert gen is not None
 
@@ -569,7 +569,7 @@ def test_antigravity_sidecar_framing_headers(page_dir):
 
     # Register a live Desktop App sidecar endpoint with exact origins plus
     # rejected wildcard/malformed entries.
-    harness_model.ANTIGRAVITY_APP_ENDPOINT.write(
+    antigravity_model.ANTIGRAVITY_APP_ENDPOINT.write(
         state_model.state_home() / "antigravity-app.json",
         {
             "address": "127.0.0.1:58802",

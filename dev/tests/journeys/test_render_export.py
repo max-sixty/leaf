@@ -32,12 +32,12 @@ from render_harness import (
 )
 
 from leaf.base import files as files_model
-from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding
+from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import cli as cli_model
 from leaf.commands import hooks as hooks_model
 from leaf.log import event_log as events_model
@@ -863,7 +863,9 @@ def test_a_preview_relinquishes_a_service_another_session_claims(
         monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
         cleanup = preview_model.PreviewService(directory, user=True)
     with transaction_model.PageTransaction(directory) as transaction:
-        transaction.take_claim(harness_model.ClaudeCodeHarness("successor", "Claude"))
+        transaction.take_claim(
+            claude_code_model.ClaudeCodeHarness("successor", "Claude")
+        )
     if unclaimed:
         assert cleanup.ended
         cleanup.stop()

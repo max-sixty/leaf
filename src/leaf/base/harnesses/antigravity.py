@@ -1,0 +1,408 @@
+"""Antigravity (`agy` CLI and Antigravity App) harness implementation, endpoint
+records, ConversationService polling, and `agentapi` wake helpers."""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+from leaf.base.harnesses.base import EnvironmentHarness, NUDGE_WORDS, REGISTRY_READ_S
+from leaf.base.machine import ancestry, pid_alive
+from leaf.base.page_memory import Slot
+from leaf.base.refusals import Refused
+from leaf.base.state import (
+    STRING,
+    Record,
+    aware_instant,
+    described,
+    hold_mode,
+    object_schema,
+    session_file,
+    session_record,
+    state_home,
+)
+
+_ANTIGRAVITY_ENDPOINT_SCHEMA = object_schema(
+    {
+        "address": described("The language server host:port.", STRING),
+        "token": described(
+            "The CSRF token authenticating local calls (empty string on agy CLI).",
+            STRING,
+        ),
+        "pid": described(
+            "The Antigravity language server or CLI process.",
+            {"type": "integer"},
+        ),
+    },
+    {
+        "exe": described(
+            "The binary carrying `agentapi` (ANTIGRAVITY_AGENTAPI_EXE).",
+            STRING,
+        ),
+        "app_data": described(
+            "Antigravity's product data directory (ANTIGRAVITY_APP_DATA_DIR).",
+            STRING,
+        ),
+    },
+)
+
+ANTIGRAVITY_ENDPOINT = Record(
+    "antigravity",
+    described(
+        "The Antigravity language server endpoint a session's commands ran under, "
+        "in the state home's `sessions/<digest>.antigravity` (mode 0600), used to "
+        "query live status and wake an idle conversation through `agentapi`.",
+        _ANTIGRAVITY_ENDPOINT_SCHEMA,
+    ),
+    since=65,
+)
+
+_ANTIGRAVITY_APP_ENDPOINT_SCHEMA = {
+    **_ANTIGRAVITY_ENDPOINT_SCHEMA,
+    "properties": {
+        **_ANTIGRAVITY_ENDPOINT_SCHEMA["properties"],
+        "frame_ancestors": described(
+            "Exact CSP frame-ancestor origins reported by the Desktop App sidecar "
+            "webview and its host shell (`sidecars/leaf/state.mjs`), admitted in "
+            "`Content-Security-Policy: frame-ancestors` without a wildcard.",
+            {"type": "array", "items": STRING},
+        ),
+    },
+}
+
+ANTIGRAVITY_APP_ENDPOINT = Record(
+    "antigravity-app",
+    described(
+        "The Antigravity Desktop App's live language server endpoint, written by "
+        "Leaf's sidecar (`sidecars/leaf/state.mjs`) in the state home's "
+        "`antigravity-app.json` (mode 0600), so sandboxed Desktop App MCP tool calls "
+        "inherit the matching language server's address and CSRF token, and running "
+        "page servers admit only the sidecar's exact framing origins.",
+        _ANTIGRAVITY_APP_ENDPOINT_SCHEMA,
+    ),
+    since=65,
+)
+
+
+class AntigravityHarness(EnvironmentHarness):
+    """Antigravity (`agy` CLI and Antigravity App): synchronous hooks (`PreInvocation`
+    and `Stop`) carry input mid-turn and enforce turn obligations, and
+    `agentapi send-message` wakes an idle conversation as a `SYSTEM_MESSAGE`.
+
+    `PreInvocation` fires before every model call (`invocationNum == 0` at a turn's
+    start, `> 0` after tool calls), runs outside the terminal sandbox, and injects
+    context via `injectSteps`. `Stop` fires on turn completion and can continue the
+    turn via `{"decision": "continue", "reason": ...}` (non-`NO_TOOL_CALL` endings
+    such as `USER_CANCELED` map to `Interrupt` so Leaf never fights cancellation).
+
+    In Antigravity App, `product.v1.ConversationService/GetConversation` reports live
+    run state (`live_turn`) and title (`session_name`). In `agy` CLI, that RPC
+    returns 404, so `live_turn` and `session_name` return None while `agentapi`
+    wakes still work."""
+
+    name = "antigravity"
+    default_agent = "Antigravity"
+    session_variables = ("ANTIGRAVITY_CONVERSATION_ID",)
+    identity_variables = (
+        *session_variables,
+        "ANTIGRAVITY_AGENT",
+        "ANTIGRAVITY_LS_ADDRESS",
+        "ANTIGRAVITY_CSRF_TOKEN",
+        "ANTIGRAVITY_AGENTAPI_EXE",
+        "ANTIGRAVITY_APP_DATA_DIR",
+    )
+    hook_delivers = True
+    commits_hook_context = True
+    # Measured at agy 1.5.11: a 50,000-byte PreInvocation systemMessage was
+    # truncated by 1,160 bytes at Antigravity's 48 KiB step cap (wrapper included).
+    hook_context_bytes = 48_000
+    inference = "antigravity"
+
+    @classmethod
+    def frame_ancestors(cls) -> tuple[str, ...]:
+        """Exact framing origins published by the live Desktop App sidecar."""
+        app = antigravity_app_endpoint()
+        if app is None:
+            return ()
+        return tuple(app.get("frame_ancestors") or ())
+
+    @classmethod
+    def process_pid(cls) -> int | None:
+        """The nearest ancestor running `antigravity` (CLI) or `language_server`
+        (Antigravity App / IDE)."""
+        return next(
+            (
+                pid
+                for pid, program in ancestry()
+                if program in ("antigravity", "language_server")
+            ),
+            None,
+        )
+
+    def record_endpoint(self, pid: int) -> None:
+        """Persist this session's local Language Server endpoint (`0600`) when the
+        current environment names one, or when the running Antigravity Desktop App
+        sidecar published an endpoint for this exact language server `pid` (as
+        happens when `leaf` runs through the `leaf` MCP server, which does not
+        receive `ANTIGRAVITY_LS_ADDRESS` in its environment)."""
+        address = os.environ.get("ANTIGRAVITY_LS_ADDRESS")
+        if address:
+            token = os.environ.get("ANTIGRAVITY_CSRF_TOKEN") or ""
+            record: dict = {"address": address, "token": token, "pid": pid}
+            if exe := os.environ.get("ANTIGRAVITY_AGENTAPI_EXE"):
+                record["exe"] = exe
+            if app_data := os.environ.get("ANTIGRAVITY_APP_DATA_DIR"):
+                record["app_data"] = app_data
+        else:
+            app = antigravity_app_endpoint()
+            if app is None or app["pid"] != pid:
+                return
+            record = dict(app)
+        path = session_file(self.session, "antigravity")
+        ANTIGRAVITY_ENDPOINT.write(path, record)
+        hold_mode(ANTIGRAVITY_ENDPOINT.file(path), 0o600)
+
+    def lifetime(self) -> dict:
+        pid = self.process_pid()
+        if pid is None:
+            endpoint = antigravity_endpoint(self.session)
+            if endpoint is not None and pid_alive(endpoint["pid"]):
+                pid = endpoint["pid"]
+        if pid is None:
+            chain = " → ".join(program for _, program in ancestry())
+            raise Refused(
+                "ANTIGRAVITY_CONVERSATION_ID names an Antigravity session but no "
+                f"antigravity or language_server process runs above this one ({chain}); "
+                "leaf takes the session's lifetime from it"
+            )
+        self.record_endpoint(pid)
+        return {"pid": pid}
+
+    @classmethod
+    def hook_payload(cls, payload: dict) -> dict:
+        """Normalize Antigravity's camelCase hook payload into Leaf's canonical hook
+        event names and fields."""
+        raw_event = payload.get("hookEventName") or payload.get("hook_event_name") or ""
+        sid = payload.get("conversationId") or payload.get("session_id") or ""
+        transcript = payload.get("transcriptPath") or payload.get("transcript_path")
+        normalized = dict(payload)
+        if sid:
+            normalized["session_id"] = sid
+        if transcript:
+            normalized["transcript_path"] = transcript
+        if raw_event == "PreInvocation":
+            invocation = payload.get("invocationNum") or 0
+            normalized["hook_event_name"] = (
+                "UserPromptSubmit" if invocation == 0 else "PostToolBatch"
+            )
+        elif raw_event == "Stop":
+            reason = payload.get("terminationReason")
+            if reason in (None, "", "NO_TOOL_CALL", "model_stop"):
+                normalized["hook_event_name"] = "Stop"
+                if payload.get("continuationActive"):
+                    normalized["stop_hook_active"] = True
+            else:
+                normalized["hook_event_name"] = "Interrupt"
+        elif raw_event:
+            normalized["hook_event_name"] = raw_event
+        return normalized
+
+    @classmethod
+    def hook_context(cls, event: str, message: str) -> dict:
+        if event == "Stop":
+            return {"decision": "continue", "reason": message}
+        return {"injectSteps": [{"systemMessage": {"systemMessage": message}}]}
+
+    @classmethod
+    def hook_empty(cls, event: str) -> dict | None:
+        if event in ("Stop", "Interrupt"):
+            return {"decision": "allow"}
+        return {}
+
+    def input_unpicked(self, page_dir: Path, *, listening: bool) -> str:
+        return "Leaf's Antigravity hooks put them in your context at your next turn."
+
+    def input_wakes(self) -> bool:
+        endpoint = antigravity_endpoint(self.session)
+        return (
+            endpoint is not None and antigravity_agentapi_command(endpoint) is not None
+        )
+
+    def nudge(self, page_dir: Path, quoted: Callable[[], str]) -> bool:
+        text = " ".join(filter(None, [f"leaf: {page_dir} {NUDGE_WORDS}", quoted()]))
+        return antigravity_send_message(self.session, text, title="Leaf: new input")
+
+    def live_turn(self) -> dict | None:
+        """Live run state from `ConversationService/GetConversation`.
+
+        `GetConversation` publishes `state.updateTime` (the last step's mutation
+        time, which advances on every step while `runState` stays
+        `RUN_STATE_RUNNING`), not a state-transition timestamp. For `busy`, date
+        `since` from the session record's `turn_opened` (falling back to
+        `updateTime` before any turn has opened): it stays fixed across steps and
+        subagent waits after `turn_closed` (so `activity.start_holds` keeps the
+        closed turn's start during `Waiting for subagent` and page servers do not
+        re-fold on every step), and advances whenever a later turn opens (so a
+        start from an earlier turn lapses without relying on a poll catching an
+        idle gap). For `idle`, return `updateTime` so an interrupted open turn
+        compares `since >= renewed` cleanly (`activity.claimant_turn`)."""
+        conversation = antigravity_conversation(self.session)
+        if not conversation:
+            return None
+        state = conversation.get("state") or {}
+        run_state = state.get("runState")
+        updated = state.get("updateTime")
+        if run_state == "RUN_STATE_RUNNING":
+            record = session_record(self.session)
+            opened = record.get("turn_opened") if record else None
+            since = (
+                opened
+                if isinstance(opened, str) and aware_instant(opened) is not None
+                else updated
+            )
+            if not isinstance(since, str) or aware_instant(since) is None:
+                return None
+            return {"state": "busy", "since": since, "command": False}
+        if run_state in ("RUN_STATE_IDLE", "RUN_STATE_CANCELLING"):
+            if not isinstance(updated, str) or aware_instant(updated) is None:
+                return None
+            return {"state": "idle", "since": updated, "command": False}
+        return None
+
+    def session_name(self) -> str | None:
+        conversation = antigravity_conversation(self.session)
+        if not conversation:
+            return None
+        annotations = conversation.get("annotations") or {}
+        title = annotations.get("title")
+        if isinstance(title, str) and title.strip():
+            return title.strip()
+        summary = (conversation.get("state") or {}).get("summary")
+        if isinstance(summary, str) and summary.strip():
+            return summary.strip()
+        return None
+
+
+# Antigravity ConversationService polling cache (`REGISTRY_READ_S` cadence) and
+# bounded negative cache for CLI `(address, pid)` pairs where ConversationService
+# returns 404.
+_antigravity_conversations = Slot()
+_antigravity_no_conversation_service: set[tuple[str, int]] = set()
+
+
+def antigravity_app_endpoint() -> dict | None:
+    """The live Antigravity Desktop App endpoint written by Leaf's sidecar
+    (`sidecars/leaf/state.mjs`), or None if absent or its LS process has exited."""
+    record = ANTIGRAVITY_APP_ENDPOINT.read(state_home() / "antigravity-app.json")
+    if record is None or not pid_alive(record["pid"]):
+        return None
+    return record
+
+
+def antigravity_endpoint(session_id: str) -> dict | None:
+    """The live Antigravity Language Server endpoint recorded for `session_id`,
+    or None if absent or its process has exited."""
+    record = ANTIGRAVITY_ENDPOINT.read(session_file(session_id, "antigravity"))
+    if record is not None and pid_alive(record["pid"]):
+        return record
+    return None
+
+
+def antigravity_agentapi_command(endpoint: dict) -> list[str] | None:
+    """The command prefix that invokes Antigravity's `agentapi` subcommand."""
+    import shutil
+
+    exe = endpoint.get("exe")
+    if isinstance(exe, str) and exe and os.access(exe, os.X_OK):
+        return [exe, "agentapi"]
+    if agy := shutil.which("agy"):
+        return [agy, "agentapi"]
+    return None
+
+
+def antigravity_conversation(session_id: str) -> dict | None:
+    """Read `session_id` from `product.v1.ConversationService/GetConversation`,
+    cached for `REGISTRY_READ_S`. Returns None on `agy` CLI (404) or network error."""
+    endpoint = antigravity_endpoint(session_id)
+    if endpoint is None:
+        return None
+    key = (endpoint["address"], endpoint["pid"])
+    if key in _antigravity_no_conversation_service:
+        return None
+    bucket = time.monotonic() // REGISTRY_READ_S
+    return _antigravity_conversations.get(
+        (session_id, key, bucket),
+        lambda: _fetch_antigravity_conversation(session_id, endpoint),
+    )
+
+
+def _fetch_antigravity_conversation(session_id: str, endpoint: dict) -> dict | None:
+    import urllib.error
+    import urllib.request
+
+    address = endpoint["address"]
+    headers = {
+        "Content-Type": "application/json",
+        "Connect-Protocol-Version": "1",
+    }
+    if endpoint["token"]:
+        headers["x-antigravity-csrf-token"] = endpoint["token"]
+    request = urllib.request.Request(
+        f"http://{address}/product.v1.ConversationService/GetConversation",
+        data=json.dumps({"conversationId": session_id}).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    # Bypass HTTP_PROXY/http_proxy so local CSRF tokens never leave loopback.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(request, timeout=1.5) as response:
+            parsed = json.loads(response.read().decode("utf-8"))
+            return parsed if isinstance(parsed, dict) else None
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            if len(_antigravity_no_conversation_service) >= 64:
+                _antigravity_no_conversation_service.clear()
+            _antigravity_no_conversation_service.add((address, endpoint["pid"]))
+        return None
+    except (OSError, ValueError):
+        return None
+
+
+def antigravity_send_message(
+    session_id: str, text: str, *, title: str = "Leaf: new input"
+) -> bool:
+    """Wake or message `session_id` via `agentapi send-message`, returning True once
+    the detached sender starts.
+
+    Started without awaiting (as `resume_claude_code_job` does): the nudge runs
+    under the page's exclusive `events.jsonl` lock, and the turn it wakes takes
+    that same lock in its `PreInvocation` hook."""
+    import subprocess
+
+    endpoint = antigravity_endpoint(session_id)
+    if endpoint is None:
+        return False
+    command = antigravity_agentapi_command(endpoint)
+    if command is None:
+        return False
+    env = {
+        **os.environ,
+        "ANTIGRAVITY_LS_ADDRESS": endpoint["address"],
+        "ANTIGRAVITY_CSRF_TOKEN": endpoint["token"],
+    }
+    try:
+        subprocess.Popen(
+            [*command, "send-message", "--title", title, session_id, text],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except OSError:
+        return False
+    return True

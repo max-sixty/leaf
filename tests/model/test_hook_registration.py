@@ -33,6 +33,8 @@ from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
+from leaf.base.harnesses import base as harness_base_model
+from leaf.base.harnesses import codex as codex_model
 from leaf.commands import session as session_model
 from leaf.records import transaction as transaction_model
 
@@ -188,7 +190,7 @@ def test_every_carrying_hook_has_the_timeout_leaf_counts_on():
                 for hook in registration["hooks"]
                 if not hook.get("asyncRewake")
             ]
-            assert hook["timeout"] == harness_model.HOOK_TIMEOUT_S, (
+            assert hook["timeout"] == harness_base_model.HOOK_TIMEOUT_S, (
                 harness,
                 event,
             )
@@ -198,7 +200,7 @@ def test_every_carrying_hook_has_the_timeout_leaf_counts_on():
         (PLUGIN_ROOT / "hooks" / "pi.ts").read_text(),
         re.MULTILINE,
     )
-    assert int(timeout.replace("_", "")) == harness_model.HOOK_TIMEOUT_S * 1000
+    assert int(timeout.replace("_", "")) == harness_base_model.HOOK_TIMEOUT_S * 1000
 
 
 def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
@@ -653,11 +655,9 @@ def test_codex_startup_can_claim_its_first_page_without_a_prompt(
                     "transcript_path": str(source),
                 },
             )
-    harness = harness_model.CodexHarness(sid, "Codex")
-    monkeypatch.setattr(harness_model.CodexHarness, "process_pid", lambda _: 123)
-    monkeypatch.setattr(
-        harness_model, "process_argv", lambda _: ["codex", "app-server"]
-    )
+    harness = codex_model.CodexHarness(sid, "Codex")
+    monkeypatch.setattr(codex_model.CodexHarness, "process_pid", lambda _: 123)
+    monkeypatch.setattr(codex_model, "process_argv", lambda _: ["codex", "app-server"])
     if native_session != sid:
         assert cleanup_model.session_record(sid) is None
         with pytest.raises(Refused, match="validated native transcript"):

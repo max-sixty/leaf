@@ -22,6 +22,7 @@ from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
+from leaf.base.harnesses import base as harness_base_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
@@ -115,7 +116,7 @@ def test_a_hosted_thread_codex_unloads_keeps_its_page(page_dir):
     thread's."""
     with transaction_model.PageTransaction(page_dir) as page:
         page.take_claim(
-            harness_model.EmbeddedHarness("hosted-thread", "Agent", os.getpid())
+            harness_base_model.EmbeddedHarness("hosted-thread", "Agent", os.getpid())
         )
     before = service_model.page_claim(page_dir)
 
@@ -134,7 +135,7 @@ def test_a_hosted_claim_from_a_passed_generation_still_names_its_harness(page_di
     retry still read that claim's harness for the agent it names."""
     with transaction_model.PageTransaction(page_dir) as page:
         page.take_claim(
-            harness_model.EmbeddedHarness("hosted-thread", "Agent", os.getpid())
+            harness_base_model.EmbeddedHarness("hosted-thread", "Agent", os.getpid())
         )
     cleanup_model.ensure_session("hosted-thread", {"app_server": os.getppid()})
 

@@ -35,6 +35,8 @@ from leaf.base import leases as leases_model
 from leaf.base import machine as machine_model
 from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
+from leaf.base.harnesses import claude_code as claude_code_model
+from leaf.base.harnesses import codex as codex_model
 from leaf.base.refusals import Refused
 from leaf.commands import cli as cli_model
 from leaf.commands import hooks as hooks_model
@@ -206,7 +208,7 @@ def test_a_page_names_its_claimant_as_the_harness_does_now(page_dir, monkeypatch
     assert transaction_model.claim_page(page_dir)
     assert presence_model.presence(page_dir, [])["session_name"] is None
 
-    record = harness_model.claude_code_sessions() / f"{os.getpid()}.json"
+    record = claude_code_model.claude_code_sessions() / f"{os.getpid()}.json"
     record.parent.mkdir(parents=True, exist_ok=True)
     for name in ("Fix the build", "Ship the release notes"):
         cleanup_model.write_json(
@@ -231,8 +233,8 @@ def test_a_page_names_its_claimant_as_the_harness_does_now(page_dir, monkeypatch
         '{"id": "t1", "thread_n',
         encoding="utf-8",
     )
-    assert harness_model.CodexHarness("t1", "Codex").session_name() == "Review the plan"
-    assert harness_model.CodexHarness("t3", "Codex").session_name() is None
+    assert codex_model.CodexHarness("t1", "Codex").session_name() == "Review the plan"
+    assert codex_model.CodexHarness("t3", "Codex").session_name() is None
 
 
 @pytest.mark.skipif(not shutil.which("sandbox-exec"), reason="macOS's sandbox")
@@ -707,7 +709,7 @@ def test_a_background_job_no_worker_hosts_is_resumed_with_its_input(
     (bin_dir / "claude").chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     page = tmp_path / "page"
-    job = harness_model.ClaudeCodeHarness(
+    job = claude_code_model.ClaudeCodeHarness(
         session="s9", agent="Claude", job=str(tmp_path / "job")
     )
 
@@ -738,7 +740,7 @@ def test_a_background_job_no_worker_hosts_is_resumed_with_its_input(
     )
     assert not job.nudge(page, lambda: "")
     record.unlink()
-    assert not harness_model.ClaudeCodeHarness(session="s9", agent="Claude").nudge(
+    assert not claude_code_model.ClaudeCodeHarness(session="s9", agent="Claude").nudge(
         page, lambda: ""
     )
     assert not argv.exists()

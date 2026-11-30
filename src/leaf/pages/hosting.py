@@ -31,11 +31,11 @@ from urllib.parse import urlsplit
 from leaf.base.detached import Handshake, StartRefused, starting_detached
 from leaf.base.findings import Finding, note, with_held
 from leaf.base.harness import (
-    Harness,
     claim_harness,
     harness_argument,
     session_harness,
 )
+from leaf.base.harnesses.base import Harness
 from leaf.base.leases import (
     end_if_terminated,
     lock_is_held,

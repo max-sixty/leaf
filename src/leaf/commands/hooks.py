@@ -116,7 +116,7 @@ from leaf.log.interaction_log import record_follower
 from leaf.records.transaction import owned_pages
 
 if TYPE_CHECKING:
-    from leaf.base.harness import Harness
+    from leaf.base.harnesses.base import Harness
 
 
 def cmd_hook(harness: str, payload: dict, *, _normalized: bool = False) -> None:
@@ -400,7 +400,7 @@ def cmd_pages(payload: dict) -> None:
     (`interaction_log.record_follower`), so a round that got no line fork says
     whether a follower had run (`leaf-dev logs timeline`)."""
     sid = payload.get("session_id") or ""
-    from leaf.base.harness import ClaudeCodeHarness
+    from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 
     # Only Leaf's Claude Code module starts a follower, so one running shows the
     # module loaded in this process (`ClaudeCodeHarness.unloaded_module`).

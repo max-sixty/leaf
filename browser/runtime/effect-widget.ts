@@ -306,6 +306,7 @@ import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import { leafServices, type LeafServices } from "./widget-services.js";
 import { mounted } from "./host/mounted.js";
 import { share } from "./base/snapshot.js";
+import { drawsInto } from "./base/widget-roots.js";
 import type { Renderer } from "@effect/ui";
 import type { ScopeOptions } from "./base/command-declaration.js";
 import type { Command } from "./dom/keyboard/bindings.js";
@@ -1027,7 +1028,7 @@ export function defineWidget<Props extends object, Model, Msg>(
 
     constructor() {
       super();
-      if (shadow) this.attachShadow({ mode: "open" });
+      if (shadow) drawsInto(this.attachShadow({ mode: "open" }), this);
       // A page may set a property before this module defines the tag, which leaves an
       // own property hiding the accessor. Each such value goes through its accessor
       // instead, which keeps it for the mount: an element upgraded in the document
@@ -1370,6 +1371,7 @@ export function defineWidget<Props extends object, Model, Msg>(
       boxes.add(box);
       box.style.display = "contents";
       box.style.setProperty("--lf-full-height", "inherit");
+      drawsInto(box, this);
       this.prepend(box);
       return box;
     }

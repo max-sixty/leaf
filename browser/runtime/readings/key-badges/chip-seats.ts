@@ -12,17 +12,16 @@
    level, in a surface standing over the page, where the chip stands above every
    surface instead (chrome.css, `.lf-key-chips`).
 
-   Given a chip component, the seats draw each chip with it (`draw`): a seat holds one
-   Effect UI root for as long as it stands, mounted into it by its first draw
+   The seats draw each chip with the chip component they are given (`draw`): a seat
+   holds one Effect UI root for as long as it stands, mounted into it by its first draw
    (`mountChrome`), which draws at once, and given props by each later one, which draws
    in Effect UI's flush, a microtask later (readings/effect-root.js), so a caller that
    measures what a later draw leaves waits with `afterDraw`. One root over every chip
    can't hold them, since a seat moves between the stands that carry it and out of the
-   document while its target is far (`paintSet`). A seat's root closes as the seat goes.
-   A caller that draws its chips with Lit takes the seat itself (`seat`) and renders
-   into it. */
+   document while its target is far (`paintSet`). A seat's root closes as the seat goes. */
 import { paintSet } from "../target-paint-geometry.js";
 import { CHROME_LEVEL, stackLevel } from "../../dom/geometry.js";
+import { keeps } from "../../lib/keeps.js";
 import { mountChrome } from "../effect-root.js";
 import type { Box } from "../../base/box.js";
 
@@ -40,7 +39,7 @@ const plane = (target: Element | null) => {
   return !target || stackLevel(target) >= chipLevel ? "chrome" : "page";
 };
 
-export function chipSeats<Props = never>(root: HTMLElement, chip?: Chip<Props>) {
+export function chipSeats<Props>(root: HTMLElement, chip: Chip<Props>) {
   const set = paintSet(root);
   const seats = new Map<unknown, HTMLSpanElement>(); // key → seat
   // seat → its chip's root
@@ -66,10 +65,8 @@ export function chipSeats<Props = never>(root: HTMLElement, chip?: Chip<Props>) 
   }
 
   return {
-    seat,
     // The seat for `key`, its chip drawn from `props`.
     draw(key: unknown, props: Props) {
-      if (!chip) throw new Error("These seats draw no chip of their own");
       const at = seat(key);
       const standing = drawn.get(at);
       if (standing) {
@@ -111,7 +108,9 @@ export function chipSeats<Props = never>(root: HTMLElement, chip?: Chip<Props>) 
     },
     // Stands each seat over `target` so its chip takes `box`, read as `start` with the
     // seat at `at`, or where the window holds it where it is `held` by the window's edge
-    // or the chrome, and puts away every seat not among them.
+    // or the chrome, and puts away every seat not among them. A seat placed `hidden`, as
+    // a chip with no room is, stays withheld through the scroll after (`keepOnly`), which
+    // hides seats of its own, until a placement shows it (`data-lf-withheld`, chrome.css).
     place(
       seated: readonly {
         seat: HTMLElement;
@@ -120,6 +119,7 @@ export function chipSeats<Props = never>(root: HTMLElement, chip?: Chip<Props>) 
         start: Box;
         box: Box;
         held?: boolean;
+        hidden?: boolean;
       }[],
     ) {
       set.place(
@@ -134,12 +134,17 @@ export function chipSeats<Props = never>(root: HTMLElement, chip?: Chip<Props>) 
           },
         })),
       );
-      const kept = new Set(seated.map(({ seat }) => seat));
-      for (const [key, seat] of seats)
-        if (!kept.has(seat)) {
+      const kept = new Map(seated.map(({ seat, hidden = false }) => [seat, hidden]));
+      for (const [key, seat] of seats) {
+        const hidden = kept.get(seat);
+        if (hidden === undefined) {
           seats.delete(key);
           remove(seat);
-        } else seat.style.removeProperty("visibility");
+        } else {
+          seat.style.removeProperty("visibility");
+          keeps(seat, "data-lf-withheld", hidden ? "" : null);
+        }
+      }
     },
     clear() {
       set.clear();

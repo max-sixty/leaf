@@ -1194,19 +1194,22 @@ export class ThreadView {
     // the next frame, after the transcript is drawn.
     nextRender(() => {
       if (this.#waiting !== next) return;
+      // Whether the reader still stands where the fit read them, read before the draw
+      // that brings New reply: no input comes between that draw and its commit, while
+      // what other code changes as New reply joins, as a message above it growing and
+      // the box anchoring its scroll to it, is the glide's to follow.
+      const glides =
+        !waiting &&
+        atEnd &&
+        turn.isConnected &&
+        !readerScrolls(scroller) &&
+        scrollGoal(scroller) === stood;
       this.repaint();
+      if (!glides) return;
       // New reply stands in the transcript once that draw has committed (transcript.js),
       // and the glide reads its ground.
       void this.#transcript.committed().then(() => {
-        if (
-          this.#waiting !== next ||
-          waiting ||
-          !atEnd ||
-          !turn.isConnected ||
-          readerScrolls(scroller) ||
-          scrollGoal(scroller) !== stood
-        )
-          return;
+        if (this.#waiting !== next || !turn.isConnected) return;
         // The user's turn stands wholly in sight, between the box's top edge and New
         // reply's ground, its head first where it is taller than that, read where the
         // box is headed, New reply stuck at its foot, through the box's transforms. The

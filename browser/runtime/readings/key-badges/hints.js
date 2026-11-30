@@ -164,7 +164,7 @@ function nearestOpenTop(box, preferred, barriers, top, bottom, gap, admits) {
 // place `at` its seat is drawn from; each face is read there, and the answer is where
 // each seat stands (chip-seats.js), its `box` a barrier for a following pass. A chip
 // withheld for want of a seat that reads as its target's stays where it was drawn, its
-// seat hidden rather than removed (`reveal`), so a pass that changes nothing moves
+// seat hidden rather than removed (`revealed`), so a pass that changes nothing moves
 // nothing. `placement` chooses the corner, before or above the target (`seatHints`).
 function spreadHints(seats, hints) {
   const band =
@@ -983,7 +983,7 @@ export function createHintSession({
   }
 
   // Seats every member's chip where the seating puts it, whatever narrowing or character
-  // routes leave showing, and shows those that show (`reveal`), so a walk or a letter
+  // routes leave showing, and shows those that show (`revealed`), so a walk or a letter
   // that shows another chip finds it seated and drawn. A chip whose seat stood draws its
   // new face in Effect UI's flush (chip-seats.js), so the chips are measured once that
   // draw has committed, before the frame paints.
@@ -1008,7 +1008,6 @@ export function createHintSession({
       seatingDrawn = null;
       // The coded map is spread around the fixed chrome.
       const placed = plans.length ? spreadHints(seats, drawn) : [];
-      seats.place(placed);
       seating = {
         barriers,
         withheld: new Set(
@@ -1017,7 +1016,7 @@ export function createHintSession({
           ),
         ),
       };
-      reveal(showable(plans));
+      seats.place(placed, revealed(showable(plans)));
     });
   }
 
@@ -1063,18 +1062,20 @@ export function createHintSession({
     reveal(showing);
   }
 
-  // Shows the seats of `plans` but those withheld for want of a seat that reads as
-  // their targets' (`seatHints`), which stay where they were drawn, and hides every
-  // other.
-  function reveal(plans) {
+  // The keys of the seats that show: those of `plans` but those withheld for want of a
+  // seat that reads as their targets' (`seatHints`), which stay where they were drawn.
+  function revealed(plans) {
     const withheld = seating?.withheld;
-    seats.keepOnly(
-      new Set(
-        plans.flatMap(({ candidate, face }) =>
-          withheld?.has(candidate) ? [] : [face.key],
-        ),
+    return new Set(
+      plans.flatMap(({ candidate, face }) =>
+        withheld?.has(candidate) ? [] : [face.key],
       ),
     );
+  }
+
+  // Shows the seats of `plans` that show (`revealed`), and hides every other.
+  function reveal(plans) {
+    seats.keepOnly(revealed(plans));
   }
 
   function paint() {

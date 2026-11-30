@@ -109,7 +109,10 @@ export function chipSeats(root, chip) {
     // or the chrome, and puts away every seat not among them. A seat placed `hidden`, as
     // a chip with no room is, stays withheld through the scroll after (`keepOnly`), which
     // hides seats of its own, until a placement shows it (`data-lf-withheld`, chrome.css).
-    place(seated) {
+    // Given the keys of the seats that show (`showing`), it hides every other as
+    // `keepOnly` does, writing each seat's visibility once, so a seat that stays hidden
+    // is never written.
+    place(seated, showing) {
       set.place(
         seated.map(({ seat, target, at, start, box, held = false }) => ({
           node: seat,
@@ -129,7 +132,8 @@ export function chipSeats(root, chip) {
           seats.delete(key);
           remove(seat);
         } else {
-          seat.style.removeProperty("visibility");
+          const visibility = showing && !showing.has(key) ? "hidden" : "";
+          if (seat.style.visibility !== visibility) seat.style.visibility = visibility;
           keeps(seat, "data-lf-withheld", hidden ? "" : null);
         }
       }

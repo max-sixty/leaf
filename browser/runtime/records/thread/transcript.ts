@@ -735,7 +735,7 @@ function messageView(
         ? null
         : NewsNotice(h, {
             key: "news",
-            props: { news, primary: true, reflows: false },
+            props: { news, primary: true, reflows: false, header: null },
           }),
       h.span.class("lf-msg-control-room").children(controlsView(h, row)),
     );

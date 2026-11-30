@@ -88,14 +88,6 @@
     --lf-motion-leaf-pose: 400ms;
   }
 
-  .lf-floating-panel[data-lf-resolved],
-  .lf-fp-ground[data-lf-resolved] {
-    --lf-fp-surface: var(--lf-settled-ground);
-  }
-  .lf-floating-panel[data-lf-resolved] .lf-fp-title {
-    color: var(--lf-ink-2);
-  }
-
   /* The surface (runtime/dom/box-motion.js, chrome.css): a layer over the whole window,
      under the box, in the panel's own ring and ground. */
   .lf-fp-ground {
@@ -199,6 +191,13 @@
   .lf-floating-panel[data-lf-open] .lf-fp-row {
     background: linear-gradient(var(--lf-fp-faint), var(--lf-fp-faint)) top center /
       calc(100% - 2 * var(--lf-fp-text-edge)) 1px no-repeat;
+  }
+  /* A resolved thread's recessed well meets the untouched row across a full-width
+     hairline; keeping the selector at (0, 3, 0) lets the focused field's rule
+     (`.lf-fp-row[data-lf-control-focus-visible]`, (0, 4, 0)) suppress it. */
+  .lf-fp-opened[data-lf-resolved] + .lf-fp-row {
+    background: linear-gradient(var(--lf-fp-faint), var(--lf-fp-faint)) top center /
+      100% 1px no-repeat;
   }
   /* The more-room mark stands over the leaf, in the corner a long
      draft leaves free beside the field's first line (panel/floating-panel.js, `expand`). A
@@ -1327,6 +1326,34 @@
       -1 * (var(--lf-fp-view-pad-end) + var(--lf-fp-transcript-end))
     );
     padding-block: 10px 6px;
+  }
+  /* A resolved thread recesses only its transcript well between the untouched header
+     and bottom bar (`--lf-fp-surface`). Painting the 5px clearance under the head line
+     and the 1px hairline inside the stage's background keeps geometry identical so
+     head controls never shift on resolve or reopen; the view's top scroll fade clears
+     before the hairline and reaches full opacity before the first line of an anchored
+     quote. */
+  .lf-fp-opened[data-lf-resolved] > .lf-fp-stage {
+    background-color: var(--lf-settled-ground);
+    background-image: linear-gradient(
+      to bottom,
+      var(--lf-fp-surface) 0 5px,
+      var(--lf-fp-faint) 5px 6px,
+      transparent 6px
+    );
+    --lf-ground: var(--lf-settled-ground);
+  }
+  .lf-fp-opened[data-lf-resolved] > .lf-fp-stage > .lf-fp-view[data-lf-route="thread"] {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0 6px,
+      #000 11px,
+      #000 calc(100% - var(--lf-fp-fade-end)),
+      transparent 100%
+    );
+  }
+  .lf-fp-opened[data-lf-resolved] .lf-awaited {
+    --lf-awaited-ground: var(--lf-settled-ground);
   }
   /* A thread's jumps (surfaces.css) show while its messages stand past the view's
      edge, as reach marks it (`data-lf-more-above`, `data-lf-more-below`, dom/reach.js),

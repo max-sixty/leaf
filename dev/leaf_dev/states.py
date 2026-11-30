@@ -1669,8 +1669,9 @@ def panel_resolved(page: Page) -> None:
 
 
 def panel_resolved_thread(page: Page) -> None:
-    """A resolved thread open in the floating panel: recessed settled surface, softened
-    ink, idiomatic settled tick, and Reply to reopen… at rest."""
+    """A resolved thread open in the floating panel: untouched header and bottom bar,
+    recessed transcript well preserving user/agent bands and hues, idiomatic settled
+    tick, and Reopen R at the field's end at rest."""
     target = "7b3e0a41"
     as_agent("thread", "resolve", target)
     wait_until_ready(page, PageClient(served_page.get().address).state())

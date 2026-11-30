@@ -480,6 +480,8 @@ const PAGE_FIELD_NAME = "Comment on the page";
 /** @typedef {Omit<import("../transport/notifications.js").NoticePress, "stands">} FieldPress */
 /** @type {FieldPress} */
 const NEXT_ON_ME = { action: "next-on-me", command: "queue.next" };
+/** @type {FieldPress} */
+const REOPEN_THREAD = { action: "reopen", command: "thread.resolution.reopen" };
 // The keys that would make the press's command (control-keys.js, `commandKeysNow`).
 // The field's end shows the press with them, and shows no press without them, as on
 // a touchscreen or with the caret in a box.
@@ -1397,8 +1399,23 @@ export function createFloatingPanel({
       status: () => status().summaryParts,
       close: stanceClose,
       pagePress,
+      threadPress: () => ((drawn ?? thread)?.resolved ? reopenPress() : null),
     });
   }
+  // Reopen (`R`) at a resolved thread's field end, offered only while focus stands in
+  // the panel so a resolved margin card open elsewhere on the page cannot lend its key
+  // or take the click.
+  /** @returns {import("../records/composition-input.js").BoxPress} */
+  const reopenPress = () => ({
+    word: actionName(REOPEN_THREAD.action),
+    get keys() {
+      return currentLocationIn(host) ? pressKeys(REOPEN_THREAD) : [];
+    },
+    run: () => {
+      if (currentLocationIn(host) && REOPEN_THREAD.command !== null)
+        pressCommand(REOPEN_THREAD.command);
+    },
+  });
   // Whether a stance stands, so the row is its (`stanceName`) and the field takes no
   // words (field-readings.js, `still`), as the stance's words in the repaint frame say
   // it (status-context.js), so the field and the row's ✕ change in the same paint.
@@ -5358,13 +5375,13 @@ export function createFloatingPanel({
         paint();
       });
   }
-  // Whether the open thread view is drawn as resolved, mirrored onto the panel and its
-  // box-motion ground so both wear the recessed settled surface together (floating-panel.css).
+  // Single writer for the opened thread's resolved state on `.lf-fp-opened`, driven from
+  // the drawn thread model (respecting held settlement news) so only the transcript well
+  // recesses while the header and bottom bar stay on `--lf-fp-surface`.
   /** @param {boolean} resolved */
   function markResolved(resolved) {
-    const value = resolved ? "" : null;
-    keeps(host, "data-lf-resolved", value);
-    keeps(ground, "data-lf-resolved", value);
+    const opened = host.querySelector(".lf-fp-opened");
+    if (opened) keeps(opened, "data-lf-resolved", resolved ? "" : null);
   }
   // Drawing a thread completes only the navigation intent it began with, in the opening
   // and outlet it drew. The thread reads its own news and its own answer.
@@ -5405,9 +5422,6 @@ export function createFloatingPanel({
     keeps(host, "data-lf-search", searchModeOf(search) || null);
     keeps(host, "data-lf-rest", folded ? "mark" : "row");
     keeps(host, "data-lf-open", top ? top.view : null);
-    markResolved(
-      top?.thread ? (opening.resolved ?? Boolean(threadOf(top)?.resolved)) : false,
-    );
     // Capture native focus before Lit commits the next view and editor.
     const heldView = shownView();
     const focusHold = heldView
@@ -5448,6 +5462,7 @@ export function createFloatingPanel({
     answered = beat;
 
     render(panelTemplate(), host);
+    markResolved(Boolean(top?.thread && (opening.resolved ?? threadOf(top)?.resolved)));
     noteDrawnRows();
     if (gestures) gestureLeaf(gestures);
 

@@ -11,7 +11,7 @@ so an id is not a global identifier. Each kind's record schema is `$events.kinds
 | Kind                                         | Author          | Door                                                                                     | Fields                                                                                                                                                                                                | Meaning                                                                                                                                                                                       |
 | -------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | <a id="kind-comment"></a>`comment`           | user or agent   | `POST /api/event`, `leaf thread create`                                                  | `text`, `drawing` or `emoji`; optional `anchor`, `suggestion`, `about: "design"`, `title`, `viewing` (browser)                                                                                        | opens a thread; with `emoji`, a reaction ("Reactions")                                                                                                                                        |
-| <a id="kind-reply"></a>`reply`               | user or agent   | `POST /api/event`, `leaf thread reply`                                                   | `parent`; `text` or `emoji`; `responds` on an agent's answer; `turn`, the posting session's turn where it holds the page; `todo` with any `waiting_on`, and a replacement or null `anchor` (CLI only) | a message in the thread of `parent`; an agent's answer settles the update `responds` names, without closing the thread; an agent reply may also move or detach the thread                     |
+| <a id="kind-reply"></a>`reply`               | user or agent   | `POST /api/event`, `leaf thread reply`                                                   | `parent`; `text`, `emoji`, or `no_reply: true`; `responds` on an agent's answer; `turn`, the posting session's turn where it holds the page; `todo` with any `waiting_on`, and a replacement or null `anchor` (CLI only) | a message in the thread of `parent`; an agent's answer settles the update `responds` names, without closing the thread (`no_reply: true` settles quietly without a visible message); an agent reply may also move or detach the thread |
 | <a id="kind-edit"></a>`edit`                 | user or agent   | `POST /api/event`, `leaf thread edit`                                                    | `message`, `text`; `base` (browser)                                                                                                                                                                   | replaces the text of a message its own author wrote; the original stays in the log ("Messages")                                                                                               |
 | <a id="kind-read"></a>`read`                 | user            | `POST /api/event`                                                                        | `messages: [{message, version}]`                                                                                                                                                                      | records the agent-content versions the user has read; bookkeeping ("Read state")                                                                                                              |
 | <a id="kind-seen"></a>`seen`                 | user            | `POST /api/event`                                                                        | `revision`                                                                                                                                                                                            | records the newest live revision a tab showed the user, as they leave; bookkeeping ("Read state")                                                                                             |
@@ -310,20 +310,24 @@ A reaction is a `comment` or `reply` whose content is one emoji (`emoji`) in pla
 names, or a reply, on the message its `parent` names. The agent's is a reply, written
 by `leaf thread reply --emoji`.
 
-Every message of the user's reaches the agent, and one in words also hands the agent a
-turn it owes an answer. The user's reaction reaches the agent and, like their next
-message in words, answers the agent's questions before it in its thread. It hands the
-agent no turn (`events.users_reaction`), so the agent replies to it only where it has
-something to say. The agent's reaction answers the user's turn as a reply in words
-does. Admission takes any one emoji, in the form the
-record schema's `emoji` pattern states; the layer's `$reactions` lists the emoji the
-browser offers the user to pick from, held to the same form.
+Every message of the user's — words or a reaction — reaches the agent and hands the
+agent a turn it owes a settlement for. The user's reaction also answers the agent's
+questions before it in its thread, like their next message in words. Where a reaction
+or short acknowledgment needs no visible message (as a 👍 on the agent's answer does),
+the agent settles it quietly with `leaf thread reply <ref> --no-reply` (`no_reply:
+true`), which settles the turn in `thread["turns"]` without adding a message to
+`thread["msgs"]`, marking the thread unread, or reopening a closed thread. The
+agent's reaction answers the user's turn as a reply in words does. Admission takes any
+one emoji, in the form the record schema's `emoji` pattern states; the layer's
+`$reactions` lists the emoji the browser offers the user to pick from, held to the
+same form.
 
 The browser draws the user's reaction on the agent's message as a chip on that
-message, and every other reaction as a message in its thread, so a thread a reaction
-opened is a thread like any other from the moment it is put on. The user takes back a
-reaction of theirs by pressing its emoji again, while its thread is open and stands
-where the reaction was put, whatever has been said since.
+message (keeping its thread visually quiet while waiting, without "Queued" chrome),
+and every other reaction as a message in its thread, so a thread a reaction opened is
+a thread like any other from the moment it is put on. The user takes back a reaction
+of theirs by pressing its emoji again, while its thread is open and stands where the
+reaction was put, whatever has been said since.
 
 ### Read state
 
@@ -345,12 +349,12 @@ An agent comment opens a thread, and a substantive reply opens or resumes one. E
 waits on the user only through an obligation: the message's own, declared with
 `--obligation` (id `message:<message>`, its text the prompt), or one a widget in its
 markup declares through `awaits`.
-An answering command declares what it leaves: `--done`, nothing further; `--todo
+An answering command declares what it leaves: `--done`, nothing further; `--no-reply`,
+quietly settling the input with no visible message (`no_reply: true`); `--todo
 <title>`, a to-do on the thread for work the reply promises but does not deliver
 (`todos.todo_reading`), with `--waiting-on` naming what that work waits on; or a message obligation or a question in its markup. The
-browser cannot write `todo` or `obligation`.
-A user reply in words always hands the thread back to the agent, and a reaction never
-does ("Reactions").
+browser cannot write `todo`, `no_reply`, or `obligation`.
+Any user reply (words or reaction) hands the thread back to the agent ("Reactions").
 
 An agent reply records the delivery event it answers as `responds`; a proactive
 `leaf thread reply` carries none, and leaves an answer its thread owes owed. A write
@@ -361,8 +365,9 @@ there alike (`events.settle`), so an answer never settles input the agent wasn't
 shown. A reply at an input the agent has already answered carries no `responds`; where
 that answer opened a to-do still open, the command names it for `leaf task end`. A
 substantive reply reopens a resolved thread, and brings back none of the questions
-the resolve ended; failure receipts and the user's reactions leave it closed, and so
-does an `unannounced` message of the agent's in a thread the user resolved (below).
+the resolve ended; failure receipts, quiet `no_reply` settlements, and the user's
+reactions leave it closed, and so does an `unannounced` message of the agent's in a
+thread the user resolved (below).
 
 The user's `resolve` takes a thread off their list. It retires the questions the agent
 asked them there and settles nothing the agent owes: a turn of theirs, or an answer of

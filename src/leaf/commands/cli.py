@@ -1481,6 +1481,11 @@ def thread_create(
 @click.option(
     "--done", is_flag=True, help="the reply delivers what the message asked for"
 )
+@click.option(
+    "--no-reply",
+    is_flag=True,
+    help="settle the update quietly with no visible message, as for a thumbs-up or thanks",
+)
 @body_options("the reply's text")
 @click.option(
     "--emoji",
@@ -1526,17 +1531,19 @@ def thread_reply(
     destination: str,
     message: str | None,
     done: bool,
+    no_reply: bool,
     **options,
 ) -> dict | None:
     """Answer a delivered update by its `answer.ref` alone, or post into the
     thread PAGE MESSAGE names, which answers nothing that thread owes.
     The text is Markdown, and HTML in it draws, checked here; --emoji says
-    one emoji in its place.
+    one emoji in its place, and --no-reply settles the update with no visible
+    message.
 
-    An answer declares what it leaves with --done, --todo or --obligation, or
-    carries a widget in its text that asks, as an `lf-options` choice asks a
-    question whose answers you can list; --ephemeral progress declares nothing,
-    and --done needs a reference. The reply
+    An answer declares what it leaves with --done, --no-reply, --todo or
+    --obligation, or carries a widget in its text that asks, as an `lf-options`
+    choice asks a question whose answers you can list; --ephemeral progress
+    declares nothing, and --done and --no-reply need a reference. The reply
     publishes your saved page edits, checked as `page check` checks them without a
     browser. The Leaf skill's references/threads.md says which to use and what
     each leaves.
@@ -1545,16 +1552,33 @@ def thread_reply(
     from leaf.pages.render_gate.messages import message_check
 
     text, body_file = options.pop("text"), options.pop("body_file")
+    if no_reply:
+        if text is not None or body_file is not None or options["emoji"] is not None:
+            raise click.UsageError(
+                "--no-reply posts no message; omit --text, --file and --emoji"
+            )
+        if any(
+            options[flag]
+            for flag in ("quote", "section", "part", "detach", "waiting_on")
+        ):
+            raise click.UsageError(
+                "--no-reply cannot move a thread or carry --waiting-on"
+            )
     if options["emoji"] is not None and (text is not None or body_file is not None):
         raise click.UsageError("give the reply as --text, --file or --emoji, not two")
-    text = None if options["emoji"] is not None else read_body(text, body_file)
+    text = (
+        None
+        if (options["emoji"] is not None or no_reply)
+        else read_body(text, body_file)
+    )
     # The agent names a thread nobody has titled yet (`untitled-thread`).
     options["title_owed"] = True
     if message is not None:
-        if done:
+        if done or no_reply:
+            flag = "--no-reply" if no_reply else "--done"
             raise click.UsageError(
-                "use an answer reference with --done; "
-                "use `leaf thread reply <answer.ref>`"
+                f"use an answer reference with {flag}; "
+                f"use `leaf thread reply <answer.ref>`"
             )
         return post_reply(
             resolve_dir(destination),
@@ -1569,6 +1593,7 @@ def thread_reply(
         flag
         for flag, given in (
             ("--done", done),
+            ("--no-reply", no_reply),
             ("--todo", options["todo"] is not None),
             ("--obligation", bool(options["obligation"])),
         )
@@ -1584,6 +1609,7 @@ def thread_reply(
     # An answer that declares nothing must carry a widget that asks; `post_reply`
     # refuses it otherwise (`undeclared-answer`).
     options["asks_back"] = not declared and answers
+    options["no_reply"] = no_reply
     return post_response(destination, text, check=message_check, **options)
 
 

@@ -60,7 +60,7 @@ def progress_ends(
         if not message.get("ephemeral"):
             continue
         if (by := superseded.get(message["id"])) is not None:
-            ends[message["id"]] = by["id"]
+            ends[message["id"]] = None if by.get("no_reply") else by["id"]
         elif (owed_since is None or owed_since > message["seq"]) and not runs(message):
             ends[message["id"]] = None
     return ends
@@ -154,9 +154,10 @@ def browser_thread(
             }
         )
     # Presentation keeps the raw messages so a surface can retain progress while the
-    # message that ended it is held.
+    # message that ended it is held. `progress_ends` reads the unstripped thread so
+    # quiet `--no-reply` settlements in `thread["turns"]` supersede earlier steps.
     for thread in rendered_threads:
-        ends = progress_ends(thread, owed_since[thread["id"]], runs)
+        ends = progress_ends(threads[thread["id"]], owed_since[thread["id"]], runs)
         for message in thread["msgs"]:
             if message["id"] in ends:
                 message["completed_by"] = ends[message["id"]]

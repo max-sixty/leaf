@@ -12,8 +12,9 @@ Reads a UTF-8 patch on stdin and writes manifest JSON on stdout, ready for
 
 Each record keys a file's raw Git evidence by its destination path. When run inside the
 Git repository that produced the patch, each modified textual file whose preimage blob
-is in the object store and within `MAX_BEFORE_BYTES` also carries `before`, so `lf-diff`
-can expand lines outside its hunks. The browser alone derives and validates display
+is in the object store and within `MAX_BEFORE_BYTES` (and the manifest's cumulative
+`MAX_TOTAL_BEFORE_BYTES` budget) also carries `before`, so `lf-diff` can expand lines
+outside its hunks. The browser alone derives and validates display
 metadata. Textual hunks render when opened; compressed binary payloads are omitted after
 their Git marker. Sections sharing a path travel together, including a native delete/add
 file-type replacement.

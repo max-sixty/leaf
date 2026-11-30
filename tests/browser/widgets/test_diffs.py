@@ -2373,11 +2373,13 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
         ["Show 20 ↓", "Show 20 ↑", "Show all"]
     )
 
-    # Keyboard-drive expansion: Show 20 ↓ leaves 21 lines (keeps Show 20 ↓), Show 20 ↑
-    # drops to 1 line and switches to Show all alone (handing focus to Show all rather
-    # than dropping to body), and Show all closes the separator and focuses line 33.
-    down_btn = seps.nth(1).locator('[data-lf-expand="up"]')
-    down_btn.focus()
+    # Keyboard-drive expansion via Tab: "Show 20 ↓" (Pierre's `up` = grow downward from
+    # the upper hunk) leaves 21 lines, Tab onto "Show 20 ↑" (Pierre's `down` = grow
+    # upward from the lower hunk) drops to 1 line and switches to "Show all" alone
+    # (handing focus to "Show all" rather than dropping to body), and Enter on "Show all"
+    # closes the separator and focuses line 33.
+    expand_down = seps.nth(1).locator('[data-lf-expand="up"]')
+    tab_onto(expand_down)
     page.keyboard.press("Enter")
     expect(
         app_file.locator('[data-lf-datum=\'["app.py","both",25,25]\']')
@@ -2385,8 +2387,8 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
     expect(seps.nth(1).locator(".lf-diff-separator-count")).to_have_text(
         "21 unmodified lines"
     )
-    up_btn = seps.nth(1).locator('[data-lf-expand="down"]')
-    up_btn.focus()
+    expand_up = seps.nth(1).locator('[data-lf-expand="down"]')
+    tab_onto(expand_up)
     page.keyboard.press("Enter")
     expect(seps.nth(1).locator(".lf-diff-separator-count")).to_have_text(
         "1 unmodified line"
@@ -2403,7 +2405,7 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
     ).to_be_focused()
 
     # `]` steps only across original hunk heads (6 and 54), not expanded lines.
-    app_file.locator("summary").focus()
+    tab_onto(app_file.locator("summary"))
     page.keyboard.press("]")
     expect(
         app_file.locator('[data-lf-datum=\'["app.py","both",6,6]\']')

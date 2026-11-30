@@ -18,7 +18,7 @@ import {
   Land,
   ReturnFocus,
   expansionForLine,
-  gapKeyOf,
+  toExpandedMap,
 } from "../../packages/diff/widgets/lf-diff.js";
 import { parseDiffFromFile } from "../../packages/diff/vendor/pierre-parser.esm.js";
 
@@ -349,21 +349,22 @@ test("a diff taken out and put back in a later task keeps its filter and folds",
   }
 });
 
-test("hidden-line expansions accumulate by direction, merge for reveals, and persist in the tab", () => {
+test("hidden-line expansions merge base-file ranges, skip redundant reveals, and persist in the tab", () => {
   story((s) => {
     s.send(
       DiffMessage.PressedExpand({
         path: "a.py",
         gapKey: "before:54",
         direction: "up",
-        lines: 20,
+        start: 13,
+        end: 32,
       }),
     )
       .expectExact(
         KeepInTab.make({
           key: "diff-expanded:",
           value: JSON.stringify({
-            "a.py": { "before:54": { fromStart: 20, fromEnd: 0 } },
+            "a.py": [{ start: 13, end: 32 }],
           }),
         }),
       )
@@ -373,67 +374,70 @@ test("hidden-line expansions accumulate by direction, merge for reveals, and per
         path: "a.py",
         gapKey: "before:54",
         direction: "down",
-        lines: 20,
+        start: 34,
+        end: 53,
       }),
     )
       .expectExact(
         KeepInTab.make({
           key: "diff-expanded:",
           value: JSON.stringify({
-            "a.py": { "before:54": { fromStart: 20, fromEnd: 20 } },
+            "a.py": [
+              { start: 13, end: 32 },
+              { start: 34, end: 53 },
+            ],
           }),
         }),
       )
       .resolve(KeepInTab, Component.noop);
-    // A reveal already covered by the current expansion keeps the model and writes nothing.
+    // A reveal already covered by the current ranges keeps the model and writes nothing.
     s.send(
       DiffMessage.ExpandedForLine({
         path: "a.py",
-        gapKey: "before:54",
-        fromStart: 12,
-        fromEnd: 0,
+        start: 13,
+        end: 25,
       }),
     ).expectNone();
-    // A deeper reveal grows only the side it needs.
+    // Bridging the remaining line collapses both ranges into one.
     s.send(
       DiffMessage.ExpandedForLine({
         path: "a.py",
-        gapKey: "before:54",
-        fromStart: 28,
-        fromEnd: 0,
+        start: 33,
+        end: 33,
       }),
     )
       .expectExact(
         KeepInTab.make({
           key: "diff-expanded:",
           value: JSON.stringify({
-            "a.py": { "before:54": { fromStart: 28, fromEnd: 20 } },
+            "a.py": [{ start: 13, end: 53 }],
           }),
         }),
       )
       .resolve(KeepInTab, Component.noop);
     assert.deepEqual(s.model.expanded, {
-      "a.py": { "before:54": { fromStart: 28, fromEnd: 20 } },
+      "a.py": [{ start: 13, end: 53 }],
     });
   });
   story(
     (s) => {
       assert.deepEqual(s.model.expanded, {
-        "a.py": { "before:54": { fromStart: 20, fromEnd: 5 } },
+        "a.py": [{ start: 13, end: 32 }],
       });
     },
     {
       savedExpanded: JSON.stringify({
-        "a.py": {
-          "before:54": { fromStart: 20, fromEnd: 5 },
-          tail: { fromStart: 0, fromEnd: 0 },
-        },
+        "a.py": [
+          { start: 20, end: 32 },
+          { start: 13, end: 19 },
+          { start: 10, end: 5 },
+        ],
       }),
     },
   );
 });
 
-test("gapKeyOf and expansionForLine map hidden lines across leading, middle, trailing, and shifted hunks", () => {
+test("toExpandedMap and expansionForLine map hidden lines across leading, middle, trailing, and split hunks", () => {
   const base = Array.from({ length: 65 }, (_, i) => `line ${i + 1}\n`);
   const edited = [...base];
   edited[8] = "line 9 changed\n";
@@ -444,26 +448,23 @@ test("gapKeyOf and expansionForLine map hidden lines across leading, middle, tra
     { context: 3, preferredDiffLib: "jsdiff" },
     true,
   );
-  assert.equal(gapKeyOf(file, 0), "before:6");
-  assert.equal(gapKeyOf(file, 1), "before:54");
-  assert.equal(gapKeyOf(file, 2), "tail");
 
-  // Leading gap expands fromEnd; middle gap picks nearer edge; trailing expands fromStart.
+  // Leading gap extends to gap end; middle gap picks nearer edge; trailing extends from gap start.
   assert.deepEqual(
     expansionForLine(file, { path: "app.py", side: "both", oldLine: 2, newLine: 2 }),
-    { gapKey: "before:6", fromStart: 0, fromEnd: 5 },
+    { start: 1, end: 5 },
   );
   assert.deepEqual(
     expansionForLine(file, { path: "app.py", side: "both", oldLine: 20, newLine: 20 }),
-    { gapKey: "before:54", fromStart: 10, fromEnd: 0 },
+    { start: 13, end: 22 },
   );
   assert.deepEqual(
     expansionForLine(file, { path: "app.py", side: "new", newLine: 48 }),
-    { gapKey: "before:54", fromStart: 0, fromEnd: 8 },
+    { start: 46, end: 53 },
   );
   assert.deepEqual(
     expansionForLine(file, { path: "app.py", side: "old", oldLine: 64 }),
-    { gapKey: "tail", fromStart: 5, fromEnd: 0 },
+    { start: 61, end: 65 },
   );
   // Lines already inside a hunk or in a partial file need no expansion.
   assert.equal(
@@ -478,7 +479,9 @@ test("gapKeyOf and expansionForLine map hidden lines across leading, middle, tra
     null,
   );
 
-  // Inserting an earlier hunk shifts hunkIndex from 1 to 2, while gapKey stays "before:54".
+  // Opening lines 13..32 ("Show 20 ↓") and then receiving a revision that adds a hunk at
+  // lines 22..28 keeps lines 13..21 fully open and lines 29..32 open from the start of
+  // the new second gap — never shifting the 20 lines onto 29..48.
   const shifted = [...edited];
   shifted[24] = "line 25 changed\n";
   const revised = parseDiffFromFile(
@@ -488,5 +491,16 @@ test("gapKeyOf and expansionForLine map hidden lines across leading, middle, tra
     true,
   );
   assert.equal(revised.hunks.length, 3);
-  assert.equal(gapKeyOf(revised, 2), "before:54");
+  assert.deepEqual(
+    [...toExpandedMap(revised, [{ start: 13, end: 32 }]).entries()],
+    [
+      [1, { fromStart: 9, fromEnd: 0 }],
+      [2, { fromStart: 4, fromEnd: 0 }],
+    ],
+  );
+  // And an end-anchored range (34..53) stays on the tail of the split second gap.
+  assert.deepEqual(
+    [...toExpandedMap(revised, [{ start: 34, end: 53 }]).entries()],
+    [[2, { fromStart: 0, fromEnd: 20 }]],
+  );
 });

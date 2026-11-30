@@ -82,11 +82,8 @@ test("paper shows the history as served, before it is ready and past held rows",
     const rows = Locator.className("lf-activity-row");
     // On screen, the feed stands as the tab kept it until the history is ready.
     s.expect(rows).toHaveCount(1);
-    /** Send the browser's word on printing, and settle the place it keeps. @param {boolean} on */
-    const paper = (on) => {
-      s.mediaQuery("print", on);
-      s.resolve(s.pending[0].command, Component.noop);
-    };
+    /** Send the browser's word on printing. @param {boolean} on */
+    const paper = (on) => s.mediaQuery("print", on);
     paper(true);
     s.expect(rows).toHaveCount(2);
     s.expect(Locator.className("lf-activity-list")).toHaveAttribute("hidden", false);

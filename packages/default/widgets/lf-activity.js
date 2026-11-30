@@ -43,7 +43,6 @@
  * until the first ready reading, which `HeldReading` then compares with it. This never
  * folds events or records a decision. */
 import {
-  Command,
   Component,
   Effect,
   Html,
@@ -56,7 +55,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   HeldReading,
-  holdFocus,
   keptInTab,
   anchorLabel,
   elementById,
@@ -303,19 +301,6 @@ const RememberReading = Mount.make(
     }),
 );
 
-// Paper hides the feed's controls, as it hides every control, and the browser drops
-// the focus one held. Where the user's place was in the feed, they stand on the feed
-// instead, as Leaf puts them where a draw it starts takes their place.
-const KeepPlace = Command.make(
-  "KeepActivityPlace",
-  { args: { host: ActivityProps.fields.host } },
-  ({ host }) =>
-    Effect.sync(() => {
-      holdFocus(host)?.(host);
-      return Component.noop;
-    }),
-);
-
 // What a row's target previews: when its row happened, as the age at the row's end
 // previews it to a pointer, since the keyboard reaches the target and not the age.
 /** @this {Element} @param {"pointer" | "focus" | "hold"} route */
@@ -342,8 +327,7 @@ export const Activity = Html.component({
     ),
   ],
   update: {
-    ChangedPrinting: ($, { printing }) =>
-      $.evolve({ printing }).run(KeepPlace.make({ host: $.props.host })),
+    ChangedPrinting: ($, { printing }) => $.evolve({ printing }),
     ShowCurrent: ($) => $.evolve({ shown: $.props.current }),
     // A notice announcing news opens the feed onto it; otherwise it opens or closes the
     // feed. Either way the reader asked to see what the feed holds back.

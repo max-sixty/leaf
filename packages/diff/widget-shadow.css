@@ -525,7 +525,7 @@ pre[data-overflow="wrap"] .lf-diff-rows {
 }
 :where(:host(lf-diff)) [data-separator],
 :where(:host(lf-diff)) [data-no-newline] {
-  padding-inline: calc(var(--lf-diff-gutter) + 2ch) 8px;
+  padding-inline: calc(var(--lf-diff-gutter) + 2ch) var(--lf-sp-2);
   color: var(--lf-code-muted);
   background: var(--lf-code-chrome);
   white-space: pre-wrap;
@@ -536,16 +536,39 @@ pre[data-overflow="wrap"] .lf-diff-rows {
 /* A separator's label describes the source rather than quoting it, so it takes the
    chrome's face, as the path does the reverse. The row keeps the source's face,
    so its inset measures the code column in the code's `ch`; the label is a block so
-   its line box holds only its own face and the row stays one source line tall. */
+   its line box holds only its own face and a non-expandable row stays one source line
+   tall. */
 :where(:host(lf-diff)) [data-separator-wrapper],
 :where(:host(lf-diff)) [data-no-newline] > span {
   display: block;
   position: sticky;
   inset-inline-start: var(--lf-diff-code-at);
   inline-size: fit-content;
-  max-inline-size: calc(100cqw - var(--lf-diff-code-at) - 8px);
+  max-inline-size: calc(100cqw - var(--lf-diff-code-at) - var(--lf-sp-2));
   font: var(--lf-font-small);
   line-height: var(--lf-code-line);
+}
+/* An expandable separator pins its count and inline presses to the code column while
+   wide source lines scroll sideways. Vertical padding clears adjacent rows so a 0px focus
+   ring stays unclipped without touching the letters. Actions share a flex wrapper so
+   narrow viewports keep them together on one line. */
+.lf-diff-separator-bar,
+.lf-diff-separator-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--lf-sp-3);
+}
+.lf-diff-separator-bar {
+  position: sticky;
+  inset-inline-start: var(--lf-diff-code-at);
+  padding-block: var(--lf-sp-1);
+  font: var(--lf-font-small);
+  line-height: var(--lf-code-line);
+  max-inline-size: calc(100cqw - var(--lf-diff-code-at) - var(--lf-sp-2));
+}
+.lf-diff-expand {
+  --lf-ring-at: 0px;
 }
 /* Container units are the visible reader width, while max-content lets source rows
    extend horizontally. Inline-size containment keeps a long remark from widening
@@ -647,6 +670,13 @@ pre[data-overflow="wrap"] .lf-diff-rows {
   .lf-diff-thread-outlet:not(.lf-diff-file-thread-outlet) {
     position: static;
     inline-size: 100%;
+  }
+  .lf-diff-separator-bar {
+    position: static;
+    max-inline-size: none;
+  }
+  .lf-diff-expand {
+    display: none;
   }
 }
 

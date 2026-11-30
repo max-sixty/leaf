@@ -1,6 +1,7 @@
 /* The diff's update as stories (`Story`, @effect/ui/testing): which files it holds a
-   rendering for, what the filter, Expand all and a walk ask to be done, and which thread
-   outlets it draws, with no page or Leaf behind them; and, on an element, when the
+   rendering for, what the filter, Expand all and a walk ask to be done, which thread
+   outlets it draws, and which drawn parts a draw reuses, with no page or Leaf behind
+   them; and, on an element, when the
    outlets Leaf asks for stand and go, and what a diff taken out and put back keeps.
    Pierre's drawing and the acts on the drawn nodes are the browser suite's
    (tests/browser/widgets/test_diffs.py). */
@@ -11,8 +12,10 @@ import { Component, Effect, Equal, HtmlCommand } from "/vendor/effect-ui.js";
 import { Announce, KeepInTab } from "/runtime/widget-services.js";
 import {
   Diff,
+  DiffFile,
   DiffMessage,
   FindStep,
+  FocusRow,
   FoldAll,
   Land,
   ReturnFocus,
@@ -103,44 +106,6 @@ test("file view renders the file it shows, and the one a reveal selects", () =>
     },
     { singleFile: true },
   ));
-
-/** The element keyed `key` in a drawn view. @param {any} node @param {string} key
- *  @returns {any} */
-const keyed = (node, key) => {
-  if (node?.elementKey === key) return node;
-  for (const child of node?.children ?? []) {
-    const found = keyed(child, key);
-    if (found) return found;
-  }
-  return undefined;
-};
-
-test("a draw reuses each file's entry, and an entry drawn again its rows", () =>
-  story((s) => {
-    s.send(DiffMessage.DrewFiles());
-    for (const path of ["a.py", "b.py"]) {
-      const rendering = { fileKey: path, overflow: "wrap", digits: 1, rows: [] };
-      s.send(DiffMessage.RenderedFile({ path, rendering }));
-    }
-    // What an instance keeps between its draws (`View.LazyStore`).
-    const store = { lazy: undefined };
-    const draw = () =>
-      Diff.view(s.model, props, undefined, undefined, undefined, undefined, store);
-    const [first, second] = [draw(), draw()];
-    for (const path of ["a.py", "b.py"]) {
-      const entry = keyed(first, `file:${path}`);
-      assert.ok(entry, path);
-      assert.equal(keyed(second, `file:${path}`), entry, path);
-    }
-    // A thread on b.py's header draws its entry again, around the rows it had.
-    s.send(DiffMessage.RequestedSeats({ keys: [JSON.stringify(["b.py", "file"])] }));
-    const third = draw();
-    const [before, after] = [second, third].map((view) => keyed(view, "file:b.py"));
-    assert.notEqual(after, before);
-    assert.ok(keyed(before, "rows"));
-    assert.equal(keyed(after, "rows"), keyed(before, "rows"));
-    assert.equal(keyed(third, "file:a.py"), keyed(first, "file:a.py"));
-  }));
 
 /** Resolve the return of focus the story's last message asked for, after checking
  *  where it goes. Its args hold the element, which `expectExact` would walk, so it is
@@ -520,14 +485,103 @@ const drawn = (lines, gap) => ({
   ],
 });
 
-/** The ref each pending focus names, which it then settles. @param {any} s */
+/** Where a press's focus puts the user: a gap's Show all or a line. @param {any} command */
+const landing = (command) =>
+  command.args.gap !== null ? `gap ${command.args.gap}` : `line ${command.args.line}`;
+
+/** What each pending focus names, which it then settles. @param {any} s */
 const focused = (s) => {
-  const refs = s.pending
-    .filter((/** @type {any} */ { command }) => command.name === "HtmlCommand.focus")
-    .map((/** @type {any} */ { command }) => command.args.ref.key);
-  refs.forEach(() => s.resolve(HtmlCommand.Focus, { found: true }));
-  return refs;
+  const named = s.pending.flatMap((/** @type {any} */ { command }) =>
+    command.name === "HtmlCommand.focus"
+      ? [command.args.ref.key]
+      : command.name === "FocusDiffRow"
+        ? [landing(command)]
+        : [],
+  );
+  for (const { command } of [...s.pending])
+    if (command.name === "HtmlCommand.focus")
+      s.resolve(HtmlCommand.Focus, { found: true });
+    else if (command.name === "FocusDiffRow") s.resolve(FocusRow, Component.noop);
+  return named;
 };
+
+/** The element keyed `key` in a drawn view, or the child component keyed `key` where
+ *  `child` is set. @param {any} node @param {string} key @param {boolean} [child]
+ *  @returns {any} */
+const keyed = (node, key, child = false) => {
+  if (child ? node?._tag === "Child" && node.key === key : node?.elementKey === key)
+    return node;
+  for (const part of node?.children ?? []) {
+    const found = keyed(part, key, child);
+    if (found) return found;
+  }
+  return undefined;
+};
+
+test("a draw of the diff that changes no file hands each file's component the props it had", () =>
+  story((s) => {
+    s.send(DiffMessage.DrewFiles());
+    for (const path of ["a.py", "b.py"])
+      s.send(
+        DiffMessage.RenderedFile({
+          path,
+          rendering: { ...drawn([1], null), fileKey: path },
+        }),
+      );
+    const draw = () => Diff.view(s.model, props);
+    const [first, second] = [draw(), draw()];
+    for (const path of ["a.py", "b.py"]) {
+      const [was, is] = [first, second].map((view) => keyed(view, path, true));
+      assert.ok(was, path);
+      // Effect UI draws a child again only where a prop differs from the one it holds.
+      for (const [name, value] of Object.entries(is.props))
+        assert.equal(value, was.props[name], `${path} ${name}`);
+    }
+  }));
+
+test("a file drawn again for a thread on one of its lines reuses the rows of every line", () => {
+  const given = {
+    host,
+    source: { path: "a.py" },
+    index: 0,
+    rendering: drawn([1, 2, 3], null),
+    error: null,
+    openAtFirst: true,
+    preparing: false,
+    kept: false,
+    filtered: false,
+    opener: true,
+    manifest: false,
+    runStart: true,
+    runEnd: true,
+    seats: "",
+    lineNotes: "",
+    footNotes: "",
+  };
+  // What the file's instance keeps between its draws (`View.LazyStore`).
+  const store = { lazy: undefined };
+  /** @param {object} changed */
+  const draw = (changed) =>
+    DiffFile.view(
+      null,
+      { ...given, ...changed },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      store,
+    );
+  const first = draw({});
+  // A draw that changes none of the rows, as a thread on the next file's header does.
+  draw({ runEnd: false });
+  const third = draw({ seats: "a:2" });
+  assert.ok(keyed(third, "outlet:a:2"));
+  for (const line of [1, 2, 3]) {
+    const row = keyed(first, `row:a:${line}`);
+    assert.ok(row, `line ${line}`);
+    assert.equal(keyed(third, `row:a:${line}`), row, `line ${line}`);
+  }
+});
 
 /** The file's rows arriving as its Subscription draws them. @param {any} s @param {any} rendering */
 const arrive = (s, rendering) =>
@@ -545,8 +599,10 @@ test("a press leaves the user on its step, on the gap's Show all, or on the firs
     end,
   });
   /** Where the press lands once these rows stand and its gesture does. @param {any} press @param {any} rendering */
-  const lands = (press, rendering) =>
-    pressLanding(press, { current: true, rendering }, true)?.args.ref.key ?? null;
+  const lands = (press, rendering) => {
+    const focus = pressLanding(press, { current: true, rendering }, true);
+    return focus ? landing(focus) : null;
+  };
   // A step that leaves lines for another step keeps the user on the control they pressed.
   assert.equal(
     lands(pressed("up", 2, 4), drawn([1, 2, 3, 4], { chunked: true })),
@@ -555,13 +611,13 @@ test("a press leaves the user on its step, on the gap's Show all, or on the firs
   // One that leaves too few for another step puts them on Show all.
   assert.equal(
     lands(pressed("down", 20, 29), drawn([1, 20], { chunked: false })),
-    "Diff.expand[a.py\0before:54\0both]",
+    "gap before:54",
   );
   // One that shows the whole gap puts them on the first line it showed, though a reveal
   // in the same task showed lines before it.
   assert.equal(
     lands(pressed("both", 10, 19), drawn([1, 2, 3, 10, 11], null)),
-    "Diff.line[a:10]",
+    "line a:10",
   );
 });
 
@@ -576,10 +632,8 @@ test("a press lands the user only while its gesture stands, on rows of the parse
     end: 19,
   };
   const rows = drawn([1, 10, 11], null);
-  assert.equal(
-    pressLanding(press, { current: true, rendering: rows }, true)?.args.ref.key,
-    "Diff.line[a:10]",
-  );
+  const focus = pressLanding(press, { current: true, rendering: rows }, true);
+  assert.equal(focus && landing(focus), "line a:10");
   // The user moved on while the rows were drawn.
   assert.equal(pressLanding(press, { current: true, rendering: rows }, false), null);
   // The rows are still to come.

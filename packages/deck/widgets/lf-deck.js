@@ -218,7 +218,7 @@ const ShowCards = Command.make(
         if (!host.classList.contains("lf-rendered")) host.classList.add("lf-rendered");
       } else if (route === "revealed") {
         // The native reveal already switched the card and Leaf places its pins.
-        // Refs.lookup waits for the scheduled draw to commit (@effect/ui/src/internal/refs.ts:56).
+        // Refs.lookup waits for the scheduled draw to commit before it answers.
         // Measure after that draw hides the recap and releases any resize.
         const refs = yield* Renderer.Refs;
         yield* refs.lookup(End);

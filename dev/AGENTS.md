@@ -121,7 +121,6 @@ pnpm run test:evals
   `.tmp/eval/`, and deletes a stored run once its link is gone.
 - `leaf-dev journey run` appends each sample to `$XDG_STATE_HOME/leaf-dev/journey.jsonl`. On
   a harness target it uses the host's authenticated accounts, as `leaf-dev eval run` does.
-  CI runs no eval and only the `claude-code` journey, daily, on the `tend` environment's
-  login (`ci.yaml`, `journey-claude-code`); `publish-site` runs the journey against each
-  deployed release (`/developing-leaf`, "Run the agent journey" and "Score an instruction
-  change").
+  CI runs neither evals nor harness journeys; `publish-site` runs the hosted journey
+  against each deployed release (`/developing-leaf`, "Run the agent journey" and "Score an
+  instruction change").

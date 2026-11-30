@@ -187,7 +187,7 @@
           "type": ["string", "null"]
         },
         "turn": {
-          "description": "The claimant's current turn, which an opened delivery names, or null. It and the two stamps after it are the claim's turn under the session record's names, which `state.turn_open` and `state.turn_closed` read.",
+          "description": "The claimant's current turn, which an opened delivery names, or null. It and the two stamps after it are the claim's turn under the session record's names, which `sessions.turn_open` and `sessions.turn_closed` read.",
           "type": ["string", "null"]
         },
         "turn_closed": {

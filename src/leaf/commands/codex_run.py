@@ -16,7 +16,7 @@ An adapter outlives the hooks that start it, and Codex replaces its one copy in
 place (`session-lifetime.md`, "Which Leaf runs a session"), deleting the old one,
 environment included, so an adapter left running would load each module it imports
 later from the new copy, beside the old modules it already holds. So the adapter
-asks each pass which copy should run it now (`state.LoadedCopy.successor`), as a
+asks each pass which copy should run it now (`loaded_copy.LoadedCopy.successor`), as a
 page server does (`server_lifetime.stop_when_service_ends`), and once that names
 one, hands its task to an adapter from that copy (`_hand_over`). One running
 Codex's copy moves to the copy Codex puts at its path. An update that moves the
@@ -59,8 +59,9 @@ from leaf.base.leases import (
     take_lease,
     wait_is_live,
 )
+from leaf.base.loaded_copy import LoadedCopy
 from leaf.base.refusals import Refused
-from leaf.base.state import LoadedCopy, flocked
+from leaf.base.state import flocked
 from leaf.commands.session import PageTick, Watch, read_watch_pass
 from leaf.records.transaction import owned_pages
 

@@ -20,7 +20,7 @@
  * inside it.
  *
  * Which depth stands is this tab's view of the page, as a tab set's open panel is
- * (`tabStore`): no event records it, and a reload comes back to it. Read is the
+ * (`KeepInTab`): no event records it, and a reload comes back to it. Read is the
  * default, so a page shows as authored until the reader turns the dial.
  *
  * Skim folds the rest with `hidden="until-found"`, so find-in-page, a fragment, the On
@@ -933,7 +933,6 @@ const sizeHang = (h, sizes, depth, preview) => {
 const Props = Schema.Struct({
   ...Nodes,
   stored: Depth,
-  storageKey: Schema.String,
   groupName: Schema.String,
 });
 const measure = ({ host, scope }) => ReadPage.make({ host, scope });
@@ -976,11 +975,11 @@ const Dial = Html.component({
       return $.run(TurnPage.make({ host, scope, depth }));
     },
     Turned: ($, { depth }) => {
-      const { host, storageKey } = $.props;
+      const { host } = $.props;
       const turn = $.evolve({ depth, lastGap: null });
       const aimed = $.model.preview ? turn.run(AimPreview.make({ host, depth })) : turn;
       return depth !== $.model.depth
-        ? aimed.run(KeepInTab.make({ key: storageKey, value: depth }))
+        ? aimed.run(KeepInTab.make({ name: "depth", value: depth }))
         : aimed;
     },
     Reaimed: ($) =>

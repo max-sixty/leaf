@@ -111,12 +111,12 @@
    Effects on its own nodes. The component focuses, scrolls, measures or selects a
    node its view drew with Effect UI's `HtmlCommand`, on an `Html.ref` the view
    attached, which runs once the draw its update caused has committed. The element
-   mounts the component as every Effect UI view in Leaf is mounted (host/effect-root.ts),
-   with Leaf's `Html.Host`, so `HtmlCommand.focus` puts the user there as
-   `focusDestination(node, "move")` does, which never scrolls the page, lends a stop to
-   a node that takes none and tells every reader of where the user is, and
-   `HtmlCommand.scrollIntoView` brings the node into view as Leaf's `scrollIntoView`
-   does, within this document. Effect UI's own host does the rest.
+   mounts the component as every Effect UI view in Leaf is mounted
+   (readings/effect-root.ts), with Leaf's `Html.Host`, so `HtmlCommand.focus` puts the
+   user there as `focusDestination(node, "move")` does, which never scrolls the page,
+   lends a stop to a node that takes none and tells every reader of where the user is,
+   and `HtmlCommand.scrollIntoView` brings the node into view as Leaf's
+   `scrollIntoView` does, within this document. Effect UI's own host does the rest.
 
    Declarations. A widget's keys are a scope its view states with `Keys` (below), from
    its Model, its margin entries are a contribution its view states with `Margin`
@@ -135,11 +135,11 @@
    `lf-preview` itself. A widget gives the
    Mount, as its args, what its declarations read, and declares on each change of them
    (the Mount's `changes`), the one hook Effect UI gives on a draw the component's own
-   Model starts. After a draw the adapter started, from a set of `state`, an input or a
-   member, the element also says `lf-commands` for every scope at or under it, and
-   `lf-layout` where it declares parts. A member Leaf reads off a node the view draws,
-   such as a child outlet's `lfHold` or a row's `lfPreview`, the view sets on that node
-   with `.prop`.
+   Model starts. After the draws the adapter starts, from sets of `state`, an input or
+   a member (Drawing, below), the element also says `lf-commands` for every scope at or
+   under it, and `lf-layout` where it declares parts. A member Leaf reads off a node
+   the view draws, such as a child outlet's `lfHold` or a row's `lfPreview`, the view
+   sets on that node with `.prop`.
 
    Thread outlets. The view draws each outlet a widget seats threads in as an element
    it gives no children: Effect UI empties a node whose drawn children all go, which
@@ -164,11 +164,18 @@
    sets `state`, a microtask later, which the pass waits on through the `pending-task`
    the element dispatches for the mount. A property set earlier, as a sibling
    connecting first may set one, waits for that mount. A later set draws in Effect
-   UI's flush, a microtask later and before the next frame, so each set that gives new
-   props dispatches a `pending-task` whose promise settles after that flush. A set or
-   an input a Mount of the first draw moves, as a declaration that registers the
-   widget's thread surface moves the opener its inputs read, reaches the root once it
-   stands.
+   UI's flush, a microtask later and before the next frame, where it gives the root
+   props that differ, field by field by `Equal.equals`, from those the root holds. The
+   adapter gives the root only props with a field whose value changed, and starts a
+   draw for each of those and each member's message, but none on a failed root. Each
+   set that starts a draw dispatches a `pending-task` whose promise settles after the
+   flush. Effect UI draws every set made before its flush in that one flush, and a
+   later one in the next, so the adapter's work for its draws runs once, after the
+   latest of them has committed: it puts the user back where they stood at the latest
+   of those draws that found them in the widget (Focus, typed words and moves, below),
+   and says the draws (Declarations, above). A set or an input a Mount of the first
+   draw moves, as a declaration that registers the widget's thread surface moves the
+   opener its inputs read, reaches the root once it stands.
 
    Focus, typed words and moves. A draw patches the nodes it keeps, so focus, a field's
    words and its caret stay where they are, and a keyed node moved among its parent's
@@ -177,8 +184,8 @@
    parent's children, so a node a draw moves to another parent is a new node there,
    with no focus or words, and a removed node takes focus with it. So:
 
-   - Around each draw it starts, from a set or a member, the adapter holds the user's
-     place by the key of the drawn datum they are in (`data-lf-datum`, module-state.md,
+   - Around the draws it starts (Drawing, above), the adapter holds the user's place
+     by the key of the drawn datum they are in (`data-lf-datum`, module-state.md,
      "Marking drawn data"), which the widget declares: where they last stood, if that
      stands again, as where a nested widget's hold put them back; else on their own
      node where it survived the draw; else on the datum now carrying that key among
@@ -235,10 +242,14 @@
      instances, but only through an internal argument, and it clears the element's
      children and knows nothing of `lf-connect`, `inputs` or `members`, so Leaf can't
      define its widgets with it.
-   - A root gives its owner no hook on a flush: `Renderer.Root` has `model`, `send`
-     and `setProps`, and the per-flush `commit` is the host's own. So the adapter
-     hears only the draws it starts, and a draw from the component's own messages is
-     said by the widget's Mount (Declarations), and holds the user's place by no key.
+   - A root gives its owner no hook on a flush: `Renderer.Root`'s `send` and
+     `setProps` return nothing, the per-flush `commit` is the host's own, and Effect
+     UI's hooks on a commit, `Renderer.Refs` and an `HtmlCommand` on a ref, reach only
+     the component's own Commands and Mounts. So the adapter tells which of its sets
+     draw from what Effect UI compares and waits for them with `afterDraw` (Drawing,
+     above). It hears only the draws it starts, and a draw from the component's own
+     messages is said by the widget's Mount (Declarations), and holds the user's place
+     by no key.
      So the component says where the user goes (Focus, typed words and moves, above).
      A keep-alive row that asks to move issues `HtmlCommand.focus` on its own control,
      since a ref reaches only the instance that issues the Command.
@@ -285,7 +296,7 @@ import { holdFocus } from "./dom/focus.js";
 import { AUTHORED } from "./base/ui-marks.js";
 import { setChildren } from "./dom/dom-children.js";
 import { move } from "./dom/dom-move.js";
-import { afterDraw, mountRoot } from "./host/effect-root.js";
+import { afterDraw, mountRoot } from "./readings/effect-root.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
@@ -298,7 +309,7 @@ import { share } from "./base/snapshot.js";
 export const widgetProps = { state: Schema.optional(Schema.Unknown) };
 
 // What a component's Commands and Mounts may ask for: Leaf's services and the
-// `Html.Host` its mount gives it (host/effect-root.ts).
+// `Html.Host` its mount gives it (readings/effect-root.ts).
 
 // What `inputs` returns: every prop except `state`, which Leaf sets, for each member
 // of a union of props.
@@ -338,11 +349,11 @@ const elementOf = new WeakMap();
 // The members each element's widget declared, which its root's close clears.
 const declaredOn = new WeakMap();
 
-// Effect UI compares props, and a Mount's args, that differ by reference with
-// `Equal.equals`, which walks arrays and records into what they hold and would compare
-// two DOM nodes by every property they reach, a walk that covers the document and
-// throws on a getter such as an SVG length's. So each node in `value`, or in the arrays
-// and plain records it holds, is compared as itself.
+// Effect UI compares props, as `sameProps` does before it, and a Mount's args, that
+// differ by reference with `Equal.equals`, which walks arrays and records into what
+// they hold and would compare two DOM nodes by every property they reach, a walk that
+// covers the document and throws on a getter such as an SVG length's. So each node in
+// `value`, or in the arrays and plain records it holds, is compared as itself.
 function markInputNodes(value) {
   const seen = new WeakSet();
   function visit(value) {
@@ -362,6 +373,21 @@ function markInputNodes(value) {
   }
   visit(value);
 }
+
+// Whether props `a` and `b` hold the same value in each field, which Effect UI,
+// comparing them field by field with `Equal.equals` (its Renderer's "compared
+// shallowly"), draws nothing for. A field it finds equal though its value is new, as an
+// inputs reading of a fresh but equal array, draws nothing too, and the adapter's work
+// for it is spent; `Equal.equals` here would hash whole inputs where Effect UI stops at
+// a differing primitive.
+const sameProps = (a, b) => {
+  const [x, y] = [a, b];
+  const keys = Object.keys(x);
+  return (
+    keys.length === Object.keys(y).length &&
+    keys.every((key) => Object.hasOwn(y, key) && Object.is(x[key], y[key]))
+  );
+};
 
 // The widget whose root drew the nodes at `at` and below.
 const drawerOf = (at) => {
@@ -666,7 +692,8 @@ const OutputsMount = Mount.make(
  *  `Outputs` stands on another. */
 export const Outputs = (values) => OutputsMount({ values });
 
-const AuthoredNode = Schema.instanceOf(Node).annotate({
+// A node an arg holds, compared as itself.
+const SameNode = Schema.instanceOf(Node).annotate({
   toEquivalence: () => (a, b) => a === b,
 });
 
@@ -693,7 +720,7 @@ const placeIn = (places, node) => places.get(node) ?? Infinity;
  *  no outlet for a retained node, so this is Leaf's. */
 export const Outlet = Mount.make(
   "Outlet",
-  { args: { nodes: Schema.Array(AuthoredNode) } },
+  { args: { nodes: Schema.Array(SameNode) } },
   (outlet, _args, changes) =>
     Effect.gen(function* () {
       const element = drawerOf(outlet.parentNode);
@@ -736,6 +763,25 @@ export const Outlet = Mount.make(
       );
       return Component.noop;
     }),
+);
+
+/** Holds Leaf's presentation of the page for as long as the element it is mounted on
+ *  is drawn: `h.span.onMount(HoldPresentation({ host }))`, where `host` is the
+ *  widget's element. It says a `pending-task` on `host` as the draw that places it starts,
+ *  before that draw commits, since a Mount that starts at commit waits for the
+ *  Layers the component provides, and settles it once a draw removes the element or
+ *  the root closes. A view issues it while its drawing waits on work it doesn't do
+ *  itself, such as a query still loading. */
+export const HoldPresentation = Mount.make(
+  "HoldPresentation",
+  { args: { host: SameNode }, beforeCommit: true },
+  (_node, { host }) => {
+    const { promise, resolve } = Promise.withResolvers();
+    return Effect.sync(() => host.dispatchEvent(new PendingTaskEvent(promise))).pipe(
+      Effect.andThen(Effect.never),
+      Effect.ensuring(Effect.sync(() => resolve())),
+    );
+  },
 );
 
 /** The child nodes the author wrote in `element`, in the order they wrote them: its
@@ -800,9 +846,9 @@ export function defineWidget(
   // - `connecting`, `waiting-host`, `scheduled`, `waiting-inputs`: handshake and input
   //   readiness before a root stands. `scheduled` may carry an already-running `inputs`
   //   watch recovered from `waiting-inputs`.
-  // - `live`: one root-lifetime record spanning `mounting` (`Effect.runSync(mountRoot)`)
-  //   and `mounted`, so one identity covers fallback errors, deferred disconnects, and
-  //   teardown.
+  // - `live`: one root-lifetime record, from `Effect.runSync(mountRoot)` drawing the
+  //   first view, before `root` stands, to teardown, so one identity covers fallback
+  //   errors, deferred disconnects, and teardown.
 
   const Widget = class extends HTMLElement {
     static {
@@ -816,10 +862,7 @@ export function defineWidget(
             if (value !== null && typeof value === "object")
               Equal.byReferenceUnsafe(value);
             this.#properties = { ...this.#properties, [name]: value };
-            const phase = this.#phase;
-            if (phase.tag !== "live") return;
-            if (phase.state.tag === "mounted") this.#update(phase, phase.state.root);
-            else phase.state.dirty = true;
+            if (this.#phase.tag === "live") this.#update(this.#phase);
           },
         });
       for (const [name, { get, set }] of Object.entries(members))
@@ -827,18 +870,21 @@ export function defineWidget(
           get() {
             const phase = this.#phase;
             const model =
-              phase.tag === "live" && phase.state.tag === "mounted"
-                ? phase.state.root.model()
+              phase.tag === "live" && phase.mounted
+                ? phase.mounted.root.model()
                 : this.#ended;
             return model === undefined ? undefined : get(model);
           },
           set(value) {
             const message = set(value);
             const phase = this.#phase;
-            if (phase.tag === "live" && phase.state.tag === "mounted") {
-              phase.state.root.send(message);
+            // A message can redraw the view though its update keeps the Model, as a
+            // Command it starts does for a view that asks `isRunning`, or fails it.
+            if (phase.tag !== "live" || !phase.mounted) this.#held.push(message);
+            else if (!phase.failed) {
+              phase.mounted.root.send(message);
               this.#redraws(phase);
-            } else this.#held.push(message);
+            }
           },
         });
     }
@@ -915,8 +961,7 @@ export function defineWidget(
         case "waiting-inputs":
           return;
         case "live":
-          if (phase.state.tag === "mounted") this.#update(phase, phase.state.root);
-          else phase.state.dirty = true;
+          this.#update(phase);
           return;
       }
     }
@@ -924,7 +969,7 @@ export function defineWidget(
     connectedCallback() {
       const phase = this.#phase;
       if (phase.tag === "live") {
-        if (phase.state.tag === "mounted" && !phase.announced) this.#drawn(phase);
+        if (phase.mounted && !phase.announced) this.#drawn(phase);
         return;
       }
       if (phase.tag !== "idle") return;
@@ -1039,14 +1084,11 @@ export function defineWidget(
             return;
           }
           phase.inputs = result.value;
+          // A reading after one that failed takes that failure's box away, even where the
+          // props it gives draw nothing new.
+          if (phase.unread && !phase.failed) untracked(() => this.#mended());
           phase.unread = false;
-          if (phase.state.tag === "mounting") {
-            if (!phase.failed) untracked(() => this.#mended());
-            phase.state.dirty = true;
-          } else {
-            const root = phase.state.root;
-            untracked(() => this.#update(phase, root));
-          }
+          untracked(() => this.#update(phase));
           return;
       }
     }
@@ -1125,13 +1167,13 @@ export function defineWidget(
         unread: false,
         failed: false,
         announced: false,
-        state: { tag: "mounting", dirty: false },
       };
       this.#phase = live;
-      let root;
+      let props, root;
       try {
+        props = this.#props(live.inputs);
         root = Effect.runSync(
-          mountRoot(component, this.#props(live.inputs), container, {
+          mountRoot(component, props, container, {
             key: `${tag}:${mounts++}`,
             onEmit: (event) => this.#emit(event),
             fallback: (failure, h) => {
@@ -1150,20 +1192,21 @@ export function defineWidget(
         }
         return;
       }
-      const dirty = live.state.tag === "mounting" && live.state.dirty;
-      live.state = { tag: "mounted", root };
+      live.mounted = { root, props };
       // A Mount the first draw started may have moved what the props read before the
       // root stood to take it, and the messages held for the root read those props.
-      if (dirty) root.setProps(this.#props(live.inputs));
-      const held = this.#held.splice(0);
+      // Their draw is said once they have all reached the root.
+      const moved = this.#give(live);
+      const held = live.failed ? [] : this.#held;
+      this.#held = [];
       for (const message of held) root.send(message);
       if (this.isConnected) this.#drawn(live);
-      if (dirty || held.length) this.#redraws(live);
+      if (moved || held.length) this.#redraws(live);
     }
 
     // Returns whether the element stayed idle after cleanup (false if cleanup reattached it).
     #teardown(phase) {
-      if (phase.state.tag === "mounted") this.#ended = phase.state.root.model();
+      if (phase.mounted) this.#ended = phase.mounted.root.model();
       elementOf.delete(phase.container);
       if (!this.shadowRoot) phase.container.remove();
       const own = this;
@@ -1204,28 +1247,50 @@ export function defineWidget(
       return box;
     }
 
-    #update(phase, root) {
-      root.setProps(this.#props(phase.inputs));
-      this.#redraws(phase);
+    // Gives the root the props as they stand where they differ from those it holds
+    // (Drawing, above), and says whether it did. Until the root stands, its first
+    // draw takes them at its end.
+    #give(phase) {
+      const props = this.#props(phase.inputs);
+      const { mounted } = phase;
+      if (!mounted || phase.failed || sameProps(props, mounted.props)) return false;
+      mounted.props = props;
+      mounted.root.setProps(props);
+      return true;
+    }
+
+    #update(phase) {
+      if (this.#give(phase)) this.#redraws(phase);
     }
 
     // The root draws a change in Effect UI's flush, the microtask that `setProps` or
-    // `send` queued, so a task queued now runs after it. Where that draw takes away the
-    // node the user is on, they land on the datum now carrying its key, or the nearest
-    // one still drawn (Focus, typed words and moves, above).
+    // `send` queued, so a task queued now runs after it. A draw started before that
+    // flush draws in it, and one started after it in the next, so the work after the
+    // draws runs once, in the `afterDraw` of the latest. Where those draws take away
+    // the node the user is on, they land on the datum now carrying its key, or the
+    // nearest one still drawn (Focus, typed words and moves, above).
     #redraws(phase) {
       // A draw the adapter starts is the widget's next attempt, so a failure its drawing
       // reported goes, and one this draw meets stands again (Failure, above).
       if (!phase.failed && !phase.unread) this.#mended();
-      const restore = holdFocus(this, {
-        key: "data-lf-datum",
-        alike: false,
-        owns: (item) => drawerOf(item.parentNode) === this,
-      });
+      const pass = {
+        restore:
+          holdFocus(this, {
+            key: "data-lf-datum",
+            alike: false,
+            owns: (item) => drawerOf(item.parentNode) === this,
+          }) ??
+          phase.pass?.restore ??
+          null,
+      };
+      phase.pass = pass;
       // The widget's own element, with a stop lent, is the last place a hold tries, as
       // where a removal empties the list.
       const drawn = afterDraw(() => {
-        restore?.(this);
+        // A later draw's work stands in for this one's.
+        if (phase.pass !== pass) return;
+        phase.pass = undefined;
+        pass.restore?.(this);
         if (this.#phase !== phase) return;
         if (this.isConnected) this.#drawn(phase);
         else phase.announced = false;

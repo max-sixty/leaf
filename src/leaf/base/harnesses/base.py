@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar, Literal
 
-from leaf.base.state import hooks_ran
+from leaf.base.sessions import hooks_ran
 
 # How a harness confirms hook-delivered input into a turn:
 # - `none`: hooks do not carry page input (the base default and embedded hosts).

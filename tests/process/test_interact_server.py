@@ -74,6 +74,7 @@ from starlette.responses import FileResponse
 from leaf.agents import presence as presence_model
 from leaf.agents import thread_titles as thread_titles_model
 from leaf.agents.inference import claude_code as claude_code_inference
+from leaf.base import claims as claims_model
 from leaf.base import detached as detached_model
 from leaf.base import files as files_model
 from leaf.base import leases as leases_model
@@ -81,7 +82,6 @@ from leaf.base import machine as machine_model
 from leaf.base import rows as rows_model
 from leaf.base import schema as schema_model
 from leaf.base import server as server_model
-from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
 from leaf.base.refusals import Refused
 from leaf.base.schema import USER_VIEWS_FILE
@@ -4347,7 +4347,7 @@ def test_a_start_whose_caller_left_before_committing_leaves_no_service(
     the child announced, but before it acknowledged, gives the claim back — and the
     server it started withdraws rather than staying up unclaimed behind a start
     its caller reported as failed."""
-    claim_file = service_model.CLAIM.file(service_model.claim_path(page_dir))
+    claim_file = claims_model.CLAIM.file(claims_model.claim_path(page_dir))
     assert not claim_file.exists()
 
     def interrupted(_socket, _data):

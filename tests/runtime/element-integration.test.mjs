@@ -384,3 +384,369 @@ test("an element says its failure with `error`, and `lf-error` on the window tel
     host.remove();
   }
 });
+
+test("a retired connection's pending drawing does not emit lf-layout after reattachment, and removal during set state emits none", async () => {
+  const { tag, accept, element: make } = bound({ visual: { prefixes: ["item:"] } });
+  await accept("v1", { builds: "first" });
+  const pending = [];
+  let stateCalls = 0;
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      connectedCallback() {
+        this.dispatchEvent(
+          new Event("lf-connect", { bubbles: true, composed: true, cancelable: true }),
+        );
+      }
+      set state(_next) {
+        stateCalls += 1;
+        if (this.detachOnState) this.remove();
+      }
+      set value(_next) {
+        const task = Promise.withResolvers();
+        pending.push(task);
+        this.dispatchEvent(
+          Object.assign(new Event("pending-task", { bubbles: true, composed: true }), {
+            complete: task.promise,
+          }),
+        );
+      }
+    },
+  );
+  const element = make();
+  const seen = [];
+  element.addEventListener("lf-layout", () => {
+    seen.push(element.isConnected);
+  });
+  document.body.append(element);
+  try {
+    await settled();
+    assert.equal(stateCalls, 1);
+    assert.equal(pending.length, 1);
+    const retired = pending.shift();
+    element.remove();
+    await settled();
+    await accept("v2", { builds: "second" });
+    document.body.append(element);
+    await settled();
+    assert.equal(stateCalls, 2);
+    assert.equal(pending.length, 1);
+    const beforeResolve = seen.length;
+    retired.resolve();
+    await settled();
+    assert.equal(seen.length, beforeResolve);
+    pending.shift().resolve();
+    await settled();
+    assert.equal(seen.length, beforeResolve + 1);
+    element.remove();
+    await settled();
+    element.detachOnState = true;
+    const beforeDetach = seen.length;
+    document.body.append(element);
+    await settled();
+    assert.equal(stateCalls, 3);
+    assert.equal(seen.length, beforeDetach);
+    assert.ok(seen.every(Boolean));
+  } finally {
+    element.remove();
+  }
+});
+
+test("a returning or retained lf-connect element receives fresh data and state synchronously and retries a throwing first state", async () => {
+  const { tag, accept, element: make } = bound();
+  const hostTag = `lf-plain-host-${++tags}`;
+  adoptRegistry({
+    [tag]: {
+      inputs: { rows: { source: "source", contract: "rows", property: "value" } },
+    },
+    [hostTag]: {
+      inputs: { rows: { source: "source", contract: "rows", property: "value" } },
+    },
+    $data: { contracts: { rows: { records: { items: "", key: "key" } } } },
+  });
+  hostDeclaredElements();
+  await accept("r1", { builds: "first" });
+  const seen = [];
+  let stateCalls = 0;
+  let failState = true;
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      set state(next) {
+        stateCalls += 1;
+        if (failState) throw new Error("not ready for state");
+        this._state = next;
+      }
+      get state() {
+        return this._state;
+      }
+      connectedCallback() {
+        const answered = !this.dispatchEvent(
+          new Event("lf-connect", { bubbles: true, composed: true, cancelable: true }),
+        );
+        seen.push([answered, revision(this.value), stateCalls, this.state]);
+      }
+    },
+  );
+  customElements.define(
+    hostTag,
+    class extends HTMLElement {
+      set value(_next) {
+        if (this.reattachChild) {
+          const child = this.reattachChild;
+          this.reattachChild = null;
+          this.append(child);
+        }
+      }
+    },
+  );
+  const element = make();
+  const parent = document.createElement(hostTag);
+  parent.setAttribute("source", "builds");
+  try {
+    // First connect throws in `state`: error stays and `state` retries on next delivery.
+    await reported(async () => {
+      document.body.append(element);
+      await settled();
+    });
+    assert.equal(stateCalls, 1);
+    assert.ok(element.querySelector(".lf-error"));
+    failState = false;
+    await accept("r2", { builds: "second" });
+    assert.equal(stateCalls, 2);
+    assert.equal(element.querySelector(".lf-error"), null);
+    assert.deepEqual(element.state, {});
+
+    // Depart, update data while away, then return: fresh data and state land before
+    // `lf-connect` returns.
+    element.remove();
+    await settled();
+    await accept("r3", { builds: "third" });
+    seen.length = 0;
+    document.body.append(element);
+    assert.deepEqual(seen, [[true, "third", 3, {}]]);
+
+    // Depart, then reattach from inside a parent's data setter during delivery.
+    document.body.append(parent);
+    await settled();
+    element.remove();
+    await settled();
+    seen.length = 0;
+    parent.reattachChild = element;
+    await accept("r4", { builds: "fourth" });
+    assert.deepEqual(seen, [[true, "fourth", 4, {}]]);
+
+    // Retained child moved by parent's setter before child's scheduled effect runs:
+    // `lf-connect` delivers fresh inputs and `state` synchronously.
+    seen.length = 0;
+    parent.reattachChild = element;
+    await accept("r5", { builds: "fifth" });
+    assert.deepEqual(seen, [[true, "fifth", 5, {}]]);
+  } finally {
+    element.remove();
+    parent.remove();
+  }
+});
+
+test("a re-entrant value setter that retires and reinserts its element does not overwrite the replacement owing pass", async () => {
+  const { tag, accept, element: make } = bound();
+  await accept("re1", { builds: "first" });
+  let failState = true;
+  let flushLeave = null;
+  let flushReturn = null;
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      connectedCallback() {
+        if (!this.askOnConnect) return;
+        this.dispatchEvent(
+          new Event("lf-connect", { bubbles: true, composed: true, cancelable: true }),
+        );
+      }
+      set state(next) {
+        this.stateCalls = (this.stateCalls ?? 0) + 1;
+        if (failState) throw new Error("not ready");
+        this._state = next;
+      }
+      get state() {
+        return this._state;
+      }
+      set value(next) {
+        this._value = next;
+        if (this.reenter) {
+          this.reenter = false;
+          this.askOnConnect = false;
+          this.remove();
+          document.body.append(flushLeave);
+          document.body.append(this);
+          document.body.append(flushReturn);
+        }
+      }
+      get value() {
+        return this._value;
+      }
+    },
+  );
+  const element = make();
+  element.askOnConnect = true;
+  flushLeave = make();
+  flushLeave.askOnConnect = true;
+  flushReturn = make();
+  flushReturn.askOnConnect = true;
+  try {
+    await reported(async () => {
+      document.body.append(element);
+      await settled();
+    });
+    assert.equal(element.stateCalls, 1);
+    failState = false;
+    element.reenter = true;
+    await accept("re2", { builds: "second" });
+    assert.equal(revision(element.value), "second");
+    assert.equal(element.stateCalls, 2);
+    assert.equal(element.querySelector(".lf-error"), null);
+    assert.equal(document.body.getAttribute("data-lf-data-version"), "re2");
+    assert.deepEqual(
+      readApplicationPresentation().pending.filter((region) =>
+        region.startsWith(`element:${tag}:`),
+      ),
+      [],
+    );
+  } finally {
+    element.remove();
+    flushLeave.remove();
+    flushReturn.remove();
+  }
+});
+
+test("a setter failure on a pass queued in owing is still reported if a parent move supersedes it", async () => {
+  const { tag, accept, element: make } = bound();
+  const parentTag = `lf-plain-parent-${++tags}`;
+  adoptRegistry({
+    [tag]: {
+      inputs: { rows: { source: "source", contract: "rows", property: "value" } },
+    },
+    [parentTag]: {
+      inputs: { rows: { source: "source", contract: "rows", property: "value" } },
+    },
+    $data: { contracts: { rows: { records: { items: "", key: "key" } } } },
+  });
+  hostDeclaredElements();
+  await accept("o1", { builds: "first" });
+  let failState = true;
+  let errorsBeforeMove = -1;
+  let errorCount = 0;
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      connectedCallback() {
+        this.dispatchEvent(
+          new Event("lf-connect", { bubbles: true, composed: true, cancelable: true }),
+        );
+      }
+      set state(next) {
+        if (failState) throw new Error("initial state fail");
+        this._state = next;
+      }
+      get state() {
+        return this._state;
+      }
+      set value(next) {
+        if (this.failValueOnce) {
+          this.failValueOnce = false;
+          throw new Error("queued value fail");
+        }
+        this._value = next;
+      }
+      get value() {
+        return this._value;
+      }
+    },
+  );
+  customElements.define(
+    parentTag,
+    class extends HTMLElement {
+      set value(_next) {
+        if (this.moveChild) {
+          errorsBeforeMove = errorCount;
+          const child = this.moveChild;
+          this.moveChild = null;
+          this.append(child);
+        }
+      }
+    },
+  );
+  const child = make();
+  const parent = document.createElement(parentTag);
+  parent.setAttribute("source", "builds");
+  const countError = () => {
+    errorCount += 1;
+  };
+  try {
+    await reported(async () => {
+      document.body.append(child);
+      await settled();
+    });
+    document.body.append(parent);
+    await settled();
+    failState = false;
+    child.failValueOnce = true;
+    parent.moveChild = child;
+    window.addEventListener("error", countError);
+    const failures = await reported(async () => {
+      await accept("o2", { builds: "second" });
+      await settled();
+    });
+    assert.equal(errorsBeforeMove, 1, "failure was reported before owing ran");
+    assert.deepEqual(failures, [[child, "queued value fail"]]);
+    assert.equal(revision(child.value), "second");
+    assert.equal(child.querySelector(".lf-error"), null);
+  } finally {
+    window.removeEventListener("error", countError);
+    child.remove();
+    parent.remove();
+  }
+});
+
+test("moving a hosted defineWidget whose inputs failed on connect into its required parent mounts it", async () => {
+  const { Html, Schema, UiSchema } = await import("/vendor/effect-ui.js");
+  const { defineWidget, widgetProps } = await import("/runtime/effect-widget.js");
+  const { tag, accept, element: make } = bound();
+  await accept("w1", { builds: "first" });
+  const Note = Html.component({
+    name: "Note",
+    props: Schema.Struct({ ...widgetProps, note: Schema.String }),
+    model: Schema.Struct({}),
+    message: UiSchema.TaggedEnum({}),
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.span.class("note").children(h.props.note),
+  });
+  defineWidget(tag, Note, {
+    inputs: (host) => {
+      if (!host.closest(".ready")) throw new Error("missing host context");
+      return { note: "ok" };
+    },
+  });
+  const ready = document.createElement("div");
+  ready.className = "ready";
+  const element = make();
+  try {
+    await reported(async () => {
+      document.body.append(element, ready);
+      await settled();
+    });
+    assert.equal(element.querySelector(".note"), null);
+    assert.ok(element.querySelector(".lf-error"));
+    // Same-batch move into `.ready`: `lf-connect` supplies fresh `state` so the
+    // widget mounts instead of waiting in `waiting-host`.
+    ready.append(element);
+    await settled();
+    assert.equal(element.querySelector(".lf-error"), null);
+    assert.equal(element.querySelector(".note")?.textContent, "ok");
+  } finally {
+    element.remove();
+    ready.remove();
+  }
+});

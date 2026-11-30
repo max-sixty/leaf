@@ -123,9 +123,8 @@ function currentDatums(
 ) {
   documentChanged();
   if (!source?.id) return [];
-  return pageQueryAll(DATUM).filter(
+  return queryAllUnder(source, DATUM).filter(
     (datum) =>
-      under(datum, source) &&
       datum.getAttribute("data-lf-projection") === source.id &&
       (dataSource === null || datum.getAttribute("data-lf-source") === dataSource) &&
       (identity === null

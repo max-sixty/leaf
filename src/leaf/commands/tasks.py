@@ -13,7 +13,7 @@ from leaf.agents.thread import agent_title, fitted
 from leaf.base.findings import Finding, Rejected, note
 from leaf.base.harness import message_identity
 from leaf.base.leases import contract_writer
-from leaf.base.state import acting_turn
+from leaf.base.sessions import acting_turn
 from leaf.log.event_log import new_event_id
 from leaf.records.event_contracts import append_admitted, append_all_admitted
 from leaf.records.plans import skipped_levels
@@ -72,7 +72,7 @@ def take_in_hand(page, item: str, text: str, identity: dict) -> dict:
     `identity`, within `page`, an open `transaction.PageTransaction`; the record.
 
     The start names the turn the command acts in when the posting session holds the
-    page (`state.acting_turn`): the claimant's. That is what lets the turn end over the
+    page (`sessions.acting_turn`): the claimant's. That is what lets the turn end over the
     update it started, and what ends the start's hold once that turn has ended and no
     background work of the session carries it on (`activity.start_holds`). Another
     session's start names none. A Claude Code subagent runs as its

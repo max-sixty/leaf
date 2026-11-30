@@ -27,7 +27,6 @@ const reading = (picked, more = {}) => ({
 });
 
 const props = {
-  id: "choice",
   multiple: false,
   settled: false,
   choosable: true,
@@ -156,13 +155,13 @@ test("Done marks the set answered, and a second press takes that answer back", (
 test("the settled disclosure opens from where this tab left it, and remembers", () => {
   tell({ settled: true, remembered: true }, (s) => {
     s.send({ _tag: "ToggledSettled" })
-      .expectExact(KeepInTab.make({ key: "lf-settled:choice", value: "0" }))
+      .expectExact(KeepInTab.make({ name: "settled", value: "0" }))
       .resolve(KeepInTab, Component.noop);
     assert.equal(s.model.open, false);
   });
   tell({ settled: true }, (s) => {
     s.send({ _tag: "Revealed" })
-      .expectExact(KeepInTab.make({ key: "lf-settled:choice", value: "1" }))
+      .expectExact(KeepInTab.make({ name: "settled", value: "1" }))
       .resolve(KeepInTab, Component.noop);
     assert.equal(s.model.open, true);
     // A reveal inside an open group leaves it as it stands.

@@ -38,6 +38,7 @@ from interact_support import (
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import standing as standing_model
 from leaf.base import state as state_model
 from leaf.base.findings import Rejected
@@ -507,7 +508,7 @@ def test_a_plan_step_reads_its_todo_stopped_once_the_turn_that_started_it_ends(
     )
     claim = service_model.page_claim(claimed)
     assert claim is not None
-    state_model.close_session_turn(claim["id"])
+    sessions_model.close_session_turn(claim["id"])
     [step] = state_json(claimed)["plan"]["steps"]
     assert (step["next_actor"], step["state"], step["reason"]) == (
         "agent",

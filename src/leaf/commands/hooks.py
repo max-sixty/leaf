@@ -1,7 +1,7 @@
 """The agent-harness hooks Leaf registers, and the part of each that reads no page.
 
 Every hook marks that it ran for its session and records the Leaf it runs in
-`state.SESSION_RUNTIME` (`state.record_hook_seen`), evidence that its harness
+`sessions.SESSION_RUNTIME` (`sessions.record_hook_seen`), evidence that its harness
 supports hook delivery (`Harness.hooks_carry`). The skill the agent read stays
 in its conversation as the harness keeps it: when an update or a merge changes
 the skill under a running session, Leaf tells the agent nothing, and the
@@ -29,7 +29,7 @@ The payload names the session and turn: hook subprocesses need not have the tool
 process's environment. Stop or Interrupt closes that observed turn, including a
 turn not yet claimed by any page; a newer prompt protects its own epoch. A payload
 that names no turn can state when the turn ended (`ended_at`, in POSIX seconds),
-as the Interrupt from Pi's extension does (`state.close_session_turn` says which
+as the Interrupt from Pi's extension does (`sessions.close_session_turn` says which
 turns such a close leaves as they are).
 
 Most sessions with the plugin installed never claim a page, so a hook registered
@@ -40,7 +40,7 @@ turn a later claim rests on, so they always run. Claude Code's PreToolUse runs
 before each `leaf` command, and in an unclaimed session opens the turn the skipped
 prompt hook would have, so a claim that command makes joins it; of its runs for one
 tool call, one per registration the command matches, only the first does the turn's
-work (`state.first_hook_for_tool`). Hooks that do run with no retained claim avoid
+work (`sessions.first_hook_for_tool`). Hooks that do run with no retained claim avoid
 page reading. Page-owning prompt and Stop hooks reach `hook_transport`; Codex's tool and
 Stop hooks reach its delivery records in `codex`. Claude Code's background Stop hook
 and Pi's extension watch between turns (`cmd_watch`), and Leaf's Claude Code hooks
@@ -81,6 +81,7 @@ import time
 from contextlib import redirect_stdout
 from typing import NoReturn
 
+from leaf.base.claims import held_claims
 from leaf.base.leases import (
     end_if_terminated,
     lane_path,
@@ -88,26 +89,27 @@ from leaf.base.leases import (
     release_on_termination,
     take_lane,
 )
+from leaf.base.loaded_copy import CopyReplaced
 from leaf.base.page_memory import memory_of
 from leaf.base.refusals import Refused
 from leaf.base.schema import SKILL_FILE
-from leaf.base.state import (
-    PLUGIN_ROOT,
-    CopyReplaced,
+from leaf.base.sessions import (
     advance_turn,
     close_session_turn,
     first_hook_for_tool,
-    flocked,
-    held_claims,
-    installed_protocol,
-    kernel_protocol,
     mark_module,
     prompt_turn,
     record_hook_seen,
     session_lock_path,
     session_record,
-    still_named,
     turn_closed,
+)
+from leaf.base.state import (
+    PLUGIN_ROOT,
+    flocked,
+    installed_protocol,
+    kernel_protocol,
+    still_named,
 )
 from leaf.log.interaction_log import record_follower
 from leaf.records.transaction import owned_pages
@@ -162,7 +164,7 @@ def _cmd_hook(harness: str, payload: dict) -> None:
     if not sid:
         return
     # Capability evidence for hook transport and open-turn activity, plus the
-    # Leaf root this hook runs (`state.SESSION_RUNTIME`).
+    # Leaf root this hook runs (`sessions.SESSION_RUNTIME`).
     record_hook_seen(sid, PLUGIN_ROOT)
     hooked = hook_harness(harness, sid)
     event = payload.get("hook_event_name")
@@ -527,10 +529,10 @@ def main(
     The Click hook command is the caller.
     A watch owns leases, so it releases them when the harness terminates it.
 
-    A watch whose harness replaced the copy it loaded (`state.CopyReplaced`) goes on
+    A watch whose harness replaced the copy it loaded (`loaded_copy.CopyReplaced`) goes on
     as the watch of the copy now at that path, which this process becomes through
     that copy's launcher, with the payload it started with; an Interrupt it answers again leaves the turn its predecessor closed as it
-    was (`state.close_session_turn`). The harness started this process and waits on
+    was (`sessions.close_session_turn`). The harness started this process and waits on
     it: Pi's extension reads the line it prints and stops it by its pid, so the
     watch carries on under the new copy with no change to the extension. Exiting
     for the extension to start the watch again would need the extension to tell

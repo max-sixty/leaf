@@ -132,8 +132,9 @@ export function watchPanes() {
 }
 
 // The mark after a link that leaves the page (prepaint.js, `markExternalLink`).
-// Prepaint seats it before authored prose first paints; this watch carries it through
-// revisions, generated content and declared shadow stages.
+// Prepaint seats it before authored prose first paints; `watchNativeContent` carries
+// it through revisions, generated content and declared shadow stages. This reads
+// prepaint's answer, so both ask the same question of a link.
 export const opensElsewhere = (href: string | null) =>
   window.lfLinks.opensElsewhere(href);
 
@@ -209,11 +210,9 @@ export function paintDeclaredWords(root: Scope) {
 // What reads it is the pair of selectors asking whether a suggestion slot or a variant
 // holds block content, which is HTML's phrasing content inverted: a custom element is
 // in no closed platform set, so any widget in one of those makes it a block — an inline
-// widget included, which is the one wrong answer the inversion gives. The exclusion
-// that fixed it was four widget names, and a bundled chip's tag therefore stood in the
-// integrated theme, saying nothing at all about the next layer's inline widget. It is
-// one marker now, data-lf-inline, and an inline widget from any layer joins by
-// declaring.
+// widget included, which is the one wrong answer the inversion gives. The selectors
+// exclude one marker, data-lf-inline, so an inline widget from any layer stays
+// phrasing content by declaring.
 //
 // Whether the widget quotes what it holds is the third (`exhibit`). An exhibit is
 // a mention, not a use, so every rule saying "this takes input" — the hand, the lift,
@@ -221,8 +220,8 @@ export function paintDeclaredWords(root: Scope) {
 // declaration is the tag's and the question is the occurrence's: whether this element
 // sits inside an exhibit. So the mark goes on the exhibit and the rules exclude what
 // stands under it, strictly within, as a widget's descriptor does: the exhibit itself
-// is no mention. Ten of those rules spelled lf-sample before: a bundled tag, saying
-// nothing about a project's own exhibit. A module asks the same of the mark
+// is no mention. No rule names a widget's tag, so a project's own exhibit stands down
+// the same rules a bundled one does. A module asks the same of the mark
 // (`[data-lf-exhibit] *`), as a stylesheet does, since neither reads a registry.
 //
 // Two more complete the set: `bound`, a block that holds its own height and scrolls

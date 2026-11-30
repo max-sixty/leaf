@@ -4,7 +4,6 @@ import { Story } from "@effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
 import { KeepInTab } from "/runtime/widget-services.js";
 import {
-  inspectionKey,
   savedInspection,
   Shot,
 } from "../../packages/default/widgets/shot-component.js";
@@ -136,7 +135,7 @@ test("a shot keeps each choice that differs from where it opens, and opens in th
     // What the latest choice kept for the tab, settled.
     const kept = () => {
       const keep = pending(story, "leaf/KeepInTab");
-      assert.equal(keep.args.key, inspectionKey("pair"));
+      assert.equal(keep.args.name, "inspection");
       story.resolve(keep, Component.noop);
       return keep.args.value;
     };

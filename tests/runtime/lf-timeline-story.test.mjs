@@ -19,7 +19,6 @@ host.innerHTML =
   '<lf-lane label="Job B"><lf-event id="b-read" at="1000" label="Reads"></lf-event>' +
   '<lf-event id="b-write" at="4200" label="Writes too"></lf-event></lf-lane>';
 const props = {
-  id: "race",
   label: "The race",
   reading: readTimeline(host),
   saved: null,
@@ -35,7 +34,7 @@ test("Next keeps the step it reached for the tab and says it aloud", () => {
   tell((s) => {
     s.send(TimelineMessage.PressedStepControl({ step: 1 }))
       .expectExact(
-        KeepInTab.make({ key: "timeline:race", value: "1000" }),
+        KeepInTab.make({ name: "time", value: "1000" }),
         Announce.make({ words: "Step 2 of 3. Job B: Reads" }),
       )
       .resolve(KeepInTab, Component.noop)
@@ -44,7 +43,7 @@ test("Next keeps the step it reached for the tab and says it aloud", () => {
     // Every event of the step is said, in lane order.
     s.send(TimelineMessage.PressedStepControl({ step: 9 }))
       .expectExact(
-        KeepInTab.make({ key: "timeline:race", value: "4200" }),
+        KeepInTab.make({ name: "time", value: "4200" }),
         Announce.make({ words: "Step 3 of 3. Job A: Writes; Job B: Writes too" }),
       )
       .resolve(KeepInTab, Component.noop)
@@ -56,10 +55,10 @@ test("Next keeps the step it reached for the tab and says it aloud", () => {
 test("A row, a mark or a comment's event moves the step without a word", () => {
   tell((s) => {
     s.send(TimelineMessage.PickedStep({ step: 2 }))
-      .expectExact(KeepInTab.make({ key: "timeline:race", value: "4200" }))
+      .expectExact(KeepInTab.make({ name: "time", value: "4200" }))
       .resolve(KeepInTab, Component.noop);
     s.send(TimelineMessage.RevealedEvent({ step: 0 }))
-      .expectExact(KeepInTab.make({ key: "timeline:race", value: "0" }))
+      .expectExact(KeepInTab.make({ name: "time", value: "0" }))
       .resolve(KeepInTab, Component.noop);
     assert.equal(s.model.current, 0);
   });

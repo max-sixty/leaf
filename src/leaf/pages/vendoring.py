@@ -36,6 +36,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
+from leaf.base.claims import claim_path, remove_claim
 from leaf.base.findings import Finding, note
 from leaf.base.harness import claim_harness, session_harness
 from leaf.base.harnesses.base import Harness
@@ -53,13 +54,13 @@ from leaf.base.schema import (
 from leaf.base.server import running_server
 from leaf.base.service import (
     claim_is_active,
-    claim_path,
     held_elsewhere,
     is_preview,
     page_claim,
     refuse_held,
 )
-from leaf.base.state import flocked, hooks_run_here, remove_claim
+from leaf.base.sessions import hooks_run_here
+from leaf.base.state import flocked
 from leaf.log.event_log import initialized, start_log
 from leaf.pages.hosting import check_servable, restarting_server
 from leaf.records.transaction import PageTransaction
@@ -203,7 +204,7 @@ def renew_held(
 
     A page another session holds is left alone, and so is a developer preview
     (`service.is_preview`), whose preview watcher owns its runtime and protocol,
-    and one whose session's hooks last ran another Leaf (`state.hooks_run_here`),
+    and one whose session's hooks last ran another Leaf (`sessions.hooks_run_here`),
     as a server another harness's copy started can serve a page a session of
     another harness took since: renewed, the page would be one its session's hooks
     can no longer read."""

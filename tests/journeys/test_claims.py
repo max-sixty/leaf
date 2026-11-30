@@ -342,7 +342,7 @@ def test_private_startup_keeps_previous_owner_until_acceptance(
 ):
     from leaf.base.detached import StartRefused
     from leaf.base.service import page_claim
-    from leaf.base.state import end_session, ensure_session
+    from leaf.base.sessions import end_session, ensure_session
     from leaf.pages.hosting import claim_and_start, cmd_stop
 
     original = preview.PreviewService(page_dir, user=True)

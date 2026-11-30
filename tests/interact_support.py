@@ -63,6 +63,7 @@ from leaf.base import rows as rows_model
 from leaf.base import schema as schema_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding
 from leaf.base.harnesses import base as harness_base_model
@@ -969,7 +970,7 @@ def native_codex_chat(tmp_path):
                 "transcript_path": str(source),
             },
         )
-        turn_record = cleanup_model.session_record(session_id)
+        turn_record = sessions_model.session_record(session_id)
         assert turn_record is not None
         assert turn_record["transcript_path"] == str(source)
         return source
@@ -1056,7 +1057,7 @@ def record_claim(page, /, harness="claude-code", **fields):
 
     `harness` is checked against Leaf's own table, so a fixture cannot record a
     name `take_claim` would never write."""
-    observed = cleanup_model.session_record(fields.get("id", "s1"))
+    observed = sessions_model.session_record(fields.get("id", "s1"))
     if observed and not observed["provider"]:
         observed = None
     record = {
@@ -1078,8 +1079,8 @@ def record_claim(page, /, harness="claude-code", **fields):
         lifetime = {"pid": record["pid"]}
     session_fields = (*lifetimes, "pid", "turn", "turn_opened", "turn_closed")
     turn = {key: record[key] for key in ("turn", "turn_opened", "turn_closed")}
-    session = cleanup_model.ensure_session(record["id"], lifetime)
-    session = cleanup_model.write_session({**session, **turn})
+    session = sessions_model.ensure_session(record["id"], lifetime)
+    session = sessions_model.write_session({**session, **turn})
     record = {key: value for key, value in record.items() if key not in session_fields}
     record["generation"] = session["generation"]
     record["acquisition"] = fields.get("acquisition", secrets.token_hex(16))
@@ -1098,12 +1099,12 @@ def bind_task_lifetime_to_worker(page):
     """
     claim = service_model.page_claim(page)
     assert claim is not None
-    with cleanup_model.flocked(cleanup_model.session_lock_path(claim["id"])):
-        record = cleanup_model.session_record(claim["id"])
+    with cleanup_model.flocked(sessions_model.session_lock_path(claim["id"])):
+        record = sessions_model.session_record(claim["id"])
         assert record is not None
         assert record["generation"] == claim["generation"]
         assert record["ended"] is None
-        cleanup_model.write_session({**record, "lifetime": {"pid": os.getpid()}})
+        sessions_model.write_session({**record, "lifetime": {"pid": os.getpid()}})
 
 
 def release_codex_command(page, host, finished):
@@ -1817,10 +1818,10 @@ def retire_test_services(tmp_path, isolated_session):
         leases_model.release_lease(HELD_LEASES.pop())
     sessions = [
         record["id"]
-        for path in cleanup_model.SESSION.glob(
-            isolated_session / "sessions", f"*.{cleanup_model.SESSION_SUFFIX}"
+        for path in sessions_model.SESSION.glob(
+            isolated_session / "sessions", f"*.{sessions_model.SESSION_SUFFIX}"
         )
-        if (record := cleanup_model.SESSION.read(path)) is not None
+        if (record := sessions_model.SESSION.read(path)) is not None
     ]
 
     def answer_completions():
@@ -1836,7 +1837,7 @@ def retire_test_services(tmp_path, isolated_session):
 
     answer_completions()
     for session_id in sessions:
-        cleanup_model.end_session(session_id)
+        sessions_model.end_session(session_id)
     # A Claude Code hook leaves Leaf's bridge running while its session lives.
     for lock in (isolated_session / "bridge").glob("*.lock"):
         if leases_model.lock_is_held(lock):
@@ -2740,7 +2741,6 @@ def consume_pending_input(session_id):
     """Hand the session its pending input as a hook does inline: one complete
     envelope, confirmed as it is handed over."""
     from leaf.agents import delivery
-    from leaf.base import state
     from leaf.commands import hook_transport
 
     batches = [
@@ -2751,7 +2751,7 @@ def consume_pending_input(session_id):
     if not batches:
         return None
     payload = delivery.freeze_delivery(batches)
-    turn_record_2 = state.session_record(session_id)
+    turn_record_2 = sessions_model.session_record(session_id)
     assert turn_record_2 is not None
     delivery.receive_held(payload, session_id, turn_record_2)
     return payload

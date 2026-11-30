@@ -34,14 +34,14 @@ plugin update as a new copy beside the one a running session loaded, and both
 copies reach the same bridge. The bridge serves while any session a hook
 registered with it lives (`service.session_lives`), by the lifetime its claims would
 record (`Harness.lifetime`), until its record says it ended. A registration is one of
-its session's files, so it goes when they do (`state._retire`, once no claim keeps the
+its session's files, so it goes when they do (`sessions._retire`, once no claim keeps the
 session's records); until then the session's ended record stops it counting, and the
 sweep forgets it (`live_sessions`). A background job outlives the worker hosting its
 current sitting, and its next sitting may run `leaf` from a script, before which no
 hook runs. That script reaches this bridge where the later sitting's copy ships the
 same file. Each process of a session that lives as its own pid keeps its own
 registration, so the bridge serves while any of them lives, until the first to end
-the session ends it for all of them (`state.end_harness_instance`). A hook registers
+the session ends it for all of them (`sessions.end_harness_instance`). A hook registers
 the session from the copy Claude Code loaded (`hooks.main`), whose client a
 sandboxed bare `leaf` runs, so a checkout's sandboxed `bin/leaf` reaches a bridge
 only where it ships this file as that copy does. The running bridge holds its lease
@@ -82,6 +82,7 @@ from urllib.parse import unquote, urlsplit
 
 from leaf.base.leases import lock_is_held, release_lease, take_lease
 from leaf.base.piped_input import STDIN_PIPED, piped
+from leaf.base.sessions import session_record
 from leaf.base.state import (
     PLUGIN_ROOT,
     STRING,
@@ -90,7 +91,6 @@ from leaf.base.state import (
     flocked,
     object_schema,
     session_file,
-    session_record,
     sessions_home,
     state_home,
     still_named,

@@ -16,6 +16,7 @@ from interact_support import ROOT, STATED_TIMEOUT
 
 from leaf.base import bridge as bridge_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as state_model
 from leaf.commands import hooks as hooks_model
 
@@ -168,15 +169,15 @@ def test_the_bridge_lets_a_session_go_once_it_ends(ending):
     registration = state_model.session_file("later", f"{bridge_model.KEY}-1.bridge")
     bridge_model.REGISTRATION.write(registration, {"id": "later", **lifetime})
     if ending != "a later kind":
-        started = state_model.new_session("later", lifetime)
+        started = sessions_model.new_session("later", lifetime)
         if ending == "record ends":
             started["ended"] = state_model.now_iso()
-        state_model.SESSION.write(
-            state_model.session_file("later", state_model.SESSION_SUFFIX),
+        sessions_model.SESSION.write(
+            state_model.session_file("later", sessions_model.SESSION_SUFFIX),
             {**started, "revision": 1},
         )
     if ending == "session ends":
-        state_model.end_session("later")
+        sessions_model.end_session("later")
     live = ending in {"live", "a later kind"}
     assert bridge_model.live_sessions() is live
     assert bridge_model.REGISTRATION.file(registration).exists() is live
@@ -351,7 +352,7 @@ def test_a_session_registered_as_the_bridge_retires_keeps_its_lease_held(
             return False
         if sweeps == 3:
             # The late session ends, so the bridge may retire.
-            state_model.end_session("late")
+            sessions_model.end_session("late")
         return sweep()
 
     def release_unserved(held) -> None:

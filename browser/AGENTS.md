@@ -691,8 +691,8 @@ is written that way. Leaf's chrome,
 the views the runtime draws itself, such as the floating panel and Threads, moves too,
 one component at a time, since each component keeps one renderer (below). A chrome
 component has no element of its own: its owner mounts it into a node the runtime owns
-with `mountRoot` (`host/effect-root.ts`), gives it props, and hears what the user did
-from its events, as the Page Map does (`panel/page-map-dialog.ts`). Until the
+with `mountRoot` (`readings/effect-root.ts`), gives it props, and hears what the user
+did from its events, as the Page Map does (`panel/page-map-dialog.ts`). Until the
 move ends, a widget may still be a `LeafElement` (`runtime/lib/leaf-element.js`),
 which draws with Lit, or a plain custom element, and the chrome still draws with Lit.
 Each module's header gives its contract.

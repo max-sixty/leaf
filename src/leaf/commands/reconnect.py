@@ -7,7 +7,7 @@ hook takes back and serves each such page for its session as `leaf server start`
 would: it renews the page's layer (`vendoring.renew_layer`), prepares the harness's
 delivery and starts the server under a new claim (`hosting.claim_and_start`). It does
 this before the prompt opens the turn and before it reads the session's pages, so the
-turn joins the generation the claim starts (`state.ensure_session`) and the input
+turn joins the generation the claim starts (`sessions.ensure_session`) and the input
 waiting on a page reaches that same turn. The agent hears only of a page that did
 not start, and why, and each prompt tries again while the page's service stays
 enabled. A renewal for a session no longer live stops the service

@@ -58,6 +58,18 @@
   inherits: true;
   initial-value: 520ms;
 }
+/* The continuous sheen marking agent work in progress (surfaces.css, floating-panel.css),
+   and the delay before an aria-busy control fades (chrome.css). */
+@property --lf-motion-sheen {
+  syntax: "<time>";
+  inherits: true;
+  initial-value: 2s;
+}
+@property --lf-motion-working-delay {
+  syntax: "<time>";
+  inherits: true;
+  initial-value: 200ms;
+}
 /* Registered as a length so it computes to one, which the comment placement reads back
    to stand a thread card clear of a region's mark (comment-placement.js, `subjectGap`). */
 @property --lf-focus-region-room {
@@ -493,6 +505,8 @@
      in the hand is --lf-raise-2 against its resting --lf-raise-1, which is the whole
      difference and enough of one. */
   --lf-shade: light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.55));
+  /* The dim laid outside a viewport crop selection (chrome.css, `.lf-region-capture`). */
+  --lf-region-dim: rgb(0 0 0 / 40%);
   /* The three heights a box stands at, and the only place a lift's geometry is
      written: every elevation names one, adding a hairline or ring beside it where its
      edge needs one. --lf-raise-1 lies on the page or stands just off it (an image, a pin,

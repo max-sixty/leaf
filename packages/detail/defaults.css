@@ -166,7 +166,7 @@ details[data-lf-dial-ghost="comes"] > summary,
   flex-direction: column;
   padding: 4px 7px;
   border: 1px solid var(--lf-border);
-  border-radius: 5px;
+  border-radius: var(--lf-r);
   background: var(--lf-ground);
   box-shadow: var(--lf-raise-1);
   transition: box-shadow var(--lf-motion-disclosure) ease;
@@ -212,7 +212,7 @@ details[data-lf-dial-ghost="comes"] > summary,
   box-sizing: border-box;
   block-size: calc(var(--sheet) + 6px);
   border: 1.5px solid var(--lf-accent);
-  border-radius: 8px;
+  border-radius: calc(var(--lf-r) + var(--lf-r-s));
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--lf-accent) 14%, transparent);
   pointer-events: none;
   transition:

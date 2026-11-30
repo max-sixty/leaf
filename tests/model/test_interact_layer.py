@@ -2304,20 +2304,48 @@ def test_every_press_is_built_by_role():
         "template",
         "made",
         "copy control",
+        "view",
         "role in its tag",
         "role as it is made",
         "role in its options",
         "trigger in its options",
+        "role in its view",
         "selectable",
     }, f"the reading missed a kind of press: {reached}"
     assert not unbuilt, (
         "these presses draw a face of their own:\n"
         + "\n".join(unbuilt)
         + "\nBuild each by role with offerAction, offeredAction, offerActionElement,"
-        " copyControl's `role` or a selectable offer's face (control-faces.js,"
-        " `ACTION_FACES`). A press no role serves is a new role, for a reviewer to"
-        " weigh."
+        " pressAttributes, actionPress, copyControl's `role` or a selectable offer's"
+        " face (control-faces.js, `ACTION_FACES`). A press no role serves is a new"
+        " role, for a reviewer to weigh."
     )
+
+
+def test_the_press_reading_refuses_an_undressed_view_button(tmp_path):
+    """`js_facts.mjs presses` sees Effect UI buttons and `role="button"` views, passing
+    those dressed by `pressAttributes`, `actionPress`, or a mount calling
+    `offerActionElement`, and refusing undressed ones."""
+    sample = tmp_path / "sample.js"
+    sample.write_text(
+        "const ok = h.button.attrs(pressAttributes('word', 'lf-go')).children('Go');\n"
+        "const branched = (flag ? h.button.onMount(x) : h.button)"
+        ".attrs(pressAttributes('inline'));\n"
+        "const M = Mount.make('M', {}, (btn) => { offerActionElement(btn, 'symbol'); });\n"
+        "const mounted = h.button.onMount(M());\n"
+        "const bare = h.button.class('lf-raw').children('Go');\n"
+        "const bareRole = h.div.attr('role', 'button').children('Go');\n"
+        "const mouse = event.button === 0;\n"
+    )
+    found = json.loads(js_facts("presses", [sample]))[str(sample)]
+    assert [(p["line"], p["kind"], p["built"]) for p in found] == [
+        (1, "view", "role in its view"),
+        (2, "view", "role in its view"),
+        (2, "view", "role in its view"),
+        (4, "view", "role in its view"),
+        (5, "view", None),
+        (6, "view", None),
+    ]
 
 
 # What a role's face draws a press in: its ink, its ground, its frame and its lift. A

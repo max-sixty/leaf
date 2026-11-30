@@ -16,6 +16,7 @@ import { notice } from "./notifications.js";
 import { raiseError } from "./errors.js";
 import { focused, focusDestination } from "../dom/focus.js";
 import { nativeLayerHolding } from "../lib/shadow-tree.js";
+import { strictRef } from "../lib/effect-helpers.js";
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 
 // Plain HTTP on a machine name has no Clipboard API. A copy press can still use the
@@ -170,16 +171,26 @@ export async function pressCopy(copy                                         ) {
   copyTrigger(copy)?.click();
 }
 
-/** Web Awesome's copy button as an Effect UI view draws it, with what it copies and
- *  its outcome's events. */
+const BeforeCopy = strictRef              (
+  (value)                        => typeof value === "function",
+);
+
+/** Web Awesome's copy button as an Effect UI view draws it, with what it copies,
+ *  whether it is disabled, and its outcome's events. */
 export const WaCopyButton = Html.customElement({
   tag: "wa-copy-button",
+  properties: { value: Schema.String, disabled: Schema.Boolean },
   events: { "wa-copy": Schema.Struct({}), "wa-error": Schema.Struct({}) },
 });
 
 /** Leaf's copy control on a copy button a view drew (`WaCopyButton`): its place
- *  (`className`, where it has one), its name, what it says once pressed, and its face,
- *  Leaf's copy symbol or the press the view drew inside it (`trigger`). */
+ *  (`className`, where it has one), its name, what it says once pressed, its symbol
+ *  (`action`, defaulting to `"copy"`), its face (Leaf's symbol or the press the view
+ *  drew inside it via `trigger`), and an optional `beforeCopy` callback that supplies
+ *  `copy.value` on click in the capture phase (for values that depend on live state at
+ *  press time, such as the page's current address). Dresses the button once before
+ *  commit so focus placed by the same draw finds it ready; each keyed button keeps its
+ *  labels and value source for its lifetime. */
 export const PresentCopy = Mount.make(
   "PresentCopy",
   {
@@ -188,16 +199,31 @@ export const PresentCopy = Mount.make(
       label: Schema.String,
       success: Schema.String,
       error: Schema.String,
+      action: Schema.optional(Schema.String),
       trigger: Schema.Boolean,
+      beforeCopy: Schema.optional(BeforeCopy),
     },
+    beforeCommit: true,
   },
   (
     copy                                         ,
-    { className = "", trigger, ...words },
+    { className = "", trigger, action, beforeCopy, label, success, error },
   ) =>
     Effect.sync(() => {
+      const words = {
+        label,
+        success,
+        error,
+        ...(action !== undefined ? { action } : {}),
+      };
       if (trigger) copyControl(className, { ...words, trigger }, copy);
       else copyControl(className, { ...words, role: "symbol" }, copy);
+      // Registered synchronously right after `copyControl` so it runs in capture phase
+      // ahead of `copyControl`'s microtask-queued selection fallback.
+      if (beforeCopy)
+        copy.addEventListener("click", () => (copy.value = beforeCopy()), {
+          capture: true,
+        });
       return Component.noop;
     }),
 );

@@ -8,14 +8,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
-import { Component, Effect, Equal, HtmlCommand } from "/vendor/effect-ui.js";
+import { Component, Effect, Equal } from "/vendor/effect-ui.js";
 import { Announce, KeepInTab } from "/runtime/widget-services.js";
 import {
   Diff,
   DiffFile,
   DiffMessage,
   FindStep,
-  FocusRow,
   FoldAll,
   Land,
   ReturnFocus,
@@ -489,22 +488,6 @@ const drawn = (lines, gap) => ({
 const landing = (command) =>
   command.args.gap !== null ? `gap ${command.args.gap}` : `line ${command.args.line}`;
 
-/** What each pending focus names, which it then settles. @param {any} s */
-const focused = (s) => {
-  const named = s.pending.flatMap((/** @type {any} */ { command }) =>
-    command.name === "HtmlCommand.focus"
-      ? [command.args.ref.key]
-      : command.name === "FocusDiffRow"
-        ? [landing(command)]
-        : [],
-  );
-  for (const { command } of [...s.pending])
-    if (command.name === "HtmlCommand.focus")
-      s.resolve(HtmlCommand.Focus, { found: true });
-    else if (command.name === "FocusDiffRow") s.resolve(FocusRow, Component.noop);
-  return named;
-};
-
 /** The element keyed `key` in a drawn view, or the child component keyed `key` where
  *  `child` is set. @param {any} node @param {string} key @param {boolean} [child]
  *  @returns {any} */
@@ -652,7 +635,7 @@ test("a press records the parse it was made on and waits on its hold", () =>
     assert.equal(s.model.pressed.fileKey, "a.py");
     s.send(DiffMessage.CheckedStep({ id: s.model.pressed.id, stands: true }));
     assert.equal(s.model.pressed, null);
-    assert.deepEqual(focused(s), []);
+    s.expectNone();
   }));
 
 test("lines asked for together are drawn once, by the file's Subscription, and one asked for again asks nothing", () => {

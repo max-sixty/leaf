@@ -15,6 +15,8 @@
     showList: false,
     loadedEmbedUrl: "",
     pickerSig: "",
+    hasLoaded: false,
+    lastError: "",
     timer: null,
   };
 
@@ -25,7 +27,18 @@
     if (!force && state.etag) q.set("etag", state.etag);
     const f = window.sidecar?.fetch ? window.sidecar.fetch.bind(window.sidecar) : fetch;
     const res = await f(`/api/pages?${q.toString()}`, { method: "GET" });
-    if (!res.ok) throw new Error(`/api/pages: ${res.status}`);
+    if (!res.ok) {
+      let detail = `/api/pages: ${res.status}`;
+      try {
+        const body = await res.json();
+        if (body && typeof body.error === "string" && body.error.trim()) {
+          detail = body.error.trim().split("\n")[0];
+        }
+      } catch {
+        // Keep HTTP status detail.
+      }
+      throw new Error(detail);
+    }
     return res.json();
   }
 
@@ -211,6 +224,11 @@
     }
     sessionList.hidden = state.pages.length === 0;
     emptySession.hidden = state.pages.length > 0;
+    if (state.pages.length === 0) {
+      emptySession.textContent = state.lastError
+        ? `Could not load Leaf pages: ${state.lastError}`
+        : "No live Leaf page in this conversation. Ask the agent to present work on a Leaf page.";
+    }
 
     otherList.innerHTML = "";
     for (const page of state.otherPages) {
@@ -271,14 +289,25 @@
     }
     try {
       const snap = await fetchSnap(force);
-      if (!snap.unchanged) {
+      const clearedError = Boolean(state.lastError);
+      state.hasLoaded = true;
+      state.lastError = "";
+      if (!snap.unchanged || clearedError) {
         state.etag = snap.etag || "";
         state.pages = snap.pages || [];
         state.otherPages = snap.otherPages || [];
         render();
       }
-    } catch {
-      // Transient sidecar restart; preserve last good UI state.
+    } catch (error) {
+      // Preserve last good UI state on transient restarts, but surface failures
+      // if no snapshot has loaded yet so the pane doesn't masquerade as empty.
+      if (!state.hasLoaded) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (state.lastError !== message) {
+          state.lastError = message;
+          render();
+        }
+      }
     } finally {
       schedule();
     }

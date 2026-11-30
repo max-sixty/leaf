@@ -4,9 +4,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
-import { Component, Effect, HtmlCommand } from "/vendor/effect-ui.js";
+import { Component, Effect } from "/vendor/effect-ui.js";
 import { SendDraft } from "/runtime/widget-services.js";
 import { Draft, FocusDraft } from "../../packages/default/widgets/lf-draft.js";
+import { settleHtmlCommands } from "./story-commands.mjs";
 
 // The draft's element stands in as a plain object, which a story compares by its
 // fields: a node would be compared by every property it reaches.
@@ -109,10 +110,7 @@ test("closing the editor the user is in puts them on Edit", () =>
       _tag: "ClosedEditor",
       focused: true,
     });
-    const [{ command }] = s.pending;
-    assert.deepEqual(
-      [command.name, command.args.ref.key],
+    assert.deepEqual(settleHtmlCommands(s), [
       ["HtmlCommand.focus", "Draft.mark[edit]"],
-    );
-    s.resolve(HtmlCommand.Focus, { found: true });
+    ]);
   }));

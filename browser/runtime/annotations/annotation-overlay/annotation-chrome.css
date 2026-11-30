@@ -5,6 +5,9 @@
  * needs none of it. */
 
 @scope (.lf-chrome) {
+  :scope {
+    --lf-motion-grip-delay: 150ms;
+  }
   /* The rail cannot trap a raised item below the page paint it summons. Only the item
      under pointer or focus crosses that paint, and the obligation the user stands in,
      whose marker stands across the location ring where the decision reaches the rail
@@ -482,7 +485,7 @@
     > .lf-box-ring,
   .lf-margin-preview[data-lf-carried] .lf-margin-preview-ground > .lf-box-ring {
     background: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
-    transition: background-color var(--lf-motion-disclosure) 150ms;
+    transition: background-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
   }
   @media (hover: hover) {
     .lf-fab-bar:has(> .lf-surface-grip:hover):not([data-lf-control-focus])
@@ -492,7 +495,8 @@
       .lf-margin-preview-ground
       > .lf-box-ring {
       background: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
-      transition: background-color var(--lf-motion-disclosure) 150ms;
+      transition: background-color var(--lf-motion-disclosure)
+        var(--lf-motion-grip-delay);
     }
   }
   [data-lf-carried],

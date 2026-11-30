@@ -536,6 +536,19 @@ export function createGoToSequence({
     "label" in member && typeof member.label === "string" ? member.label.trim() : "";
   /** @param {Element} member */
   const placeholderWords = (member) => member.getAttribute("placeholder")?.trim() || "";
+  // Whether `member`'s box meets the window `view`, edges included, so a member with no
+  // box of its own, which reads as an empty box at the origin, goes on to the tests that
+  // answer for it.
+  /** @param {Element} member @param {{left: number, top: number, right: number, bottom: number}} view */
+  const inView = (member, view) => {
+    const box = member.getBoundingClientRect();
+    return (
+      box.right >= view.left &&
+      box.left <= view.right &&
+      box.bottom >= view.top &&
+      box.top <= view.bottom
+    );
+  };
   /** Anchor a field's Go-to chip at the start of its text area inside its padding and
    * border, so a chip centered on `at` stays inside the field and its surrounding card
    * regardless of whether the field is empty, drafted, or a closed shadow component.
@@ -567,12 +580,20 @@ export function createGoToSequence({
   function visibleCandidates() {
     standPageJumps();
     const placement = keyBadgePlacement();
+    const view = layoutWindow();
     /** @type {Set<Element>} */
     const seen = new Set();
     const found = [];
     for (const [order, entry] of TARGET_KINDS.entries())
       for (const candidate of entry.list()) {
         const { member } = candidate;
+        // A member whose box stands wholly outside the window is unseen, and reading its
+        // box costs less than any test below, each of which reads its ancestors or the
+        // rendered stack: so those tests run for what the window shows, not for every
+        // member of the page. Its box is read at once rather than from an observer, which
+        // answers a frame late for a member shown in this very reading, as a page jump
+        // standing again here is.
+        if (!inView(member, view)) continue;
         // A role=tab anchor is one activation surface, not a tab and a link. TARGET_KINDS
         // orders the more specific meaning first; genuinely different nested elements stay.
         // A transparent control is unseen, though it takes the pointer, as a message's

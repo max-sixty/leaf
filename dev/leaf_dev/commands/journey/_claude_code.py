@@ -6,7 +6,7 @@ plugin, and the steps a user takes at its terminal.
 The suite stands in for Claude Code around Leaf's hooks (`hooks.json`, and
 `tests/claude_code_driver.mjs` for the hooks module); this runs Claude Code itself,
 in its terminal interface, with this working tree's payload as its plugin
-(`--plugin-dir`) under a throwaway home (`arms.claude_home`) whose only content is
+(`--plugin-dir`) under a throwaway home (`sandbox.claude_home`) whose only content is
 the host's login. `--sandbox` runs the session's shell commands in Claude Code's sandbox, configured
 as the README asks a sandboxed user to configure it.
 The journey is then the user: it types into the session through a tmux pane,
@@ -153,7 +153,7 @@ from leaf.base.state import turn_open
 from leaf.commands.hook_transport import ATTENTION_OPENING
 from leaf.log.event_log import read_events
 from leaf_dev import ROOT
-from leaf_dev.arms import MODELS, PageClient, claude_environment, claude_home
+from leaf_dev.arms import MODELS
 from leaf_dev.commands.journey._journey import (
     Isolation,
     Terminal,
@@ -181,6 +181,8 @@ from leaf_dev.review_scenario import (
     prepare,
     require,
 )
+from leaf_dev.sandbox import claude_environment, claude_home
+from leaf_dev.serving import PageClient
 
 # The user's further message in the thread of `fork-busy`'s question, sent once the
 # subagent that took the question has answered it. Like that question it asks for the
@@ -204,7 +206,7 @@ DEFERRING_TURN = USER_TURN.replace(
 
 def claude_code_environment(place: Isolation) -> dict[str, str]:
     """The environment of an interactive Claude Code session in `place`: a home
-    holding only the host's login (`arms.claude_home`), whose own
+    holding only the host's login (`sandbox.claude_home`), whose own
     record says onboarding is done and trusts the session's cwd and the plugin it
     adds (`--add-dir`), which Claude Code 2.1.326 asks about before the prompt, so
     the session opens at its prompt."""

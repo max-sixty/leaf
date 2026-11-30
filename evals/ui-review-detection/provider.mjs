@@ -390,14 +390,14 @@ async function claudeModel(config, content, browser, record, evidenceDir) {
     const cwd = path.join(isolated, "cwd");
     await mkdir(cwd);
     // The login home and environment every Claude Code child of leaf-dev runs in
-    // (`arms.claude_home`, `arms.claude_environment`), less the ambient API keys a
+    // (`sandbox.claude_home`, `sandbox.claude_environment`), less the ambient API keys a
     // local-login run must not bill.
     const env = python(
       "-c",
       `
 import json, sys
 from pathlib import Path
-from leaf_dev.arms import claude_environment, claude_home
+from leaf_dev.sandbox import claude_environment, claude_home
 print(json.dumps(claude_environment(claude_home(Path(sys.argv[1])))))
 `,
       path.join(isolated, "home"),

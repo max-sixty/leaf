@@ -183,7 +183,7 @@ open -n -g -j --env CODEX_HOME="$home" --env CODEX_ELECTRON_USER_DATA_PATH="$dat
   "codex://threads/$id"
 ```
 
-Symlink the login into `$home` (`leaf_dev.arms.codex_home` says why). The window stays
+Symlink the login into `$home` (`leaf_dev.sandbox.codex_home` says why). The window stays
 on its first-run screen for a new home. It got past that screen with an old
 `desktop-first-seen-at-ms` and a saved workspace root in
 `$home/.codex-global-state.json`, and `electron:onboarding-projectless-completed` and

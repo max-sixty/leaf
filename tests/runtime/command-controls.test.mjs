@@ -594,10 +594,10 @@ test("a button runs the route and control its command names now", () => {
   }
 });
 
-// A click on a command's control says the command runs as its key does, once and before
-// it runs, so what hears invocations hears the click too: a command that travels says
-// so, and a click carries no key.
-test("a click on a command's control announces the invocation before it runs", () => {
+// A gesture says which command it ran once its run has ended, in the words the command
+// had as it started, since its run may change them: a command that travels says so, and
+// a click carries no key and comes from the button it pressed.
+test("a click on a command's control says the command ran, in the words it started with", () => {
   const owner = document.createElement("section");
   const button = document.createElement("button");
   owner.append(button);
@@ -606,29 +606,115 @@ test("a click on a command's control announces the invocation before it runs", (
   const hear = (/** @type {Event} */ event) =>
     heard.push(/** @type {CustomEvent} */ (event).detail);
   document.addEventListener("lf-command-invoked", hear);
+  let there = false;
   keys(owner, "Travelling", [
     {
       id: "probe.travel",
-      title: "Go there",
+      title: () => (there ? "Come back" : "Go there"),
       keys: ["t"],
       travels: true,
       control: button,
-      run: () => heard.push("ran"),
+      run: () => {
+        there = true;
+        heard.push("ran");
+      },
     },
   ]);
   reflectFirstScopes();
   try {
     button.click();
-    assert.deepEqual(heard, [
-      {
-        id: "probe.travel",
-        binding: undefined,
-        title: "Go there",
-        description: "",
-        travels: true,
-      },
-      "ran",
-    ]);
+    const [ran, { from, ...said }] = heard;
+    assert.equal(ran, "ran");
+    assert.deepEqual(said, {
+      id: "probe.travel",
+      binding: undefined,
+      title: "Go there",
+      description: "",
+      travels: true,
+    });
+    assert.equal(from, button);
+  } finally {
+    document.removeEventListener("lf-command-invoked", hear);
+    owner.remove();
+  }
+});
+
+// A command run through another, as by a key that presses a button another row runs or
+// by a row whose run presses it, as the command reference runs the command it lists, is
+// one gesture: it says once that the inner command ran, under the key the user pressed,
+// and that it travelled where any step does.
+test("a key that runs a command through another says once that the inner one ran", () => {
+  const owner = document.createElement("section");
+  owner.tabIndex = -1;
+  const button = document.createElement("button");
+  owner.append(button);
+  document.body.append(owner);
+  const heard = [];
+  const hear = (/** @type {Event} */ event) => {
+    const { id, binding, travels } = /** @type {CustomEvent} */ (event).detail;
+    heard.push(`${id} ${binding}${travels ? " travels" : ""}`);
+  };
+  document.addEventListener("lf-command-invoked", hear);
+  keys(owner, "Through", [
+    {
+      id: "probe.inner",
+      title: "Inner",
+      keys: ["i"],
+      control: button,
+      run: () => heard.push("ran"),
+    },
+    { id: "probe.alias", title: "Alias", keys: ["a"], control: button },
+    {
+      id: "probe.outer",
+      title: "Outer",
+      keys: ["u"],
+      travels: true,
+      run: () => button.click(),
+    },
+  ]);
+  reflectFirstScopes();
+  const press = (key) =>
+    dispatchKey(new window.KeyboardEvent("keydown", { key, cancelable: true }));
+  try {
+    owner.focus();
+    press("a");
+    press("u");
+    assert.deepEqual(heard, ["ran", "probe.inner a", "ran", "probe.inner u travels"]);
+  } finally {
+    document.removeEventListener("lf-command-invoked", hear);
+    owner.remove();
+  }
+});
+
+// A key that only presses a button is live only while the button is, as the command
+// that runs the button says, so a press that command would refuse neither runs nor
+// says it ran.
+test("a key on a button whose command is unavailable neither runs nor says it ran", () => {
+  const owner = document.createElement("section");
+  owner.tabIndex = -1;
+  const button = document.createElement("button");
+  owner.append(button);
+  document.body.append(owner);
+  const heard = [];
+  const hear = (/** @type {Event} */ event) =>
+    heard.push(/** @type {CustomEvent} */ (event).detail.id);
+  document.addEventListener("lf-command-invoked", hear);
+  keys(owner, "Refused", [
+    {
+      id: "probe.own",
+      title: "Own",
+      keys: ["o"],
+      control: button,
+      when: () => false,
+      run: () => heard.push("ran"),
+    },
+    { id: "probe.alias", title: "Alias", keys: ["a"], control: button },
+  ]);
+  reflectFirstScopes();
+  try {
+    owner.focus();
+    dispatchKey(new window.KeyboardEvent("keydown", { key: "a", cancelable: true }));
+    assert.deepEqual(heard, []);
   } finally {
     document.removeEventListener("lf-command-invoked", hear);
     owner.remove();

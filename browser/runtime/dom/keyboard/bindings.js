@@ -78,9 +78,9 @@
    - `travels: true` says the command takes the user somewhere, as a walk, a scroll or
      a Go-to destination does, so its result may move what they pressed it on. Every
      other command leaves the control it was pressed on where it stood on screen
-     (browser/AGENTS.md, "The page holds still under the user's aim"). Each invocation
-     announces it, by key, from the reference or by a click on the row's control
-     (scopes.js, `announceInvocation`), where the suite's shift watch reads it.
+     (browser/AGENTS.md, "The page holds still under the user's aim"). The gesture
+     that runs it says so, by key, from the reference or by a click on the row's
+     control (scopes.js, `invoke`), where the suite's shift watch reads it.
    - `opens`, on a row of the page's scopes, is the scope a press of the command
      enters, as `g` enters the Go-to sequence's and `g V` Versions'; the scope's `at`
      says whether that scope stands already. A row in that scope shows the command's
@@ -343,9 +343,11 @@ function disabledByFieldset(control) {
   }
   return false;
 }
-function controlAvailable(control) {
+// A row that only presses a control reads it as the press would find it, Leaf's own
+// availability output included; the row that runs it owns that output.
+function controlAvailable(control, presses = false) {
   if (!control?.isConnected) return false;
-  const outputs = [...(controlOutputs.get(control)?.values() ?? [])];
+  const outputs = presses ? [] : [...(controlOutputs.get(control)?.values() ?? [])];
   const disabled = outputs.some((fields) => fields.disabled)
     ? disabledByFieldset(control)
     : control.matches(":disabled");
@@ -400,7 +402,8 @@ export const commandAvailable = (row, route = null) => {
   const reference = routedCommand(route);
   return (
     declaredCommandAvailable(row, route) &&
-    (control === undefined || controlAvailable(word(control))) &&
+    (control === undefined ||
+      controlAvailable(word(control), !row.run && !row.runKey)) &&
     (!reference || referencedCommandEntry(reference) !== null)
   );
 };

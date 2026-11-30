@@ -428,43 +428,59 @@ function claimButton(control: HTMLButtonElement) {
   if (control.disabled) control.disabled = false;
   rememberScopedElement(control);
 }
-// Say that a command runs, before it does, however it was invoked: by its key, from
-// the command reference, or by a click on the control it names, which carries no
-// binding. A listener reads what ran, as the interaction log records it and a region
-// capture gives way to another command, and whether it takes the user somewhere
-// (`travels`), as the suite's shift watch reads it. `title` names a step the row took in
-// place of its `run`, as a close request's `keep`.
-export function announceInvocation(
+type Invoked = {
+  id: string;
+  binding: string | undefined;
+  title: string;
+  description: string;
+  travels: boolean;
+  from: Element | null;
+};
+// The gesture a run belongs to, while it runs: what it will say it ran.
+let gesture: Invoked | null = null;
+// Run a command for the user, by its key, from the command reference or a menu, or by
+// a press of a button whose command Leaf runs, given the element the press came from,
+// put them where the command says they land (`lands`, bindings.js), and say once its
+// run has ended which command the gesture ran (`lf-command-invoked`), as the
+// interaction log records it, and whether it takes the user somewhere (`travels`), as
+// the suite's shift watch reads it. A command run while another runs, as the button a
+// key presses or the command the reference lists, is that gesture's: the gesture says
+// the innermost ran, under the key the user pressed and from where they pressed it,
+// and that it travelled if any step did. Each command's words are read as it starts,
+// since its run changes them. `title` names a step the row takes in place of its
+// `run`, as a close request's `keep`.
+export function invoke(
   invocation: {
     id: string;
     row: Command;
     entry: { route: CommandRoute | null };
     binding: string | undefined;
   },
+  run: () => unknown,
+  from: Element | null,
   title: string | null = null,
 ) {
   const { row, entry } = invocation;
   const route = entry.route;
-  document.dispatchEvent(
-    new window.CustomEvent("lf-command-invoked", {
-      // Dynamic words are facts of this invocation. Reading the register later
-      // would describe the state after the command changed it.
-      detail: {
-        id: invocation.id,
-        binding: invocation.binding,
-        title: title ?? titleOf(route?.title === undefined ? row : route),
-        description: descriptionOf(route?.description === undefined ? row : route),
-        travels: Boolean(row.travels),
-      },
-    }),
-  );
-}
-// Run a row's result and put the user where it says they land (`lands`, bindings.js),
-// given the element the press came from.
-export function runLanding(row: Command, run: () => unknown, from: Element | null) {
-  run();
-  const to = row.lands?.(from);
-  if (to) focusDestination(to, "move");
+  const outer = gesture;
+  gesture = {
+    id: invocation.id,
+    binding: outer ? outer.binding : invocation.binding,
+    title: title ?? titleOf(route?.title === undefined ? row : route),
+    description: descriptionOf(route?.description === undefined ? row : route),
+    travels: Boolean(outer?.travels || row.travels),
+    from: outer ? outer.from : from,
+  };
+  try {
+    run();
+    const to = row.lands?.(from);
+    if (to) focusDestination(to, "move");
+  } finally {
+    const detail = gesture;
+    gesture = outer && detail;
+    if (!outer)
+      document.dispatchEvent(new window.CustomEvent("lf-command-invoked", { detail }));
+  }
 }
 function wireButton(control: HTMLButtonElement) {
   claimButton(control);
@@ -482,8 +498,7 @@ function wireButton(control: HTMLButtonElement) {
     const route = entry === row ? null : entry;
     event.preventDefault();
     if ((scope.when && !scope.when()) || !commandAvailable(row, route)) return;
-    announceInvocation({ id: entry.id, row, entry: { route }, binding: undefined });
-    runLanding(row, run, control);
+    invoke({ id: entry.id, row, entry: { route }, binding: undefined }, run, control);
   });
 }
 // A button is pressed as soon as it can be reached, which can be before the frame that

@@ -76,8 +76,8 @@
 // scroll-padding, which the aim's scroll-margin must clear, on each side the box can
 // still scroll toward; a side it has reached bounds nothing) by no more than the part
 // it hid, as the browser's own focus does, and carry it no further. A gesture that takes the user somewhere may:
-// a command declares it (`travels` on its register row, which the dispatcher's
-// `lf-command-invoked` carries), and so does the history entry a gesture adds, as a
+// a command declares it (`travels` on its register row, which `lf-command-invoked`
+// carries once the gesture's run has ended), and so does the history entry a gesture adds, as a
 // root tab set's switch adds one; a link does by the platform's meaning, its script's
 // travel included, and a key the page leaves to the browser by the browser's. Back
 // and Forward are the user's gestures, made in the browser's chrome, and open a
@@ -2706,7 +2706,8 @@
     });
   }
   // A command that takes the user somewhere declares it on its register row
-  // (`travels`, dom/keyboard/bindings.js), which the dispatcher announces as it runs it.
+  // (`travels`, dom/keyboard/bindings.js), which Leaf says once the gesture's run ends,
+  // before any frame the watch judges.
   listen(document, "lf-command-invoked", ({ detail }) => {
     if (detail?.travels && open) open.aim = null;
   });

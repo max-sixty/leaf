@@ -7,7 +7,6 @@
 import { TEXT_BOX } from "../dom/control-selectors.js";
 import { DELIVERY, PAGE_ROOT } from "../state/context.js";
 import { servedRevision } from "../state/document-identity.js";
-import { focused } from "../dom/focus.js";
 import { isNativeLayer } from "../lib/shadow-tree.js";
 import { objectIds, randomId } from "../base/ids.js";
 
@@ -371,12 +370,14 @@ if (url !== null) {
   ]) {
     window.addEventListener(type, (event) => enqueue(describe(event)), true);
   }
+  // A command is said once its run has returned: its focus is where the press came
+  // from (`from`), and its scroll the page's at that moment.
   document.addEventListener("lf-command-invoked", (event) => {
-    const active = focused();
+    const { from, ...said } = event.detail;
     enqueue({
-      ...event.detail,
+      ...said,
       type: "command",
-      focus: active ? { target: locator(active), node: nodeIdentity(active) } : null,
+      focus: from ? { target: locator(from), node: nodeIdentity(from) } : null,
       scroll: [window.scrollX, window.scrollY],
     });
   });

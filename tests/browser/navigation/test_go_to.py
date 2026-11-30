@@ -711,13 +711,30 @@ def test_an_armed_go_to_is_named_beside_the_way_out_that_closes_it_from_any_step
     expect(leave).to_have_count(0)
 
 
+# What each gesture says it ran, and each afterimage confirming a key it adds.
+SAID_AND_CONFIRMED = """() => {
+  window.said = [];
+  document.addEventListener("lf-command-invoked", ({ detail }) =>
+    window.said.push([detail.id, detail.binding ?? null]));
+  window.confirmed = 0;
+  new MutationObserver((records) => {
+    for (const { addedNodes } of records)
+      for (const node of addedNodes)
+        if (node instanceof Element && node.matches(".lf-hint-confirm"))
+          window.confirmed += 1;
+  }).observe(document.documentElement, { childList: true, subtree: true });
+}"""
+
+
 def test_go_to_stands_a_jump_wearing_its_key_at_each_edge_the_page_can_reach(
     browser, serve
 ):
     """Go-to stands a jump at each edge of the page that `g g` or `g G` would take it
     to, with its key beside it: only the bottom's at the top of the page, both in its
     middle, and only the top's at its foot. The key takes its step, and so does a press
-    on the jump, each putting Go-to and its jumps away."""
+    on the jump, each putting Go-to and its jumps away. The press is said as a press on
+    any command's button is, as its command under no key, and leaves none of the
+    afterimage that confirms the key."""
     page = open_page(browser, serve(LONG_PAGE))
     jumps = page.locator(".lf-page-jump")
     keys = page.locator(f'{CHIPS}[data-lf-go-to-kind="Page edge"]')
@@ -742,15 +759,25 @@ def test_go_to_stands_a_jump_wearing_its_key_at_each_edge_the_page_can_reach(
     page.keyboard.press("d")
     scroll_settled(page)
     armed("g", "G")
+    page.evaluate(SAID_AND_CONFIRMED)
     page.keyboard.press("Shift+g")
     page.wait_for_function(foot)
     expect(jumps.locator("visible=true")).to_have_count(0)
+    assert page.evaluate("[window.said, window.confirmed]") == [
+        [["navigation.page.bottom", "Shift+g"]],
+        1,
+    ]
     scroll_settled(page)
     armed("g")
+    page.evaluate("window.said = []; window.confirmed = 0")
     jumps.locator("visible=true").click()
     page.wait_for_function("() => scrollY === 0")
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
     expect(jumps.locator("visible=true")).to_have_count(0)
+    assert page.evaluate("[window.said, window.confirmed]") == [
+        [["navigation.page.top", None]],
+        0,
+    ]
 
 
 def test_a_thread_s_jump_wears_the_key_that_moves_its_messages_while_go_to_stands(

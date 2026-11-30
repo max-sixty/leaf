@@ -1,5 +1,7 @@
-/* This module owns the target picker and whole-page text search. Its transient hints,
- * search marks, and status are synchronous Lit projections over native controller state. */
+/* This module owns the target picker and whole-page text search. Its transient hints
+ * are the hint session's chips (readings/key-badges/hints.js); its search marks and its
+ * status are synchronous projections over native controller state, the status's words
+ * drawn by Lit. */
 import { selectEnds } from "../../dom/native-selection.js";
 import { anchoringIsReady, captured } from "../../readings/anchor-resolution.js";
 import { bindings, cycledRow, hasRows } from "../../dom/keyboard/bindings.js";
@@ -45,11 +47,6 @@ import {
 } from "../../readings/key-badges/hints.js";
 import { objectIds } from "../../base/ids.js";
 import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
-import {
-  keySequenceModel,
-  keySequenceTemplate,
-  progressSteps,
-} from "../../dom/keyboard/key-sequence.js";
 import { announce, notice } from "../../transport/notifications.js";
 import { keeps } from "../../lib/keeps.js";
 import {
@@ -209,8 +206,8 @@ export function createTargetPicker({
   let repeatedSearch: { query: string; index: number } | null = null;
   const matchNodeId = objectIds();
 
-  // Target elements and text coordinates stay outside the immutable readings. Lit receives
-  // only opaque primitive identities, retaining unchanged hint and keycap nodes on repaint.
+  // Each target's chip keeps its seat from one paint to the next by an opaque number for
+  // the target's element.
   const hintRenderKey = objectIds();
   // The open search's mark stands over its words in the frames that cut them, carried
   // by what carries the words (readings/target-paint-geometry.js, `paintSet`), so no scroll
@@ -302,6 +299,10 @@ export function createTargetPicker({
   // hints' field offers and take it away again.
   // The picker's opener is the control the user was on as it opened (dom/focus.js,
   // `openLayer`); a close that restores hands them back to it as it closes.
+  // The picker stands before the page yields to it (`enterPageMode`), so a panel view
+  // the yield puts away is drawn away in a paint that already shows the picker's
+  // stance, rather than in one that draws the row without it for the picker's own
+  // paint to put back.
   function setTargetPicker(
     on: boolean,
     restore: boolean = false,
@@ -309,12 +310,12 @@ export function createTargetPicker({
   ) {
     if (on && (!anchoringIsReady() || (mode === "hints" && !canChoose()))) return;
     if (on) {
+      openLayer(pageSearchInput);
+      paintTargetPicker(on, mode);
       enterPageMode("target-picker", () => closeTargetPicker(), {
         nestIn: "design",
         keepsView: mode === "search",
       });
-      openLayer(pageSearchInput);
-      paintTargetPicker(on, mode);
       return;
     }
     leavePageMode("target-picker");
@@ -727,44 +728,22 @@ export function createTargetPicker({
     announce("Target picker closed.");
   }
 
-  const hintTemplate = (model: {
-    className: string;
-    hintCode: string;
-    sequence: ReturnType<typeof keySequenceModel>;
-  }) =>
-    html`<span class=${model.className} data-lf-hint-code=${model.hintCode}
-      >${keySequenceTemplate(model.sequence)}</span
-    >`;
-
   // The picker's hints and the open search's marks are two faces in one layer, and only
   // one of them stands at a time: search covers the map that opened it.
-  const hintOptions: HintSessionOptions<
-    ReturnType<typeof visibleTargets>[number],
-    {
-      key: number;
-      className: string;
-      hintCode: string;
-      sequence: ReturnType<typeof keySequenceModel>;
-    }
-  > = {
+  const hintOptions: HintSessionOptions<ReturnType<typeof visibleTargets>[number]> = {
     layer: hintRoot,
     read: visibleTargets,
     identity: hintElement,
-    layout: (candidates, { current }) =>
+    layout: (candidates) =>
       candidates.map((target) => {
         const { rect } = target;
         return {
           candidate: target,
-          model: Object.freeze({
+          face: {
             key: hintRenderKey(hintElement(target)),
-            className: `lf-key-badge lf-key-hint lf-target-picker-hint${
-              target === current ? " lf-current" : ""
-            }${rect.top < 0 ? " lf-in" : ""}`,
-            hintCode: target.code,
-            sequence: keySequenceModel(
-              progressSteps([...target.code], [...hints.prefix()]),
-            ),
-          }),
+            className: "lf-target-picker-hint",
+            inside: rect.top < 0,
+          },
           target: rect,
           placement: target.controlElement ? "above" : "before",
           // A control's key tries just above its upper-left corner, then before it;
@@ -774,7 +753,6 @@ export function createTargetPicker({
           top: Math.max(0, rect.top),
         };
       }),
-    template: hintTemplate,
     take: chooseTarget,
     words: {
       describe: (target) => captured(target).label,

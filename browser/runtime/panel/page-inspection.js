@@ -517,13 +517,16 @@ function readingOf({ revision, view }, result) {
 
 // A draw that changes neither the capture nor the source's reading, as a copy's outcome
 // does, reads the same report, so the report is made once for each reading and the
-// view it stands in is drawn once for it (`SourceView`).
+// view it stands in is drawn once for it (`SourceView`). The capture keys it, with the
+// query's result where a source is read: a query that reads none gives a fresh result
+// at each draw.
 const readings = new WeakMap();
 function reading(props, result) {
-  const kept = readings.get(result);
-  if (kept?.view === props.view) return kept.reading;
+  const read = props.revision === null ? null : result;
+  const kept = readings.get(props.view);
+  if (kept && kept.result === read) return kept.reading;
   const made = readingOf(props, result);
-  readings.set(result, { view: props.view, reading: made });
+  readings.set(props.view, { result: read, reading: made });
   return made;
 }
 

@@ -8,6 +8,7 @@ import { untracked } from "/vendor/signals-core.js";
 import { iconElement, iconMarkup } from "../lib/icon-paths.js";
 import { el } from "../lib/elements.js";
 import { move } from "../dom/dom-move.js";
+import { setChildren } from "../dom/dom-children.js";
 import { progressFace, workflowWord } from "../records/thread/workflow.js";
 import { agentSays, linesOf, saidBy } from "../base/voice.js";
 import { agentName, readPart } from "../state/semantic-state.js";
@@ -443,10 +444,9 @@ function paintFace(control, record, unread) {
     keepsText(mark, glyph);
   }
   // The face goes after whatever the caller put in the control, so the caller's nodes
-  // don't move, and each of its nodes goes in or out only where it changes, so an
-  // unchanged face writes nothing and reads no selection, which in Chromium lays out
-  // whatever an earlier write left dirty (dom/dom-children.js, `setChildren`, reads
-  // one wherever a node it places stands in the document).
+  // don't move, and its nodes go in or out only where they change, so an unchanged face
+  // writes nothing (dom/dom-children.js, `setChildren`, which reads no selection for a
+  // list that stands as given).
   if (mark !== face.mark) {
     if (face.mark?.parentNode === control) face.mark.replaceWith(mark);
     else control.append(mark);
@@ -455,10 +455,7 @@ function paintFace(control, record, unread) {
   const counted = record.count > 1;
   if (counted) keepsText(face.count, record.count);
   const { badges, dot, count } = face;
-  if (unread) move(badges, dot, badges.firstChild);
-  else dot.remove();
-  if (counted) move(badges, count);
-  else count.remove();
+  setChildren(badges, [...(unread ? [dot] : []), ...(counted ? [count] : [])]);
   if (unread || counted) move(control, badges, mark.nextSibling);
   else badges.remove();
 }

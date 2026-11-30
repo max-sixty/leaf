@@ -1236,6 +1236,18 @@ wa-copy-button.lf-icon-action {
   color: var(--lf-code-muted);
   cursor: pointer;
 }
+@media screen {
+  [data-lf-more-before] .lf-gutter {
+    background:
+      linear-gradient(to left, var(--lf-code-border) 1px, transparent 1px),
+      var(--lf-ground);
+  }
+  [data-lf-scroll-direction="rtl"][data-lf-more-before] .lf-gutter {
+    background:
+      linear-gradient(to right, var(--lf-code-border) 1px, transparent 1px),
+      var(--lf-ground);
+  }
+}
 .lf-gutter::before {
   content: "+";
   position: absolute;

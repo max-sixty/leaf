@@ -67,13 +67,7 @@ import {
   workflowTitle,
   workflowWord,
 } from "./workflow.js";
-import {
-  agentSays,
-  leafSays,
-  voiced,
-  voicedNodes,
-  wordsText,
-} from "../../base/voice.js";
+import { agentSays, leafSays, voicedNodes, wordsText } from "../../base/voice.js";
 import { markDeclared, renderQuiet } from "../declared-words.js";
 import { dressCode } from "../../readings/code-dressing.js";
 import { ago, saidAt } from "../../state/presence.js";
@@ -283,16 +277,10 @@ export const threadHeadingNodes = <Msg>(
 const UNTITLED = leafSays("Untitled");
 
 // The heading on the head line over a view of the thread, the floating panel's or a
-// margin card's: its heading (`threadHeading`) where it has a title or one is on its
-// way, and otherwise Untitled. Its name is then its opening words, which its first
+// margin card's: its heading (`threadHeadingNodes`) where it has a title or one is on
+// its way, and otherwise Untitled. Its name is then its opening words, which its first
 // message reads just below; the user ruled out both those words and an empty line
 // there.
-export const viewHeading = (thread: Parameters<typeof titlePending>[0]) =>
-  thread.title != null || titlePending(thread)
-    ? threadHeading(thread)
-    : html`<span class="lf-thread-name-untitled">${voiced(UNTITLED)}</span>`;
-
-/** The same heading `words` says, drawn by an Effect UI view with its builder `h`. */
 export const viewHeadingNodes = <Msg>(
   h: Html.H<Msg>,
   words: ReturnType<typeof threadHeadingWords>,

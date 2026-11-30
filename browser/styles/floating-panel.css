@@ -110,6 +110,11 @@
     font: var(--lf-font-compact);
     color: var(--lf-ink);
   }
+  /* The Effect UI root wrapper inside `<leaf-floating-panel>` contributes no layout
+     box so the card, peek and corner fold mark lay out directly inside the panel host. */
+  .lf-fp-shell {
+    display: contents;
+  }
   /* The panel's row as the document serves it, which stands from the first paint until
      the panel mounts (runtime/bootstrap.js, `standRow`). It has no surface behind it,
      which dom/box-motion.js cuts to the panel's box once that box is drawn, so its card
@@ -300,7 +305,16 @@
   }
   /* Search borrows the field's place, not its editor. The scope remains visible
      after typing; a tint reinforces those words. Its mode and actions share the
-     same field row; nothing reserves an extra strip. */
+     same field row; nothing reserves an extra strip. The host's `data-lf-search`
+     attribute toggles the search surface, editor seat, and thread-search input
+     synchronously so focus handoffs (`target-picker.ts`, `closeLayer`) land inside
+     the gesture task before the view commits. */
+  .lf-floating-panel:not([data-lf-search]) .lf-fp-search-surface,
+  .lf-floating-panel[data-lf-search] .lf-fp-editors,
+  .lf-floating-panel:not([data-lf-search="threads"], [data-lf-search="menu"])
+    .lf-fp-search {
+    display: none;
+  }
   .lf-fp-search-surface {
     display: flex;
     flex: 1;
@@ -308,11 +322,11 @@
     min-width: 0;
     min-height: var(--lf-line);
   }
-  .lf-fp-field:has(> .lf-fp-search-surface:not([hidden])) {
+  .lf-floating-panel[data-lf-search] .lf-fp-field {
     border-radius: var(--lf-r);
     background: color-mix(in srgb, var(--lf-accent) 6%, transparent);
   }
-  .lf-fp-field:has(> .lf-fp-search-surface:not([hidden])):focus-within {
+  .lf-floating-panel[data-lf-search] .lf-fp-field:focus-within {
     outline: var(--lf-focus-ring);
     --lf-ring-at: 0px;
     --lf-wears-ring: 1;
@@ -563,10 +577,8 @@
   .lf-fp-response {
     anchor-name: --lf-fp-field;
   }
-  .lf-floating-panel[data-lf-open]
-    .lf-fp-row:has(
-      > .lf-fp-field > .lf-fp-editors:not([hidden]) .lf-composer-media:not([hidden])
-    ) {
+  .lf-floating-panel[data-lf-open]:not([data-lf-search])
+    .lf-fp-row:has(> .lf-fp-field > .lf-fp-editors .lf-composer-media:not([hidden])) {
     margin-block-start: calc(var(--lf-media-h) + 2 * var(--lf-media-gap));
   }
   /* The shelf's padding holds its pictures' shadows and removal reach (response.css),
@@ -672,8 +684,8 @@
      dim in every box over the ink the panel's Reply wore to stand apart from the
      agent's words, the one box whose word was inked. */
   /* The served row's words, which stand in the editor's place until the panel mounts
-     (panel/floating-panel.js, `panelTemplate`), wear the ink every empty box's words do
-     (theme, `--quiet`), where the editor says them. */
+     (panel/floating-panel.js, `panelProps(true)` drawn by `FloatingPanelView`), wear the
+     ink every empty box's words do (theme, `--quiet`), where the editor says them. */
   .lf-fp-words {
     color: var(--lf-quiet);
   }

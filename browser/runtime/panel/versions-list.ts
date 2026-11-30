@@ -180,4 +180,4 @@ export const VersionsList = Html.component({
   },
 });
 
-export type { VersionsListEvents, VersionsListProps };
+export { VersionsListEvents, VersionsListProps };

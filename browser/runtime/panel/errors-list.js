@@ -148,3 +148,5 @@ export const ErrorsList = Html.component({
     );
   },
 });
+
+export { ErrorsListEvents, ErrorsListProps };

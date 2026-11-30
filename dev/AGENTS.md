@@ -27,7 +27,8 @@ module here that the others import, never through `sys.path`, `PYTHONPATH` or a 
 path. A command module is imported only by the CLI and its own tests; where only one
 group's commands need the code, its module is the group's own, named `_name.py` so
 `cli.py` lists it as no command (`journey/_journey.py`). A mechanism
-only one tool uses stays in that tool's file, and a command is named for what it
+only one tool uses stays with that tool, in its file or in a `_<command>/` package
+beside it that only the command imports (`_bench/`). A command is named for what it
 examines rather than for the mechanisms inside it, so the code a new tool needs may
 sit in a command whose name doesn't suggest it. Before writing a mechanism,
 or turning a script of your own into a command, search `dev/`, `evals/` and `src/leaf/`
@@ -38,8 +39,9 @@ import. The modules beside `cli.py` hold what several tools share already, such 
 the arms and harness sessions in `arms.py`, page directories in `page_fixtures.py`,
 the browser in `browser.py`, and in `gallery.py` the Leaf page of captures a command
 writes to show Leaf's drawing case by case. What a page or an input costs is
-measured by `leaf-dev bench`, so a new page, input or reading belongs in
-`commands/bench.py` (`COLLECTIONS`, `INPUTS`), whose header names what it reads.
+measured by `leaf-dev bench`, whose header in `commands/bench.py` names what it reads;
+a new page belongs in `commands/_bench/pages.py` (`COLLECTIONS`) and a new input
+in `commands/_bench/inputs.py` (`INPUTS`).
 
 ## Experiments
 

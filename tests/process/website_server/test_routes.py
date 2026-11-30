@@ -23,7 +23,7 @@ from interact_support import (
 from leaf.base.files import revision_path
 from leaf.log.event_log import read_events
 from leaf.pages.hosting import LeafHTTPServer
-from leaf.serving.http import page_delivery
+from leaf.serving.http_assets import page_delivery
 from leaf.serving.revision_delivery import compose_document
 from leaf.serving.served_state import page as served_page
 from leaf.source.file_bindings import bind_file

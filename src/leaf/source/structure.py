@@ -154,7 +154,7 @@ def script_kind(attrs: dict) -> str:
 # embedding there; any other origin must not disguise a live decision under its
 # own controls, even when same-site cookies authorize the framed page. A page's
 # running server adds the other live Leaf servers under its key
-# (`http.PageEndpoint._frame_ancestors`); the site manifest carries this policy to
+# (`http_security.frame_ancestors_csp`); the site manifest carries this policy to
 # the Worker as it stands.
 FRAME_ANCESTORS_CSP = "frame-ancestors 'self'"
 

@@ -4,7 +4,7 @@ server this process starts and stops.
 
 Three programs talk to an App Server through this module: the leaf.page website's
 container (`worker/leaf_website`), which runs its hosted agent's turns on one; a page
-server asking a model for a thread's title (`inference.py`); and the developer
+server asking a model for a thread's title (`inference/codex.py`); and the developer
 commands that drive a real Codex task (`leaf_dev`).
 """
 

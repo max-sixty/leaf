@@ -663,11 +663,10 @@ def test_a_later_version_can_reuse_a_source(page_dir, clear):
 
 def test_check_advises_where_a_users_aim_has_nothing_to_land_on(page_dir):
     """A block a user points at whole needs an id, or the aim falls through to
-    the enclosing section — the failure addressable-element anchoring's own page shipped. Advice
-    on a passing run, not a gate, and quiet where a tight wrapper (a figure around
-    a table) already gives the aim something to hold. One id around several such
-    blocks holds none of them: a comment aimed at one screenshot in a table of
-    them lands on the table."""
+    the enclosing section. Advice on a passing run, not a gate, and quiet where a
+    tight wrapper (a figure around a table) already gives the aim something to
+    hold. One id around several such blocks holds none of them: a comment aimed at
+    one screenshot in a table of them lands on the table."""
     drawing = '<svg viewBox="0 0 8 8" role="img" aria-label="{}"><rect width="8" height="8" /></svg>'
     blocks = (
         "<pre><code>uv run backfill --check</code></pre>"
@@ -729,11 +728,10 @@ def test_a_state_read_never_materializes_a_revision_bundle(page_dir, monkeypatch
 
     `GET /api/state` activates the source under the page's exclusive lock and then
     asks every revision in the history what its own document and registry said, for
-    the ids, obligations and data bindings it declared. A revision bundle holds a couple of
-    hundred resource files, so answering through `read_artifact` made one request
-    cost the revision count times the bundle: seconds per request where the page
-    directory is on a network filesystem, with every other reader queued behind the
-    lock.
+    the ids, obligations and data bindings it declared. A revision bundle holds a
+    couple of hundred resource files, so answering through whole bundles would make
+    one request cost the revision count times the bundle, with every other reader
+    queued behind the lock.
 
     The active revision is no exception: whether the source is that revision is a
     question for its manifest's digest, not its bundle. So each revision opens the

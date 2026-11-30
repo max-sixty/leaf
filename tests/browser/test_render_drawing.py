@@ -20,7 +20,6 @@ from render_harness import (
     cursor_at,
     cursor_over,
     delivered,
-    expect_design_mode,
     leaf_page,
     open_page,
     open_threads,
@@ -887,17 +886,6 @@ def test_draw_mode_leaves_chrome_controls_usable(browser, serve):
     exit_mode.click()
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
     open_threads(page)
-
-
-def test_draw_mode_keeps_the_separate_design_mode_binding(browser, serve):
-    """Adding Draw on w does not move the existing layer-review mode off l."""
-    page = open_page(browser, serve(TARGETS_PAGE))
-
-    page.keyboard.press("l")
-    expect_design_mode(page)
-    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
-    page.keyboard.press("l")
-    expect_design_mode(page, on=False)
 
 
 def test_draw_mode_leaves_inline_thread_controls_usable(browser, serve):

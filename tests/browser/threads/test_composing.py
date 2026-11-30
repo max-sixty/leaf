@@ -380,7 +380,7 @@ def test_sending_flashes_only_the_new_message(browser, serve, surface):
     page.evaluate(
         """surface => {
           window.__sendPaint = null;
-          const root = ["card", "composer"].includes(surface)
+          const root = surface === "card"
             ? document.querySelector(".lf-margin-preview")
             : document.querySelector("#patch")?.shadowRoot ?? document;
           const observer = new MutationObserver(() => {
@@ -411,7 +411,7 @@ def test_sending_flashes_only_the_new_message(browser, serve, surface):
           return getComputedStyle(message).backgroundColor !== 'rgba(0, 0, 0, 0)';
         }"""
     )
-    if surface in {"card", "composer"}:
+    if surface == "card":
         message = page.locator(
             ".lf-margin-preview .lf-msg", has_text="Sent from the box."
         )

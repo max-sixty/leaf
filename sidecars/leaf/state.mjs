@@ -148,7 +148,13 @@ export function readSessionPages(
     execFile(
       launcher,
       ["page", "list"],
-      { env: childEnv, encoding: "utf-8", timeout, maxBuffer: 2 * 1024 * 1024 },
+      {
+        cwd: homedir(),
+        env: childEnv,
+        encoding: "utf-8",
+        timeout,
+        maxBuffer: 2 * 1024 * 1024,
+      },
       (error, stdout) => {
         if (error) {
           reject(error);

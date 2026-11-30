@@ -56,12 +56,13 @@ _ANTIGRAVITY_ENDPOINT_SCHEMA = object_schema(
 ANTIGRAVITY_ENDPOINT = Record(
     "antigravity",
     described(
-        "The Antigravity language server endpoint a session's commands ran under, "
-        "in the state home's `sessions/<digest>.antigravity` (mode 0600), used to "
-        "query live status and wake an idle conversation through `agentapi`.",
+        "The Antigravity language server endpoint a session's environment named "
+        "(`ANTIGRAVITY_LS_ADDRESS`), in the state home's `sessions/<digest>.antigravity` "
+        "(mode 0600), used to query live status and wake an idle conversation through "
+        "`agentapi`.",
         _ANTIGRAVITY_ENDPOINT_SCHEMA,
     ),
-    since=65,
+    since=66,
 )
 
 ANTIGRAVITY_APP_ENDPOINT = Record(
@@ -70,7 +71,7 @@ ANTIGRAVITY_APP_ENDPOINT = Record(
         "The Antigravity Desktop App's live language server endpoint, written by "
         "Leaf's sidecar (`sidecars/leaf/state.mjs`) in the state home's "
         "`antigravity-app.json` (mode 0600), so sandboxed Desktop App MCP tool calls "
-        "inherit the matching language server's address and CSRF token.",
+        "resolve the live address and rotating sidecar CSRF token by matching PID.",
         _ANTIGRAVITY_ENDPOINT_SCHEMA,
     ),
     since=66,
@@ -136,23 +137,21 @@ class AntigravityHarness(EnvironmentHarness):
 
     def record_endpoint(self, pid: int) -> None:
         """Persist this session's local Language Server endpoint (`0600`) when the
-        current environment names one, or when the running Antigravity Desktop App
-        sidecar published an endpoint for this exact language server `pid` (as
-        happens when `leaf` runs through the `leaf` MCP server, which does not
-        receive `ANTIGRAVITY_LS_ADDRESS` in its environment)."""
+        current environment names `ANTIGRAVITY_LS_ADDRESS`.
+
+        Never copies `antigravity-app.json` into the session file: Antigravity
+        issues each sidecar launch its own CSRF token and revokes the previous
+        one on restart, so Desktop App MCP sessions read `antigravity-app.json`
+        live through `antigravity_endpoint` instead."""
         address = os.environ.get("ANTIGRAVITY_LS_ADDRESS")
-        if address:
-            token = os.environ.get("ANTIGRAVITY_CSRF_TOKEN") or ""
-            record: dict = {"address": address, "token": token, "pid": pid}
-            if exe := os.environ.get("ANTIGRAVITY_AGENTAPI_EXE"):
-                record["exe"] = exe
-            if app_data := os.environ.get("ANTIGRAVITY_APP_DATA_DIR"):
-                record["app_data"] = app_data
-        else:
-            app = antigravity_app_endpoint()
-            if app is None or app["pid"] != pid:
-                return
-            record = dict(app)
+        if not address:
+            return
+        token = os.environ.get("ANTIGRAVITY_CSRF_TOKEN") or ""
+        record: dict = {"address": address, "token": token, "pid": pid}
+        if exe := os.environ.get("ANTIGRAVITY_AGENTAPI_EXE"):
+            record["exe"] = exe
+        if app_data := os.environ.get("ANTIGRAVITY_APP_DATA_DIR"):
+            record["app_data"] = app_data
         path = session_file(self.session, "antigravity")
         ANTIGRAVITY_ENDPOINT.write(path, record)
         hold_mode(ANTIGRAVITY_ENDPOINT.file(path), 0o600)
@@ -295,11 +294,24 @@ def antigravity_app_endpoint() -> dict | None:
 
 
 def antigravity_endpoint(session_id: str) -> dict | None:
-    """The live Antigravity Language Server endpoint recorded for `session_id`,
-    or None if absent or its process has exited."""
+    """The live Antigravity Language Server endpoint for `session_id`,
+    or None if absent or its process has exited.
+
+    Prefers the session's own endpoint record when its environment supplied
+    `ANTIGRAVITY_LS_ADDRESS` (`agy` CLI or unsandboxed shell). Otherwise
+    resolves live from `antigravity-app.json` when the sidecar's language
+    server PID matches the session's recorded lifetime PID, so sidecar restarts
+    that rotate the sidecar CSRF token take effect immediately."""
     record = ANTIGRAVITY_ENDPOINT.read(session_file(session_id, "antigravity"))
     if record is not None and pid_alive(record["pid"]):
         return record
+    session = session_record(session_id)
+    lifetime = session.get("lifetime") if isinstance(session, dict) else None
+    pid = lifetime.get("pid") if isinstance(lifetime, dict) else None
+    if isinstance(pid, int) and pid_alive(pid):
+        app = antigravity_app_endpoint()
+        if app is not None and app["pid"] == pid:
+            return app
     return None
 
 
@@ -326,7 +338,7 @@ def antigravity_conversation(session_id: str) -> dict | None:
         return None
     bucket = time.monotonic() // REGISTRY_READ_S
     return _antigravity_conversations.get(
-        (session_id, key, bucket),
+        (session_id, key, endpoint["token"], bucket),
         lambda: _fetch_antigravity_conversation(session_id, endpoint),
     )
 

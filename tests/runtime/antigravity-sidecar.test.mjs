@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import process from "node:process";
 import { describe, it } from "node:test";
 
 import {
@@ -151,6 +152,28 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
       );
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("still runs `bin/leaf page list` after the sidecar's original cwd is unlinked", async () => {
+    const root = makeTempDir();
+    const vanished = makeTempDir();
+    const originalCwd = process.cwd();
+    try {
+      const fakeLauncher = join(root, "leaf");
+      writeFileSync(fakeLauncher, `#!/bin/sh\npwd >/dev/null\necho '{"pages":[]}'\n`);
+      chmodSync(fakeLauncher, 0o755);
+
+      process.chdir(vanished);
+      rmSync(vanished, { recursive: true, force: true });
+
+      const result = await readSessionPages("conv-1", { launcher: fakeLauncher });
+      assert.deepEqual(result.pages, []);
+      assert.deepEqual(result.otherPages, []);
+    } finally {
+      process.chdir(originalCwd);
+      rmSync(root, { recursive: true, force: true });
+      rmSync(vanished, { recursive: true, force: true });
     }
   });
 });

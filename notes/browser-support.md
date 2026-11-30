@@ -109,6 +109,81 @@ Recheck: in a blank page opened by `leaf_dev.browser.launch("chromium")`, build
 row, then again with a forced full collection after each walk. The gap stands
 while the first run ends in `Target crashed` and the second passes all 100.
 
+### A collapsed space after a floated chip in a slotted option, in Chromium
+
+Opened fresh at 560px, the `Require three failed probes in a row` option in
+`examples/alert-review.html` sets a space between its `recommended` chip and its
+title. Narrowed from 1200px, it drops that space, so the title starts 4.5px further
+left, and a page opened narrow and widened past the row form drops it from then on.
+The option's opening chips, its `::before` included, float while cards share a row
+(`packages/default/styles/options.css`, `@container style(--lf-option-in-row: 1)`).
+The slotted whitespace before the title then follows only floats: the `::before` and
+the mark that floats before the `<slot>` in `lf-option`'s shadow root. Chromium gives
+those whitespace nodes no layout object, and doesn't make one again when the chips stop
+floating. Seen on 2026-11-28 in Playwright Chrome for Testing 159.0.8154.6 on Linux,
+on a page with no Leaf code too. Removing the shadow root, the mark's float before the
+slot, or the `::before` float each brings the space back at every width.
+
+Left as it is: a resize across the row breakpoint is a rare path, and it costs a
+4.5px gap. Avoiding it would bend the mark's float, which reserves the status band, or
+the floated chips, which align the titles of cards laid across. The gap needs the
+shadow root that #7437 removes. Until then, `CHROMIUM_RESIZE_GAPS` in
+`tests/journeys/test_render_gate.py` lets this one title's box change width by
+up to the space, and nothing else about it, in
+`test_page_fixture_renders[alert-review]`'s two resize journeys.
+
+Recheck with this page in Playwright's Chromium: read `strong`'s first client rect
+`x`, two frames after each resize, on a page opened at 1200px and taken through 880,
+560, 440, 560 and 880, and on one opened at 400px. The gap stands while the first reads
+104.6 and the second 108.6. Once both read alike, or #7437 lands, delete the entry and
+the test's.
+
+```html
+<!doctype html>
+<style>
+  .c {
+    container-type: inline-size;
+    display: flow-root;
+  }
+  x-o {
+    display: flow-root;
+  }
+  .o::before {
+    content: "recommended";
+    display: inline-block;
+    margin: 0 6px 0 0;
+  }
+  small {
+    display: inline-block;
+    margin: 0 6px 0 0;
+  }
+  @container (width >= 25rem) {
+    small {
+      float: inline-end;
+      margin: 0 0 0 6px;
+    }
+  }
+  @media (min-width: 1000px) {
+    .o::before {
+      float: inline-start;
+      display: block;
+      margin: 0 6px 5px 0;
+    }
+  }
+</style>
+<div class="c">
+  <x-o class="o">
+    <small>last week: 0 pages</small>
+    <strong>Require three failed probes in a row</strong>
+    Pages when the canary is down.
+  </x-o>
+</div>
+<script>
+  document.querySelector("x-o").attachShadow({ mode: "open" }).innerHTML =
+    '<span style="float:inline-end;width:17px;height:17px"></span><div style="display:contents"><slot></slot></div>';
+</script>
+```
+
 ### Tab underline travel between anchors
 
 The selected-tab underline in `packages/default/styles/tabs.css` follows its

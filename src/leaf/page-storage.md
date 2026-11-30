@@ -103,8 +103,9 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
   ([session-lifetime.md](session-lifetime.md)).
 
 - `preview.json` — the preview identity `leaf-dev preview` writes and the browser chrome
-  labels (`service.PREVIEW`). Its presence exempts the page from the Stop hook's watcher
-  guard.
+  labels (`service.PREVIEW`, `service.is_preview`). Its presence exempts the page from
+  the Stop hook's watcher guard, prompt reconnect, hook-driven protocol renewal, and
+  `hooks_root` server replacement.
 
 - `service.json` — the desired server address, enabled state, lifetime, runtime
   provenance and current serving incarnation (`server_id`), plus a `restart` mark while

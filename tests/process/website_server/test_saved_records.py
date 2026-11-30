@@ -1,13 +1,17 @@
 """How a container's saved website record restores a fresh release: stored chunks,
-publication dates, comments, choices, private revisions and installed layers."""
+publication dates, comments, choices, private revisions and installed layers; and how
+the website's server publishes each page as it changes."""
 
 import hashlib
 import io
+import itertools
 import json
 import os
 import shutil
 import tarfile
+import threading
 import urllib.error
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from interact_support import (
     PAGE,
+    STATED_TIMEOUT,
     append_command,
     fresh_imports,
     publish,
@@ -24,11 +29,11 @@ from interact_support import (
 from leaf.base.files import revision_path
 from leaf.log.event_log import read_events
 from leaf.pages.hosting import LeafHTTPServer
-from leaf.records.transaction import PageTransaction
 from leaf.serving import drafts as drafts_model
 from leaf.source.file_bindings import bind_file, unbind_file
 from leaf.source.structure import SourceDocument
 from leaf_website import server as website_server
+from leaf_website import storage
 from process.website_server import (
     FakeCodexHarness,
     get,
@@ -55,6 +60,8 @@ def durable_page_store():
         "lose": False,
         # The release the store serves, the one `write_manifest` names.
         "release": "0" * 64,
+        # Notified after each publication the store takes.
+        "published": threading.Condition(),
     }
 
     class Store(BaseHTTPRequestHandler):
@@ -171,8 +178,10 @@ def durable_page_store():
                     self.end_headers()
                     self.wfile.write(b"page store unavailable")
                     return
-                stored["publications"].append(publication)
-                stored["records"][publication["root"]] = publication["record"]
+                with stored["published"]:
+                    stored["publications"].append(publication)
+                    stored["records"][publication["root"]] = publication["record"]
+                    stored["published"].notify_all()
             self.send_response(204)
             self.end_headers()
 
@@ -181,6 +190,29 @@ def durable_page_store():
 
     with running_http_server(ThreadingHTTPServer(("127.0.0.1", 0), Store)) as server:
         yield f"http://127.0.0.1:{server.server_address[1]}", stored
+
+
+def serving(
+    publications: storage.Publications | None, monkeypatch
+) -> storage.Publications:
+    """`publications` as `server.main` serves with them, which also keep each page's
+    drafts store of record (`drafts.host`)."""
+    assert publications is not None
+    monkeypatch.setattr(drafts_model, "host", publications.hold_drafts)
+    return publications
+
+
+# The root `write_manifest` serves each test's page at, which a container that restored
+# it publishes once whatever it holds (`storage.Publications`).
+RESTORED = frozenset({"/example"})
+
+
+def settle(publications: storage.Publications, page_dir) -> None:
+    """Publish `page_dir` as the server does, from a thread of its own, since
+    Playwright's session fixture may already own this thread's event loop, and the
+    capture of saved responses runs one."""
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        executor.submit(publications.settle, page_dir).result()
 
 
 def test_public_and_private_snapshots_keep_a_stored_revisions_publication_date(
@@ -307,8 +339,6 @@ def test_publishing_saved_responses_keeps_the_reading_a_tab_holds(
     remembered readings alone, and the tab's next answer is still only what changed
     (`served_state.tail`), even where the server remembers a single reading."""
     from leaf.serving.served_state import tail
-    from leaf_website.commit import PUBLISHER
-    from leaf_website.storage import restore
 
     monkeypatch.setattr(tail, "REMEMBERED", 1)
     site = tmp_path / "site"
@@ -318,19 +348,10 @@ def test_publishing_saved_responses_keeps_the_reading_a_tab_holds(
     assert website_server.activate_source(private).error is None
     service = website_server.PageStateService(private)
     held = tail.answer(service.page_state(), None, private)["browser"]["basis"]["key"]
-    monkeypatch.setenv("LEAF_SITE_ROOT", str(site))
     with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
-        assert restore(site)
-        monkeypatch.setenv("LEAF_PAGE_COMMIT", PUBLISHER)
-
-        def commit():
-            with PageTransaction(private):
-                pass
-
-        # Playwright's session fixture may already own this thread's event loop.
-        with ThreadPoolExecutor(max_workers=1) as executor:
-            executor.submit(commit).result()
+        publications = serving(storage.Publications(site, RESTORED), monkeypatch)
+        settle(publications, private)
         assert stored["publications"]
     assert "since" in tail.answer(service.page_state(), held, private)
 
@@ -342,7 +363,6 @@ def test_a_saved_published_revision_loads_its_layer_from_the_release(
     resources: the release publishes those beside the runtime it runs, so the saved
     document names them there, and a reload while the container sleeps loads them
     from the edge rather than waking it for them."""
-    from leaf_website.commit import PUBLISHER
     from leaf_website.storage import restore
 
     publish(page_dir)
@@ -355,11 +375,10 @@ def test_a_saved_published_revision_loads_its_layer_from_the_release(
     page = manifest["pages"]["/example"]
     page["revisions"] = [revision_path(private, 1).stem]
     manifest_path.write_text(json.dumps(manifest))
-    monkeypatch.setenv("LEAF_SITE_ROOT", str(site))
     with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
-        assert restore(site)
-        monkeypatch.setenv("LEAF_PAGE_COMMIT", PUBLISHER)
+        publications = serving(restore(site), monkeypatch)
+        publications.open(private)
         append_command(
             private,
             {
@@ -370,8 +389,7 @@ def test_a_saved_published_revision_loads_its_layer_from_the_release(
                 "attempt": "saved-comment-0001",
             },
         )
-        with PageTransaction(private):
-            pass
+        settle(publications, private)
         publication = stored["publications"][-1]
     response = publication["responses"][""]
     document = b"".join(stored["blobs"][digest] for digest in response["chunks"])
@@ -387,7 +405,6 @@ def test_a_draft_write_is_answered_only_once_the_page_store_holds_it(
     of the page, so one that dies without stopping loses no words a tab was told were
     saved: the next container restores them, under the store and at the version the
     answer named."""
-    from leaf_website.commit import PUBLISHER
     from leaf_website.storage import restore
 
     publish(page_dir)
@@ -395,12 +412,10 @@ def test_a_draft_write_is_answered_only_once_the_page_store_holds_it(
     private = site / "page"
     shutil.copytree(page_dir, private)
     write_manifest(site, {"/example": ("page", "example")})
-    monkeypatch.setenv("LEAF_SITE_ROOT", str(site))
     words = "Words typed after the last send"
     with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
-        assert restore(site)
-        monkeypatch.setenv("LEAF_PAGE_COMMIT", PUBLISHER)
+        serving(restore(site), monkeypatch)
         answer = drafts_model.write_draft(
             private,
             {
@@ -426,11 +441,10 @@ def test_a_draft_write_is_answered_only_once_the_page_store_holds_it(
 def a_hosted_file_editor(page_dir, tmp_path, monkeypatch):
     """A site serving a page that binds `files/notes.md` from its own directory as
     `notes`, as the file editor's example binds `files/`, over a durable page store.
-    Yields the private page directory, the store, a save of the reader's words over
-    the revision the file was first read at, answering its status and body, and a
-    restart, which starts the page from the release as a stopped container's
-    successor does and answers the file's text."""
-    from leaf_website.commit import PUBLISHER
+    Yields the private page directory, the store, the server's publications, a save of
+    the reader's words over the revision the file was first read at, answering its
+    status and body, and a restart, which restores the page into a fresh copy of the
+    release, as a stopped container's successor does, and answers the file's text."""
     from leaf_website.storage import restore
 
     notes = page_dir / "files" / "notes.md"
@@ -442,32 +456,36 @@ def a_hosted_file_editor(page_dir, tmp_path, monkeypatch):
     private = site / "page"
     shutil.copytree(page_dir, private)
     write_manifest(site, {"/example": ("page", "example")})
-    monkeypatch.setenv("LEAF_SITE_ROOT", str(site))
-    httpd = LeafHTTPServer(
-        ("127.0.0.1", 0), website_server.site_endpoint(site, FakeCodexHarness())
-    )
-    address = f"http://127.0.0.1:{httpd.server_address[1]}"
-    url = f"{address}/example/api/files/notes"
-    with durable_page_store() as (store_url, stored), running_http_server(httpd):
+    restarts = itertools.count()
+    with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
-        assert restore(site)
-        monkeypatch.setenv("LEAF_PAGE_COMMIT", PUBLISHER)
-        revision = json.loads(get(url)[0])["revision"]
+        publications = serving(restore(site), monkeypatch)
+        httpd = LeafHTTPServer(
+            ("127.0.0.1", 0),
+            website_server.site_endpoint(site, FakeCodexHarness(), publications),
+        )
+        address = f"http://127.0.0.1:{httpd.server_address[1]}"
+        url = f"{address}/example/api/files/notes"
+        with running_http_server(httpd):
+            revision = json.loads(get(url)[0])["revision"]
 
-        def save():
-            body = {"revision": revision, "text": "Reader saved words.\n"}
-            try:
-                return 200, post(url, body, {"Origin": address})[0]
-            except urllib.error.HTTPError as error:
-                return error.code, error.read()
+            def save():
+                body = {"revision": revision, "text": "Reader saved words.\n"}
+                try:
+                    return 200, post(url, body, {"Origin": address})[0]
+                except urllib.error.HTTPError as error:
+                    return error.code, error.read()
 
-        def restart():
-            shutil.rmtree(private)
-            shutil.copytree(page_dir, private)
-            assert restore(site)
-            return (private / "files" / "notes.md").read_text()
+            def restart():
+                replacement = tmp_path / f"replacement-{next(restarts)}"
+                shutil.copytree(
+                    site, replacement, ignore=shutil.ignore_patterns("page")
+                )
+                shutil.copytree(page_dir, replacement / "page")
+                assert restore(replacement)
+                return (replacement / "page" / "files" / "notes.md").read_text()
 
-        yield private, stored, save, restart
+            yield private, stored, publications, save, restart
 
 
 def test_a_save_to_a_file_the_page_binds_is_answered_once_the_page_store_holds_it(
@@ -493,13 +511,13 @@ def test_a_saved_file_outlasts_its_grant_as_it_does_on_this_machine(
     with a_hosted_file_editor(page_dir, tmp_path, monkeypatch) as (
         private,
         _stored,
+        publications,
         save,
         restart,
     ):
         assert save()[0] == 200
         unbind_file(private, "notes")
-        with PageTransaction(private):
-            pass
+        settle(publications, private)
         assert restart() == "Reader saved words.\n"
 
 
@@ -512,6 +530,7 @@ def test_a_file_save_the_page_store_refused_is_kept_once_its_retry_is_answered(
     with a_hosted_file_editor(page_dir, tmp_path, monkeypatch) as (
         _private,
         stored,
+        _publications,
         save,
         restart,
     ):
@@ -531,7 +550,6 @@ def test_a_drafts_save_answered_too_late_is_the_store_the_next_write_runs_on(
     the container never heard leaves it a version ahead of the container's file. The
     next write finds that store there, takes it as the file and runs once more against
     it, so it is answered as any write is, and the page store keeps both writes."""
-    from leaf_website.commit import PUBLISHER
     from leaf_website.storage import PageStoreRefused, restore
 
     publish(page_dir)
@@ -539,7 +557,6 @@ def test_a_drafts_save_answered_too_late_is_the_store_the_next_write_runs_on(
     private = site / "page"
     shutil.copytree(page_dir, private)
     write_manifest(site, {"/example": ("page", "example")})
-    monkeypatch.setenv("LEAF_SITE_ROOT", str(site))
 
     def write(context, attempt, expect=()):
         return drafts_model.write_draft(
@@ -553,8 +570,7 @@ def test_a_drafts_save_answered_too_late_is_the_store_the_next_write_runs_on(
 
     with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
-        assert restore(site)
-        monkeypatch.setenv("LEAF_PAGE_COMMIT", PUBLISHER)
+        serving(restore(site), monkeypatch)
         write("general", "a1")
         stored["lose"] = True
         with pytest.raises(PageStoreRefused):
@@ -577,72 +593,150 @@ def test_a_drafts_save_answered_too_late_is_the_store_the_next_write_runs_on(
     }
 
 
-def test_a_commit_that_leaves_the_page_as_published_loads_no_publishing_code(
+def test_a_followed_page_reaches_the_store_as_the_agent_writes_it(
     page_dir, tmp_path, monkeypatch
 ):
-    """Codex's tool hook commits the page after every tool call, and nearly always
-    leaves it as the container last published it. Such a commit publishes nothing,
-    and loads neither the website's server nor the source check, which every tool
-    call would wait on (`commit`). The next commit after the page changes publishes
-    it. Run in a fresh interpreter, whose `sys.modules` is the hook's."""
-    from leaf_website.commit import PUBLISHER
+    """The hosted agent works in the page directory as on any machine, in processes
+    that load nothing of the website. The server follows each page a request has bound,
+    and publishes what such a process writes as it lands, whichever file it writes and
+    however deep, as a development server publishes what an editor saves; a settle
+    that finds the page as published publishes nothing."""
     from leaf_website.storage import restore
 
     site = tmp_path / "site"
     private = site / "page"
     shutil.copytree(page_dir, private)
     write_manifest(site, {"/example": ("page", "example")})
-    monkeypatch.setenv("LEAF_SITE_ROOT", str(site))
     with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
-        assert restore(site)
-        monkeypatch.setenv("LEAF_PAGE_COMMIT", PUBLISHER)
-
-        def commit():
-            with PageTransaction(private):
-                pass
-
-        # Playwright's session fixture may already own this thread's event loop.
-        with ThreadPoolExecutor(max_workers=1) as executor:
-            executor.submit(commit).result()
-        assert len(stored["publications"]) == 1
-        printed, imported = fresh_imports(f"""
+        publications = serving(restore(site), monkeypatch)
+        publications.open(private)
+        printed, _imported = fresh_imports(f"""
 import json, sys
 from pathlib import Path
 from leaf.records.transaction import PageTransaction
 page = Path({str(private)!r})
+(page / "notes" / "research").mkdir(parents=True)
+(page / "notes" / "research" / "final.txt").write_text("A first finding")
 with PageTransaction(page):
     pass
 print(json.dumps(sorted(sys.modules)))
-(page / "notes.md").write_text("The agent's notes")
-with PageTransaction(page):
-    pass
 """)
+        assert not {
+            name for name in json.loads(printed) if name.startswith("leaf_website")
+        }
+
+        def published(count, text):
+            with stored["published"]:
+                assert stored["published"].wait_for(
+                    lambda: len(stored["publications"]) == count, timeout=STATED_TIMEOUT
+                )
+            [digest] = stored["records"]["/example"]["notes/research/final.txt"][
+                "chunks"
+            ]
+            assert stored["blobs"][digest] == text
+
+        published(1, b"A first finding")
+        (private / "notes" / "research" / "final.txt").write_text("The final word")
+        published(2, b"The final word")
+        settle(publications, private)
         assert len(stored["publications"]) == 2
-    publishing = {
-        "leaf_website.storage",
-        "leaf_website.server",
-        "leaf.records.revisioning",
-    }
-    assert publishing & set(json.loads(printed)) == set()
-    assert publishing <= set(imported)
 
 
-def test_a_commit_after_one_whose_source_moved_as_it_was_checked_publishes(
-    page_dir, tmp_path, monkeypatch
-):
-    """The agent undoes an edit while a commit checks the edit. That commit publishes
-    what it checked, so the next commit publishes the page again, though the page is
-    back as the publication before left it (`commit`)."""
-    from leaf.records import revisioning
-    from leaf_website.commit import PUBLISHER
+def test_a_page_a_visitor_only_opened_keeps_no_record(page_dir, tmp_path, monkeypatch):
+    """Focusing a text box prewarms the page's container, and a draft is saved apart
+    from the page. Neither changes the page, so the server publishes no record of it,
+    and a later release's copy of the page replaces the one this release served."""
     from leaf_website.storage import restore
 
     site = tmp_path / "site"
     private = site / "page"
     shutil.copytree(page_dir, private)
     write_manifest(site, {"/example": ("page", "example")})
-    monkeypatch.setenv("LEAF_SITE_ROOT", str(site))
+    with durable_page_store() as (store_url, stored):
+        monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
+        publications = serving(restore(site), monkeypatch)
+        httpd = LeafHTTPServer(
+            ("127.0.0.1", 0),
+            website_server.site_endpoint(site, FakeCodexHarness(), publications),
+        )
+        address = f"http://127.0.0.1:{httpd.server_address[1]}/example"
+        with running_http_server(httpd):
+            prewarm = urllib.request.Request(
+                f"{address}{website_server.AGENT_PREWARM_PATH}", data=b"", method="POST"
+            )
+            with urllib.request.urlopen(prewarm) as response:
+                assert response.status == 204
+            draft = {"attempt": "a1", "text": "Words not yet sent"}
+            answer, _ = post(
+                f"{address}/api/draft",
+                {"context": "general", "expect": [], "record": draft},
+            )
+            assert answer["written"]
+        assert stored["publications"] == []
+        assert (
+            stored["drafts"]["/example"]["drafts"]["general"]["text"] == draft["text"]
+        )
+
+
+def test_a_read_while_the_agents_edit_uploads_answers_at_once(
+    page_dir, tmp_path, monkeypatch
+):
+    """A tab reads the page while its follower uploads the agent's last edit, as when
+    it fetches the revision the agent's stream announced. A read changes nothing of
+    the visitor's, so it is answered without waiting for that upload."""
+    from leaf_website.storage import restore
+
+    site = tmp_path / "site"
+    private = site / "page"
+    shutil.copytree(page_dir, private)
+    write_manifest(site, {"/example": ("page", "example")})
+    uploading, uploaded = threading.Event(), threading.Event()
+    store = storage._store
+
+    def held(*arguments):
+        uploading.set()
+        assert uploaded.wait(timeout=STATED_TIMEOUT)
+        return store(*arguments)
+
+    with durable_page_store() as (store_url, stored):
+        monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
+        publications = serving(restore(site), monkeypatch)
+        httpd = LeafHTTPServer(
+            ("127.0.0.1", 0),
+            website_server.site_endpoint(site, FakeCodexHarness(), publications),
+        )
+        state = f"http://127.0.0.1:{httpd.server_address[1]}/example/api/state"
+        with running_http_server(httpd):
+            get(state)
+            monkeypatch.setattr(storage, "_store", held)
+            (private / "notes.md").write_text("The agent's notes")
+            assert uploading.wait(timeout=STATED_TIMEOUT)
+            try:
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    executor.submit(get, state).result(timeout=STATED_TIMEOUT)
+            finally:
+                uploaded.set()
+            with stored["published"]:
+                assert stored["published"].wait_for(
+                    lambda: len(stored["publications"]) == 1, timeout=STATED_TIMEOUT
+                )
+
+
+def test_a_settle_after_one_whose_source_moved_as_it_was_checked_publishes(
+    page_dir, tmp_path, monkeypatch
+):
+    """The agent undoes an edit while a publication checks the edit. That publication
+    holds what it checked, so the next settle publishes the page again, though the
+    page is back as the publication before left it, and though a tab's read activates
+    the page again while the publication uploads (`storage.Publications`)."""
+    from leaf.records import revisioning
+    from leaf_website.storage import restore
+
+    site = tmp_path / "site"
+    private = site / "page"
+    shutil.copytree(page_dir, private)
+    write_manifest(site, {"/example": ("page", "example")})
     source, aside = private / "index.html", tmp_path / "index.html"
     checked = revisioning.check_source
 
@@ -652,22 +746,56 @@ def test_a_commit_after_one_whose_source_moved_as_it_was_checked_publishes(
         os.replace(aside, source)
         return result
 
+    uploaded = storage._store
+
+    def read_while_uploaded(*arguments):
+        monkeypatch.setattr(storage, "_store", uploaded)
+        revisioning.activate_source(private)
+        return uploaded(*arguments)
+
     with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
         assert restore(site)
-        monkeypatch.setenv("LEAF_PAGE_COMMIT", PUBLISHER)
-
-        def commit():
-            with PageTransaction(private):
-                pass
-
-        # Playwright's session fixture may already own this thread's event loop.
-        with ThreadPoolExecutor(max_workers=1) as executor:
-            executor.submit(commit).result()
-            os.replace(source, aside)
-            source.write_text(PAGE.replace("</h2>", "</h2><lf-no-such-widget>", 1))
-            monkeypatch.setattr(revisioning, "check_source", undone_while_checked)
-            executor.submit(commit).result()
-            assert len(stored["publications"]) == 2
-            executor.submit(commit).result()
+        publications = serving(storage.Publications(site, RESTORED), monkeypatch)
+        settle(publications, private)
+        os.replace(source, aside)
+        source.write_text(PAGE.replace("</h2>", "</h2><lf-no-such-widget>", 1))
+        monkeypatch.setattr(revisioning, "check_source", undone_while_checked)
+        monkeypatch.setattr(storage, "_store", read_while_uploaded)
+        settle(publications, private)
+        assert len(stored["publications"]) == 2
+        settle(publications, private)
         assert len(stored["publications"]) == 3
+
+
+# A directory whose names can't be listed, and one whose names can be listed but whose
+# files can't be looked at.
+@pytest.mark.parametrize("mode", [0, 0o400])
+def test_a_page_whose_directory_cant_be_read_whole_is_not_published(
+    page_dir, tmp_path, monkeypatch, mode
+):
+    """A record replaces the page whole when it is restored, so a page holding a
+    directory the server can't read fails to publish, and the store keeps the page as
+    it was rather than a record without that directory's files."""
+    from leaf_website.storage import restore
+
+    site = tmp_path / "site"
+    private = site / "page"
+    shutil.copytree(page_dir, private)
+    write_manifest(site, {"/example": ("page", "example")})
+    notes = private / "notes"
+    notes.mkdir()
+    (notes / "kept.txt").write_text("Kept by the agent")
+    with durable_page_store() as (store_url, stored):
+        monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
+        assert restore(site)
+        publications = serving(storage.Publications(site, RESTORED), monkeypatch)
+        notes.chmod(mode)
+        try:
+            with pytest.raises(PermissionError):
+                settle(publications, private)
+        finally:
+            notes.chmod(0o755)
+        assert stored["publications"] == []
+        settle(publications, private)
+        assert "notes/kept.txt" in stored["publications"][-1]["record"]

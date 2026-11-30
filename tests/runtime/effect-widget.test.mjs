@@ -19,6 +19,7 @@ import { signal } from "/vendor/signals-core.js";
 import {
   Keys,
   Margin,
+  Outputs,
   Outlet,
   authoredChildren,
   defineWidget,
@@ -374,6 +375,152 @@ test("a member the page set before the tag was defined reaches the Model once it
   try {
     assert.equal(Object.hasOwn(el, "at"), false);
     assert.equal(el.at, 7);
+  } finally {
+    el.remove();
+  }
+});
+
+// A widget whose view states, as its outputs, the decision Leaf's reading holds and
+// the number its Model holds, and draws both in an `<output>` after the node that
+// states them, so each `change` can be checked against what the element shows. A
+// reading marked `swapped` states the outputs from another node.
+const Held = Html.component({
+  name: "Held",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({ at: Schema.Number }),
+  message: DialMessage,
+}).make({
+  init: () => ({ at: 0 }),
+  update: (_$, /** @type {{at: number}} */ message) => ({ at: message.at }),
+  view: (h, /** @type {{at: number}} */ model) => {
+    const state = /** @type {any} */ (h.props.state);
+    const decision = state?.decide ?? null;
+    const carrier = state?.swapped ? h.b : h.span;
+    return h.div.children(
+      carrier.attr("hidden", "").onMount(Outputs({ decision, count: model.at })),
+      h.output.children(`${decision?.value ?? "none"}@${model.at}`),
+    );
+  },
+});
+
+/** An element of a new tag drawing `Held`, and what it showed, and held, at each
+ *  `change` it said. */
+function held() {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Held, { members: dialMembers });
+  const el =
+    /** @type {HTMLElement & {state: unknown, at: number, decision: unknown}} */ (
+      document.createElement(tag)
+    );
+  /** @type {unknown[][]} */
+  const said = [];
+  el.addEventListener("change", () =>
+    said.push([shown(el), el.decision, /** @type {any} */ (el).count]),
+  );
+  return { el, said };
+}
+
+// Every microtask queued so far has run, the draw's and the commit's after it.
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test("a view's outputs are its element's properties once each draw commits, said with change as a prop or the Model moves them", async () => {
+  const { el, said } = held();
+  // No draw has committed, so the element holds no output.
+  assert.equal(el.decision, undefined);
+  document.body.append(el);
+  try {
+    await settled();
+    assert.deepEqual(said, [["none@0", null, 0]]);
+    el.state = { decide: { value: "ship" } };
+    await settled();
+    assert.deepEqual(said.at(-1), ["ship@0", { value: "ship" }, 0]);
+    el.at = 2;
+    await settled();
+    assert.deepEqual(said.at(-1), ["ship@2", { value: "ship" }, 2]);
+    assert.equal(said.length, 3);
+    assert.throws(() => {
+      el.decision = null;
+    }, TypeError);
+  } finally {
+    el.remove();
+  }
+});
+
+test("a redraw whose outputs read the same says nothing and keeps each object, which stands after the root closes", async () => {
+  const { el, said } = held();
+  document.body.append(el);
+  try {
+    el.state = { decide: { value: "ship" } };
+    await settled();
+    const decision = el.decision;
+    const heard = said.length;
+    // A new reading always redraws, here with the same decision.
+    el.state = { decide: { value: "ship" } };
+    await settled();
+    assert.equal(said.length, heard);
+    assert.equal(el.decision, decision);
+    // Another node stating the same values says nothing either.
+    el.state = { decide: { value: "ship" }, swapped: true };
+    await settled();
+    assert.equal(said.length, heard);
+    // Out of the document long enough for its root to close.
+    el.remove();
+    await settled();
+    assert.equal(el.decision, decision);
+  } finally {
+    el.remove();
+  }
+});
+
+const BumpMessage = UiSchema.TaggedEnum({ Bumped: {} });
+// Marks the node it stands on as painted when it starts, as a Mount that paints the
+// author's words does.
+const Paint = Mount.make("Paint", { args: {} }, (/** @type {Element} */ node) =>
+  Effect.sync(() => {
+    node.toggleAttribute("data-painted", true);
+    return Component.noop;
+  }),
+);
+// Sends `Bumped` when it starts, so the first draw is redrawn at once.
+const Bump = Mount.makeStream("Bump", { args: {} }, () =>
+  Stream.make(BumpMessage.Bumped()),
+);
+// A widget whose first draw starts both: `Paint` on the node around its outputs, and
+// `Bump` on a node before them, which moves the number its outputs state and so draws
+// them from another node.
+const Bumped = Html.component({
+  name: "Bumped",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({ n: Schema.Number }),
+  message: BumpMessage,
+}).make({
+  init: () => ({ n: 0 }),
+  update: { Bumped: ($) => $.evolve({ n: $.model.n + 1 }) },
+  view: (h, model) =>
+    h.div
+      .onMount(Paint({}))
+      .children(
+        h.span.onMount(Bump({})),
+        (model.n % 2 ? h.b : h.span)
+          .attr("hidden", "")
+          .onMount(Outputs({ n: model.n })),
+        h.output.children(String(model.n)),
+      ),
+});
+
+test("a first change waits for every Mount the first draw started, and says the draw one of them started", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Bumped);
+  const el = /** @type {HTMLElement & {n: number}} */ (document.createElement(tag));
+  /** @type {unknown[][]} */
+  const said = [];
+  el.addEventListener("change", () =>
+    said.push([el.n, shown(el), Boolean(el.querySelector("[data-painted]"))]),
+  );
+  document.body.append(el);
+  try {
+    await settled();
+    assert.deepEqual(said, [[1, "1", true]]);
   } finally {
     el.remove();
   }

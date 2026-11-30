@@ -423,28 +423,19 @@ diff lists or the step a film shows. Its registry entry declares
 `$data.contracts` entry, and the output's name is the element property that holds it.
 Leaf relies on two things: the property gives the complete value, or `null` while
 there is none, and the element says `change` after each new value, once it is drawn,
-as a form control does for `value`. A component gives the property as one of its
-`members` (`module-widgets.md`), whose `set` throws where only the widget sets the
-value, and the Mount that sees a new value drawn says `change` a microtask later,
-where the member still gives that value (`module-widgets.md`, "Effect lifetimes"):
+as a form control does for `value`. A component meets both by stating every output
+with `Outputs` on each draw, from its Model and props, on a node no other Mount stands
+on, and the element gives each as a read-only property:
 
 ```js
-defineWidget("lf-file-list", FileList, {
-  members: {
-    files: {
-      get: ({ files }) => files,
-      set: () => {
-        throw new TypeError("files is read-only");
-      },
-    },
-  },
-});
+import { Outputs } from "/runtime/effect-widget.js";
 
-// In a Mount whose args carry the files the view drew, compared as themselves:
-queueMicrotask(() => {
-  if (element.files === files) element.dispatchEvent(new Event("change"));
-});
+// In the view:
+h.div.onMount(Outputs({ files: model.files }));
 ```
+
+A property a verb also records stays one of the component's `members` instead
+(`module-widgets.md`, "`record.property`").
 
 A consumer reads an external source or another widget's output through the same kind
 of input, declaring `source`, `reference` or both:
@@ -471,15 +462,15 @@ says `change`, and from the new element when a revision replaces the producer, s
 consumer draws the current value whichever module loaded first. The consumer gets its
 own copy and redraws only when the value differs. Give a new value rather than
 editing the held one: Leaf takes an object the property gave before as unchanged
-without reading into it, so a large value costs
-its readers nothing while another output changes. Hold what changes often, such as a
-selection, as a small output of its own beside the large one. Dispatch `change` on
-the element itself: a control inside the element says a bubbling `change` of its own,
-which Leaf doesn't count, and which a module listening on its own element tells apart
-by `event.target`. Where a verb also records the property (`module-widgets.md`,
-"`record.property`"), its `record` names the event that reports a change, so Leaf
-also reads the property again at that event, even from a control inside the element,
-and after Leaf sets the recorded value.
+without reading into it, so a large value costs its readers nothing while another
+output changes. Hold what changes often, such as a selection, as a small output of its
+own beside the large one. A module that says `change` itself, as a plain custom
+element does, dispatches it on the element itself: a control inside the element says
+a bubbling `change` of its own, which Leaf doesn't count, and which a module listening
+on its own element tells apart by `event.target`. Where a verb also records the
+property (`module-widgets.md`, "`record.property`"), its `record` names the event that
+reports a change, so Leaf also reads the property again at that event, even from a
+control inside the element, and after Leaf sets the recorded value.
 
 Leaf sets the consumer's property before the producer's `dispatchEvent` returns, and
 the consumer draws it in the same frame.

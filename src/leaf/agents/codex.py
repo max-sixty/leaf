@@ -24,17 +24,17 @@ with no pending receipts moves under `history/`, where `leaf delivery read` stil
 finds its envelope. A batch whose page is gone, or whose events no longer match the
 page, is retired without writing (`delivery.receive_batch`).
 
-While Codex's tool hook can reach the running turn, `offer_hook_delivery` offers the
-complete envelope as a JSON block (`json_block`), or its pointer where Codex wouldn't
-show it whole, and records the turn in a `HookOffer`. `leaf delivery ack` in that turn
-accepts it (`confirm_codex_pointer`). A hook never re-offers input or takes one
-another transport holds. Stop offers the input into the turn it continues, even a
-resumed turn that ran no tool, since a queued turn would open on a pointer Codex
-shows as the user's own message. Once Stop or Interrupt closes the turn, or the turn
-no longer reads as running, the adapter's `offer_queued_delivery` hands the pending
-input, or the unread pointer, to `codex queue`, retrying the same pointer while the
-session owns a page. Every delivery asks the agent to reply with
-`leaf thread reply`.
+While Codex's tool hook can reach the running turn, `offer_hook_delivery` reserves
+the turn in a `HookOffer` and returns the `PreparedDelivery` for `hook_transport`
+to format inline or by pointer against the whole hook output's size budget.
+`leaf delivery ack` in that turn accepts it (`confirm_codex_pointer`). A hook never
+re-offers input or takes one another transport holds. Stop offers the input into the
+turn it continues, even a resumed turn that ran no tool, since a queued turn would
+open on a pointer Codex shows as the user's own message. Once Stop or Interrupt
+closes the turn, or the turn no longer reads as running, the adapter's
+`offer_queued_delivery` hands the pending input, or the unread pointer, to
+`codex queue`, retrying the same pointer while the session owns a page. Every
+delivery asks the agent to reply with `leaf thread reply`.
 
 When a session loses its last page, its `Collecting` or `Offering` record waits until
 the same session claims a page again. The adapter finishes an accepted record's
@@ -79,7 +79,6 @@ from leaf.agents.delivery import (
     freeze_delivery,
     new_delivery_id,
     read_delivery,
-    reader_envelope,
     receive,
     receive_batch,
     record_pickup,
@@ -88,8 +87,6 @@ from leaf.agents.delivery import (
 )
 from leaf.base.codex_transcript import reverse_transcript_lines
 from leaf.base.harnesses.base import Harness
-from leaf.base.harnesses.codex import CodexHarness
-from leaf.base.json_block import json_block
 from leaf.base.state import (
     Record,
     aware_instant,
@@ -666,9 +663,9 @@ def append_batch(
 
 def offer_hook_delivery(
     session_id: str, expected: dict | None, *, received: bool = True
-) -> tuple[str | None, dict | None]:
-    """Offer complete input inline, or by pointer where Codex wouldn't show it whole
-    (`Harness.fits_hook_context`), without receipt.
+) -> tuple[PreparedDelivery | None, dict | None]:
+    """Reserve a frozen delivery for the open hook turn without receipt and return
+    it for `hook_transport` to format alongside any reminders or renewals.
     `received` is `delivery.deliverable`'s: the tool hook leaves it false.
 
     The agent's explicit `delivery ack` confirms complete input in its turn. If the
@@ -712,11 +709,7 @@ def offer_hook_delivery(
         if pending is None:
             return None, expected
         path, record = pending
-        prepared = offer_delivery(path, record, expected["turn"])
-        context = json_block(reader_envelope(prepared.payload))
-        return (
-            context if CodexHarness.fits_hook_context(context) else prepared.prompt
-        ), expected
+        return offer_delivery(path, record, expected["turn"]), expected
 
 
 def finish_codex_batch(

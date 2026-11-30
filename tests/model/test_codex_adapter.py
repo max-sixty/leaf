@@ -1075,7 +1075,10 @@ def test_codex_tool_hook_delivers_into_the_running_turn_once(
     )
     [(path, record)] = codex_records("codex-thread")
     envelope, after = read_json_block(context)
-    assert after == ""
+    if delivery_hook == "Stop":
+        assert "no delivery adapter" in after
+    else:
+        assert after == ""
     assert envelope == delivery_model.cmd_delivery_read(path.stem)
     assert envelope["acknowledge"] == delivery_model.pointer_acknowledgement(path.stem)
     assert envelope["batches"][0]["events"][0]["id"] == comment["id"]
@@ -1183,32 +1186,38 @@ def test_codex_hook_keeps_oversized_input_whole_for_its_reader(
     """Codex's native preview must never replace a complete delivery in context."""
     codex_loop(page_dir)
     cleanup_model.prompt_turn("codex-thread", "user-turn")
+    waiter = _watched(page_dir)
+    adapter = adapter_lease("codex-thread")
     text = "Long input\n" + "漢" * 4000
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": text}
     )
-    hooks_model.cmd_hook(
-        "codex",
-        {
-            "hook_event_name": delivery_hook,
-            "session_id": "codex-thread",
-            "turn_id": "user-turn",
-        },
-    )
-    output = json.loads(capsys.readouterr().out)
-    context = (
-        output["reason"]
-        if delivery_hook == "Stop"
-        else output["hookSpecificOutput"]["additionalContext"]
-    )
-    [(path, record)] = codex_records("codex-thread")
-    assert record["state"] == "hook"
-    assert context == delivery_model.delivery_pointer_prompt(path.stem)
-    assert acknowledged_through(page_dir) == 0
-    reading = delivery_model.cmd_delivery_read(path.stem)
-    assert reading["batches"][0]["events"][0]["text"] == text
-    delivery_ack_model.cmd_delivery_ack(path.stem)
-    assert not codex_records("codex-thread")
+    try:
+        hooks_model.cmd_hook(
+            "codex",
+            {
+                "hook_event_name": delivery_hook,
+                "session_id": "codex-thread",
+                "turn_id": "user-turn",
+            },
+        )
+        output = json.loads(capsys.readouterr().out)
+        context = (
+            output["reason"]
+            if delivery_hook == "Stop"
+            else output["hookSpecificOutput"]["additionalContext"]
+        )
+        [(path, record)] = codex_records("codex-thread")
+        assert record["state"] == "hook"
+        assert context == delivery_model.delivery_pointer_prompt(path.stem)
+        assert acknowledged_through(page_dir) == 0
+        reading = delivery_model.cmd_delivery_read(path.stem)
+        assert reading["batches"][0]["events"][0]["text"] == text
+        delivery_ack_model.cmd_delivery_ack(path.stem)
+        assert not codex_records("codex-thread")
+    finally:
+        adapter.close()
+        leases_model.release_lease(waiter)
 
 
 @pytest.mark.parametrize("delivery_hook", ["PostToolUse", "Stop"])
@@ -1356,14 +1365,20 @@ def test_codex_resume_without_input_delivers_in_its_first_hook(
         },
     )
     assert not capsys.readouterr().out
-    hooks_model.cmd_hook(
-        "codex",
-        {
-            "hook_event_name": delivery_hook,
-            "session_id": "codex-thread",
-            "turn_id": "resumed",
-        },
-    )
+    waiter = _watched(page_dir)
+    adapter = adapter_lease("codex-thread")
+    try:
+        hooks_model.cmd_hook(
+            "codex",
+            {
+                "hook_event_name": delivery_hook,
+                "session_id": "codex-thread",
+                "turn_id": "resumed",
+            },
+        )
+    finally:
+        adapter.close()
+        leases_model.release_lease(waiter)
     offer = json.loads(capsys.readouterr().out)
     [(path, _)] = codex_records("codex-thread")
     context = json_block(delivery_model.cmd_delivery_read(path.stem))
@@ -1902,7 +1917,7 @@ def test_an_unread_codex_hook_pointer_falls_back_to_the_idle_queue(
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "One more question"}
     )
-    prompt, _ = codex_model.offer_hook_delivery(
+    offered, _ = codex_model.offer_hook_delivery(
         "codex-thread", cleanup_model.session_record("codex-thread")
     )
     [(path, _)] = codex_records("codex-thread")
@@ -1937,8 +1952,10 @@ def test_an_unread_codex_hook_pointer_falls_back_to_the_idle_queue(
             codex_adapter_model, "queue_delivery", lambda *args: queued.append(args)
         )
         assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-        assert prompt is not None
-        assert read_json_block(prompt)[0] == delivery_model.cmd_delivery_read(path.stem)
+        assert offered is not None
+        assert delivery_model.reader_envelope(
+            offered.payload
+        ) == delivery_model.cmd_delivery_read(path.stem)
         assert [args[2] for args in queued] == [
             delivery_model.delivery_pointer_prompt(path.stem)
         ]
@@ -2796,3 +2813,102 @@ def test_a_codex_stop_without_turn_id_closes_the_turn_even_with_pending_input(
     finally:
         adapter.close()
         leases_model.release_lease(waiter)
+
+
+@pytest.mark.parametrize(
+    "new_text", ["New comment B", "x" * 6050], ids=["inline", "pointer"]
+)
+def test_codex_stop_keeps_owed_reminders_alongside_offered_input(
+    page_dir, codex_loop, capsys, new_text
+):
+    """Codex Stop composes an offered delivery with owed reminders and sizes the
+    combined output against `CodexHarness.fits_hook_context`, so an older owed
+    answer is not dropped before the repeated Stop and combined output never
+    exceeds Codex's spill limit."""
+    codex_loop(page_dir)
+    cleanup_model.prompt_turn("codex-thread", "provider")
+    waiter = _watched(page_dir)
+    adapter = adapter_lease("codex-thread")
+    older = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "Older comment A"}
+    )
+    with transaction_model.PageTransaction(page_dir) as tx:
+        batch = delivery_model.batch_data(page_dir, tx, [older])
+    older_delivery = delivery_model.freeze_delivery([batch])
+    delivery_model.receive(older_delivery, "codex-thread")
+    append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": new_text}
+    )
+    try:
+        hooks_model.cmd_hook(
+            "codex",
+            {
+                "hook_event_name": "Stop",
+                "session_id": "codex-thread",
+                "turn_id": "provider",
+            },
+        )
+        reason = json.loads(capsys.readouterr().out)["reason"]
+        [(path, _)] = codex_records("codex-thread")
+        assert codex_harness_model.CodexHarness.fits_hook_context(reason)
+        assert "Leaf needs attention:" in reason
+        assert older_delivery["id"] in reason
+        if new_text == "New comment B":
+            envelope, after = read_json_block(reason)
+            assert envelope["batches"][0]["events"][0]["text"] == new_text
+            assert older_delivery["id"] in after
+        else:
+            # The raw inline envelope fits on its own; only combining it with
+            # the owed reminder pushes it past Codex's spill limit.
+            assert codex_harness_model.CodexHarness.fits_hook_context(
+                json_block(delivery_model.cmd_delivery_read(path.stem))
+            )
+            assert delivery_model.delivery_pointer_prompt(path.stem) in reason
+    finally:
+        adapter.close()
+        leases_model.release_lease(waiter)
+
+
+def test_codex_tool_hook_falls_back_to_pointer_when_renewal_pushes_inline_past_limit(
+    page_dir, codex_loop, capsys
+):
+    """A near-limit inline delivery combined with a due status renewal falls back
+    to its pointer so the whole PostToolUse context stays under Codex's spill
+    limit."""
+    codex_loop(page_dir)
+    cleanup_model.prompt_turn("codex-thread", "provider")
+    stood = datetime.now().astimezone() - timedelta(minutes=5)
+    declare_work(
+        page_dir,
+        "working on thing",
+        ts=stood.isoformat(timespec="seconds"),
+        session="codex-thread",
+    )
+    cleanup_model.SESSION_RUNTIME.write(
+        cleanup_model.session_file("codex-thread", cleanup_model.RUNTIME_SUFFIX),
+        {
+            **(cleanup_model.session_runtime("codex-thread") or {}),
+            "status_checked_at": stood.timestamp(),
+        },
+    )
+    append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "x" * 6050}
+    )
+    hooks_model.cmd_hook(
+        "codex",
+        {
+            "hook_event_name": "PostToolUse",
+            "session_id": "codex-thread",
+            "turn_id": "provider",
+        },
+    )
+    context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
+        "additionalContext"
+    ]
+    [(path, _)] = codex_records("codex-thread")
+    assert codex_harness_model.CodexHarness.fits_hook_context(
+        json_block(delivery_model.cmd_delivery_read(path.stem))
+    )
+    assert codex_harness_model.CodexHarness.fits_hook_context(context)
+    assert delivery_model.delivery_pointer_prompt(path.stem) in context
+    assert "working on thing" in context

@@ -132,7 +132,9 @@ export const afterDraw = (then) => Promise.resolve().then(then);
 
 /** A node an arg or a prop holds, made in this window or another, compared as itself:
  *  Effect UI compares args that differ by reference by their Schema's equivalence, and
- *  the default one would walk the node. */
+ *  the default one would walk the node. Props never read it, since Effect UI compares
+ *  them with `Equal.equals`, so an owner gives a prop holding a node marked
+ *  `Equal.byReferenceUnsafe`. */
 export const SameNode = Schema.declare(isNode).pipe(
   Schema.overrideToEquivalence(Equivalence.strictEqual),
 );

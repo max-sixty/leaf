@@ -1152,7 +1152,7 @@ def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, ope
     """Where the rail falls the markers are pins, small targets over the content, and
     the whole map opens as a touch-sized index beside them: by `g Shift+P`, or for a
     finger, which has no keys, from the leaf's menu under Navigate, which runs the same
-    command and says so under no key, as the press on the leaf says its own."""
+    command and says so under no key."""
     context = (
         browser.new_context(
             viewport={"width": 390, "height": 760}, has_touch=True, is_mobile=True
@@ -1189,7 +1189,7 @@ def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, ope
     assert page.evaluate("window.said") == (
         [["navigation.go-to.open", "g"], ["navigation.page-map", "Shift+p"]]
         if opener == "keyboard"
-        else [["panel.floating.leaf", None], ["navigation.page-map", None]]
+        else [["navigation.page-map", None]]
     )
     # A finger arrives on the first row, where a soft keyboard would cover the list.
     expect(

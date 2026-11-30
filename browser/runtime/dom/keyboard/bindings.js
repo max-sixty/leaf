@@ -781,15 +781,16 @@ export function cycledRow(rows, current, dir) {
   return rows[(next + rows.length) % rows.length];
 }
 
-// The presses of a button Leaf makes for a row with no result of its own, which say
-// nothing themselves: the button's press says what it made (scopes.js, `invoke`).
-const buttonPresses = new WeakSet();
-export const pressesButton = (run) => buttonPresses.has(run);
+// The presses of a button Leaf makes for a row with no result of its own, by the
+// button each presses, which says what the press made where Leaf runs it (scopes.js,
+// `invoke`).
+const buttonPresses = new WeakMap();
+export const pressedButton = (run) => buttonPresses.get(run) ?? null;
 /** Native activation belongs to an HTML control; explicit command actions can name any Element. */
 export function nativePress(control) {
   if (!(control instanceof HTMLElement && control.isConnected)) return null;
   const press = () => control.click();
-  if (control instanceof HTMLButtonElement) buttonPresses.add(press);
+  if (control instanceof HTMLButtonElement) buttonPresses.set(press, control);
   return press;
 }
 /** Capture a command's currently executable callback with the binding this entry owns.

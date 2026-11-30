@@ -686,12 +686,11 @@ test("a key that runs a command through another says once that the inner one ran
   }
 });
 
-// A button whose own view hears its press, as a row naming it with no `run` declares,
-// says the press made the row's command once, in the words it had as the press began,
-// whether a pointer or the row's key pressed it, and nothing where the view draws the
-// button unavailable, refuses the press, or a claim takes the click. A press that
-// takes its own button away still says so. Leaf writes nothing on such a button.
-test("a press a button's view hears is said once, by key or pointer", () => {
+// A key on a row naming a button whose own view hears its press says the row ran,
+// once, under that key and in the words the row had as the key ran it, while the button
+// is drawn available. A pointer's press of such a button says nothing, as the view runs
+// it, and Leaf writes nothing on the button.
+test("a key on a button its view hears says its row ran; a pointer's press says nothing", () => {
   const owner = document.createElement("section");
   owner.tabIndex = -1;
   const viewed = document.createElement("button");
@@ -703,20 +702,11 @@ test("a press a button's view hears is said once, by key or pointer", () => {
     heard.push(`${id} ${binding} ${title}`);
   };
   let open = false;
-  let refusing = false;
-  let removing = false;
-  viewed.addEventListener("click", (event) => {
+  viewed.addEventListener("click", () => {
     heard.push("view heard");
-    if (refusing) event.preventDefault();
-    else open = !open;
-    if (removing) viewed.remove();
+    open = !open;
   });
   document.addEventListener("lf-command-invoked", hear);
-  let claiming = false;
-  const claim = (/** @type {Event} */ event) => {
-    if (claiming) event.stopPropagation();
-  };
-  document.addEventListener("click", claim, true);
   keys(owner, "Viewed", [
     {
       id: "probe.viewed",
@@ -726,35 +716,21 @@ test("a press a button's view hears is said once, by key or pointer", () => {
     },
   ]);
   reflectFirstScopes();
+  const press = () =>
+    dispatchKey(new window.KeyboardEvent("keydown", { key: "v", cancelable: true }));
   try {
     owner.focus();
+    press();
     viewed.click();
-    dispatchKey(new window.KeyboardEvent("keydown", { key: "v", cancelable: true }));
-    assert.deepEqual(heard, [
-      "view heard",
-      "probe.viewed undefined open",
-      "view heard",
-      "probe.viewed v close",
-    ]);
+    assert.deepEqual(heard, ["view heard", "probe.viewed v open", "view heard"]);
     heard.length = 0;
-    claiming = true;
-    viewed.click();
-    claiming = false;
-    refusing = true;
-    viewed.click();
-    refusing = false;
     viewed.setAttribute("aria-disabled", "true");
-    viewed.click();
-    assert.deepEqual(heard, ["view heard", "view heard"]);
-    heard.length = 0;
+    press();
+    assert.deepEqual(heard, []);
     viewed.removeAttribute("aria-disabled");
-    removing = true;
-    viewed.click();
-    assert.deepEqual(heard, ["view heard", "probe.viewed undefined close"]);
     assert.deepEqual([...viewed.attributes], []);
   } finally {
     document.removeEventListener("lf-command-invoked", hear);
-    document.removeEventListener("click", claim, true);
     owner.remove();
   }
 });

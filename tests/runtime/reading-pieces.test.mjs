@@ -159,16 +159,22 @@ const elements = (root = document.body) =>
       ? [element, ...elements(element.shadowRoot)]
       : [element],
   );
-// What the outline says of each element, the chain of what stands over it included.
+// What the outline says of each element outside silent chrome, the chain of what stands
+// over it included. The chrome's own elements are read again only when a change the
+// reading hears reaches them, as a reader of one asks where the nearest element the
+// walk reached stands (records/thread/placement.js, `partOver`).
 const outlineOf = () => {
   const { outline, at, over, above } = documentOutline(document.body);
   const chain = (state) =>
     state ? [state.container, state.heading, ...chain(state.up)] : [];
+  const read = elements().filter(
+    (element) => !element.closest(".lf-ui, [data-lf-said]")?.matches(".lf-ui"),
+  );
   return {
     outline: [...outline],
     at: outline.map((heading) => at.get(heading)),
-    over: elements().map((element) => chain(over.get(element))),
-    above: elements().map((element) => [above.has(element), above.get(element)]),
+    over: read.map((element) => chain(over.get(element))),
+    above: read.map((element) => [above.has(element), above.get(element)]),
   };
 };
 // The outline put together from kept pieces must say what one walk of the page read
@@ -390,7 +396,11 @@ for (const drawn of [false, true]) {
 // own, an inline one standing in a line, one after a break that waits for its words,
 // one holding nothing but a break between two runs of one line's words, one inside a
 // datum, a staged one whose slot shows its light children, an inline widget and a widget
-// among them, a widget holding a staged one, and one to move it into.
+// among them; and widgets whose silent chrome holds words through a door, as package
+// authors may draw them: staged widgets, one with a status line beside it, a declared
+// label, a staged host whose slot shows a staged child, stages whose chrome holds the
+// slots that show their words, one of them bare text, a stage that wears chrome itself,
+// chrome another widget is put in, and chrome between two runs of a line's words.
 const drawnPage = () => {
   freshVocabulary(true);
   document.body.innerHTML =
@@ -404,8 +414,24 @@ const drawnPage = () => {
     '<div id="row2">Lead two<lf-w id="w4"><br></lf-w>Tail two</div>' +
     datum("p1", '<lf-w id="w5"><p id="w5a">Widget in a datum</p></lf-w>') +
     '<section id="s2"><h2>Second</h2><lf-staged id="host"></lf-staged></section>' +
-    '<lf-w id="w8"><lf-staged id="inner"></lf-staged></lf-w>' +
-    '<lf-w id="w9"><div id="dest"></div></lf-w>' +
+    '<lf-w id="w8"><div class="lf-ui"><div id="edit"><lf-staged id="inner">' +
+    "</lf-staged></div></div></lf-w>" +
+    '<lf-w id="w9"><div id="dest" class="lf-ui"></div><div id="plain"></div></lf-w>' +
+    '<lf-w id="w10"><div class="lf-ui"><section id="wrap">' +
+    '<span id="said" data-lf-said="">Said words</span></section></div></lf-w>' +
+    '<lf-w id="w11"><div id="dest2" class="lf-ui"></div></lf-w>' +
+    '<lf-w id="w12"><div class="lf-ui"><lf-staged id="host2"></lf-staged></div></lf-w>' +
+    '<lf-staged id="host3"></lf-staged><lf-staged id="host4"></lf-staged>' +
+    '<lf-staged id="host5"></lf-staged><lf-staged id="host6"></lf-staged>' +
+    '<lf-staged id="worn" class="lf-ui"></lf-staged>' +
+    '<lf-w id="w13"><p id="w13p">Status</p><div class="lf-ui"><div id="edit2">' +
+    '<lf-staged id="inner2"></lf-staged></div></div></lf-w>' +
+    '<lf-w id="w14"><div id="dest3" class="lf-ui"></div></lf-w>' +
+    '<lf-w id="w17"><div id="cw" class="lf-ui"><span id="said2" data-lf-said="">' +
+    "Wrapped label</span></div></lf-w>" +
+    '<lf-w id="w18"><div id="dest4" class="lf-ui"></div></lf-w>' +
+    '<lf-w id="w15"><div id="fb">foo<span class="lf-ui"><div id="mid"></div></span>bar' +
+    "</div></lf-w>" +
     '<p id="outro">Outro</p></main>';
   const host = document.querySelector("#host");
   const staged = document.createElement("template");
@@ -420,6 +446,24 @@ const drawnPage = () => {
   const inner = document.createElement("template");
   inner.innerHTML = '<h2 id="staged">Stage words</h2><p>Stage paragraph</p>';
   shadowStage(by("inner"), [...inner.content.childNodes]);
+  const stage = (id, markup) => {
+    const template = document.createElement("template");
+    template.innerHTML = markup;
+    shadowStage(by(id), [...template.content.childNodes]);
+  };
+  stage("host2", '<p>Live <slot name="live"></slot></p>');
+  by("host2").innerHTML = '<lf-staged id="kid" slot="live"></lf-staged>';
+  stage("kid", "<b>Marked words</b>");
+  stage("host3", '<div class="lf-ui"><slot id="view" name="a"></slot></div>');
+  by("host3").innerHTML = '<p slot="a">First view</p><p slot="b">Second view</p>';
+  stage("host4", '<div class="lf-ui"><slot id="empty" name="none"></slot></div>');
+  by("host4").innerHTML = '<span slot="caption">Caption words</span>';
+  stage("host5", '<div class="lf-ui"><slot id="bare"></slot></div>');
+  by("host5").append("Bare words");
+  stage("host6", '<div class="lf-ui"><slot id="shown"></slot></div>');
+  by("host6").append("Shown words");
+  stage("worn", "<b>Worn words</b>");
+  stage("inner2", "<p>Second stage</p>");
 };
 /** @param {string} markup */
 const fresh = (markup) => {
@@ -438,7 +482,82 @@ const drawnChanges = () => [
     "chrome put on an empty slot of an inline widget a slot shows",
     () => by("i2").shadowRoot.getElementById("wrap").classList.add("lf-ui"),
   ],
-  ["a staged widget moved into another widget", () => by("dest").append(by("inner"))],
+  [
+    "an element over a staged widget in chrome made editable",
+    () => by("edit").setAttribute("contenteditable", "true"),
+  ],
+  [
+    "words edited in that stage",
+    () => (by("inner").shadowRoot.querySelector("p").firstChild.data = "Stage wording"),
+  ],
+  [
+    "a staged widget moved from one widget's chrome to another's",
+    () => by("dest").append(by("inner")),
+  ],
+  ["the staged widget moved out of chrome", () => by("plain").append(by("inner"))],
+  [
+    "a declared label moved to another widget's chrome as its wrapper goes",
+    () => {
+      const label = by("said");
+      by("wrap").remove();
+      by("dest2").append(label);
+    },
+  ],
+  [
+    "a staged child of a host in chrome given another slot",
+    () => (by("kid").slot = "none"),
+  ],
+  [
+    "the slot in a stage's chrome renamed",
+    () => (by("host3").shadowRoot.getElementById("view").name = "b"),
+  ],
+  [
+    "an empty slot in a stage's chrome renamed to show a caption",
+    () => (by("host4").shadowRoot.getElementById("empty").name = "caption"),
+  ],
+  [
+    "a slot in a stage's chrome renamed away from the bare words it showed",
+    () => (by("host5").shadowRoot.getElementById("bare").name = "elsewhere"),
+  ],
+  [
+    "a slot in a stage's chrome showing bare words taken out",
+    () => by("host6").shadowRoot.getElementById("shown").remove(),
+  ],
+  ["a stage that wears chrome taken out", () => by("worn").remove()],
+  [
+    "words edited beside a stage in chrome and an element over it made editable",
+    () => {
+      by("w13p").firstChild.data = "Editing";
+      by("edit2").setAttribute("contenteditable", "true");
+    },
+  ],
+  [
+    "an empty widget put in another widget's chrome, read, then given a declared label",
+    () => {
+      by("dest3").append(Object.assign(document.createElement("lf-w"), { id: "w16" }));
+      readEverything();
+      const label = Object.assign(document.createElement("span"), {
+        textContent: "Late label",
+      });
+      label.setAttribute("data-lf-said", "");
+      by("w16").append(label);
+    },
+  ],
+  [
+    "chrome holding a declared label taken out, the label moved to another widget's",
+    () => {
+      const label = by("said2");
+      by("cw").remove();
+      by("dest4").append(label);
+    },
+  ],
+  [
+    "an element in chrome between two runs of a line's words stamped a datum",
+    () => {
+      by("mid").setAttribute("data-lf-projection", "w");
+      by("mid").setAttribute("data-lf-datum", "mid");
+    },
+  ],
   [
     "words edited in a widget inside one",
     () => (by("w2a").firstChild.data = "Nested edited"),

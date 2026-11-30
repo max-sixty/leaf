@@ -27,6 +27,32 @@ contract, repair its setup or move its contract to a lower boundary.
 
 Each helper's docstring owns its contract, and code cites the sections below by heading.
 
+## Contents
+
+- [Failing tests](#failing-tests)
+- [Run what the change needs](#run-what-the-change-needs)
+  - [Without external network access](#without-external-network-access)
+  - [Selecting checks](#selecting-checks)
+- [Put each assertion at the boundary that owns it](#put-each-assertion-at-the-boundary-that-owns-it)
+- [Fixtures](#fixtures)
+  - [One page for the cases that can share it](#one-page-for-the-cases-that-can-share-it)
+  - [Processes and servers](#processes-and-servers)
+  - [Browser storage](#browser-storage)
+- [Driving the browser](#driving-the-browser)
+  - [Browser errors](#browser-errors)
+- [Page readiness](#page-readiness)
+- [Waits](#waits)
+  - [Results do not depend on execution speed](#results-do-not-depend-on-execution-speed)
+  - [Transient states](#transient-states)
+- [Races](#races)
+  - [Test-made noise](#test-made-noise)
+- [Frames, sequences, and instants](#frames-sequences-and-instants)
+- [Make a green test non-vacuous](#make-a-green-test-non-vacuous)
+  - [Absences](#absences)
+  - [Sweeps over controls](#sweeps-over-controls)
+  - [Removing a test another covers](#removing-a-test-another-covers)
+- [Failure messages](#failure-messages)
+
 ## Failing tests
 
 Before fixing a failing test, name the user-facing behavior its failure caught. If it

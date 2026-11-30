@@ -14,6 +14,29 @@ gives the user and what it costs later changes, and take the better. A change th
 departs from a rule rewrites the rule, and says what a user will see differently,
 with a picture where the difference shows. Weigh a case no rule covers the same way.
 
+## Contents
+
+- [Leaf's role](#leafs-role)
+- [Stage](#stage)
+- [The maintainer decides](#the-maintainer-decides)
+- [Responsiveness](#responsiveness)
+- [Pages across Leaf updates](#pages-across-leaf-updates)
+- [Fix the underlying issue](#fix-the-underlying-issue)
+- [Use dependencies](#use-dependencies)
+- [Repository map](#repository-map)
+  - [Where instructions live](#where-instructions-live)
+  - [The install runs this tree](#the-install-runs-this-tree)
+- [Cross-runtime invariants](#cross-runtime-invariants)
+  - [The document starts state; the log changes it](#the-document-starts-state-the-log-changes-it)
+  - [Validate once and share readings](#validate-once-and-share-readings)
+  - [Read what the page states](#read-what-the-page-states)
+  - [Keep the layer open](#keep-the-layer-open)
+  - [Keep the package interface small](#keep-the-package-interface-small)
+  - [Wait for the event that ends the work](#wait-for-the-event-that-ends-the-work)
+- [Weigh what a change adds](#weigh-what-a-change-adds)
+- [Regular maintenance](#regular-maintenance)
+- [Working on the repository](#working-on-the-repository)
+
 ## Leaf's role
 
 Core owns shared state, event, and lifecycle guarantees; packages own domain
@@ -166,7 +189,7 @@ provisional, to be revisited once the architectural changes under way settle. A 
 walks one of the page's collections once for each member of another grows with the
 square of the page, as finding each obligation's heading by reading every heading
 did. So does a style or layout pass forced once per element, since each pass can
-cover the whole page (`browser/AGENTS.md`, "Runtime ownership"). `leaf-dev bench`
+cover the whole page (`browser/runtime/AGENTS.md`, "Runtime ownership"). `leaf-dev bench`
 measures how each cost grows with the page and reports it for a person to judge; no
 test or job passes or fails on a measurement (`tests/AGENTS.md`, "Results do not
 depend on execution speed").
@@ -259,7 +282,7 @@ and the page's packages into the page's layer.
 - `src/leaf/`: the CLI, server and event model (`src/AGENTS.md`).
 - `browser/`: the browser runtime, registry and theme, with the type check's
   configuration and declarations under `browser/types/`
-  (`browser/AGENTS.md`; `browser/runtime/dom/keyboard/AGENTS.md`
+  (`browser/AGENTS.md`; `browser/runtime/AGENTS.md` for runtime ownership and owner tables; `browser/runtime/dom/keyboard/AGENTS.md`
   for commands, bindings and scopes, and for `readings/key-badges/` and `panel/page-keys/`).
 - `packages/`: the bundled packages (`packages/AGENTS.md`).
 - `skills/leaf/references/`: contracts for page authors, package authors and harnesses.

@@ -333,7 +333,7 @@ blue. A selector naming an element, as `p::highlight(m)`, `[data-m]::highlight(m
 `light-dark()` in a highlight, WPT `css/css-pseudo/highlight-styling-004.html` (added
 February 2025), names the element (`p::selection`). A web search on 2026-11-14 found
 no Chromium issue for the universal form; none is filed. Leaf writes no highlight rule
-that names no element (`browser/AGENTS.md`, "Runtime ownership").
+that names no element (`browser/AGENTS.md`, "What a style rule costs").
 
 ```html
 <style>

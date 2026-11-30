@@ -1,7 +1,7 @@
 /* This module owns the target picker and whole-page text search. Its transient hints
- * are the hint session's chips (readings/key-badges/hints.js); its search marks and its
- * status are synchronous projections over native controller state, the status's words
- * drawn by Lit. */
+ * are the hint session's chips (readings/key-badges/hints.js), its search marks are
+ * synchronous projections over native controller state, and the search's count is an
+ * Effect UI component (`SearchCount`) the picker mounts into the box the panel seats. */
 import { selectEnds } from "../../dom/native-selection.js";
 import { anchoringIsReady, captured } from "../../readings/anchor-resolution.js";
 import { bindings, cycledRow, hasRows } from "../../dom/keyboard/bindings.js";
@@ -11,8 +11,9 @@ import { searchField } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
 import { offerAction } from "../../lib/controls.js";
 import { LAYOUT } from "../../lib/widget-events.js";
-import { html, nothing, render } from "/vendor/lit.js";
+import { Cause, Effect, Html, Schema, Scope as Lifetime } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
+import { mountRoot } from "../../readings/effect-root.js";
 
 import {
   contextAround,
@@ -48,7 +49,6 @@ import {
 import { objectIds } from "../../base/ids.js";
 import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
 import { announce, notice } from "../../transport/notifications.js";
-import { keeps } from "../../lib/keeps.js";
 import {
   beginWalk,
   walkPosition,
@@ -68,6 +68,7 @@ import type { Segment } from "../../readings/passages.js";
 import type { AimTarget } from "../../readings/anchor-resolution.js";
 import type { createAnchorTravel } from "../../features/anchor-travel.js";
 import type { Signal } from "@preact/signals-core";
+import type { Renderer } from "@effect/ui";
 import type { Box } from "../../base/box.js";
 import type { Command, Scope, Step } from "../../dom/keyboard/bindings.js";
 import type { HintSessionOptions } from "../../readings/key-badges/hints.js";
@@ -87,10 +88,9 @@ const pageSearchInput = searchField("lf-page-search-box", {
 });
 pageSearchInput.maxlength = 160;
 pageSearchInput.withClear = false;
-const pageSearchStatus = el("span", "lf-page-search-status");
-pageSearchStatus.setAttribute("role", "status");
-const pageSearchWords = el("span");
-pageSearchStatus.append(pageSearchWords);
+// The box the search's count draws in, which lends the count to the panel's row
+// (chrome.css).
+const pageSearchCount = el("span", "lf-page-search-count");
 // The box walks its own matches, as a browser's find bar does: up and down beside the
 // count they move, the walk's one control for a finger and a mouse. A press leaves focus
 // in the field, so a phone's keyboard stays up and the next letter still edits the query.
@@ -103,11 +103,54 @@ const matchStep = (action: "previous-match" | "next-match") => {
 };
 const previousMatchControl = matchStep("previous-match");
 const nextMatchControl = matchStep("next-match");
-const pageSearchControls = [pageSearchStatus, previousMatchControl, nextMatchControl];
+const pageSearchControls = [pageSearchCount, previousMatchControl, nextMatchControl];
 const noMatches = "No matches";
 const searching = "Searching";
 // Where the user stands among the matches, as every walk says it.
 const searchCount = (position: number, total: number) => `${position} of ${total}`;
+
+// The search's count: where the user stands among the matches, on screen and to a
+// listener, from whether the field holds a query, how many matches have arrived, the
+// one the search stands on (-1 before it lands) and whether it is still finding more.
+// While the search runs the count grows where it stands, and before it lands the slot,
+// as wide as "99 of 99", shows an ellipsis. The count is busy meanwhile, so a screen
+// reader says it once the search ends rather than at each slice.
+const SearchCountProps = Schema.Struct({
+  query: Schema.Boolean,
+  total: Schema.Number,
+  active: Schema.Number,
+  finding: Schema.Boolean,
+});
+export const SearchCount = Html.component({
+  name: "SearchCount",
+  props: SearchCountProps,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) => {
+    const { query, total, active, finding } = h.props;
+    const landing = finding && active < 0;
+    return h.span
+      .class("lf-page-search-status")
+      .attr("role", "status")
+      .attr(
+        "aria-label",
+        !query
+          ? undefined
+          : landing
+            ? searching
+            : total
+              ? `Match ${active + 1} of ${total}${finding ? " so far" : ""}`
+              : noMatches,
+      )
+      .attr("aria-busy", query && finding ? "true" : undefined)
+      .children(
+        !query ? "" : landing ? "…" : searchCount(total ? active + 1 : 0, total),
+      );
+  },
+});
 
 // Target choosing and whole-page text search. `s` opens a viewport-local map of
 // the same stable addressables and visual parts Alt-click reaches, then opens Comment on the
@@ -205,6 +248,8 @@ export function createTargetPicker({
   let searchReturnsToHints = false;
   let repeatedSearch: { query: string; index: number } | null = null;
   const matchNodeId = objectIds();
+  // The search's count, once `mount` has mounted it.
+  let count: Renderer.Root<object, never, typeof SearchCountProps.Type> | null = null;
 
   // Each target's chip keeps its seat from one paint to the next by an opaque number for
   // the target's element.
@@ -398,29 +443,13 @@ export function createTargetPicker({
     return firstShown(segments, reading);
   }
 
-  // While the search runs, the count grows where it stands, and before it lands the
-  // slot, as wide as "99 of 99", shows an ellipsis. The status is busy meanwhile, so a
-  // screen reader says the count once the search ends rather than at each slice.
   function presentSearchStatus() {
-    const query = searchQuery();
-    const total = matches.value.length;
-    const status = !query
-      ? nothing
-      : pending.value && active < 0
-        ? "…"
-        : total
-          ? searchCount(active + 1, total)
-          : searchCount(0, 0);
-    const label = !query
-      ? null
-      : pending.value && active < 0
-        ? searching
-        : total
-          ? `Match ${active + 1} of ${total}${pending.value ? " so far" : ""}`
-          : noMatches;
-    keeps(pageSearchStatus, "aria-label", label);
-    keeps(pageSearchStatus, "aria-busy", query && pending.value ? "true" : null);
-    render(html`${status}`, pageSearchWords);
+    count?.setProps({
+      query: searchQuery() !== "",
+      total: matches.value.length,
+      active,
+      finding: pending.value !== null,
+    });
   }
 
   function sameMatch(left: Match, right: Match) {
@@ -989,6 +1018,21 @@ export function createTargetPicker({
   }
 
   function mount() {
+    // The count stands for the page's life, and its root with it.
+    count = Effect.runSync(
+      mountRoot(
+        SearchCount,
+        { query: false, total: 0, active: -1, finding: false },
+        pageSearchCount,
+        {
+          key: "page-search-count",
+          fallback: (failure, h) => {
+            queueMicrotask(() => reportError(Cause.squash(failure.cause)));
+            return h.span;
+          },
+        },
+      ).pipe(Lifetime.provide(Lifetime.makeUnsafe())),
+    );
     // Connect the native input at startup, hidden in the panel, so its first shadow
     // render is ready before a search gesture asks for focus (including on a phone).
     presentSearchField();

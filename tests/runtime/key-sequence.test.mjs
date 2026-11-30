@@ -6,12 +6,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene } from "@effect/ui/testing";
 import { Effect, Html, Schema } from "/vendor/effect-ui.js";
-import { render } from "/vendor/lit.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import {
   KeySequence,
   keySequenceModel,
-  keySequenceTemplate,
   progressSteps,
 } from "/runtime/dom/keyboard/key-sequence.js";
 
@@ -63,47 +61,49 @@ test("a sequence is one group named by its words, the steps pressed so far marke
   ]);
 });
 
-// While Lit views still draw keys, both forms draw the same nodes, so chrome.css's rules
-// and every reader of the caps find one shape.
-test("the Effect UI form draws the nodes the Lit form draws", () => {
+test("a mounted sequence carries its group label, key states, and chained id and class", () => {
   const steps = [
     ...progressSteps(["g"], ["g"]),
     { text: "z / ⌘z", keys: ["z", "⌘z"], spoken: "z / ⌘z", state: "neutral" },
   ];
-  /** @param {{ id?: string, label?: boolean }} options */
-  const both = (options) =>
+  /** @param {{ id?: string }} options */
+  const renderMounted = (options) =>
     Effect.gen(function* () {
-      const lit = document.createElement("div");
-      render(keySequenceTemplate(keySequenceModel(steps), options), lit);
-      const effect = document.createElement("div");
+      const host = document.createElement("div");
       yield* mountRoot(
         Keys,
         { steps, ...(options.id ? { id: options.id } : {}) },
-        effect,
-        {
-          key: "keys",
-        },
+        host,
+        { key: "keys" },
       );
-      return [shape(effect), shape(lit)];
+      const group = host.querySelector(".lf-binding-sequence");
+      assert.ok(group);
+      return {
+        id: group.getAttribute("id"),
+        className: group.getAttribute("class"),
+        role: group.getAttribute("role"),
+        label: group.getAttribute("aria-label"),
+        caps: [...group.querySelectorAll("kbd")].map((cap) => ({
+          text: cap.textContent,
+          state: cap.getAttribute("data-lf-sequence-step-state"),
+          or: cap.hasAttribute("data-lf-key-or"),
+          hidden: cap.getAttribute("aria-hidden"),
+        })),
+      };
     }).pipe(Effect.scoped, Effect.runSync);
-  // Each element as its tag, its attributes in any order, and its elements and text.
-  /** @param {Node} node @returns {unknown} */
-  const shape = (node) =>
-    node instanceof Element
-      ? [
-          node.localName,
-          Object.fromEntries(
-            [...node.attributes].map(({ name, value }) => [name, value]).sort(),
-          ),
-          [...node.childNodes].flatMap((child) =>
-            child.nodeType === Node.COMMENT_NODE ? [] : [shape(child)],
-          ),
-        ]
-      : node.textContent;
-  const [plain, plainLit] = both({});
-  assert.deepEqual(plain, plainLit);
-  const [labelled, labelledLit] = both({ id: "keys", label: true });
-  assert.deepEqual(labelled, labelledLit);
+  const plain = renderMounted({});
+  assert.equal(plain.id, null);
+  assert.equal(plain.className, "lf-binding-sequence");
+  assert.equal(plain.role, "group");
+  assert.equal(plain.label, "g then z or ⌘z");
+  assert.deepEqual(plain.caps, [
+    { text: "g", state: "pressed", or: false, hidden: "true" },
+    { text: "z", state: "neutral", or: false, hidden: "true" },
+    { text: "⌘z", state: "neutral", or: true, hidden: "true" },
+  ]);
+  const labelled = renderMounted({ id: "keys" });
+  assert.equal(labelled.id, "keys");
+  assert.equal(labelled.className, "lf-binding-sequence lf-key-label");
 });
 
 test("a step's alternatives each take a cap, apart from the first, and are said with or", () => {

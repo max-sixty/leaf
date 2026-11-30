@@ -9,7 +9,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from leaf.base.harnesses.base import EnvironmentHarness, NUDGE_WORDS, REGISTRY_READ_S
+from leaf.base.harnesses.base import NUDGE_WORDS, REGISTRY_READ_S, EnvironmentHarness
 from leaf.base.machine import ancestry, pid_alive
 from leaf.base.page_memory import Slot
 from leaf.base.refusals import Refused

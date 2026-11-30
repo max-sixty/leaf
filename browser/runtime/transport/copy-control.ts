@@ -10,7 +10,8 @@
  * hides its button for it, and the trigger, a press built by its role, is the face. A
  * failed copy remains an error after the control's transient
  * face changes again; Web Awesome announces the outcome itself. */
-import { offer, offerActionElement } from "../lib/controls.js";
+import { offerActionElement, offerAttributes } from "../lib/controls.js";
+import { keeps } from "../lib/keeps.js";
 import { actionElement, iconElement } from "../lib/icon-paths.js";
 import { notice } from "./notifications.js";
 import { raiseError } from "./errors.js";
@@ -58,13 +59,38 @@ function copyThroughSelection(value: string, trigger: Element) {
   }
 }
 
+// A press marked as Leaf's that draws its own face (lib/controls.js, `offer`).
+const offerElement = <T extends Element>(host: T, className: string) => {
+  for (const [name, value] of Object.entries(
+    offerAttributes(host.localName, className),
+  ))
+    keeps(host, name, value);
+  return host;
+};
+
+type CopyOptions = {
+  label?: string;
+  success: string;
+  error: string;
+  action?: string;
+  role?: LeafActionRole;
+  trigger?: Element | boolean | null;
+};
+
 /** A copy control named `label` that says `success` or `error` once pressed. It wears
  * the face of `role` (`offerAction`), drawn with `action`'s symbol, which Web Awesome
  * takes from its slot as it names the control from `copyLabel`; or it is pressed
  * through `trigger`, a press its caller built by role, which Web Awesome shows in its
  * button's place. The caller may render the trigger itself, as the floating panel's
  * rows are, and passes `trigger: true` to say it will. */
-export function copyControl(
+export const copyControl = (className: string, options: CopyOptions) =>
+  presentCopyControl(document.createElement("wa-copy-button"), className, options);
+
+/** The same control written on a `wa-copy-button` its caller made, as an Effect UI view
+ * draws one with no children (records/thread/transcript.js): its face, its icons and
+ * what it says once pressed, written once, before the control first draws. */
+export function presentCopyControl(
+  host: HTMLElementTagNameMap["wa-copy-button"],
   className: string,
   {
     label = "",
@@ -73,26 +99,13 @@ export function copyControl(
     action = "copy",
     role = undefined,
     trigger = null,
-  }: {
-    label?: string;
-    success: string;
-    error: string;
-    action?: string;
-    role?: LeafActionRole;
-    trigger?: Element | boolean | null;
-  },
+  }: CopyOptions,
 ) {
   if (Boolean(role) === Boolean(trigger))
     throw new TypeError("A copy control wears a role's face or wraps a trigger");
   const copy = role
-    ? offerActionElement(
-        document.createElement("wa-copy-button"),
-        role,
-        className,
-        undefined,
-        { action, pressable: true },
-      )
-    : offer("wa-copy-button", className);
+    ? offerActionElement(host, role, className, undefined, { action, pressable: true })
+    : offerElement(host, className);
   // Web Awesome copies on a click of the button it draws, so a click on the host
   // itself, as Go-to's press is, presses that button: the host keeps the press
   // contract it opts into above (lib/controls.js, `offerElement`). A trigger is its

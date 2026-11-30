@@ -843,10 +843,12 @@ def _reanchor_error(view, event: dict, events: list) -> Finding | None:
 
 def settled_attention(event: dict, contract: dict) -> bool | None:
     """The attention an event's kind and author decide alone, or None for the
-    user's input, which needs attention when it changes work or requests it.
+    user's other input, which needs attention when it changes work or requests it.
 
     A report or an error always wakes the agent, and a render reading does where it
-    holds a failure; the agent's own events and the user's bookkeeping never do.
+    holds a failure; the agent's own events and the user's bookkeeping never do. A
+    message of the user's always does, a reaction included, which owes no answer
+    (`events.md`, "Reactions").
     """
     if event["kind"] in {"report", "error"}:
         return True
@@ -854,6 +856,8 @@ def settled_attention(event: dict, contract: dict) -> bool | None:
         return any(finding["severity"] == "error" for finding in event["findings"])
     if event["author"] != "user" or contract.get("bookkeeping"):
         return False
+    if contract.get("message"):
+        return True
     return None
 
 

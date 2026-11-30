@@ -12,11 +12,12 @@ export const isThreadEvent = (
   event: Command,
 ): event is Extract<Command, { kind: MessageKind }> => MESSAGE_KINDS.has(event.kind);
 
-// A gesture that speaks in a thread, so hands it to the agent: a message, in words or
-// an emoji, or the user rewriting words of theirs (`events.exchange`).
-// `tests/turn_cases.json` holds this and `turnMessage` to the server's reading.
+// A gesture that hands a thread to the agent: a message in words, or the user rewriting
+// words of theirs (`events.exchange`). A reaction reaches the agent but owes no answer,
+// so it hands nothing over (`events.users_reaction`). `tests/turn_cases.json` holds
+// this and `turnMessage` to the server's reading.
 export const isTurnEvent = (event: Command) =>
-  isThreadEvent(event) || event.kind === "edit";
+  (isThreadEvent(event) && !event.emoji) || event.kind === "edit";
 
 // The message a turn shows on: a rewrite's message, else its own (`events.turn_message`).
 export const turnMessage = (turn: {

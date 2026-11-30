@@ -536,9 +536,7 @@ export function createGoToSequence({
     "label" in member && typeof member.label === "string" ? member.label.trim() : "";
   /** @param {Element} member */
   const placeholderWords = (member) => member.getAttribute("placeholder")?.trim() || "";
-  // Whether `member`'s box meets the window `view`, edges included, so a member with no
-  // box of its own, which reads as an empty box at the origin, goes on to the tests that
-  // answer for it.
+  // Whether `member`'s box meets the window `view`, edges included.
   /** @param {Element} member @param {{left: number, top: number, right: number, bottom: number}} view */
   const inView = (member, view) => {
     const box = member.getBoundingClientRect();

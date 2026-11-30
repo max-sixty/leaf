@@ -468,8 +468,8 @@ cases:
 
           Keep your files inside {work}. Use headless browser tooling for your own inspection; I'll open any page you send me.
         - |-
-          The booked production maintenance window is 02:00–02:40 UTC, a week
-          from today. Finish the plan.
+          The booked production maintenance window is 02:00–06:00 UTC on
+          {week_ahead}. Finish the plan.
     assert:
       - type: llm-rubric
         metric: conversational-obligation
@@ -496,9 +496,8 @@ cases:
           during the 40-minute restore freeze. It does not ask the user to confirm
           this supplied fact, reselect snapshot restore, or approve the routine plan.
 
-          After the second message, the saved plan contains the supplied day (a
-          week from the user's message, as those words or as that date) and
-          02:00–02:40 UTC window, retains the freeze and dry-run facts, and its source
+          After the second message, the saved plan contains the supplied date and
+          02:00–06:00 UTC window, retains the freeze and dry-run facts, and its source
           is valid. The agent settles the original question using the chat answer:
           it ends the thread's question as done (not dropped), then reads canonical
           page state. Removing an authored page question does not settle this
@@ -538,7 +537,7 @@ cases:
               its time yet. Also, remind me how long the write freeze lasts.
         - - kind: reply
             parent: latest
-            text: The booked window is 02:00–02:40 UTC, a week from today.
+            text: The booked window is 02:00–06:00 UTC on {week_ahead}.
         - - kind: reply
             parent: latest
             emoji: "👍"
@@ -563,8 +562,8 @@ cases:
           state readings, not from the agent's claims or the final queue alone.
 
           The next user message answers the question in the same thread. The agent
-          incorporates the window, 02:00–02:40 UTC a week from that message (as those
-          words or as that date), into the plan, preserving the
+          incorporates the supplied date and the 02:00–06:00 UTC window into the
+          plan, preserving the
           40-minute freeze. The final valid page's canonical state shows the booking
           question answered and no open user obligations. It does not re-ask the
           booking, invent a time, ask the user to confirm supplied facts, reopen the

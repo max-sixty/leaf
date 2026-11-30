@@ -566,8 +566,10 @@ Authoring cases and complete tasks run on the real clock, while a short probe is
 told the time first (above). Once a calendar date that the task's work must meet or
 schedule around has passed, such as a booking or a deadline, the agent stops to ask
 about it: whether the booking still stands, or which year was meant. So their
-fixtures and inputs leave such dates out, or give them relative to the day the user
-speaks, as in "a week from today".
+fixtures and inputs leave such dates out, or, where the story needs one, name it
+`{week_ahead}`, which `usability_eval` fills in a prompt or a round's text with the
+date a week after the run. A relative phrase such as "a week from today" names two
+dates whenever the user's day and the UTC day differ, and the agent asks which.
 
 Python prepares fixtures, drives live chat turns or user input through the page,
 and extracts evidence. Complete authoring tasks have only two execution

@@ -16,6 +16,7 @@ import threading
 import time
 from contextlib import ExitStack
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import yaml
@@ -673,7 +674,7 @@ def execute_live(run: Run, case: Case, work: Path, page: Path) -> None:
     An idle injection pauses so Leaf's watcher can take its lease. The session closes
     once the last round's turn ends or the session reaches TURN_LIMIT. Each turn's
     end records the page's status."""
-    prompt = case.prompts[0].replace("{page}", str(page)).replace("{work}", str(work))
+    prompt = prompt_text(case.prompts[0], page, work)
     (run.dir / "prompt-1.txt").write_text(prompt)
     closing: threading.Timer | None = None
     posted, delivered = 0, 0
@@ -823,9 +824,27 @@ def post_round(
             event["text"] = move["text"].format(
                 origin=client.origin,
                 line=html[: html.find("replaceAll(")].count("\n") + 1,
+                week_ahead=week_ahead(),
             )
         admitted.append(client.post(event))
     return told | {e["id"] for e in admitted if requires_agent_attention(e)}
+
+
+def week_ahead() -> str:
+    """The date a week after today in UTC, as a user writes it ("Monday 7 December
+    2026"), for a case whose story needs a date still to come whenever it runs
+    (`evals/README.md`, "Case format")."""
+    day = datetime.now(UTC).date() + timedelta(days=7)
+    return f"{day:%A} {day.day} {day:%B %Y}"
+
+
+def prompt_text(template: str, page: Path, work: Path) -> str:
+    """A phase's prompt with `{page}`, `{work}` and `{week_ahead}` filled in."""
+    return (
+        template.replace("{page}", str(page))
+        .replace("{work}", str(work))
+        .replace("{week_ahead}", week_ahead())
+    )
 
 
 def attempt_key(n: int, i: int) -> str:
@@ -839,10 +858,7 @@ def execute_phases(run: Run, case: Case, work: Path, page: Path) -> None:
     The driver ends after the last answer settles; the author need not suppress
     serving or change its handoff to make the experiment finish.
     """
-    prompts = [
-        template.replace("{page}", str(page)).replace("{work}", str(work))
-        for template in case.prompts
-    ]
+    prompts = [prompt_text(template, page, work) for template in case.prompts]
     for phase, prompt in enumerate(prompts, 1):
         (run.dir / f"prompt-{phase}.txt").write_text(prompt)
     with live_session(run, work, page, prompts[0]) as live:

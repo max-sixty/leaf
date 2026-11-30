@@ -17,7 +17,7 @@
    waits for preparation before capturing typed authored state.
 
    A thread's heading stays a Lit template (`threadHeading`, `viewHeading`) while the
-   floating panel and the margin's thread preview, which draw it, do. */
+   floating panel, which draws it, does. */
 import { html } from "/vendor/lit.js";
 
 import { setChildren, setRenderedChildren } from "../../dom/dom-children.js";
@@ -211,10 +211,11 @@ export const threadHeading = (thread) =>
 
 /** What the heading says, which reads the page's claim, for a view that draws it later:
  *  its owner reads it as it reads the rest of what the view draws, and the view draws
- *  it with its builder `h` (`threadHeadingNodes`). */
+ *  it with its builder `h` (`threadHeadingNodes`, `viewHeadingNodes`). */
 export const threadHeadingWords = (thread) => ({
   pending: titlePending(thread),
   name: threadName(thread),
+  titled: thread.title != null,
 });
 
 /** The heading `words` says, drawn by an Effect UI view with its builder `h`. */
@@ -239,6 +240,12 @@ export const viewHeading = (thread) =>
   thread.title != null || titlePending(thread)
     ? threadHeading(thread)
     : html`<span class="lf-thread-name-untitled">${voiced(UNTITLED)}</span>`;
+
+/** The same heading `words` says, drawn by an Effect UI view with its builder `h`. */
+export const viewHeadingNodes = (h, words) =>
+  words.titled || words.pending
+    ? threadHeadingNodes(h, words)
+    : [h.span.class("lf-thread-name-untitled").children(...voicedNodes(h, UNTITLED))];
 
 // A message's opening line, as a preview reads it: its first line of words, else
 // Drawing for one drawn without words.

@@ -10,12 +10,10 @@ build. It also holds the kernel compiler (`runtime-bundle.mjs`), which only a pr
 installation runs, so the tree commits no kernel.
 
 A TypeScript module's edit reaches pages, Python tests and the kernel once
-`node build/typescript.mjs` writes its `.js` (`pnpm run test:runtime` runs `.ts`
-directly in Node, `leaf-dev preview` recompiles on startup, on `--export` and on `.ts`
-edits, and `pytest` and `leaf-dev` commands built from this working tree refuse stale
-outputs). The pre-commit hooks compile on `.ts` edits and refuse stale or hand-edited
-compiled `.js` files; the `.js` is never edited by hand. The first line of a compiled `.js` begins with an inline banner naming its source, which
-tells it from a hand-written one while keeping exact 1:1 line numbers with the `.ts`.
+`node build/typescript.mjs` writes its `.js`; the pre-commit hook runs it too, and the
+`.js` is never edited by hand. `pnpm run test:runtime` reads the `.ts` directly. The
+first line of a compiled `.js` begins with a banner naming its source, which tells it
+from a hand-written one, and every later line stands at its line in the `.ts`.
 eslint and oxfmt read the `.ts` and ignore the compiled `.js`; knip and
 dependency-cruiser read the compiled `.js`, so fix what they report on it in the `.ts`.
 A merge or rebase can still bring a change to a compiled `.js` from a branch that

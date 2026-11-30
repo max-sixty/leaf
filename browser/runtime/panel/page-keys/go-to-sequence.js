@@ -99,12 +99,6 @@ import {
   codedHints,
 } from "../../readings/key-badges/hints.js";
 import { objectIds } from "../../base/ids.js";
-import {
-  keySequenceModel,
-  keySequenceTemplate,
-  progressSteps,
-} from "../../dom/keyboard/key-sequence.js";
-import { html, nothing } from "/vendor/lit.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { drawnByWidget, PRESSABLE } from "../../dom/widget-elements.js";
 import { TEXT_BOX } from "../../dom/control-selectors.js";
@@ -147,8 +141,6 @@ export const goToJumps = el("div", "lf-ui lf-go-to-jumps");
 // the chrome is attached. All travel and auxiliary-surface effects are explicit capabilities.
 /** @typedef {import("../../dom/keyboard/bindings.js").Command} Command
  * @typedef {{kind: string, member: Element, go: () => unknown, exposure: "self" | "across", presses: boolean}} TargetMember
- * @typedef {{key: number, className: string, hintCode: string, kind: string, marginEntryKey: string | null,
- * targetId: string | null, sequence: ReturnType<typeof keySequenceModel>}} GoToHintModel
  * @typedef {{id: string, key: string, words: [string, string], matches: (target: TargetMember) => boolean}} TargetFilter
  * `words` names one target it keeps and many, as `counted` takes them (lib/words.js).
  * @typedef {Object} GoToOptions
@@ -716,12 +708,13 @@ export function createGoToSequence({
     ...(targetFilter ? [targetFilter.key] : []),
     ...hints.prefix(),
   ];
-  // Lit receives a number for each candidate's row, so an unchanged row keeps its seat,
-  // chip and keycaps across paint-only updates.
+  // Each candidate's chip keeps its seat from one paint to the next by an opaque number
+  // for its member.
   const hintRenderKey = objectIds();
-  /** @param {ReturnType<typeof visibleCandidates>[number]} candidate @param {boolean} current @returns {GoToHintModel} */
-  const goToHintModel = (candidate, current) => {
-    const steps = [...candidate.code];
+  // A chip names its target's kind, and the margin entry or the element it stands for,
+  // which readers of the map find it by.
+  /** @param {ReturnType<typeof visibleCandidates>[number]} candidate @returns {import("../../readings/key-badges/hints.js").ChipFace} */
+  const goToChip = (candidate) => {
     const marginEntryKey = candidate.member.getAttribute("data-lf-margin-entry-key");
     const targetId =
       closestAcross(candidate.member, "[data-lf-margin-for]")?.getAttribute(
@@ -730,28 +723,16 @@ export function createGoToSequence({
       candidate.member.id ||
       candidate.member.getAttribute("data-lf-margin-for") ||
       candidate.member.getAttribute("aria-controls");
-    return Object.freeze({
+    return {
       key: hintRenderKey(candidate.member),
-      className: `lf-key-badge lf-key-hint lf-go-to-hint${current ? " lf-current" : ""}`,
-      hintCode: candidate.code,
-      kind: candidate.kind,
-      marginEntryKey: marginEntryKey || null,
-      targetId: targetId || null,
-      sequence: keySequenceModel(progressSteps(steps, [...hints.prefix()])),
-    });
+      className: "lf-go-to-hint",
+      marks: {
+        "data-lf-go-to-kind": candidate.kind,
+        ...(marginEntryKey ? { "data-lf-go-to-margin-entry": marginEntryKey } : {}),
+        ...(targetId ? { "data-lf-go-to-target": targetId } : {}),
+      },
+    };
   };
-
-  /** @param {GoToHintModel} model */
-  const goToHintTemplate = (model) => html`
-    <span
-      class=${model.className}
-      data-lf-hint-code=${model.hintCode}
-      data-lf-go-to-kind=${model.kind}
-      data-lf-go-to-margin-entry=${model.marginEntryKey ?? nothing}
-      data-lf-go-to-target=${model.targetId ?? nothing}
-      >${keySequenceTemplate(model.sequence)}</span
-    >
-  `;
 
   // The armed window owns every key wherever focus sits. The shared hint session holds
   // the map, the typed prefix, the audible walk, and the scroll freeze; this owner holds
@@ -762,23 +743,22 @@ export function createGoToSequence({
 
   // A generated label over an inline link must not become a span the passage walk then
   // has to understand, so the chips are chrome and the scene is read rather than marked.
-  /** @type {import("../../readings/key-badges/hints.js").HintSessionOptions<ReturnType<typeof visibleCandidates>[number], GoToHintModel>} */
+  /** @type {import("../../readings/key-badges/hints.js").HintSessionOptions<ReturnType<typeof visibleCandidates>[number]>} */
   const hintOptions = {
     layer: goToHintLayer,
     read: visibleCandidates,
     kept: (candidate) => !targetFilter || targetFilter.matches(candidate),
     identity: (candidate) => candidate.member,
-    layout: (candidates, { current }) =>
+    layout: (candidates) =>
       candidates.map((candidate) => ({
         candidate,
-        model: goToHintModel(candidate, candidate === current),
+        face: goToChip(candidate),
         target: candidate.rect,
         // A jump's chip stands beside it, where a corner chip would hide its symbol.
         placement: candidate.member.hasAttribute("data-lf-jump") ? "before" : "corner",
         left: candidate.at.left,
         top: candidate.at.top,
       })),
-    template: goToHintTemplate,
     take: (candidate) => {
       setGoToSequence(false);
       candidate.go();

@@ -11,9 +11,20 @@
    A chip stacks under the chrome it keeps clear of, so one riding a scroll
    slides beneath them as the page does, unless its target stacks at or above that
    level, in a surface standing over the page, where the chip stands above every
-   surface instead (chrome.css, `.lf-key-chips`). */
+   surface instead (chrome.css, `.lf-key-chips`).
+
+   Given a chip component, the seats draw each chip with it (`draw`): a seat holds one
+   Effect UI root for as long as it stands, mounted into it by its first draw, which
+   draws at once, and given props by each later one, which draws in Effect UI's flush,
+   a microtask later (host/effect-root.js), so a caller that measures what a later
+   draw leaves waits with `afterDraw`. One root over every chip can't hold them, since
+   a seat moves between the stands that carry it and out of the document while its
+   target is far (`paintSet`). A seat's root closes as the seat goes. A caller that
+   draws its chips with Lit takes the seat itself (`seat`) and renders into it. */
+import { Cause, Effect, Exit, Scope } from "/vendor/effect-ui.js";
 import { paintSet } from "../target-paint-geometry.js";
 import { CHROME_LEVEL, stackLevel } from "../../dom/geometry.js";
+import { mountRoot } from "../../host/effect-root.js";
 
 let chipLevel = 0;
 const plane = (target) => {
@@ -25,22 +36,56 @@ const plane = (target) => {
   return !target || stackLevel(target) >= chipLevel ? "chrome" : "page";
 };
 
-export function chipSeats(root) {
+let mounts = 0;
+
+export function chipSeats(root, chip) {
   const set = paintSet(root);
   const seats = new Map(); // key → seat
+  const drawn = new Map(); // seat → its chip's root
+
+  // The seat for `key`, made where there is none, in the document so the chip it is
+  // given can be read before it is seated.
+  function seat(key) {
+    let seat = seats.get(key);
+    if (!seat) {
+      seat = document.createElement("span");
+      seat.className = "lf-chip-seat";
+      seats.set(key, seat);
+    }
+    if (!seat.isConnected) root.append(seat);
+    return seat;
+  }
+
+  function remove(seat) {
+    const chipRoot = drawn.get(seat);
+    drawn.delete(seat);
+    if (chipRoot) Effect.runSync(Scope.close(chipRoot.scope, Exit.void));
+    seat.remove();
+  }
 
   return {
-    // The seat for `key`, made where there is none, in the document so the chip it is
-    // given can be read before it is seated.
-    seat(key) {
-      let seat = seats.get(key);
-      if (!seat) {
-        seat = document.createElement("span");
-        seat.className = "lf-chip-seat";
-        seats.set(key, seat);
+    seat,
+    // The seat for `key`, its chip drawn from `props`.
+    draw(key, props) {
+      if (!chip) throw new Error("These seats draw no chip of their own");
+      const at = seat(key);
+      const standing = drawn.get(at);
+      if (standing) {
+        standing.root.setProps(props);
+        return at;
       }
-      if (!seat.isConnected) root.append(seat);
-      return seat;
+      const scope = Scope.makeUnsafe();
+      const chipRoot = Effect.runSync(
+        mountRoot(chip, props, at, {
+          key: `chip-${++mounts}`,
+          fallback: (failure, h) => {
+            queueMicrotask(() => reportError(Cause.squash(failure.cause)));
+            return h.span;
+          },
+        }).pipe(Scope.provide(scope)),
+      );
+      drawn.set(at, { root: chipRoot, scope });
+      return at;
     },
     // The seat for `key`, if one is seated.
     seated(key) {
@@ -92,11 +137,12 @@ export function chipSeats(root) {
       for (const [key, seat] of seats)
         if (!kept.has(seat)) {
           seats.delete(key);
-          seat.remove();
+          remove(seat);
         } else seat.style.removeProperty("visibility");
     },
     clear() {
       set.clear();
+      for (const seat of seats.values()) remove(seat);
       seats.clear();
     },
   };

@@ -26,7 +26,6 @@ proves itself with."""
 
 from __future__ import annotations
 
-import contextlib
 import itertools
 import json
 import mmap
@@ -55,7 +54,6 @@ from leaf.base.state import (
     flocked,
     hold_mode,
     object_schema,
-    replace_bytes,
     session_file,
     session_live,
     session_lock_path,
@@ -1007,22 +1005,41 @@ class AntigravityHarness(EnvironmentHarness):
         return antigravity_send_message(self.session, text, title="Leaf: new input")
 
     def live_turn(self) -> dict | None:
+        """Live run state from `ConversationService/GetConversation`.
+
+        `GetConversation` publishes `state.updateTime` (the last step's mutation
+        time, which advances on every step while `runState` stays
+        `RUN_STATE_RUNNING`), not a state-transition timestamp. For `busy`, date
+        `since` from the session record's `turn_opened` (falling back to
+        `updateTime` before any turn has opened): it stays fixed across steps and
+        subagent waits after `turn_closed` (so `activity.start_holds` keeps the
+        closed turn's start during `Waiting for subagent` and page servers do not
+        re-fold on every step), and advances whenever a later turn opens (so a
+        start from an earlier turn lapses without relying on a poll catching an
+        idle gap). For `idle`, return `updateTime` so an interrupted open turn
+        compares `since >= renewed` cleanly (`activity.claimant_turn`)."""
         conversation = antigravity_conversation(self.session)
         if not conversation:
             return None
         state = conversation.get("state") or {}
         run_state = state.get("runState")
         updated = state.get("updateTime")
-        if not isinstance(updated, str) or aware_instant(updated) is None:
-            return None
         if run_state == "RUN_STATE_RUNNING":
-            observed = "busy"
-        elif run_state in ("RUN_STATE_IDLE", "RUN_STATE_CANCELLING"):
-            observed = "idle"
-        else:
-            return None
-        since = _antigravity_turn_since(self.session, observed, updated)
-        return {"state": observed, "since": since, "command": False}
+            record = session_record(self.session)
+            opened = record.get("turn_opened") if record else None
+            since = (
+                opened
+                if isinstance(opened, str) and aware_instant(opened) is not None
+                else updated
+            )
+            if not isinstance(since, str) or aware_instant(since) is None:
+                return None
+            return {"state": "busy", "since": since, "command": False}
+        if run_state in ("RUN_STATE_IDLE", "RUN_STATE_CANCELLING"):
+            if not isinstance(updated, str) or aware_instant(updated) is None:
+                return None
+            return {"state": "idle", "since": updated, "command": False}
+        return None
 
     def session_name(self) -> str | None:
         conversation = antigravity_conversation(self.session)
@@ -1678,64 +1695,6 @@ def antigravity_agentapi_command(endpoint: dict) -> list[str] | None:
     if agy := shutil.which("agy"):
         return [agy, "agentapi"]
     return None
-
-
-def _antigravity_turn_since(session_id: str, observed: str, updated: str) -> str:
-    """Stable `since` timestamp for `AntigravityHarness.live_turn()`.
-
-    Antigravity's `ConversationService/GetConversation` reports `state.updateTime`
-    (the last step's mutation time, which advances on every step while `runState`
-    stays `RUN_STATE_RUNNING`), not a state-transition timestamp. Returning
-    `updateTime` directly would drift `since` past `turn_closed` and `start["ts"]`
-    during subagent waits and follow-up turns (`activity.start_holds`), and force
-    page servers to re-fold on every step (`server_rows.RowPublisher`).
-
-    Persist the last observed `(state, since)` in `sessions/<digest>.antigravity-turn`
-    so short-lived hooks and page servers agree:
-    - While `observed == "busy"` continues, keep the pinned `since`.
-    - When entering `"busy"` from `None` or `"idle"`, clamp `since` back to the
-      session's `turn_opened` when that timestamp is after any recorded `"idle"`
-      break and no later than `updated`.
-    - When `observed == "idle"`, record `updated` so an interrupted open turn
-      compares `since >= renewed` cleanly (`activity.claimant_turn`)."""
-    path = session_file(session_id, "antigravity-turn")
-    prev_state: str | None = None
-    prev_since: str | None = None
-    with contextlib.suppress(OSError):
-        raw = path.read_text(encoding="utf-8").strip()
-        head, _, tail = raw.partition(" ")
-        if head in ("busy", "idle") and tail and aware_instant(tail) is not None:
-            prev_state, prev_since = head, tail
-
-    if observed == "busy":
-        if prev_state == "busy" and prev_since is not None:
-            return prev_since
-        since = updated
-        record = session_record(session_id)
-        opened_raw = record.get("turn_opened") if record else None
-        if isinstance(opened_raw, str):
-            opened = aware_instant(opened_raw)
-            upd = aware_instant(updated)
-            prev_idle = (
-                aware_instant(prev_since)
-                if prev_state == "idle" and prev_since is not None
-                else None
-            )
-            if (
-                opened is not None
-                and upd is not None
-                and opened <= upd
-                and (prev_idle is None or opened > prev_idle)
-            ):
-                since = opened_raw
-    else:
-        since = updated
-        if prev_state == "idle" and prev_since == since:
-            return since
-
-    with contextlib.suppress(OSError):
-        replace_bytes([(path, f"{observed} {since}\n".encode(), False)])
-    return since
 
 
 def antigravity_conversation(session_id: str) -> dict | None:

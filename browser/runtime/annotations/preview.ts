@@ -513,32 +513,39 @@ let home: Element | null = null;
 // holds, and a reading is new each time it is read.
 let face: Renderer.Root<object, never, PreviewFaceProps> | null = null;
 let held: Fit = whole(null);
+// The reading the face was last given.
+let drawn: Reading | null = null;
 function drawFace(reading: Reading, holding: Fit) {
   held = holding;
+  if (failed && failed.reading === reading) return;
   const props = {
     reading: Equal.byReferenceUnsafe(reading),
     fit: Equal.byReferenceUnsafe(holding),
   };
+  drawn = reading;
   if (failed) mountFace(props);
   else face?.setProps(props);
 }
 // A face that fails to draw, as one a package's word breaks, is reported and puts its
-// preview away, and the next reading mounts a face of its own, so one faulty
-// declaration takes no later preview with it. The failed face ends in the hint, unseen.
+// preview away, unless another reading has taken that preview's place since, and the
+// next reading mounts a face of its own, so one faulty declaration takes no later
+// preview with it. The reading that failed stands nowhere and isn't drawn again
+// (`standDrawn`). The failed face ends in the hint, unseen.
 let faceScope: Scope.Closeable | null = null;
-let failed = false;
+let failed: { reading: Reading | null } | null = null;
 function mountFace(props: PreviewFaceProps) {
   if (faceScope) Effect.runFork(Scope.close(faceScope, Exit.void));
-  failed = false;
+  failed = null;
   faceScope = Scope.makeUnsafe();
   face = Effect.runSync(
     mountRoot(PreviewFace, props, tip, {
       key: "preview",
       fallback: (failure, h) => {
-        failed = true;
+        failed = { reading: drawn };
+        const record = shown;
         queueMicrotask(() => {
           reportError(Cause.squash(failure.cause));
-          hide();
+          if (shown === record) hide();
         });
         return h.div.attr("hidden", "");
       },
@@ -1342,11 +1349,13 @@ function show(
   return true;
 }
 // Stand `record` once the face has drawn its reading, which `stand` measures, unless
-// another reading has taken its place meanwhile. A hold whose reading stands has read.
+// another reading has taken its place meanwhile or the face failed to draw it. A hold
+// whose reading stands has read.
 function standDrawn(record: Shown, standing: boolean, aim: boolean = false) {
   const { reading } = record;
   afterDraw(() => {
-    if (shown !== record || record.reading !== reading) return;
+    if (shown !== record || record.reading !== reading || failed?.reading === reading)
+      return;
     if (stand(record, reading, standing, aim) && record.route === "hold" && hold)
       hold.read = true;
   });

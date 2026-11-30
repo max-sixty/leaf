@@ -103,3 +103,29 @@ test("a nested mode keeps its parent, exits innermost first, and forwards keepsV
     offMode();
   }
 });
+
+test("a mode stands after the modes it replaces exit and before surfaces yield", () => {
+  const events = [];
+  const offMode = onPageModeEnter(() => events.push("yield"));
+  try {
+    enterPageMode("draw", () => {
+      events.push("exit-draw");
+      leavePageMode("draw");
+    });
+    events.length = 0;
+    enterPageMode("target-picker", () => leavePageMode("target-picker"), {
+      stand: () => events.push("stand"),
+    });
+    assert.deepEqual(events, ["exit-draw", "stand", "yield"]);
+
+    // Standing again in the mode already active repaints its stance and yields nothing.
+    events.length = 0;
+    enterPageMode("target-picker", () => leavePageMode("target-picker"), {
+      stand: () => events.push("stand"),
+    });
+    assert.deepEqual(events, ["stand"]);
+  } finally {
+    leavePageModes();
+    offMode();
+  }
+});

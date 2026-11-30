@@ -1661,9 +1661,11 @@ def test_a_change_opens_what_it_replaced_in_a_card_over_it(browser, serve):
     page.keyboard.press("Escape")
     expect(card).to_have_count(0)
     expect(step).to_have_attribute("aria-expanded", "false")
-    assert stranded_quotes(page) == []
+    expect(page.locator("main .lf-ins-block")).to_have_count(5)
+    assert page.evaluate(marks) == 2
     compare_with(page, 1)
     expect(page.locator("main .lf-ins-block")).to_have_count(0)
+    assert stranded_quotes(page) == []
 
 
 def test_a_revised_example_travels_between_its_own_versions(browser, serve):

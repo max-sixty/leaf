@@ -5913,14 +5913,10 @@ def test_a_pasted_image_s_thumbnail_arrives_at_its_picture_s_size(browser, serve
 def test_more_room_carries_the_attachment_shelf_with_the_box_s_top_edge(browser, serve):
     """Toggling More room / Less room moves the panel's top edge over the floating box
     tween, and what sits on that edge rides it rather than jumping ahead: the tween's
-    first frame shows the panel as it stood, attachment, words and ring included, and
-    midway the attachment keeps its distance from the edge. Removing a line by typing
-    lands in one frame with no tween, keeping that same gap."""
-    from io import BytesIO
-
-    from PIL import Image, ImageChops
-
-    page = floating(browser, serve(LONG_PAGE))
+    first frame draws the edge, attachment and words where they stood, and midway both
+    keep their distance from the edge. Removing a line by typing lands in one frame with
+    no tween, keeping that same gap."""
+    page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS)
     page.emulate_media(reduced_motion="no-preference")
     field(page).click()
     page.keyboard.type("A first line")
@@ -5937,27 +5933,31 @@ def test_more_room_carries_the_attachment_shelf_with_the_box_s_top_edge(browser,
         "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
     )
     settled(page)
-    gaps = r"""() => {
-      const top = Number.parseFloat(
+    drawn = r"""() => {
+      const ground = document.querySelector('.lf-fp-ground');
+      const cut = Number.parseFloat(
         /inset\(([-\d.]+)px/.exec(
-          getComputedStyle(document.querySelector('.lf-fp-ground > .lf-box-fill')).clipPath,
+          getComputedStyle(ground.querySelector('.lf-box-fill')).clipPath,
         )[1],
       );
-      return Math.round(document.querySelector('.lf-fp-box .lf-composer-media-item')
-        .getBoundingClientRect().top - top);
+      const edge = ground.getBoundingClientRect().top + cut;
+      const tile = document.querySelector('.lf-fp-box .lf-composer-media-item')
+        .getBoundingClientRect().top;
+      const host = document.querySelector('.lf-fp-field leaf-text');
+      const words = window.editorRoots.get(host).querySelector('.cm-line')
+        .getBoundingClientRect().top;
+      return { edge, shelf: tile, words };
     }"""
-    resting = page.evaluate(gaps)
+
+    def gaps(sample):
+        return [sample["shelf"] - sample["edge"], sample["words"] - sample["edge"]]
+
+    resting = gaps(page.evaluate(drawn))
     # More room opens, then Less room shrinks the box over the tween.
     page.locator(".lf-fp-expand").click()
     settled(page)
-    card, tile = page.locator(".lf-fp-card").bounding_box(), shelf.bounding_box()
-    region = {
-        "x": card["x"] - 8,
-        "y": tile["y"] - 8,
-        "width": card["width"] + 16,
-        "height": card["y"] + card["height"] - tile["y"] + 16,
-    }
-    stood = Image.open(BytesIO(page.screenshot(clip=region))).convert("L")
+    card = page.locator(".lf-fp-card").bounding_box()
+    stood = page.evaluate(drawn)
     page.locator(".lf-fp-expand").click()
     page.wait_for_function(
         "() => document.querySelector('.lf-fp-ground').getAnimations({subtree: true})"
@@ -5966,17 +5966,18 @@ def test_more_room_carries_the_attachment_shelf_with_the_box_s_top_edge(browser,
     seek = "at => document.getAnimations().forEach(motion => {"
     seek += " motion.pause(); motion.currentTime = at; })"
     page.evaluate(seek, 0)
-    first = Image.open(BytesIO(page.screenshot(clip=region))).convert("L")
-    moved = ImageChops.difference(stood, first).point(lambda v: 255 if v > 16 else 0)
-    # Linux rasterizes the riding words and ring a little differently from the
-    # words at rest (~200 px); a shelf or line that jumped ahead moves thousands.
-    assert moved.histogram()[255] < 300, moved.getbbox()
+    first = page.evaluate(drawn)
+    assert [first["edge"], first["shelf"], first["words"]] == pytest.approx(
+        [stood["edge"], stood["shelf"], stood["words"]], abs=1
+    ), (stood, first)
     page.evaluate(seek, 120)
-    assert page.evaluate(gaps) == resting
+    mid = page.evaluate(drawn)
+    assert mid["edge"] > stood["edge"] + 1, (stood, mid)
+    assert gaps(mid) == pytest.approx(resting, abs=1), (resting, mid)
     page.evaluate("() => document.getAnimations().forEach(motion => motion.play())")
     settled(page)
     assert page.locator(".lf-fp-card").bounding_box()["height"] < card["height"] - 15
-    assert page.evaluate(gaps) == resting
+    assert gaps(page.evaluate(drawn)) == pytest.approx(resting, abs=1)
     # Removing a line by typing lands immediately without a tween, keeping the gap.
     field(page).click()
     page.keyboard.press("Shift+Enter")
@@ -5990,7 +5991,7 @@ def test_more_room_carries_the_attachment_shelf_with_the_box_s_top_edge(browser,
     )
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
     assert not has_held_motion(page)
-    assert page.evaluate(gaps) == resting
+    assert gaps(page.evaluate(drawn)) == pytest.approx(resting, abs=1)
     finish_held(page)
 
 

@@ -58,6 +58,7 @@ import {
 import { computed, effect, untracked } from "/vendor/signals-core.js";
 import {
   ariaShortcuts,
+  availabilityOwners,
   bindings,
   checked,
   commandAvailable,
@@ -73,7 +74,6 @@ import {
   descriptionOf,
   live,
   pressedButton,
-  pressOwned,
   validateRows,
   word,
 } from "./bindings.js";
@@ -501,11 +501,16 @@ export function invoke(
       );
   }
 }
-// Whether Leaf runs a press of `control`: a row names it with a result, or an owner
-// runs it, as a contribution that owns a command does (bindings.js, `pressOwned`).
+// Whether Leaf runs a press of `control`: a row names it with a result, or a
+// contribution that owns a command holds it, the one owner besides a wired button's
+// command to paint its availability (bindings.js, `availabilityOwners`). The wired
+// painter's claim lasts until the next paint, so only `commandsAt` answers for it.
 function leafPresses(control: HTMLButtonElement) {
   readPressNames();
-  return commandsAt(control).length > 0 || pressOwned(control);
+  return (
+    commandsAt(control).length > 0 ||
+    availabilityOwners(control).some((owner) => owner !== BUTTON_AVAILABILITY)
+  );
 }
 // The command a press of `control` runs now: undefined where no row runs its press, and
 // null where the one that does is unavailable. A row that only presses the button asks

@@ -1690,6 +1690,40 @@ test("a key on a contribution's control it activates itself says its row ran", a
   }
 });
 
+// A button whose command is withdrawn is the view's again at once, before the paint
+// that hands it back, so a key that presses it says its own row ran, once.
+test("a key on a button whose command was just withdrawn says its row ran", () => {
+  const owner = document.createElement("section");
+  owner.tabIndex = -1;
+  const button = document.createElement("button");
+  owner.append(button);
+  document.body.append(owner);
+  let viewed = 0;
+  button.addEventListener("click", () => (viewed += 1));
+  const alias = { id: "probe.alias", title: "Alias", keys: ["a"], control: button };
+  keys(owner, "Wired", [
+    { id: "probe.own", title: "Own", keys: ["o"], control: button, run: () => {} },
+    alias,
+  ]);
+  reflectFirstScopes();
+  const said = [];
+  const hear = (/** @type {Event} */ event) => {
+    const { id, binding } = /** @type {CustomEvent} */ (event).detail;
+    said.push(`${id} ${binding}`);
+  };
+  document.addEventListener("lf-command-invoked", hear);
+  try {
+    owner.focus();
+    keys(owner, "Wired", [alias]);
+    dispatchKey(new window.KeyboardEvent("keydown", { key: "a", cancelable: true }));
+    assert.equal(viewed, 1);
+    assert.deepEqual(said, ["probe.alias a"]);
+  } finally {
+    document.removeEventListener("lf-command-invoked", hear);
+    owner.remove();
+  }
+});
+
 test("a control lookup during contribution normalization waits for the complete reading", async () => {
   const { registerContribution, watchContributions } =
     await import("../../browser/runtime/features/contributions.js");

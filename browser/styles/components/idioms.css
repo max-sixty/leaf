@@ -26,7 +26,7 @@
  * A word that varies an idiom stays bare and is written beside the idiom's class, as
  * in `class="lf-tag warn"`. Each rule here names it only with that class, so a page's
  * own `.warn` elsewhere keeps its author's look
- * (`test_the_kernel_styles_no_class_a_page_coins`).
+ * (`leaf-css/kernel-no-coined-class`).
  *
  * The idioms set apart three kinds of words. What the page labels, such as a tag, a
  * fact's label or a metric's caption, is apparatus, set in the UI sans at small sizes so

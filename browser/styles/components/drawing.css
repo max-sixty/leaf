@@ -18,7 +18,7 @@
  * The marks an author writes inside a drawing keep plain names, such as `.box` and
  * `.frame`. Each rule here reaches only an element inside the idiom's own class, so a
  * page's `.box` anywhere else keeps its author's look
- * (`test_the_kernel_styles_no_class_a_page_coins`). An `lf-` name for every mark would
+ * (`leaf-css/kernel-no-coined-class`). An `lf-` name for every mark would
  * add one of Leaf's names per mark for an author to learn. */
 @layer lf-idioms {
   svg.lf-drawing {

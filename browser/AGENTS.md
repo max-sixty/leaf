@@ -364,7 +364,8 @@ directly as in a terminal").
   drag placeholder. One contour shows one control state, and a segmented group shares
   one-pixel seams. A box edged on one side is never rounded: mark a state with a
   whole contour, or a stripe on a square box. Avoid reflexive cards, tints, gradients and
-  soft shadows. Check: `test_no_rule_rounds_a_box_edged_on_one_side`.
+  soft shadows. Checks: `leaf-css/no-rounded-side-edge` (ESLint) for stylesheets and
+  `test_no_rule_rounds_a_box_edged_on_one_side` for inline HTML `<style>` blocks.
 - **A box inside a frame either meets its edge or stands clear of it.** A box that
   meets its frame's edge, as the floating panel's field and a thread card's reply box
   do, takes the frame's rounding at the corners they share and is square at the
@@ -384,7 +385,7 @@ directly as in a terminal").
   its neighbours. A rule pairing `:hover` with another state splits its hover half out.
   A library's own hover fill, which Leaf can't wrap, is undone under
   `@media not (hover: hover)` (controls.css, "Face: Word"). Checks:
-  `test_a_hover_tint_waits_for_a_pointer_that_hovers` for Leaf's sheets, and
+  `leaf-css/hover-media` (ESLint) for Leaf's sheets, and
   `test_a_tapped_button_looks_like_its_neighbour` for the library's fill.
 - **One role, one face.** Two controls of one kind look the same, and a face used twice
   is a token or a shared rule ("Layouts, styles and controls", below, says how code
@@ -471,11 +472,11 @@ part from its `chrome.css` (`chrome_restyle` in `layer.py`).
 A `:has()` rule can turn a local write into a restyle of the whole page or chrome. One
 rule anywhere whose subject after a `:has()` names no element can make every write to
 a state another `:has()` reads, such as a hover, restyle the page
-(`test_a_has_leads_only_to_a_subject_naming_an_element` says which subjects name
+(`leaf-css/has-typed-subject` in ESLint says which subjects name
 one), and a condition on the chrome root, `body` or `html` is
 re-evaluated on writes below it. A `:has(~ …)` asked of elements most selectors reach,
 such as every child of `main`, makes each such write restyle every block before the
-one written (`test_a_has_reads_no_sibling_of_an_element_most_selectors_reach`). Prefer
+one written (`leaf-css/has-sibling-rare-subject`). Prefer
 a class that names the targets, or a condition its owner sets on the styled element
 or its parent, such as a property a style query reads, and measure with
 `leaf-dev bench --read paint --profile`.
@@ -489,12 +490,12 @@ whole restyle, so put one that most elements fail ahead of the exact question, a
 `table:has(th[scope="row"]:first-child):has(> * > tr > th[scope="row"]:first-child)`
 does, or qualify the compound with a class that rejects most elements. An `@scope`
 rooted on the compound also answers once, but its root needs a class, id or
-attribute (`test_a_has_leads_only_to_a_subject_naming_an_element`), and it reaches
+attribute (`leaf-css/has-typed-subject`), and it reaches
 only the root's subtree, never its later siblings.
 
 No `:has()` reads where focus is, by `:focus`, `:focus-visible` or a mark `dom/focus.js`
 writes: each can make every focus move restyle much of the page
-(`test_no_has_reads_where_focus_is`). A rule for focus anywhere in a box reads the box's
+(`leaf-css/no-has-focus`). A rule for focus anywhere in a box reads the box's
 `data-lf-focus-within` or `data-lf-focus-visible-within` in the box's own compound.
 Chromium answers a change to a state that a compound before the subject reads by
 restyling every element under the changed one that the subject could match, whether or
@@ -541,8 +542,7 @@ before the list, as `:where(.a):is(.a, .b[x])`, and in a nested rule under a lis
 one, as `&:where(.a)::after`. Or give the rule an ancestor that names one, as
 `:where(svg) :where(:not(foreignObject *))` does. A subject that can name none, such as
 `*` or a frame's edge trims (`reading.css`), costs every element, so write one only for
-what every element needs. Check: `test_a_rule_s_subject_names_a_key`, whose docstring
-holds the measurement.
+what every element needs. Check: `leaf-css/selector-subject-key` (ESLint).
 
 ### Layouts, styles and controls
 
@@ -559,8 +559,8 @@ holds the measurement.
   `--lf-full-height`, and the reader matches it with a style query; a width needs no
   token, since a size query on the reader's container answers it. Before adding a token,
   ask whether a hand-written page with the same box would want the same answer. If not,
-  the token describes a Layout rather than a box. Check:
-  `test_layout_style_and_widgets_never_read_each_other`.
+  the token describes a Layout rather than a box. Checks:
+  `leaf-css/layout-style-isolation` and `architecture/layout-style-isolation` (ESLint).
 - **A control wears its role's face.** Code builds a control by its role, with
   `offerAction` or `offeredAction`, and never names a face's classes, so two controls
   of one kind can't look different (`runtime/lib/control-faces.js`, `ACTION_FACES`,
@@ -568,8 +568,8 @@ holds the measurement.
   frame and lift; a difference between two presses of a role is a variant the role
   declares, an attribute on the press, and a surface sets only its type and density. A
   new role needs a difference in the user's task, not only in a widget's taste. Checks:
-  `test_controls_are_built_by_role_and_never_by_face`,
-  `test_every_press_is_built_by_role`, `test_a_press_wears_its_role_s_face_alone`.
+  `architecture/controls-by-role`, `architecture/press-role` (ESLint), and
+  `test_a_press_wears_its_role_s_face_alone`.
 - **Leaf's elements wear only Leaf's names.** A class or data attribute the runtime
   or a package module writes starts with `lf-` or `data-lf-`, the names `page check`
   refuses an author (`../src/leaf/validation.md`), so a page's CSS for its own names
@@ -588,13 +588,14 @@ holds the measurement.
   A library's names on an element Leaf draws for that library, such as Pierre's row
   attributes, stay the library's.
   Checks: `test_leaf_writes_its_own_marks_under_its_prefix`,
-  `test_the_kernel_styles_no_class_a_page_coins`.
+  `leaf-css/kernel-no-coined-class`, and `architecture/kernel-selector-boundaries`
+  (ESLint).
 - **A face used twice is a token or a shared rule.** Colours, corner radii, motion
   timings, page-layer `z-index` values and lifts (`--lf-raise-1` to `--lf-raise-3`)
   name theme tokens rather than raw values or call-site `prefers-color-scheme`
-  overrides; `tests/model/test_theme_tokens.py` names the sheets that may declare
-  them. Checks: that file and
-  `test_the_shadow_shade_differs_between_light_and_dark_schemes`.
+  overrides; `eslint.config.mjs` names the sheets that may declare them. Checks:
+  `leaf-css/*` (`.config/eslint-css-rules.mjs`), `tests/model/test_theme_tokens.py`,
+  and `test_the_shadow_shade_differs_between_light_and_dark_schemes`.
 - **Words share a baseline by layout alone.** A row whose words must stand on one
   baseline aligns its items by baseline or sets the words in one face. A row that
   centres words of two sizes leaves their baselines apart by a fraction of the

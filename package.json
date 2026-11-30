@@ -50,6 +50,7 @@
     "@earendil-works/pi-ai": "1.6.1",
     "@earendil-works/pi-coding-agent": "1.6.1",
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@6679263",
+    "@eslint/css": "^2.0.1",
     "@eslint/js": "10.0.1",
     "@floating-ui/dom": "1.8.0",
     "@happy-dom/global-registrator": "21.0.4",

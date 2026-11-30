@@ -59,7 +59,7 @@ repos:
     rev: v10.9.1
     hooks:
       - id: eslint
-        types_or: [javascript, ts]
+        types_or: [javascript, ts, css]
         args: [--max-warnings=0, --no-warn-ignored]
   - repo: local
     hooks:

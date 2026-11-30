@@ -49,8 +49,6 @@
    one; each other moment's producer gives it, news as it arrives rather than when its
    notice shows. */
 import { el } from "../lib/elements.js";
-import { elementDirective } from "../lib/controls.js";
-import { keeps } from "../lib/keeps.js";
 import { effect, signal, untracked } from "/vendor/signals-core.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { leafSays, wordsText } from "../base/voice.js";
@@ -243,11 +241,8 @@ function retireNotice() {
 // its press with it, since it answers nothing the user did: the user chose that news
 // never hold the seat until they act (host/since-seen.js). A press stands no longer than it
 // can act: a gesture the log refused, or one taken back by any route, takes its notice
-// away. An input on the press itself, which `keepsNotice` marks, keeps it.
-const NOTICE_PRESS = "data-lf-notice-press";
-export const keepsNotice = elementDirective("keepsNotice", (element) =>
-  keeps(element, NOTICE_PRESS, ""),
-);
+// away. An input on the press itself, which a press marks with `NOTICE_PRESS`, keeps it.
+export const NOTICE_PRESS = "data-lf-notice-press";
 onUserInput((event) => {
   if (!holding || !noticePresentation.peek().visible) return;
   const path = event.composedPath();

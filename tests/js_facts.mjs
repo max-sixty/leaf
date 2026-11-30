@@ -364,10 +364,8 @@ function carriesRequest(made, parents) {
 //
 // - "template": a `<button>`, or an element whose `role` is "button", in a template
 //   literal or an HTML string, read with parse5's tokenizer so quoting holds, each
-//   `${…}` standing in as a marker, or whose element part makes it a selectable
-//   button (`selectableOffered("button", …)`). A role dresses it from an expression in
-//   its element part: "role in its tag" when a builder is called there, or the
-//   selectable offer names its face.
+//   `${…}` standing in as a marker. A role dresses it from an expression in its element
+//   part or its class: "role in its tag" when a builder is called there.
 // - "made": a "button" made by `offer`, `el` or `createElement`, other than one that
 //   only carries a request (`carriesRequest`); "role as it is made" when it is made as
 //   the element of `offerActionElement` or `offerContentElement`, or the variable that
@@ -503,7 +501,6 @@ const DRESSERS = {
   roleElement: [1, 2],
   actionClass: [0, 1],
   selectableOffer: [3, 1],
-  selectableOffered: [2, 1],
   selectableAttributes: [2, 1],
   copyControl: ["role", 0],
   // A symbol's or a mark's press, as an Effect UI view builds one (lib/controls.js).
@@ -577,26 +574,16 @@ function templatePresses(node, parents, press) {
     const role = attrs.find((attr) => attr.name === "role");
     // The element part: an expression standing in the tag as an attribute name.
     const parts = attrs.flatMap((attr) => marked(attr.name));
-    // A selectable offer gives the element its role, and its face (the third argument).
-    const selectable = parts.filter(
-      (part) =>
-        callee(part) === "selectableOffered" &&
-        words(part.arguments[0], parents).includes("button"),
-    );
     const asButton = valueWords(role?.value ?? "").includes("button");
-    if (tagName !== "button" && !asButton && !selectable.length) return;
+    if (tagName !== "button" && !asButton) return;
     const classValue = attrs.find((attr) => attr.name === "class")?.value ?? "";
     // A pure template writes a role's face into its class (`actionClass`).
     const facedClass = marked(classValue).some((part) => dressing(part));
-    const facedOffer = selectable.some(
-      (part) => words(part.arguments[2], parents).length > 0,
-    );
     press(
       inSource(location.startOffset),
       inSource(location.endOffset - 1) + 1,
       "template",
-      (parts.some((part) => dressing(part)) || facedClass || facedOffer) &&
-        "role in its tag",
+      (parts.some((part) => dressing(part)) || facedClass) && "role in its tag",
     );
   };
   // The tokenizer calls a handler for every kind of token; only start tags matter.

@@ -132,6 +132,14 @@ COLOURED = """(d) => {
 # How tall the run of a text document's lines at a point stands.
 RUN_HEIGHT = """([x, y]) => document.elementFromPoint(x, y)
   .closest(".lf-text-document-run").getBoundingClientRect().height"""
+# Once Go-to's map has drawn, the first letter of a two-letter code a chip shows, or
+# "" where every code is one letter; null before the map draws.
+PREFIX = """() => {
+  const codes = [...document.querySelectorAll('.lf-go-to-hint')]
+    .filter((chip) => chip.checkVisibility({ visibilityProperty: true }))
+    .map((chip) => chip.dataset.lfHintCode ?? '');
+  return codes.length ? { prefix: codes.find((code) => code.length > 1)?.[0] ?? '' } : null;
+}"""
 # The target of the margin row whose thread card is open.
 OPEN_ROW = """() => document
   .querySelector('[aria-controls="lf-margin-preview"][aria-expanded="true"]')
@@ -540,6 +548,35 @@ def leave_picker(tab: Tab) -> None:
     """Close the target picker, then leave Design mode."""
     tab.page.keyboard.press("Escape")
     design_key(tab)
+
+
+def open_go_to(tab: Tab) -> Goals:
+    """Leave nothing focused, arm Go-to (`g`), and note the first letter of a
+    two-letter code its map shows (`PREFIX`), which `hint_letter` types: on the
+    `contents` page, the contents' rows give the map more targets than letters, except
+    at the few sizes whose window shows fewer, where no letter narrows the map."""
+    tab.page.evaluate("() => document.activeElement?.blur()")
+    tab.page.keyboard.press("g")
+    prefix = until(tab.page, PREFIX, "Go-to never drew its map")["prefix"]
+    if not prefix:
+        raise click.ClickException(
+            f"{tab.page.url}: every Go-to code is one letter, so the hint input has no "
+            "letter that narrows the map; measure it on a larger `contents` page"
+        )
+    tab.target = {"prefix": prefix}
+    tab.quiet(600)
+    return {}
+
+
+def hint_letter(tab: Tab) -> None:
+    """Type the noted letter, which narrows the map to the chips whose codes start with
+    it and marks it typed on each, or give it back with Escape, in turn."""
+    tab.page.keyboard.press("Escape" if tab.sample % 2 else tab.target["prefix"])
+
+
+def leave_go_to(tab: Tab) -> None:
+    """Close Go-to, which the last `hint_letter` left with no letter typed."""
+    tab.page.keyboard.press("Escape")
 
 
 def leave_composer(tab: Tab) -> None:
@@ -1019,6 +1056,15 @@ INPUTS: dict[str, Input] = {
     ),
     "part": Input(
         press, 4, enter_design, leave=leave_composer, after=400, needs="[role=tab]"
+    ),
+    "hint": Input(
+        hint_letter,
+        16,
+        open_go_to,
+        leave=leave_go_to,
+        each=False,
+        after=100,
+        needs="lf-toc#contents",
     ),
     "draw": Input(draw_key, 2, halfway, each=False, after=400),
     "capture": Input(capture_toggle, 2, open_annotations, each=False, after=400),

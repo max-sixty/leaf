@@ -713,11 +713,11 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     argv = ["claude", "-p", "hello", "--output-format", "stream-json"]
     harness_3 = harness_model.session_harness()
     assert harness_3 is not None
-    assert harness_3.wake_channel() == "none"
+    assert not harness_3.watches_between_turns()
     argv = ["claude", "-p", "--input-format", "stream-json"]
     harness_4 = harness_model.session_harness()
     assert harness_4 is not None
-    assert harness_4.wake_channel() == "watch"
+    assert harness_4.watches_between_turns()
     monkeypatch.setattr(claude_code_model, "process_argv", launched)
 
     initialized = threading.Event()

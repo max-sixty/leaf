@@ -384,14 +384,11 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
     return reading
 
 
-def claimant_reading(
-    page_dir: Path, events: list, *, present: dict | None = None
-) -> tuple[dict, Turn]:
+def claimant_reading(page_dir: Path, events: list) -> tuple[dict, Turn]:
     """The page's presence and its claimant's turn, read the way the activity fold
     reads them (`activity.claimant_turn`), for a writer that asks outside a state
-    read. Pass `present` when a caller already folded presence."""
-    if present is None:
-        present = presence(page_dir, events)
+    read."""
+    present = presence(page_dir, events)
     turn = claimant_turn(
         present, declared_at(present, events), datetime.fromisoformat(now_iso())
     )

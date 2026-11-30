@@ -40,7 +40,7 @@ import stat
 import sys
 import tempfile
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Generic, TypeVar, cast
@@ -777,8 +777,27 @@ def session_runtime(session_id: str) -> dict | None:
     return SESSION_RUNTIME.read(session_file(session_id, RUNTIME_SUFFIX))
 
 
-def _write_runtime(session_id: str, record: dict) -> dict:
-    return SESSION_RUNTIME.write(session_file(session_id, RUNTIME_SUFFIX), record)
+def _update_runtime(
+    session_id: str,
+    change: Callable[[dict], dict | None],
+    *,
+    deadline: float | None = None,
+) -> bool:
+    """Apply `change` to `session_id`'s runtime record under its session lock.
+
+    `change` receives the current record (or `{}`) and returns the replacement
+    record, or None to write nothing. Returns whether a write ran; a session
+    lock still held at `deadline` returns False."""
+    try:
+        with flocked(session_lock_path(session_id), deadline=deadline):
+            current = session_runtime(session_id) or {}
+            updated = change(current)
+            if updated is None or updated == current:
+                return False
+            SESSION_RUNTIME.write(session_file(session_id, RUNTIME_SUFFIX), updated)
+            return True
+    except TimeoutError:
+        return False
 
 
 def _retire_runtime_locked(session_id: str) -> None:
@@ -793,7 +812,7 @@ def _retire_runtime_locked(session_id: str) -> None:
     if not root:
         SESSION_RUNTIME.remove(session_file(session_id, RUNTIME_SUFFIX))
     elif record != {"root": root}:
-        _write_runtime(session_id, {"root": root})
+        SESSION_RUNTIME.write(session_file(session_id, RUNTIME_SUFFIX), {"root": root})
 
 
 def record_hook_seen(session_id: str, root: Path = PLUGIN_ROOT) -> None:
@@ -810,11 +829,7 @@ def record_hook_seen(session_id: str, root: Path = PLUGIN_ROOT) -> None:
         and existing.get("root") == resolved
     ):
         return
-    with flocked(session_lock_path(session_id)):
-        current = session_runtime(session_id) or {}
-        if current.get("hooks") is True and current.get("root") == resolved:
-            return
-        _write_runtime(session_id, {**current, "hooks": True, "root": resolved})
+    _update_runtime(session_id, lambda cur: {**cur, "hooks": True, "root": resolved})
 
 
 def hooks_ran(session_id: str) -> bool:
@@ -832,11 +847,7 @@ def mark_module(session_id: str, pid: int) -> None:
     existing = session_runtime(session_id)
     if existing is not None and existing.get("module_pid") == pid:
         return
-    with flocked(session_lock_path(session_id)):
-        current = session_runtime(session_id) or {}
-        if current.get("module_pid") == pid:
-            return
-        _write_runtime(session_id, {**current, "module_pid": pid})
+    _update_runtime(session_id, lambda cur: {**cur, "module_pid": pid})
 
 
 def module_process(session_id: str) -> int | None:
@@ -857,38 +868,37 @@ def first_hook_for_tool(session_id: str, tool_use_id: str | None) -> bool:
     interleave."""
     if not tool_use_id:
         return True
-    with flocked(session_lock_path(session_id)):
-        current = session_runtime(session_id) or {}
-        seen = list(current.get("tools") or ())
+
+    def record_tool(cur: dict) -> dict | None:
+        seen = list(cur.get("tools") or ())
         if tool_use_id in seen:
-            return False
-        _write_runtime(session_id, {**current, "tools": [*seen[-15:], tool_use_id]})
-    return True
+            return None
+        return {**cur, "tools": [*seen[-15:], tool_use_id]}
+
+    return _update_runtime(session_id, record_tool)
 
 
-def status_check_due(session_id: str) -> bool:
-    """Whether a tool boundary of the session checks its pages' status lines now
-    (`hook_transport.status_reminders`): at most once each `STATUS_RENEWAL`, so a
-    tool hook that runs after every call reads the pages only that often. Here
-    rather than beside the check, so a hook with nothing due imports no page
-    model."""
-    record = session_runtime(session_id)
+def _status_due(record: dict | None) -> bool:
     checked = record.get("status_checked_at") if record else None
-    if checked is None:
-        return True
-    return time.time() - checked >= STATUS_RENEWAL.total_seconds()
+    return checked is None or time.time() - checked >= STATUS_RENEWAL.total_seconds()
 
 
-def mark_status_checked(session_id: str, *, deadline: float | None = None) -> None:
-    """Record when a tool boundary last checked the session's status lines
-    (`status_check_due`). A session lock still held at `deadline` leaves the stamp
-    unwritten so a hook never waits past its timeout."""
-    try:
-        with flocked(session_lock_path(session_id), deadline=deadline):
-            current = session_runtime(session_id) or {}
-            _write_runtime(session_id, {**current, "status_checked_at": time.time()})
-    except TimeoutError:
-        return
+def take_status_check(session_id: str, *, deadline: float | None = None) -> bool:
+    """Claim this renewal interval's status-line check (`hook_transport.status_reminders`),
+    returning True at most once each `STATUS_RENEWAL`.
+
+    An interval still fresh costs a single unlocked read, so tool hooks import no
+    page model when nothing is due. A session lock held past `deadline` skips
+    rather than waiting past the hook's timeout."""
+    if not _status_due(session_runtime(session_id)):
+        return False
+    return _update_runtime(
+        session_id,
+        lambda cur: (
+            {**cur, "status_checked_at": time.time()} if _status_due(cur) else None
+        ),
+        deadline=deadline,
+    )
 
 
 def pointed_pages(session_id: str, turn: str, opened: str) -> dict[str, int]:
@@ -915,37 +925,33 @@ def note_pointed(
     has since ended or opened again (`session_record`). A session lock still held at
     `deadline` leaves the note unwritten, since a hook that waited on it could
     outlive its timeout and lose the pointer itself."""
-    try:
-        with flocked(session_lock_path(session_id), deadline=deadline):
-            lifecycle = session_record(session_id)
-            if (
-                lifecycle is None
-                or lifecycle["turn"] != turn
-                or lifecycle["turn_opened"] != opened
-            ):
-                return
-            current = session_runtime(session_id) or {}
-            previous = current.get("pointed")
-            noted = (
-                previous["pages"]
-                if previous is not None
-                and previous["turn"] == turn
-                and previous["opened"] == opened
-                else {}
-            )
-            _write_runtime(
-                session_id,
-                {
-                    **current,
-                    "pointed": {
-                        "turn": turn,
-                        "opened": opened,
-                        "pages": {**noted, **pages},
-                    },
-                },
-            )
-    except TimeoutError:
-        return
+
+    def add_pages(cur: dict) -> dict | None:
+        lifecycle = session_record(session_id)
+        if (
+            lifecycle is None
+            or lifecycle["turn"] != turn
+            or lifecycle["turn_opened"] != opened
+        ):
+            return None
+        previous = cur.get("pointed")
+        noted = (
+            previous["pages"]
+            if previous is not None
+            and previous["turn"] == turn
+            and previous["opened"] == opened
+            else {}
+        )
+        return {
+            **cur,
+            "pointed": {
+                "turn": turn,
+                "opened": opened,
+                "pages": {**noted, **pages},
+            },
+        }
+
+    _update_runtime(session_id, add_pages, deadline=deadline)
 
 
 def session_record(session_id: str) -> dict | None:

@@ -220,23 +220,15 @@ def _cmd_hook(harness: str, payload: dict) -> None:
     # Prompt, tool-boundary, and Stop delivery and debt belong to `hook_transport`.
     from leaf.commands.hook_transport import carry_turn
 
-    channel = hooked.wake_channel() if event == "Stop" else None
     ended, expected = carry_turn(
-        hooked,
-        event,
-        sid,
-        payload,
-        expected,
-        started=started,
-        unserved=unserved,
-        wake_channel=channel,
+        hooked, event, sid, payload, expected, started=started, unserved=unserved
     )
     if ended:
         close_session_turn(sid, turn_id, expected=expected)
-        assert channel is not None
-        from leaf.agents.wake import wake_after_turn
+        if not hooked.watches_between_turns() and hooked.input_wakes():
+            from leaf.agents.wake import wake_session
 
-        wake_after_turn(sid, channel)
+            wake_session(sid)
         # A Stop that ends the turn printed nothing, so its output can tell the user.
         if notice := hooked.unloaded_module():
             print(json.dumps(notice), flush=True)
@@ -294,7 +286,7 @@ def cmd_watch(harness: str, payload: dict) -> str | None:
     from leaf.base.harness import hook_harness
 
     watching = hook_harness(harness, sid)
-    if watching.wake_channel() != "watch":
+    if not watching.watches_between_turns():
         return None
     from leaf.commands.session import watch_between_turns
 

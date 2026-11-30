@@ -157,7 +157,7 @@ comparing the name. A watcher is one of:
   exiting 2 (`hooks/scripts/background-watch.py`). It is a hook because Claude Code
   bounds a background command at two hours and a hook only by its `timeout`.
   `session.watch_between_turns` says what it wakes for and when, and
-  `Harness.wake_channel` why plain `--print` has none.
+  `Harness.watches_between_turns` why plain `--print` has none.
 - **A hook watch under Pi**: the same watch, which Leaf's extension (`hooks/pi.ts`)
   starts as the session starts and as each run settles. When the watch exits with input
   and no run is going, the extension starts one.

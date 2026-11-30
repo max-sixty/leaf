@@ -13,7 +13,6 @@ from leaf.base.harnesses.base import (
     NUDGE_WORDS,
     REGISTRY_READ_S,
     EnvironmentHarness,
-    WakeChannel,
 )
 from leaf.base.machine import ancestry, pid_alive
 from leaf.base.page_memory import Slot
@@ -228,11 +227,6 @@ class AntigravityHarness(EnvironmentHarness):
 
     def input_unpicked(self, page_dir: Path, *, listening: bool) -> str:
         return "Leaf's Antigravity hooks put them in your context at your next turn."
-
-    def wake_channel(self) -> WakeChannel:
-        """Antigravity keeps no background watch; admission and turn-end push a
-        wake directly via `agentapi send-message` when its endpoint is reachable."""
-        return "push" if self.input_wakes() else "none"
 
     def input_wakes(self) -> bool:
         endpoint = antigravity_endpoint(self.session)

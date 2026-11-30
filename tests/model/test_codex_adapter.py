@@ -1425,11 +1425,11 @@ def test_codex_tool_hook_reads_a_quiet_page_without_the_page_model(
     no new input the hook reads the claim, the log and the delivery records without
     importing the page model and its validators, which cost about 70 ms of CPU a
     call (measured on macOS). Input to deliver may import them, as may the status
-    check each renewal interval (`hook_transport.status_check_due`), which this
+    check each renewal interval (`state.take_status_check`), which this
     session made a moment ago."""
     codex_loop(page_dir)
     cleanup_model.prompt_turn("codex-thread", "user-turn")
-    cleanup_model.mark_status_checked("codex-thread")
+    assert cleanup_model.take_status_check("codex-thread")
     program = """
 from leaf.commands.hooks import cmd_hook
 

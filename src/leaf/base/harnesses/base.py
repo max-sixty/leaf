@@ -13,7 +13,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar, Literal
 
-from leaf.base.leases import adapter_is_live
 from leaf.base.state import hooks_ran
 
 # How a harness confirms hook-delivered input into a turn:
@@ -24,15 +23,8 @@ from leaf.base.state import hooks_ran
 #   before hooks finish), so the hook records an opened pickup and later hooks
 #   confirm receipt from the harness's transcript (`entered_context`).
 # - `record`: hooks offer from the detached adapter's shared delivery record and
-#   the agent confirms pointers explicitly with `leaf delivery ack`.
+#   the agent confirms deliveries explicitly with `leaf delivery ack`.
 DeliveryReceipt = Literal["none", "on_return", "transcript", "record"]
-
-# How a harness wakes an idle session between turns from its own hooks:
-# - `watch`: a hook or extension runs `leaf hook --watch` between turns.
-# - `push`: Leaf pushes a wake directly when Stop closes a turn (`wake.wake_after_turn`).
-# - `none`: hooks do not wake between turns (`--print`, manual `leaf wait`,
-#   detached Codex adapter, or an embedded host that starts each turn itself).
-WakeChannel = Literal["watch", "push", "none"]
 
 # The time every harness gives the prompt and Stop hooks: each registration's
 # `timeout` (`hooks/hooks.json`, `hooks/codex.json`, `hooks.json`) and Pi
@@ -59,23 +51,20 @@ class Harness:
     re-deriving anything from an environment that may not be the claimant's.
     Nothing compares the name outside `leaf.base.harness` and a harness's own code.
 
-    What differs between harnesses is how a page's input reaches the session,
-    split between two declarations:
+    What differs between harnesses is how a page's input reaches the session:
 
     - `delivery_receipt` (fixed per class): how hooks hand input into a turn and
       confirm receipt (`none`, `on_return`, `transcript`, or `record`). Also
       selects whether the detached Codex delivery adapter and record apply
       (`"record"`).
-    - `wake_channel()` (live per session): how a harness's hooks wake an idle
-      session between turns (`watch`, `push`, or `none`). Called only where
-      between-turn wake is decided (`hooks.cmd_watch` and Stop), since it may
-      inspect live process arguments or endpoint state.
+    - `watches_between_turns()` (live per session): whether a hook or extension
+      runs `leaf hook --watch` between turns, so Stop lets the turn end on its
+      answer rather than carrying pending input or nudging.
+    - `nudge()` and `input_wakes()`: direct messaging when no watch lease holds
+      the session (for example, Antigravity's `agentapi`, a turn whose prompt
+      ran before the session held a page, or a retired background-job worker).
 
-    Independent of `wake_channel()`, `nudge()` and `input_wakes()` supply direct
-    session messaging when no watch lease holds the session (for example, an
-    idle push-waking harness, a turn whose prompt ran before the session held a
-    page, or a retired background-job worker). The envelope states what the
-    transport decides (`../../../../skills/leaf/references/event-batches.md`).
+    The envelope states what the transport decides (`../../../../skills/leaf/references/event-batches.md`).
     """
 
     session: str
@@ -131,22 +120,15 @@ class Harness:
         does, opens none; Codex's agent runs a confined command through Leaf's MCP
         server instead (`mcp_tool.py`)."""
 
-    def wake_channel(self) -> WakeChannel:
-        """How this session's harness wakes an idle session between turns
-        (`WakeChannel`)."""
-        return "none"
+    def watches_between_turns(self) -> bool:
+        """Whether a hook or extension runs `leaf hook --watch` between this
+        session's turns."""
+        return False
 
     def watcher_live(self, *, listening: bool) -> bool:
         """Whether this session's watcher can still take the page's input into a
         turn — the Stop hook's watch question, and its reason to believe a draft
-        reply will be committed.
-
-        Reads only fixed class capability and lease/hook evidence, never live
-        `wake_channel()` probes: an adapter requires both its wait lease
-        (`listening`) and its adapter lease; every other harness needs either a
-        live wait lease or hooks carrying delivery (`hooks_carry`)."""
-        if self.delivery_receipt == "record":
-            return listening and adapter_is_live(self.session)
+        reply will be committed."""
         return listening or self.hooks_carry()
 
     def hooks_carry(self) -> bool:

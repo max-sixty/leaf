@@ -8,6 +8,7 @@ from pathlib import Path
 
 from leaf.base.codex_transcript import sync_transcript_turn
 from leaf.base.harnesses.base import EnvironmentHarness
+from leaf.base.leases import adapter_is_live
 from leaf.base.machine import ancestry, process_argv
 from leaf.base.page_memory import Slot
 from leaf.base.refusals import Refused
@@ -80,6 +81,11 @@ class CodexHarness(EnvironmentHarness):
             "LEAF_SESSION_ID names a Codex session but no codex process runs "
             f"above this one ({chain}); leaf takes the session's lifetime from it"
         )
+
+    def watcher_live(self, *, listening: bool) -> bool:
+        """The detached adapter holds both the wait lease and its own adapter
+        lease."""
+        return listening and adapter_is_live(self.session)
 
     def input_unpicked(self, page_dir: Path, *, listening: bool) -> str:
         if listening:

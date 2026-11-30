@@ -2165,7 +2165,7 @@ def claimed(page_dir, monkeypatch, context_record):
 def _launched_as(monkeypatch, argv: list[str]) -> None:
     """Read this process, the CLAUDE_PID `claimed` names, as a Claude Code launched
     with `argv`, which is what says whether a watch follows its turns
-    (`ClaudeCodeHarness.wake_channel`). Other processes read as they run."""
+    (`ClaudeCodeHarness.watches_between_turns`). Other processes read as they run."""
     launched = claude_code_model.process_argv
     monkeypatch.setattr(
         claude_code_model,

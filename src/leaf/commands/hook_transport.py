@@ -24,7 +24,7 @@ update, which Claude Code's focus view would show in its place; the watch wakes 
 turn of its own whose prompt hook names the update, once per delivery of it
 (`session.left_owed`).
 
-Where a watch between turns (`Harness.wake_channel() == "watch"`) follows the session,
+Where a watch between turns (`Harness.watches_between_turns`) follows the session,
 Stop hands no input over: the watch wakes once the turn closes and opens a turn whose
 prompt hook does. Continuing the turn for the input would have the agent write one
 more message, and a harness that shows each turn's final message alone, as Claude
@@ -102,14 +102,15 @@ or a newer Leaf initialized it, offers no input (`delivery.deliverable`), so the
 names the refusal and records no pickup there.
 
 While the agent works, the page's status shows the line it last started. Each
-`STATUS_RENEWAL`, a tool boundary checks the session's pages, Claude Code's
-`PostToolBatch` and Codex's `PostToolUse` both check here, and
-reminds the agent of any working line that has stood that long to restate it, in
-new words where its work has moved on (`status_reminders`). A restatement renews
-the line even where its words stay, so while the agent runs tools a working status
-is never much more than two intervals old. Checking on a clock rather than at each
-boundary keeps Codex's tool hook, which runs after every call, from reading its pages
-each time (`state.status_check_due`). Only a working status, at a tool boundary, is reminded: a turn waiting
+`STATUS_RENEWAL`, a tool boundary (Claude Code's `PostToolBatch` or Codex's
+`PostToolUse`) checks the session's pages and reminds the agent of any working
+line that has stood that long to restate it, in new words where its work has
+moved on (`status_reminders`). A restatement renews the line even where its
+words stay, so while the agent runs tools a working status is never much more
+than two intervals old. Checking on a clock rather than at each boundary keeps
+Codex's tool hook, which runs after every call, from reading its pages each time
+(`state.take_status_check`). Only a working status, at a tool boundary, is
+reminded: a turn waiting
 on the user or between turns runs none, and a closed or listening page shows no
 line to renew. Whether the work has moved on is the agent's judgement; the hook only
 says how long the line has stood. This was the user's choice over
@@ -150,18 +151,17 @@ from leaf.agents.delivery import (
 )
 from leaf.base.findings import Finding
 from leaf.base.harness import claim_harness
-from leaf.base.harnesses.base import HOOK_TIMEOUT_S, Harness, WakeChannel
+from leaf.base.harnesses.base import HOOK_TIMEOUT_S, Harness
 from leaf.base.schema import ANSWER_INSTRUCTION
 from leaf.base.service import is_preview
 from leaf.base.state import (
     STATUS_RENEWAL,
     flocked,
-    mark_status_checked,
     note_pointed,
     pointed_pages,
     session_lock_path,
     session_record,
-    status_check_due,
+    take_status_check,
 )
 from leaf.records.transaction import PageTransaction, owned_pages
 
@@ -517,7 +517,6 @@ def carry_turn(
     *,
     started: float,
     unserved: list[Finding],
-    wake_channel: WakeChannel | None,
 ) -> tuple[bool, dict | None]:
     """Compose this lifecycle's page input, obligations, and the pages a prompt
     could not serve again (`unserved`, `reconnect.serve_again`) into the one hook
@@ -536,8 +535,7 @@ def carry_turn(
         from leaf.agents.codex import offer_hook_delivery
 
         prompt, expected = offer_hook_delivery(sid, expected, received=False)
-        if status_check_due(sid):
-            mark_status_checked(sid, deadline=deadline)
+        if take_status_check(sid, deadline=deadline):
             renewals = status_reminders(read_plans(sid))
             prompt = "\n".join(filter(None, [prompt, *renewals])) or None
         if prompt:
@@ -546,11 +544,9 @@ def carry_turn(
     # What Leaf queued since the agent last heard (`clerk.queued`), which the next
     # prompt or tool boundary carries.
     told = queued(sid) if event in {"UserPromptSubmit", "PostToolBatch"} else []
-    due = event == "PostToolBatch" and status_check_due(sid)
+    due = event == "PostToolBatch" and take_status_check(sid, deadline=deadline)
     if event == "PostToolBatch" and not told and not due and not new_input(sid):
         return False, expected
-    if due:
-        mark_status_checked(sid, deadline=deadline)
     plans = read_plans(sid)
     if session_record(sid) != expected or any(
         plan.lifecycle != expected for plan in plans
@@ -559,7 +555,7 @@ def carry_turn(
     turn_id = payload.get("turn_id")
     if turn_id and any(plan.claim["turn"] != turn_id for plan in plans):
         return False, expected
-    watches = wake_channel == "watch"
+    watches = event == "Stop" and harness.watches_between_turns()
     # A watch between turns wakes a fresh turn for pending input and reminders,
     # so Stop lets the turn end on its answer; every other wake mode carries
     # pending input into the continuing turn.
@@ -581,7 +577,6 @@ def carry_turn(
             plan.batch
             for plan in plans
             if plan.batch
-            and plan.harness.hooks_carry()
             and not any(
                 item["seq"] <= through.get(str(plan.page), 0) for item in plan.pending
             )

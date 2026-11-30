@@ -18,7 +18,6 @@ from leaf.base.harnesses.base import (
     NUDGE_WORDS,
     REGISTRY_READ_S,
     EnvironmentHarness,
-    WakeChannel,
 )
 from leaf.base.machine import pid_alive, process_argv
 from leaf.base.page_memory import Slot
@@ -209,7 +208,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
     def from_claim(cls, claim: dict) -> ClaudeCodeHarness:
         return cls(session=claim["id"], agent=claim["agent"], job=claim.get("job"))
 
-    def wake_channel(self) -> WakeChannel:
+    def watches_between_turns(self) -> bool:
         """Claude Code keeps an `asyncRewake` hook in the background and wakes the
         session when it exits 2, except under plain `--print`, where it waits on
         the hook as on any other and the turn would hold until input came
@@ -219,13 +218,13 @@ class ClaudeCodeHarness(EnvironmentHarness):
         hook's input and environment are the same."""
         pid = self.process_pid()
         if pid is None:
-            return "none"
+            return False
         argv = process_argv(pid) or []
         printing = "-p" in argv or "--print" in argv
         streaming = "--input-format=stream-json" in argv or (
             ("--input-format", "stream-json") in itertools.pairwise(argv)
         )
-        return "watch" if (not printing or streaming) else "none"
+        return not printing or streaming
 
     def process_runs(self) -> bool:
         """The process the hook ran under is CLAUDE_PID. A background job's daemon

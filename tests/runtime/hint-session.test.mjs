@@ -6,8 +6,8 @@
    nothing covers, each with its code and its box, and `layout` puts a chip on each. A
    case awaits `arm`, which stands once the frames arming paints are drawn (hints.js), a
    paint is called where a frame would run one, and a scroll is the `scroll` and
-   `scrollend` events the page's scroll tracking hears (dom/arrivals.js), so no case waits
-   on a clock. The live region speaks after its own delay (transport/notifications.js), which the
+   `scrollend` events the page's scroll tracking hears (dom/arrivals.js), with the page's
+   clock held between them (`scrollStarts`), so no case waits on a clock. The live region speaks after its own delay (transport/notifications.js), which the
    mocked timers run. */
 
 import assert from "node:assert/strict";
@@ -177,7 +177,17 @@ function hintMap(t, names) {
   };
 }
 
-const scrollStarts = () => document.dispatchEvent(new Event("scroll"));
+// A scroll lasts from its `scroll` event to its `scrollend`, which the case sends or
+// its end does. The page also ends a scroll that no `scrollend` closes once its clock
+// has been quiet for a spell (dom/arrivals.js, `SETTLE_MS`), and a starved host can
+// outlast that spell between two frames, so the clock stands still for the rest of
+// the case.
+const scrollStarts = (t) => {
+  const now = performance.now();
+  t.mock.method(performance, "now", () => now);
+  document.dispatchEvent(new Event("scroll"));
+  t.after(scrollEnds);
+};
 const scrollEnds = () => document.dispatchEvent(new Event("scrollend"));
 
 test("a letter narrows the map, one that names nothing changes nothing, and the letter that completes a code takes it", async (t) => {
@@ -310,8 +320,7 @@ test("a scroll holds the map as read, and its end reads the scene again", async 
 
   // While the page moves, the chips the user is reading keep their codes, and a link
   // arriving mid-scroll is not named on the frame it appears.
-  scrollStarts();
-  t.after(scrollEnds);
+  scrollStarts(t);
   map.show(["bottom"]);
   await map.paint();
   assert.deepEqual(map.shown(), ["a", "s", "d"]);
@@ -335,8 +344,7 @@ test("a letter typed during a scroll hides the chips it rules out", async (t) =>
   const map = hintMap(t, ["one", "two", "three", "four"]);
   await map.session.arm();
   await map.paint();
-  scrollStarts();
-  t.after(scrollEnds);
+  scrollStarts(t);
   map.session.type("d");
   await map.paint();
   assert.deepEqual(map.shown(), ["da", "ds"]);
@@ -344,8 +352,7 @@ test("a letter typed during a scroll hides the chips it rules out", async (t) =>
 
 test("a map armed while the page is in flight shows nothing until the scroll settles", async (t) => {
   const map = hintMap(t, ["one", "two"]);
-  scrollStarts();
-  t.after(scrollEnds);
+  scrollStarts(t);
   await map.session.arm();
   await map.paint();
   assert.deepEqual(map.shown(), []);

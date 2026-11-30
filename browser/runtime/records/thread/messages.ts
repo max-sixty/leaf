@@ -75,7 +75,13 @@ import {
   workflowTitle,
   workflowWord,
 } from "./workflow.js";
-import { agentSays, leafSays, voiced, wordsText } from "../../base/voice.js";
+import {
+  agentSays,
+  leafSays,
+  voiced,
+  voicedNodes,
+  wordsText,
+} from "../../base/voice.js";
 import { markDeclared, renderQuiet } from "../declared-words.js";
 import { dressCode } from "../../readings/code-dressing.js";
 import { agePreview, ago, clockTime, saidAt } from "../../state/presence.js";
@@ -101,7 +107,7 @@ import { messageLink } from "./address.js";
 import type { ElementPart } from "/vendor/lit.js";
 import type { Immutable } from "../../base/snapshot.js";
 import type { ThreadRecord } from "./workflow.js";
-import type { Preview } from "../../base/preview-declaration.js";
+import type { Draw, Preview } from "../../base/preview-declaration.js";
 import type { ListedDraft } from "../drafts.js";
 import type { Said, Words } from "../../base/voice.js";
 import type { Anchor, Thread, Workflow } from "../../../types/domain.js";
@@ -371,10 +377,12 @@ export function threadPreview(
 ): Preview | null {
   const [only] = threads;
   if (!only) return null;
-  const standing = (
-    { turn, words }: ReturnType<typeof threadStands>,
-    lead: string = "",
-  ) => html`<span data-lf-turn=${turn ?? nothing}>${lead}${voiced(words)}</span>`;
+  const standing =
+    ({ turn, words }: ReturnType<typeof threadStands>, lead: string = ""): Draw =>
+    (h) =>
+      h.span
+        .attr("data-lf-turn", turn ?? undefined)
+        .children(lead, ...voicedNodes(h, words));
   if (threads.length === 1) {
     const last = turns(only).at(-1) ?? only.root;
     const opening = last.id === only.root.id && only.title == null;
@@ -383,9 +391,7 @@ export function threadPreview(
       detail: [
         `${authorName(last)} · ${ago(last.ts)}`,
         !opening &&
-          (deleted(last)
-            ? voiced(DELETED)
-            : excerptWords(openingLine(last), PREVIEWED_LINE)),
+          (deleted(last) ? DELETED : excerptWords(openingLine(last), PREVIEWED_LINE)),
         standing(threadStands(only, said)),
       ],
     };
@@ -399,8 +405,7 @@ export function threadPreview(
           `${excerptWords(threadName(thread), LISTED_NAME)} · `,
         ),
       ),
-      more: (count) =>
-        voiced(leafSays(`and ${counted(count, "more thread", "more threads")}`)),
+      more: (count) => leafSays(`and ${counted(count, "more thread", "more threads")}`),
     },
   };
 }
@@ -428,14 +433,12 @@ export function draftPreview(
 ): Preview | null {
   const [only] = drafts;
   if (!only) return null;
-  if (drafts.length === 1)
-    return { name: about ? voiced(about) : "Draft", detail: [draftLine(only)] };
+  if (drafts.length === 1) return { name: about || "Draft", detail: [draftLine(only)] };
   return {
     name: counted(drafts.length, "draft"),
     list: {
       items: drafts.map(draftLine),
-      more: (count) =>
-        voiced(leafSays(`and ${counted(count, "more draft", "more drafts")}`)),
+      more: (count) => leafSays(`and ${counted(count, "more draft", "more drafts")}`),
     },
   };
 }

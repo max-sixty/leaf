@@ -10,7 +10,8 @@
 import "/runtime/stage-integration.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { render } from "/vendor/lit.js";
+import { Effect, Html, Schema, Scope } from "/vendor/effect-ui.js";
+import { mountRoot } from "/runtime/readings/effect-root.js";
 import { linkedPlace, placePreview } from "/runtime/annotations/place-preview.js";
 import {
   conversationsAbout,
@@ -23,6 +24,29 @@ import { applicationState } from "/runtime/state/semantic-state.js";
 import { shadowStage } from "/runtime/dom/shadow-stage.js";
 import { pageText } from "/runtime/readings/passages.js";
 import { servedState, servedThread } from "../served.mjs";
+
+// The lines of detail as the preview's face draws them, each a view function it calls
+// with its builder, in one box.
+const Lines = Html.component({
+  name: "Lines",
+  props: Schema.Struct({ lines: Schema.Unknown }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) => h.div.children(...h.props.lines.map((line) => (line ? line(h) : null))),
+});
+/** @param {readonly unknown[]} lines */
+function drawLines(lines) {
+  const box = document.createElement("div");
+  Effect.runSync(
+    mountRoot(Lines, { lines }, box, { key: "lines" }).pipe(
+      Scope.provide(Scope.makeUnsafe()),
+    ),
+  );
+  return box.firstElementChild;
+}
 
 // The preview's name and parts, each as [its class without the prefix, its words], of
 // `#it` in `markup`: the page's, or with `message` the markup of a reply as the floating
@@ -44,8 +68,7 @@ function previewed(markup, { message = false } = {}) {
   const preview = placePreview(document.getElementById("it"));
   if (!preview) return null;
   assert.equal(preview.excerpt, true);
-  const tip = document.createElement("div");
-  render(preview.detail, tip);
+  const tip = drawLines(preview.detail);
   return {
     parts: [
       ...(preview.name ? [["name", preview.name]] : []),
@@ -215,8 +238,7 @@ test("a heading's section is walked through declared shadow trees and their slot
   shadowStage(document.getElementById("widget"), [...sections.content.childNodes]);
   const staged = document.getElementById("widget").shadowRoot.getElementById("it");
   const read = placePreview(staged);
-  const tip = document.createElement("div");
-  render(read.detail, tip);
+  const tip = drawLines(read.detail);
   assert.equal(read.name, "First section");
   assert.equal(tip.textContent.replace(/\s+/g, " ").trim(), "First paragraph.");
   // The widget redrawing its own tree, with no message drawn, moves the reply's outline.
@@ -248,8 +270,7 @@ test("a heading's section is walked through declared shadow trees and their slot
   // The stage clears light children, so what the slots take arrives after it.
   host.innerHTML = `<p slot="b">Drawn second.</p><p slot="a">Drawn first.</p>`;
   const lead = placePreview(document.getElementById("it"));
-  const lines = document.createElement("div");
-  render(lead.detail, lines);
+  const lines = drawLines(lead.detail);
   assert.deepEqual(
     [...lines.querySelectorAll(".lf-place-text")].map((part) => part.textContent),
     ["Drawn first.", "Drawn second."],
@@ -280,8 +301,7 @@ test("a heading's section is walked through declared shadow trees and their slot
   shadowStage(titled, [...wrapper.content.childNodes]);
   titled.innerHTML = `<p>Body words.</p>`;
   const card = placePreview(titled);
-  const shown = document.createElement("div");
-  render(card.detail, shown);
+  const shown = drawLines(card.detail);
   assert.equal(card.name, "Slotted title");
   assert.equal(shown.textContent.replace(/\s+/g, " ").trim(), "Body words.");
   // A slot's fallback, replaced by what is assigned to it, is no part of the outline,
@@ -294,8 +314,7 @@ test("a heading's section is walked through declared shadow trees and their slot
   shadowStage(holder, [...fallback.content.childNodes]);
   holder.innerHTML = "<p>Assigned body.</p>";
   const first = placePreview(holder.shadowRoot.getElementById("it"));
-  const body = document.createElement("div");
-  render(first.detail, body);
+  const body = drawLines(first.detail);
   assert.equal(body.textContent.replace(/\s+/g, " ").trim(), "Assigned body.");
 });
 
@@ -315,8 +334,7 @@ test("a preview reads an empty slot's fallback as the page's reading does", () =
   tree.innerHTML = `<div><slot><p>Fallback words.</p></slot></div>`;
   shadowStage(document.getElementById("unfilled"), [...tree.content.childNodes]);
   const lead = placePreview(document.getElementById("it"));
-  const lines = document.createElement("div");
-  render(lead.detail, lines);
+  const lines = drawLines(lead.detail);
   assert.deepEqual(
     [...lines.querySelectorAll(".lf-place-text")].map((part) => part.textContent),
     ["Fallback words."],
@@ -521,8 +539,7 @@ test("a slotted section reads its slot's run once, and only as far as its previe
   });
   try {
     const read = placePreview(document.getElementById("it"));
-    const tip = document.createElement("div");
-    render(read.detail, tip);
+    const tip = drawLines(read.detail);
     assert.deepEqual(
       [...tip.querySelectorAll(".lf-place-text")].map((part) => part.textContent),
       ["Paragraph 0.", "Paragraph 1."],

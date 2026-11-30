@@ -1,28 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { render } from "/vendor/lit.js";
-import { assignRows, elapsed, timeAxis } from "/runtime/lib/time-axis.js";
+import { assignRows, axisMarks, elapsed } from "/runtime/lib/time-axis.js";
 
 // What the axis from `from` to `to` draws: each tick's words and each gridline, with
 // the share of the axis it stands at and whether it reads back from its time.
 const drawn = (from, to, duration, pxPerMs, start) => {
-  const axis = timeAxis(from, to, duration, pxPerMs, start);
-  const ruler = document.createElement("div");
-  const grid = document.createElement("div");
-  render(axis.ruler, ruler);
-  render(axis.grid, grid);
-  const at = (mark) => Number(mark.style.getPropertyValue("--lf-axis-at"));
-  const read = (mark) => ({
-    at: at(mark),
-    flip: mark.hasAttribute("data-lf-flip"),
-  });
+  const axis = axisMarks(from, to, duration, pxPerMs, start);
+  const read = (mark) => ({ at: Number(mark.at), flip: mark.flip });
   return {
-    ticks: [...ruler.children],
-    major: [...ruler.querySelectorAll("[data-lf-major]")].map((tick) => ({
-      label: tick.textContent,
-      ...read(tick),
-    })),
-    lines: [...grid.children].map(read),
+    ticks: axis.ruler,
+    major: axis.ruler
+      .filter((tick) => tick.major)
+      .map((tick) => ({ label: tick.label ?? "", ...read(tick) })),
+    lines: axis.grid.map(read),
   };
 };
 
@@ -31,7 +21,7 @@ test("A time axis draws a labeled tick and a gridline at each major time", () =>
   // of them major.
   const { ticks, major, lines } = drawn(0, 2000, 2000, 0.2);
   assert.equal(ticks.length, 21);
-  assert.ok(ticks.every((tick) => tick.matches(".lf-axis-tick")));
+  assert.ok(ticks.every((tick) => tick.class === "lf-axis-tick"));
   // The last label has no room to read on from its tick, so it reads back.
   assert.deepEqual(major, [
     { label: "0 s", at: 0, flip: false },

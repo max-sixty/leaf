@@ -78,8 +78,9 @@
    - `travels: true` says the command takes the user somewhere, as a walk, a scroll or
      a Go-to destination does, so its result may move what they pressed it on. Every
      other command leaves the control it was pressed on where it stood on screen
-     (browser/AGENTS.md, "The page holds still under the user's aim"). The dispatcher announces it with the
-     invocation, where the suite's shift watch reads it.
+     (browser/AGENTS.md, "The page holds still under the user's aim"). Each invocation
+     announces it, by key, from the reference or by a click on the row's control
+     (scopes.js, `announceInvocation`), where the suite's shift watch reads it.
    - `opens`, on a row of the page's scopes, is the scope a press of the command
      enters, as `g` enters the Go-to sequence's and `g V` Versions'; the scope's `at`
      says whether that scope stands already. A row in that scope shows the command's

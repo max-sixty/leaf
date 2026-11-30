@@ -92,10 +92,11 @@
  * a gauge at rest, and bars, strips and a map of the page in Leaf's preview face, and
  * minutes on each ⋯.
  *
- * The sheets are the dial's preview, drawn by the dial while Leaf keeps its own preview
- * face unseen: the tag declares `draws-preview` (module-previews.md), which also has a
- * resting pointer hang them after a short rest rather than a tooltip's dwell, since
- * they are part of the dial, as the maintainer asked. Leaf's preview stands clear of the
+ * The sheets are the dial's preview: the dial draws them, and Leaf times them and puts
+ * them away. The tag declares `draws-preview` (module-previews.md), so Leaf keeps its
+ * own preview face unseen and hangs the sheets once the pointer has rested a short
+ * while rather than after a tooltip's dwell, since the maintainer asked that what is
+ * part of the dial answer the pointer at once. Leaf's preview stands clear of the
  * controls on the page, so where a link sat under the dial a chart in it stood beside
  * the dial, away from the buttons it compares; hanging each sheet under its own button
  * is an exception to one preview face the maintainer chose. Leaf still opens and ends
@@ -890,9 +891,11 @@ const DialPage = Mount.makeStream(
                   ? targets.gaps.filter((gap) => gap.isConnected)
                   : gapMarkers(host, scope);
               }
-              // Between radios and on the sheets, the host reads the last pointed depth.
+              // Between radios and on the sheets, the host reads the last pointed depth,
+              // and before one is pointed a search outward from there ends at the dial
+              // with nothing, so nothing around the dial previews either.
               if (pointed !== previous?.pointed)
-                declare(root, { lfPreview: () => (pointed ? read(pointed) : null) });
+                declare(root, { lfPreview: () => (pointed ? read(pointed) : false) });
               if (targets)
                 writeGhosts(previewMarks(host, targets, depth, pointed, !!lastGap));
               previous = next;

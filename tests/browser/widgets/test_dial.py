@@ -3,6 +3,7 @@ and keeps the reader's place, ⋯ unfolds one section, Everything opens every
 closed detail, and Read takes back exactly what the dial changed."""
 
 import re
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from playwright.sync_api import expect
@@ -247,10 +248,12 @@ def test_pointing_at_a_depth_hangs_each_depth_s_page_under_its_button(
     expect(page.get_by_role("radio", name=re.compile("^Everything"))).to_be_focused()
 
 
-def test_the_sheets_hang_after_a_short_rest_and_a_pass_hangs_none(browser, serve):
-    """The sheets are part of the dial (`draws-preview`), so a pointer resting on a
-    depth hangs them after `SETTLE`, short of the `DWELL` a tooltip waits, and a pointer
-    only crossing the dial hangs none, however long the page's clock then runs
+def test_the_sheets_hang_once_the_pointer_rests_and_never_while_it_crosses(
+    browser, serve
+):
+    """The sheets are part of the dial (`draws-preview`), so they hang once a pointer
+    has rested on a depth for `SETTLE`, short of the `DWELL` a tooltip waits, and never
+    while the pointer is still moving, however long it takes to cross a depth
     (annotations/preview.js)."""
     page = open_page(clocked(browser), serve(DIAL_PAGE))
     timers = page.evaluate("async () => (await window.__lfCheckApi()).PREVIEW_TIMERS")
@@ -260,20 +263,73 @@ def test_the_sheets_hang_after_a_short_rest_and_a_pass_hangs_none(browser, serve
     depths = page.locator("lf-dial .lf-dial-depth")
     first, read, last = (depths.nth(i).bounding_box() for i in range(3))
     y = read["y"] + read["height"] / 2
-    page.mouse.move(first["x"] - 40, y)
+    start, end = first["x"] - 40, last["x"] + last["width"] + 40
+    page.mouse.move(start, y)
     rendered(page)
-    page.clock.pause_at(page.evaluate("Date.now()") + 1)
-    page.mouse.move(last["x"] + last["width"] + 40, y, steps=12)
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
+    # Half a pixel a millisecond, so the pointer spends longer than `SETTLE` on each depth.
+    x = start
+    while x < end:
+        x = min(x + 8, end)
+        page.mouse.move(x, y)
+        page.clock.run_for(16)
+        assert not tip.evaluate("tip => tip.matches(':popover-open')"), x
+    assert read["width"] / 0.5 > timers["SETTLE"]
     page.clock.run_for(timers["DWELL"])
     assert not tip.evaluate("tip => tip.matches(':popover-open')")
 
-    page.mouse.move(read["x"] + read["width"] / 2, y)
+    # A move onto another element inside the depth, which the platform tells as a
+    # `pointerover` before the `pointermove`, at the same whole pixel, starts the rest
+    # again too. The depth's own children lie under its face, so a test element stands
+    # over its right half.
+    depths.nth(1).evaluate(
+        """depth => {
+          const half = document.createElement("b");
+          half.style.cssText = "position: absolute; inset-block: 0; " +
+            "inset-inline-end: 0; inline-size: 50%; z-index: 1";
+          depth.append(half);
+        }"""
+    )
+    page.mouse.move(round(read["x"] + read["width"] / 4), round(y))
+    page.clock.run_for(timers["SETTLE"] - 20)
+    page.mouse.move(round(read["x"] + read["width"] * 3 / 4), round(y))
+    page.clock.run_for(timers["SETTLE"] - 1)
     assert not tip.evaluate("tip => tip.matches(':popover-open')")
-    page.clock.run_for(timers["SETTLE"])
+    page.clock.run_for(1)
     assert tip.evaluate("tip => tip.matches(':popover-open')")
     expect(tip).to_have_attribute("data-lf-face", "unseen")
     page.clock.resume()
     expect(panel).to_have_attribute("data-lf-open", "")
+
+
+def test_nothing_around_the_dial_previews_between_its_depths(browser, serve):
+    """Between its depths, before the pointer has rested on one, the dial says that
+    nothing previews (`false`), so an element around it previews nothing there, after a
+    tooltip's `DWELL` too."""
+    page = open_page(clocked(browser), serve(DIAL_PAGE))
+    timers = page.evaluate("async () => (await window.__lfCheckApi()).PREVIEW_TIMERS")
+    tip = page.locator(PREVIEW)
+    depths = page.locator("lf-dial .lf-dial-depth")
+    first, read = (depths.nth(i).bounding_box() for i in range(2))
+    y = read["y"] + read["height"] / 2
+    page.mouse.move(first["x"] - 40, y)
+    rendered(page)
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
+    page.mouse.move((first["x"] + first["width"] + read["x"]) / 2, y)
+    # Standing by the dial, so the window has room for it wherever the pointer reads it.
+    page.evaluate(
+        """() => {
+          const dial = document.querySelector("lf-dial");
+          dial.parentElement.lfPreview = () => ({ name: "Around the dial", at: dial });
+        }"""
+    )
+    page.clock.run_for(timers["DWELL"] * 2)
+    assert not tip.evaluate("tip => tip.matches(':popover-open')")
+
+    page.mouse.move(first["x"] - 40, y)
+    page.clock.run_for(timers["DWELL"])
+    expect(tip).to_contain_text("Around the dial")
+    page.clock.resume()
 
 
 def test_pointing_at_read_after_turning_to_skim_outlines_the_gaps(browser, serve):

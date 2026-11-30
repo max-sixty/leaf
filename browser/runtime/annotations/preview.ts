@@ -177,15 +177,14 @@
 
    - A pointer resting on a target for `DWELL` shows its preview, fading in, and each
      target it reaches next waits its own `DWELL`, a neighbour in a row of controls
-     included. In a widget that draws its previews itself (`draws-preview`) the rest is
-     `SETTLE`, so the widget's drawing answers the pointer as promptly as a chart's
-     ring does, and a pointer only crossing the widget still shows nothing. A target
-     inside the element the standing preview declares it stands by
-     (`at`), as each of the dial's depths stands its preview by the dial, reads at
-     once and redraws the preview where it stands, so the reading changes under a face
-     that holds still. What an element draws for the pointer at once, as a chart's
-     ring on its point, it draws from the pointer's own events, and this preview joins
-     it after the dwell. A pointer that leaves its target for nothing, as on its way
+     included. Inside a widget that draws its previews itself (`draws-preview`), a
+     preview shows once the pointer has rested `SETTLE` since its last move, so a
+     pointer still crossing the widget shows nothing. A target inside the element the
+     standing preview declares it stands by (`at`), as each of the dial's depths stands
+     its preview by the dial, reads at once and redraws the preview where it stands, so
+     the reading changes under a face that holds still. What an element draws for the
+     pointer at once, as a chart's ring on its point, it draws from the pointer's own
+     events, and this preview joins it after the dwell. A pointer that leaves its target for nothing, as on its way
      onto the preview, puts the preview away after `LINGER`. A press hides it, and so
      does any key but Escape, as the platform's tooltip goes, while the key does its
      own work; the target then stays quiet until the pointer comes back to it. A
@@ -277,10 +276,17 @@
    along a row included, as the user asked: showing the next at once after one had
    shown, as the platforms' tooltips do, named every control in a thread card's header
    the pointer crossed on its way to the one it wanted. A widget's own drawing waits
-   `SETTLE`, 80 ms, a hover-intent rest, since the user asked that what is part of an
-   element, as the dial's sheets are, answer the pointer at once, and a rest that short
-   still shows nothing to a pointer crossing the dial on its way elsewhere. The widget
-   declares it on its tag, which this module reads without running the widget.
+   `SETTLE`, 80 ms of rest counted from the pointer's last move, as a hover-intent menu
+   counts it, since the user asked that what is part of an element, as the dial's
+   sheets are, answer the pointer at once. Counted from the pointer's arrival, as
+   `DWELL` is, it hung the dial's sheets under a pointer still crossing one of its
+   depths. What stands around the widget is read after the same rest, as the search
+   outward from any target reads it, unless the widget's `lfPreview` says `false` there,
+   as the dial's does between its depths: a second wait for it, to the end of `DWELL`,
+   kept a deadline of its own and read the widget again where its reading had nowhere
+   to stand, and ending every route's search at the widget took an enclosing element's
+   words from focus inside it. The widget declares it on its tag, which this module
+   reads without running the widget.
    Leaving for nothing keeps the preview `LINGER`, 200 ms, long enough to cross onto it.
    A finger's is the platform's long press, since a press let go sooner is a
    tap, which presses: Android's, as the user set it, and 500 ms where WebKit says
@@ -1028,16 +1034,16 @@ function candidate(path: Iterable<EventTarget>): Element | null {
 function* climb(node: Element) {
   for (let at = node as Element | null; at; at = renderedParent(at)) yield at;
 }
-// Whether `target` stands in a widget that draws its previews itself, as the nearest
-// widget's declaration around it says (`draws-preview`), read without running the
-// widget, so a pointer only passing over runs none of its code.
-function drawsPreview(target: Target) {
-  if (!isElement(target)) return false;
+// The widget `target` stands in where that widget draws its previews itself, as the
+// nearest widget's declaration around it says (`draws-preview`), read without running
+// the widget, so a pointer only passing over runs none of its code.
+function previewDrawer(target: Target) {
+  if (!isElement(target)) return null;
   for (const at of climb(target)) {
     const declared = declarationFor(at);
-    if (declared) return Boolean(declared["draws-preview"]);
+    if (declared) return declared["draws-preview"] ? at : null;
   }
-  return false;
+  return null;
 }
 // What previews from `node` outward on `route`, and where it stands.
 function readOutward(
@@ -1089,8 +1095,10 @@ let pointing: Target | null = null;
 let pointingRead: Read | null = null;
 let pointingAt: { x: number; y: number } | undefined;
 let dwell: ReturnType<typeof setTimeout> | undefined;
-// The target the dwell counts for, until it ends or stops (`stopDwell`).
+// The target the dwell counts for, until it ends or stops (`stopDwell`), and whether it
+// waits for the pointer's rest (`dwellOn`).
 let dwelling: Target | null = null;
+let settling = false;
 function stopDwell() {
   clearTimeout(dwell);
   dwelling = null;
@@ -1145,6 +1153,16 @@ let spent = false;
 // Where the pointer last stood, which tells a target the user moved onto from one
 // that arrived under a still pointer.
 let rest = { x: NaN, y: NaN };
+// The pointer standing where `event` says, and whether it moved there. A mouse's or a
+// pen's move starts again a wait for its rest (`settling`), once whichever of
+// `pointerover` and `pointermove` hears the move first.
+function moveTo(event: PointerEvent) {
+  const moved = event.clientX !== rest.x || event.clientY !== rest.y;
+  rest = { x: event.clientX, y: event.clientY };
+  if (moved && settling && dwelling && event.pointerType !== "touch")
+    dwellOn(dwelling, true);
+  return moved;
+}
 // Whether the pointer the user last moved or pressed is a finger, which reads a range
 // only while it holds a press (`pointRange`).
 let finger = false;
@@ -1241,7 +1259,7 @@ function show(
   keeps(
     tip,
     "data-lf-face",
-    drawsPreview(target) ? "unseen" : reading.excerpt ? "excerpt" : null,
+    previewDrawer(target) ? "unseen" : reading.excerpt ? "excerpt" : null,
   );
   keeps(tip, "data-lf-list", reading.list ? "" : null);
   // A hold whose place the next reading takes leaves its holder as `hide` would.
@@ -2019,17 +2037,25 @@ function point(
     if (!show(target, "pointer", read, at) && shown === left) hide();
   } else {
     if (left) hide();
-    dwelling = target;
-    dwell = setTimeout(
-      () => {
-        dwelling = null;
-        if (pointing !== target) return;
-        rested = target;
-        show(target, "pointer", pointingRead, pointingAt);
-      },
-      drawsPreview(target) ? SETTLE : DWELL,
-    );
+    dwellOn(target, previewDrawer(target) !== null);
   }
+}
+// Wait for the pointer on `target`, then show what it previews: `DWELL` from the
+// pointer's arrival, or, inside a widget that draws its previews itself, `SETTLE` from
+// the pointer's last move (`settles`, a wait each move starts again, `moveTo`).
+function dwellOn(target: Target, settles: boolean) {
+  clearTimeout(dwell);
+  dwelling = target;
+  settling = settles;
+  dwell = setTimeout(
+    () => {
+      dwelling = null;
+      if (pointing !== target) return;
+      rested = target;
+      show(target, "pointer", pointingRead, pointingAt);
+    },
+    settles ? SETTLE : DWELL,
+  );
 }
 
 // Whether the pointer is on the pointer's preview, the one answer for an element's
@@ -2313,8 +2339,7 @@ export function mountPreviews(chrome: HTMLElement) {
     if (event.pointerType === "touch") return;
     const path = event.composedPath();
     beneath = isElement(path[0]) ? path[0] : null;
-    const still = event.clientX === rest.x && event.clientY === rest.y;
-    rest = { x: event.clientX, y: event.clientY };
+    const still = !moveTo(event);
     // Where the browser shows a title's tooltip, the pointer reads nothing more.
     over = tooltipped(path) ? null : candidate(path);
     // The pointer on a preview keeps it, as on its target (WCAG 1.4.13, "Hoverable").
@@ -2340,7 +2365,7 @@ export function mountPreviews(chrome: HTMLElement) {
     "pointermove",
     (event) => {
       if (event.composedPath()[0] !== beneath) arrived(event);
-      rest = { x: event.clientX, y: event.clientY };
+      moveTo(event);
       finger = event.pointerType === "touch";
       // On or off a preview that lets the pointer through is the pointer's place, so it
       // is judged at every move: a pointer sliding into the preview over the element it

@@ -90,13 +90,15 @@ the mark for that one.
 
 A widget that draws its previews itself, as the dial hangs each depth's page under its
 button, declares `"draws-preview": true` on its tag ([packages.md, "A
-widget"](packages.md#a-widget)). Leaf then keeps its own face from sight for every
-preview read inside the widget, and shows one to a resting pointer after a short rest
-rather than a tooltip's half-second dwell, so the widget's drawing answers the pointer
-as promptly as a hover style does, and a pointer only crossing the widget shows
-nothing. The rest stays Leaf's: it calls `lfPreview` as the preview shows, and the
-widget draws what that call reads; the preview is Escape's first step and describes
-what has focus; and `lf-preview-ended` says when the widget takes its drawing down.
+widget"](packages.md#a-widget)). Leaf then keeps its own face from sight for each
+preview read inside the widget. A pointer reads one once it has rested about 80 ms
+since its last move, rather than a tooltip's half second. So unless a preview already
+stands by an element around it, a pointer that crosses the widget without resting shows
+nothing and calls no `lfPreview`. Where the widget adds nothing, the search goes on
+outward after the same rest, and an `lfPreview` that returns false ends it there. The
+rest stays Leaf's: it calls `lfPreview` as the preview shows, and the widget draws what that call
+reads; the preview is Escape's first step and describes what has focus; and
+`lf-preview-ended` says when the widget takes its drawing down.
 
 A `title` stays the browser's: a pointer over an element with one, or inside one, gets
 the browser's tooltip and no preview, and focus and a finger, which the browser's

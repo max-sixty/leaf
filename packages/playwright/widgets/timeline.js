@@ -23,7 +23,15 @@
  * `TimelineEvent`, and holds the page still (`lf-hold`) while a scrub lasts. The
  * owner owns which capture is shown; this module owns only geometry, labels and
  * gestures. Times are milliseconds from the recording's origin. */
-import { Effect, Mount, Queue, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Effect,
+  Equivalence,
+  Mount,
+  Queue,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
@@ -649,9 +657,9 @@ export const afterCommit = Effect.callback((resume) => {
   queueMicrotask(() => resume(Effect.void));
 });
 
-const Itself = Schema.Unknown.annotate({
-  toEquivalence: () => (a, b) => a === b,
-});
+const Itself = Schema.Unknown.pipe(
+  Schema.overrideToEquivalence(Equivalence.strictEqual),
+);
 
 /** The timeline's Mount, on the box `Timeline` draws: it scrolls the track to the
  *  window's left time once each draw commits, and says what the reader did. `host` is

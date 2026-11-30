@@ -231,7 +231,6 @@ interface Window {
 /** The runtime's own elements, by tag, as each module defines it. */
 interface HTMLElementTagNameMap {
   "leaf-floating-panel": import("../runtime/panel/floating-panel.js").FloatingPanelElement;
-  "leaf-composition-field": import("../runtime/annotations/composing/input.js").CompositionFieldElement;
   "leaf-text": import("../runtime/annotations/composing/text-field.js").LeafTextElement;
   "leaf-margin-cluster": import("../runtime/annotations/annotation-overlay/margin-cluster-view.js").MarginClusterViewElement;
 }

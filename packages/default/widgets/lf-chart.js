@@ -13,6 +13,7 @@
  * A failed drawing shows its diagnostic over its source. */
 import {
   Effect,
+  Equivalence,
   Html,
   Mount,
   Queue,
@@ -39,7 +40,7 @@ import { ChartDrawing, compile, POINT, pointKey, pointWords } from "./chart-draw
 import { cross, datumOf, datumWords, sayPoint, shapeOf } from "./chart-points.js";
 
 const Host = Schema.instanceOf(HTMLElement).pipe(
-  Schema.overrideToEquivalence(() => (a, b) => a === b),
+  Schema.overrideToEquivalence(Equivalence.strictEqual),
 );
 const Props = Schema.Struct({ host: Host, source: Schema.String });
 const PointIndex = Schema.Struct({ series: Schema.Number, n: Schema.Number });

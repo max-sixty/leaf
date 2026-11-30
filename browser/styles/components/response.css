@@ -15,7 +15,12 @@
    frame's padding stands its actions that much further in from its end and its foot
    (`--lf-compose-action-end`, `--lf-compose-action-foot`, below), so they keep their
    place in the frame. */
-leaf-composition-field {
+/* The box's frame (annotations/composing/field-frame.js) stands in a seat its owner
+   places where the editor stood, or, for a rewrite's Send, among its message's
+   controls, and neither takes a box of its own, so a rule reaches the frame from the
+   box around its seat as a descendant. */
+leaf-composition-field,
+.lf-compose-seat {
   display: contents;
 }
 .lf-fab-bar,
@@ -405,9 +410,9 @@ leaf-composition-field {
    never takes the field's width; a seated comment box's composer adds no box of its
    own (`display: contents`). The row's own gap between its lines would add to the
    shelf's, so the shelf's margin alone sets it. */
-.lf-thread-reply:has(> leaf-composition-field > .lf-composer-media:not([hidden])),
+.lf-thread-reply:has(leaf-composition-field > .lf-composer-media:not([hidden])),
 .lf-fab-bar[data-lf-presentation="inline"]:has(
-    > .lf-composer > leaf-composition-field > .lf-composer-media:not([hidden])
+    > .lf-composer leaf-composition-field > .lf-composer-media:not([hidden])
   ) {
   flex-wrap: wrap;
   row-gap: 0;
@@ -554,10 +559,10 @@ leaf-composition-field {
 
 /* The words wear the message's face, so a box's lines break where its message's
    will. */
-.lf-comment-box > leaf-composition-field > .lf-compose-field {
+.lf-comment-box leaf-composition-field > .lf-compose-field {
   font: var(--lf-font-message);
 }
-.lf-comment-box > leaf-composition-field > .lf-compose-field > leaf-text {
+.lf-comment-box leaf-composition-field > .lf-compose-field > leaf-text {
   padding: var(--lf-compose-pad-block) var(--lf-compose-pad-inline-start);
   border: 0;
   border-radius: 0;
@@ -567,7 +572,7 @@ leaf-composition-field {
   overflow-y: auto;
 }
 .lf-comment-box
-  > leaf-composition-field
+  leaf-composition-field
   > .lf-compose-field
   > leaf-text[data-lf-focus-visible] {
   outline: none;
@@ -609,7 +614,7 @@ leaf-composition-field {
 .lf-msg-body:has(> .lf-msg-editor) {
   display: flow-root;
 }
-.lf-msg-editor > leaf-composition-field > .lf-compose-field {
+.lf-msg-editor leaf-composition-field > .lf-compose-field {
   --lf-compose-pad-block: calc(
     (var(--lf-response-height, var(--lf-line)) - 2px - 1lh) / 2
   );
@@ -627,35 +632,35 @@ leaf-composition-field {
   padding: 1px;
 }
 .lf-msg-editor
-  > leaf-composition-field
+  leaf-composition-field
   > .lf-compose-field:not([data-lf-control-focus-visible]) {
   box-shadow: inset 0 0 0 1px var(--lf-border);
 }
 /* A forced palette drops shadows, so there the frame is an outline on the field's edge. */
 @media (forced-colors: active) {
   .lf-msg-editor
-    > leaf-composition-field
+    leaf-composition-field
     > .lf-compose-field:not([data-lf-control-focus-visible]) {
     outline: 1px solid;
   }
 }
-.lf-msg-editor > leaf-composition-field > .lf-compose-field > leaf-text {
+.lf-msg-editor leaf-composition-field > .lf-compose-field > leaf-text {
   min-height: 0;
   max-height: none;
   padding-inline-end: calc(var(--lf-msg-text-end) - 1px);
 }
 .lf-msg-editor
-  > leaf-composition-field
+  leaf-composition-field
   > .lf-compose-field:has(> .lf-msg-media:not([hidden])) {
   margin-block-end: calc(-1 * var(--lf-compose-pad-block) - 1px);
 }
 .lf-msg-editor
-  > leaf-composition-field
+  leaf-composition-field
   > .lf-compose-field:has(> .lf-msg-media:not([hidden]))
   > leaf-text {
   padding-block-end: var(--lf-thread-text-pad-block, 0px);
 }
-.lf-msg-editor > leaf-composition-field > .lf-compose-field > .lf-msg-media {
+.lf-msg-editor leaf-composition-field > .lf-compose-field > .lf-msg-media {
   margin-inline: calc(var(--lf-thread-text-inset) - 1px) -1px;
   padding-block-end: var(--lf-compose-pad-block);
 }
@@ -682,7 +687,7 @@ leaf-composition-field {
   gap: var(--lf-msg-edit-gap);
   font: var(--lf-font-small);
 }
-.lf-msg-edit-actions > .lf-msg-control {
+.lf-msg-edit-actions .lf-msg-control {
   position: relative;
   inset: auto;
   translate: none;
@@ -694,7 +699,7 @@ leaf-composition-field {
 }
 /* The rewrite's field stands just below its head, so Discard and Save reach the floor
    upward, over the head and the room above it, rather than over the field's top. */
-.lf-msg-edit-actions > .lf-msg-control::after {
+.lf-msg-edit-actions .lf-msg-control::after {
   inset: min(0px, 100% - var(--lf-aim-floor)) 0 0;
 }
 /* While a rewrite is open its thread offers no Resolve or Reopen: the row is the
@@ -714,6 +719,7 @@ leaf-composition-field {
   }
   &
     .lf-thread-content:has(> .lf-thread-controls)
+    > .lf-thread-transcript-box
     > .lf-thread-transcript
     > .lf-msg:nth-child(1 of .lf-msg, .lf-thread-checkpoint)
     > .lf-msg-head:has(
@@ -932,10 +938,6 @@ leaf-text.lf-fab-input {
 }
 .lf-response-action-space {
   white-space: pre;
-}
-.lf-response-action[data-lf-collapse]
-  > :is(.lf-response-action-space, .lf-response-action-label) {
-  display: none;
 }
 .lf-fab-bar:not([data-lf-target-only]) > .lf-fab,
 .lf-fab-bar:not([data-lf-rest]) > .lf-fab-rest {

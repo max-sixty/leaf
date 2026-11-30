@@ -21,6 +21,7 @@ import {
   Command,
   Component,
   Effect,
+  Equivalence,
   Html,
   HtmlCommand,
   Mount,
@@ -46,7 +47,7 @@ const LoadState = Schema.Literals(["idle", "loading", "ready", "failed"]);
 const Target = Schema.Struct({
   id: Schema.optional(Schema.String),
   surface: Schema.optional(Schema.Literals(["page", "panel"])),
-}).annotate({ toEquivalence: () => (a, b) => a === b });
+}).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
 const requests = {
   threadTarget: Schema.NullOr(Target),
   restoreLocation: Schema.NullOr(Schema.instanceOf(AbortSignal)),

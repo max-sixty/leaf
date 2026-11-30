@@ -1108,7 +1108,7 @@ def test_a_coined_class_cannot_reach_the_chromes_rules(browser, serve):
 # run on past it (annotation-chrome.css), and where its head line stands.
 CARD_EDGES = """transcript => {
   const mask = getComputedStyle(transcript).maskImage;
-  const line = transcript.parentElement
+  const line = transcript.closest('.lf-page-thread')
     .querySelector(':scope > .lf-margin-thread-controls').getBoundingClientRect();
   return {topFade: mask.includes('linear-gradient(rgba(0, 0, 0, 0), rgb(0, 0, 0) 12px'),
           mask,
@@ -1145,7 +1145,7 @@ def test_a_thread_card_opens_on_its_latest_message_and_fades_where_words_run_on(
     page.locator('[data-lf-margin-for="how-store"] .lf-margin-marker').click()
     selector = (
         f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]'
-        " > .lf-thread-transcript"
+        " > .lf-thread-transcript-box > .lf-thread-transcript"
     )
     transcript = page.locator(selector)
     expect(transcript).to_be_visible()

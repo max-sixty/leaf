@@ -204,16 +204,18 @@ export const actionElement = (action: string, className?: string) =>
 
 /** Draws `action`'s symbol as `control`'s first child, and leaves one that already
  * shows it, so a template's later renders write nothing and a control whose action
- * follows its state, as Expand all turns to Collapse all, swaps only the symbol. */
+ * follows its state, as Expand all turns to Collapse all, swaps only the symbol.
+ * Returns the symbol the control shows. */
 export function showAction(
   control: Element,
   action: string,
   className: string = "lf-action-icon",
-) {
+): Element {
   const icon = actionIcon(action);
   const drawn = control.querySelector(":scope > svg[data-lf-icon]");
-  if (drawn?.getAttribute("data-lf-icon") === icon) return;
+  if (drawn?.getAttribute("data-lf-icon") === icon) return drawn;
   const symbol = iconElement(icon, className);
   if (drawn) drawn.replaceWith(symbol);
   else control.prepend(symbol);
+  return symbol;
 }

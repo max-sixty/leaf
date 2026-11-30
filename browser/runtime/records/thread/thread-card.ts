@@ -6,9 +6,9 @@
    shadow.css owns the conversation's appearance through widget shadow boundaries.
    Conversation flow stays inside a content region, separate from the outer body's
    retained reply space, except where a container's head line stands in the thread
-   (`CardOutlets`, `line`). Thread controls stay outside message and
-   summary folds. MessageView owns each complete message, so no container extracts or
-   reparents its header.
+   (`CardOutlets`, `line`). Thread controls stay outside message and summary folds.
+   The transcript draws each complete message (transcript.js), so no container
+   extracts or reparents its header.
    Where the container gives no head line, independent controls stand on the first
    header line, in the room the line keeps at its end, and a held-news notice stands on
    the same line after the header's words, each a box of its own anchored to the
@@ -716,8 +716,7 @@ export class ThreadView {
     this.#transcript = new Transcript({
       commands,
       messageCommands: this.#messageCommands,
-      repaint: () => this.repaint(),
-      home: () => this.node,
+      pressedNewReply: () => this.#showAnswer(),
     });
     this.#continuity = new ReplyContinuity(this.node);
     this.node.tabIndex = -1;
@@ -757,6 +756,12 @@ export class ThreadView {
   }
   get transcript() {
     return this.#transcript.node;
+  }
+
+  /** Run `then` once the draw of the thread's messages this view last started has
+   *  committed, as what reads the view after a presentation does (inline.js). */
+  afterCommit(then: () => void) {
+    this.#transcript.afterCommit(then);
   }
 
   get #fold() {
@@ -861,6 +866,13 @@ export class ThreadView {
   }
 
   #drawnWith: (boolean | null)[] | null = null;
+  // What a paint reads before the transcript's next commit, for the reads that follow
+  // that commit (`#paint`).
+  #placeRead = false;
+  #place: ReturnType<ReplyContinuity["before"]> = null;
+  #restoreFocus: ReturnType<typeof holdFocus> = null;
+  // Counts the paints, so only the latest's reading of its draw runs (`#paint`).
+  #paints = 0;
 
   present(model: ThreadViewModel, options = {}) {
     return this.#paint(model, options, true);
@@ -885,15 +897,19 @@ export class ThreadView {
     if (!lined && model.news && !prior?.news)
       this.#retainHeaderSlot({ observe: false });
     // The rewrites the user has open, and the messages leaving, change their own room.
-    const bodyPlace = published
-      ? this.#continuity.before([
-          ...this.#transcript.views
-            .filter((view) => view.editing)
-            .map(({ node }) => node),
-          ...this.#transcript.leaving(model),
-        ])
-      : null;
-    const restoreFocus = placing ? null : holdFocus(this.node);
+    // The room is read before the first published paint since the transcript's last
+    // commit, and kept once that commit lands, whichever paint ends with it; so is the
+    // user's place.
+    if (published && !this.#placeRead) {
+      this.#placeRead = true;
+      this.#place = this.#continuity.before([
+        ...this.#transcript.views.flatMap((view) =>
+          view.editing && view.node ? [view.node] : [],
+        ),
+        ...this.#transcript.leaving(model),
+      ]);
+    }
+    this.#restoreFocus ??= placing ? null : holdFocus(this.node);
     this.#model = model;
     const change = prior && scroller ? threadChange(prior, model) : null;
     const box = scroller?.(this.#transcript.node) ?? null;
@@ -938,7 +954,7 @@ export class ThreadView {
       : nothing;
     this.#transcript.present(model, {
       arrived: Boolean(prior),
-      awaited: this.#newReply(),
+      awaited: this.#waiting ? { label: this.#waiting.label } : null,
     });
     this.#reply ??= this.#createReply(model);
     // Beside the first header the notice is a box of its own on that header's line,
@@ -947,7 +963,7 @@ export class ThreadView {
     keeps(notice.node, "data-lf-reflow", lined ? null : "text");
     const [toStart, toEnd] = this.#jumps();
     const body = html`
-      ${inLine ?? nothing}${toStart}${this.#drawQuote()}${this.#transcript.node}${toEnd}
+      ${inLine ?? nothing}${toStart}${this.#drawQuote()}${this.#transcript.box}${toEnd}
       ${
         !lined && (model.settlement || model.news)
           ? html`${news}
@@ -975,26 +991,45 @@ export class ThreadView {
     // so its arrival moves nothing; later changes of the quote's size follow by its
     // observer (`#quoteSize`).
     if (!this.#quoteHead.hidden) measure(this.#quoteHead, () => this.#fitQuote());
-    if (!lined && model.news) measure(this.node, () => this.#retainHeaderSlot());
-    else this.#releaseHeaderSlot();
-    this.#continuity.after(bodyPlace);
-    // A page thread whose render took the user's place puts them in its reply, or on
-    // the thread itself.
-    // Handing it on is the card's own act, which the list holding the card defers to.
-    // A thread whose container stands its reply apart lands no one there: as one
-    // rewrite gives way to the next, a landing in the panel's field would let go of the
-    // height its view holds for a rewrite and take it again in the same press
-    // (panel/floating-panel.js, `holdThread`).
-    restoreFocus?.(
-      ...(replyApart
-        ? []
-        : [
-            () =>
-              this.#commands.landInThread(
-                this.node.querySelector(SAY_BOX) ?? this.node,
-              ),
-          ]),
-    );
+    // What reads the transcript this paint changes waits for its draw, a microtask later
+    // (transcript.js): the room the first header leaves held news, the reply's room and
+    // the user's place. Only the latest paint's reading runs, since each reads the
+    // document every paint before it leaves.
+    const painted = ++this.#paints;
+    // A card its container has yet to place, as a seat draws one before it places it,
+    // keeps no room for its reply, as it read none before the paint; reading the room
+    // after the draw would lay the page out once for each such card.
+    const standing = this.node.isConnected;
+    this.#transcript.afterCommit(() => {
+      if (painted !== this.#paints || !this.#received) return;
+      const place = this.#place;
+      const restoreFocus = this.#restoreFocus;
+      this.#place = null;
+      this.#placeRead = false;
+      this.#restoreFocus = null;
+      if (!lined && this.#model.news)
+        measure(this.node, () => this.#retainHeaderSlot());
+      else this.#releaseHeaderSlot();
+      if (standing) this.#continuity.after(place);
+      else this.#continuity.release();
+      // A page thread whose render took the user's place puts them in its reply, or on
+      // the thread itself.
+      // Handing it on is the card's own act, which the list holding the card defers to.
+      // A thread whose container stands its reply apart lands no one there: as one
+      // rewrite gives way to the next, a landing in the panel's field would let go of
+      // the height its view holds for a rewrite and take it again in the same press
+      // (panel/floating-panel.js, `holdThread`).
+      restoreFocus?.(
+        ...(replyApart
+          ? []
+          : [
+              () =>
+                this.#commands.landInThread(
+                  this.node.querySelector(SAY_BOX) ?? this.node,
+                ),
+            ]),
+      );
+    });
     return this.node;
   }
 
@@ -1026,7 +1061,8 @@ export class ThreadView {
   // a new opening landed where it shows first. What the thread reads of them waits for
   // this (the header).
   settled() {
-    this.#fitAnswer();
+    // The answer stands in the transcript once its draw has committed (transcript.js).
+    this.#transcript.afterCommit(() => this.#fitAnswer());
     const { head, line } = this.#outlets;
     if (this.#unreadAsked || (!head?.unread && !line)) return;
     this.#unreadAsked = true;
@@ -1081,22 +1117,6 @@ export class ThreadView {
     focusDestination(wholeThread(this.node), "move");
     if (to === "end") scrollToEnd(box, "smooth");
     else glideTo(box, 0);
-  }
-
-  // New reply, at the transcript's end, which sticks at the foot of the box scrolling it.
-  #newReply() {
-    const waiting = this.#waiting;
-    if (!waiting) return nothing;
-    return html`<div class="lf-awaited">
-      <button
-        type="button"
-        ${offeredAction("inline", "lf-new-reply")}
-        data-lf-news
-        @click=${this.#showAnswer}
-      >
-        ${iconTemplate("down", "lf-action-icon")}${waiting.label}
-      </button>
-    </div>`;
   }
 
   #answerNode(key: string) {
@@ -1166,28 +1186,33 @@ export class ThreadView {
     nextRender(() => {
       if (this.#waiting !== next) return;
       this.repaint();
-      if (
-        waiting ||
-        !atEnd ||
-        !turn.isConnected ||
-        readerScrolls(scroller) ||
-        scrollGoal(scroller) !== stood
-      )
-        return;
-      // The user's turn stands wholly in sight, between the box's top edge and New
-      // reply's ground, its head first where it is taller than that, read where the
-      // box is headed, New reply stuck at its foot, through the box's transforms. The
-      // box glides there, as it glides to the end, and reads the turn again at each
-      // frame (dom/scrolling.js, `glideBy`), so a transcript that changes above the turn
-      // meanwhile still leaves it in sight.
-      glideBy(scroller, () => {
-        if (!turn.isConnected) return null;
-        const scale = scrollAxes(scroller).y.y;
-        const foot = this.node.querySelector(".lf-awaited")?.getBoundingClientRect();
-        const below = foot ? turn.getBoundingClientRect().bottom - foot.top : 0;
-        return scale
-          ? carried(turn, scroller, Math.min(Math.max(below, 0), from()) / scale)
-          : 0;
+      // New reply stands in the transcript once that draw has committed (transcript.js),
+      // and the glide reads its ground.
+      this.#transcript.afterCommit(() => {
+        if (
+          this.#waiting !== next ||
+          waiting ||
+          !atEnd ||
+          !turn.isConnected ||
+          readerScrolls(scroller) ||
+          scrollGoal(scroller) !== stood
+        )
+          return;
+        // The user's turn stands wholly in sight, between the box's top edge and New
+        // reply's ground, its head first where it is taller than that, read where the
+        // box is headed, New reply stuck at its foot, through the box's transforms. The
+        // box glides there, as it glides to the end, and reads the turn again at each
+        // frame (dom/scrolling.js, `glideBy`), so a transcript that changes above the
+        // turn meanwhile still leaves it in sight.
+        glideBy(scroller, () => {
+          if (!turn.isConnected) return null;
+          const scale = scrollAxes(scroller).y.y;
+          const foot = this.node.querySelector(".lf-awaited")?.getBoundingClientRect();
+          const below = foot ? turn.getBoundingClientRect().bottom - foot.top : 0;
+          return scale
+            ? carried(turn, scroller, Math.min(Math.max(below, 0), from()) / scale)
+            : 0;
+        });
       });
     });
   }
@@ -1252,7 +1277,7 @@ export class ThreadView {
     }
     const content = this.node.querySelector(":scope > .lf-thread-content");
     const first = content?.querySelector(
-      ":scope > .lf-thread-transcript > :nth-child(1 of .lf-msg, .lf-thread-checkpoint)",
+      ":scope > .lf-thread-transcript-box > .lf-thread-transcript > :nth-child(1 of .lf-msg, .lf-thread-checkpoint)",
     );
     const header: HTMLElement | null | undefined =
       first?.querySelector(":scope > .lf-summary-checkpoint > .lf-summary-header") ??
@@ -1600,6 +1625,7 @@ export class ThreadView {
   }
 
   dispose() {
+    this.#transcript.dispose();
     this.#stopWaiting();
     this.#received = null;
     this.#sizes.disconnect();

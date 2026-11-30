@@ -248,7 +248,6 @@ def test_a_revision_during_a_revisions_arrival_keeps_what_it_owes(
     compare_with(page, 1)
     marks = page.locator(".lf-ins-block, .lf-ins")
     expect(marks.first).to_be_visible()
-    page.keyboard.press("Escape")
     page.evaluate("""() => {
       const text = document.getElementById('p20') ?? document.querySelector('#below p');
       const words = text.firstChild;
@@ -283,7 +282,6 @@ def test_back_during_a_revisions_arrival_keeps_its_comparison(browser, serve, th
     compare_with(page, 1)
     marks = page.locator(".lf-ins-block, .lf-ins")
     expect(marks.first).to_be_visible()
-    page.keyboard.press("Escape")
     page.wait_for_function("navigation.transition === null")
     page.evaluate("location.hash = '#lead'")
     # The hold opens at the next navigation, so this step's own lands first.

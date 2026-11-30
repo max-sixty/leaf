@@ -20,14 +20,11 @@ writes the page.
 
 A revision a read activates has no reply or note to name it, so its activation
 appends an `activation` event naming the bundle, before the reanchors it causes,
-where the revision can be compared against an earlier one. The event gives the
-revision its place in the log, and a comparison reads only the places of the
-revisions after its base (`provenance.saved_after`), so a revision with none live
-before it appends nothing: a fresh page, a sample and a published page's first read
-write nothing to the log. An event naming the bundle is the first of its
-publication: the publication's prerequisite, which `finish_publications` completes,
-and its seq is the revision's place. A first revision a read activates has no
-prerequisite, so one interrupted before its marker stays absent until a read
+when a revision already stands before it. A fresh page, a sample and a published
+page's first read write nothing to the log. An event naming the bundle is the first
+of its publication: the publication's prerequisite, which `finish_publications`
+completes, and its seq is the revision's place. A first revision a read activates
+has no prerequisite, so one interrupted before its marker stays absent until a read
 activates the source again; a first revision a reply or note publishes has that event
 as its prerequisite, and the next transaction finishes it. A refused reply or note
 appends nothing, its revision included.

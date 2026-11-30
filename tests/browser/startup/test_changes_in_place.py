@@ -9,7 +9,6 @@ the tests of what the user saw set both through the platform's own readings
 (`visibility`, `attention`)."""
 
 import re
-import shutil
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -18,24 +17,21 @@ from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    RELEASE_FOCUS,
     compare_with,
-    example_media,
     expect_panel_says,
     open_page,
     panel_field,
-    preview_parts,
-    sending,
     show_changes,
     stamp_page,
     told,
     wait_for_revision,
-    write,
 )
 
 from leaf.log import event_log as events_model
 from leaf.records import revisioning as revisioning_model
 from leaf.source.render_checks import rendered
-from leaf_dev.browser import PANEL_THREAD, scroll_settled
+from leaf_dev.browser import scroll_settled
 
 PAGE = leaf_page(
     "Since",
@@ -118,7 +114,6 @@ def test_a_comparison_marks_each_change_with_a_bar_and_h_walks_them(browser, ser
     revise(d, DELTA)
     wait_for_revision(page, 3)
     compare_with(page, 1)
-    page.keyboard.press("Escape")
     marked = page.locator("main .lf-ins-block")
     expect(marked).to_have_count(2)
     assert marked_ids(page) == ["b", "d"]
@@ -137,11 +132,7 @@ def test_a_comparison_marks_each_change_with_a_bar_and_h_walks_them(browser, ser
         expect(page.locator(f"#{expected}")).to_be_focused()
     page.keyboard.press("Shift+h")
     expect(page.locator("#d")).to_be_focused()
-    # The marks are annotations: Escape lets go of the change and leaves them, and `g H`
-    # hides them with the rest.
-    page.keyboard.press("Escape")
-    page.keyboard.press("Escape")
-    expect(marked).to_have_count(2)
+    # `g H` hides the change bars with the rest of the annotations.
     beta = page.locator('.lf-change-bar[data-lf-for="b"]')
     page.keyboard.press("g")
     page.keyboard.press("Shift+H")
@@ -174,113 +165,133 @@ def test_a_comparison_marks_each_change_with_a_bar_and_h_walks_them(browser, ser
         }"""
     )
     assert lane == {"shared": True, "clear": True, "covers": True}, lane
+    # Escape ends Changes mode.
+    page.keyboard.press("Escape")
+    expect(marked).to_have_count(0)
 
 
-def test_versions_counts_the_changes_since_each_older_version(browser, serve):
-    """Each version older than the one shown says before its Compare's word how many
-    changes a comparison with it would mark, in the press's name too. Reopening
-    Versions shows the counts it holds without asking the server again, and a pick
-    that adds a change counts again. The version shown has no Compare."""
-    options = PAGE.replace(
-        '<p id="a">',
-        '<lf-group id="g-q" label="When to ship?">'
-        '<lf-options id="g"><lf-option id="g-a">Ship now</lf-option>'
-        '<lf-option id="g-b">Ship later</lf-option></lf-options></lf-group>\n<p id="a">',
-    )
-    url = live_url(serve(options))
+def test_versions_controls_comparison_mode_navigation_and_latest_target(browser, serve):
+    """Versions opens cleanly without fetching diff counts, walks version-by-version on
+    ↑/↓ with →/← reaching Compare, runs comparison as Changes mode (chip, exit button,
+    Hide toggle, Escape unwind), and clicking the latest version clears comparison or
+    returns from a pinned version to the live URL."""
+    url = live_url(serve(PAGE))
     d = serve.page_dir
     page = open_page(browser, url)
-    stamp_page(d, revised(options, BETA), "rewrote Beta")
-    stamp_page(d, revised(options, BETA, DELTA), "rewrote Delta")
+    live = page.url
+    stamp_page(d, revised(PAGE, BETA), "rewrote Beta")
+    stamp_page(d, revised(PAGE, BETA, DELTA), "rewrote Delta")
     wait_for_revision(page, 3)
+
+    views = []
+    page.on("request", lambda request: "/api/view?" in request.url and views.append(1))
     page.keyboard.press("g")
     page.keyboard.press("Shift+V")
-    compare = {n: page.get_by_role("button", name=f"Compare with v{n}") for n in (1, 2)}
-    for n, said in ((2, "1 change"), (1, "2 changes")):
-        expect(compare[n]).to_have_text(f"{said} Compare")
-        expect(compare[n]).to_have_accessible_name(f"{said}, Compare with v{n}")
+    items = page.locator(".lf-fp-version > .lf-fp-item")
+    expect(items).to_have_count(3)
+    expect(page.locator(".lf-fp-changes")).to_have_count(0)
     expect(
         page.locator(".lf-fp-version").first.locator(".lf-fp-compare")
     ).to_have_count(0)
-    views = []
-    page.on("request", lambda request: "/api/view?" in request.url and views.append(1))
-    page.keyboard.press("Escape")
-    expect(compare[1]).to_be_hidden()
+    assert not views, "opening Versions should not fetch /api/view counts"
+
+    # Versions opens on v2; ↓ steps to v1 directly without zig-zagging onto Compare,
+    # and the whole list (version rows and Compare buttons) shares one Tab stop.
+    expect(items.nth(1)).to_be_focused()
+    versions_view = page.locator('.lf-fp-view[data-lf-route="versions"]')
+    expect(versions_view.locator("[tabindex='0']")).to_have_count(1)
+    expect(versions_view.locator(".lf-fp-compare:not([tabindex='-1'])")).to_have_count(
+        0
+    )
+    page.keyboard.press("ArrowDown")
+    expect(items.nth(2)).to_be_focused()
+    # → moves onto Compare (updating roving tabindex); Home/End and ↑/↓ step from it; ← returns.
+    page.keyboard.press("ArrowRight")
+    compare_v1 = page.get_by_role("button", name="Compare with v1")
+    expect(compare_v1).to_be_focused()
+    expect(versions_view.locator("[tabindex='0']")).to_have_count(1)
+    expect(compare_v1).to_have_attribute("tabindex", "0")
+    page.keyboard.press("Home")
+    expect(items.first).to_be_focused()
+    page.keyboard.press("End")
+    expect(items.nth(2)).to_be_focused()
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowUp")
+    expect(items.nth(1)).to_be_focused()
+    page.keyboard.press("ArrowRight")
+    compare_v2 = page.get_by_role("button", name="Compare with v2")
+    expect(compare_v2).to_be_focused()
+    page.keyboard.press("ArrowLeft")
+    expect(items.nth(1)).to_be_focused()
+
+    # Enter Changes mode via `v`.
+    page.keyboard.press("v")
+    expect(page.locator("main .lf-ins-block")).to_have_count(1)
+    expect(page.locator(".lf-fp-mode")).to_have_text("Changes")
+    expect(page.locator(".lf-fp-row .lf-fp-exit")).to_have_accessible_name(
+        "Hide changes"
+    )
+
+    # Reopening Versions shows Hide on v2; Escape unwinds Versions → Menu → closed
+    # without ending Changes mode, then the next Escape ends Changes mode.
     page.keyboard.press("g")
     page.keyboard.press("Shift+V")
-    expect(compare[1]).to_have_text("2 changes Compare")
-    assert not views, "reopening Versions counted again with nothing changed"
+    hide_v2 = page.get_by_role("button", name="Hide changes since v2")
+    expect(hide_v2).to_have_text("Hide")
+    expect(hide_v2).to_have_attribute("aria-pressed", "true")
+    page.keyboard.press("Escape")
+    expect(page.locator('.lf-fp-view[data-lf-route="menu"]')).to_be_visible()
+    expect(page.locator("main .lf-ins-block")).to_have_count(1)
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-fp-view")).to_have_count(0)
+    expect(page.locator("main .lf-ins-block")).to_have_count(1)
+    page.keyboard.press("Escape")
+    expect(page.locator("main .lf-ins-block")).to_have_count(0)
+    expect(page.locator(".lf-fp-mode")).to_have_text("")
+
+    # Clicking v3 (latest version) while comparing clears comparison on the live page.
+    show_changes(page)
+    expect(page.locator("main .lf-ins-block")).to_have_count(1)
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+V")
+    items.first.click()
+    expect(page.locator("main .lf-ins-block")).to_have_count(0)
+    assert page.url == live
+
+    # From a pinned older version, clicking v3 (latest version) returns to live `/`.
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+V")
+    with page.expect_navigation():
+        page.keyboard.press("1")
+    assert "v1.html?pin=" in page.url
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+V")
+    with page.expect_navigation():
+        page.locator(".lf-fp-version > .lf-fp-item").first.click()
+    assert page.url == live
+
+
+def test_a_change_s_place_and_mode_transitions_with_other_surfaces(browser, serve):
+    """The page's field says "2 changes since v1" while a comparison stands, so a
+    change's place there is its place alone. As a page mode (`dom/page-modes.js`),
+    entering another mode (Draw) or opening a reading/writing surface (Threads) cleanly
+    exits Changes mode."""
+    url = live_url(serve(PAGE))
+    d = serve.page_dir
     append_command(
         d,
         {
-            "kind": "action",
+            "kind": "comment",
             "author": "user",
-            "revision": 3,
-            "widget": "g",
-            "action": "choose",
-            "detail": {"value": ["g-a"]},
-            "answered": True,
+            "revision": 1,
+            "text": "Does Delta still hold?",
         },
     )
-    expect(compare[1]).to_have_text("3 changes Compare")
-    compare[1].click()
-    expect(page.locator(".lf-live")).to_contain_text("3 changes since v1")
-
-
-def test_versions_counts_only_the_versions_in_view(browser, serve):
-    """A count fetches its version and compares the whole page, so Versions counts
-    the versions whose Compare shows in the window, and a version scrolled into view
-    gets its count then. The work opening Versions sets off follows the rows on
-    screen, not how many versions the session has stamped."""
-    url = live_url(serve(PAGE))
-    d = serve.page_dir
-    for n in range(2, 16):
-        stamp_page(d, revised(PAGE, (BETA[0], f"Beta reads way {n}.")), f"draft {n}")
-    page = open_page(browser, url)
-    page.set_viewport_size({"width": 900, "height": 420})
-    views = []
-    page.on("request", lambda request: "/api/view?" in request.url and views.append(1))
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+V")
-    rows = """() => {
-        const presses = [...document.querySelectorAll('.lf-fp-compare')];
-        const view = presses[0]?.closest('.lf-fp-view').getBoundingClientRect();
-        return presses.map((press) => {
-            const box = press.getBoundingClientRect();
-            return {
-                shown: box.bottom > view.top && box.top < view.bottom,
-                said: press.querySelector('.lf-fp-changes').textContent.trim(),
-            };
-        });
-    }"""
-    page.wait_for_function(
-        f"() => {{ const rows = ({rows})(); "
-        "return rows.length && rows.every((row) => !row.shown || row.said); }"
-    )
-    in_view = page.evaluate(rows)
-    shown = [row for row in in_view if row["shown"]]
-    assert len(shown) < len(in_view), "every version's Compare shows; nothing to test"
-    assert all(row["said"] == "1 change" for row in shown), in_view
-    assert not any(row["said"] for row in in_view if not row["shown"]), in_view
-    assert len(views) == len(shown), "Versions asked for counts it doesn't show"
-    oldest = page.get_by_role("button", name=re.compile(r"\bCompare with v1$"))
-    oldest.scroll_into_view_if_needed()
-    expect(oldest).to_have_text("1 change Compare")
-
-
-def test_a_change_s_place_names_the_comparison_where_the_field_does_not(browser, serve):
-    """The page's field says "2 changes since v1" while a comparison stands, so a
-    change's place there is its place alone. A thread open in the panel says no such
-    words before its reply, so the walk's position there names the comparison's
-    changes."""
-    url = live_url(serve(PAGE))
-    d = serve.page_dir
     page = open_page(browser, url)
     revise(d, BETA)
     revise(d, DELTA)
     wait_for_revision(page, 3)
     compare_with(page, 1)
-    page.keyboard.press("Escape")
     expect(page.locator("main .lf-ins-block")).to_have_count(2)
     expect(panel_field(page)).to_have_attribute("data-lf-says", "status")
     page.locator("body").focus()
@@ -288,15 +299,19 @@ def test_a_change_s_place_names_the_comparison_where_the_field_does_not(browser,
     expect(panel_field(page)).to_have_attribute(
         "placeholder", re.compile(r"^2 changes since v1 · 1 of 2\b")
     )
-    write(panel_field(page), "Does Delta still hold?")
-    with sending(page, "the page comment"):
-        page.keyboard.press("ControlOrMeta+Enter")
-    view = page.locator(PANEL_THREAD)
-    expect(view).to_be_visible()
-    view.focus()
-    page.keyboard.press("h")
-    lead = page.locator(".lf-fp-field .lf-compose-placeholder-lead")
-    expect(lead).to_contain_text(re.compile(r"\bChange \d of 2 since v1"))
+    # Switching to Draw mode exits Changes mode cleanly.
+    page.keyboard.press("w")
+    expect(page.locator(".lf-fp-mode")).to_have_text("Draw")
+    expect(page.locator("main .lf-ins-block")).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-fp-mode")).to_have_text("")
+    # Opening a reading/writing surface (Threads) exits Changes mode cleanly.
+    compare_with(page, 1)
+    expect(page.locator("main .lf-ins-block")).to_have_count(2)
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+T")
+    expect(page.locator('.lf-fp-view[data-lf-route="threads"]')).to_be_visible()
+    expect(page.locator("main .lf-ins-block")).to_have_count(0)
 
 
 def test_coming_back_says_how_much_changed_and_g_V_v_marks_it(browser, serve):
@@ -427,7 +442,6 @@ def test_a_section_rewritten_whole_is_one_change(browser, serve):
     revise(d, (SECTION, REWRITTEN), DELTA)
     page = open_page(browser, url)
     compare_with(page, 1)
-    page.keyboard.press("Escape")
     # The heading, two paragraphs and four cells, and the paragraph after the gap.
     expect(page.locator("main .lf-ins-block")).to_have_count(8)
     expect(page.locator("#owners .lf-ins-block")).to_have_count(0)
@@ -458,7 +472,6 @@ def test_a_change_ends_where_a_disclosure_does(browser, serve, fold):
     revise(d, ("Gamma reads one way.", "Gamma reads another way."), DELTA)
     page = open_page(browser, url)
     compare_with(page, 1)
-    page.keyboard.press("Escape")
     expect(page.locator("main .lf-ins-block")).to_have_count(2)
     expect(
         page.locator('[data-lf-margin-for="d"] [data-lf-kinds~="change"]')
@@ -481,7 +494,6 @@ def test_a_paragraph_removed_is_a_change_at_its_gap(browser, serve):
     )
     page = open_page(browser, url)
     compare_with(page, 1)
-    page.keyboard.press("Escape")
     expect(page.locator("main .lf-ins-block")).to_have_count(1)
     gap = page.locator('.lf-change-bar[data-lf-gap="before"][data-lf-for="d"]')
     expect(gap).to_have_count(1)
@@ -518,7 +530,7 @@ def test_a_paragraph_removed_is_a_change_at_its_gap(browser, serve):
     expect(page.locator("#lf-change-card")).to_have_count(0)
     page.keyboard.press("h")
     expect(page.locator("#a")).to_be_focused()
-    page.keyboard.press("Escape")
+    page.evaluate(RELEASE_FOCUS)
 
     removal.hover()
     outline = page.locator(".lf-change-outline")
@@ -605,13 +617,13 @@ def test_a_removal_stands_in_the_part_of_the_page_it_left(browser, serve):
         ('\n<p id="end">The end goes.</p>', ""),
     )
     page = open_page(browser, url)
-    compare_with(page, 1)
-    page.keyboard.press("Escape")
-    expect(page.locator('[aria-controls="notes"] .lf-tabdiff')).to_have_text("Δ1")
-    expect(page.locator('[aria-controls="others"] .lf-tabdiff')).to_have_text("")
-
     pane = page.locator("#pane")
     pane.evaluate("pane => { pane.scrollTop = pane.scrollHeight; }")
+    compare_with(page, 1)
+    expect(page.locator('[aria-controls="notes"] .lf-tabdiff')).to_have_text("Δ1")
+    expect(page.locator('[aria-controls="others"] .lf-tabdiff')).to_have_text("")
+    rendered(page)
+
     stops = []
     for _ in range(8):
         page.keyboard.press("h")
@@ -632,10 +644,12 @@ def test_a_removal_stands_in_the_part_of_the_page_it_left(browser, serve):
         f"a gap the walk is on is out of view: {stops}"
     )
     expect(page.locator("#more")).to_have_attribute("open", "")
-    page.keyboard.press("Escape")
+    page.evaluate(RELEASE_FOCUS)
 
     # A bar stands only while its block is near the window.
     page.evaluate("() => scrollTo(0, 0)")
+    scroll_settled(page)
+    rendered(page)
     near = ["after k", "before k", "before more", "in notes"]
     for gap in near:
         side, at = gap.split()
@@ -682,13 +696,14 @@ def test_a_change_s_card_reads_it_in_order(browser, serve):
     )
     page = open_page(browser, url)
     compare_with(page, 1)
-    page.keyboard.press("Escape")
     entry = page.locator('[data-lf-margin-for="a"] [data-lf-kinds~="change"]')
     expect(entry).to_have_attribute("aria-expanded", "false")
     entry.click()
     card = page.get_by_role("group", name="2 paragraphs edited, 1 replaced by 1")
     expect(card).to_be_visible()
     expect(entry).to_have_attribute("aria-expanded", "true")
+    # Opening a change card does not raise the resting Comment pill beside ⇄.
+    expect(page.locator("[data-lf-rest]:not(leaf-floating-panel)")).to_have_count(0)
     lines = card.locator(".lf-change-card-block")
     expect(lines).to_have_count(4)
     expect(lines.nth(0).locator("del")).to_have_text("Alpha stays as it was.")
@@ -699,138 +714,18 @@ def test_a_change_s_card_reads_it_in_order(browser, serve):
     assert card.evaluate(
         "card => card.offsetHeight <= innerHeight && card.scrollHeight > card.clientHeight"
     ), "the long redline doesn't scroll inside a card that fits the window"
-
-
-def test_a_change_with_no_card_still_says_what_its_version_was_saved_after(
-    browser, serve
-):
-    """A version that restates the option the user chose changes its state and none of
-    its words, so its change opens no card, but its ⇄ entry still says what the
-    version was saved after: that is the comparison's reading, not the card's."""
-    options = PAGE.replace(
-        '<p id="d">',
-        '<lf-group id="g-q" label="When to ship?">'
-        '<lf-options id="g"><lf-option id="g-a">Ship now</lf-option>'
-        '<lf-option id="g-b">Ship later</lf-option></lf-options></lf-group>\n<p id="d">',
-    )
-    url = live_url(serve(options))
-    d = serve.page_dir
-    append_command(
-        d,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "g",
-            "action": "choose",
-            "detail": {"value": ["g-a"]},
-            "answered": True,
-        },
-    )
-    _comment_on(d, "t", "Plan", text="Should we wait?")
-    stamp_page(
-        d,
-        options.replace('<lf-option id="g-a">', '<lf-option id="g-a" restated>'),
-        "Asked again",
-    )
-    page = open_page(browser, url)
-    wait_for_revision(page, 2)
-    compare_with(page, 1)
+    # One Escape closes the card while keeping Changes mode; clicking outside closes
+    # it too; a further Escape exits Changes mode.
     page.keyboard.press("Escape")
-    entries = page.locator('[data-lf-kinds~="change"]')
-    expect(entries).to_have_count(1)
-    expect(entries).not_to_have_attribute("aria-controls", "lf-change-card")
-    assert preview_parts(entries.first)[-2:] == [
-        "v2 saved while your comment waited:",
-        "“Should we wait?”",
-    ]
-
-
-def test_a_version_quotes_each_waiting_message_as_its_thread_shows_it(browser, serve):
-    """The line quotes a message as its thread reads it: a code block opening with
-    words shows both its lines, a suggestion its words literally, and a picture with
-    no words the name its thread gives it."""
-    url = live_url(serve(PAGE))
-    d = serve.page_dir
-    _comment_on(d, "t", "Plan", text="```first words\nsecond words\n```")
-    append_command(
-        d,
-        {
-            "kind": "comment",
-            "author": "user",
-            "revision": 1,
-            "text": "**literal stars**",
-            "suggestion": True,
-            "anchor": {"section": "a", "quote": "Alpha stays as it was."},
-        },
-    )
-    # A picture the user pasted alone, as an upload leaves it.
-    (d / "media").mkdir(exist_ok=True)
-    shutil.copy(example_media() / "051bee487bfb5d13.png", d / "media")
-    _comment_on(
-        d,
-        "c",
-        "Gamma stays as it was.",
-        text="![Attached image](/media/051bee487bfb5d13.png)",
-    )
-    revise(d, ('<h1 id="t">Plan</h1>', '<h1 id="t">Plan for spring</h1>'))
-    page = open_page(browser, url)
-    wait_for_revision(page, 2)
-    entries = page.locator('[data-lf-kinds~="change"]')
-    compare_with(page)
-    expect(entries).to_have_count(1)
-    assert preview_parts(entries.first)[-4:] == [
-        "Draft saved while your 3 comments waited:",
-        "“first words second words”",
-        "“**literal stars**”",
-        "“Attached image”",
-    ]
-
-
-def test_a_version_quotes_a_comment_taken_back_since_in_the_words_it_had(
-    browser, serve
-):
-    """A comment the user took back after a version went live waited while it was
-    saved all the same, and the line quotes the words it had then, which no thread
-    shows any longer."""
-    url = live_url(serve(PAGE))
-    d = serve.page_dir
-    asked = _comment_on(d, "b", "Beta reads one way.", text="Is Beta right?")
-    revise(d, BETA)
-    append_command(d, {"kind": "undo", "author": "user", "undoes": asked["id"]})
-    page = open_page(browser, url)
-    wait_for_revision(page, 2)
-    entries = page.locator('[data-lf-kinds~="change"]')
-    compare_with(page)
-    expect(entries).to_have_count(1)
-    assert preview_parts(entries.first)[-2:] == [
-        "Draft saved while your comment waited:",
-        "“Is Beta right?”",
-    ]
-
-
-def test_a_version_saved_while_a_deletion_waited_says_the_message_was_deleted(
-    browser, serve
-):
-    """A comment the user deleted by rewriting it to nothing waits in its deletion,
-    and a version saved meanwhile says the message as its thread then read it:
-    deleted."""
-    url = live_url(serve(PAGE))
-    d = serve.page_dir
-    asked = _comment_on(d, "b", "Beta reads one way.", text="Is Beta right?")
-    append_command(
-        d, {"kind": "edit", "author": "user", "message": asked["id"], "text": ""}
-    )
-    revise(d, BETA)
-    page = open_page(browser, url)
-    wait_for_revision(page, 2)
-    entries = page.locator('[data-lf-kinds~="change"]')
-    compare_with(page)
-    expect(entries).to_have_count(1)
-    assert preview_parts(entries.first)[-2:] == [
-        "Draft saved while your comment waited:",
-        "“Deleted message”",
-    ]
+    expect(card).to_have_count(0)
+    expect(page.locator(".lf-change-bar")).not_to_have_count(0)
+    entry.click()
+    expect(card).to_be_visible()
+    page.locator("#t").click()
+    expect(card).to_have_count(0)
+    expect(page.locator(".lf-change-bar")).not_to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-change-bar")).to_have_count(0)
 
 
 def _comment_on(d, section, words, revision=1, text="Say which way?"):

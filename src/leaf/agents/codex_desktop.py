@@ -75,7 +75,7 @@ from leaf.agents.codex import (
 )
 from leaf.agents.codex_state import delivery_lock_path, delivery_turn
 from leaf.agents.delivery import read_delivery
-from leaf.base.harness import codex_home
+from leaf.base.harnesses.codex import codex_home
 from leaf.base.state import flocked, session_record
 
 OWNER_TIMEOUT = 1

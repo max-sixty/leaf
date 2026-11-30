@@ -34,6 +34,8 @@ import signal
 import subprocess
 import sys
 import threading
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 # This isolated script starts before the managed package exists.
@@ -48,12 +50,61 @@ DEFAULT_TIMEOUT = 300
 GRACE = 5
 
 
+@dataclass(frozen=True)
+class _HarnessSpec:
+    """Everything the MCP stdio wrapper differs on per harness."""
+
+    label: str
+    # Shell-sandbox markers stripped from the child environment so commands run
+    # outside the sandbox don't advise rerunning inside this same MCP tool.
+    strip_env: tuple[str, ...]
+    meta_env: Callable[[dict], dict[str, str]]
+    timeout: Callable[[], float]
+
+
+def _codex_meta_env(meta: dict) -> dict[str, str]:
+    thread = meta.get("threadId")
+    return {"CODEX_THREAD_ID": str(thread)} if thread else {}
+
+
+def _antigravity_meta_env(meta: dict) -> dict[str, str]:
+    extra: dict[str, str] = {}
+    if conv := meta.get("antigravity.google/conversation_id"):
+        extra["ANTIGRAVITY_CONVERSATION_ID"] = str(conv)
+    if artifacts := meta.get("antigravity.google/artifacts_dir"):
+        path = Path(str(artifacts))
+        if path.parent.name == "brain":
+            extra["ANTIGRAVITY_APP_DATA_DIR"] = str(path.parent.parent)
+    return extra
+
+
+def _codex_timeout() -> float:
+    manifest = json.loads((ROOT / ".codex-plugin" / "plugin.json").read_text())
+    return float(manifest["mcpServers"]["leaf"]["tool_timeout_sec"])
+
+
+_HARNESSES: dict[str, _HarnessSpec] = {
+    "codex": _HarnessSpec(
+        label="Codex",
+        strip_env=(),
+        meta_env=_codex_meta_env,
+        timeout=_codex_timeout,
+    ),
+    "antigravity": _HarnessSpec(
+        label="Antigravity",
+        strip_env=("ANTIGRAVITY_AGENT",),
+        meta_env=_antigravity_meta_env,
+        timeout=lambda: float(DEFAULT_TIMEOUT),
+    ),
+}
+
+
 def tool_schema(harness: str) -> dict:
-    label = "Antigravity" if harness == "antigravity" else "Codex"
+    spec = _HARNESSES[harness]
     return {
         "name": "run",
         "description": (
-            f"Run a `leaf` command outside {label}'s sandbox, which refuses what Leaf "
+            f"Run a `leaf` command outside {spec.label}'s sandbox, which refuses what Leaf "
             "needs. Returns its stdout, its stderr and, when it fails, its exit status."
         ),
         "inputSchema": {
@@ -90,18 +141,7 @@ def send(message: dict) -> None:
 
 def session_env(harness: str, meta: dict) -> dict[str, str]:
     """Harness identity variables extracted from an MCP `tools/call` `_meta`."""
-    if harness == "antigravity":
-        extra: dict[str, str] = {}
-        if conv := meta.get("antigravity.google/conversation_id"):
-            extra["ANTIGRAVITY_CONVERSATION_ID"] = str(conv)
-        if artifacts := meta.get("antigravity.google/artifacts_dir"):
-            path = Path(str(artifacts))
-            if path.parent.name == "brain":
-                extra["ANTIGRAVITY_APP_DATA_DIR"] = str(path.parent.parent)
-        return extra
-    if thread := meta.get("threadId"):
-        return {"CODEX_THREAD_ID": str(thread)}
-    return {}
+    return _HARNESSES[harness].meta_env(meta)
 
 
 def run(
@@ -117,12 +157,10 @@ def run(
         return text_result([f"args must be a list of strings, not {words!r}"], 2)
     if not os.path.isabs(cwd):
         return text_result([f"cwd must be an absolute directory, not {cwd!r}"], 2)
+    spec = _HARNESSES[harness]
     environment = dict(os.environ)
-    if harness == "antigravity":
-        # Commands here run outside Antigravity's terminal sandbox; clear the
-        # shell-sandbox marker so an unrelated permission error doesn't advise
-        # rerunning inside this same MCP tool.
-        environment.pop("ANTIGRAVITY_AGENT", None)
+    for var in spec.strip_env:
+        environment.pop(var, None)
     if extra_env:
         environment.update(extra_env)
     stdin = arguments.get("stdin")
@@ -137,7 +175,6 @@ def run(
         start_new_session=True,
     )
     _running.add(process)
-    label = "Antigravity" if harness == "antigravity" else "Codex"
     try:
         try:
             stdout, stderr = process.communicate(stdin, timeout=deadline)
@@ -150,7 +187,7 @@ def run(
                 stdout, stderr = process.communicate()
             stderr += (
                 f"leaf ended this command after {deadline:g} s, "
-                f"before {label}'s tool timeout\n"
+                f"before {spec.label}'s tool timeout\n"
             )
     finally:
         _running.discard(process)
@@ -217,22 +254,14 @@ def serve(deadline: float, harness: str) -> None:
 
 
 def parse_harness(argv: list[str]) -> str:
-    if (
-        len(argv) >= 2
-        and argv[0] == "--harness"
-        and argv[1] in ("codex", "antigravity")
-    ):
+    if len(argv) >= 2 and argv[0] == "--harness" and argv[1] in _HARNESSES:
         return argv[1]
     return "codex"
 
 
 def main(argv: list[str] | None = None) -> None:
     harness = parse_harness(sys.argv[1:] if argv is None else argv)
-    if harness == "codex":
-        manifest = json.loads((ROOT / ".codex-plugin" / "plugin.json").read_text())
-        deadline = manifest["mcpServers"]["leaf"]["tool_timeout_sec"] - MARGIN
-    else:
-        deadline = DEFAULT_TIMEOUT - MARGIN
+    deadline = _HARNESSES[harness].timeout() - MARGIN
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
         serve(deadline, harness)

@@ -3909,11 +3909,9 @@ def test_comparison_revision_reads_stay_inside_the_page_transaction(
         return original(directory, revision)
 
     monkeypatch.setattr(read_context, "read_revision", held_revision)
-    status, body = fetch(f"{server}/api/view?revision=1&through_seq={latest}&shown=2")
+    status, body = fetch(f"{server}/api/view?revision=1&through_seq={latest}")
     assert status == 200, body
-    # The base is read, and the revision shown for its containment
-    # (`provenance.saved_after`).
-    assert set(observed) == {1, 2}
+    assert 1 in observed
 
 
 def _coarse_write_clock(monkeypatch):

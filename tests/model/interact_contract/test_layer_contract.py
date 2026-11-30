@@ -36,6 +36,7 @@ from leaf.base import harness as harness_model
 from leaf.base import schema as schema_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding
+from leaf.base.harnesses import base as harness_base_model
 from leaf.base.json_block import read_json_block
 from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
@@ -1018,7 +1019,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
 
     thread = "codex-thread"
     prepared = codex_model.prepare_codex_delivery(
-        page_dir, harness_model.EmbeddedHarness(thread, "Codex", os.getpid())
+        page_dir, harness_base_model.EmbeddedHarness(thread, "Codex", os.getpid())
     )
     started = codex_model.app_server_turn_start_params(thread, prepared.payload)
     reader = delivery_model.cmd_delivery_read(prepared.payload["id"])

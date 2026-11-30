@@ -52,7 +52,7 @@ from leaf.agents.codex_state import (
 )
 from leaf.base.codex_transcript import sync_transcript_turn
 from leaf.base.detached import starting_detached
-from leaf.base.harness import Harness
+from leaf.base.harnesses.base import Harness
 from leaf.base.leases import adapter_is_live, hooks_ran, wait_is_live
 from leaf.base.refusals import Refused
 from leaf.base.state import (

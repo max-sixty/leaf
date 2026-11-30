@@ -35,6 +35,7 @@ from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
+from leaf.base.harnesses import base as harness_base_model
 from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import session as session_model
@@ -482,7 +483,7 @@ def test_explicit_pointer_confirmation_refuses_a_transferred_page(
     event = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Please answer"}
     )
-    owner = harness_model.EmbeddedHarness("reader", "Codex", os.getpid())
+    owner = harness_base_model.EmbeddedHarness("reader", "Codex", os.getpid())
     prepared = codex_model.prepare_codex_delivery(page_dir, owner)
     cleanup_model.start_session_turn(
         "reader", "reader-turn", cleanup_model.session_record("reader")
@@ -495,7 +496,7 @@ def test_explicit_pointer_confirmation_refuses_a_transferred_page(
         )
     with transaction_model.PageTransaction(page_dir) as page:
         page.take_claim(
-            harness_model.EmbeddedHarness("successor", "Codex", os.getpid())
+            harness_base_model.EmbeddedHarness("successor", "Codex", os.getpid())
         )
     before = events_model.read_events(page_dir)
     cursor = acknowledged_through(page_dir)

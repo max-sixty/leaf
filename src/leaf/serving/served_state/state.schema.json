@@ -1547,38 +1547,9 @@
       "description": "The answer `GET /api/view` gives (`served_state.service.PageStateService.page_comparison`): what a version comparison folds of one revision at an exact log boundary.",
       "type": "object",
       "properties": {
-        "document": { "$ref": "#/$defs/ViewDocument" },
-        "saved_after": {
-          "description": "Where the request names `shown`, the user's messages that waited while the version at that revision was saved, compared with this one, in the order they were sent (`provenance.saved_after`); null where it names none, or where nothing can be said.",
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "thread": { "type": "string" },
-                  "message": {
-                    "description": "The message as its thread held it at the latest of the version's revisions it waited at (`event_facts.EventFacts.message_at`), which the browser reads as a thread reads a message (`records/thread/messages.js`, `messageWords`): its words then, `edited` by the rewrite then standing.",
-                    "anyOf": [
-                      { "$ref": "leaf:message/comment" },
-                      { "$ref": "leaf:message/reply" }
-                    ],
-                    "properties": {
-                      "edited": { "$ref": "#/$defs/MessageEdited" },
-                      "withdrawn": { "$ref": "#/$defs/MessageWithdrawn" }
-                    },
-                    "unevaluatedProperties": false
-                  }
-                },
-                "required": ["thread", "message"],
-                "additionalProperties": false
-              }
-            },
-            { "type": "null" }
-          ]
-        }
+        "document": { "$ref": "#/$defs/ViewDocument" }
       },
-      "required": ["document", "saved_after"],
+      "required": ["document"],
       "additionalProperties": false
     },
     "Tail": {

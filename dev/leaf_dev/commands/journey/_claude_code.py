@@ -141,8 +141,8 @@ from leaf.agents.delivery import (
     delivery_pointer_prompt,
     inline_delivery,
 )
-from leaf.base.harness import (
-    NUDGE_WORDS,
+from leaf.base.harnesses.base import NUDGE_WORDS
+from leaf.base.harnesses.claude_code import (
     ClaudeCodeHarness,
     claude_code_live_turn,
     claude_code_registry,

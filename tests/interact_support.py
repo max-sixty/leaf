@@ -65,6 +65,8 @@ from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding
+from leaf.base.harnesses import base as harness_base_model
+from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
 from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
@@ -2138,12 +2140,12 @@ class ContextRecord:
 def context_record(monkeypatch):
     record = ContextRecord()
     monkeypatch.setattr(
-        harness_model.ClaudeCodeHarness,
+        claude_code_model.ClaudeCodeHarness,
         "entered_context",
         lambda harness, payload, marker: entered_contexts(record.entered(harness)),
     )
     monkeypatch.setattr(
-        harness_model.ClaudeCodeHarness,
+        claude_code_model.ClaudeCodeHarness,
         "prompt_dropped",
         lambda harness, payload, turn: turn in record.dropped,
     )
@@ -2164,9 +2166,9 @@ def _launched_as(monkeypatch, argv: list[str]) -> None:
     """Read this process, the CLAUDE_PID `claimed` names, as a Claude Code launched
     with `argv`, which is what says whether a watch follows its turns
     (`ClaudeCodeHarness.watches_between_turns`). Other processes read as they run."""
-    launched = harness_model.process_argv
+    launched = claude_code_model.process_argv
     monkeypatch.setattr(
-        harness_model,
+        claude_code_model,
         "process_argv",
         lambda pid: argv if pid == os.getpid() else launched(pid),
     )
@@ -2989,7 +2991,7 @@ def _codex_delivery(page_dir, text="Answer this"):
     )
     return codex_model.prepare_codex_delivery(
         page_dir,
-        harness_model.EmbeddedHarness("codex-thread", "Codex", os.getpid()),
+        harness_base_model.EmbeddedHarness("codex-thread", "Codex", os.getpid()),
     )
 
 

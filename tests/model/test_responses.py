@@ -37,9 +37,9 @@ from leaf.agents import codex as codex_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.base import files as files_model
-from leaf.base import harness as harness_model
 from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
+from leaf.base.harnesses import base as harness_base_model
 from leaf.base.refusals import Refused
 from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
@@ -536,7 +536,7 @@ def test_response_refuses_stale_replaced_and_foreign_inputs(page_dir, monkeypatc
         reference, "Foreign", "response page claim no longer matches its delivery"
     )
     prepared = codex_model.prepare_codex_delivery(
-        page_dir, harness_model.EmbeddedHarness("owner", "Owner", os.getpid())
+        page_dir, harness_base_model.EmbeddedHarness("owner", "Owner", os.getpid())
     )
     owner_ref = prepared.payload["batches"][0]["events"][0]["answer"]["ref"]
     answer = thread_model.post_response(
@@ -642,7 +642,7 @@ def test_superseded_response_stays_refused_after_successor_ends(claimed):
     reference = response_reference(claimed, comment)
     with transaction_model.PageTransaction(claimed) as page:
         page.take_claim(
-            harness_model.EmbeddedHarness("successor", "Successor", os.getpid())
+            harness_base_model.EmbeddedHarness("successor", "Successor", os.getpid())
         )
     cleanup_model.end_session("successor")
     before = events_model.read_events(claimed)
@@ -673,7 +673,9 @@ def test_delegated_author_write_survives_same_owner_process_restart(claimed):
     with transaction_model.PageTransaction(claimed) as page:
         assert original is not None
         page.take_claim(
-            harness_model.EmbeddedHarness(original["id"], "Coordinator", os.getpid())
+            harness_base_model.EmbeddedHarness(
+                original["id"], "Coordinator", os.getpid()
+            )
         )
     claim_record = service_model.page_claim(claimed)
     assert claim_record is not None
@@ -846,7 +848,8 @@ def test_codex_ignores_obsolete_addressed_envelopes_and_recaptures_input(
     assert not codex_model.recover_codex_receipt("codex-thread")
     assert acknowledged_through(page_dir) == 0
     fresh = codex_model.prepare_codex_delivery(
-        page_dir, harness_model.EmbeddedHarness("codex-thread", "Codex", os.getpid())
+        page_dir,
+        harness_base_model.EmbeddedHarness("codex-thread", "Codex", os.getpid()),
     )
     assert fresh.payload["id"] != identity
     assert fresh.payload["format"] == delivery_model.DELIVERY.format

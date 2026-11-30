@@ -1534,19 +1534,17 @@ export class ThreadView {
   // pass reads again after drawing (presentation.js, `readTargets`) and a data refresh
   // changes without changing the thread, so the quote follows that reading by an effect
   // of its own, as well as the thread.
-  // A change of the page that comes without a paint, as a data refresh does, reads the
-  // quote again and draws it; a paint reads it itself (`#paint`), so the first run,
-  // which the paint starts, draws nothing.
+  // The quote follows the page and where its words stand on it, read again as either
+  // changes without a paint, as a data refresh or the words' removal does. A paint reads
+  // the quote itself (`#paint`), so a reading that says what the paint drew draws
+  // nothing, and a publication draws the view once.
   #followQuote() {
-    let started = false;
     return effect(() => {
       documentChanged();
-      if (!started) {
-        started = true;
-        return;
-      }
+      const quote = quoteReading(this.#shown.peek().source, this.#commands);
       untracked(() => {
-        this.#quote = quoteReading(this.#shown.peek().source, this.#commands);
+        if (JSON.stringify(quote) === JSON.stringify(this.#quote)) return;
+        this.#quote = quote;
         if (!this.#viewProps) return;
         this.#viewProps = { ...this.#viewProps, ...this.#quoteProps() };
         void this.#drawView();

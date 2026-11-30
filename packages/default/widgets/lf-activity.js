@@ -35,13 +35,15 @@
  * Targets stay live: a held row keeps its historical words, but its fragment link
  * follows only a destination in the current document, and a departed destination
  * leaves historical text in the same node, without an active link. Paper shows the
- * complete current history, open or not. A held row the server's history no longer
- * holds keeps its words without a link until the reader shows the latest.
+ * complete current history, open or not. A held row keeps its words, and links only
+ * where a row of the history the feed draws from names its widget, until the reader
+ * shows the latest.
  *
  * Tab memory keeps the drawn presentation through a fresh document: the feed draws it
  * until the first ready reading, which `HeldReading` then compares with it. This never
  * folds events or records a decision. */
 import {
+  Command,
   Component,
   Effect,
   Html,
@@ -54,6 +56,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   HeldReading,
+  holdFocus,
   keptInTab,
   anchorLabel,
   elementById,
@@ -233,7 +236,7 @@ const sameRows = Schema.toEquivalence(Rows);
 // What the feed draws from its Model and props: its rows, the notice's words, and
 // whether the rows differ from the authoritative reading.
 /** @param {ActivityModelType} model @param {ActivityPropsType} props */
-export function reading(model, props) {
+function reading(model, props) {
   const latest =
     props.ready || model.printing ? props.current : (props.initialRows ?? []);
   const rows = model.printing ? latest : (model.shown ?? latest);
@@ -300,6 +303,19 @@ const RememberReading = Mount.make(
     }),
 );
 
+// Paper hides the feed's controls, as it hides every control, and the browser drops
+// the focus one held. Where the user's place was in the feed, they stand on the feed
+// instead, as Leaf puts them where a draw it starts takes their place.
+const KeepPlace = Command.make(
+  "KeepActivityPlace",
+  { args: { host: ActivityProps.fields.host } },
+  ({ host }) =>
+    Effect.sync(() => {
+      holdFocus(host)?.(host);
+      return Component.noop;
+    }),
+);
+
 // What a row's target previews: when its row happened, as the age at the row's end
 // previews it to a pointer, since the keyboard reaches the target and not the age.
 /** @this {Element} @param {"pointer" | "focus" | "hold"} route */
@@ -326,7 +342,8 @@ export const Activity = Html.component({
     ),
   ],
   update: {
-    ChangedPrinting: ($, { printing }) => $.evolve({ printing }),
+    ChangedPrinting: ($, { printing }) =>
+      $.evolve({ printing }).run(KeepPlace.make({ host: $.props.host })),
     ShowCurrent: ($) => $.evolve({ shown: $.props.current }),
     // A notice announcing news opens the feed onto it; otherwise it opens or closes the
     // feed. Either way the reader asked to see what the feed holds back.

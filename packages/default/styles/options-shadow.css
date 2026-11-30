@@ -312,7 +312,7 @@
 :host(lf-options)
   .lf-another[data-lf-form="row"]
   > .lf-key-badge[data-lf-binding-badge]
-  ~ .lf-compose-seat
+  ~ *
   > leaf-composition-field
   > .lf-compose-field
   > leaf-text::before {

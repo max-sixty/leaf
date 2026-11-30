@@ -292,6 +292,59 @@ place as it hears that draw, and `drawn` names the value. Marks on nodes
 inside a nested widget belong to that widget. On a page without Leaf, nothing listens
 and the marks mean nothing.
 
+### Asynchronous reads
+
+A value the view draws that an asynchronous read of the props or Model gives, such as
+a source's highlighted lines, is an Effect UI query, named in `queries` with args from
+the props and Model and drawn from `h.queries`. Effect UI drops a read that newer args
+replace and keeps the last success while they load, so the Model holds no request
+number, stale check or copy of the result, only what the user did with it, such as a
+draft and the text it was written against. While the result is `waiting`, the view
+issues a Mount that says `pending-task` until the view stops issuing it, from before
+the draw commits, since a Mount that starts at commit waits for the Layers the
+component provides:
+
+```js
+class Highlight extends Query.Service()("lf-snippet/Highlight", {
+  args: { source: Schema.String },
+  success: Schema.Array(Schema.String),
+  staleTime: "1 hour",
+}) {}
+
+const HoldDrawing = Mount.make(
+  "HoldDrawing",
+  { args: { host: Schema.Any }, beforeCommit: true },
+  (_node, { host }) => {
+    const { promise, resolve } = Promise.withResolvers();
+    return Effect.sync(() => host.dispatchEvent(new PendingTaskEvent(promise))).pipe(
+      Effect.andThen(Effect.never),
+      Effect.ensuring(Effect.sync(() => resolve())),
+    );
+  },
+);
+
+// In the component's definition, and in its view:
+queries: { lines: { query: Highlight, args: ({ props }) => ({ source: props.source }) } },
+const lines = h.queries.lines;
+const pre = lines.waiting ? h.pre.onMount(HoldDrawing({ host: h.props.host })) : h.pre;
+const shown = AsyncResult.isSuccess(lines) ? lines.value : [h.props.source];
+pre.children(...shown.map((line) => h.span.children(line)));
+
+const highlighted = Highlight.toLayer(({ source }) =>
+  Effect.promise(() => highlight(source)),
+);
+defineWidget("lf-snippet", Component.provide(Snippet, highlighted), {
+  inputs: (element) => ({
+    host: element,
+    source: element.getAttribute("source") ?? "",
+  }),
+});
+```
+
+Words that carry data marks name the delivery whose words are on screen ("Marking
+drawn data"). With `dropPrevious: true` on the entry, the view shows no success of
+earlier args, so its marks and `drawn` name the value the props hold.
+
 ### Time readings
 
 To say how long ago a server timestamp was, a view draws Leaf's `lf-age` element, as

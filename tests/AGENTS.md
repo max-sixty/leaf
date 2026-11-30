@@ -69,8 +69,7 @@ system packages need privileges the sandbox lacks.
 ```sh
 uv run pytest tests/browser/widgets/test_boards.py -q -n0 -k lifecycle
 pnpm run test:runtime                 # tests/runtime/, under Node
-# Some of those files: a file given to test:runtime runs beside its whole glob.
-node --import ./tests/runtime/dom.mjs --test tests/runtime/lf-code-story.test.mjs
+pnpm run test:runtime tests/runtime/lf-code-story.test.mjs
 uv run pytest --lf --lfnf=none -x -n0
 uv run pytest --regtest-reset -n0 <node-id>
 ```

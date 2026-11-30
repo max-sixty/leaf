@@ -418,17 +418,8 @@ element.dispatchEvent(hold);
   aborts before the next reading and when the root closes, or use the signal to stop
   an observer or ignore an expired async callback.
 - Use a query for a value the view draws that an asynchronous read of the props or Model
-  gives, such as a source's colored tokens or an image's decoded size
-  (`node_modules/@effect/ui/CLAUDE.md`, "Loading data"): a `Query.Service` named in
-  `queries` with args from the props and Model, its Layer provided with
-  `Component.provide`, and its result drawn from `h.queries`. Effect UI drops a read
-  that newer args replace and keeps the last result while they load (`waiting`), so the
-  Model holds no request number, stale check or copy of the result, only what the user
-  did with it, such as a draft and the text it was written against. While a result the
-  page's wait covers is loading, the view issues a Mount that dispatches a
-  `pending-task` and settles it as the view stops issuing it. Words with data marks
-  follow `module-state.md`, "Marking drawn data", instead: their marks name the value
-  the shown words answer, which a result kept while newer args load can't give.
+  gives, such as a source's highlighted lines, as `module-state.md`, "Asynchronous
+  reads", shows.
 - Use a Mount for work that needs a node, such as measuring the view, running an editor,
   listening to an authored child and sending messages to `update`, or hearing a press on
   a drawn strip whose meaning depends on where along the strip it falls, which a view

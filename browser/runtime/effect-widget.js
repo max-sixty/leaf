@@ -33,11 +33,11 @@
    selection stops at the slot (Firefox selects only the slotted node, and Leaf can
    quote another range than the one painted), a `<form>` the root draws owns no
    slotted field, and an id the root names, as `for` or `aria-labelledby` does, finds no
-   authored node. So a widget whose drawing must reach the author's nodes in one tree,
-   as a selection across its words and theirs does, or a `<form>` or `<label>` it draws
-   around the author's fields, draws in the light box and places those nodes in an
-   `Outlet`, as lf-code.ts places its authored notes between the lines it draws and
-   lf-playground.js places the author's fields in its form.
+   authored node. So a widget whose drawing and the author's nodes must share one tree,
+   as a selection across both does, or a tab whose `aria-controls` names an authored
+   panel, draws in the light box. Where its drawing also wraps or interleaves those
+   nodes, as a `<form>` around the author's fields does, it places them in an `Outlet`,
+   as lf-code.ts places its authored notes between the lines it draws.
 
    Props. The component's Model holds only what the user is doing in the widget, such
    as a drag under way or the panel they opened, and belongs to the root. A move keeps
@@ -621,6 +621,11 @@ const OutputsMount = Mount.make(
       // place.
       yield* Stream.runForEach(changes, ({ values }) =>
         Effect.sync(() => {
+          // An output named as one of the element's properties, such as `id`, would
+          // hide it from every reader of the element, Leaf's included.
+          for (const name of Object.keys(values))
+            if (!held.outputs.has(name) && name in element)
+              throw new Error(`Outputs: the element already has a property ${name}`);
           const queued = held.pending !== null;
           held.pending = values;
           if (queued) return;
@@ -643,7 +648,8 @@ const OutputsMount = Mount.make(
  *  microtask after a draw commits it gives that draw's value, or a later draw's that
  *  has committed meanwhile. The element then says `change` where a value differs from
  *  the one its property gave, compared by identity and then by value as `share`
- *  compares. Before the first draw has stood, the element has no such property.
+ *  compares. Before the first draw has stood, the element has no such property. A
+ *  name the element already has as a property, such as `id`, fails the widget.
  *
  *  Leaf promises no more than that. An output a draw leaves out keeps its last value,
  *  a root that fails leaves its outputs as its last draw stated them, and a widget back

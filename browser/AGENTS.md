@@ -1055,15 +1055,17 @@ leaves the view no harder to work on, and follows this rule:
   mechanism the old view lacked unless its commit names what that gives the user.
 - **A port writes its view the idiomatic Effect UI way**, and its speed follows from
   that rather than from tuning. It may leave a page a little slower, but not
-  significantly slower, and the page's costs grow with its size no significantly
-  faster than before. One `leaf-dev bench` run of a page full of its widget, base
-  beside head, checks that, and a port measures further only where that run shows a
-  significant slowdown. Where one widget's input work grows with what it holds, such
-  as a recording's moments, a diff's rows or the threads a chrome view lists, the bench
-  page grows that as well as the number of widgets. Loading Effect UI itself, which a page pays once whichever
-  widget brings it, counts against the move rather than the port. Where no page the
-  bench generates holds the widget, the port adds one to `COLLECTIONS`
-  (`dev/leaf_dev/commands/_bench/pages.py`).
+  significantly slower, and the page's costs grow with its size no significantly faster
+  than before. One `leaf-dev bench` run of a page full of its widget, base beside head,
+  checks that, and a port measures further only where that run shows a significant
+  slowdown. Where one widget's input work grows with what it holds, such as a
+  recording's moments, a diff's rows or the threads a chrome view lists, a second bench
+  page grows one widget's content, as `cards` grows one board beside `boards`, which
+  grows how many boards a page holds, and the run drives the input whose work grows,
+  adding a driver to `dev/leaf_dev/commands/_bench/inputs.py` where none does. Loading
+  Effect UI itself, which a page pays once whichever widget brings it, counts against
+  the move rather than the port. Where no page the bench generates holds the widget, the
+  port adds one to `COLLECTIONS` (`dev/leaf_dev/commands/_bench/pages.py`).
 - **A widget that decorates the author's children draws in a light-DOM part before
   them**, as `defineWidget` does by default, and takes a shadow root only where it
   draws on both sides of them or around them and nothing that stays within one tree,
@@ -1080,12 +1082,16 @@ leaves the view no harder to work on, and follows this rule:
 A port that can't meet this rule stops before it lands, and its author raises it with
 the maintainer.
 
-A component's effects are values its `init`, `update`, `subscriptions` and view
-return, as Effect UI's own guidance has them (`node_modules/@effect/ui/CLAUDE.md`), so a
-test sees each one: a Story sees the Commands `init` and `update` return and delivers a
+A component's effects are values its `init`, `update`, `subscriptions` and view return,
+as Effect UI's own guidance has them (`node_modules/@effect/ui/CLAUDE.md`), so a test
+sees each one: a Story sees the Commands `init` and `update` return and delivers a
 Subscription's messages, and a Scene sees the args of each Mount the view issues
 (`expectMount`). What the component can derive from its props and Model, it derives
-where it reads them, and a message carries only what `update` decides.
+where it reads them, and a message carries only what `update` decides. `init`, `update`
+and `view` read no node, renderer or cache
+(`../skills/leaf/references/module-widgets.md`, opening), so a chrome component's owner
+reads what its view draws from the page, such as the words of the editor's draft, and
+passes it as a prop.
 [`module-widgets.md`, "Effect lifetimes"](../skills/leaf/references/module-widgets.md#effect-lifetimes)
 owns the choice between an `inputs` listener, a Subscription and a Mount. In Leaf:
 
@@ -1117,17 +1123,19 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   same target again, what a newer target does to one the Mount is still acting on, and
   what a fresh Mount does with a target already standing, as Effect UI's guidance asks
   (`node_modules/@effect/ui/CLAUDE.md`, "Who owns the state").
-- The view draws every attribute of the nodes it draws, from its props and Model.
-  Where an attribute depends on the page, such as the agent's name a receipt says, the
-  component's owner reads that and passes it as a prop, as `inputs` does for a widget.
-  Until the chrome has ported, a writer Leaf shares with chrome that Lit still draws,
-  such as a contributed control's host attributes
-  (`features/contribution-controls.js`), is the one exception, since Lit's views call
-  it too: it runs from a Mount on the node the view drew, which starts before the draw
-  commits (`beforeCommit`) where the writer must set attributes before the same draw
-  places focus. Page Map's `PresentRow` is such a Mount, and its view draws the rest
-  of each row from props. Once the last such chrome ports, the writer becomes
-  attributes the view draws.
+- The view draws what its nodes say about the component, from its props and Model, and
+  leaves Leaf's own marks on them, such as where focus stands (`data-lf-focus`), to
+  Leaf, and a native disclosure's fold to the browser. Where what a node says depends on
+  the page, such as the agent's name a receipt says, the component's owner reads that
+  and passes it as a prop, as `inputs` does for a widget. Until the chrome has ported, a
+  writer Leaf shares with chrome that Lit still draws, such as a contributed control's
+  host attributes (`features/contribution-controls.js`), is the one exception, since
+  Lit's views call it too: it runs from a Mount on the node the view drew, which starts
+  before the draw commits (`beforeCommit`) where the writer must set attributes before
+  the same draw places focus. Page Map's `PresentRow` is such a Mount, and its view
+  draws the rest of each row from props. Once the last such chrome ports, the view draws
+  the attributes that writer sets, and a Mount keeps only the node's registration with
+  Leaf, which gives the control its record and its keys.
 - A Subscription lasts while `subscriptions` returns it, and a Mount while the view
   issues it. So work that lasts while the Model is in some state, such as a hold on the
   page while a drag lasts, is issued only while that state holds, and its release ends

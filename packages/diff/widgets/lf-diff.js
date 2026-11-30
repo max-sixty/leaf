@@ -1834,16 +1834,18 @@ const Connect = Mount.makeStream(
                 revealing.splice(revealing.indexOf(reveal), 1);
                 reveal.done();
               }
-              // The files shown, their folds, whether their rows have loaded, and their
-              // expanded gaps, which seat threads: an unloaded, closed, or collapsed gap
-              // seats none on its lines, so Leaf asks for the seats again. Expand all
-              // folds every file in one draw, which asks once.
+              // The files shown, whether each seats threads on its lines, and their
+              // expanded gaps: a file closed or still loading its rows seats none, nor
+              // does a collapsed gap, so Leaf asks for the seats again once a file both
+              // stands open and holds its rows. A file opening ahead of its rows changes
+              // no seat, so Expand all, which folds every file in one draw and loads
+              // their rows in another, asks once.
               const seating = (files) =>
                 files
                   .filter((file) => !file.filtered)
                   .map(
                     (file) =>
-                      `${file.path}\t${file.open}\t${file.loaded}\t${file.expanded}`,
+                      `${file.path}\t${file.open && file.loaded}\t${file.expanded}`,
                   )
                   .join("\n");
               if (seating(was.files) !== seating(next.files)) layoutChanged(host);

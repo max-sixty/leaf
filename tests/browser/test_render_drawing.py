@@ -890,7 +890,7 @@ def test_draw_mode_leaves_chrome_controls_usable(browser, serve):
 
 
 def test_draw_mode_keeps_the_separate_design_mode_binding(browser, serve):
-    """Adding Draw on w does not move the existing layer-review mode off l."""
+    """Pressing l toggles Design mode and leaves Draw mode off."""
     page = open_page(browser, serve(TARGETS_PAGE))
 
     page.keyboard.press("l")

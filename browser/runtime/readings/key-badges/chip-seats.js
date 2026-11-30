@@ -38,10 +38,28 @@ const plane = (target) => {
 
 let mounts = 0;
 
+/** Mounts `chip` into `node`, an empty node the caller owns, drawn from `props` at
+ *  once: its root, for later props, and what closes it. A chip that fails stands as an
+ *  empty box and reports its failure. */
+export function mountChip(chip, props, node) {
+  const scope = Scope.makeUnsafe();
+  const root = Effect.runSync(
+    mountRoot(chip, props, node, {
+      key: `chip-${++mounts}`,
+      fallback: (failure, h) => {
+        queueMicrotask(() => reportError(Cause.squash(failure.cause)));
+        return h.span;
+      },
+    }).pipe(Scope.provide(scope)),
+  );
+  return { root, close: () => Effect.runSync(Scope.close(scope, Exit.void)) };
+}
+
 export function chipSeats(root, chip) {
   const set = paintSet(root);
   const seats = new Map(); // key → seat
-  const drawn = new Map(); // seat → its chip's root
+  // seat → its chip's root
+  const drawn = new Map();
 
   // The seat for `key`, made where there is none, in the document so the chip it is
   // given can be read before it is seated.
@@ -57,9 +75,8 @@ export function chipSeats(root, chip) {
   }
 
   function remove(seat) {
-    const chipRoot = drawn.get(seat);
+    drawn.get(seat)?.close();
     drawn.delete(seat);
-    if (chipRoot) Effect.runSync(Scope.close(chipRoot.scope, Exit.void));
     seat.remove();
   }
 
@@ -74,17 +91,7 @@ export function chipSeats(root, chip) {
         standing.root.setProps(props);
         return at;
       }
-      const scope = Scope.makeUnsafe();
-      const chipRoot = Effect.runSync(
-        mountRoot(chip, props, at, {
-          key: `chip-${++mounts}`,
-          fallback: (failure, h) => {
-            queueMicrotask(() => reportError(Cause.squash(failure.cause)));
-            return h.span;
-          },
-        }).pipe(Scope.provide(scope)),
-      );
-      drawn.set(at, { root: chipRoot, scope });
+      drawn.set(at, mountChip(chip, props, at));
       return at;
     },
     // The seat for `key`, if one is seated.

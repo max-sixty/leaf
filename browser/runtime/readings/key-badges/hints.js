@@ -11,14 +11,19 @@
    names, and the map is read and seated again once the scroll settles, so a target
    arriving mid-scroll is named at rest rather than on the frame it appears.
    A candidate is revalidated against a fresh reading before it is taken, so a target
-   that left the scene cannot be worked by a stale label. Disabled character routes
+   that left the scene cannot be worked by a stale label. Taking a visible chip leaves a
+   brief pressed-state afterimage at its viewport seat while the action runs immediately
+   (the user chose this zero-delay fade over a pre-action beat, a target flash, or a
+   panel chord echo, keeping input unblocked and finishing the pressed-keycap grammar
+   multi-letter codes already begin). Disabled character routes
    remove their chips and spoken codes; the target inventory and Tab/Enter walk remain.
 
    What the members are, what taking one does, and where chrome stands belong to the
    caller, which also names the class and marks of its chips (`ChipFace`). Everything
    above is here once, and so is how a chip draws: one Effect UI component
    (`HintChip`) in each member's seat (chip-seats.js), drawn from the member's code,
-   the letters typed and where the walk stands.
+   the letters typed and where the walk stands, and another (`TakenChip`) for the
+   afterimage a taken chip leaves.
 
    A hint code is generated from a caller-owned alphabet. Replacing one leaf with all of
    its children keeps the result prefix-free while leaving most targets on one letter;
@@ -52,10 +57,13 @@ import {
 import { afterDraw } from "../effect-root.js";
 import { saying } from "../../dom/keyboard/control-keys.js";
 import { clamp, overlaps, overlapsAcross } from "../../dom/rect.js";
-import { chipSeats } from "./chip-seats.js";
+import { chipSeats, mountChip } from "./chip-seats.js";
 import { coverBoxes, layoutWindow } from "../../dom/geometry.js";
 import { scrollDrawn, scrolling, watchScrollEnds } from "../../dom/arrivals.js";
 import { nextFrame } from "../../lib/frame-pass.js";
+import { layoutPx } from "../../lib/keeps.js";
+import { motionTime } from "../../lib/motion-timing.js";
+import { motionPlays, playMotion } from "../../dom/motion.js";
 import { announce } from "../../transport/notifications.js";
 import { repaint } from "../../dom/repaint.js";
 
@@ -505,9 +513,9 @@ const HintChipProps = Schema.Struct({
   inside: Schema.Boolean,
   marks: Schema.Record(Schema.String, Schema.String),
 });
-const TAKE = keySequenceModel([
-  { text: spell("Enter"), keys: [spell("Enter")], state: "neutral", spoken: "Enter" },
-]);
+const ENTER = { text: spell("Enter"), keys: [spell("Enter")], spoken: "Enter" };
+const TAKE = keySequenceModel([{ ...ENTER, state: "neutral" }]);
+const TAKEN = keySequenceModel([{ ...ENTER, state: "pressed" }]);
 const HintChip = Html.component({
   name: "HintChip",
   props: HintChipProps,
@@ -536,6 +544,25 @@ const HintChip = Html.component({
             KeySequence(h, keySequenceModel(progressSteps([...code], [...typed]))),
           );
   },
+});
+
+// The afterimage a taken chip leaves (`flashChip`): its keys, every one pressed, in the
+// box the session stands where the chip stood.
+const TakenChip = Html.component({
+  name: "TakenChip",
+  props: Schema.Struct({ code: Schema.String, native: Schema.Boolean }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) =>
+    KeySequence(
+      h,
+      h.props.native
+        ? TAKEN
+        : keySequenceModel(progressSteps([...h.props.code], [...h.props.code])),
+    ),
 });
 
 // What a caller says of each member's chip: the key that keeps its seat from one
@@ -608,6 +635,71 @@ export function createHintSession({
   // The row that takes the member the walk stands on (`walkRows`), whose key a heard
   // member says.
   let choosing = [];
+  // The fading pressed-chip afterimage of the last taken hint, if one is still playing:
+  // what puts away its node and the root drawing in it (`TakenChip`), and its motion.
+  let confirming = null;
+
+  function clearConfirm() {
+    if (!confirming) return;
+    const { putAway, animation } = confirming;
+    confirming = null;
+    animation.cancel();
+    putAway();
+  }
+
+  function flashChip(candidate) {
+    clearConfirm();
+    if (!motionPlays()) return;
+    const [plan] = layout([candidate]);
+    const seat = plan ? seats.seated(plan.face.key) : null;
+    const chip = seat?.firstElementChild;
+    if (!seat || !(chip instanceof HTMLElement) || seat.style.visibility === "hidden")
+      return;
+    const duration = motionTime("--lf-motion-hint-confirm", layer);
+    if (!(duration > 0)) return;
+    const rect = chip.getBoundingClientRect();
+    const ghost = document.createElement("span");
+    ghost.className = "lf-hint-confirm";
+    ghost.dataset.lfHintConfirm = candidate.code;
+    ghost.style.left = layoutPx(rect.left);
+    ghost.style.top = layoutPx(rect.top);
+    const taken = mountChip(
+      TakenChip,
+      { code: candidate.code, native: !enabled(candidate) },
+      ghost,
+    );
+    const putAway = () => {
+      taken.close();
+      ghost.remove();
+    };
+    layer.append(ghost);
+    const animation = playMotion(
+      ghost,
+      [
+        { opacity: 1, transform: "scale(1.08)", offset: 0, easing: "ease-out" },
+        { opacity: 1, transform: "scale(1)", offset: 0.43, easing: "ease-out" },
+        { opacity: 0, transform: "scale(0.98)", offset: 1 },
+      ],
+      { duration, easing: "linear" },
+    );
+    if (!animation) {
+      putAway();
+      return;
+    }
+    const record = { putAway, animation };
+    confirming = record;
+    const cleanup = () => {
+      if (confirming !== record) return;
+      confirming = null;
+      putAway();
+    };
+    animation.finished.then(cleanup, cleanup);
+  }
+
+  function confirm(code) {
+    const match = hinted().find((candidate) => candidate.code === code);
+    if (match) flashChip(match);
+  }
 
   const members = () => mapped;
   const hinted = () => mapped.filter(({ code }) => code.startsWith(prefix));
@@ -666,6 +758,7 @@ export function createHintSession({
   // walked meanwhile.
   let reading = null;
   function arm(then = () => {}) {
+    clearConfirm();
     armed = true;
     hold(read());
     const drawn = (reading = armingDrawn());
@@ -712,7 +805,10 @@ export function createHintSession({
     const current = read();
     const found =
       candidate && current.find((one) => identity(one) === identity(candidate));
-    if (found) return takeCandidate(found);
+    if (found) {
+      flashChip(candidate);
+      return takeCandidate(found);
+    }
     hold(current);
     announce("That target is no longer visible. The hints are reset.");
     repaint();
@@ -945,6 +1041,7 @@ export function createHintSession({
     armed: () => armed,
     backOneLetter,
     candidates: members,
+    confirm,
     disarm,
     invalidate,
     mount,

@@ -37,10 +37,6 @@ type Chip<Props> = Component.Component<
   Html.Elements,
   unknown
 >;
-type Drawn<Props> = {
-  root: Renderer.Root<object, never, Props>;
-  scope: Scope.Closeable;
-};
 
 let chipLevel = 0;
 const plane = (target: Element | null) => {
@@ -54,10 +50,28 @@ const plane = (target: Element | null) => {
 
 let mounts = 0;
 
+/** Mounts `chip` into `node`, an empty node the caller owns, drawn from `props` at
+ *  once: its root, for later props, and what closes it. A chip that fails stands as an
+ *  empty box and reports its failure. */
+export function mountChip<Props>(chip: Chip<Props>, props: Props, node: Element) {
+  const scope = Scope.makeUnsafe();
+  const root: Renderer.Root<object, never, Props> = Effect.runSync(
+    mountRoot(chip, props, node, {
+      key: `chip-${++mounts}`,
+      fallback: (failure, h) => {
+        queueMicrotask(() => reportError(Cause.squash(failure.cause)));
+        return h.span;
+      },
+    }).pipe(Scope.provide(scope)),
+  );
+  return { root, close: () => Effect.runSync(Scope.close(scope, Exit.void)) };
+}
+
 export function chipSeats<Props = never>(root: HTMLElement, chip?: Chip<Props>) {
   const set = paintSet(root);
   const seats = new Map<unknown, HTMLSpanElement>(); // key → seat
-  const drawn = new Map<HTMLElement, Drawn<Props>>(); // seat → its chip's root
+  // seat → its chip's root
+  const drawn = new Map<HTMLElement, ReturnType<typeof mountChip<Props>>>();
 
   // The seat for `key`, made where there is none, in the document so the chip it is
   // given can be read before it is seated.
@@ -73,9 +87,8 @@ export function chipSeats<Props = never>(root: HTMLElement, chip?: Chip<Props>) 
   }
 
   function remove(seat: HTMLElement) {
-    const chipRoot = drawn.get(seat);
+    drawn.get(seat)?.close();
     drawn.delete(seat);
-    if (chipRoot) Effect.runSync(Scope.close(chipRoot.scope, Exit.void));
     seat.remove();
   }
 
@@ -90,17 +103,7 @@ export function chipSeats<Props = never>(root: HTMLElement, chip?: Chip<Props>) 
         standing.root.setProps(props);
         return at;
       }
-      const scope = Scope.makeUnsafe();
-      const chipRoot = Effect.runSync(
-        mountRoot(chip, props, at, {
-          key: `chip-${++mounts}`,
-          fallback: (failure, h) => {
-            queueMicrotask(() => reportError(Cause.squash(failure.cause)));
-            return h.span;
-          },
-        }).pipe(Scope.provide(scope)),
-      );
-      drawn.set(at, { root: chipRoot, scope });
+      drawn.set(at, mountChip(chip, props, at));
       return at;
     },
     // The seat for `key`, if one is seated.

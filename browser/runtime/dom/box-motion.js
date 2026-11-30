@@ -139,7 +139,7 @@ import { inlineStyle, keeps } from "../lib/keeps.js";
 import { motionPlays, playMotion } from "./motion.js";
 import { motionEasing, motionTime } from "../lib/motion-timing.js";
 import { TEXT_FIELD } from "./control-selectors.js";
-import { VISIBLE_FOCUS_MARKS, onUserInput } from "./focus.js";
+import { VISIBLE_FOCUS_MARKS, flushFocusPaint, onUserInput } from "./focus.js";
 import { afterSettling } from "../base/rendering.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { contentRides, laidOutHeight } from "./scrolling.js";
@@ -152,7 +152,9 @@ import { shifted } from "./rect.js";
 function* stickers(scroller) {
   const walk = document.createTreeWalker(scroller, NodeFilter.SHOW_ELEMENT, {
     acceptNode: (node) => {
+      if (node instanceof SVGElement) return NodeFilter.FILTER_REJECT;
       const style = getComputedStyle(/** @type {Element} */ (node));
+      if (style.display === "none") return NodeFilter.FILTER_REJECT;
       if (style.position === "sticky") return NodeFilter.FILTER_ACCEPT;
       return scrollsBy(style) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
     },
@@ -193,11 +195,13 @@ export const CARRY = "--lf-box-carry";
 /** @type {"typing" | "press" | null} */
 let gesture = null;
 let gestures = 0;
+let gestureAt = 0;
 /** @param {Event} event */
 function beginGesture(event) {
   if (!["keydown", "pointerdown", "input", "touchstart", "click"].includes(event.type))
     return;
   gesture = event.type === "input" ? "typing" : "press";
+  gestureAt = performance.now();
   const own = ++gestures;
   afterSettling(() => {
     if (gestures === own) gesture = null;
@@ -736,8 +740,12 @@ export function boxMotion({
   ) {
     // A box no placement stands has nothing to move from.
     if (placement && !held()) return forget();
+    // A send hands focus back with `cause: "return"`, whose marks otherwise wait for
+    // `nextRender` — after a send's scroll or placement reads rings and field geometry.
+    if (theirs() === "send" || drawnFrom) flushFocusPaint();
     timing = { duration, easing };
     rebase();
+    const wasDrawn = drawnFrom !== null;
     if (drawnFrom) {
       rests = new Map([[box, drawnFrom]]);
       motions = new Map();
@@ -894,7 +902,19 @@ export function boxMotion({
     shapeUntil = compact ? 0.55 : 1;
     rtl = boxStyle.direction === "rtl";
     // Every part moves on one clock, through the one door for motion; it plays here,
-    // since this reading found that it does.
+    // since this reading found that it does. A fresh send anchors that clock to when its
+    // gesture began (`gestureAt`), so the first painted frame after the field empties is
+    // already moving rather than frozen at progress 0; cap the head start at one frame
+    // so slower prep (such as a comment send opening its card) still emerges smoothly.
+    const timeline = document.timeline.currentTime;
+    const origin =
+      progress === 1 &&
+      gesture !== null &&
+      (gesture === "send" || wasDrawn) &&
+      typeof timeline === "number" &&
+      Number.isFinite(timeline)
+        ? Math.max(gestureAt, timeline - 16)
+        : null;
     /** @param {Element} element @param {Keyframe[]} keyframes @param {string | null} [pseudoElement] */
     const start = (element, keyframes, pseudoElement = null) => {
       const animation = playMotion(element, keyframes, {
@@ -902,7 +922,11 @@ export function boxMotion({
         easing,
         pseudoElement,
       });
-      if (animation) running.push(animation);
+      if (animation) {
+        if (origin !== null && animation.playState === "running")
+          animation.startTime = origin;
+        running.push(animation);
+      }
       return animation;
     };
     /** @param {Box} from @param {Box} to @param {number} grow @param {Radii} radii @param {boolean} [compact] */
@@ -1055,21 +1079,27 @@ export function boxMotion({
     // Cancel any carrying ancestor: native scroll and landing already put its content
     // where it belongs, so inheriting that carry would move it away and back.
     /** @param {Part} part @param {Box} from */
-    function grow(part, from) {
+    const grow = (part, from) => {
       const to = part.box;
       motions.set(part.element, { from: to, to });
       carry(part, to);
+      // On a send in a foot-anchored box, the emptied composer below the scroller stays
+      // pinned to the box's foot, so room the scroller gains at its bottom is already
+      // open inside the box rather than growing outside it.
+      const bottom =
+        gesture === "send" &&
+        near(boxFrom.bottom, boxAt.bottom) &&
+        to.bottom <= boxFrom.bottom + 0.5
+          ? 0
+          : to.bottom - from.bottom;
       cutFrom(
         part.element,
-        [
-          from.top - to.top,
-          to.right - from.right,
-          to.bottom - from.bottom,
-          from.left - to.left,
-        ].map((inset) => Math.max(0, inset)),
+        [from.top - to.top, to.right - from.right, bottom, from.left - to.left].map(
+          (inset) => Math.max(0, inset),
+        ),
         radiiOf(part.style),
       );
-    }
+    };
 
     // Cut to the frame it stands in as the frame's edges reach it, on every side but
     // one it stands out of, and to each carried part beside it in that frame as that
@@ -1190,13 +1220,14 @@ export function boxMotion({
       // ride away frame by frame.
       hold(scroller, "overflowAnchor", "none");
       streams.set(scroller, { child: then.child, from: then.top, to });
+      const localDy = dy - carriedBy(0)(scroller)[1];
       for (const child of scroller.children)
         if (child.checkVisibility()) move(child, 0, dy);
       for (const stuck of stickers(scroller)) {
         const style = getComputedStyle(stuck);
         for (const [side, against] of /** @type {const} */ ([
-          ["top", -dy],
-          ["bottom", dy],
+          ["top", -localDy],
+          ["bottom", localDy],
         ]))
           if (style[side] !== "auto") {
             const at = Number.parseFloat(style[side]);

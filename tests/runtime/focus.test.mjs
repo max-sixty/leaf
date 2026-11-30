@@ -27,6 +27,7 @@ document.body.append(before);
 before.focus();
 const {
   closeLayer,
+  flushFocusPaint,
   focusDestination,
   focused,
   handBack,
@@ -176,6 +177,35 @@ test("the box a control names shows its focus while the control holds it", async
   await settled();
   assert.equal(box.hasAttribute("data-lf-control-focus"), false);
   assert.equal(box.hasAttribute("data-lf-control-focus-visible"), false);
+});
+
+test("flushing a pending return settles departed box marks without dropping shared focus-within", async () => {
+  const { box, first, second } = scene();
+  first.style.setProperty("--lf-focus-box", "section");
+  focusDestination(first, "move");
+  await settled();
+  assert.equal(box.hasAttribute("data-lf-control-focus-visible"), true);
+  const writes = [];
+  const observer = new MutationObserver((records) => writes.push(...records));
+  observer.observe(box, { attributes: true, subtree: true });
+  focusDestination(second, "return");
+  await Promise.resolve();
+  assert.equal(box.hasAttribute("data-lf-control-focus-visible"), true);
+  assert.equal(second.hasAttribute("data-lf-focus"), false);
+  flushFocusPaint();
+  writes.push(...observer.takeRecords());
+  observer.disconnect();
+  assert.equal(box.hasAttribute("data-lf-control-focus"), false);
+  assert.equal(box.hasAttribute("data-lf-control-focus-visible"), false);
+  assert.equal(box.hasAttribute("data-lf-focus-within"), true);
+  assert.equal(second.hasAttribute("data-lf-focus"), true);
+  assert.equal(
+    writes.some(
+      ({ target, attributeName }) =>
+        target === box && attributeName === "data-lf-focus-within",
+    ),
+    false,
+  );
 });
 
 test("a control that stops naming its box while it holds focus takes the box's marks off", async () => {

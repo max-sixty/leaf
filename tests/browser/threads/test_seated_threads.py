@@ -635,10 +635,11 @@ def test_settling_a_long_diff_thread_by_key_keeps_it_in_view(browser, serve):
     expect(thread).to_be_focused()
     with sending(page, "the resolve"):
         page.keyboard.press("r")
+    expect(thread).to_be_hidden()
+    expect(page.locator("lf-diff .lf-resolved-summary")).to_be_focused()
     rendered(page)
     scroll_settled(page)
     assert focus_clear_of_the_panel(page), "the resolved thread left the window"
-    expect(page.locator("lf-diff .lf-resolved-summary")).to_be_focused()
     page.keyboard.press("Enter")
     thread.focus()
     with sending(page, "the reopen"):

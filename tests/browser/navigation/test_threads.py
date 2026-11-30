@@ -16,6 +16,7 @@ from render_harness import (
     before_landing_frame,
     command_reference_rows,
     comment_note,
+    held_frames,
     holding,
     leaf_page,
     open_page,
@@ -118,6 +119,18 @@ def test_the_thread_panel_and_a_page_thread_carry_names(browser, serve):
     )
 
 
+# Where the thread card stands against its anchor in the window, or nothing while the
+# card isn't shown.
+ARRIVAL_FRAME = """() => {
+  const card = document.querySelector('.lf-margin-preview');
+  if (!card?.checkVisibility()) return null;
+  const box = card.getBoundingClientRect();
+  const target = document.querySelector('#destination').getBoundingClientRect();
+  return {top: box.top, bottom: box.bottom, height: box.height,
+    targetTop: target.top, targetBottom: target.bottom, head: 0, foot: innerHeight};
+}"""
+
+
 # Each direction once. A window too narrow for the rail opens threads in the
 # floating panel, never a card.
 @pytest.mark.parametrize("from_below", [False, True], ids=["down", "up"])
@@ -138,33 +151,26 @@ def test_an_offscreen_thread_card_arrives_with_its_anchor(browser, serve, from_b
     )
     resized(page, 1440, 900)
     page.evaluate(
-        """below => {
-          scrollTo({top: below ? document.scrollingElement.scrollHeight : 0,
-            behavior: 'instant'});
-          window.arrivalFrames = [];
-          window.sampleArrival = true;
-          const sample = () => {
-            const card = document.querySelector('.lf-margin-preview');
-            if (card?.checkVisibility()) {
-              const box = card.getBoundingClientRect();
-              const target = document.querySelector('#destination').getBoundingClientRect();
-              window.arrivalFrames.push({top: box.top, bottom: box.bottom,
-                height: box.height, targetTop: target.top, targetBottom: target.bottom,
-                head: 0,
-                foot: innerHeight});
-            }
-            if (window.sampleArrival) requestAnimationFrame(sample);
-          };
-          requestAnimationFrame(sample);
-        }""",
+        "below => scrollTo({top: below ? document.scrollingElement.scrollHeight : 0,"
+        " behavior: 'instant'})",
         from_below,
     )
-    page.keyboard.press("t")
+    rendered(page)
+    # Each frame of the glide is held and stepped, so a starved host that would draw
+    # the whole glide in one frame still shows every frame of it to the reading.
+    frames = []
+    with held_frames(page) as step:
+        page.keyboard.press("t")
+        scrolls = [page.evaluate("scrollY")]
+        for _ in range(60):
+            step()
+            if reading := page.evaluate(ARRIVAL_FRAME):
+                frames.append(reading)
+            scrolls.append(page.evaluate("scrollY"))
+            if len(set(scrolls[-4:])) == 1 and scrolls[-1] != scrolls[0]:
+                break
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
     scroll_settled(page)
-    frames = page.evaluate(
-        "() => { window.sampleArrival = false; return arrivalFrames; }"
-    )
     distant = [
         frame
         for frame in frames

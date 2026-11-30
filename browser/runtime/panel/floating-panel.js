@@ -5453,9 +5453,9 @@ export function createFloatingPanel({
       // A view Effect UI draws (`drawnView`) draws its new props a microtask later, so
       // the hold puts the user back again once that draw commits.
       if (opening.views.size)
-        void Promise.all([...opening.views.values()].map(({ view }) => view.committed())).then(
-          () => focusHold.restore?.(focusHold.view),
-        );
+        void Promise.all(
+          [...opening.views.values()].map(({ view }) => view.committed()),
+        ).then(() => focusHold.restore?.(focusHold.view));
     }
     drawing.drawn = true;
     regionViews();

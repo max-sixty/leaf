@@ -276,7 +276,6 @@ interface DocumentEventMap {
     title: string;
     description: string;
     travels: boolean;
-    from: Element | null;
   }>;
   /** The margin has laid out its rows. */
   "lf-margin-layout": CustomEvent<null>;

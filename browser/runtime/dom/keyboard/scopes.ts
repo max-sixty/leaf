@@ -392,14 +392,9 @@ function reflectButton(control: HTMLButtonElement) {
       try {
         followingFocus(() => {
           // A button nothing can run is let go by the pass this marks.
-          const [first, ...rest] = commandsAt(read);
-          if (!first) return;
-          const command = chosenCommand([first, ...rest]);
-          const { scope, row, entry } = command;
-          const disabled =
-            (scope.when && !scope.when()) ||
-            !commandAvailable(row, entry === row ? null : entry);
-          keeps(read, "aria-disabled", disabled ? "true" : null);
+          const command = pressedCommand(read);
+          if (command !== undefined)
+            keeps(read, "aria-disabled", command ? null : "true");
         });
       } catch (error) {
         failure = error;
@@ -424,6 +419,7 @@ function claimButton(control: HTMLButtonElement) {
   controlAvailabilityOutput(control, BUTTON_AVAILABILITY, {
     disabled: true,
     ariaDisabled: true,
+    runs: () => Boolean(pressedCommand(control)),
   });
   if (control.disabled) control.disabled = false;
   rememberScopedElement(control);
@@ -434,7 +430,6 @@ type Invoked = {
   title: string;
   description: string;
   travels: boolean;
-  from: Element | null;
 };
 // The gesture a run belongs to, while it runs: what it will say it ran.
 let gesture: Invoked | null = null;
@@ -445,16 +440,16 @@ let gesture: Invoked | null = null;
 // interaction log records it, and whether it takes the user somewhere (`travels`), as
 // the suite's shift watch reads it. A command run while another runs, as the button a
 // key presses or the command the reference lists, is that gesture's: the gesture says
-// the innermost ran, under the key the user pressed and from where they pressed it,
-// and that it travelled if any step did. Each command's words are read as it starts,
-// since its run changes them. `title` names a step the row takes in place of its
-// `run`, as a close request's `keep`.
+// the innermost ran, under the key the user pressed (`key`, none for a press of a
+// control or a pick from a list), and that it travelled if any step did. Each
+// command's words are read as it starts, since its run changes them. `title` names a
+// step the row takes in place of its `run`, as a close request's `keep`.
 export function invoke(
   invocation: {
     id: string;
     row: Command;
     entry: { route: CommandRoute | null };
-    binding: string | undefined;
+    key: string | undefined;
   },
   run: () => unknown,
   from: Element | null,
@@ -465,11 +460,10 @@ export function invoke(
   const outer = gesture;
   gesture = {
     id: invocation.id,
-    binding: outer ? outer.binding : invocation.binding,
+    binding: outer ? outer.binding : invocation.key,
     title: title ?? titleOf(route?.title === undefined ? row : route),
     description: descriptionOf(route?.description === undefined ? row : route),
     travels: Boolean(outer?.travels || row.travels),
-    from: outer ? outer.from : from,
   };
   try {
     run();
@@ -482,6 +476,19 @@ export function invoke(
       document.dispatchEvent(new window.CustomEvent("lf-command-invoked", { detail }));
   }
 }
+// The command a press of `control` runs now: undefined where no row runs its press, and
+// null where the one that does is unavailable. A row that only presses the button asks
+// the same (`claimButton`).
+function pressedCommand(control: HTMLButtonElement) {
+  const [first, ...rest] = commandsAt(control);
+  if (!first) return undefined;
+  const command = chosenCommand([first, ...rest]);
+  const { scope, row, entry } = command;
+  return (!scope.when || scope.when()) &&
+    commandAvailable(row, entry === row ? null : entry)
+    ? command
+    : null;
+}
 function wireButton(control: HTMLButtonElement) {
   claimButton(control);
   if (wiredButtons.has(control)) return;
@@ -492,13 +499,13 @@ function wireButton(control: HTMLButtonElement) {
     // a reading, in the page or not.
     takeChanges();
     for (const source of [...dirtyElements, PAGE_SOURCE]) nameButtons(source);
-    const [first, ...rest] = commandsAt(control);
-    if (!first) return;
-    const { scope, row, entry, run } = chosenCommand([first, ...rest]);
-    const route = entry === row ? null : entry;
+    const command = pressedCommand(control);
+    if (command === undefined) return;
     event.preventDefault();
-    if ((scope.when && !scope.when()) || !commandAvailable(row, route)) return;
-    invoke({ id: entry.id, row, entry: { route }, binding: undefined }, run, control);
+    if (!command) return;
+    const { row, entry, run } = command;
+    const route = entry === row ? null : entry;
+    invoke({ id: entry.id, row, entry: { route }, key: undefined }, run, control);
   });
 }
 // A button is pressed as soon as it can be reached, which can be before the frame that

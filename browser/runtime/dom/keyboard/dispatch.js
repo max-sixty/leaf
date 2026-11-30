@@ -121,6 +121,9 @@ import {
   excludedByInert,
 } from "../../lib/shadow-tree.js";
 
+// `key` is the key the user pressed, which the record names (scopes.js, `invoke`);
+// the run keeps the binding its result takes, as a route's own does.
+
 // The two questions a scope answers, named apart because the surfaces ask them apart: the
 // reference lists a scope the page *has* and filters its rows by liveness only where the user
 // is in it, while the dispatcher wants both at once. Spelled `!x || x()`
@@ -367,7 +370,7 @@ const invocation = (fields, run) => {
   return made;
 };
 
-function referencedInvocation(reference) {
+function referencedInvocation(reference, key) {
   if (!reference) return null;
   const current = referencedCommandEntry(reference);
   if (!current || !scopesAt(reference.source).includes(reference.scope)) return null;
@@ -379,7 +382,7 @@ function referencedInvocation(reference) {
           id: reference.id,
           row: reference.row,
           entry: current,
-          binding: reference.binding ?? undefined,
+          key,
           native: false,
         },
         run,
@@ -387,14 +390,14 @@ function referencedInvocation(reference) {
     : null;
 }
 
-function invocationFor(row, binding, command, recovered = null) {
+function invocationFor(row, binding, command, recovered = null, key = undefined) {
   if (!command || !live(row)) return null;
   const current = commandEntries(row, binding === undefined ? [] : [binding]).find(
     ({ id }) => id === command.id,
   );
   if (!current) return null;
   const reference = routedCommand(current.route);
-  if (reference) return referencedInvocation(reference);
+  if (reference) return referencedInvocation(reference, key);
   const nativeControl = recovered ?? word(current.route?.control ?? row.control);
   const run = commandRun(row, current.route?.binding ?? binding, nativeControl);
   return run
@@ -403,7 +406,7 @@ function invocationFor(row, binding, command, recovered = null) {
           id: command.id ?? row.id,
           row,
           entry: current,
-          binding,
+          key,
           native: Boolean(row.native),
         },
         run,
@@ -436,7 +439,8 @@ function unclaimedScopes(binding) {
 // an ordinary declined key. Startup capture and real dispatch share every scope,
 // claim, contribution, and native-control check.
 const INPUT_PENDING = Symbol("command input pending");
-function resolveKey(ev) {
+// `pressed` where the user pressed `ev`, rather than asking what a press would do.
+function resolveKey(ev, pressed = true) {
   const recovered = recoveredLabelFocus(ev);
   const nearer = shadow();
   for (const scope of stack(answers("Escape", ev) ? "Escape" : null)) {
@@ -450,7 +454,13 @@ function resolveKey(ev) {
       const entries = commandEntries(row, [binding], { includeUnavailable: true });
       pending ||= entries.some(({ route }) => !commandReady(row, route));
       const entry = commandEntries(row, [binding])[0];
-      const invocation = invocationFor(row, binding, entry, recovered);
+      const invocation = invocationFor(
+        row,
+        binding,
+        entry,
+        recovered,
+        pressed ? binding : undefined,
+      );
       if (!invocation) continue;
       if (matched)
         throw new Error(
@@ -479,6 +489,7 @@ const invocationNow = (binding) => {
       metaKey: mods.includes("Mod"),
       altKey: mods.includes("Alt"),
     }),
+    false,
   );
   return matched && matched !== INPUT_PENDING ? matched : null;
 };

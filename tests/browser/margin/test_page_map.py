@@ -1106,7 +1106,8 @@ def test_a_mouse_finds_page_map_under_navigate_only_where_the_rail_falls(
 def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, opener):
     """Where the rail falls the markers are pins, small targets over the content, and
     the whole map opens as a touch-sized index beside them: by `g Shift+P`, or for a
-    finger, which has no keys, from the leaf's menu under Navigate."""
+    finger, which has no keys, from the leaf's menu under Navigate, which runs the same
+    command and says so under no key."""
     context = (
         browser.new_context(
             viewport={"width": 390, "height": 760}, has_touch=True, is_mobile=True
@@ -1126,6 +1127,13 @@ def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, ope
     ).to_be_visible()
 
     before = page.evaluate("() => document.scrollingElement.scrollTop")
+    page.evaluate(
+        """() => {
+          window.said = [];
+          document.addEventListener('lf-command-invoked', ({detail}) =>
+            window.said.push([detail.id, detail.binding ?? null]));
+        }"""
+    )
     if opener == "keyboard":
         page.keyboard.press("g")
         page.keyboard.press("Shift+p")
@@ -1133,6 +1141,11 @@ def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, ope
         press_visible(page, panel_control(page, "map", at="navigate"), touch=True)
     dialog = page.locator(".lf-page-map-dialog")
     expect(dialog).to_be_visible()
+    assert page.evaluate("window.said") == (
+        [["navigation.go-to.open", "g"], ["navigation.page-map", "Shift+p"]]
+        if opener == "keyboard"
+        else [["navigation.page-map", None]]
+    )
     # A finger arrives on the first row, where a soft keyboard would cover the list.
     expect(
         dialog.locator("button.lf-page-map-action").first

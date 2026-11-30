@@ -78,6 +78,7 @@ import {
 } from "../dom/focus.js";
 import { iconAttributes, iconMarkup } from "../lib/icon-paths.js";
 import { keys, paintKeys, paintKeysWithin } from "../dom/keyboard/scopes.js";
+import { pressCommand } from "../dom/keyboard/dispatch.js";
 import { coarsePointer } from "../base/pointer.js";
 import { rowWalk } from "../records/walk-position.js";
 import { asSearchField } from "../dom/control-labels.js";
@@ -551,7 +552,7 @@ export function createPageMapDialog({
     command: "navigation.page-map",
     offered: () => entries.length > 0,
     group: () => (railStands() ? "keys" : "navigate"),
-    press: () => openPageMap(),
+    press: () => pressCommand("navigation.page-map"),
   });
 
   const pageMapIsActive = () => dialog.open || Boolean(activeInAnnotations?.());

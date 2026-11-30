@@ -125,11 +125,13 @@ type Scope = import("./bindings.js").Scope & {
   escapeBoundary?: boolean;
   activation?: ((binding: string) => boolean) | null;
 };
+// `key` is the key the user pressed, which the record names (scopes.js, `invoke`);
+// the run keeps the binding its result takes, as a route's own does.
 type Invocation = {
   id: string;
   row: Command;
   entry: CommandEntry;
-  binding: string | undefined;
+  key: string | undefined;
   run: () => unknown;
   native: boolean;
 };
@@ -400,7 +402,10 @@ const invocation = (fields: Omit<Invocation, "run">, run: () => unknown) => {
   return made;
 };
 
-function referencedInvocation(reference: CommandReference | null): Invocation | null {
+function referencedInvocation(
+  reference: CommandReference | null,
+  key: string | undefined,
+): Invocation | null {
   if (!reference) return null;
   const current = referencedCommandEntry(reference);
   if (!current || !scopesAt(reference.source).includes(reference.scope)) return null;
@@ -412,7 +417,7 @@ function referencedInvocation(reference: CommandReference | null): Invocation | 
           id: reference.id,
           row: reference.row,
           entry: current,
-          binding: reference.binding ?? undefined,
+          key,
           native: false,
         },
         run,
@@ -425,6 +430,7 @@ function invocationFor(
   binding: string | undefined,
   command: Pick<CommandEntry, "id"> | null | undefined,
   recovered: Element | null = null,
+  key: string | undefined = undefined,
 ): Invocation | null {
   if (!command || !live(row)) return null;
   const current = commandEntries(row, binding === undefined ? [] : [binding]).find(
@@ -432,7 +438,7 @@ function invocationFor(
   );
   if (!current) return null;
   const reference = routedCommand(current.route);
-  if (reference) return referencedInvocation(reference);
+  if (reference) return referencedInvocation(reference, key);
   const nativeControl = recovered ?? word(current.route?.control ?? row.control);
   const run = commandRun(row, current.route?.binding ?? binding, nativeControl);
   return run
@@ -441,7 +447,7 @@ function invocationFor(
           id: command.id ?? row.id,
           row,
           entry: current,
-          binding,
+          key,
           native: Boolean(row.native),
         },
         run,
@@ -474,7 +480,11 @@ function unclaimedScopes(binding: string) {
 // an ordinary declined key. Startup capture and real dispatch share every scope,
 // claim, contribution, and native-control check.
 const INPUT_PENDING = Symbol("command input pending");
-function resolveKey(ev: KeyboardEvent): Invocation | typeof INPUT_PENDING | null {
+// `pressed` where the user pressed `ev`, rather than asking what a press would do.
+function resolveKey(
+  ev: KeyboardEvent,
+  pressed = true,
+): Invocation | typeof INPUT_PENDING | null {
   const recovered = recoveredLabelFocus(ev);
   const nearer = shadow();
   for (const scope of stack(answers("Escape", ev) ? "Escape" : null)) {
@@ -488,7 +498,13 @@ function resolveKey(ev: KeyboardEvent): Invocation | typeof INPUT_PENDING | null
       const entries = commandEntries(row, [binding], { includeUnavailable: true });
       pending ||= entries.some(({ route }) => !commandReady(row, route));
       const entry = commandEntries(row, [binding])[0];
-      const invocation = invocationFor(row, binding, entry, recovered);
+      const invocation = invocationFor(
+        row,
+        binding,
+        entry,
+        recovered,
+        pressed ? binding : undefined,
+      );
       if (!invocation) continue;
       if (matched)
         throw new Error(
@@ -518,6 +534,7 @@ const invocationNow = (binding: string): Invocation | null => {
       metaKey: mods.includes("Mod"),
       altKey: mods.includes("Alt"),
     }),
+    false,
   );
   return matched && matched !== INPUT_PENDING ? matched : null;
 };

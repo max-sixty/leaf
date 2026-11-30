@@ -20,6 +20,7 @@ from render_cases_navigation import (
     go_to_address,
 )
 from render_harness import (
+    BOARD_PAGE,
     LONG_PAGE,
     RELEASE_FOCUS,
     held_frames,
@@ -29,6 +30,7 @@ from render_harness import (
     scroll_settled,
     shown,
     spine_sidebar,
+    tab_onto,
     told,
 )
 
@@ -724,6 +726,24 @@ SAID_AND_CONFIRMED = """() => {
           window.confirmed += 1;
   }).observe(document.documentElement, { childList: true, subtree: true });
 }"""
+
+
+def test_g_on_a_control_that_holds_escape_arms_nothing_and_says_nothing_ran(
+    browser, serve
+):
+    """A control holding Escape for a step of its own, as a grabbed card does, would
+    give one Escape two owners under an armed Go-to, so `g` there is no command: it
+    arms nothing, and nothing says Go-to opened."""
+    page = open_page(browser, serve(BOARD_PAGE))
+    tab_onto(page.get_by_role("button", name="Move: Squirrel baffle — Todo"))
+    page.keyboard.press("Enter")
+    expect(page.locator(".lf-live")).to_contain_text("Squirrel baffle grabbed")
+    page.evaluate(SAID_AND_CONFIRMED)
+    page.keyboard.press("g")
+    rendered(page)
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    assert page.evaluate("window.said") == []
+    page.keyboard.press("Escape")
 
 
 def test_go_to_stands_a_jump_wearing_its_key_at_each_edge_the_page_can_reach(

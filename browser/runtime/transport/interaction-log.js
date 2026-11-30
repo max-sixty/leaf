@@ -370,17 +370,9 @@ if (url !== null) {
   ]) {
     window.addEventListener(type, (event) => enqueue(describe(event)), true);
   }
-  // A command is said once its run has returned: its focus is where the press came
-  // from (`from`), and its scroll the page's at that moment.
-  document.addEventListener("lf-command-invoked", (event) => {
-    const { from, ...said } = event.detail;
-    enqueue({
-      ...said,
-      type: "command",
-      focus: from ? { target: locator(from), node: nodeIdentity(from) } : null,
-      scroll: [window.scrollX, window.scrollY],
-    });
-  });
+  document.addEventListener("lf-command-invoked", (event) =>
+    enqueue({ ...event.detail, type: "command" }),
+  );
   const observer = new window.PerformanceObserver((list) => {
     for (const resource of list.getEntries()) {
       if (!(resource instanceof PerformanceResourceTiming)) continue;

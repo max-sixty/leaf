@@ -362,14 +362,14 @@ export const labelOf = (row: Command) => {
 // Native and contribution painters identify their derived fields here. Availability
 // never reads its own previous paint as an input; source ARIA and disabled fieldsets
 // remain platform constraints. Each owner removes its claim when handing a node back.
-const controlOutputs: WeakMap<
-  Element,
-  Map<symbol, { disabled: boolean; ariaDisabled: boolean }>
-> = new WeakMap();
+// An owner that runs the control's press also says whether a press runs now (`runs`),
+// which a row that only presses the control asks.
+type ControlOutput = { disabled: boolean; ariaDisabled: boolean; runs?: () => boolean };
+const controlOutputs: WeakMap<Element, Map<symbol, ControlOutput>> = new WeakMap();
 export function controlAvailabilityOutput(
   control: Element,
   owner: symbol,
-  fields: { disabled: boolean; ariaDisabled: boolean } | null = null,
+  fields: ControlOutput | null = null,
 ) {
   let outputs = controlOutputs.get(control);
   if (!fields) {
@@ -387,11 +387,15 @@ function disabledByFieldset(control: Element) {
   }
   return false;
 }
-// A row that only presses a control reads it as the press would find it, Leaf's own
-// availability output included; the row that runs it owns that output.
+// A row that only presses a control asks the owner that runs its press, as the press
+// itself does, rather than the availability that owner last painted; with no such
+// owner, as where the control's own view hears the press, it reads the control as
+// drawn. The row that runs the press owns its output and doesn't read it back.
 function controlAvailable(control: Element | null | undefined, presses = false) {
   if (!control?.isConnected) return false;
-  const outputs = presses ? [] : [...(controlOutputs.get(control)?.values() ?? [])];
+  const outputs = [...(controlOutputs.get(control)?.values() ?? [])];
+  const runs = presses ? outputs.flatMap(({ runs }) => (runs ? [runs] : [])) : [];
+  if (runs.length) return runs.every((owner) => owner());
   const disabled = outputs.some((fields) => fields.disabled)
     ? disabledByFieldset(control)
     : control.matches(":disabled");

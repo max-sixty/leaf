@@ -381,7 +381,7 @@ export function createGoToSequence({
       const route = row && commandRoutes(row).find(({ id }) => id === edge.id);
       if (row && route)
         invoke(
-          { id: edge.id, row, entry: { route }, binding: undefined },
+          { id: edge.id, row, entry: { route }, key: undefined },
           () => goToEdge(edge),
           jump,
         );
@@ -811,9 +811,6 @@ export function createGoToSequence({
 
   /** @param {boolean} on */
   function setGoToSequence(on) {
-    // Armed over a control that has claimed Escape, one press would have two owners — the
-    // control's rung and the sequence's cancel — so the sequence refuses to arm there at all.
-    if (on && !goToActive && claimsEsc(focused())) return;
     // The map waits for a still scene, so the glides under way land at once, where the
     // map typed after them would read the page (dom/scrolling.js, `landGlides`); stopped
     // where they stood, `g` pressed as `t` set off left the page short of the thread.
@@ -1092,7 +1089,10 @@ export function createGoToSequence({
     keys: ["g"],
     description: "Show hints for targets, panels and page edges",
     title: "go to",
-    // No `when`: the window this press stands up always holds at least the page's edges.
+    // The window this press stands up always holds at least the page's edges. Armed
+    // over a control that has claimed Escape, one press would have two owners, the
+    // control's rung and the sequence's cancel, so the sequence doesn't arm there.
+    when: () => !claimsEsc(focused()),
     run: () => setGoToSequence(true),
     opens: () => GO_TO_SCOPE,
   };

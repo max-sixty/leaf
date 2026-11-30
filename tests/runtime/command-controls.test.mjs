@@ -30,6 +30,7 @@ import {
 import {
   activeCommandBinding,
   dispatchKey,
+  executeCommand,
   keyReady,
 } from "../../browser/runtime/dom/keyboard/dispatch.js";
 import { coarsePointer } from "../../browser/runtime/base/pointer.js";
@@ -596,7 +597,7 @@ test("a button runs the route and control its command names now", () => {
 
 // A gesture says which command it ran once its run has ended, in the words the command
 // had as it started, since its run may change them: a command that travels says so, and
-// a click carries no key and comes from the button it pressed.
+// a click carries no key.
 test("a click on a command's control says the command ran, in the words it started with", () => {
   const owner = document.createElement("section");
   const button = document.createElement("button");
@@ -623,7 +624,7 @@ test("a click on a command's control says the command ran, in the words it start
   reflectFirstScopes();
   try {
     button.click();
-    const [ran, { from, ...said }] = heard;
+    const [ran, said] = heard;
     assert.equal(ran, "ran");
     assert.deepEqual(said, {
       id: "probe.travel",
@@ -632,7 +633,6 @@ test("a click on a command's control says the command ran, in the words it start
       description: "",
       travels: true,
     });
-    assert.equal(from, button);
   } finally {
     document.removeEventListener("lf-command-invoked", hear);
     owner.remove();
@@ -686,9 +686,9 @@ test("a key that runs a command through another says once that the inner one ran
   }
 });
 
-// A key that only presses a button is live only while the button is, as the command
-// that runs the button says, so a press that command would refuse neither runs nor
-// says it ran.
+// A key that only presses a button is live while the button's command is, as the
+// press itself reads it, so a press that command would refuse neither runs nor says it
+// ran, and one it would take runs before any paint shows the button available.
 test("a key on a button whose command is unavailable neither runs nor says it ran", () => {
   const owner = document.createElement("section");
   owner.tabIndex = -1;
@@ -699,22 +699,57 @@ test("a key on a button whose command is unavailable neither runs nor says it ra
   const hear = (/** @type {Event} */ event) =>
     heard.push(/** @type {CustomEvent} */ (event).detail.id);
   document.addEventListener("lf-command-invoked", hear);
+  let live = true;
   keys(owner, "Refused", [
     {
       id: "probe.own",
       title: "Own",
       keys: ["o"],
       control: button,
-      when: () => false,
+      when: () => live,
       run: () => heard.push("ran"),
     },
     { id: "probe.alias", title: "Alias", keys: ["a"], control: button },
   ]);
   reflectFirstScopes();
+  const press = () =>
+    dispatchKey(new window.KeyboardEvent("keydown", { key: "a", cancelable: true }));
   try {
     owner.focus();
-    dispatchKey(new window.KeyboardEvent("keydown", { key: "a", cancelable: true }));
+    live = false;
+    press();
     assert.deepEqual(heard, []);
+    reflectFirstScopes();
+    live = true;
+    press();
+    assert.deepEqual(heard, ["ran", "probe.own"]);
+  } finally {
+    document.removeEventListener("lf-command-invoked", hear);
+    owner.remove();
+  }
+});
+
+// The record names the key the user pressed, and none where they pressed none, as a
+// pick from the command reference runs a command without its key.
+test("a command run from the reference names no key", () => {
+  const owner = document.createElement("section");
+  owner.tabIndex = -1;
+  document.body.append(owner);
+  const heard = [];
+  const hear = (/** @type {Event} */ event) => {
+    const { id, binding } = /** @type {CustomEvent} */ (event).detail;
+    heard.push(`${id} ${binding}`);
+  };
+  document.addEventListener("lf-command-invoked", hear);
+  keys(owner, "Picked", [
+    { id: "probe.picked", title: "Picked", keys: ["p"], run: () => heard.push("ran") },
+  ]);
+  reflectFirstScopes();
+  try {
+    owner.focus();
+    executeCommand("probe.picked");
+    dispatchKey(new window.KeyboardEvent("keydown", { key: "p", cancelable: true }));
+    assert.deepEqual(heard, ["ran", "probe.picked undefined", "ran", "probe.picked p"]);
   } finally {
     document.removeEventListener("lf-command-invoked", hear);
     owner.remove();
@@ -1455,7 +1490,8 @@ test("a batched contribution focus uses the completed render without publishing 
   }
 });
 
-// A projected entry invokes the same keyed command as the keyboard route.
+// A projected entry invokes the same keyed command as the keyboard route, and says it
+// ran as any press of a command's control does.
 test("a contribution invokes its declared command and derives refusal from it", async () => {
   const { registerContribution } =
     await import("../../browser/runtime/features/contributions.js");
@@ -1488,6 +1524,12 @@ test("a contribution invokes its declared command and derives refusal from it", 
   });
   const control = document.createElement("button");
   target.append(control);
+  const said = [];
+  const hear = (/** @type {Event} */ event) => {
+    const { id, binding } = /** @type {CustomEvent} */ (event).detail;
+    said.push(`${id} ${binding}`);
+  };
+  document.addEventListener("lf-command-invoked", hear);
   assert.equal(
     registration.activate("apply", {
       origin: control,
@@ -1496,7 +1538,9 @@ test("a contribution invokes its declared command and derives refusal from it", 
     }),
     true,
   );
+  document.removeEventListener("lf-command-invoked", hear);
   assert.deepEqual(received, ["x"]);
+  assert.deepEqual(said, ["probe.projected undefined"]);
   available = false;
   paintKeys();
   reflectKeys();

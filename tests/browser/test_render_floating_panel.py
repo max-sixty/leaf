@@ -4143,6 +4143,28 @@ def test_a_pointer_folds_the_panel_from_its_corner(browser, serve):
     assert page.evaluate("window.invoked") == "panel.floating.fold"
 
 
+def test_enter_in_the_menu_s_search_says_once_which_command_it_ran(browser, serve):
+    """Enter in the menu's search presses the first row it found, which hands the user
+    back the place they had and runs its command: one gesture, said once, as the row's
+    command under Enter."""
+    page = floating(browser, serve(LONG_PAGE, comments=1))
+    panel_menu(page)
+    page.evaluate(
+        """() => {
+          window.said = [];
+          document.addEventListener('lf-command-invoked', ({detail}) =>
+            window.said.push([detail.id, detail.binding ?? null]));
+        }"""
+    )
+    page.keyboard.type("Capture area")
+    rendered(page)
+    page.keyboard.press("Enter")
+    expect(page.locator("html")).to_have_attribute("data-lf-region-capture", "")
+    assert page.evaluate("window.said") == [["capture.region.open", "Enter"]]
+    page.keyboard.press("Escape")
+    expect(page.locator("html")).not_to_have_attribute("data-lf-region-capture", "")
+
+
 def test_obligations_are_answered_where_they_are_read_on_me(browser, serve):
     """On Me lists what waits on the user, and each obligation takes its answer there, by the
     widget's own choice: the event is the widget's action. The answered card keeps its

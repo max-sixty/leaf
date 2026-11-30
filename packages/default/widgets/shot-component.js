@@ -773,7 +773,7 @@ const settles = (result) =>
 // pair shows before its reading. A new pair waits for its reading, and in Pixels for
 // its mask too, so the frames, outlines and mask on screen always describe one pair. A
 // refused pair never shows, so its refusal stands beside the last pair that did.
-export function settled(model, props, queries) {
+function settled(model, props, queries) {
   const capture = fresh(queries.capture);
   if (!capture || !replacement(model, props)) return model.shown;
   const next = { sources: capture.sources, metadata: capture.metadata };

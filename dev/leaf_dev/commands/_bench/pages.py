@@ -186,6 +186,35 @@ def playground_sections(n: int) -> str:
     )
 
 
+def suggestion_sections(n: int) -> str:
+    """`n` sections, each a heading and a suggestion that rewrites a few words, so each
+    paints the words that moved and offers Accept and Reject in the margin. Odd
+    sections rewrite words inside a paragraph, and even ones a whole paragraph, whose
+    retired slot folds away."""
+
+    def suggestion(g: int) -> str:
+        old, new = "runs the migration every night", "runs the migration once a week"
+        if g % 2:
+            return (
+                f'<p>Step {g} <lf-suggestion id="sug-{g}"><lf-old>{old}</lf-old>'
+                f"<lf-new>{new}</lf-new></lf-suggestion> before the release, with"
+                " enough words for a line or two of reading.</p>"
+            )
+        return (
+            f'<lf-suggestion id="sug-{g}"><lf-old><p>Step {g} {old} before the'
+            f" release.</p></lf-old><lf-new><p>Step {g} {new} before the"
+            " release.</p></lf-new></lf-suggestion>"
+        )
+
+    return page(
+        "Suggestions",
+        "".join(
+            f'<section id="s{g}"><h2>Section {g}</h2>{suggestion(g)}</section>'
+            for g in range(1, n + 1)
+        ),
+    )
+
+
 def gloss_paragraphs(n: int) -> str:
     """`n` paragraphs with one inline gloss each."""
     return page(
@@ -775,6 +804,7 @@ COLLECTIONS: dict[str, Collection] = {
     "decks": Collection(decks),
     "file-editors": Collection(file_editor_sections, files=file_editor_files),
     "glosses": Collection(gloss_paragraphs),
+    "suggestions": Collection(suggestion_sections),
     "playgrounds": Collection(playground_sections),
     "atlas": Collection(atlas_sections, data=atlas_data, files=atlas_files),
     "charts": Collection(

@@ -89,6 +89,7 @@ import {
   Component,
   Effect,
   Equal,
+  Equivalence,
   Html,
   Mount,
   Option,
@@ -101,7 +102,7 @@ import {
 import { counted } from "../../lib/words.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { worksInside } from "../../dom/widget-elements.js";
-import { Adopt, itself, mountChrome } from "../../readings/effect-root.js";
+import { Adopt, mountChrome } from "../../readings/effect-root.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { iconAttributes, iconMarkup } from "../../lib/icon-paths.js";
 import { setChildren } from "../../dom/dom-children.js";
@@ -233,18 +234,22 @@ const isObject = (value: unknown): value is object =>
 // What the owner derives, which no one decodes, so each Schema checks only its shape.
 // The owner gives the component a new drawing each time it presents one, marked to
 // compare as itself (`drawn`), and the args of a Mount compare as themselves
-// (`itself`).
+// (`Equivalence.strictEqual`).
 const DrawingSchema = Schema.declare((value): value is Drawing => isObject(value));
 const CommandsSchema = Schema.declare((value): value is ViewCommands =>
   isObject(value),
 );
-const HandleSchema = itself(
+const HandleSchema = Schema.declare(
   (value): value is MessageHandle => value instanceof MessageHandle,
-);
-const NodesSchema = itself((value): value is readonly Node[] => Array.isArray(value));
+).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
+const NodesSchema = Schema.declare((value): value is readonly Node[] =>
+  Array.isArray(value),
+).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
 // What read tracking observes (read.js), whose reading each Mount passes as it got it.
 type Observe = (body: Element, reading: never) => () => void;
-const ObserveSchema = itself((value): value is Observe => typeof value === "function");
+const ObserveSchema = Schema.declare(
+  (value): value is Observe => typeof value === "function",
+).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
 
 const ThreadMessagesProps = Schema.Struct({
   drawing: DrawingSchema,
@@ -507,7 +512,14 @@ const FaceArrival = Mount.make(
 // since the agent folded them for the user to read the fold instead.
 const Exposure = Mount.make(
   "ThreadMessages.exposure",
-  { args: { observe: ObserveSchema, reading: itself(isObject) } },
+  {
+    args: {
+      observe: ObserveSchema,
+      reading: Schema.declare(isObject).pipe(
+        Schema.overrideToEquivalence(Equivalence.strictEqual),
+      ),
+    },
+  },
   (node: HTMLElement, _args, changes) => {
     let stop = () => {};
     return Stream.runForEach(changes, ({ observe, reading }) =>
@@ -1027,8 +1039,12 @@ const ReportCommit = Mount.make(
   "ThreadMessages.commit",
   {
     args: {
-      drawing: itself((value): value is Drawing => isObject(value)),
-      committed: itself((value): value is () => void => typeof value === "function"),
+      drawing: Schema.declare((value): value is Drawing => isObject(value)).pipe(
+        Schema.overrideToEquivalence(Equivalence.strictEqual),
+      ),
+      committed: Schema.declare(
+        (value): value is () => void => typeof value === "function",
+      ).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual)),
     },
   },
   (_transcript: HTMLElement, _args, changes) =>

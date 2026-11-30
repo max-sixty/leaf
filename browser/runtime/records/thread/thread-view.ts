@@ -25,6 +25,7 @@
 import {
   Component,
   Effect,
+  Equivalence,
   Html,
   Mount,
   Queue,
@@ -37,7 +38,7 @@ import { iconAttributes, iconMarkup } from "../../lib/icon-paths.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
 import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
-import { Adopt, itself } from "../../readings/effect-root.js";
+import { Adopt } from "../../readings/effect-root.js";
 import { DeclareKeys, DeclaredKeysSchema } from "../../dom/keyboard/scopes.js";
 import { ThreadMessages, type TranscriptProps } from "./transcript.js";
 import { NewsHeader, NewsNotice, type NewsNoticeProps } from "./held-news.js";
@@ -205,7 +206,9 @@ const PlaceGap = Mount.make(
   "ThreadCardView.gap",
   {
     args: {
-      gap: itself((value): value is (node: HTMLElement) => void => isFunction(value)),
+      gap: Schema.declare((value): value is (node: HTMLElement) => void =>
+        isFunction(value),
+      ).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual)),
     },
   },
   (node: HTMLElement, { gap }) =>

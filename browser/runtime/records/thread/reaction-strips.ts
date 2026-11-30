@@ -13,6 +13,7 @@
 import {
   Component,
   Effect,
+  Equivalence,
   Html,
   Mount,
   Option,
@@ -22,7 +23,6 @@ import {
 } from "/vendor/effect-ui.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { isHTML } from "../../lib/shadow-tree.js";
-import { itself } from "../../readings/effect-root.js";
 import type { createThreadActions } from "./actions.js";
 import type { MessageRow } from "./messages.js";
 
@@ -36,9 +36,11 @@ export type ReactionCommands = {
 };
 type StripReading = NonNullable<MessageRow["reactions"]>;
 
-// The controller's callbacks, compared as themselves (`itself`).
+// The controller's callbacks, compared as themselves (`Equivalence.strictEqual`).
 const Callback = <T extends (...args: never[]) => unknown>() =>
-  itself((value): value is T => typeof value === "function");
+  Schema.declare((value): value is T => typeof value === "function").pipe(
+    Schema.overrideToEquivalence(Equivalence.strictEqual),
+  );
 
 // The strip registers with the reaction controller once its draw has committed, with its
 // list and the trigger its message's head drew (`TriggerRef`, by the list's id), and

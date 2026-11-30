@@ -46,7 +46,14 @@ import {
   followingFocus,
   onCurrentLocation,
 } from "../focus.js";
-import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import {
+  Component,
+  Effect,
+  Equivalence,
+  Mount,
+  Schema,
+  Stream,
+} from "/vendor/effect-ui.js";
 import { computed, effect, untracked } from "/vendor/signals-core.js";
 import {
   ariaShortcuts,
@@ -770,7 +777,7 @@ export function keys(where, ...declaration) {
 // it once for each node drawn for it.
 export const DeclaredKeysSchema = Schema.declare(
   (value) => typeof value === "function",
-);
+).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
 
 // A scope an Effect UI view declares: the Mount stands the declaration its args give
 // while the view draws the node it stands on, and withdraws it as the view takes that

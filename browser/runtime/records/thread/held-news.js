@@ -135,8 +135,15 @@ import { counted } from "../../lib/words.js";
 import { growthIsSeen, whenNone } from "../../dom/geometry.js";
 import { offerAction, pressAttributes } from "../../lib/controls.js";
 import { keeps, keepsText } from "../../lib/keeps.js";
-import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { itself } from "../../readings/effect-root.js";
+import {
+  Component,
+  Effect,
+  Equivalence,
+  Html,
+  Mount,
+  Schema,
+  Stream,
+} from "/vendor/effect-ui.js";
 import { keys } from "../../dom/keyboard/scopes.js";
 import { focusThread } from "./focus.js";
 import { isReaction, messageKey, turns } from "../../state/thread/model.js";
@@ -409,7 +416,7 @@ export const newsCount = (total) => `${total} new`;
 // The room a card holds for its notice's count: the widest count it says, in two
 // figures of one width (`button.lf-thread-news`, surfaces.css), so a count past 99
 // is cut.
-export const NEWS_ROOM = newsCount(99);
+const NEWS_ROOM = newsCount(99);
 
 // What a notice says: the count (`text`), and each fact of the news, most telling
 // first, as the line its title, and so its accessible description, reads (`label`).
@@ -438,7 +445,18 @@ const said = (news) => {
  *  +1"), and says "2 new" only where even the first fact doesn't fit, so one piece of
  *  news reads three ways, in the danger ink an error wears. The words have a span of
  *  their own, so a card that holds the notice's room (`data-lf-room`, controls.css)
- *  keeps it at the width of the widest count it says (`NEWS_ROOM`). */
+ *  keeps it at the width of the widest count it says (`NEWS_ROOM`). Where it stands on
+ *  a message header's line, `header` gives its owner's readings of that line
+ *  (thread-card.js, `#retainHeaderSlot`): lengths from the header's start to where its
+ *  words end (`start`) and to where the line stops showing (`end`), and whether it
+ *  holds that room (`room`). They draw with the notice, so it stands after the words
+ *  from its first frame. */
+export const NewsHeader = Schema.Struct({
+  start: Schema.String,
+  end: Schema.NullOr(Schema.String),
+  room: Schema.Boolean,
+});
+
 const NewsNoticeProps = Schema.Struct({
   news: Schema.NullOr(
     Schema.Struct({
@@ -449,6 +467,7 @@ const NewsNoticeProps = Schema.Struct({
   ),
   primary: Schema.Boolean,
   reflows: Schema.Boolean,
+  header: Schema.NullOr(NewsHeader),
 });
 const noLanding = () => null;
 const isOpen = (value) => typeof value === "function";
@@ -457,7 +476,14 @@ const isOpen = (value) => typeof value === "function";
 // made the notice commits, so focus that draw places finds it.
 const PressNews = Mount.make(
   "NewsNotice.press",
-  { args: { open: itself(isOpen) }, beforeCommit: true },
+  {
+    args: {
+      open: Schema.declare(isOpen).pipe(
+        Schema.overrideToEquivalence(Equivalence.strictEqual),
+      ),
+    },
+    beforeCommit: true,
+  },
   (notice, args, changes) => {
     let { open } = args;
     return Effect.sync(() => pressNews(notice, () => open())).pipe(
@@ -482,7 +508,7 @@ export const NewsNotice = Html.component({
   init: () => ({}),
   update: {},
   view: (h) => {
-    const { news, primary, reflows } = h.props;
+    const { news, primary, reflows, header } = h.props;
     return (
       h.button
         .attrs(
@@ -494,6 +520,11 @@ export const NewsNotice = Html.component({
         .attr("data-lf-news", "")
         .attr("data-lf-reflow", reflows ? "text" : undefined)
         .attr("hidden", news ? undefined : "")
+        .attr("data-lf-room", header?.room ? NEWS_ROOM : undefined)
+        .style({
+          "--lf-thread-news-start": header?.start,
+          "--lf-thread-news-visible-end": header?.end ?? undefined,
+        })
         // Its whole label, under the count it shows, is what the preview reads
         // (annotations/preview.js).
         .prop("lfPreview", () => (news?.label ? { detail: [news.label] } : null))

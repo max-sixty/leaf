@@ -160,7 +160,7 @@ import { retainUserIntent } from "../../dom/user-intent.js";
 import { scrollThreadIntoView, pinnedReply } from "./reply-landing.js";
 import { threadRewrites } from "./message-edit.js";
 import { authoredTitle } from "../../base/tab-title.js";
-import { NEWS_ROOM, NewsNotice, threadChange } from "./held-news.js";
+import { NewsNotice, threadChange } from "./held-news.js";
 import { ReplyContinuity } from "./reply-continuity.js";
 import { Transcript } from "./transcript.js";
 import { mountChrome } from "../../readings/effect-root.js";
@@ -586,6 +586,9 @@ export class ThreadView {
   #received = null;
   #headerSlot = null;
   #observedHeader = null;
+  // Where the notice stands on the first header's line, as `#retainHeaderSlot` last
+  // read it.
+  #newsHeader = null;
   #sizes = sizeObserver(() => this.#retainHeaderSlot());
   #outlets = {};
   // The boxes of the parts it draws where its container stands them (`ThreadOutlets`).
@@ -923,6 +926,7 @@ export class ThreadView {
       scrolls: Boolean(scroller),
       ...this.#quoteProps(),
       news: lined ? null : (model.news ?? null),
+      newsHeader: this.#newsHeader,
       settlement: lined ? null : settlement,
       reply: replyApart ? null : node(this.#reply.node),
       gap: this.#continuity.place,
@@ -1040,6 +1044,7 @@ export class ThreadView {
       scrolls: false,
       ...this.#quoteProps(),
       news: null,
+      newsHeader: null,
       settlement: null,
       reply: null,
       gap: this.#continuity.place,
@@ -1058,7 +1063,7 @@ export class ThreadView {
     const lined = Boolean(this.#outlets.head || this.#outlets.line);
     roots.news = standApart(
       roots.news,
-      lined && news ? { news, primary: false, reflows: false } : null,
+      lined && news ? { news, primary: false, reflows: false, header: null } : null,
       (props) => mountChrome(NewsNotice, props, this.#apart.news),
     );
     roots.controls = standApart(roots.controls, settlement, (props) =>
@@ -1227,20 +1232,30 @@ export class ThreadView {
     this.repaint();
   };
 
-  // The notice where it stands beside the first header, in the thread's body.
-  get #notice() {
-    return this.node.querySelector(`${CONTENT} > .lf-thread-news`);
-  }
-
   #releaseHeaderSlot() {
     if (this.#observedHeader) this.#sizes.unobserve(this.#observedHeader);
     this.#observedHeader = null;
     this.#releaseHeaderItems();
-    const notice = this.#notice;
-    if (!notice) return;
-    keeps(notice, "data-lf-room", null);
-    notice.style.removeProperty("--lf-thread-news-start");
-    notice.style.removeProperty("--lf-thread-news-visible-end");
+    this.#placeNotice(null);
+  }
+
+  // The notice's readings go to the view, which draws them with the notice; a paint
+  // under way draws them with the rest of what it sets.
+  #placeNotice(header) {
+    const was = this.#newsHeader;
+    if (
+      was === header ||
+      (was &&
+        header &&
+        was.start === header.start &&
+        was.end === header.end &&
+        was.room === header.room)
+    )
+      return;
+    this.#newsHeader = header;
+    if (!this.#viewProps) return;
+    this.#viewProps = { ...this.#viewProps, newsHeader: header };
+    this.#drawView();
   }
 
   #releaseHeaderItems() {
@@ -1329,25 +1344,19 @@ export class ThreadView {
     }
     // The notice's readings are lengths from the header's start: where the words end,
     // which the notice starts after, and where the header's line stops showing, which
-    // it stops before (surfaces.css, `.lf-thread-content > .lf-thread-news`).
-    const notice = this.#notice;
-    if (!notice) return;
+    // it stops before (surfaces.css, `.lf-thread-content > .lf-thread-news`). While
+    // news stands, the notice holds the room of the widest count it says, so later news
+    // never narrows or widens it under the pointer.
     const right = Math.max(
       box.left,
       ...slot.items.map(({ node }) => node.getBoundingClientRect().right),
     );
-    notice.style.setProperty("--lf-thread-news-start", layoutPx(right - box.left));
-    if (news) {
-      // While news stands, the notice holds the room of the widest count it says, so
-      // later news never narrows or widens it under the pointer.
-      keeps(notice, "data-lf-room", NEWS_ROOM);
-      const shown = shownRect(header, new Map());
-      if (shown)
-        notice.style.setProperty(
-          "--lf-thread-news-visible-end",
-          layoutPx(Math.max(0, shown.right - box.left)),
-        );
-    } else keeps(notice, "data-lf-room", null);
+    const shown = news ? shownRect(header, new Map()) : null;
+    this.#placeNotice({
+      start: layoutPx(right - box.left),
+      end: shown ? layoutPx(Math.max(0, shown.right - box.left)) : null,
+      room: Boolean(news),
+    });
   }
 
   // The words the thread is about, over its to-dos and messages, where its container

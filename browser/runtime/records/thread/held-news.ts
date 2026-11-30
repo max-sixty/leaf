@@ -134,8 +134,15 @@ import { counted } from "../../lib/words.js";
 import { growthIsSeen, whenNone } from "../../dom/geometry.js";
 import { offerAction, pressAttributes } from "../../lib/controls.js";
 import { keeps, keepsText } from "../../lib/keeps.js";
-import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { itself } from "../../readings/effect-root.js";
+import {
+  Component,
+  Effect,
+  Equivalence,
+  Html,
+  Mount,
+  Schema,
+  Stream,
+} from "/vendor/effect-ui.js";
 import { keys } from "../../dom/keyboard/scopes.js";
 import { focusThread } from "./focus.js";
 import { isReaction, messageKey, turns } from "../../state/thread/model.js";
@@ -500,7 +507,14 @@ const isOpen = (value: unknown): value is NewsNotice["open"] =>
 // made the notice commits, so focus that draw places finds it.
 const PressNews = Mount.make(
   "NewsNotice.press",
-  { args: { open: itself(isOpen) }, beforeCommit: true },
+  {
+    args: {
+      open: Schema.declare(isOpen).pipe(
+        Schema.overrideToEquivalence(Equivalence.strictEqual),
+      ),
+    },
+    beforeCommit: true,
+  },
   (notice: HTMLElement, args, changes) => {
     let { open } = args;
     return Effect.sync(() => pressNews(notice, () => open())).pipe(

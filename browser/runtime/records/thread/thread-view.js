@@ -26,6 +26,7 @@
 import {
   Component,
   Effect,
+  Equivalence,
   Html,
   Mount,
   Queue,
@@ -38,10 +39,10 @@ import { iconAttributes, iconMarkup } from "../../lib/icon-paths.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
 import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
-import { Adopt, itself } from "../../readings/effect-root.js";
+import { Adopt } from "../../readings/effect-root.js";
 import { DeclareKeys, DeclaredKeysSchema } from "../../dom/keyboard/scopes.js";
 import { ThreadMessages } from "./transcript.js";
-import { NewsNotice } from "./held-news.js";
+import { NewsHeader, NewsNotice } from "./held-news.js";
 
 const isFunction = (value) => typeof value === "function";
 const isObject = (value) => typeof value === "object" && value !== null;
@@ -138,10 +139,12 @@ const ThreadCardProps = Schema.Struct({
   quoteId: Schema.String,
   transcript: Schema.declare((value) => isObject(value)),
   // Whether a head line holds the notice and the settlement, outside the thread or in
-  // it; else they stand in its body, the notice hidden while no news waits.
+  // it; else they stand in its body.
   lined: Schema.Boolean,
   // The notice and the settlement, where they stand in the thread's body.
   news: Schema.NullOr(Schema.declare((value) => isObject(value))),
+  // Where the notice stands on the first header's line (held-news.js, `NewsHeader`).
+  newsHeader: Schema.NullOr(NewsHeader),
   settlement: Schema.NullOr(SettlementProps),
   // The composer's reply row, where it stands in the thread.
   reply: Schema.NullOr(Schema.declare((value) => isObject(value))),
@@ -178,7 +181,9 @@ const PlaceGap = Mount.make(
   "ThreadCardView.gap",
   {
     args: {
-      gap: itself((value) => isFunction(value)),
+      gap: Schema.declare((value) => isFunction(value)).pipe(
+        Schema.overrideToEquivalence(Equivalence.strictEqual),
+      ),
     },
   },
   (node, { gap }) =>
@@ -191,10 +196,11 @@ const PlaceGap = Mount.make(
 // The label opens the quote only where three lines cut the words, which is read while
 // the quote is shut, as it first stands and again as its size changes; a change of its
 // size resizes the view its container's observers watch, so the reading follows in the
-// next frame rather than inside the observer's delivery.
+// next frame rather than inside the observer's delivery. New words in a shut quote keep
+// its height of three lines, so the reading follows them too.
 const MeasureQuote = Mount.makeStream(
   "ThreadCardView.quote",
-  { args: { open: Schema.Boolean } },
+  { args: { open: Schema.Boolean, words: Schema.String } },
   (quote, args, changes) =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
@@ -217,9 +223,13 @@ const MeasureQuote = Mount.makeStream(
           }),
           (sizes) => Effect.sync(() => sizes.disconnect()),
         );
+        let { words } = args;
         yield* Stream.runForEach(changes, (next) =>
           Effect.sync(() => {
             open = next.open;
+            if (next.words === words) return;
+            words = next.words;
+            nextRender(fit);
           }),
         ).pipe(Effect.forkScoped);
       }),
@@ -297,7 +307,7 @@ function quoteView(h, props, model) {
           .attr("id", quoteId)
           .class("lf-thread-quote")
           .attr("data-lf-expanded", String(expanded))
-          .onMount(MeasureQuote({ open: model.quoteOpen }))
+          .onMount(MeasureQuote({ open: model.quoteOpen, words: quote.words }))
           .children(quote.words)
       : null,
   );
@@ -366,15 +376,12 @@ export const ThreadCardView = Html.component({
       // Beside the first header the notice is a box of its own on that header's line,
       // anchored to the header beside the controls' box at its end (surfaces.css,
       // `.lf-thread-content > .lf-thread-news`); its words change in place.
-      // It stands for as long as the view does, hidden while no news waits, so the
-      // room the first header holds for it stays on it (thread-card.js,
-      // `#retainHeaderSlot`).
-      props.lined
-        ? null
-        : NewsNotice(h, {
+      news
+        ? NewsNotice(h, {
             key: "news",
-            props: { news, primary: false, reflows: true },
-          }),
+            props: { news, primary: false, reflows: true, header: props.newsHeader },
+          })
+        : null,
       news || settlement
         ? h.div
             .key("controls")

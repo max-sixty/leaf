@@ -553,24 +553,22 @@ def test_rest_watches_a_frame_created_by_contained_arrival(browser, serve):
 # Chromium keeps or drops the collapsed space before an option's slotted title by the
 # widths the page was laid out at, after its `::before` chip floated in the row form
 # (`notes/browser-support.md`, "A collapsed space after a floated chip in a slotted
-# option, in Chromium"). The title wraps, so only its box's width moves, by the 4.5px
-# space. The `browser` fixture is Chromium. The gap needs `lf-option`'s shadow root,
+# option, in Chromium"). Where the title wraps, as on Linux, its box's width moves by
+# the 4.5px space; where it fits one line, as with macOS's fonts, its box's x moves
+# instead. The `browser` fixture is Chromium. The gap needs `lf-option`'s shadow root,
 # so this entry goes when #7437 removes it.
 OPTION_TITLE_BOX = re.compile(
-    r"(\s*- strong \[box=[\d.]+,[\d.]+,)([\d.]+)(,[\d.]+\]: "
-    r"Require three failed probes in a row)"
+    r"\s*- strong \[box=([\d.]+),([\d.]+),([\d.]+),([\d.]+)\]: "
+    r"Require three failed probes in a row"
 )
 
 
 def _option_title_space(before, after):
     old, new = OPTION_TITLE_BOX.fullmatch(before), OPTION_TITLE_BOX.fullmatch(after)
-    return bool(
-        old
-        and new
-        and old[1] == new[1]
-        and old[3] == new[3]
-        and abs(float(old[2]) - float(new[2])) <= 4.5
-    )
+    if not (old and new and old[2] == new[2] and old[4] == new[4]):
+        return False
+    moved = [abs(float(old[i]) - float(new[i])) for i in (1, 3) if old[i] != new[i]]
+    return len(moved) == 1 and moved[0] <= 4.5
 
 
 CHROMIUM_RESIZE_GAPS = {"alert-review": _option_title_space}

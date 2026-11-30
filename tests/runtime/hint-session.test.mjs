@@ -402,6 +402,12 @@ test("without character routes a walk shows each chip in the seat it stood in", 
     map.tab();
     await map.paint();
     assert.deepEqual(showing(), [seats[shown]]);
+    // The one chip that names Enter is the one the walk stands on.
+    const named = [...map.layer.querySelectorAll("[data-lf-hint-native]")];
+    assert.deepEqual(
+      named.map((chip) => chip.closest(".lf-chip-seat")),
+      [seats[shown]],
+    );
   }
   assert.deepEqual([...map.layer.querySelectorAll(".lf-chip-seat")], seats);
 });

@@ -551,7 +551,6 @@ def open_go_to(tab: Tab) -> Goals:
     `contents` page, the contents' rows give the map more targets than letters."""
     tab.page.evaluate("() => document.activeElement?.blur()")
     tab.page.keyboard.press("g")
-    until(tab.page, f"() => {CHIPS}.length > 0", "Go-to drew no chip")
     tab.quiet(600)
     prefix = tab.page.evaluate(f"() => {CHIPS}.map((chip) => chip.dataset.lfHintCode ?? '')"
                                ".find((code) => code.length > 1)?.[0] ?? null")

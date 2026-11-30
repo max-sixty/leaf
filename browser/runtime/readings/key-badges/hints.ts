@@ -544,8 +544,10 @@ const armingDrawn = () =>
 // What a chip says, the same way in every map (`HintChip`): its member's code, as keys
 // with those the user has typed so far marked, whether the walk stands on it, and what
 // its caller marks it with. Where the character routes are off it names the key that
-// takes it, Enter, and shows only while the walk stands on it (`shown`). `inside`
-// hangs it inside its target's top edge, for a target that starts above the window.
+// takes it, Enter, and shows only while the walk stands on it (`shown`): every such
+// chip is drawn and seated with that face, and only the one the walk stands on wears
+// its marks. `inside` hangs it inside its target's top edge, for a target that starts
+// above the window.
 const HintChipProps = Schema.Struct({
   code: Schema.String,
   typed: Schema.String,
@@ -570,8 +572,8 @@ export const HintChip = Html.component({
     const { code, typed, current, native, className, inside, marks } = h.props;
     return native
       ? h.span
-          .class("lf-key-hint lf-current", inside && "lf-in")
-          .attr("data-lf-hint-native", "Enter")
+          .class("lf-key-hint", current && "lf-current", inside && "lf-in")
+          .attr("data-lf-hint-native", current ? "Enter" : undefined)
           .children(KeySequence(h, TAKE))
       : h.span
           .class("lf-key-badge lf-key-hint", className, current && "lf-current", inside && "lf-in")

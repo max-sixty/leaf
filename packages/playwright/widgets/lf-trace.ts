@@ -132,6 +132,7 @@ import {
   pressAttributes,
 } from "/runtime/lib/controls.js";
 import { actionClass } from "/runtime/lib/control-faces.js";
+import { afterCommit } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionIcon, iconAttributes, iconMarkup } from "/runtime/lib/icon-paths.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -139,7 +140,6 @@ import { seconds } from "/runtime/lib/time-axis.js";
 
 import { advancePlayback, mergeIntervals, type Interval } from "./playback.js";
 import {
-  afterCommit,
   FollowTimeline,
   fitted,
   maxZoom,

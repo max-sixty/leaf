@@ -763,14 +763,17 @@ const paintAfterScript = () => {
   if (!returnPaintPending) refreshFocusPaint();
 };
 const queueFocusPaint = () => afterScript(paintAfterScript);
+// Settle a frame-deferred return paint early when a layout reader (such as `box-motion`
+// measuring a send before `nextRender`) needs final focus marks before measuring.
+export function flushFocusPaint() {
+  if (!returnPaintPending) return;
+  returnPaintPending = false;
+  refreshFocusPaint();
+}
 const queueReturnFocusPaint = () => {
   if (returnPaintPending) return;
   returnPaintPending = true;
-  nextRender(() => {
-    if (!returnPaintPending) return;
-    returnPaintPending = false;
-    refreshFocusPaint();
-  });
+  nextRender(flushFocusPaint);
 };
 const paintRoots = new WeakSet<Node>();
 function watchFocusPaintIn(root: Node) {

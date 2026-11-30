@@ -16,6 +16,8 @@ first line of a compiled `.js` begins with a banner naming its source, which tel
 from a hand-written one, and every later line stands at its line in the `.ts`.
 eslint and oxfmt read the `.ts` and ignore the compiled `.js`; knip and
 dependency-cruiser read the compiled `.js`, so fix what they report on it in the `.ts`.
+`.gitattributes` and `.rgignore` hide the compiled `.js` and generated vendor bundles
+from GitHub diffs and `rg`; remove a file's exception there when it moves to `.ts`.
 A merge or rebase can still bring a change to a compiled `.js` from a branch that
 predates its `.ts`; carry that change into the `.ts` before rebuilding, since the
 rebuild would drop it, and `check:browser` names each such `.js`. A panel-row edit

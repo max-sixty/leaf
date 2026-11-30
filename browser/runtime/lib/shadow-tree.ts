@@ -109,7 +109,7 @@ type RootOf = (host: Element) => ShadowRoot | null;
 // root by default, and its children where it names none, so a walk names the tree it
 // reads: the page reading enters only declared roots (readings/passages.js, `readingChildren`),
 // the keyboard's walk a closed stage too, and a walk of one tree none. Each steps from
-// sibling to sibling, as a walk does (browser/AGENTS.md, "One answer for each
+// sibling to sibling, as a walk does (browser/runtime/AGENTS.md, "One answer for each
 // question"), since Chromium keeps a node's `children` or `childNodes` list for the
 // node's life once it is asked for. A walk of elements steps over the text between them
 // unasked: handed every node, Tab stops over a long table take Chromium longer. It stops

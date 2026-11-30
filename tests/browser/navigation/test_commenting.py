@@ -86,7 +86,7 @@ def test_reactionless_other_responses_can_turn_the_compact_field_into_a_suggesti
     expect(box).to_be_focused()
     expect(box).to_have_attribute("placeholder", re.compile(r"^Comment… .*⏎$"))
     send = page.locator(
-        ".lf-composer > leaf-composition-field > .lf-compose-field > .lf-compose-submit"
+        ".lf-composer leaf-composition-field > .lf-compose-field > .lf-compose-submit"
     )
     expect(send.locator('svg[data-lf-icon="send"]')).to_have_count(1)
     field_box = box.bounding_box()
@@ -123,6 +123,12 @@ def test_reactionless_other_responses_can_turn_the_compact_field_into_a_suggesti
     )
     rendered(page)
     expect(box).to_have_attribute("placeholder", re.compile(r"^Replacement text .*⏎$"))
+
+    # The option that turned the field to a suggestion now offers the way back.
+    page.keyboard.press("Tab")
+    expect(suggest).to_be_focused()
+    expect(suggest.locator('svg[data-lf-icon="comment"]')).to_be_visible()
+    expect(suggest).to_have_attribute("aria-label", "Comment")
 
 
 def test_a_passage_selection_keeps_native_copy_and_context_menu(browser, serve):

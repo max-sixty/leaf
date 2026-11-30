@@ -297,9 +297,8 @@ import { signal, effect as watch, untracked } from "/vendor/signals-core.js";
 import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
 import { holdFocus } from "./dom/focus.js";
 import { AUTHORED } from "./base/ui-marks.js";
-import { setChildren } from "./dom/dom-children.js";
 import { move } from "./dom/dom-move.js";
-import { afterDraw, mountRoot } from "./readings/effect-root.js";
+import { SameNode, adoptNodes, afterDraw, mountRoot } from "./readings/effect-root.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
@@ -768,11 +767,6 @@ const OutputsMount = Mount.make(
  *  `Outputs` stands on another. */
 export const Outputs = (values: Values) => OutputsMount({ values });
 
-// A node an arg holds, compared as itself.
-const SameNode = Schema.instanceOf(Node).annotate({
-  toEquivalence: () => (a: Node, b: Node) => a === b,
-});
-
 // The boxes the adapter puts among a light widget's children: the one its view draws
 // in and Leaf's failure box. They are told by identity, since an author's node may be
 // marked generated too, as a playground's output is once a script writes its words.
@@ -795,8 +789,8 @@ const placeIn = (places: Map<Node, number>, node: Node) => places.get(node) ?? I
  *  element whose drawn children all go, which would drop the author's nodes and the
  *  words typed in them. The outlet marks itself the author's, so what it holds, bare
  *  words included, reads as the author's words for every reading though the box the
- *  view draws in is generated (readings/passages.js, `generatedOver`). Effect UI has
- *  no outlet for a retained node, so this is Leaf's. */
+ *  view draws in is generated (readings/passages.js, `generatedOver`). It places them
+ *  as Leaf's chrome adopts a retained node (readings/effect-root.ts, `adoptNodes`). */
 export const Outlet = Mount.make(
   "Outlet",
   { args: { nodes: Schema.Array(SameNode) } },
@@ -810,7 +804,6 @@ export const Outlet = Mount.make(
         );
       const order = authoredOrders.get(element) ?? { places: new Map(), outlets: 0 };
       const { places } = order;
-      let held: readonly Node[] = [];
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           outlet.toggleAttribute(AUTHORED, true);
@@ -820,27 +813,28 @@ export const Outlet = Mount.make(
         () =>
           Effect.sync(() => {
             outlet.removeAttribute(AUTHORED);
-            for (const node of held) {
-              if (node.parentNode !== outlet) continue;
-              const place = placeIn(places, node);
-              const after = [...element.childNodes].find(
-                (child) => !boxes.has(child) && placeIn(places, child) > place,
-              );
-              move(element, node, after ?? null);
-            }
             order.outlets -= 1;
             if (!order.outlets) authoredOrders.delete(element);
           }),
       );
-      yield* Stream.runForEach(changes, ({ nodes }) =>
-        Effect.sync(() => {
+      return yield* adoptNodes(outlet, changes, {
+        // The order the author wrote the element's children in, recorded before the
+        // outlet takes any.
+        placing: () => {
           for (const node of element.childNodes)
             if (!boxes.has(node) && !places.has(node)) places.set(node, places.size);
-          held = nodes;
-          setChildren(outlet, nodes);
-        }),
-      );
-      return Component.noop;
+        },
+        release: (held) => {
+          for (const node of held) {
+            if (node.parentNode !== outlet) continue;
+            const place = placeIn(places, node);
+            const after = [...element.childNodes].find(
+              (child) => !boxes.has(child) && placeIn(places, child) > place,
+            );
+            move(element, node, after ?? null);
+          }
+        },
+      });
     }),
 );
 

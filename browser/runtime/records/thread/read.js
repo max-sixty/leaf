@@ -384,7 +384,7 @@ export function createReadTracking({ markRead, openThread }) {
     });
   }
 
-  // A working line displays explicit agent words, which have no MessageView. Its
+  // A working line displays explicit agent words, which no message draws. Its
   // renderer supplies exact source identity, never its thread parent.
   function observeFeedback(body, feedback) {
     return observeBody(body, { items: [], feedback });

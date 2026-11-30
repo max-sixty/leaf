@@ -7,7 +7,6 @@
  * The overlay owns selection, keyboard state, and whole-host placement; no other code
  * inserts, moves, or removes a child inside a view.
  */
-import { html, render } from "/vendor/lit.js";
 import { setChildLists } from "../../dom/dom-children.js";
 import {
   clearContributionControls,
@@ -19,7 +18,7 @@ import {
 import { generatedElement } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
 import { offerAction, offerActionElement } from "../../lib/controls.js";
-import { keeps, keepsHidden } from "../../lib/keeps.js";
+import { keeps, keepsHidden, keepsText } from "../../lib/keeps.js";
 import { holdFocus } from "../../dom/focus.js";
 
 /** @typedef {import("../../features/contributions.js").ContributionOffer} ContributionOffer
@@ -199,7 +198,7 @@ function createMarginClusterViewsOwner({
       contributionNotices.set(item.offered.source(), node);
     }
     keeps(node, "data-lf-margin-receipt", item.notice.tone);
-    render(html`${item.notice.text}`, node);
+    keepsText(node, item.notice.text);
     return node;
   }
 

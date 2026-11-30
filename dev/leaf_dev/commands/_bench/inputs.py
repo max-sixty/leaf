@@ -20,7 +20,7 @@ from playwright.sync_api import Page
 from leaf.source.data import PUBLICATION, source_file
 from leaf.source.render_checks import OUTSTANDING, wait_until_ready
 from leaf_dev.arms import environment
-from leaf_dev.browser import PANEL_THREAD, go_to_threads
+from leaf_dev.browser import PANEL_THREAD, go_to_threads, open_menu
 from leaf_dev.commands._bench.pages import WORD, document_text
 from leaf_dev.serving import ServedPage
 
@@ -883,6 +883,32 @@ def agent_reply(tab: Tab) -> float:
     )
 
 
+def name_seated_reply(tab: Tab) -> Goals:
+    """The agent's next message in the first seated thread (`seated_sections`), which
+    its card on the patch's line draws at once, as the user stands in its reply box: a
+    thread the user is not in holds news behind its notice (held-news.js)."""
+    reply = tab.page.locator(
+        '#seat-1 .lf-page-thread[data-lf-thread="c0"] .lf-thread-reply leaf-text'
+    )
+    if not reply.evaluate("box => box.matches(':focus-within')"):
+        reply.click()
+    tab.words = f"Bench seated reply {tab.bench.serial()}."
+    return {"painted": ("seated", tab.words)}
+
+
+def agent_seated_reply(tab: Tab) -> float:
+    return tab.bench.written(
+        "thread",
+        "reply",
+        tab.bench.directory,
+        "c0",
+        "--title",
+        "Bench seated thread",
+        "--text",
+        tab.words,
+    )
+
+
 def name_status(tab: Tab) -> Goals:
     """The next line of the page's own to-do, made at the first status."""
     if not tab.bench.task:
@@ -1049,6 +1075,23 @@ def put_away_map(tab: Tab) -> None:
         tab.page.keyboard.press("Escape")
 
 
+def aim_at_about(tab: Tab) -> Goals:
+    """Put away the About this page an earlier sample opened, open the leaf's menu and
+    rest the pointer on its About row, so the reading times the press: what About
+    reads of the tab, and the source the page's server reads, drawn."""
+    put_away_about(tab)
+    open_menu(tab.page)
+    aim_at_press(tab, '.lf-fp-item[data-lf-row="inspection"]')
+    return {"painted": ("shows", [".lf-inspection-dialog", "Source captured"])}
+
+
+def put_away_about(tab: Tab) -> None:
+    if tab.page.evaluate(
+        "() => !!document.querySelector('.lf-inspection-dialog[open]')"
+    ):
+        tab.page.keyboard.press("Escape")
+
+
 # Every input, in the order a pass takes them. Those that open the panel's views or
 # add threads and to-dos to the page come after those on the page's own content, and
 # a selection after any revision, which the runtime holds back while the user's
@@ -1195,6 +1238,9 @@ INPUTS: dict[str, Input] = {
         needs=MARGIN_ROW,
         whole=True,
     ),
+    "about": Input(
+        press, 4, aim_at_about, leave=put_away_about, paints=True, after=400, whole=True
+    ),
     "draft": Input(
         type_letter, 20, open_draft, leave=drop_draft, each=False, after=60, needs="h1"
     ),
@@ -1232,6 +1278,14 @@ INPUTS: dict[str, Input] = {
     "resolve": Input(press, ready=aim_at_resolve, paints=True, after=400, needs="h1"),
     "move": Input(drop_card, ready=lift_card, paints=True, after=400, needs="lf-card"),
     "reply": Input(agent_reply, ready=ask_agent, paints=True, after=300, agent=True),
+    "seated-reply": Input(
+        agent_seated_reply,
+        ready=name_seated_reply,
+        paints=True,
+        after=300,
+        agent=True,
+        needs="#seat-1",
+    ),
     "status": Input(
         agent_status, ready=name_status, paints=True, after=300, agent=True
     ),

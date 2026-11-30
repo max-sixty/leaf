@@ -484,26 +484,23 @@ export function seatHints(faces, { band, viewport, browsed }) {
   return faces.map((face) => ({ face, box: boxes.get(face) ?? null }));
 }
 
-// Settles once the scene arming paints has been drawn (`arm`). A fade that began as the
-// user pressed holds its first frame, opacity 0, until the browser starts it, which a
-// busy host can put off past the frame arming paints; the scene is drawn once each
-// such motion has started and drawn a frame. Only motion on the document's timeline: a
+// Settles once the scene arming paints has been drawn (`arm`): the frame a scroll just
+// written draws (dom/arrivals.js, `scrollDrawn`), or else two frames. A fade that began
+// as the user pressed holds its first frame, opacity 0, until the browser starts it,
+// which a busy host can put off past that frame, so the scene is drawn once each such
+// motion has also started and drawn a frame. Only motion on the document's timeline: a
 // scroll-driven one whose scroller can't scroll stays pending until it can.
+const frame = () => new Promise((drawn) => nextFrame(() => drawn(undefined)));
+const motionStarted = () => {
+  const starting = document
+    .getAnimations()
+    .filter((played) => played.pending && played.timeline === document.timeline);
+  return starting.length
+    ? Promise.allSettled(starting.map((played) => played.ready)).then(frame)
+    : undefined;
+};
 const armingDrawn = () =>
-  scrollDrawn() ??
-  new Promise((drawn) =>
-    nextFrame(() =>
-      nextFrame(() => {
-        const starting = document
-          .getAnimations()
-          .filter((played) => played.pending && played.timeline === document.timeline);
-        if (!starting.length) return drawn(undefined);
-        Promise.allSettled(starting.map((played) => played.ready)).then(() =>
-          nextFrame(() => drawn(undefined)),
-        );
-      }),
-    ),
-  );
+  Promise.resolve(scrollDrawn() ?? frame().then(frame)).then(motionStarted);
 
 /* One armed map over a caller's scene.
 

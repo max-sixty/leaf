@@ -1,0 +1,24 @@
+# Generated vendor bundles, styles, and first-paint shell (build/browser/build.mjs).
+browser/vendor/** linguist-generated=true
+packages/*/vendor/** linguist-generated=true
+browser/styles/vendor/** linguist-generated=true
+browser/runtime/panel-row.html linguist-generated=true
+
+# Compiled sibling TypeScript outputs (build/typescript.mjs).
+packages/*/widgets/*.js linguist-generated=true
+browser/runtime/**/*.js linguist-generated=true
+
+# Hand-written JS modules remaining under browser/runtime/ (remove as each moves to .ts).
+browser/runtime/annotations/annotation-overlay/**/*.js linguist-generated=false
+browser/runtime/panel/**/*.js linguist-generated=false
+browser/runtime/portable-api.js linguist-generated=false
+browser/runtime/dom/box-motion.js linguist-generated=false
+browser/runtime/dom/css-anchors.js linguist-generated=false
+browser/runtime/lib/controls.js linguist-generated=false
+browser/runtime/lib/failure.js linguist-generated=false
+browser/runtime/lib/frame-pass.js linguist-generated=false
+browser/runtime/lib/icons.js linguist-generated=false
+browser/runtime/lib/leaf-element.js linguist-generated=false
+browser/runtime/lib/pending-task.js linguist-generated=false
+browser/runtime/lib/time-axis.js linguist-generated=false
+browser/runtime/lib/widget-events.js linguist-generated=false

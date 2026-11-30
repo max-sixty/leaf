@@ -2894,7 +2894,7 @@ export function createVersionController<RetainedLocation, ObligationLocation>({
       unwait();
       standDown();
       const mine = turn;
-      // The boxes held are asked of as a record asks of its own, wherever they stand.
+      // A held box far off screen is checked too, as a record checks its own box.
       const held = () => [...holds.values()].map(({ box }) => box.deref());
       unwait = afterSettling(
         () => prepared() && (regionsSettled(held()) ? close() : wait()),

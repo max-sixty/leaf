@@ -11,7 +11,7 @@ import { HtmlScene } from "@effect/ui/html/testing";
 import { Effect, Equal, HtmlCommand } from "/vendor/effect-ui.js";
 import {
   CommandReference,
-  SearchField,
+  WireSearch,
   ShowTop,
 } from "/runtime/panel/page-keys/command-reference.js";
 
@@ -114,7 +114,7 @@ test("a command that can't run from here says where it can; one that can is pick
 test("the commands shown stand first, the chosen one the results' one Tab stop", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(CommandReference, props);
-    s.expectMount(SearchField({ selected: null }));
+    s.expectMount(WireSearch({ selected: null }));
     const rows = () =>
       s
         .all(Locator.attr("role", "option"))
@@ -129,4 +129,38 @@ test("the commands shown stand first, the chosen one the results' one Tab stop",
       ["page.align", "shown", "-1"],
       ["empty", "hidden", null],
     ]);
+    // The chosen command takes the stop, and the search names it.
+    s.given({ query: "", selectedCommandId: "page.align", metaOverride: null });
+    s.expectMount(WireSearch({ selected: "row-page.align" }));
+    assert.deepEqual(rows(), [
+      ["page.next", "shown", "-1"],
+      ["thread.resolve", "shown", "-1"],
+      ["page.align", "shown", "0"],
+      ["empty", "hidden", null],
+    ]);
+    // Words that filter it away give the stop to the first command shown, and the rows
+    // they hide stand after it, kept.
+    s.given({ query: "next", selectedCommandId: "page.align", metaOverride: null });
+    s.expectMount(WireSearch({ selected: null }));
+    assert.deepEqual(rows(), [
+      ["page.next", "shown", "0"],
+      ["thread.resolve", "hidden", "-1"],
+      ["page.align", "hidden", "-1"],
+      ["empty", "hidden", null],
+    ]);
   }).pipe(Effect.scoped, Effect.runSync));
+
+test("a catalog captured again with the other keys starts the choosing over", () =>
+  story((s) => {
+    s.send({ _tag: "Stepped", step: 1, from: null }).resolve(
+      HtmlCommand.ScrollIntoView,
+      { found: true },
+    );
+    s.send({ _tag: "ToggledQuickShortcuts", checked: false });
+    assert.deepEqual(s.model, {
+      query: "",
+      selectedCommandId: null,
+      metaOverride: null,
+    });
+    s.emitted({ _tag: "ToggledQuickShortcuts", checked: false });
+  }));

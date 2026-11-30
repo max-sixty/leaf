@@ -118,7 +118,6 @@ import {
   searchFieldMarks,
 } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
-import { keeps } from "../../lib/keeps.js";
 import { renderedOrder } from "../../lib/shadow-tree.js";
 import {
   ELEMENTS,
@@ -498,16 +497,36 @@ function captureCommandReferenceCatalog() {
   });
 }
 
+const BINDING_MATCHES = "lf-command-reference-binding-matches";
+const headingItem = (key, id, title, hidden = false) => ({
+  kind: "heading",
+  key,
+  id,
+  title,
+  hidden,
+});
+const commandItem = (entry, promoted, hidden = false) => ({
+  kind: "entry",
+  key: `entry:${entry.id}`,
+  entry,
+  promoted,
+  hidden,
+});
+
 // What the meta line says of the row ↑↓ selects. The row already shows its title.
 const selectionMeta = (entry) =>
   [entry.description || entry.title, entry.steps[0], "⏎ activate"]
     .filter(Boolean)
     .join(" · ");
 
-// Rank the frozen catalog without reading or moving its rendered rows.
-function projectCommandReference(catalog, state) {
-  const query = commandReferenceWords(state.query);
-  const bindingQuery = commandReferenceBinding(state.query);
+// The frozen catalog ranked by the search's words, without reading or moving its
+// rendered rows: what the results show, in order, the commands among them, and every
+// row of the catalog, the shown ones in their order and the rest hidden after them,
+// all under one keyed parent, so filtering and promotion reorder the rows the reference
+// drew rather than drawing them again.
+function rankCatalog(catalog, words) {
+  const query = commandReferenceWords(words);
+  const bindingQuery = commandReferenceBinding(words);
   const foldedBindingQuery = bindingQuery.toLocaleLowerCase();
   const directMatch =
     Boolean(query) &&
@@ -582,112 +601,65 @@ function projectCommandReference(catalog, state) {
     ),
   ];
   const visibleCommands = visibleEntries.filter(({ entry }) => entry.actionable);
-  const selected = visibleCommands.find(
-    ({ entry }) => entry.id === state.selectedCommandId,
-  );
-  const selectedCommandId = selected?.entry.id ?? null;
   const shown = ranked.filter(({ rank }) => Number.isFinite(rank)).length;
-  const metadata =
-    state.metaOverride ??
-    (query
-      ? `${shown} of ${catalog.total} commands · ↑↓ choose · ⏎ activate`
-      : `${catalog.total} commands · ↑↓ choose · ⏎ activate`);
-  let presentationOrder = 0;
-  const bindingHeading = bindingMatches.length
-    ? Object.freeze({ order: presentationOrder++ })
-    : null;
-  const entryPresentations = bindingMatches.map(({ entry }) =>
-    Object.freeze({ entry, promoted: true, order: presentationOrder++ }),
-  );
-  const sectionHeadings = sections.map((section) => {
-    const heading = Object.freeze({
-      id: section.id,
-      title: section.title,
-      shown: section.entries.length > 0,
-      order: section.entries.length > 0 ? presentationOrder++ : -1,
-    });
-    entryPresentations.push(
-      ...section.entries.map((entry) =>
-        Object.freeze({ entry, promoted: false, order: presentationOrder++ }),
-      ),
-    );
-    return heading;
-  });
+  // What the results show, in order: the commands whose keys the words begin, under a
+  // heading of their own, then each section the words reach, under its own.
+  const items = [
+    ...(bindingMatches.length
+      ? [headingItem("heading:bindings", BINDING_MATCHES, "Matching shortcuts")]
+      : []),
+    ...bindingMatches.map(({ entry }) => commandItem(entry, true)),
+    ...sections.flatMap((section) =>
+      section.entries.length
+        ? [
+            headingItem(`heading:${section.id}`, section.id, section.title),
+            ...section.entries.map((entry) => commandItem(entry, false)),
+          ]
+        : [],
+    ),
+  ];
+  const keys = new Set(items.map(({ key }) => key));
+  const rest = [
+    headingItem("heading:bindings", BINDING_MATCHES, "Matching shortcuts", true),
+    ...catalog.sections.map((section) =>
+      headingItem(`heading:${section.id}`, section.id, section.title, true),
+    ),
+    ...catalog.entries.map((entry) => commandItem(entry, false, true)),
+  ];
   return {
+    query,
     shown,
-    metadata,
-    bindingHeading,
-    sectionHeadings,
-    entryPresentations,
+    rows: [...items, ...rest.filter(({ key }) => !keys.has(key))],
     visibleCommands,
-    selectedCommandId,
-    tabStopCommandId: selectedCommandId ?? visibleCommands[0]?.entry.id ?? null,
   };
 }
 
-const BINDING_MATCHES = "lf-command-reference-binding-matches";
+// The keyboard's checks, the update and the view each ask for the ranking, several
+// times a key, so it is made once for each catalog and words.
+let ranking = null;
+function rankedBy(catalog, words) {
+  if (ranking?.catalog !== catalog || ranking.words !== words)
+    ranking = { catalog, words, ranked: rankCatalog(catalog, words) };
+  return ranking.ranked;
+}
 
-// Every row of the catalog, the shown ones in their order and the rest hidden after
-// them, under one keyed parent: filtering and promotion then reorder the rows the
-// reference drew rather than drawing them again.
-function referenceItems(catalog, shown) {
-  const visible = [];
-  if (shown.bindingHeading)
-    visible.push({
-      kind: "heading",
-      key: "heading:bindings",
-      id: BINDING_MATCHES,
-      title: "Matching shortcuts",
-      hidden: false,
-      order: shown.bindingHeading.order,
-    });
-  for (const heading of shown.sectionHeadings)
-    if (heading.shown)
-      visible.push({
-        kind: "heading",
-        key: `heading:${heading.id}`,
-        id: heading.id,
-        title: heading.title,
-        hidden: false,
-        order: heading.order,
-      });
-  for (const { entry, promoted, order } of shown.entryPresentations)
-    visible.push({
-      kind: "entry",
-      key: `entry:${entry.id}`,
-      entry,
-      promoted,
-      hidden: false,
-      order,
-    });
-  visible.sort((left, right) => left.order - right.order);
-  const visibleKeys = new Set(visible.map(({ key }) => key));
-  const all = [
-    {
-      kind: "heading",
-      key: "heading:bindings",
-      id: BINDING_MATCHES,
-      title: "Matching shortcuts",
-      hidden: true,
-    },
-    ...catalog.sections.map((section) => ({
-      kind: "heading",
-      key: `heading:${section.id}`,
-      id: section.id,
-      title: section.title,
-      hidden: true,
-    })),
-    ...catalog.sections.flatMap((section) =>
-      section.entries.map((entry) => ({
-        kind: "entry",
-        key: `entry:${entry.id}`,
-        entry,
-        promoted: false,
-        hidden: true,
-      })),
-    ),
-  ];
-  return [...visible, ...all.filter(({ key }) => !visibleKeys.has(key))];
+// What the reference shows for what the user did in it: the ranking, the command chosen
+// among those it shows, the results' one Tab stop, and the meta line.
+function projectCommandReference(catalog, state) {
+  const ranked = rankedBy(catalog, state.query);
+  const selectedCommandId =
+    ranked.visibleCommands.find(({ entry }) => entry.id === state.selectedCommandId)
+      ?.entry.id ?? null;
+  return {
+    ...ranked,
+    metadata:
+      state.metaOverride ??
+      (ranked.query
+        ? `${ranked.shown} of ${catalog.total} commands · ↑↓ choose · ⏎ activate`
+        : `${catalog.total} commands · ↑↓ choose · ⏎ activate`),
+    selectedCommandId,
+    tabStopCommandId: selectedCommandId ?? ranked.visibleCommands[0]?.entry.id ?? null,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -753,10 +725,10 @@ const noop = () => Component.noop;
 
 // The search: Leaf's search field (`asSearchField`), whose words reach the Model as the
 // user types. The combobox is the native editor inside it rather than its host, so its
-// relations to the results, which stand in another tree, are element references, kept
-// as each draw moves the selection.
-export const SearchField = Mount.makeStream(
-  "SearchField",
+// relations to the results, which stand in another tree, are element references: the
+// results once the editor stands, and the chosen row as each draw moves the choice.
+export const WireSearch = Mount.makeStream(
+  "WireSearch",
   { args: { selected: Schema.NullOr(Schema.String) } },
   (field, _args, changes) =>
     Stream.callback((queue) =>
@@ -772,23 +744,21 @@ export const SearchField = Mount.makeStream(
           Effect.sync(() => field.removeEventListener("input", typed)),
         );
         yield* Effect.promise(() => field.updateComplete);
+        const search = field.input;
+        search.setAttribute("role", "combobox");
+        search.setAttribute("aria-autocomplete", "list");
+        search.setAttribute("aria-expanded", "true");
+        search.setAttribute("aria-haspopup", "listbox");
+        const results = field.parentElement?.querySelector(
+          ".lf-command-reference-results",
+        );
+        if (results) search.ariaControlsElements = [results];
         yield* Effect.forkScoped(
           Stream.runForEach(changes, ({ selected }) =>
-            // The row the selection names is drawn beside the field, by the same draw.
+            // The row the choice names is drawn beside the field, by the same draw.
             Effect.promise(() => Promise.resolve()).pipe(
               Effect.andThen(
                 Effect.sync(() => {
-                  const search = field.input;
-                  if (!search) return;
-                  keeps(search, "role", "combobox");
-                  keeps(search, "aria-autocomplete", "list");
-                  keeps(search, "aria-expanded", "true");
-                  keeps(search, "aria-haspopup", "listbox");
-                  const results = field.parentElement?.querySelector(
-                    ".lf-command-reference-results",
-                  );
-                  if (results && search.ariaControlsElements?.[0] !== results)
-                    search.ariaControlsElements = [results];
                   const row = selected ? document.getElementById(selected) : null;
                   if (search.ariaActiveDescendantElement !== row)
                     search.ariaActiveDescendantElement = row;
@@ -928,10 +898,11 @@ export const CommandReference = Html.component({
       return $.set({ ...next, selectedCommandId });
     },
     Stepped: ($, { step, from }) => {
-      const records = projectCommandReference($.props.catalog, $.model).visibleCommands;
+      const shown = projectCommandReference($.props.catalog, $.model);
+      const records = shown.visibleCommands;
       if (!hasRows(records)) return $.model;
       const current = records.find(
-        ({ entry }) => entry.id === (from ?? $.model.selectedCommandId),
+        ({ entry }) => entry.id === (from ?? shown.selectedCommandId),
       );
       const next = clampedRow(records, current, step).entry;
       const chosen = $.evolve({
@@ -943,8 +914,11 @@ export const CommandReference = Html.component({
       ).run(HtmlCommand.scrollIntoView(RowRef.at(next.id), noop, { block: "nearest" }));
     },
     PressedEnter: ($, { from }) => {
-      const { visibleCommands } = projectCommandReference($.props.catalog, $.model);
-      const id = from ?? $.model.selectedCommandId ?? visibleCommands[0]?.entry.id;
+      const { visibleCommands, selectedCommandId } = projectCommandReference(
+        $.props.catalog,
+        $.model,
+      );
+      const id = from ?? selectedCommandId ?? visibleCommands[0]?.entry.id;
       const entry = visibleCommands.find((record) => record.entry.id === id)?.entry;
       if (!entry) return $.model;
       return entry.available
@@ -958,8 +932,12 @@ export const CommandReference = Html.component({
         ? $.emit(CommandReferenceEvents.Picked({ id }))
         : $.evolve({ metaOverride: entry.unavailableMessage });
     },
+    // The owner captures the catalog again with the other keys, whose rows the choice
+    // and its words named in the old one, so choosing starts over.
     ToggledQuickShortcuts: ($, { checked }) =>
-      $.emit(CommandReferenceEvents.ToggledQuickShortcuts({ checked })),
+      $.evolve({ selectedCommandId: null, metaOverride: null }).emit(
+        CommandReferenceEvents.ToggledQuickShortcuts({ checked }),
+      ),
   },
   view: (h, model) => {
     const { catalog, quick } = h.props;
@@ -1002,7 +980,7 @@ export const CommandReference = Html.component({
         .ref(SearchRef)
         .attrs(SEARCH.attributes)
         .prop("value", model.query)
-        .onMount(SearchField({ selected: selected?.rowId ?? null })),
+        .onMount(WireSearch({ selected: selected?.rowId ?? null })),
       h.div
         .class("lf-command-reference-meta")
         .attr("aria-live", "polite")
@@ -1014,7 +992,7 @@ export const CommandReference = Html.component({
         .attr("role", "listbox")
         .attr("aria-label", "Command reference")
         .children([
-          ...referenceItems(catalog, shown).map((item) =>
+          ...shown.rows.map((item) =>
             item.kind === "heading"
               ? HeadingView(h, item)
               : h.lazy(
@@ -1047,16 +1025,9 @@ let catalog = EMPTY_CATALOG;
 let commandReferenceReturn = null;
 
 const present = () => reference?.root.setProps({ catalog, quick: quickShortcuts() });
-// The reference as the user left it: its catalog ranked by what they did there.
-const projected = () =>
-  projectCommandReference(
-    catalog,
-    reference?.root.model() ?? {
-      query: "",
-      selectedCommandId: null,
-      metaOverride: null,
-    },
-  );
+// The commands the reference shows for the words the user typed there.
+const shownCommands = () =>
+  rankedBy(catalog, reference?.root.model()?.query ?? "").visibleCommands;
 
 // What the component tells: a command picked, or quick shortcuts toggled. It
 // hears them in the component's update, where a throw would close the component for
@@ -1207,7 +1178,7 @@ const focusedCommandId = () => {
 };
 
 const commandReferenceCommandActive = () =>
-  projected().visibleCommands.length > 0 &&
+  shownCommands().length > 0 &&
   (focused() === searchInput() || focusedCommandId() !== null);
 
 // ↑ or ↓ chooses the command after the one the user stands on, and the walk says where
@@ -1216,7 +1187,7 @@ function moveCommandReferenceSelection(step) {
   reference?.root.send(
     CommandReferenceMessage.Stepped({ step, from: focusedCommandId() }),
   );
-  const rows = () => projected().visibleCommands;
+  const rows = shownCommands;
   afterDraw(() =>
     beginWalk(
       "shortcut-command",

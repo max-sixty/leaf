@@ -1046,11 +1046,14 @@ def open_reference(tab: Tab) -> None:
 
 def enter_reference(tab: Tab) -> Goals:
     """The command reference open with the caret in its emptied search, every command
-    listed, so each letter typed narrows the whole catalog."""
+    listed, so each letter typed narrows the whole catalog. The caret is put there
+    itself, since the reference opens on Close over a selection an earlier input
+    left."""
     if not tab.page.evaluate(REFERENCE_OPEN):
         tab.page.evaluate("() => document.activeElement?.blur()")
         open_reference(tab)
         until(tab.page, REFERENCE_OPEN, "the command reference never opened")
+    tab.page.locator(".lf-command-reference-search").focus()
     tab.page.keyboard.press("ControlOrMeta+a")
     tab.page.keyboard.press("Backspace")
     tab.quiet(600)
@@ -1220,12 +1223,11 @@ INPUTS: dict[str, Input] = {
         4,
         aim_at_reference,
         leave=put_away_reference,
-        paints=True,
         after=400,
         whole=True,
     ),
     "reference-key": Input(
-        type_letter, 16, enter_reference, leave=put_away_reference, each=False, after=60
+        type_letter, 16, enter_reference, leave=put_away_reference, after=60
     ),
     "about": Input(
         press, 4, aim_at_about, leave=put_away_about, paints=True, after=400, whole=True

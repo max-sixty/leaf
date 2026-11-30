@@ -54,7 +54,7 @@ test("a replaced pair loads as the first does, its outlines and mask show only o
       reading: loaded(reading),
       mask: loaded(mask),
     }),
-    { capture: first, reading, mask, error: null },
+    { capture: first, reading, mask, outlinable: true, error: null },
   );
   // While the replacement's frames load, the first pair's frames, reading and mask
   // stand, since the reading and the mask still read the frames drawn.
@@ -64,16 +64,17 @@ test("a replaced pair loads as the first does, its outlines and mask show only o
       reading: loaded(reading),
       mask: loaded(mask),
     }),
-    { capture: first, reading, mask, error: null },
+    { capture: first, reading, mask, outlinable: true, error: null },
   );
-  // Once they load, its reading and mask wait for their own.
+  // Once they load, its reading and mask wait for their own, and Outline changes stays
+  // as the last reading left it, so it keeps focus.
   assert.deepEqual(
     evidenceOf({
       capture: loaded(revised),
       reading: loading(reading),
       mask: loading(mask),
     }),
-    { capture: revised, reading: null, mask: null, error: null },
+    { capture: revised, reading: null, mask: null, outlinable: true, error: null },
   );
   // A refused pair draws no frames beside its refusal.
   assert.deepEqual(
@@ -86,6 +87,7 @@ test("a replaced pair loads as the first does, its outlines and mask show only o
       capture: null,
       reading: null,
       mask: null,
+      outlinable: false,
       error: "before is 600px wide and after is 1200px",
     },
   );

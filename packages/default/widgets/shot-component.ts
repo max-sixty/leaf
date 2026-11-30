@@ -716,6 +716,9 @@ type Evidence = {
   readonly capture: Capture | null;
   readonly reading: Reading | null;
   readonly mask: Mask | null;
+  // Whether the pair has changes to outline, by its last reading, which stands while a
+  // newer one loads so a focused Outline changes stays enabled.
+  readonly outlinable: boolean;
 };
 function metadataOf(shown: Evidence, props: Props) {
   return shown.capture?.metadata ?? props.attributes.metadata;
@@ -743,7 +746,8 @@ const drawnPair = (capture: Result<Capture>) => {
 };
 /** What the view draws from the queries' results: the frames the capture query
  *  holds, kept while a replacement loads; the reading and the mask only once read for
- *  those frames, so none stands over another pair's; and the first refusal. */
+ *  those frames, so none stands over another pair's; whether there are changes to
+ *  outline; and the first refusal. */
 export function evidenceOf(queries: {
   readonly capture: Result<Capture>;
   readonly reading: Result<Reading>;
@@ -754,6 +758,7 @@ export function evidenceOf(queries: {
     capture: valueOf(capture),
     reading: fresh(reading),
     mask: fresh(mask),
+    outlinable: Boolean(valueOf(reading)?.regions.length),
     error:
       [capture, reading, mask]
         .map((result) => Option.getOrNull(AsyncResult.error<unknown, string>(result)))
@@ -1169,7 +1174,7 @@ function toolbar(
           .attrs(offer("input", "lf-shot-outline", { type: "checkbox" }))
           .attr("type", "checkbox")
           .checked(model.outlines)
-          .disabled(model.view === "pixels" || !shown.reading?.regions.length)
+          .disabled(model.view === "pixels" || !shown.outlinable)
           .on("change", ({ checked }) =>
             Message.OutlinesChanged({ outlines: Boolean(checked) }),
           ),

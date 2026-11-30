@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   SourcePairs,
+  leadChildren,
   patchRetains,
   patchTree,
   setChildLists,
@@ -11,6 +12,7 @@ import {
 } from "/runtime/dom/dom-children.js";
 import { under } from "/runtime/lib/shadow-tree.js";
 import { installMoveSelection } from "/runtime/dom/dom-move.js";
+import { holdSelection } from "/runtime/dom/native-selection.js";
 import { shadowStage } from "/runtime/dom/shadow-stage.js";
 import { placesFailure, showFailure } from "/runtime/lib/failure.js";
 import { createRef, html, ref, render } from "/vendor/lit.js";
@@ -380,6 +382,58 @@ test("lists that already stand as given are left alone, the selection unread", (
   setChildren(parent, [b]);
   assert.deepEqual([...parent.children], [b]);
   watch.disconnect();
+});
+
+test("leading children that already stand as given are left alone, the selection unread", (t) => {
+  const parent = document.createElement("div");
+  const [a, b, tail] = ["a", "b", "tail"].map((id) => {
+    const node = document.createElement("p");
+    node.id = id;
+    return node;
+  });
+  parent.append(a, b, tail);
+  document.body.replaceChildren(parent);
+  let holds = 0;
+  installMoveSelection(() => {
+    holds += 1;
+    return null;
+  });
+  t.after(() => installMoveSelection(() => null));
+  const watch = new MutationObserver(() => {});
+  watch.observe(parent, { childList: true });
+  leadChildren(parent, [a, b]);
+  leadChildren(parent, []);
+  assert.equal(holds, 0);
+  assert.deepEqual(watch.takeRecords(), []);
+  // A leading list that differs still reorders ahead of trailing siblings and holds selection.
+  leadChildren(parent, [b, a]);
+  assert.deepEqual([...parent.children], [b, a, tail]);
+  assert.equal(holds, 1);
+  watch.disconnect();
+});
+
+test("holdSelection leaves the page selection unread for detached and shadow-tree nodes", () => {
+  const host = document.createElement("div");
+  const shadow = host.attachShadow({ mode: "open" });
+  const inShadow = document.createElement("span");
+  shadow.append(inShadow);
+  const detached = document.createElement("span");
+  const inDoc = document.createElement("span");
+  document.body.replaceChildren(host, inDoc);
+  const original = window.getSelection;
+  let reads = 0;
+  window.getSelection = () => {
+    reads += 1;
+    return null;
+  };
+  try {
+    assert.equal(holdSelection([detached, inShadow]), null);
+    assert.equal(reads, 0);
+    assert.equal(holdSelection([inDoc]), null);
+    assert.equal(reads, 1);
+  } finally {
+    window.getSelection = original;
+  }
 });
 
 test("rendered markup redrawn keeps the nodes an edit leaves and its rewritten words' node", () => {

@@ -169,13 +169,14 @@ export const selectionEnds = (selection           ) => {
 // ends go back through `selectEnds` once both stand again. An end inside a shadow tree
 // lies outside every placed node, and stays its editor's to keep (`connectedMoveCallback`).
 export function holdSelection(placed                )                      {
-  // The selection's ends stand in the document, so only a connected node can hold one.
+  // The selection's ends stand in the document, so only a node in the document tree can
+  // hold one (a shadow-tree node's `isConnected` is true, yet its root is a ShadowRoot).
   // Where the page holds no selection, Chromium recalculates style and lays the page out
   // for any read of it, `rangeCount` included (and for `isCollapsed` whatever it holds),
-  // so a placement of nodes not yet in the document, as a renderer's first paint makes,
-  // does not read it: a first paint per widget would otherwise lay out the whole page
-  // once per widget.
-  const moving = new Set([...placed].filter((node) => node.isConnected));
+  // so a placement of nodes not in the document tree, as a renderer's first paint or a
+  // shadow stage's adoption makes, does not read it: a first paint per widget would
+  // otherwise lay out the whole page once per widget.
+  const moving = new Set([...placed].filter((node) => node.getRootNode() === document));
   if (!moving.size) return null;
   const selection = getSelection();
   if (!selection?.rangeCount) return null;

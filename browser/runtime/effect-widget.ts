@@ -2,7 +2,7 @@
    with its host (module-widgets.md): properties in, events out.
 
    `defineWidget(tag, component, options)` defines `tag` as a plain custom element that
-   mounts `component` with `BrowserHost.mountEffect`. The authored children stay where
+   mounts `component` with `mountRoot` (`readings/effect-root.ts`). The authored children stay where
    the author put them, for Leaf's revisions and for `inputs` to read, and the root
    draws beside them:
 
@@ -239,11 +239,10 @@
 
    Effect UI's limits that shape this module:
 
-   - Each element mounts its own root with `BrowserHost.mountEffect`, which builds a
-     host for the document per mount. `defineElement` shares one host across its
-     instances, but only through an internal argument, and it clears the element's
-     children and knows nothing of `lf-connect`, `inputs` or `members`, so Leaf can't
-     define its widgets with it.
+   - Each element mounts its own root on the document's shared `BrowserHost.layer`
+     (`readings/effect-root.ts`). `defineElement` clears the element's children and knows
+     nothing of `lf-connect`, `inputs` or `members`, so Leaf defines its widgets here
+     instead.
    - A root gives its owner no hook on a flush: `Renderer.Root`'s `send` and
      `setProps` return nothing, the per-flush `commit` is the host's own, and Effect
      UI's hooks on a commit, `Renderer.Refs` and an `HtmlCommand` on a ref, reach only
@@ -297,7 +296,13 @@ import { signal, effect as watch, untracked } from "/vendor/signals-core.js";
 import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
 import { AUTHORED } from "./base/ui-marks.js";
 import { move } from "./dom/dom-move.js";
-import { SameNode, adoptNodes, keepAcross, mountRoot } from "./readings/effect-root.js";
+import {
+  SameNode,
+  adoptNodes,
+  keepAcross,
+  markInputNodes,
+  mountRoot,
+} from "./readings/effect-root.js";
 import { afterCommit } from "./lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
@@ -377,31 +382,6 @@ let mounts = 0;
 const elementOf = new WeakMap<Node, HTMLElement>();
 // The members each element's widget declared, which its root's close clears.
 const declaredOn = new WeakMap<HTMLElement, Set<string>>();
-
-// Effect UI compares props, as `sameProps` does before it, and a Mount's args, that
-// differ by reference with `Equal.equals`, which walks arrays and records into what
-// they hold and would compare two DOM nodes by every property they reach, a walk that
-// covers the document and throws on a getter such as an SVG length's. So each node in
-// `value`, or in the arrays and plain records it holds, is compared as itself.
-function markInputNodes(value: unknown) {
-  const seen = new WeakSet<object>();
-  function visit(value: unknown) {
-    if (value === null || typeof value !== "object" || seen.has(value)) return;
-    seen.add(value);
-    if (value instanceof Node) {
-      Equal.byReferenceUnsafe(value);
-    } else if (Array.isArray(value)) {
-      for (let index = 0; index < value.length; index++) visit(value[index]);
-    } else {
-      const prototype = Object.getPrototypeOf(value);
-      if (prototype === Object.prototype || prototype === null) {
-        const record = value as Record<string, unknown>;
-        for (const key of Object.keys(record)) visit(record[key]);
-      }
-    }
-  }
-  visit(value);
-}
 
 // Whether props `a` and `b` hold the same value in each field, which Effect UI,
 // comparing them field by field with `Equal.equals` (its Renderer's "compared

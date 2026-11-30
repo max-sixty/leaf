@@ -91,12 +91,12 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   comparisonChanges,
+  keptInTab,
   landingInsets,
   named,
   readObligations,
   readThreads,
   scrollerFor,
-  tabStore,
   titledElement,
 } from "/runtime/widget-api.js";
 import { defineWidget } from "/runtime/effect-widget.js";
@@ -808,7 +808,6 @@ const Heading = Schema.NullOr(Schema.instanceOf(Element));
 const Destination = Schema.instanceOf(Element);
 
 const TocProps = Schema.Struct({
-  id: Schema.String,
   main: Main,
   // The author's `open`, and the reader's choice this tab kept, null where it kept none.
   open: Schema.Boolean,
@@ -840,8 +839,6 @@ const TocMessage = UiSchema.TaggedEnum({
   Fitted: { offMap: Schema.Array(Schema.Number) },
   Folded: { open: Schema.Boolean },
 });
-
-const openKey = (id: string) => `toc-open:${id}`;
 
 // The summary's box coming and going, heard as the form hides it, so the outline stands
 // open, and shows it again. As it hides, the disclosure's own state is the reader's
@@ -968,7 +965,7 @@ const Toc = Html.component({
     Folded: ($, { open }) =>
       $.run(
         KeepInTab.make({
-          key: openKey($.props.id),
+          name: "open",
           value: open === $.props.open ? null : open ? "open" : "closed",
         }),
       ),
@@ -1123,9 +1120,8 @@ defineWidget("lf-toc", Toc, {
             changes: comparisonChanges(main),
           })
         : new Map();
-    const kept = tabStore.get(openKey(element.id));
+    const kept = keptInTab(element, "open");
     return {
-      id: element.id,
       main,
       open: element.hasAttribute("open"),
       savedOpen: kept === null ? null : kept === "open",

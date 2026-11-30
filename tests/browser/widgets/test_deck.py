@@ -215,7 +215,7 @@ SUGGESTION_DECK_PAGE = leaf_page(
 
 def test_a_recap_row_names_a_question_with_no_words_as_on_me_does(browser, serve):
     """A suggestion is set among words, in no group, so its question has no words of
-    its own; its row in the end frame names it as On Me does, by the words it suggests."""
+    its own; its row in the end frame names it as On Me does, by the change it suggests."""
     page = open_page(browser, serve(SUGGESTION_DECK_PAGE))
     open_card(page, "note-card")
     page.get_by_role(
@@ -228,7 +228,7 @@ def test_a_recap_row_names_a_question_with_no_words_as_on_me_does(browser, serve
         page.locator("lf-deck > [data-lf-view]:not([hidden], [data-lf-deck-leaving])")
     ).to_have_count(0)
     expect(page.locator("lf-deck .lf-deck-recap > li > a")).to_have_text(
-        ["Clear the cache once after installing.", "Keep Redis?"]
+        ["Users may need to clear their cache in some cases. → Clear…", "Keep Redis?"]
     )
 
 

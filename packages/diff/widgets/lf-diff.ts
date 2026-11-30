@@ -116,10 +116,10 @@ import {
 import {
   asSearchField,
   focusDestination,
+  keptInTab,
   langForPath,
   retainUserIntent,
   scrollIntoView,
-  tabStore,
   threadSurface,
 } from "/runtime/portable-api.js";
 import {
@@ -1135,22 +1135,16 @@ const DiffProps = Schema.Struct({
 type DiffProps = typeof DiffProps.Type;
 
 // How the user looks at the diff in this tab — the filter's words, the folds they made
-// and the hidden-line gaps they expanded — is kept in the tab (`tabStore`,
+// and the hidden-line gaps they expanded — is kept in the tab (`KeepInTab`,
 // module-state.md, "State only this tab keeps"), so a diff that mounts again, as one in
 // a thread view the user closes and opens again does, comes back as they left it.
-const queryKey = (id: string) => `diff-filter:${id}`;
-const foldsKey = (id: string) => `diff-folds:${id}`;
-const expandedKey = (id: string) => `diff-expanded:${id}`;
-const keepQuery = (props: DiffProps, query: string) =>
-  KeepInTab.make({ key: queryKey(props.host.id), value: query || null });
-const keepFolds = (props: DiffProps, folds: Readonly<Record<string, boolean>>) =>
-  KeepInTab.make({ key: foldsKey(props.host.id), value: JSON.stringify(folds) });
-const keepExpanded = (
-  props: DiffProps,
-  expanded: Readonly<Record<string, FileExpansion>>,
-) =>
+const keepQuery = (query: string) =>
+  KeepInTab.make({ name: "filter", value: query || null });
+const keepFolds = (folds: Readonly<Record<string, boolean>>) =>
+  KeepInTab.make({ name: "folds", value: JSON.stringify(folds) });
+const keepExpanded = (expanded: Readonly<Record<string, FileExpansion>>) =>
   KeepInTab.make({
-    key: expandedKey(props.host.id),
+    name: "expanded",
     value: Object.keys(expanded).length ? JSON.stringify(expanded) : null,
   });
 function savedFolds(text: string | null): Record<string, boolean> {
@@ -2092,16 +2086,18 @@ const Connect = Mount.makeStream(
                 revealing.splice(revealing.indexOf(reveal), 1);
                 reveal.done();
               }
-              // The files shown, their folds, whether their rows have loaded, and their
-              // expanded gaps, which seat threads: an unloaded, closed, or collapsed gap
-              // seats none on its lines, so Leaf asks for the seats again. Expand all
-              // folds every file in one draw, which asks once.
+              // The files shown, whether each seats threads on its lines, and their
+              // expanded gaps: a file closed or still loading its rows seats none, nor
+              // does a collapsed gap, so Leaf asks for the seats again once a file both
+              // stands open and holds its rows. A file opening ahead of its rows changes
+              // no seat, so Expand all, which folds every file in one draw and loads
+              // their rows in another, asks once.
               const seating = (files: readonly ConnectFile[]) =>
                 files
                   .filter((file) => !file.filtered)
                   .map(
                     (file) =>
-                      `${file.path}\t${file.open}\t${file.loaded}\t${file.expanded}`,
+                      `${file.path}\t${file.open && file.loaded}\t${file.expanded}`,
                   )
                   .join("\n");
               if (seating(was.files) !== seating(next.files)) layoutChanged(host);
@@ -2219,7 +2215,9 @@ const Itself = Schema.Unknown.annotate({
 });
 // What Leaf hears of a drawing it can't read itself, once the draw has committed: each
 // authored note named for the slot it shows in, or its lost address; each new failure
-// as the element's `error`; and the value the datums were drawn from (`drawn`,
+// as the element's `error`; whether a refusal of the whole diff stands in the root,
+// as `data-lf-failed`, since page layout can't see that box and keeps a failed
+// widget to the prose's measure; and the value the datums were drawn from (`drawn`,
 // module-state.md, "Marking drawn data"), said only once every wanted file is drawn
 // from its current parse (`marked`), so Leaf stamps the marks with the value they show.
 // It says the files stand drawn as it starts, which keeps the authored slot from
@@ -2238,6 +2236,7 @@ const Present = Mount.makeStream(
       value: Itself,
       compared: Schema.Boolean,
       rendered: Schema.Boolean,
+      refused: Schema.Boolean,
     },
   },
   (_foot: HTMLDivElement, args, changes) =>
@@ -2255,6 +2254,7 @@ const Present = Mount.makeStream(
             keeps(node, "data-lf-unmatched", place?.unmatched ?? null);
           }
           host.classList.toggle("lf-rendered", next.rendered);
+          keeps(host, "data-lf-failed", next.refused ? "" : null);
           const reported = new Set(previous?.failures.map(({ key }) => key));
           for (const { key, message } of next.failures)
             if (!reported.has(key)) reportFailure(host, new Error(message));
@@ -2275,6 +2275,7 @@ const Present = Mount.makeStream(
           Effect.sync(() => {
             for (const [node, slot] of own) keeps(node, "slot", slot);
             host.classList.toggle("lf-rendered", false);
+            keeps(host, "data-lf-failed", null);
           }),
         );
         show(args);
@@ -3045,6 +3046,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
                 value: compared ? props.afterText : (props.value ?? null),
                 compared,
                 rendered: records !== null && !failed,
+                refused: failed !== null,
               }),
             )
             .children(
@@ -3194,8 +3196,7 @@ export const Diff = Html.component({
           : [],
     ),
   update: {
-    Searched: ($, { query, hold }) =>
-      $.evolve({ query, hold }).run(keepQuery($.props, query)),
+    Searched: ($, { query, hold }) => $.evolve({ query, hold }).run(keepQuery(query)),
     PressedSearchKey: ($) =>
       $.run(HtmlCommand.focus(SearchRef, noop)).run(
         HtmlCommand.scrollIntoView(SearchRef, noop, { block: "nearest" }),
@@ -3203,7 +3204,7 @@ export const Diff = Html.component({
     PressedClearFilter: ($) =>
       $.evolve({ query: "", hold: "" }).run(
         ReturnFocus.make({ host: $.props.host, toSearch: true }),
-        keepQuery($.props, ""),
+        keepQuery(""),
       ),
     PressedLeaveFilter: ($) =>
       $.run(ReturnFocus.make({ host: $.props.host, toSearch: false })),
@@ -3225,7 +3226,7 @@ export const Diff = Html.component({
         rendered: open ? inView($.props, $.model, paths) : $.model.rendered,
       }).run(
         Announce.make({ words: `${open ? "Expanded" : "Collapsed"} all files` }),
-        keepFolds($.props, folds),
+        keepFolds(folds),
       );
     },
     ToggledFile: ($, { path, open }) => {
@@ -3237,13 +3238,13 @@ export const Diff = Html.component({
         folds,
         rendered: open ? inView($.props, $.model, [path]) : $.model.rendered,
       });
-      return was?.open === open ? next : next.run(keepFolds($.props, folds));
+      return was?.open === open ? next : next.run(keepFolds(folds));
     },
     RevealedFile: ($, { path }) =>
       $.props.singleFile
         ? $.evolve({ active: path, rendered: inView($.props, $.model, [path]) })
         : $.model.query
-          ? $.evolve({ query: "", hold: "" }).run(keepQuery($.props, ""))
+          ? $.evolve({ query: "", hold: "" }).run(keepQuery(""))
           : $.model,
     PressedExpand: ($, { path, gapKey, direction, start, end }) => {
       const nextRanges = mergeRanges($.model.expanded[path], [{ start, end }]);
@@ -3251,7 +3252,7 @@ export const Diff = Html.component({
       const next = $.evolve({
         expanded: applied.expanded,
         rendered: applied.rendered,
-      }).run(keepExpanded($.props, applied.expanded));
+      }).run(keepExpanded(applied.expanded));
       if (!applied.remaining && applied.firstRevealed)
         return next.run(HtmlCommand.focus(LineRef.at(applied.firstRevealed), noop));
       if (applied.remaining && direction !== "both" && !applied.remaining.chunked)
@@ -3268,7 +3269,7 @@ export const Diff = Html.component({
       return $.evolve({
         expanded: applied.expanded,
         rendered: applied.rendered,
-      }).run(keepExpanded($.props, applied.expanded));
+      }).run(keepExpanded(applied.expanded));
     },
     RenderedFile: ($, { path, rendering }) =>
       $.evolve({ rendered: (rendered) => ({ ...rendered, [path]: rendering }) }),
@@ -3318,7 +3319,7 @@ export const Diff = Html.component({
         folds,
         active: (active) => ($.props.singleFile ? path : active),
         rendered: inView($.props, $.model, [path]),
-      }).run(keepFolds($.props, folds));
+      }).run(keepFolds(folds));
     },
     CheckedStep: ($, { id, stands }) => {
       const step = $.model.step;
@@ -3374,9 +3375,9 @@ defineWidget("lf-diff", Diff, {
       pinned: !closestAcross(host, ".lf-chrome"),
       // Drawn files offer Comment while a surface is registered.
       commentable: Boolean(threadSurface(host).open),
-      savedQuery: tabStore.get(queryKey(host.id)),
-      savedFolds: tabStore.get(foldsKey(host.id)),
-      savedExpanded: tabStore.get(expandedKey(host.id)),
+      savedQuery: keptInTab(host, "filter"),
+      savedFolds: keptInTab(host, "folds"),
+      savedExpanded: keptInTab(host, "expanded"),
       notes: [...host.querySelectorAll<HTMLElement>(":scope > lf-diff-note")].map(
         (node) => ({
           node,

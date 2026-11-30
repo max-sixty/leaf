@@ -8,7 +8,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
-import { tabStore } from "/runtime/portable-api.js";
 import { Announce, KeepInTab } from "/runtime/widget-services.js";
 import {
   Diff,
@@ -134,7 +133,7 @@ test("Expand all folds the files the filter shows, and says the fold it made", (
       .resolve(FoldAll, DiffMessage.FoldedAll({ paths: ["a.py"], open: false }))
       .expectExact(
         Announce.make({ words: "Collapsed all files" }),
-        KeepInTab.make({ key: "diff-folds:", value: '{"a.py":false}' }),
+        KeepInTab.make({ name: "folds", value: '{"a.py":false}' }),
       )
       .resolve(Announce, Component.noop)
       .resolve(KeepInTab, Component.noop);
@@ -146,10 +145,10 @@ test("the filter's words and the user's folds are kept in the tab, and start the
   story((s) =>
     s
       .send(DiffMessage.Searched({ query: "b.py", hold: "" }))
-      .expectExact(KeepInTab.make({ key: "diff-filter:", value: "b.py" }))
+      .expectExact(KeepInTab.make({ name: "filter", value: "b.py" }))
       .resolve(KeepInTab, Component.noop)
       .send(DiffMessage.ToggledFile({ path: "a.py", open: false }))
-      .expectExact(KeepInTab.make({ key: "diff-folds:", value: '{"a.py":false}' }))
+      .expectExact(KeepInTab.make({ name: "folds", value: '{"a.py":false}' }))
       .resolve(KeepInTab, Component.noop),
   );
   // A file drawn open says so as it arrives, which keeps nothing.
@@ -343,8 +342,7 @@ test("a diff taken out and put back in a later task keeps its filter and folds",
     assert.equal(file("b.py")?.getAttribute("hidden"), "until-found");
   } finally {
     el.remove();
-    tabStore.set("diff-filter:kept-view", null);
-    tabStore.set("diff-folds:kept-view", null);
+    sessionStorage.clear();
     HTMLElement.prototype.attachInternals = attach;
   }
 });
@@ -362,7 +360,7 @@ test("hidden-line expansions merge base-file ranges, skip redundant reveals, and
     )
       .expectExact(
         KeepInTab.make({
-          key: "diff-expanded:",
+          name: "expanded",
           value: JSON.stringify({
             "a.py": [{ start: 13, end: 32 }],
           }),
@@ -380,7 +378,7 @@ test("hidden-line expansions merge base-file ranges, skip redundant reveals, and
     )
       .expectExact(
         KeepInTab.make({
-          key: "diff-expanded:",
+          name: "expanded",
           value: JSON.stringify({
             "a.py": [
               { start: 13, end: 32 },
@@ -408,7 +406,7 @@ test("hidden-line expansions merge base-file ranges, skip redundant reveals, and
     )
       .expectExact(
         KeepInTab.make({
-          key: "diff-expanded:",
+          name: "expanded",
           value: JSON.stringify({
             "a.py": [{ start: 13, end: 53 }],
           }),

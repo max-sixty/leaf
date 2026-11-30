@@ -679,7 +679,6 @@ const opening = (props: Props): Choices => ({
   outlines: false,
   position: 50,
 });
-export const inspectionKey = (id: string) => `shot:${id}`;
 const decodeInspection = Schema.decodeUnknownOption(Schema.fromJsonString(Inspection));
 /** The inspection this tab kept under `text`, or null where it kept none it can read. */
 export const savedInspection = (text: string | null) =>
@@ -724,7 +723,7 @@ function keepInspection(props: Props, model: Model) {
       .map((choice) => [choice, model[choice]]),
   );
   return KeepInTab.make({
-    key: inspectionKey(props.host.id),
+    name: "inspection",
     value: Object.keys(kept).length ? JSON.stringify(kept) : null,
   });
 }

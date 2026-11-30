@@ -1145,9 +1145,11 @@ def test_inline_thread_surface_has_room_without_focus_reflow(browser, serve):
     apart = thread.evaluate(
         """el => { const s = getComputedStyle(el);
           const before = getComputedStyle(el, '::before');
+          const after = getComputedStyle(el, '::after');
           const previous = el.previousElementSibling.getBoundingClientRect();
           return {gap: el.getBoundingClientRect().top - previous.bottom,
-                  frame: s.boxShadow !== 'none', rule: before.content}; }"""
+                  frame: after.content !== 'none' && after.boxShadow !== 'none',
+                  rule: before.content}; }"""
     )
     assert apart["gap"] > 0 and apart["frame"], apart
     assert apart["rule"] == "none", apart

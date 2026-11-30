@@ -47,10 +47,10 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   focusDestination,
+  keptInTab,
   onCurrentLocation,
   scrollIntoView,
   shadowStage,
-  tabStore,
 } from "/runtime/widget-api.js";
 import { KeepInTab, NavigateToDatum } from "/runtime/widget-services.js";
 import { PRESS, plainPress } from "/runtime/lib/keys.js";
@@ -77,7 +77,6 @@ const FileTreeProps = Schema.Struct({
   ),
   label: Schema.String,
   linked: Schema.Boolean,
-  id: Schema.String,
   // The folders closed as this tab kept them.
   savedClosed: Schema.Array(Schema.String),
 });
@@ -88,8 +87,6 @@ export const FileTreeMessage = UiSchema.TaggedEnum({
   // The folders the reader has closed, which changed.
   ClosedFolders: { closed: Schema.Array(Schema.String) },
 });
-/** @param {string} id */
-const closedKey = (id) => `file-tree-closed:${id}`;
 const decodeClosed = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Array(Schema.String)),
 );
@@ -368,7 +365,7 @@ export const FileTree = Html.component({
       ClosedFolders: ({ closed }) =>
         $.run(
           KeepInTab.make({
-            key: closedKey($.props.id),
+            name: "closed",
             value: closed.length ? JSON.stringify(closed) : null,
           }),
         ),
@@ -419,10 +416,6 @@ defineWidget("lf-file-tree", FileTree, {
   inputs: (element) => ({
     label: element.getAttribute("aria-label") || "Files",
     linked: element.hasAttribute("for"),
-    id: element.id,
-    savedClosed: Option.getOrElse(
-      decodeClosed(tabStore.get(closedKey(element.id))),
-      () => [],
-    ),
+    savedClosed: Option.getOrElse(decodeClosed(keptInTab(element, "closed")), () => []),
   }),
 });

@@ -38,7 +38,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { Keys, declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { Announce, KeepInTab } from "/runtime/widget-services.js";
-import { tabStore } from "/runtime/portable-api.js";
+import { keptInTab } from "/runtime/portable-api.js";
 import {
   actionPress,
   offerAttributes,
@@ -300,7 +300,6 @@ const stepPreview = (reading, step) => {
 
 const TimelineProps = Schema.Struct({
   ...widgetProps,
-  id: Schema.String,
   label: Schema.String,
   reading: TimelineReading,
   // The time of the step the tab last stood at, if it kept one.
@@ -508,12 +507,12 @@ export const Timeline = Html.component({
         ? $.model
         : $.evolve({ ruler: { width, font } });
     }
-    const { reading, id } = $.props;
+    const { reading } = $.props;
     const current = clamp(message.step, reading);
     const selected = reading.steps[current];
     if (current === $.model.current || !selected) return $.model;
     const step = $.evolve({ current }).run(
-      KeepInTab.make({ key: `timeline:${id}`, value: String(selected.time) }),
+      KeepInTab.make({ name: "time", value: String(selected.time) }),
     );
     if (message._tag !== "PressedStepControl") return step;
     const events = selected.events
@@ -760,9 +759,8 @@ export const Timeline = Html.component({
 
 defineWidget("lf-timeline", Timeline, {
   inputs: (element) => ({
-    id: element.id,
     label: element.getAttribute("aria-label") ?? "Timeline",
     reading: readTimeline(element),
-    saved: time(tabStore.get(`timeline:${element.id}`)),
+    saved: time(keptInTab(element, "time")),
   }),
 });

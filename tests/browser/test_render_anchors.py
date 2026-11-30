@@ -942,6 +942,40 @@ def test_one_key_keeps_one_keyboard_face_across_the_page(browser, serve):
     assert hint_face["emphasis"] == option["emphasis"]
 
 
+def test_opening_the_target_picker_over_a_panel_thread_paints_its_row_once(
+    browser, serve
+):
+    """Opening the target picker from a thread in the panel puts the thread away and
+    stands the picker's stance in one drawing of the row. When the row still shows
+    Go-to's stance, as on a host whose frame after Escape has not run before the next
+    key, a paint without either stance would write the mode chip's `hidden` and the
+    leaf's label for the picker's paint to put back, which the write watch reports."""
+    url = serve(ADDRESSED_PAGE)
+    for event in THREAD_OBLIGATIONS:
+        append_carried_log_record(serve.page_dir, event)
+    page = open_page(browser, url)
+    open_panel_thread(page, "c-which")
+    page.locator(f"{PANEL_THREAD} #tq-one .lf-pick").first.focus()
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+    # Escape and `s` in one task, so no frame repaints the row between them.
+    page.evaluate(
+        """() => {
+          for (const [key, code] of [["Escape", "Escape"], ["s", "KeyS"]]) {
+            let at = document.activeElement ?? document.body;
+            while (at.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+            at.dispatchEvent(new KeyboardEvent("keydown", {
+              key, code, bubbles: true, composed: true, cancelable: true,
+            }));
+          }
+        }"""
+    )
+    expect(
+        page.locator(".lf-target-picker-hints .lf-target-picker-hint").first
+    ).to_be_visible()
+    expect(page.locator(PANEL_THREAD)).to_have_count(0)
+
+
 def test_a_drag_that_overshoots_the_layer_is_not_a_passage(browser, serve):
     """A hand that runs past the right edge of the document lands in the layer, and the
     browser extends its selection through everything in between — a paragraph and a

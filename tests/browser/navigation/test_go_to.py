@@ -693,14 +693,16 @@ def test_an_armed_go_to_is_named_beside_the_way_out_that_closes_it_from_any_step
     expect(leave).to_be_visible()
     expect(field).to_have_attribute("placeholder", re.compile(r" · Close esc$"))
     expect(field).not_to_have_attribute("placeholder", re.compile("Go-to"))
-    # A filter that keeps the link's chip.
+    # A filter that keeps the link's chip names itself in the stance chip.
     page.keyboard.press("h")
     expect(page.locator(f"{CHIPS}:visible")).to_have_count(1)
-    expect(name).to_have_text("Go to")
+    expect(name).to_have_text("Go to · hyperlinks")
     expect(field).not_to_have_attribute("placeholder", re.compile("Close"))
     page.keyboard.press("Escape")
+    expect(name).to_have_text("Go to")
     expect(field).to_have_attribute("placeholder", re.compile(r" · Close esc$"))
     page.keyboard.press("t")
+    expect(name).to_have_text("Go to · threads")
     expect(field).to_have_attribute("placeholder", "No visible threads")
     leave.click()
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
@@ -1416,6 +1418,7 @@ def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, s
                       code: node.dataset.lfHintConfirm,
                       cx: (rect.left + rect.right) / 2,
                       cy: (rect.top + rect.bottom) / 2,
+                      bottom: rect.bottom,
                       caps,
                       duration: anim?.effect?.getTiming?.().duration ?? null,
                     });
@@ -1480,6 +1483,39 @@ def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, s
     edge_confirms = page.evaluate("() => window.__lfConfirms")
     assert len(edge_confirms) == 1 and edge_confirms[0]["code"] == "G"
     expect(page.locator(".lf-go-to-hints .lf-hint-confirm")).to_have_count(0)
+
+    # A chip-less Go-to mnemonic (`g p`) confirms its pressed chord clear above the
+    # floating panel's top edge, and a miss (`g` then an unused letter) surfaces in the
+    # panel field until recovery.
+    panel_top = page.locator(".lf-floating-panel").evaluate(
+        "(el) => el.getBoundingClientRect().top"
+    )
+    watch_confirm(".lf-go-to-hints")
+    page.keyboard.press("g")
+    expect(page.locator(".lf-fp-mode")).to_have_text("Go to")
+    page.keyboard.press("p")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    chord_confirms = page.evaluate("() => window.__lfConfirms")
+    assert len(chord_confirms) == 1 and chord_confirms[0]["code"] == "g p"
+    assert chord_confirms[0]["bottom"] <= panel_top - 4
+    assert [(c["text"], c["state"], c["bg"]) for c in chord_confirms[0]["caps"]] == [
+        ("g", "pressed", ok_bg),
+        ("p", "pressed", ok_bg),
+    ]
+    expect(page.locator(".lf-go-to-hints .lf-hint-confirm")).to_have_count(0)
+
+    page.keyboard.press("g")
+    page.keyboard.press("h")
+    expect(page.locator(".lf-fp-mode")).to_have_text("Go to · hyperlinks")
+    page.keyboard.press("x")
+    expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
+        "placeholder", re.compile(r"No hint x")
+    )
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-fp-field leaf-text")).not_to_have_attribute(
+        "placeholder", re.compile(r"No hint x")
+    )
+    page.keyboard.press("Escape")
 
     # Target picker shares `createHintSession`, so taking a target confirms its chip too.
     page.evaluate(

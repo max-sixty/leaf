@@ -7,6 +7,7 @@ import json
 import re
 
 import tinycss2
+import tinycss2.color4
 from interact_support import shipped_sheets
 from tinycss2.ast import Declaration
 
@@ -210,9 +211,6 @@ MOTION_TOKEN_OWNERS = {
     "browser/runtime/annotations/annotation-overlay/annotation-chrome.css",
 }
 
-COLOUR_FUNCTIONS = frozenset(
-    {"rgb", "rgba", "hsl", "hsla", "oklch", "oklab", "hwb", "lab", "lch", "color"}
-)
 MASK_PROPERTIES = frozenset(
     {"mask", "mask-image", "-webkit-mask", "-webkit-mask-image"}
 )
@@ -230,158 +228,6 @@ NON_COLOUR_PROPERTIES = frozenset(
         "transition",
         "transition-property",
         "will-change",
-    }
-)
-NAMED_COLOURS = frozenset(
-    {
-        "aliceblue",
-        "antiquewhite",
-        "aqua",
-        "aquamarine",
-        "azure",
-        "beige",
-        "bisque",
-        "black",
-        "blanchedalmond",
-        "blue",
-        "blueviolet",
-        "brown",
-        "burlywood",
-        "cadetblue",
-        "chartreuse",
-        "chocolate",
-        "coral",
-        "cornflowerblue",
-        "cornsilk",
-        "crimson",
-        "cyan",
-        "darkblue",
-        "darkcyan",
-        "darkgoldenrod",
-        "darkgray",
-        "darkgreen",
-        "darkgrey",
-        "darkkhaki",
-        "darkmagenta",
-        "darkolivegreen",
-        "darkorange",
-        "darkorchid",
-        "darkred",
-        "darksalmon",
-        "darkseagreen",
-        "darkslateblue",
-        "darkslategray",
-        "darkslategrey",
-        "darkturquoise",
-        "darkviolet",
-        "deeppink",
-        "deepskyblue",
-        "dimgray",
-        "dimgrey",
-        "dodgerblue",
-        "firebrick",
-        "floralwhite",
-        "forestgreen",
-        "fuchsia",
-        "gainsboro",
-        "ghostwhite",
-        "gold",
-        "goldenrod",
-        "gray",
-        "green",
-        "greenyellow",
-        "grey",
-        "honeydew",
-        "hotpink",
-        "indianred",
-        "indigo",
-        "ivory",
-        "khaki",
-        "lavender",
-        "lavenderblush",
-        "lawngreen",
-        "lemonchiffon",
-        "lightblue",
-        "lightcoral",
-        "lightcyan",
-        "lightgoldenrodyellow",
-        "lightgray",
-        "lightgreen",
-        "lightgrey",
-        "lightpink",
-        "lightsalmon",
-        "lightseagreen",
-        "lightskyblue",
-        "lightslategray",
-        "lightslategrey",
-        "lightsteelblue",
-        "lightyellow",
-        "lime",
-        "limegreen",
-        "linen",
-        "magenta",
-        "maroon",
-        "mediumaquamarine",
-        "mediumblue",
-        "mediumorchid",
-        "mediumpurple",
-        "mediumseagreen",
-        "mediumslateblue",
-        "mediumspringgreen",
-        "mediumturquoise",
-        "mediumvioletred",
-        "midnightblue",
-        "mintcream",
-        "mistyrose",
-        "moccasin",
-        "navajowhite",
-        "navy",
-        "oldlace",
-        "olive",
-        "olivedrab",
-        "orange",
-        "orangered",
-        "orchid",
-        "palegoldenrod",
-        "palegreen",
-        "paleturquoise",
-        "palevioletred",
-        "papayawhip",
-        "peachpuff",
-        "peru",
-        "pink",
-        "plum",
-        "powderblue",
-        "purple",
-        "rebeccapurple",
-        "red",
-        "rosybrown",
-        "royalblue",
-        "saddlebrown",
-        "salmon",
-        "sandybrown",
-        "seagreen",
-        "seashell",
-        "sienna",
-        "silver",
-        "skyblue",
-        "slateblue",
-        "slategray",
-        "slategrey",
-        "snow",
-        "springgreen",
-        "steelblue",
-        "tan",
-        "teal",
-        "thistle",
-        "tomato",
-        "turquoise",
-        "violet",
-        "wheat",
-        "white",
-        "whitesmoke",
-        "yellow",
-        "yellowgreen",
     }
 )
 MOTION_PROPERTIES = frozenset(
@@ -473,27 +319,13 @@ def _mask_only_properties(sheets: dict[str, str]) -> set[str]:
 
 def _contains_raw_colour(tokens) -> bool:
     for token in tokens:
-        if token.type == "hash":
+        if token.type == "ident" and token.lower_value == "transparent":
+            continue
+        if token.type in ("hash", "ident", "function") and (
+            tinycss2.color4.parse_color(token) not in (None, "currentcolor")
+        ):
             return True
-        if token.type == "ident" and token.lower_value in NAMED_COLOURS:
-            return True
-        if token.type == "function":
-            fn = token.lower_name
-            if fn == "url":
-                continue
-            if fn in COLOUR_FUNCTIONS:
-                first = next(
-                    (
-                        arg
-                        for arg in token.arguments
-                        if arg.type not in ("whitespace", "comment")
-                    ),
-                    None,
-                )
-                if not (
-                    first and first.type == "ident" and first.lower_value == "from"
-                ):
-                    return True
+        if token.type == "function" and token.lower_name != "url":
             if _contains_raw_colour(token.arguments):
                 return True
         elif token.type in ("() block", "[] block", "{} block"):

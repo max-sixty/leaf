@@ -591,8 +591,9 @@ holds the measurement.
   `test_the_kernel_styles_no_class_a_page_coins`.
 - **A face used twice is a token or a shared rule.** Colours, corner radii, motion
   timings, page-layer `z-index` values and lifts (`--lf-raise-1` to `--lf-raise-3`)
-  name tokens in `styles/tokens.css` rather than raw values or call-site
-  `prefers-color-scheme` overrides. Checks: `tests/model/test_theme_tokens.py` and
+  name theme tokens rather than raw values or call-site `prefers-color-scheme`
+  overrides; `tests/model/test_theme_tokens.py` names the sheets that may declare
+  them. Checks: that file and
   `test_the_shadow_shade_differs_between_light_and_dark_schemes`.
 - **Words share a baseline by layout alone.** A row whose words must stand on one
   baseline aligns its items by baseline or sets the words in one face. A row that

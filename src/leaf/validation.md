@@ -101,7 +101,10 @@ alone, since the page posts the same `error` events whenever a browser draws it
 
 A page carries no content policy or `frame-ancestors` restriction of its own: its code
 is its author's, and may load, fetch and compile what it likes, and local or hosted
-shells may embed served pages in frames. On framed loopback arrivals (`Sec-Fetch-Dest`
+shells may embed served pages in frames. Cookies ignore ports, so the key's cookie
+reaches every server on the page's host, and any of them can frame a live page with the
+user's authority; nothing yet keeps such a frame from covering the page's controls with
+its own. On framed loopback arrivals (`Sec-Fetch-Dest`
 of `iframe` or `frame` on `127.0.0.1` or `localhost`), the server sets a `Partitioned`
 `SameSite=None; Secure` key cookie so embedded frames keep their own partitioned cookie
 jar; all other arrivals receive `SameSite=Strict`. Every response carries

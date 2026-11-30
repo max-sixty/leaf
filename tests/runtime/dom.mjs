@@ -211,6 +211,9 @@ document.head.append(sheets);
 
 // A test's comparisons go through `assert.mjs`, which writes a node as its opening tag.
 const ASSERT = new URL("./assert.mjs", import.meta.url).href;
+// The bundle a page serves, however a module spells its path, and what a test loads
+// in its place.
+const BUNDLE = served("/vendor/effect-ui.js");
 const EFFECT_UI = new URL("../../build/entries/effect-ui/entry.mjs", import.meta.url)
   .href;
 
@@ -218,11 +221,10 @@ registerHooks({
   resolve(specifier, context, next) {
     if (specifier === "node:assert/strict" && context.parentURL !== ASSERT)
       return { url: ASSERT, shortCircuit: true };
-    if (specifier === "/vendor/effect-ui.js")
-      return { url: EFFECT_UI, shortCircuit: true };
     // An unanswered one falls through, so it reads as the module Node could not find
     // rather than as a missing file at a path the layer would never have served it at.
     const file = served(specifier, context.parentURL);
+    if (file === BUNDLE) return { url: EFFECT_UI, shortCircuit: true };
     if (file) return { url: pathToFileURL(file).href, shortCircuit: true };
     return next(specifier, {
       ...context,

@@ -116,6 +116,7 @@ test("a pair's reading and mask read the frames its capture query holds, and a r
     story.props(props(null, "slider", revised));
     assert.equal(reads("capture"), "/revised.png");
     assert.equal(reads("reading"), "/after.png");
+    assert.equal(reads("mask"), "/after.png");
     story.loaded("capture", captureOf(revised));
     assert.equal(reads("reading"), "/revised.png");
     assert.equal(reads("mask"), "/revised.png");

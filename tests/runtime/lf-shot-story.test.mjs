@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
-import { Component, Effect, Equal } from "/vendor/effect-ui.js";
+import { AsyncResult, Component, Effect, Equal } from "/vendor/effect-ui.js";
 import { KeepInTab } from "/runtime/widget-services.js";
 import {
+  evidenceOf,
   savedInspection,
   Shot,
 } from "../../packages/default/widgets/shot-component.js";
@@ -32,85 +33,65 @@ const captureOf = ({ sources, metadata }) => ({
   width: 600,
   height: 300,
 });
-const reading = { width: 600, height: 300, regions: [], description: "Changed" };
-const mask = { url: "data:image/png;base64,bmV3", paper: null };
+const reading = {
+  width: 600,
+  height: 300,
+  regions: [{ x: 10, y: 10, width: 20, height: 20, side: "after", kind: "changed" }],
+  description: "1 changed area",
+};
 
-test("a new pair shows once its reading, and in Pixels its mask, has loaded, and a refused pair never shows", () =>
-  Effect.gen(function* () {
-    const story = yield* Story.make(Shot, props());
-    const shown = () => story.model.shown?.sources.after;
-    // The first pair shows as its frames load.
-    const first = captureOf(attrs());
-    story.loaded("capture", first);
-    assert.equal(shown(), "/after.png");
-    story.loaded("shownCapture", first).loaded("shownReading", reading);
-    story.send({ _tag: "ViewChosen", view: "pixels" });
-    story.resolve(KeepInTab, Component.noop);
-    const oldMask = { ...mask, url: "data:image/png;base64,b2xk" };
-    story.loaded("shownMask", oldMask);
-
-    // A pair the markup names afresh loads beside the one on screen, and in Pixels
-    // shows once its reading and its mask have loaded.
-    story.props(props(null, "slider", attrs("/revised.png")));
-    const revised = captureOf(attrs("/revised.png"));
-    story.loaded("capture", revised).loaded("reading", reading);
-    assert.equal(shown(), "/after.png");
-    story.loaded("mask", mask);
-    assert.equal(shown(), "/revised.png");
-    story
-      .loaded("shownCapture", revised)
-      .loaded("shownReading", reading)
-      .loaded("shownMask", mask);
-
-    // A refused pair leaves the one on screen.
-    story.props(props(null, "slider", attrs("/wide.png")));
-    story.loadFailed("capture", "before is 600px wide and after is 1200px");
-    assert.equal(shown(), "/revised.png");
-    // The refusal is reported as the widget's failure.
-    const report = story.pending.find(
-      ({ command }) => command.name === "ReportShotRefusal",
-    );
-    assert.equal(
-      report?.command.args.reason,
-      "before is 600px wide and after is 1200px",
-    );
-    story.resolve(report.command, Component.noop);
-    // A pair that waits only for its mask shows once Pixels closes.
-    story.props(props(null, "slider", attrs("/fixed.png")));
-    const fixed = captureOf(attrs("/fixed.png"));
-    story.loaded("capture", fixed).loaded("reading", reading).keepPending("mask");
-    assert.equal(shown(), "/revised.png");
-    story.send({ _tag: "ViewChosen", view: "slider" });
-    story.resolve(KeepInTab, Component.noop);
-    assert.equal(shown(), "/fixed.png");
-    story.loaded("shownCapture", fixed).loaded("shownReading", reading);
-  }).pipe(Effect.scoped, Effect.runSync));
-
-test("the first pair gives way before its reading, and new facts for the pair on screen show at once", () =>
-  Effect.gen(function* () {
-    const story = yield* Story.make(Shot, props());
-    const first = captureOf(attrs());
-    story.loaded("capture", first).loaded("shownCapture", first);
-    story.keepPending("shownReading");
-    // With no reading yet, a new pair shows as its frames load.
-    story.props(props(null, "slider", attrs("/revised.png")));
-    const revised = captureOf(attrs("/revised.png"));
-    story.loaded("capture", revised);
-    assert.equal(story.model.shown?.sources.after, "/revised.png");
-    story.loaded("shownCapture", revised).loaded("shownReading", reading);
-
-    // A focus restated on the pair on screen shows as its frames load, and keeps its
-    // reading.
-    const focused = attrs("/revised.png", {
-      pixelRatio: 2,
-      focus: { x: 0, y: 0, width: 100, height: 50 },
-    });
-    story.props(props(null, "slider", focused));
-    const refocused = { ...captureOf(focused), metadata: focused.metadata };
-    story.loaded("capture", refocused);
-    assert.deepEqual(story.model.shown?.metadata, focused.metadata);
-    story.loaded("shownCapture", refocused);
-  }).pipe(Effect.scoped, Effect.runSync));
+test("a replaced pair loads as the first does, its outlines and mask show only once read for its frames, and a refused pair draws none", () => {
+  const first = captureOf(attrs());
+  const revised = captureOf(attrs("/revised.png"));
+  const mask = { url: "data:image/png;base64,bmV3", paper: null };
+  const loaded = (value) => AsyncResult.success(value);
+  const loading = (value) => AsyncResult.success(value, { waiting: true });
+  const none = AsyncResult.initial();
+  // The first pair's frames, reading and mask.
+  assert.deepEqual(
+    evidenceOf({
+      capture: loaded(first),
+      reading: loaded(reading),
+      mask: loaded(mask),
+    }),
+    { capture: first, reading, mask, outlinable: true, error: null },
+  );
+  // While the replacement's frames load, the first pair's frames, reading and mask
+  // stand, since the reading and the mask still read the frames drawn.
+  assert.deepEqual(
+    evidenceOf({
+      capture: loading(first),
+      reading: loaded(reading),
+      mask: loaded(mask),
+    }),
+    { capture: first, reading, mask, outlinable: true, error: null },
+  );
+  // Once they load, its reading and mask wait for their own, and Outline changes stays
+  // as the last reading left it, so it keeps focus.
+  assert.deepEqual(
+    evidenceOf({
+      capture: loaded(revised),
+      reading: loading(reading),
+      mask: loading(mask),
+    }),
+    { capture: revised, reading: null, mask: null, outlinable: true, error: null },
+  );
+  // A refused pair draws no frames beside its refusal.
+  assert.deepEqual(
+    evidenceOf({
+      capture: AsyncResult.fail("before is 600px wide and after is 1200px"),
+      reading: none,
+      mask: none,
+    }),
+    {
+      capture: null,
+      reading: null,
+      mask: null,
+      outlinable: false,
+      error: "before is 600px wide and after is 1200px",
+    },
+  );
+});
 
 test("the slider toggles its endpoints without undoing a drag or forgetting its position", () =>
   Effect.gen(function* () {

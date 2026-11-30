@@ -681,7 +681,8 @@ const OutputsMount = Mount.make(
  *  `Outputs` stands on another. */
 export const Outputs = (values) => OutputsMount({ values });
 
-const AuthoredNode = Schema.instanceOf(Node).annotate({
+// A node an arg holds, compared as itself.
+const SameNode = Schema.instanceOf(Node).annotate({
   toEquivalence: () => (a, b) => a === b,
 });
 
@@ -708,7 +709,7 @@ const placeIn = (places, node) => places.get(node) ?? Infinity;
  *  no outlet for a retained node, so this is Leaf's. */
 export const Outlet = Mount.make(
   "Outlet",
-  { args: { nodes: Schema.Array(AuthoredNode) } },
+  { args: { nodes: Schema.Array(SameNode) } },
   (outlet, _args, changes) =>
     Effect.gen(function* () {
       const element = drawerOf(outlet.parentNode);
@@ -751,6 +752,25 @@ export const Outlet = Mount.make(
       );
       return Component.noop;
     }),
+);
+
+/** Holds Leaf's presentation of the page for as long as the element it is mounted on
+ *  is drawn: `h.span.onMount(HoldPresentation({ host }))`, where `host` is the
+ *  widget's element. It says a `pending-task` on `host` as the draw that places it starts,
+ *  before that draw commits, since a Mount that starts at commit waits for the
+ *  Layers the component provides, and settles it once a draw removes the element or
+ *  the root closes. A view issues it while its drawing waits on work it doesn't do
+ *  itself, such as a query still loading. */
+export const HoldPresentation = Mount.make(
+  "HoldPresentation",
+  { args: { host: SameNode }, beforeCommit: true },
+  (_node, { host }) => {
+    const { promise, resolve } = Promise.withResolvers();
+    return Effect.sync(() => host.dispatchEvent(new PendingTaskEvent(promise))).pipe(
+      Effect.andThen(Effect.never),
+      Effect.ensuring(Effect.sync(() => resolve())),
+    );
+  },
 );
 
 /** The child nodes the author wrote in `element`, in the order they wrote them: its

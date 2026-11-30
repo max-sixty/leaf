@@ -408,8 +408,8 @@ element.dispatchEvent(hold);
   lasts while the Model is in some state, such as a `beforeunload` warning while a draft
   is unsaved, is a Subscription that `subscriptions` returns only while that state
   holds. A Subscription built from a stream of its own starts after the first draw, so a
-  `pending-task` that must hold that draw comes from a Mount the draw issues, whatever
-  node it stands on, and one that waits for no Layer the component provides itself.
+  `pending-task` that must hold that draw comes from a Mount the draw issues, such as
+  `HoldPresentation` (module-state.md, "Asynchronous reads"), whatever node it stands on.
 - A change no signal carries in what `options.inputs(element, reread, signal)` reads off
   the page, such as an authored node's attribute or children, reaches the component
   through a listener or observer that `inputs` registers and that only calls

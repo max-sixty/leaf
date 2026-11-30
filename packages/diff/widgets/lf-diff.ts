@@ -44,8 +44,9 @@
  * words. Until the first source's open files are drawn, the root shows the authored
  * children through a slot, so an inline patch stays readable while Pierre loads. Leaf's
  * presentation waits on that first drawing, and later on each file's while it renders,
- * as a preparation of its own (`Preparing`, `pending-task`), so a file one cause opens
- * never lands as another's. Rows are keyed by their datum coordinate, so an unchanged
+ * as a hold of its own (`HoldPresentation`), so a file one cause opens never lands as
+ * another's. The view holds on the authored slot until the files stand drawn, then on
+ * a file's fold only while the file renders. Rows are keyed by their datum coordinate, so an unchanged
  * line keeps its nodes, and a selection or focus in it, across a revision or expansion.
  * Line conversations follow the visible reader width while source lines may scroll
  * sideways. Each source row owns its gutter control; ordinary block flow places
@@ -124,6 +125,7 @@ import {
 import {
   declare,
   defineWidget,
+  HoldPresentation,
   Keys,
   Outputs,
   widgetProps,
@@ -141,7 +143,6 @@ import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { ensureSyntaxLanguage } from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { closestAcross } from "/runtime/lib/shadow-tree.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
@@ -1768,24 +1769,6 @@ const afterCommit = Effect.callback<void>((resume) => {
   queueMicrotask(() => resume(Effect.void));
 });
 
-// A drawing Leaf's presentation waits on (`pending-task`): the first arrival's, while
-// the authored source shows through, and then each file's own, so a file one cause
-// opens lands as that cause's work and not as another's that is still rendering. The
-// view issues it on the authored slot until the files stand drawn, then on a file's
-// fold only while the file renders, and the task settles as the draw that drops it
-// commits.
-const Preparing = Mount.make(
-  "PrepareDiffDrawing",
-  { args: { host: ElementNode } },
-  (_node: HTMLElement, { host }) => {
-    const { promise, resolve } = Promise.withResolvers<void>();
-    return Effect.sync(() => host.dispatchEvent(new PendingTaskEvent(promise))).pipe(
-      Effect.andThen(Effect.never),
-      Effect.ensuring(Effect.sync(() => resolve())),
-    );
-  },
-);
-
 type Step = { readonly id: number; readonly ready: boolean };
 
 // The gesture behind a step waiting on its destination, captured as the step arrives
@@ -2639,7 +2622,7 @@ function fileEntry(
   const textual = kept || !verified || "error" in source || summary.hunkCount !== 0;
   const fold = h.details.key("fold").ref(FoldRef.at(path)).class("lf-diff-fold");
   const body = textual
-    ? (preparing ? fold.onMount(Preparing({ host })) : fold)
+    ? (preparing ? fold.onMount(HoldPresentation({ host })) : fold)
         // Open as it arrives; from then on the fold is the browser's, which no draw
         // writes.
         .attr("open", openAtFirst ? "" : undefined)
@@ -3016,7 +2999,9 @@ function view(h: H, props: DiffProps, model: DiffModel) {
     : !ready
       ? // Until the files stand drawn, the authored source shows through, and Leaf's
         // presentation waits on their drawing as one preparation.
-        body.children(h.slot.key("authored").onMount(Preparing({ host: props.host })))
+        body.children(
+          h.slot.key("authored").onMount(HoldPresentation({ host: props.host })),
+        )
       : records && derived.entries.length === 0
         ? // Two compared texts that are the same have no files, and say so where
           // the files would stand.

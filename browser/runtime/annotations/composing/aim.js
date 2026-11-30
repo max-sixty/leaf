@@ -1,5 +1,4 @@
-// Compiled from aim.ts by build/typescript.mjs; edit that file.
-/* This module owns captured presses for modifier aim, Design mode, and the target
+/* Compiled from aim.ts by build/typescript.mjs; edit that file. */ /* This module owns captured presses for modifier aim, Design mode, and the target
  * picker. Each claims a complete press before authored controls can act on it. */
 import { spell } from "../../dom/keyboard/bindings.js";
 import { pageCommand } from "../../dom/keyboard/register.js";
@@ -14,6 +13,14 @@ import { aimTargetAt, captured } from "../../readings/anchor-resolution.js";
 import { legendRoot } from "../design.js";
 import { pointInto } from "../../readings/pointed-place.js";
 import { inChrome } from "../../base/ui-marks.js";
+
+
+
+
+
+
+
+
 
 // While ⌥ is held the page shows what a click would take — the item under
 // the pointer wears the aim's box (refreshAim), so the sequence
@@ -38,7 +45,14 @@ export function createAim({
   drawModeActive,
   designMode,
   targetPicker,
-}) {
+}
+
+
+
+
+
+
+ ) {
   let aiming = false;
   // The explicit target picker selects inside Design mode too: its shared target map
   // owns the pointer until a choice opens a comment in the current mode. Without that
@@ -48,7 +62,8 @@ export function createAim({
   // Whether the page is armed, given whether the modifier is held: the one reading the
   // box and the press claim both derive from, so the box cannot promise what the press
   // does not do.
-  const armedBy = (held) => aimIsAvailable() && (held || targetPicker.active());
+  const armedBy = (held         ) =>
+    aimIsAvailable() && (held || targetPicker.active());
   // The picker's promise under the pointer waits for a pointer that hovers: a finger's
   // last tap, on the menu entry that opened the picker, is not where it stands.
   const aimIsOn = () => armedBy(aiming) && (aiming || !coarsePointer.matches);
@@ -58,7 +73,7 @@ export function createAim({
   // the rule that keeps it off the touch controls is the same one that keeps F7 off them. The label
   // is spelled from the modifier through the register's own table rather than written out
   // twice in two platforms' glyphs.
-  const AIM = {
+  const AIM                                 = {
     id: "aim.comment",
     touch: false,
     modifier: "Alt",
@@ -77,7 +92,7 @@ export function createAim({
   // The margin layer is chrome that stands over the page, and a row there is about the
   // page element it stands by, so over a row the aim is at that element: the row is the
   // page's corner the user is pointing at, as it is in Design mode.
-  function onPage(node) {
+  function onPage(node                ) {
     const over = node && inChrome(node) ? marginTargetAt(node) : node;
     return over && !inChrome(over) ? over : null;
   }
@@ -89,7 +104,7 @@ export function createAim({
   }
   // The target a press names, with the row inside it the press landed on: a comment on a
   // target taller than the window stands where the user pointed (readings/pointed-place.js).
-  function pointedTarget(at) {
+  function pointedTarget(at                ) {
     const target =
       at && (designMode.active() ? designMode.target(at) : aimTargetAt(at));
     // A drawing's part already names where on the picture it is.
@@ -105,19 +120,19 @@ export function createAim({
     legendRoot.classList.toggle("lf-picking", targetPicker.active());
     refreshAim();
   }
-  function setAiming(on) {
+  function setAiming(on         ) {
     aiming = on;
     armChanged();
   }
-  const keyDown = (ev) => ev.key === AIM.modifier && setAiming(true);
-  const keyUp = (ev) => ev.key === AIM.modifier && setAiming(false);
+  const keyDown = (ev               ) => ev.key === AIM.modifier && setAiming(true);
+  const keyUp = (ev               ) => ev.key === AIM.modifier && setAiming(false);
   const blur = () => setAiming(false);
   // The keydown above can go unheard: a page reloaded under a held key — the poll following
   // a new version — never hears it, and claimPress reads live modifier state, so every
   // press on the new page was claimed while nothing could paint the promise. Mouse events
   // carry that same live state, so the move re-derives the arm from the freshest carrier,
   // through the one setter, rather than trusting the latch.
-  const pointerMove = (ev) => {
+  const pointerMove = (ev              ) => {
     // The shared recorder was installed before this listener, so aimedTarget reads this
     // event's unrounded point when setAiming or refreshAim asks for it below.
     const held = ev.getModifierState(AIM.modifier);
@@ -127,7 +142,7 @@ export function createAim({
   // A mouse that leaves the window stands over nothing a press could take, so the hand and
   // the box come off while the page stays armed. The shared recorder hears the same
   // event first and forgets the position (base/pointer.js).
-  const pointerOut = (ev) => {
+  const pointerOut = (ev              ) => {
     if (ev.pointerType === "mouse" && !ev.relatedTarget) refreshAim();
   };
 
@@ -162,7 +177,15 @@ export function createAim({
   // can know, and lf-draft opens its editor on the click rather than on either mousedown,
   // for reasons of its own. A press of another button ends in auxclick rather than click,
   // and a link opens its new tab there, so the claim takes that too and acts on nothing.
-  const PRESS_EVENTS = [
+  const PRESS_EVENTS
+
+
+
+
+
+
+
+      = [
     "pointerdown",
     "mousedown",
     "pointerup",
@@ -183,9 +206,9 @@ export function createAim({
   // second press finds nothing armed and would reach the page as a link followed or a word
   // selected. Chromium counts clicks on mousedown but not on pointerdown, so that is where
   // the continuation is recognised.
-  let claimedPress = null;
-  let previousPress = null;
-  function claimPress(ev) {
+  let claimedPress                      = null;
+  let previousPress                      = null;
+  function claimPress(ev            ) {
     // Made and dropped at the same moment, which is the start of a press: a drag already
     // under way when the key goes down keeps the events it is waiting for, and one that
     // ends after the aim's own press can still be ended.

@@ -37,6 +37,7 @@ from leaf.serving import handover_pass as handover_pass_model
 from leaf.source import layer as layer_model
 from leaf.source.registry.schema import schema_error, with_leaf_resources
 from leaf_dev import LEAF_COMMAND as SOURCE_LEAF_COMMAND
+from leaf_dev import check_typescript
 from leaf_dev.browser import FIREFOX_PREFS, linux_font_environment, shell_executable
 from leaf_dev.page_fixtures import package_selection_args
 
@@ -90,6 +91,11 @@ def pytest_configure(config):
     signal.signal(signal.SIGINT, signal.default_int_handler)
     config.stash[_STDERR] = os.fdopen(os.dup(2), "w")
     config.add_cleanup(config.stash[_STDERR].close)
+    if not hasattr(config, "workerinput"):
+        try:
+            check_typescript()
+        except RuntimeError as error:
+            raise pytest.UsageError(str(error)) from error
 
 
 _PROCESS_STATE = pytest.StashKey[dict]()

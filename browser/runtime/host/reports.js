@@ -1,5 +1,4 @@
-// Compiled from reports.ts by build/typescript.mjs; edit that file.
-/* The report feed exposed to widgets and chrome.
+/* Compiled from reports.ts by build/typescript.mjs; edit that file. */ /* The report feed exposed to widgets and chrome.
 
    Projection answers where state stands. Some modules also need to narrate how the state
    arrived or when it was last reported. They read that through `readReports`, not
@@ -66,7 +65,9 @@ import { closestAcross } from "../lib/shadow-tree.js";
 import { runtime } from "../state/context.js";
 import { followStateAgain, stateAgain } from "./element-integration.js";
 
-function reportTarget(target) {
+
+
+function reportTarget(target         )                      {
   if (target === null) return null;
   if (target instanceof Element) {
     if (target.id) return { kind: "widget", id: target.id };
@@ -84,12 +85,15 @@ function reportTarget(target) {
     "report target must be a widget element or {kind: 'widget' | 'thread', id}",
   );
 }
-const targetKey = (target) =>
+const targetKey = (target                     ) =>
   target ? JSON.stringify([target.kind, target.id]) : null;
 // Each target's reports through a selection of its own, so a watcher reading one
 // target's sequence repaints when that target's reports move and no other's.
-const reportsByTarget = new Map();
-const reportsFor = (key) => {
+const reportsByTarget
+
+
+  = new Map();
+const reportsFor = (key               ) => {
   let read = reportsByTarget.get(key);
   if (!read) {
     read = readPart((root) =>
@@ -101,14 +105,15 @@ const reportsFor = (key) => {
   }
   return read();
 };
-export const reportSequence = (target = null) =>
+export const reportSequence = (target                                = null) =>
   reportsFor(targetKey(reportTarget(target))).map((report) => structuredClone(report));
 
 const publishedAt = readPart((root) => root.effective.view?.published_at ?? null);
-export const saidAt = (el) => {
-  const time = closestAcross(el, ".lf-msg")?.querySelector(
-    ":scope > .lf-msg-head time",
-  );
+export const saidAt = (el         ) => {
+  const time                                     = closestAcross(
+    el,
+    ".lf-msg",
+  )?.querySelector(":scope > .lf-msg-head time");
   return time?.dateTime || publishedAt();
 };
 
@@ -138,19 +143,19 @@ export const readHistory = readPart((root) => ({
 // nothing here. A reading told no follows that request (`followStateAgain`), so a
 // reader that follows signals, as an Effect UI component's inputs do, reads again as
 // it is made, where the set of `state` alone would draw the reading it kept.
-const proven = new WeakSet();
-const waiting = new WeakSet();
-const committed = (target) =>
+const proven = new WeakSet         ();
+const waiting = new WeakSet         ();
+const committed = (target         ) =>
   runtime.statePhase === "ready" &&
   applicationRegionsPresented(["projection:chrome", `widget:${target.id}:preparation`]);
-const reportsReady = (target) => {
+const reportsReady = (target         ) => {
   const again = stateAgain(target);
   if (!again || proven.has(target) || committed(target)) return true;
   followStateAgain(target);
   if (waiting.has(target)) return false;
   waiting.add(target);
   // The watch's first call comes before it has returned its stop.
-  const watch = { stop: null, done: false };
+  const watch = { stop: null                       , done: false };
   watch.stop = watchPresentation(() => {
     if (watch.done || (target.isConnected && !committed(target))) return;
     watch.done = true;
@@ -169,7 +174,7 @@ const reportsReady = (target) => {
 // A widget's reading, as it draws its `state`, also waits on its report coordinates
 // (`reportsReady`), which it asks in every phase: a draw told that the page waits is
 // owed another too. A thread's, or the whole feed's, phase is the page's.
-export const readReports = (target = null) => {
+export const readReports = (target                                = null) => {
   const reports = reportSequence(target);
   const phase = runtime.statePhase;
   const waits = target instanceof Element && !reportsReady(target);

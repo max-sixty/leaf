@@ -1,5 +1,4 @@
-// Compiled from current-target.ts by build/typescript.mjs; edit that file.
-/* The current target: the page node represented by the current browser location.
+/* Compiled from current-target.ts by build/typescript.mjs; edit that file. */ /* The current target: the page node represented by the current browser location.
    Every feature reads this interpretation (glossary, Current target).
 
    An ordinary page node represents itself. So does a node inside any obligation source,
@@ -81,15 +80,21 @@ import { eventSource } from "../base/pointer.js";
 import { pageReadingBlock, seenWhereRead } from "../readings/reading-place.js";
 import { inChrome } from "../base/ui-marks.js";
 
+
+
+
 // Each side's reading, and whether it shows its target beside the page.
-const sides = new Map();
+const sides                                                  = new Map();
 
 // A presentation owner's reading of the source target one of its nodes shows, or null.
 // A side is asked of the node the user is on, inside any shadow tree it is in, so
 // each climbs across shadow roots to its own surface. A side `beside` the page, as the
 // floating panel is, shows its target away from it: the user’s current target is that page target
 // but has not arrived at it (`arrivalOf`).
-export function declareSide(bridge, { beside = false } = {}) {
+export function declareSide(
+  bridge                                   ,
+  { beside = false } = {},
+) {
   sides.set(bridge, beside);
   return () => sides.delete(bridge);
 }
@@ -107,16 +112,20 @@ export function declareSide(bridge, { beside = false } = {}) {
 // (`namedPlaces`), so a keystroke, which asks this many times, costs the node's depth
 // rather than the inventory. The names are read once per list, so that holds for a
 // list the state keeps, such as the inventory, and not for one built for the call.
-export function obligationHolding(items, node, inventory = items) {
+export function obligationHolding                            (
+  items              ,
+  node             ,
+  inventory                              = items,
+) {
   if (!node) return null;
   const names = namedPlaces(items);
-  const near = new Map();
-  for (let at = node; at; at = composedParentNode(at)) {
+  const near = new Map           ();
+  for (let at = node               ; at; at = composedParentNode(at)) {
     if (!isElement(at) || !at.id) continue;
     for (const [order, item] of names.get(at.id) || []) near.set(item, order);
   }
-  const holds = (element) => element && under(node, element);
-  let held = null;
+  const holds = (element                ) => element && under(node, element);
+  let held                                  = null;
   for (const [item] of [...near].sort((a, b) => a[1] - b[1])) {
     const { source, node: target } = obligationPlace(item, inventory);
     const at = holds(source) ? source : holds(target) ? target : null;
@@ -130,9 +139,9 @@ export function obligationHolding(items, node, inventory = items) {
 // keeps the list's order. Read from the records alone, once per list (state/kept.js), so it
 // holds however the document changes; an id finds candidates, and placing each says
 // whether it stands there.
-const placeNames = keptEach((items) => {
-  const names = new Map();
-  const add = (name, order, item) => {
+const placeNames = keptEach((items                             ) => {
+  const names = new Map                                      ();
+  const add = (name        , order        , item                  ) => {
     const listed = names.get(name);
     if (!listed) names.set(name, [[order, item]]);
     else if (listed.at(-1)?.[1] !== item) listed.push([order, item]);
@@ -146,23 +155,28 @@ const placeNames = keptEach((items) => {
   });
   return names;
 });
-const namedPlaces = (items) => placeNames(items);
+const namedPlaces =                             (
+  items              ,
+)                             => placeNames(items)                              ;
 
-export const placeOf = (node) => placeFrom(node, new Set(), true);
+export const placeOf = (node                         ) =>
+  placeFrom(node, new Set(), true);
 // Where the user has arrived on the page: where they are, unless a side beside the
 // page shows the node, which arrives nowhere.
-export const arrivalOf = (node) => placeFrom(node, new Set(), false);
+export const arrivalOf = (node                         ) =>
+  placeFrom(node, new Set(), false);
 // The obligation, answered or not, holding the place `node` stands for, read from the
 // inventory the state publishes, which keeps its identity between readings, so the
 // lookup costs the node's depth (`obligationHolding`). DOM containment says where the
 // node is; it never decides whether the obligation belongs to that inventory.
-export const obligationAt = (node) =>
+export const obligationAt = (node                         ) =>
   obligationHolding(readObligations().all, placeOf(node));
 
 // The obligation, answered or not, the user at `node` is in: the question a thread's view
 // asks them (`questionAsked`), else the one holding the place the node stands for
 // (`obligationAt`). The location ring and the digits read it.
-export const obligationIn = (node) => questionAsked(node) ?? obligationAt(node);
+export const obligationIn = (node                         ) =>
+  questionAsked(node) ?? obligationAt(node);
 
 // The question a thread asks the user at `node`, where `node` is in a view of the thread
 // outside any obligation drawn there: the first still open of those drawn in the agent's
@@ -176,7 +190,7 @@ export const obligationIn = (node) => questionAsked(node) ?? obligationAt(node);
 // a digit there never revises an answer given in the thread; Tab and a click reach the
 // question for that. The thread asks what its newest agent message asks: a question an
 // older message left open stays in On Me, where `m` reaches it.
-export function questionAsked(node) {
+export function questionAsked(node                         ) {
   const view = closestAcross(node ?? null, THREAD);
   if (!view) return null;
   const whole = wholeThread(view);
@@ -194,7 +208,11 @@ export function questionAsked(node) {
   return drawn.find((item) => item.state !== "done") ?? null;
 }
 
-function placeFrom(node, visited, countBeside) {
+function placeFrom(
+  node                         ,
+  visited              ,
+  countBeside         ,
+)                 {
   const at = node instanceof Element ? node : node?.parentElement;
   if (!at || at === document.body || visited.has(at)) return null;
   visited.add(at);
@@ -219,11 +237,17 @@ const PLACELESS = `${THREAD}, ${ON_CARD}`;
 // The page place a surface beside the page holds while the user stands in it, as the
 // floating panel holds where they stepped in from (`readPlace`, history.js). It is still
 // their place on the page, so `z` aligns it and a walk pressed there starts on it.
-let heldPlace = () => null;
-export function holdPagePlace(read) {
+let heldPlace                            = () => null;
+export function holdPagePlace(read                  ) {
   heldPlace = read;
 }
 export const heldPagePlace = () => heldPlace()?.focus?.deref() ?? null;
+
+
+
+
+
+
 
 // A current location origin can step off its current stop. An `at` origin arrives at
 // its place; a `view` origin, read from what the window shows, arrives at a stop the
@@ -232,7 +256,7 @@ export const heldPagePlace = () => heldPlace()?.focus?.deref() ?? null;
 // A selected tab enters its panel instead of being on an obligation it may hold. Each
 // names the element it was read from, `node`, which is in a thread's view where the
 // user is in that thread; `place` is null for a thread with no place on the page.
-export function currentLocationOrigin() {
+export function currentLocationOrigin()                    {
   for (const [node, place] of locations()) {
     // A thread or an obligation with no page place, such as a general thread open in the
     // panel or a to-do on the whole page on its On card, is still where a user in it is.
@@ -252,7 +276,7 @@ export function currentLocationOrigin() {
 // next (`userCaret`), since a selection names where a reader is as surely as focus does.
 // Last comes the place the panel's hold read as the user stepped in, since what showed
 // it then, such as a margin card, may be put away by the step.
-function* locations() {
+function* locations()                                       {
   const at = focused();
   for (const node of [at === document.body ? null : at, userCaret()?.element])
     if (node) yield [node, placeOf(node)];
@@ -263,7 +287,7 @@ function* locations() {
 
 // What the user let go of, until they go on from it. Chrome holding no page place,
 // such as On Me's list or the comment field, is not somewhere else on the page.
-let letGone = null;
+let letGone                          = null;
 onLetGo((node) => {
   const place = placeOf(node);
   letGone = place && seenAhead(place) ? new WeakRef(node) : null;
@@ -282,7 +306,7 @@ onUserInput((event) => {
 // leave it (readings/scroll-containers.js, `seenAhead`; readings/reading-place.js, `readingBlock`). Only a
 // current location can be on a stop; the others are `at` one, and the viewport's is a
 // `view`.
-export function walkOrigin() {
+export function walkOrigin()             {
   const here = currentLocationOrigin();
   if (here) return here;
   const node = letGone?.deref();
@@ -312,10 +336,16 @@ export function walkOrigin() {
 // block that they see where they read it (readings/reading-place.js, `seenWhereRead`) is where they
 // are, and either press arrives there rather than passing a question in view for the
 // paragraph below it. Only the stops ahead of the block are measured.
-export function stepFrom(list, { place: here, kind }, dir, placeOfItem, at = null) {
+export function stepFrom   (
+  list              ,
+  { place: here, kind }            ,
+  dir      ,
+  placeOfItem                             ,
+  at           = null,
+) {
   if (kind === "view" && here) {
     const seen = seenWhereRead(here);
-    let first = null;
+    let first                      = null;
     for (const item of list) {
       const place = placeOfItem(item);
       if (

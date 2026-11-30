@@ -1,5 +1,4 @@
-// Compiled from reply-continuity.ts by build/typescript.mjs; edit that file.
-/* Natural thread layout, with the room a publication removes held for the reply.
+/* Compiled from reply-continuity.ts by build/typescript.mjs; edit that file. */ /* Natural thread layout, with the room a publication removes held for the reply.
 
    Transcript, quote, response and the reply editor size themselves through CSS. A
    semantic presentation preserves the visible reply's position by converting the room
@@ -23,7 +22,7 @@ import { layoutPx } from "../../lib/keeps.js";
 import { OWN_SAY_ROW } from "./selectors.js";
 
 // The room a box takes in its flow, its margins included; none once it has gone.
-const room = (node) => {
+const room = (node         ) => {
   if (!node.isConnected) return 0;
   const { marginBlockStart, marginBlockEnd } = getComputedStyle(node);
   return (
@@ -35,13 +34,13 @@ const room = (node) => {
 
 export class ReplyContinuity {
   #owner;
-  #row = null;
-  #departure = null;
+  #row                 = null;
+  #departure                      = null;
   #space = 0;
   // The boxes a presentation changes itself, each with its height before it.
-  #presenting = [];
+  #presenting                                      = [];
   gap = document.createElement("div");
-  constructor(owner) {
+  constructor(owner             ) {
     this.#owner = owner;
     owner.classList.add("lf-reply-continuity");
     this.gap.className = "lf-reply-space";
@@ -52,11 +51,16 @@ export class ReplyContinuity {
   }
 
   #visible() {
-    return this.#owner.isConnected && this.#row?.isConnected && growthIsSeen(this.#row);
+    return (
+      this.#owner.isConnected &&
+      !this.#owner.inert &&
+      this.#row?.isConnected &&
+      growthIsSeen(this.#row)
+    );
   }
   // `own` are the boxes the presentation opens, closes, changes the words of or removes,
   // whose own height change the extent follows.
-  before(own = []) {
+  before(own                     = []) {
     this.#row = this.#owner.querySelector(OWN_SAY_ROW);
     this.#presenting = [];
     if (!this.#visible()) return null;
@@ -65,7 +69,7 @@ export class ReplyContinuity {
       .map((node) => ({ node, height: room(node) }));
     return { extent: parseFloat(getComputedStyle(this.#owner).blockSize) };
   }
-  after(reading) {
+  after(reading                                       ) {
     this.#row = this.#owner.querySelector(OWN_SAY_ROW);
     const presenting = this.#presenting;
     this.#presenting = [];
@@ -84,7 +88,7 @@ export class ReplyContinuity {
     this.#departure?.();
     this.#departure = whenNone([this.#row], growthIsSeen, () => this.release());
   }
-  #keep(space) {
+  #keep(space        ) {
     if (space === this.#space) return;
     this.#space = space;
     this.gap.style.setProperty("--lf-reply-space", layoutPx(space));

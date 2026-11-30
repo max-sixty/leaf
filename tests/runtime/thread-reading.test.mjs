@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate as afterTask } from "node:timers/promises";
 import { servedReading, servedThread, servedWorkflow } from "../served.mjs";
 
 const { foldThreads, moved, readThreadRecords } =
@@ -10,7 +11,6 @@ const { authoredSettled, threadName, prepareAuthoredMessage, messageReading } =
 const { loadMarkdown } = await import("/runtime/lib/markdown.js");
 const { createThreadDestinations } =
   await import("/runtime/records/thread/destination.js");
-const { afterDraw } = await import("/runtime/readings/effect-root.js");
 
 test("Thread destinations without a page preview retain canonical targets and shadow-held identity", async () => {
   const owner = document.createElement("div");
@@ -630,7 +630,7 @@ test("a thread commits when drawn, and abandoned renders call nothing", async (t
     const painted = accepted.paint();
     // The callback follows the thread's draw, and the draws that move the widgets of
     // its messages, before asynchronous preparation.
-    await new Promise((committed) => afterDraw(committed));
+    await afterTask();
     await authoredSettled();
     assert.equal(drawn.at(-1).captured, "later navigation");
     assert.match(drawn.at(-1).text, /Drawn answer/);
@@ -701,4 +701,78 @@ test("Copy gives an authored message's Markdown, its HTML included, after the pu
   );
   const message = messageReading(thread.root, { workflows: [] });
   assert.equal(message.markdown, text);
+});
+
+test("the widgets of every drawing's messages stand before settling resolves", async () => {
+  const { adoptRegistry } = await import("/runtime/state/registry.js");
+  const { loadMarkdown } = await import("/runtime/lib/markdown.js");
+  const { MessageHandle, HOLDS, settleDrawn } =
+    await import("/runtime/records/thread/messages.js");
+  adoptRegistry({ $layer: { generation: "authored-settling" } });
+  assert.equal(await loadMarkdown(), true);
+  // Two agent messages holding HTML, each prepared as the page prepares them.
+  const read = async (id) => {
+    const text = `<p>The ${id} answer.</p>`;
+    const source = agent(id, { kind: "comment", text, html: true });
+    const prepared = await prepareAuthoredMessage(source, source.id);
+    const [thread] = readThreadRecords(
+      [servedThread([source])],
+      {
+        ...NO_DOCUMENT,
+        messageBodies: new Map([[source.id, new Map([[source.id, prepared.body]])]]),
+      },
+      new Map(),
+      [],
+    );
+    return (authoredRank) =>
+      messageReading(thread.root, { authoredRank, workflows: [] });
+  };
+  const first = await read("settling-first");
+  const second = await read("settling-second");
+  // A drawing of a message whose owner draws it again as a later task's work, as a
+  // view's draw lands; `redrawn` lists the draws that have landed.
+  const redrawn = [];
+  const drawing = (name) => {
+    const node = document.createElement("div");
+    const handle = new MessageHandle(
+      { reply: {}, edit: {} },
+      {
+        redraw: () =>
+          new Promise((landed) =>
+            setTimeout(() => {
+              redrawn.push(name);
+              landed();
+            }),
+          ),
+        committed: () => Promise.resolve(),
+      },
+    );
+    return { node, handle };
+  };
+  // The margin's drawing of the first message holds its widgets.
+  const margin = drawing("margin");
+  document.body.append(margin.node);
+  margin.handle.drew(margin.node);
+  margin.handle.present(first(HOLDS.margin));
+  settleDrawn(Promise.resolve());
+  await authoredSettled();
+  // The reader draws the first message too; it outranks the margin once its draw shows
+  // it, so settling moves the widgets there, which draws both again.
+  const reader = drawing("reader");
+  reader.handle.present(first(HOLDS.reader));
+  settleDrawn(
+    Promise.resolve().then(() => {
+      document.body.append(reader.node);
+      reader.handle.drew(reader.node);
+    }),
+  );
+  // Another part draws the second message, whose widgets need no move.
+  const part = drawing("part");
+  document.body.append(part.node);
+  part.handle.drew(part.node);
+  part.handle.present(second(HOLDS.reader));
+  settleDrawn(Promise.resolve());
+  await authoredSettled();
+  assert.deepEqual(redrawn.toSorted(), ["margin", "reader"]);
+  for (const { node } of [margin, reader, part]) node.remove();
 });

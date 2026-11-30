@@ -1,5 +1,4 @@
-// Compiled from anchor-placement.ts by build/typescript.mjs; edit that file.
-/* Current document targets for conversations and mechanical composition.
+/* Compiled from anchor-placement.ts by build/typescript.mjs; edit that file. */ /* Current document targets for conversations and mechanical composition.
 
    Each read resolves durable anchors and pointed rows before selected presentation:
    initial admission and the final cohort move share this directory. Surface admission,
@@ -77,7 +76,20 @@ import { tick } from "../state/version-signal.js";
 import { version as keptVersion } from "../state/kept.js";
 import { inChrome } from "../base/ui-marks.js";
 
-const samePlacement = (a, b) =>
+
+
+
+
+
+
+
+
+
+
+const samePlacement = (
+  a                                ,
+  b                                ,
+) =>
   a?.kind === b?.kind &&
   (a?.kind !== "passage" ||
     b?.kind !== "passage" ||
@@ -98,7 +110,7 @@ const samePlacement = (a, b) =>
 // The message of these threads that keeps the element an anchor names, if any. An anchor
 // captured detached names no passage the user selected, so finding its element's message
 // identifies nothing and it stays detached.
-function heldIn(anchor, threads) {
+function heldIn(anchor        , threads                   ) {
   const held =
     anchor.section && !anchor.detached ? messageHolding(anchor.section) : null;
   return held &&
@@ -110,7 +122,10 @@ function heldIn(anchor, threads) {
 // A range over each of a passage's segments, which the anchor paint paints: the last
 // reading's own where they still stand where this reading resolved the passage, so a
 // reading that moves nothing keeps the ranges the anchor paint painted and indexed.
-function liveRanges(was, segments) {
+function liveRanges(
+  was                                   ,
+  segments                    ,
+) {
   const ranges = was?.kind === "passage" ? was.ranges : undefined;
   const stand =
     ranges?.length === segments.length &&
@@ -134,24 +149,25 @@ const DRAFT = "\u0000draft";
 // context after this prefix, which no thread's id starts with.
 const SAVED = "\u0000saved:";
 
+
 export function createAnchorPlacement() {
-  const placed = new Map();
+  const placed = new Map                   ();
   const version = signal(0);
-  let pendingPlaced = null;
-  let pendingAnchor = null;
-  let names = new Map();
+  let pendingPlaced                                   = null;
+  let pendingAnchor                = null;
+  let names = new Map                ();
   // The threads the last reading placed: all of them, by id, by each quote their anchors
   // name and by each section, the draft's anchor among them (`DRAFT`); for each text
   // node a placed passage's segment stands in, its threads; whether the page's words or
   // ids changed since placement last read them (`stale`), and which ids and which
   // elements' own ids; the threads placed again whose hearers are still to hear it; and
   // those who hear which threads were.
-  let threads = [];
-  let byId = new Map();
-  let savedAnchors = new Map();
-  let byQuote = new Map();
-  let bySection = new Map();
-  const inNode = new Map();
+  let threads                    = [];
+  let byId = new Map                ();
+  let savedAnchors = new Map                ();
+  let byQuote = new Map                     ();
+  let bySection = new Map                     ();
+  const inNode = new Map                   ();
   let stale = false;
   // The version of the page's index of quotes placement last read changes up to.
   let seen = 0;
@@ -162,11 +178,15 @@ export function createAnchorPlacement() {
   // placement while drawing hears as one reading `placedAt` does, moves only when those
   // who hear are told, which for a read inside a script waits until after it (`settle`).
   const placements = keptVersion(() => settle(false));
-  const renamedIds = new Set();
-  const renamedElements = new Set();
-  const unheard = new Set();
-  const hearers = new Set();
-  const note = (id, placement, on) => {
+  const renamedIds = new Set        ();
+  const renamedElements = new Set         ();
+  const unheard = new Set        ();
+  const hearers                                = new Set();
+  const note = (
+    id        ,
+    placement                                   ,
+    on         ,
+  ) => {
     if (placement?.kind !== "passage") return;
     for (const { node } of placement.segments) {
       const ids = inNode.get(node) ?? new Set();
@@ -176,7 +196,8 @@ export function createAnchorPlacement() {
       else inNode.delete(node);
     }
   };
-  const file = (map, key, id) => map.set(key, (map.get(key) ?? new Set()).add(id));
+  const file = (map                          , key        , id        ) =>
+    map.set(key, (map.get(key) ?? new Set()).add(id));
   // Any change to the page's words may have moved a quote's words, put a second copy of
   // them anywhere, or put back words a quote lost, and a change to the page's ids may
   // have moved a section, so placement is stale until it settles, which every read of
@@ -199,7 +220,11 @@ export function createAnchorPlacement() {
   // holding the element it names where the page doesn't hold it, and over its passage
   // the ranges `was` had where they still stand; a pointed row (`placePoints`) is a
   // presentation's to give.
-  function place(anchor, was, keepsPoint = false) {
+  function place(
+    anchor        ,
+    was                       ,
+    keepsPoint          = false,
+  )                        {
     const found = resolveAnchor(anchor);
     const held = found && !inChrome(found.place) ? null : heldIn(anchor, threads);
     const resolved = !held
@@ -221,14 +246,24 @@ export function createAnchorPlacement() {
   // The draft's anchor as it resolves now, a passage over the ranges `was` had where
   // they still stand, as a thread's is (`place`), so the anchor paint marks the draft's
   // words from ranges a reading that moves nothing keeps, as it marks a thread's.
-  function placePending(was) {
+  function placePending(was                                  ) {
     const resolved = pendingAnchor ? resolveAnchor(pendingAnchor) : null;
     if (resolved?.kind === "passage")
       resolved.ranges = liveRanges(was, resolved.segments);
     return resolved;
   }
 
-  function read({ threads: all, draft, actionAnchor, saved }) {
+  function read({
+    threads: all,
+    draft,
+    actionAnchor,
+    saved,
+  }
+
+
+
+
+   )                          {
     if (!anchoringIsReady()) return null;
     catchUpWords();
     const before = new Map(placed);
@@ -245,8 +280,8 @@ export function createAnchorPlacement() {
     bySection = new Map();
     pendingAnchor = draft.open ? draft.anchor : null;
     for (const [id, anchor] of [
-      ...all.map((thread) => [thread.id, thread.anchor]),
-      [DRAFT, pendingAnchor],
+      ...all.map((thread) => [thread.id, thread.anchor]         ),
+      [DRAFT, pendingAnchor]         ,
       ...savedAnchors,
     ]) {
       if (anchor?.quote) file(byQuote, anchor.quote, id);
@@ -316,11 +351,11 @@ export function createAnchorPlacement() {
   // hit test, which reads the marks they paint next; after the script, where the reader
   // is a view reading placement as it draws (`placedAt`), so a draw changes nothing
   // another draw has read.
-  function settle(heardNow = true) {
+  function settle(heardNow          = true) {
     catchUpWords();
     if (stale && anchoringIsReady()) {
       stale = false;
-      const ids = new Set();
+      const ids = new Set        ();
       const changed = quotesChanged(seen);
       seen = changed.version;
       for (const quote of changed.quotes)
@@ -374,18 +409,18 @@ export function createAnchorPlacement() {
   return Object.freeze({
     read,
     settle,
-    hearPlaced: (hear) => {
+    hearPlaced: (hear                          ) => {
       hearers.add(hear);
       return () => void hearers.delete(hear);
     },
-    placedAt: (id) => {
+    placedAt: (id                           ) => {
       settle(false);
       version.value;
       placements.read();
       return id == null ? undefined : placed.get(names.get(id)?.id ?? id);
     },
     // Where the saved comment draft with this context stands, placed as a thread is.
-    savedAt: (context) => {
+    savedAt: (context        ) => {
       settle(false);
       version.value;
       placements.read();

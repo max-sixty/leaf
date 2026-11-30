@@ -51,7 +51,12 @@ export class ReplyContinuity {
   }
 
   #visible() {
-    return this.#owner.isConnected && this.#row?.isConnected && growthIsSeen(this.#row);
+    return (
+      this.#owner.isConnected &&
+      !this.#owner.inert &&
+      this.#row?.isConnected &&
+      growthIsSeen(this.#row)
+    );
   }
   // `own` are the boxes the presentation opens, closes, changes the words of or removes,
   // whose own height change the extent follows.

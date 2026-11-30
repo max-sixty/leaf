@@ -1,5 +1,4 @@
-// Compiled from data.ts by build/typescript.mjs; edit that file.
-/* Accepted external values, mounted-widget outputs, and their typed readers.
+/* Compiled from data.ts by build/typescript.mjs; edit that file. */ /* Accepted external values, mounted-widget outputs, and their typed readers.
 
    The browser orders data readings by when the server took them, independently of
    the log sequence, because overlapping poll and POST responses can order the authorities
@@ -52,12 +51,22 @@ import { settledAway } from "../readings/passages.js";
 import { reportPageError } from "../transport/layer-client.js";
 import { tick } from "../state/version-signal.js";
 
-export function acceptData(candidate, taken) {
+
+
+
+
+
+
+
+export function acceptData(
+  candidate                                                                    ,
+  taken        ,
+) {
   return applicationState.acceptData(candidate, taken);
 }
 
 // The regions that hold the data version until they have drawn a delivery.
-const joined = new Set();
+const joined = new Set        ();
 
 export async function notifyDataSubscribers() {
   const version = runtime.data.version;
@@ -75,7 +84,7 @@ export async function notifyDataSubscribers() {
     setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.dataVersion, version);
 }
 
-const declaredInput = (element, input) => {
+const declaredInput = (element         , input        ) => {
   const declaration = registry[element.localName]?.inputs?.[input];
   if (!declaration)
     throw new Error(
@@ -89,13 +98,13 @@ const declaredInput = (element, input) => {
 // again, and a page of many producers loads without each arrival reaching every
 // reader. One watch covers every such tag, started by the first reader. Each producer
 // a reader has resolved has a signal its `change` moves.
-const standing = new Map();
-function standingUnder(id) {
+const standing                                                 = new Map();
+function standingUnder(id        ) {
   let moved = standing.get(id);
   if (!moved) standing.set(id, (moved = signal(0)));
   return moved;
 }
-function moveStanding(element) {
+function moveStanding(element         ) {
   const moved = element.id ? standing.get(element.id) : undefined;
   if (moved) tick(moved);
 }
@@ -106,7 +115,7 @@ function watchProducers() {
   if (!tags || tags === producersWatched) return;
   producersWatched = tags;
   // An arrival is offered again when the nodes beside it change, which is no move.
-  const stood = new WeakSet();
+  const stood = new WeakSet         ();
   watchArrivals(tags, [], {
     arrive(element) {
       if (stood.has(element)) return;
@@ -119,8 +128,8 @@ function watchProducers() {
     },
   });
 }
-const changes = new WeakMap();
-function changeOf(producer) {
+const changes                                                      = new WeakMap();
+function changeOf(producer         ) {
   let said = changes.get(producer);
   if (!said) {
     const moved = (said = signal(0));
@@ -140,7 +149,7 @@ function changeOf(producer) {
 }
 /** Have the readers of `element`'s outputs read them again, after a change the
  * element may have dispatched no `change` on itself to report. */
-export function heldMoved(element) {
+export function heldMoved(element         ) {
   const said = changes.get(element);
   if (said) tick(said);
 }
@@ -149,8 +158,13 @@ export function heldMoved(element) {
 // accepted one claims the element's region inside the publication that accepts it, and
 // the delivered one draws, so a reading accepted for a revision still being activated
 // never draws into the document it replaces. The first read takes the accepted reading.
-function deliveredSource(source, declaration, input, accepted) {
-  const selected = applicationState.select((root) => {
+function deliveredSource(
+  source        ,
+  declaration                  ,
+  input        ,
+  accepted            ,
+) {
+  const selected = applicationState.select((root)                      => {
     const reading = Object.hasOwn(root.data.sources, source)
       ? root.data.sources[source]
       : null;
@@ -167,7 +181,7 @@ function deliveredSource(source, declaration, input, accepted) {
         }
       : null;
   });
-  let stopAccepted = null;
+  let stopAccepted                      = null;
   return computed(
     () => {
       deliveries.value;
@@ -201,12 +215,12 @@ function deliveredSource(source, declaration, input, accepted) {
 // reads as unchanged at no cost, so a large value held beside one that changes often
 // costs its readers nothing as the other moves. A new value is copied as it is read, so
 // the reading is the reader's own, and an equal one keeps the reading it replaced.
-function heldOutput(element, widget, contract) {
+function heldOutput(element         , widget        , contract        ) {
   watchProducers();
   const moved = standingUnder(widget);
-  let held = null;
+  let held                      = null;
   // What the producer held when `held` was copied from it.
-  let read;
+  let read         ;
   return computed(() => {
     moved.value;
     const found = untracked(() => authoredElement(widget, element));
@@ -218,7 +232,9 @@ function heldOutput(element, widget, contract) {
       const name = Object.keys(outputs).find(
         (key) => outputs[key].contract === contract,
       );
-      const value = name ? producer[name] : null;
+      const value = name
+        ? (producer                                      )[name]
+        : null;
       if (value === null || value === undefined) return (held = null);
       if (value === read && held) return held;
       let copy;
@@ -228,7 +244,7 @@ function heldOutput(element, widget, contract) {
         const named = producer.id ? `#${producer.id}` : "";
         throw new Error(
           `<${producer.localName}${named}> holds a ${contract} value that cannot be copied: ` +
-            error.message,
+            (error         ).message,
           { cause: error },
         );
       }
@@ -241,12 +257,12 @@ function heldOutput(element, widget, contract) {
 
 // The snapshot each delivered object value came from. An object is one delivery's copy,
 // so the lookup is exact, and it lasts as long as something holds the value.
-const supplied = new WeakMap();
+const supplied = new WeakMap                      ();
 /** The snapshot that supplied a delivered object `value`, or undefined. */
-export const suppliedSnapshot = (value) => supplied.get(value);
+export const suppliedSnapshot = (value        ) => supplied.get(value);
 
 // Whether the markup binds a declared input, to a source or to a widget's output.
-export const bindsInput = (element, declaration) =>
+export const bindsInput = (element         , declaration                  ) =>
   bindingAttributes(declaration).some((attribute) => element.getAttribute(attribute));
 
 // Whether `element` binds a page data source while the page has read no data yet.
@@ -261,9 +277,9 @@ export const bindsInput = (element, declaration) =>
 const dataRead = applicationState.select(
   (root) => root.data.version !== null || root.phase === "offline",
 );
-export function awaitsData(element) {
+export function awaitsData(element         ) {
   return (
-    Object.values(registry[element.localName]?.inputs ?? {}).some(
+    Object.values                  (registry[element.localName]?.inputs ?? {}).some(
       (declaration) => declaration.source && element.getAttribute(declaration.source),
     ) && !dataRead.read()
   );
@@ -273,7 +289,11 @@ export function awaitsData(element) {
 // render that reads it is drawn again when its reading moves. Markup owns the binding,
 // captured at the first read, so module code cannot turn a live attribute mutation into
 // an unvalidated rebind; a revision that rebinds mounts a new element.
-export function dataReader(element, input, accepted) {
+export function dataReader(
+  element         ,
+  input        ,
+  accepted            ,
+)                            {
   const declaration = declaredInput(element, input);
   const source = declaration.source ? element.getAttribute(declaration.source) : null;
   const widget = declaration.reference
@@ -288,8 +308,8 @@ export function dataReader(element, input, accepted) {
     : widget && declaration.reference
       ? heldOutput(element, widget, declaration.contract)
       : null;
-  let reported = null;
-  let copied = null;
+  let reported                      = null;
+  let copied                                                      = null;
   return () => {
     const sourceStore = bound?.value ?? null;
     const incompatible = sourceStore && sourceStore.contract !== declaration.contract;
@@ -320,7 +340,7 @@ export function dataReader(element, input, accepted) {
 // A renderer that draws data as it reads it holds the data version until its region
 // presents; its readers hear the delivery itself.
 const deliveries = signal(0);
-export function joinDataDelivery(region) {
+export function joinDataDelivery(region        ) {
   joined.add(region);
   return () => joined.delete(region);
 }

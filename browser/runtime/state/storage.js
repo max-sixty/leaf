@@ -1,5 +1,4 @@
-// Compiled from storage.ts by build/typescript.mjs; edit that file.
-/* Browser state has one backing policy, selected by prepaint and shared
+/* Compiled from storage.ts by build/typescript.mjs; edit that file. */ /* Browser state has one backing policy, selected by prepaint and shared
  * by bootstrap and the runtime. Isolated samples keep stores inside their disposable realm; ordinary
  * documents use native scoped storage, whose refusal never prevents reading. */
 import { version } from "./kept.js";
@@ -55,8 +54,8 @@ export const userStore = window.lfStorage.userStore;
 // `values`, else null, as a store that refuses reads, so the caller's default stands.
 // Another tab may change it, so its version catches up by reading the store again, and
 // a reading kept from it (kept.js) is made again when the choice changes.
-export const userChoice = (key, values) => {
-  let chosen = null;
+export const userChoice =                   (key        , values              ) => {
+  let chosen           = null;
   const catchUp = () => {
     const value = userStore.get(key);
     const now = values.find((candidate) => candidate === value) ?? null;
@@ -71,6 +70,6 @@ export const userChoice = (key, values) => {
       choice.read();
       return chosen;
     },
-    write: (value) => userStore.set(key, value),
+    write: (value          ) => userStore.set(key, value),
   });
 };

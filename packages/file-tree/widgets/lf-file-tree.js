@@ -1,4 +1,4 @@
-/* lf-file-tree: a navigator over a declared file list, supplied by a source or by
+/* Compiled from lf-file-tree.ts by build/typescript.mjs; edit that file. */ /* lf-file-tree: a navigator over a declared file list, supplied by a source or by
  * another widget's `files` output. Its only cross-widget operation is Leaf's declared
  * datum reveal (`NavigateToDatum`, widget-services.js); nothing the reader does in the
  * tree enters Leaf's event log.
@@ -45,6 +45,10 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
+
+
+
+
 import {
   focusDestination,
   keptInTab,
@@ -87,18 +91,17 @@ export const FileTreeMessage = UiSchema.TaggedEnum({
   // The folders the reader has closed, which changed.
   ClosedFolders: { closed: Schema.Array(Schema.String) },
 });
+
 const decodeClosed = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Array(Schema.String)),
 );
 
-let library;
+let library                                                                   ;
 const loadTrees = () => (library ??= import("/vendor/pierre-trees.esm.js"));
 
 // Every folder the paths stand in, in Trees' canonical form, ending in a slash.
-/** @param {readonly string[]} paths */
-const folders = (paths) => {
-  /** @type {Set<string>} */
-  const found = new Set();
+const folders = (paths                   ) => {
+  const found = new Set        ();
   for (const path of paths) {
     const parts = path.split("/");
     for (let depth = 1; depth < parts.length; depth++)
@@ -106,22 +109,19 @@ const folders = (paths) => {
   }
   return [...found];
 };
-/** @param {import("@pierre/trees").FileTree} tree @param {string} path
- * @returns {import("@pierre/trees").FileTreeDirectoryHandle | null} */
-const directory = (tree, path) => {
+const directory = (
+  tree                ,
+  path        ,
+)                                 => {
   const item = tree.getItem(path);
-  return item?.isDirectory()
-    ? /** @type {import("@pierre/trees").FileTreeDirectoryHandle} */ (item)
-    : null;
+  return item?.isDirectory() ? (item                           ) : null;
 };
-/** @param {import("@pierre/trees").FileTree} tree @param {string} path */
-const selectOnly = (tree, path) => {
+const selectOnly = (tree                , path        ) => {
   for (const selected of tree.getSelectedPaths())
     if (selected !== path) tree.getItem(selected)?.deselect();
   tree.getItem(path)?.select();
 };
-/** @param {EventTarget} target */
-const commandsChanged = (target) =>
+const commandsChanged = (target             ) =>
   target.dispatchEvent(new CustomEvent(COMMANDS, { bubbles: true, composed: true }));
 // Trees on the container: the args feed it, and what the reader does in its rows
 // comes back as messages.
@@ -135,17 +135,15 @@ const DrawTrees = Mount.makeStream(
       savedClosed: Schema.Array(Schema.String),
     },
   },
-  (/** @type {HTMLElement} */ node, args, changes) =>
-    Stream.callback((/** @type {any} */ queue) =>
+  (node             , args, changes) =>
+    Stream.callback                 ((queue) =>
       Effect.gen(function* () {
         const { FileTree } = yield* Effect.promise(loadTrees);
-        /** @param {unknown} message */
-        const send = (message) => Queue.offerUnsafe(queue, message);
-        const outer = /** @type {ShadowRoot} */ (node.getRootNode());
-        const host = /** @type {HTMLElement} */ (outer.host);
+        const send = (message                 ) => Queue.offerUnsafe(queue, message);
+        const outer = node.getRootNode()              ;
+        const host = outer.host               ;
         const stage = shadowStage(node, []);
-        /** @type {string[]} */
-        let paths = args.files.map((file) => file.path);
+        let paths           = args.files.map((file) => file.path);
         let rows = -1;
         const tree = new FileTree({
           paths,
@@ -174,7 +172,7 @@ const DrawTrees = Mount.makeStream(
           return changed;
         };
         const onRow = () => stage.activeElement?.getAttribute("role") === "treeitem";
-        const activate = (/** @type {boolean} */ toggleDirectory) => {
+        const activate = (toggleDirectory         ) => {
           const item = tree.getFocusedItem();
           if (!item) return;
           if ("toggle" in item) {
@@ -184,8 +182,7 @@ const DrawTrees = Mount.makeStream(
           selectOnly(tree, item.getPath());
           send(FileTreeMessage.OpenedFile({ path: item.getPath() }));
         };
-        /** @type {HTMLElement["lfCommands"]} */
-        const fileActions = {
+        const fileActions                            = {
           title: "In files",
           rows: [
             {
@@ -220,8 +217,7 @@ const DrawTrees = Mount.makeStream(
           shadowStage(node, nodes);
           drawn = true;
         };
-        /** @param {typeof args} next */
-        const apply = (next) => {
+        const apply = (next             ) => {
           applying = true;
           try {
             applyFiles(next);
@@ -229,8 +225,7 @@ const DrawTrees = Mount.makeStream(
             applying = false;
           }
         };
-        /** @param {typeof args} next */
-        const applyFiles = (next) => {
+        const applyFiles = (next             ) => {
           if (!next.files.length) {
             if (drawn) {
               tree.unmount();
@@ -309,33 +304,24 @@ const DrawTrees = Mount.makeStream(
             // where they aimed, so it stays there: focus arrives on the press's
             // mousedown, and a reveal there would move the row from under the pointer
             // before the mouseup, which would fall on another row and open neither.
-            const stopLocation = onCurrentLocation(
-              (
-                /** @type {Element | null} */ place,
-                /** @type {string} */ cause,
-                /** @type {Element | null} */ left,
-              ) => {
-                // Only the focused row carries the rows' scope, so a row focus has
-                // left names no keys.
-                if (left !== place && left?.lfCommands === fileActions) {
-                  left.lfCommands = null;
-                  commandsChanged(left);
-                }
-                // A route to this navigator lands on Trees' search.
-                if (place === host) {
-                  const search = stage.querySelector("input");
-                  if (search) focusDestination(search, "return");
-                }
-                if (
-                  place?.getAttribute("role") === "treeitem" &&
-                  stage.contains(place)
-                ) {
-                  place.lfCommands = fileActions;
-                  commandsChanged(place);
-                  if (cause !== "press") scrollIntoView(place, { block: "nearest" });
-                }
-              },
-            );
+            const stopLocation = onCurrentLocation((place, cause, left) => {
+              // Only the focused row carries the rows' scope, so a row focus has
+              // left names no keys.
+              if (left !== place && left?.lfCommands === fileActions) {
+                left.lfCommands = null;
+                commandsChanged(left);
+              }
+              // A route to this navigator lands on Trees' search.
+              if (place === host) {
+                const search = stage.querySelector("input");
+                if (search) focusDestination(search, "return");
+              }
+              if (place?.getAttribute("role") === "treeitem" && stage.contains(place)) {
+                place.lfCommands = fileActions;
+                commandsChanged(place);
+                if (cause !== "press") scrollIntoView(place, { block: "nearest" });
+              }
+            });
             return () => {
               stopLocation();
               controller.abort();
@@ -403,7 +389,7 @@ export const FileTree = Html.component({
             ...(value?.current ? { current: value.current } : {}),
             label,
             savedClosed: h.props.savedClosed,
-          }).pipe(Mount.map((/** @type {any} */ message) => message)),
+          }),
         ),
       empty ? h.p.class("lf-file-tree-empty").children(empty) : null,
     );

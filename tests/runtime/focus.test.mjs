@@ -13,6 +13,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { compile } from "../../build/typescript.mjs";
 import { Window } from "happy-dom";
 
 // Focus the page took before the runtime loaded: a frame the user pressed into while
@@ -365,9 +366,12 @@ test("early input ignores inaccessible foreign events but counts keys before int
       listen(type, handler, options);
     };
     page.eval(
-      readFileSync(
-        new URL("../../browser/runtime/base/document-inputs.js", import.meta.url),
-        "utf8",
+      compile(
+        readFileSync(
+          new URL("../../browser/runtime/base/document-inputs.ts", import.meta.url),
+          "utf8",
+        ),
+        "browser/runtime/base/document-inputs.ts",
       ),
     );
     const inputs = page.eval('Reflect.get(window, Symbol.for("leaf.inputs"))');
@@ -404,9 +408,12 @@ test("early input ignores inaccessible foreign events but counts keys before int
     // The module graph evaluates the same input source after early delivery. It
     // must retain both the clock and its subscriptions, without counting twice.
     page.eval(
-      readFileSync(
-        new URL("../../browser/runtime/base/document-inputs.js", import.meta.url),
-        "utf8",
+      compile(
+        readFileSync(
+          new URL("../../browser/runtime/base/document-inputs.ts", import.meta.url),
+          "utf8",
+        ),
+        "browser/runtime/base/document-inputs.ts",
       ),
     );
     assert.equal(page.eval('Reflect.get(window, Symbol.for("leaf.inputs"))'), inputs);
@@ -665,6 +672,22 @@ test("a hold leaves a still-painted inert layer for its replacement", () => {
   box.inert = true;
   assert.equal(restore(other), true);
   assert.equal(focused(), other);
+});
+
+test("a widget's hold leaves the user on the frame they stand in, over the field they left", () => {
+  const { box, first } = scene();
+  const frame = document.createElement("iframe");
+  box.append(frame);
+  focusDestination(first, "move");
+  frame.focus();
+  // The field the user left is the place last heard of, as where they went on into a
+  // frame in a browser.
+  first.dispatchEvent(
+    new window.FocusEvent("focusout", { bubbles: true, composed: true }),
+  );
+  const restore = holdFocus(box, { key: "data-row", alike: false });
+  assert.equal(restore(box), true);
+  assert.equal(focused(), frame);
 });
 
 test("a keyed hold lands on the row keyed the same, or the nearest that survived", () => {

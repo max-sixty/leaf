@@ -1,5 +1,4 @@
-// Compiled from bindings.ts by build/typescript.mjs; edit that file.
-/* One reading of every binding and row in the register: how a binding is spelled and
+/* Compiled from bindings.ts by build/typescript.mjs; edit that file. */ /* One reading of every binding and row in the register: how a binding is spelled and
    parsed, what a row's fields mean, and the checks a declaration passes on its way in.
 
    Binding spelling is canonical: modifiers are ordered `Mod`, `Alt`, `Shift`, and
@@ -78,9 +77,9 @@
    - `travels: true` says the command takes the user somewhere, as a walk, a scroll or
      a Go-to destination does, so its result may move what they pressed it on. Every
      other command leaves the control it was pressed on where it stood on screen
-     (browser/AGENTS.md, "The page holds still under the user's aim"). Each invocation
-     announces it, by key, from the reference or by a click on the row's control
-     (scopes.js, `announceInvocation`), where the suite's shift watch reads it.
+     (browser/AGENTS.md, "The page holds still under the user's aim"). The gesture
+     that runs it says so, by key, from the reference or by a click on the row's
+     control (scopes.js, `invoke`), where the suite's shift watch reads it.
    - `opens`, on a row of the page's scopes, is the scope a press of the command
      enters, as `g` enters the Go-to sequence's and `g V` Versions'; the scope's `at`
      says whether that scope stands already. A row in that scope shows the command's
@@ -141,6 +140,33 @@
 import { coarsePointer } from "../../base/pointer.js";
 import { runtime } from "../../state/context.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // Which platform's spelling, and which modifier is the sequence's. Up here rather than beside
 // the text inputs because the spelling table below is the first thing that needs it.
 export const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -148,7 +174,7 @@ export const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAg
 // How a key is spelled, in one column. The line said "esc" where the overlay said "Esc"
 // for the same binding, and lf-options declared one pair of arrows twice, as "↑ / ↓" and
 // "↑ ↓" — which is what a spelling kept per surface costs.
-const GLYPH = {
+const GLYPH                                   = {
   Enter: "⏎",
   " ": "space",
   Escape: "esc",
@@ -175,7 +201,7 @@ const MODIFIERS = ["Mod", "Alt", "Shift"];
 // spelled, whether a press answers it, and whether a text box's letters cover it. Three
 // hand-agreed splits is one representation too few — the moment one of them had to state
 // the modifier set, the other two were free to disagree about what a modifier is.
-export const parsed = (binding) => {
+export const parsed = (binding        ) => {
   const separator = binding.lastIndexOf("+");
   return {
     key: binding.slice(separator + 1),
@@ -187,7 +213,7 @@ export const parsed = (binding) => {
 // Shift on a letter is the letter's own uppercase, which is how a keyboard draws it and
 // how this page's command reference always has: the binding says Shift+a because that is what the
 // dispatcher must ask for, and the chip says A because that is what the user presses.
-export const spell = (binding) => {
+export const spell = (binding        ) => {
   const { key, mods } = parsed(binding);
   if (mods.length === 1 && mods[0] === "Shift" && /^[a-z]$/.test(key))
     return key.toUpperCase();
@@ -214,9 +240,9 @@ export const advertisesKeys = () => !coarsePointer.matches;
 // speech configurations do not distinguish letter case. The maintainer chose to keep that
 // face rather than draw Shift on the keycap (⇧T), which would let the keycap's own text
 // be its spoken name and remove this function.
-export const spokenBinding = (binding) => {
+export const spokenBinding = (binding        ) => {
   const { key, mods } = parsed(binding);
-  const spokenModifier = (mod) => {
+  const spokenModifier = (mod        ) => {
     if (mod === "Mod") return MAC ? "Command" : "Control";
     return mod;
   };
@@ -226,10 +252,14 @@ export const spokenBinding = (binding) => {
 // A cell is read where it is painted, never where it is written, so it may be a function
 // of the page. That is what lets a key whose meaning moves say the meaning it has: the
 // surfaces render this press rather than the set of presses the key could be.
-export const word = (cell) => (typeof cell === "function" ? cell() : cell);
-export const declaredBindings = (row) => word(row.keys) ?? [];
-export const contextBindings = (row) => word(row.contextKeys) ?? [];
-export const titleOf = (row) => {
+export const word =
+
+ (
+  cell         ,
+)    => (typeof cell === "function" ? cell() : cell);
+export const declaredBindings = (row         ) => word(row.keys) ?? [];
+export const contextBindings = (row         ) => word(row.contextKeys) ?? [];
+export const titleOf = (row                                      ) => {
   const title = word(row.title);
   if (typeof title !== "string" || !title.trim())
     throw new TypeError(
@@ -237,16 +267,17 @@ export const titleOf = (row) => {
     );
   return title;
 };
-export const descriptionOf = (row) => word(row.description) ?? "";
-export const allBindings = (row) => [
+export const descriptionOf = (row                              ) =>
+  word(row.description) ?? "";
+export const allBindings = (row         ) => [
   ...new Set([
     ...declaredBindings(row),
     ...contextBindings(row),
     ...commandRoutes(row).flatMap(contextBindings),
   ]),
 ];
-export const commandRoutes = (row) => word(row.routes) ?? [];
-export const commandBinding = (row, route = null) =>
+export const commandRoutes = (row         ) => word(row.routes) ?? [];
+export const commandBinding = (row         , route                      = null) =>
   route
     ? (route.binding ?? contextBindings(route)[0])
     : (declaredBindings(row)[0] ?? contextBindings(row)[0]);
@@ -254,31 +285,33 @@ export const commandBinding = (row, route = null) =>
 // edge with a Symbol so an unrelated package route field cannot accidentally become an
 // executable cross-scope reference. The dispatcher still validates the reference at use.
 const ROUTED_COMMAND = Symbol("a routed command reference");
-export const contextualRoute = (route, command) => ({
+export const contextualRoute = (route              , command                  ) => ({
   ...route,
   [ROUTED_COMMAND]: command,
 });
-export const routedCommand = (route) => route?.[ROUTED_COMMAND] ?? null;
+export const routedCommand = (route                                 ) =>
+  route?.[ROUTED_COMMAND] ?? null;
 // A preference removes character-only routes, including Shift variants, without
 // withdrawing their commands or native activation. Declaration checks stay unfiltered.
 export const quickShortcuts = () => window.lfKeyboard.quick;
-export const setQuickShortcuts = (on) => window.lfKeyboard.setQuick(on);
-export const bindingEnabledFor = (binding, quick) => {
+export const setQuickShortcuts = (on         ) => window.lfKeyboard.setQuick(on);
+export const bindingEnabledFor = (binding        , quick         ) => {
   const { key, mods } = parsed(binding);
   return (
     quick || key.length !== 1 || key === " " || mods.some((mod) => mod !== "Shift")
   );
 };
-export const bindingEnabled = (binding) => bindingEnabledFor(binding, quickShortcuts());
-export const bindings = (row) => declaredBindings(row).filter(bindingEnabled);
+export const bindingEnabled = (binding        ) =>
+  bindingEnabledFor(binding, quickShortcuts());
+export const bindings = (row         ) => declaredBindings(row).filter(bindingEnabled);
 // The command identities under one row. Equivalent bindings keep the row's identity
 // and share its implementation; distinct results are routes and expose only those exact
 // identities. Dispatch and every command-facing projection consume this split.
 export const commandEntries = (
-  row,
-  active = bindings(row),
-  { includeUnavailable = false } = {},
-) => {
+  row         ,
+  active                    = bindings(row),
+  { includeUnavailable = false }                                   = {},
+)                 => {
   const routes = commandRoutes(row);
   if (!routes.length)
     return includeUnavailable || commandAvailable(row)
@@ -304,7 +337,11 @@ export const commandEntries = (
 // from the command reference keep their own identity. The command reference and hints
 // both consume this projection so route additions cannot reach one surface without the
 // other.
-export const commandPresentations = (row, active = bindings(row), options = {}) => {
+export const commandPresentations = (
+  row         ,
+  active                    = bindings(row),
+  options                                   = {},
+) => {
   if (row.runFromCommandReference === false) return [{ id: row.id, route: null }];
   return commandEntries(row, active, options);
 };
@@ -312,7 +349,7 @@ export const commandPresentations = (row, active = bindings(row), options = {}) 
 // answer. Three rows existed only to carry a partner key — `u`, `k` and `]`, each
 // invisible on both surfaces and reachable only through a sibling's hand-typed spelling —
 // and folded into the rows that name them when this replaced those labels.
-export const labelOf = (row) => {
+export const labelOf = (row         ) => {
   const label = word(row.label);
   if (label !== undefined && label !== null) return label;
   return bindings(row).map(spell).join(" / ");
@@ -325,8 +362,21 @@ export const labelOf = (row) => {
 // Native and contribution painters identify their derived fields here. Availability
 // never reads its own previous paint as an input; source ARIA and disabled fieldsets
 // remain platform constraints. Each owner removes its claim when handing a node back.
-const controlOutputs = new WeakMap();
-export function controlAvailabilityOutput(control, owner, fields = null) {
+const controlOutputs
+
+
+  = new WeakMap();
+// The owners painting `control`'s availability here: a wired button's command, and a
+// contribution that owns a command, which registers only then
+// (features/contribution-controls.js, `contributionOwnsCommand`).
+export const availabilityOwners = (control         ) => [
+  ...(controlOutputs.get(control)?.keys() ?? []),
+];
+export function controlAvailabilityOutput(
+  control         ,
+  owner        ,
+  fields                                                      = null,
+) {
   let outputs = controlOutputs.get(control);
   if (!fields) {
     outputs?.delete(owner);
@@ -335,7 +385,7 @@ export function controlAvailabilityOutput(control, owner, fields = null) {
   if (!outputs) controlOutputs.set(control, (outputs = new Map()));
   outputs.set(owner, fields);
 }
-function disabledByFieldset(control) {
+function disabledByFieldset(control         ) {
   for (let parent = control.parentElement; parent; parent = parent.parentElement) {
     if (!(parent instanceof HTMLFieldSetElement) || !parent.disabled) continue;
     const legend = [...parent.children].find((child) => child.localName === "legend");
@@ -343,7 +393,7 @@ function disabledByFieldset(control) {
   }
   return false;
 }
-function controlAvailable(control) {
+function controlAvailable(control                            ) {
   if (!control?.isConnected) return false;
   const outputs = [...(controlOutputs.get(control)?.values() ?? [])];
   const disabled = outputs.some((fields) => fields.disabled)
@@ -354,14 +404,17 @@ function controlAvailable(control) {
     control.getAttribute("aria-disabled") === "true";
   return !disabled && !ariaDisabled;
 }
-export const declaredCommandAvailable = (row, route = null) =>
+export const declaredCommandAvailable = (
+  row         ,
+  route                      = null,
+) =>
   commandReady(row, route) &&
   (!row.when || row.when()) &&
   (!route?.when || route.when());
 // Unlike `when`, readiness says a command's input has not arrived yet. A queued
 // startup key keeps its place until that input can be read rather than disappearing
 // as an ordinary unavailable command would.
-const scopeReadiness = new WeakMap();
+const scopeReadiness                                 = new WeakMap();
 // Terminal absence is known input too. Availability still comes from the owner's
 // `when` (widget actions require a complete reading); only unfinished input queues.
 export const savedReadingSettled = () => runtime.statePhase !== "waiting";
@@ -372,16 +425,22 @@ export const savedReadingSettled = () => runtime.statePhase !== "waiting";
 // of the page's commands.
 let handingBack = false;
 export const placeHandedBack = () => !handingBack;
-export const handingBackPlace = (pending) => {
+export const handingBackPlace = (pending         ) => {
   handingBack = pending;
 };
 // A scope supplies a shared input contract without replacing its rows or their identity.
-export function declareCommandReadiness(rows, ready) {
+export function declareCommandReadiness(
+  rows                    ,
+  ready                             ,
+) {
   if (ready !== undefined && typeof ready !== "function")
     throw new TypeError("leaf: scope readiness must be a function");
   if (ready) for (const row of rows) scopeReadiness.set(row, ready);
 }
-export const commandReady = (row, route = null) => {
+export const commandReady = (
+  row                                              ,
+  route                      = null,
+)          => {
   const saved = savedReadingSettled();
   if ((row.decision || route?.decision) && !saved) return false;
   const reference = routedCommand(route);
@@ -393,9 +452,12 @@ export const commandReady = (row, route = null) => {
   return ready ? ready() : true;
 };
 // A pending scope keeps its declarations until its capability input can be read.
-export const scopeAvailable = (scope) =>
+export const scopeAvailable = (scope                               ) =>
   !commandReady(scope) || !scope.when || scope.when();
-export const commandAvailable = (row, route = null) => {
+export const commandAvailable = (
+  row         ,
+  route                      = null,
+)          => {
   const control = route?.control ?? row.control;
   const reference = routedCommand(route);
   return (
@@ -404,7 +466,10 @@ export const commandAvailable = (row, route = null) => {
     (!reference || referencedCommandEntry(reference) !== null)
   );
 };
-export function referencedCommandEntry(reference, options) {
+export function referencedCommandEntry(
+  reference                  ,
+  options                                   ,
+)                      {
   if (
     !reference.source.isConnected ||
     !reference.scope.rows.includes(reference.row) ||
@@ -418,18 +483,18 @@ export function referencedCommandEntry(reference, options) {
     ) ?? null
   );
 }
-export const live = (row) => {
+export const live = (row         ) => {
   const routes = commandRoutes(row);
   return routes.length
     ? routes.some((route) => commandAvailable(row, route))
     : commandAvailable(row);
 };
-const availableBindings = (row, declared) =>
+const availableBindings = (row         , declared                   ) =>
   declared.filter((binding) => commandEntries(row, [binding]).length > 0);
 
 // The press a finger needs a row of the menu for: a page command's, under its `touch`
 // words. `id` is the command the press invokes.
-export const touchPresses = (row) =>
+export const touchPresses = (row         ) =>
   row.touch ? [{ id: row.id, row, binding: undefined, words: row.touch }] : [];
 
 // Prose is allowed to change; a command's identity is not. The register uses this name
@@ -443,7 +508,7 @@ const COMMAND_ID = /^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9-]*)+$/;
 // enter the register twice under two Map keys. Declarations are required to use this form;
 // the identity remains here too so every defensive conflict check compares meanings rather
 // than source spelling.
-export const canonicalBinding = (binding) => {
+export const canonicalBinding = (binding        ) => {
   const { key: declaredKey, mods } = parsed(binding);
   // KeyboardEvent names Space with a literal blank. "Space" is ARIA's spelling and a
   // tempting declaration, but `answers` can never match it; turn that known alias into
@@ -461,7 +526,11 @@ export const canonicalBinding = (binding) => {
   return [...canonicalMods, canonicalKey].join("+");
 };
 
-function validateActive(active, where, bindingOf) {
+function validateActive(
+  active           ,
+  where        ,
+  bindingOf                                     ,
+) {
   const owners = new Map();
   for (const row of active)
     for (const binding of bindingOf(row)) {
@@ -480,7 +549,7 @@ function validateActive(active, where, bindingOf) {
 // A scope's own validation, run when its first paint reads the rows, checks the declared
 // vocabulary rather than a projection of it. A projection must not conceal an ambiguous
 // register and let it fail only after the projection changes.
-export const validateRows = (rows, where = "a scope") => {
+export const validateRows = (rows                    , where         = "a scope") => {
   const active = rows.filter(live);
   validateActive(active, where, (row) => availableBindings(row, declaredBindings(row)));
   return validateActive(active, where, (row) =>
@@ -494,7 +563,7 @@ export const validateRows = (rows, where = "a scope") => {
 // A scope may reuse a key across mutually exclusive states, but never in the scene the
 // user is in. Resolve liveness before any surface projects the rows, and refuse an
 // ambiguous scene instead of letting declaration order choose a meaning silently.
-export function activeRows(rows, where = "a scope") {
+export function activeRows(rows                    , where         = "a scope") {
   const active = rows.filter((row) => live(row) && bindings(row).length > 0);
   return validateActive(active, where, (row) => availableBindings(row, bindings(row)));
 }
@@ -507,7 +576,10 @@ export function activeRows(rows, where = "a scope") {
 // the original declarations. Routes may name distinct controls when one compact row
 // owns a family of parameterized bindings. Each result retains its scoped identity so
 // two declarations cannot present different meanings through the same control.
-export function decisionControls(commands, where = "an obligation") {
+export function decisionControls(
+  commands                                                           ,
+  where         = "an obligation",
+) {
   const controls = new Map();
   for (const { source, scope, row } of commands) {
     const routes = commandRoutes(row);
@@ -587,7 +659,7 @@ export function decisionControls(commands, where = "an obligation") {
 // visual key the platform chooses, while the dispatcher deliberately accepts either
 // Control or Meta; aria-keyshortcuts therefore states both working sequences. Native Space
 // uses the named key ARIA expects rather than a literal blank token.
-export const ariaBindings = (binding) => {
+export const ariaBindings = (binding        ) => {
   const { key, mods } = parsed(binding);
   const variants = mods.includes("Mod") ? ["Meta", "Control"] : [null];
   return variants.map((modKey) =>
@@ -596,7 +668,13 @@ export const ariaBindings = (binding) => {
       .join("+"),
   );
 };
-export const ariaShortcuts = (rows, current = true, where, includes = () => true) =>
+export const ariaShortcuts = (
+  rows                    ,
+  current          = true,
+  where         ,
+  includes                                                                  = () =>
+    true,
+) =>
   [
     ...new Set(
       (current ? activeRows(rows, where) : rows).flatMap((row) =>
@@ -622,7 +700,7 @@ export const ariaShortcuts = (rows, current = true, where, includes = () => true
 // bare letter under caps lock, and could no longer be reached with the Shift the chip
 // names. Asking
 // for the modifier is what makes the chip true in both directions.
-export function answers(binding, ev) {
+export function answers(binding        , ev               ) {
   const { key, mods } = parsed(binding);
   if (mods.includes("Mod") !== (ev.metaKey || ev.ctrlKey)) return false;
   if (mods.includes("Alt") !== ev.altKey) return false;
@@ -645,10 +723,14 @@ export function answers(binding, ev) {
 // canonical key spelling at registration. Computed titles and live conflicts are
 // validated when read, under the owner's current state. A title is mandatory;
 // bar wording defaults to it and additional reference detail is optional.
-export function checked(rows, where, ready) {
+export function checked                              (
+  rows   ,
+  where        ,
+  ready                ,
+)    {
   declareCommandReadiness(rows, ready);
   const ids = new Map();
-  const named = (command) => {
+  const named = (command              ) => {
     if (typeof command.id !== "string" || !COMMAND_ID.test(command.id))
       throw new Error(
         `leaf: ${where} names ${String(command.id)}, which is not a stable command id: ` +
@@ -707,8 +789,8 @@ export function checked(rows, where, ready) {
         `leaf: ${row.id} owns distinct routes; declare contextKeys on each route`,
       );
     const declared = declaredBindings(row);
-    const routed = new Map();
-    const contextual = new Map();
+    const routed = new Map                      ();
+    const contextual = new Map                      ();
     for (const route of routes) {
       named(route);
       if (route.decision && route.control == null && row.control == null)
@@ -722,7 +804,10 @@ export function checked(rows, where, ready) {
         throw new Error(
           `leaf: route ${route.id} uses ${String(route.binding)}, which ${row.id} does not bind`,
         );
-      const routeBindings = [
+      const routeBindings
+
+
+           = [
         [route.binding === undefined ? [] : [route.binding], routed],
         [contextBindings(route), contextual],
       ];
@@ -760,36 +845,72 @@ export function checked(rows, where, ready) {
 // the row where its own off-list arrival enters. A walk that comes round at its ends
 // steps with `cycledRow` instead.
 
-export function clampedRow(rows, current, dir, entry = dir > 0 ? 0 : rows.length - 1) {
+
+
+
+
+
+
+
+
+
+
+export function clampedRow   (
+  rows              ,
+  current         ,
+  dir        ,
+  entry         = dir > 0 ? 0 : rows.length - 1,
+) {
   if (!rows.length) return undefined;
   const at = rows.findIndex((row) => row === current);
   const next = at < 0 ? entry : at + dir;
   return rows[Math.max(0, Math.min(rows.length - 1, next))];
 }
 
-export const hasRows = (rows) => rows.length > 0;
+
+export const hasRows =    (rows              )                               =>
+  rows.length > 0;
 
 // The cyclic list policy, the one step of every walk that comes round at its ends, from
 // the page walks (`t`, `m`, `n`) to a tab strip. A step past either end comes round to
 // the other. Entry from off the list takes the end the step faces. A walk kept by index
 // passes the row at its index, or none, and reads the landing's index back.
 
-export function cycledRow(rows, current, dir) {
+
+
+
+
+
+
+
+
+
+export function cycledRow   (rows              , current         , dir      ) {
   if (!rows.length) return undefined;
   const at = rows.findIndex((row) => row === current);
   const next = at < 0 ? (dir > 0 ? 0 : rows.length - 1) : at + dir;
   return rows[(next + rows.length) % rows.length];
 }
 
+// The presses of a button Leaf makes for a row with no result of its own, by the
+// button each presses, which says what the press made where Leaf runs it (scopes.js,
+// `invoke`).
+const buttonPresses                                            = new WeakMap();
+export const pressedButton = (run               ) => buttonPresses.get(run) ?? null;
 /** Native activation belongs to an HTML control; explicit command actions can name any Element. */
-export function nativePress(control) {
-  return control instanceof HTMLElement && control.isConnected
-    ? () => control.click()
-    : null;
+export function nativePress(control                            ) {
+  if (!(control instanceof HTMLElement && control.isConnected)) return null;
+  const press = () => control.click();
+  if (control instanceof HTMLButtonElement) buttonPresses.set(press, control);
+  return press;
 }
 /** Capture a command's currently executable callback with the binding this entry owns.
  * A binding-dependent action has no keyless invocation. */
-export function commandRun(row, binding, control = word(row.control)) {
+export function commandRun(
+  row         ,
+  binding                           ,
+  control                             = word(row.control),
+) {
   const keyed = row.runKey;
   const action = row.run;
   if (keyed && binding != null) return () => keyed(binding);

@@ -1,5 +1,4 @@
-// Compiled from page-modes.ts by build/typescript.mjs; edit that file.
-/* Coordination between the four kinds of surface a user works in, each yielding to
+/* Compiled from page-modes.ts by build/typescript.mjs; edit that file. */ /* Coordination between the four kinds of surface a user works in, each yielding to
  * the next as this module says:
  *
  * 1. View state (annotations hidden, pinned version, panel folded) persists across
@@ -26,13 +25,25 @@
  * capture claims exclusivity before its lazy-loaded selector mounts a keyboard scope.
  */
 
-const active = [];
-const modeYields = new Set();
-const leaveYields = new Set();
+
+
+
+
+
+
+
+
+
+
+
+
+const active              = [];
+const modeYields = new Set                                    ();
+const leaveYields = new Set            ();
 
 /** Register a surface that yields when a page mode starts (closing an open panel view,
  * margin thread card, or floating bar). */
-export function onPageModeEnter(fn) {
+export function onPageModeEnter(fn                                    )             {
   modeYields.add(fn);
   return () => {
     modeYields.delete(fn);
@@ -42,7 +53,7 @@ export function onPageModeEnter(fn) {
 /** Register a surface that yields when leaving page modes for a reading or writing
  * surface (standing down a floating bar and its reaction strip so it cannot steal
  * Escape). */
-export function onPageModesLeave(fn) {
+export function onPageModesLeave(fn            )             {
   leaveYields.add(fn);
   return () => {
     leaveYields.delete(fn);
@@ -52,7 +63,11 @@ export function onPageModesLeave(fn) {
 /** Claim the page-mode slot for `id`, exiting any incompatible active modes first
  * (innermost first) and notifying surfaces that yield to page modes. Passing `nestIn`
  * keeps that parent mode standing underneath `id`. */
-export function enterPageMode(id, exit, options = {}) {
+export function enterPageMode(
+  id        ,
+  exit            ,
+  options                  = {},
+)       {
   const { nestIn } = options;
   const top = active.at(-1);
   if (top?.id === id) {
@@ -75,7 +90,7 @@ export function enterPageMode(id, exit, options = {}) {
 }
 
 /** Release `id` from the page-mode slot when it exits on its own. */
-export function leavePageMode(id) {
+export function leavePageMode(id        )       {
   for (let i = active.length - 1; i >= 0; i -= 1) {
     if (active[i]?.id === id) active.splice(i, 1);
   }
@@ -84,7 +99,7 @@ export function leavePageMode(id) {
 /** Exit any active page modes and stand down floating bars when entering a reading or
  * writing surface (a panel view, Comment field, Resume writing, or First unread),
  * keeping every draft and stroke intact. */
-export function leavePageModes() {
+export function leavePageModes()       {
   while (active.length) {
     const entry = active.pop();
     entry?.exit();

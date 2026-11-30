@@ -1,5 +1,4 @@
-// Compiled from rest-arming.ts by build/typescript.mjs; edit that file.
-/* When a control standing over words the user types takes presses: once the pointer has
+/* Compiled from rest-arming.ts by build/typescript.mjs; edit that file. */ /* When a control standing over words the user types takes presses: once the pointer has
    rested on it, so a press aimed at the words beneath reaches them. A composer's Send over
    its last line and a draft's toolbar over its first both stand there. The owner hands
    each pointer move and leave over the box to `move`, and calls `reset` as the user types
@@ -29,7 +28,14 @@ const DWELL = 150;
 
 /** Calls `point` as the pointer comes onto the control, `arm` once it has rested
  * there, and `unpoint` as it leaves or the owner resets the control it came onto. */
-export function restArming(control, { point, arm, unpoint }) {
+export function restArming(
+  control                                  ,
+  {
+    point,
+    arm,
+    unpoint,
+  }                                                               ,
+) {
   let dwell = 0;
   let pointed = false;
   const reset = () => {
@@ -39,7 +45,7 @@ export function restArming(control, { point, arm, unpoint }) {
     pointed = false;
     unpoint?.();
   };
-  const move = (event) => {
+  const move = (event              ) => {
     if (event.pointerType === "touch") return;
     const at = control()?.getBoundingClientRect();
     const on =

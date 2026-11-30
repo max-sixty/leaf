@@ -1,5 +1,4 @@
-// Compiled from transcript.ts by build/typescript.mjs; edit that file.
-/* A thread's messages as every reader of a whole thread draws them: a card on the page
+/* Compiled from transcript.ts by build/typescript.mjs; edit that file. */ /* A thread's messages as every reader of a whole thread draws them: a card on the page
    or in the margin, and the floating panel's view of a thread (thread-card.js). The
    thread around it draws its head, controls and reply box; this owner draws only the
    transcript.
@@ -86,8 +85,9 @@
    mounts it into the part's box, whose one child is the message.
 
    A draw lands a microtask after the owner gives the component new props, so what reads
-   the transcript a presentation leaves waits for that draw (`afterDraw`), as the
-   thread's readings of its first header and its foot do (thread-card.js). */
+   the transcript a presentation leaves waits on the promise of that draw
+   (`Transcript.committed`), as the thread's readings of its first header and its foot
+   do (thread-card.js). */
 import {
   Command,
   Component,
@@ -140,11 +140,21 @@ import {
 } from "./messages.js";
 import { reactionStrip, reactionTrigger } from "./reaction-strips.js";
 
+
+
+
+
+
+
+
+
+
+
 // A summary's words, led by the name its agent gave the range as their first
 // paragraph's run-in head, closed by a stop where the name has none. Words that open
 // with no paragraph, as a list does, and a summary with no words, hold the name as a
 // paragraph of its own.
-function summaryWords({ text, label }) {
+function summaryWords({ text, label }                                  ) {
   const words = document.createElement("template");
   words.innerHTML = text ? renderMarkdown(text, pageLinks) : "";
   if (!label) return words.innerHTML;
@@ -170,7 +180,14 @@ function summaryWords({ text, label }) {
 // Where a message stands in the transcript: the fold covering it and whether it is the
 // fold's last, the id the fold's checkpoint names it by, and whether it is folding away.
 
-const ALONE = Object.freeze({
+
+
+
+
+
+
+
+const ALONE        = Object.freeze({
   summary: null,
   id: null,
   foot: null,
@@ -178,27 +195,66 @@ const ALONE = Object.freeze({
   folded: false,
 });
 
-const isObject = (value) => typeof value === "object" && value !== null;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const isObject = (value         )                  =>
+  typeof value === "object" && value !== null;
 // What the owner derives, which no one decodes, so each Schema checks only its shape.
 // The owner gives the component a new drawing each time it presents one, marked to
 // compare as itself (`drawn`), and the args of a Mount compare as themselves
 // (`Equivalence.strictEqual`).
-const DrawingSchema = Schema.declare((value) => isObject(value));
-const CommandsSchema = Schema.declare((value) => isObject(value));
-const HandleSchema = Schema.declare((value) => value instanceof MessageHandle).pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
+const DrawingSchema = Schema.declare((value)                   => isObject(value));
+const CommandsSchema = Schema.declare((value)                        =>
+  isObject(value),
 );
-const NodesSchema = Schema.declare((value) => Array.isArray(value)).pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
+const HandleSchema = Schema.declare(
+  (value)                         => value instanceof MessageHandle,
+).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
+const NodesSchema = Schema.declare((value)                           =>
+  Array.isArray(value),
+).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
 // What read tracking observes (read.js), whose reading each Mount passes as it got it.
 
-const ObserveSchema = Schema.declare((value) => typeof value === "function").pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
-const OpenSchema = Schema.declare((value) => typeof value === "function").pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
+const ObserveSchema = Schema.declare(
+  (value)                   => typeof value === "function",
+).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
+const OpenSchema = Schema.declare(
+  (value)                              => typeof value === "function",
+).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
 
 const ThreadMessagesProps = Schema.Struct({
   drawing: DrawingSchema,
@@ -225,6 +281,9 @@ const ThreadMessagesEvent = UiSchema.TaggedEnum({
   ToggledFold: { id: Schema.String, open: Schema.Boolean },
   MatchedFold: { id: Schema.String },
 });
+
+
+
 
 const ToggleRef = Html.ref("ThreadMessages.fold", "button");
 const WaCopyButton = Html.customElement({
@@ -259,15 +318,15 @@ const MessageNode = Mount.makeStream(
       leaving: Schema.Boolean,
     },
   },
-  (node, args, changes) =>
-    Stream.callback((queue) =>
+  (node             , args, changes) =>
+    Stream.callback     ((queue) =>
       Effect.gen(function* () {
         let { handle, key, editable } = args;
         const rewrite = () =>
           Queue.offerUnsafe(queue, ThreadMessagesMessage.ClickedEdit({ key }));
-        let summary = null;
-        let fold = null;
-        let tint = null;
+        let summary                = null;
+        let fold                               = null;
+        let tint                                 = null;
         yield* Effect.acquireRelease(
           Effect.sync(() => {
             handle.drew(node);
@@ -368,12 +427,12 @@ const MessageBody = Mount.make(
       holds: Schema.NullOr(NodesSchema),
     },
   },
-  (body, _args, changes) => {
+  (body             , _args, changes) => {
     let stop = () => {};
-    let held = null;
+    let held                         = null;
     return Stream.runForEach(changes, ({ observe, read, holds }) =>
       Effect.sync(() => {
-        stop = observe(body, read);
+        stop = observe(body, read         );
         if (holds && holds !== held) setChildren(body, holds);
         held = holds;
       }),
@@ -393,7 +452,7 @@ const Words = Mount.make(
       island: Schema.NullOr(Schema.Struct({ nodes: NodesSchema, take: Schema.Number })),
     },
   },
-  (text, _args, changes) =>
+  (text             , _args, changes) =>
     Stream.runForEach(changes, ({ markup, island }) =>
       Effect.sync(() => {
         if (island) placeIsland(text, island.nodes);
@@ -407,7 +466,7 @@ const Words = Mount.make(
 const Holds = Mount.make(
   "ThreadMessages.holds",
   { args: { nodes: NodesSchema } },
-  (box, _args, changes) =>
+  (box             , _args, changes) =>
     Stream.runForEach(changes, ({ nodes }) =>
       Effect.sync(() => setChildren(box, nodes)),
     ).pipe(Effect.as(Component.noop)),
@@ -421,7 +480,7 @@ const Holds = Mount.make(
 const PresentCopy = Mount.make(
   "ThreadMessages.copy",
   { args: { link: Schema.NullOr(Schema.String) }, beforeCommit: true },
-  (copy, { link }) =>
+  (copy                                         , { link }) =>
     Effect.sync(() => {
       copyControl(
         `lf-msg-control ${link === null ? "lf-msg-copy" : "lf-msg-link"}`,
@@ -455,7 +514,7 @@ const PresentCopy = Mount.make(
 const NewsPress = Mount.make(
   "ThreadMessages.news",
   { args: { open: OpenSchema }, beforeCommit: true },
-  (notice, args, changes) => {
+  (notice             , args, changes) => {
     let { open } = args;
     return Effect.sync(() => pressNews(notice, () => open())).pipe(
       Effect.andThen(
@@ -475,7 +534,7 @@ const NewsPress = Mount.make(
 const FaceArrival = Mount.make(
   "ThreadMessages.face",
   { args: { tint: Schema.Boolean } },
-  (face, { tint }) =>
+  (face             , { tint }                   ) =>
     Effect.acquireRelease(
       Effect.sync(() => (tint ? arrivalTint(face) : null)),
       (played) => Effect.sync(() => played?.cancel()),
@@ -495,11 +554,11 @@ const Exposure = Mount.make(
       ),
     },
   },
-  (node, _args, changes) => {
+  (node             , _args, changes) => {
     let stop = () => {};
     return Stream.runForEach(changes, ({ observe, reading }) =>
       Effect.sync(() => {
-        stop = observe(node, reading);
+        stop = observe(node, reading         );
       }),
     ).pipe(Effect.ensuring(Effect.sync(() => stop())), Effect.as(Component.noop));
   },
@@ -527,14 +586,14 @@ export const LandOnFoldToggle = Command.make(
 // The view
 // ---------------------------------------------------------------------------
 
-const icon = (h, name) =>
+const icon = (h   , name        ) =>
   h.svg
     .attrs(iconAttributes(name, "lf-action-icon"))
     .prop("innerHTML", iconMarkup(name));
 
 // When a message or a step's face was said (messages.js, `saidWhen`), which previews its
 // clock time (`agePreview`).
-const saidTime = (h, said) =>
+const saidTime = (h   , said                             ) =>
   said
     ? h.time
         .key("said")
@@ -548,9 +607,9 @@ const saidTime = (h, said) =>
 
 // Words separated as a template's lines were, so a reading of a head's text keeps its
 // words apart.
-const spaced = (parts) =>
+const spaced =    (parts                       ) =>
   parts
-    .filter((part) => part !== null)
+    .filter((part)            => part !== null)
     .flatMap((part, at) => (at ? [" ", part] : [part]));
 
 // What an answer leaves standing, beside its time. A to-do's word opens On <agent> at
@@ -561,7 +620,7 @@ const spaced = (parts) =>
 // draws one. The user chose the press over keeping the word plain, and the underline
 // over a chevron after the word and over a symbol in its place, which hides the word
 // until hovered and means nothing readers already know.
-function leavesView(h, { leaves, opens }) {
+function leavesView(h   , { leaves, opens }            ) {
   if (!leaves) return null;
   const { word, todo } = leaves;
   if (!todo)
@@ -586,7 +645,7 @@ function leavesView(h, { leaves, opens }) {
 // its Copy, last. Edit, Copy link and Copy are no Tab stops, which would add one to
 // every message between a thread's controls; the keyboard presses them with the
 // thread's keys (landing.js, `message.copy`, `message.link`).
-function controlsView(h, row) {
+function controlsView(h   , row            ) {
   if (row.editor)
     return h.span
       .key("editing")
@@ -621,7 +680,7 @@ function controlsView(h, row) {
     );
 }
 
-function wordsView(h, row) {
+function wordsView(h   , row            ) {
   const { body, edited } = row;
   if (row.island)
     return [
@@ -660,7 +719,13 @@ function wordsView(h, row) {
 
 /** A message as every surface draws it, in its `place` in a transcript, with a part's
  * notice of news at its head's end where it stands alone (primary-reader.js). */
-function messageView(h, row, place, commands, news) {
+function messageView(
+  h   ,
+  row            ,
+  place       ,
+  commands              ,
+  news                    ,
+) {
   const meta = h.span.class("lf-msg-meta").children(
     saidTime(h, row.said),
     row.unread
@@ -801,8 +866,8 @@ const noLanding = () => null;
 // A message the keyboard stands on previews when it was said, as its time does to a
 // pointer or a finger (`agePreview`), beside that time in its head. Its words preview
 // nothing to a pointer or a finger, since they are what the user reads.
-const messagePreview = (timestamp) =>
-  function (route) {
+const messagePreview = (timestamp               ) =>
+  function (               route        )                 {
     const at = route === "focus" ? clockTime(timestamp) : "";
     return at
       ? {
@@ -812,8 +877,8 @@ const messagePreview = (timestamp) =>
       : null;
   };
 // What the message said before its last rewrite, about the message it marks.
-const editedPreview = (edited) =>
-  function () {
+const editedPreview = (edited        ) =>
+  function (             )          {
     return { name: edited, about: this.closest(".lf-msg") };
   };
 
@@ -823,7 +888,7 @@ const editedPreview = (edited) =>
 // it stands at the conversation's inset on every surface and scrolls with it. Its head
 // wears a message head's face but not its class, since it is no message: a message
 // head's places, such as held news's, skip it.
-function faceView(h, face, commands, surface) {
+function faceView(h   , face         , commands              , surface        ) {
   const { observeFeedback } = commands.read;
   const words = h.div.class("lf-thread-working-words");
   return h.div
@@ -855,7 +920,7 @@ function faceView(h, face, commands, surface) {
       (face.feedback && observeFeedback
         ? words.onMount(
             Exposure({
-              observe: observeFeedback,
+              observe: observeFeedback         ,
               reading: {
                 ...face.feedback,
                 presentation_kind: "working_words",
@@ -870,7 +935,7 @@ function faceView(h, face, commands, surface) {
 
 // A fold's checkpoint, before the messages it covers. Its press says only what it folds,
 // its arrow whether that shows, and stands in its head's quiet face.
-function summaryView(h, summary, commands) {
+function summaryView(h   , summary            , commands              ) {
   const { expanded } = summary;
   const { observeSummary } = commands.read;
   const checkpoint = h.div.class("lf-summary-checkpoint");
@@ -887,7 +952,7 @@ function summaryView(h, summary, commands) {
     .children(
       (observeSummary
         ? checkpoint.onMount(
-            Exposure({ observe: observeSummary, reading: summary.items }),
+            Exposure({ observe: observeSummary         , reading: summary.items }),
           )
         : checkpoint
       ).children(
@@ -924,12 +989,12 @@ function summaryView(h, summary, commands) {
     );
 }
 
-function transcriptView(h, drawing, commands) {
-  const { committed } = commands;
-  const transcript = h.div.class("lf-thread-transcript");
-  return (
-    committed ? transcript.onMount(ReportCommit({ drawing, committed })) : transcript
-  ).children(
+function transcriptView(
+  h   ,
+  drawing                                          ,
+  commands              ,
+) {
+  return h.div.class("lf-thread-transcript").children(
     ...drawing.rows.map((row) => {
       if (row.kind === "face") return faceView(h, row, commands, drawing.surface);
       if (row.kind === "summary") return summaryView(h, row, commands);
@@ -991,37 +1056,44 @@ export const ThreadMessages = Html.component({
 // A drawing the owner gives the component, which is new each time it presents one and
 // compares as itself: Effect UI compares props that differ by reference with
 // `Equal.equals`, which would walk the nodes and drawings its rows hold.
-const drawn = (drawing) => Equal.byReferenceUnsafe(drawing);
+const drawn =                    (drawing   ) => Equal.byReferenceUnsafe(drawing);
 
 let nextTranscript = 0;
 
-// Mounts the component into `container`, an empty box its owner keeps, standing until
-// `close`; `heard` hears its events.
-const mountMessages = (container, props, heard) =>
-  mountChrome(ThreadMessages, props, container, { onEmit: heard });
-
-// Each drawing the transcript draws, reported as its draw commits: a Mount's args reach
-// it as the draw that gives them commits, and each drawing is new.
-const ReportCommit = Mount.make(
-  "ThreadMessages.commit",
-  {
-    args: {
-      drawing: Schema.declare((value) => isObject(value)).pipe(
-        Schema.overrideToEquivalence(Equivalence.strictEqual),
-      ),
-      committed: Schema.declare((value) => typeof value === "function").pipe(
-        Schema.overrideToEquivalence(Equivalence.strictEqual),
-      ),
+// A draw a drawing of one of its owner's messages asks for, as one taking that
+// message's widgets from another does: one for all that ask in this task, unless the
+// owner draws meanwhile, which it says by `drawing()` as each draw starts. `ask` gives
+// the draw's promise, and `committed` that one while it is pending, else `latest()`.
+const drawsSoon = (draw                     , latest                     ) => {
+  let soon                       = null;
+  return {
+    ask()                {
+      if (soon) return soon;
+      const asked                = Promise.resolve().then(() =>
+        soon === asked ? draw() : latest(),
+      );
+      return (soon = asked);
     },
-  },
-  (_transcript, _args, changes) =>
-    Stream.runForEach(changes, ({ committed }) => Effect.sync(committed)).pipe(
-      Effect.as(Component.noop),
-    ),
-);
+    drawing() {
+      soon = null;
+    },
+    committed: () => soon ?? latest(),
+  };
+};
+
+// The component's view in `container`, an empty box its owner keeps, standing until
+// `close`; `heard` hears its events.
+const mountMessages = (
+  container         ,
+  heard                                          ,
+) => mountChrome(ThreadMessages, container, { onEmit: heard });
 
 // What a press on one of a reply's reactions sends: the reaction's opposite state there.
-function pickReaction(commands, handle, emoji) {
+function pickReaction(
+  commands                                   ,
+  handle                           ,
+  emoji        ,
+) {
   const reactions = handle?.model?.reactions;
   const choice = reactions?.choices.find((each) => each.emoji === emoji);
   if (reactions && choice)
@@ -1033,37 +1105,47 @@ function pickReaction(commands, handle, emoji) {
     );
 }
 
+
+
+
 export class Transcript {
   // The box the thread stands where the transcript stands, and the transcript itself,
   // which the component draws in it as it mounts.
-  box;
-  node;
+           box                ;
+           node             ;
 
   #messageCommands;
-  #viewCommands;
+  #viewCommands              ;
   #pressedNewReply;
-  #mounted;
-  #model = null;
-  #awaited = null;
+  #view;
+  #model                         = null;
+  #awaited                           = null;
   #arrived = false;
-  #handles = new Map();
+  #handles                             = new Map();
   // The rows the component draws now, by key, and their order, which a message folding
   // away keeps its place in (`#withFolds`).
-  #rows = [];
+  #rows        = [];
   // Each message folding away, by its key: its row as it last drew.
-  #folding = new Map();
-  // Whether a draw the transcript started has yet to commit, and what its owner reads
-  // of the transcript once it has (`afterCommit`).
-  #drawing = false;
-  #afterCommit = [];
+  #folding                                                 = new Map();
   // The face each step is drawn as, by the step's key.
-  #facing = new Map();
+  #facing                      = new Map();
   // The folds the user, the browser's find or the transcript itself opened, by
   // summary id.
-  #expanded = new Set();
+  #expanded              = new Set();
   #id = ++nextTranscript;
 
-  constructor({ commands, messageCommands, pressedNewReply }) {
+  constructor({
+    commands,
+    messageCommands,
+    pressedNewReply,
+  }
+
+
+
+
+
+
+   ) {
     this.#messageCommands = messageCommands;
     this.#pressedNewReply = pressedNewReply;
     // What the messages it draws report to and register with, which a press on a
@@ -1071,22 +1153,20 @@ export class Transcript {
     this.#viewCommands = {
       read: commands.read,
       reaction: messageCommands.reaction,
-      committed: () => this.#committed(),
     };
     this.box = document.createElement("div");
     this.box.className = "lf-thread-transcript-box";
-    this.#mounted = mountMessages(this.box, this.#props([]), (event) =>
-      this.#heard(event),
-    );
+    this.#view = mountMessages(this.box, (event) => this.#heard(event));
+    void this.#view.draw(this.#props([]));
     const node = this.box.firstElementChild;
     if (!(node instanceof HTMLElement)) throw new Error("the transcript drew no root");
     this.node = node;
   }
 
-  #props(rows) {
+  #props(rows                ) {
     return {
       drawing: drawn({
-        kind: "transcript",
+        kind: "transcript"         ,
         rows,
         awaited: this.#awaited,
         surface: this.#model?.surface ?? "",
@@ -1095,7 +1175,7 @@ export class Transcript {
     };
   }
 
-  #heard(event) {
+  #heard(event                         ) {
     switch (event._tag) {
       case "RequestedEdit":
         this.#handles.get(event.key)?.openEdit();
@@ -1132,12 +1212,12 @@ export class Transcript {
   }
 
   // The node a message stands in.
-  messageNode(key) {
+  messageNode(key        ) {
     return this.#handles.get(key)?.node ?? null;
   }
 
   // The drawn messages `model` no longer holds, which leave as it is presented.
-  leaving(model) {
+  leaving(model                 ) {
     const wanted = new Set(model.messages.map(({ key }) => key));
     return [...this.#handles.keys()].flatMap((key) => {
       const node = wanted.has(key) ? null : this.messageNode(key);
@@ -1146,11 +1226,11 @@ export class Transcript {
   }
 
   // The checkpoint a summary stands in.
-  summaryNode(id) {
+  summaryNode(id        ) {
     return this.node.querySelector(`:scope > [data-lf-summary-id="${CSS.escape(id)}"]`);
   }
 
-  #faceNode(key) {
+  #faceNode(key        ) {
     const face = this.#facing.get(key);
     return face
       ? this.node.querySelector(`:scope > [data-lf-face="${CSS.escape(face)}"]`)
@@ -1173,7 +1253,15 @@ export class Transcript {
   // a fold that comes or goes over what is in sight, a step's face that goes among
   // them, but for one at the transcript's foot (`footFold`), which changes only that
   // end. A step's face changes its words only where the next step takes its place.
-  newsMoves({ news, changed, folds, footFold }, { followed = null } = {}) {
+  newsMoves(
+    {
+      news,
+      changed,
+      folds,
+      footFold,
+    }                                                               ,
+    { followed = null }                                = {},
+  ) {
     return (
       [
         ...[...changed].flatMap((key) => [this.#faceNode(key), this.messageNode(key)]),
@@ -1189,16 +1277,22 @@ export class Transcript {
   }
 
   // Opens the fold holding a message, as a rewrite of it opens to be seen.
-  expandAround(id) {
+  expandAround(id        ) {
     const folded = this.#model?.summaries.find(({ covers }) => covers.includes(id));
     if (!folded) return;
     this.#expanded.add(folded.id);
-    this.#drawSoon();
+    void this.#soon.ask();
   }
 
   /** Draws `model`, a thread's reading (thread-card.js, `threadReading`), with `awaited`
    * standing after the messages: New reply, with its label (thread-card.js). */
-  present(model, { arrived = false, awaited = null } = {}) {
+  present(
+    model                 ,
+    {
+      arrived = false,
+      awaited = null,
+    }                                                            = {},
+  ) {
     this.#awaited = awaited;
     this.#arrived = arrived;
     this.#retired = false;
@@ -1255,36 +1349,31 @@ export class Transcript {
     this.#draw();
   }
 
-  // A draw a drawing of one of its messages asks for, as one taking that message's
-  // widgets from another does: one for all that ask in this task, unless the owner
-  // draws meanwhile.
-  #asked = false;
-  #drawSoon() {
-    if (this.#asked) return;
-    this.#asked = true;
-    queueMicrotask(() => {
-      if (this.#asked) this.#draw();
-    });
-  }
+  // A draw a drawing of one of its messages asks for (`drawsSoon`).
+  #soon = drawsSoon(
+    () => this.#draw(),
+    () => this.#view.committed(),
+  );
 
   // The rows `#model` gives, drawn, while the transcript stands: a draw a drawing
   // asked for, or a fold finishing, after the thread let go of it draws nothing, which
   // would make its messages drawings again.
   #retired = false;
-  #draw() {
-    this.#asked = false;
+  #draw()                {
+    this.#soon.drawing();
     const model = this.#model;
-    if (!model || this.#retired) return;
+    if (!model || this.#retired) return this.#view.committed();
     // A step of the agent's work is drawn only as a face (`faceView`), never as a
     // message a fold holds, so only the conversation's turns get a drawing.
     const messages = model.messages
       .filter((message) => !message.progress)
-      .map((message) => {
+      .map((message)               => {
         let handle = this.#handles.get(message.key);
         if (!handle) {
           const key = message.key;
           handle = new MessageHandle(this.#messageCommands, {
-            redraw: () => this.#drawSoon(),
+            redraw: () => this.#soon.ask(),
+            committed: () => this.committed(),
           });
           this.#handles.set(key, handle);
         }
@@ -1302,14 +1391,21 @@ export class Transcript {
       at: workingPlace(ranges, step.sequence),
     }));
     const host = working ? standing.findLast(({ at }) => at === workingAt) : undefined;
-    const rows = [];
-    const facing = new Map();
-    const messageRow = (message, place = {}) => ({
+    const rows        = [];
+    const facing = new Map                ();
+    const messageRow = (message              , place                 = {})      => ({
       kind: "message",
       row: message.handle.present(message, { arrived: this.#arrived }),
       place: { ...ALONE, ...place },
     });
-    const face = (id, reading, feedback = null) => {
+    const face = (
+      id        ,
+      reading
+
+
+       ,
+      feedback                             = null,
+    ) => {
       rows.push({
         kind: "face",
         id,
@@ -1327,7 +1423,7 @@ export class Transcript {
     // its face while the next one stands where it stood, so its words change in place;
     // one said after another message is a face of its own.
     const standingAt = Map.groupBy(standing, ({ at }) => at);
-    const facesAfter = (at, place) => {
+    const facesAfter = (at        , place        ) => {
       const here = standingAt.get(at) ?? [];
       for (const [index, each] of here.entries()) {
         const hosted = each === host ? working : null;
@@ -1364,17 +1460,17 @@ export class Transcript {
     if (tail?.kind === "face") tail.tail = true;
     this.#facing = facing;
     this.#rows = this.#withFolds(rows);
-    this.#mounted.root.setProps(this.#props(this.#rows));
-    this.#drawing = true;
+    const draw = this.#view.draw(this.#props(this.#rows));
     // Which drawing holds each authored message's widgets, once this draw shows them.
-    settleDrawn();
+    settleDrawn(draw);
+    return draw;
   }
 
-  #coveredId(key) {
+  #coveredId(key        ) {
     return `lf-msg-${this.#id}-${key}`;
   }
 
-  #summaryRow(range) {
+  #summaryRow(range                                            )             {
     const { summary, messages } = range;
     return {
       kind: "summary",
@@ -1390,13 +1486,13 @@ export class Transcript {
 
   // Each folding message keeps its row after the last row before it that stays, else
   // first.
-  #withFolds(rows) {
+  #withFolds(rows       ) {
     if (!this.#folding.size) return rows;
-    const key = (row) =>
+    const key = (row     ) =>
       row.kind === "message" ? `message:${row.row.key}` : `${row.kind}:${row.id}`;
     const staying = new Set(rows.map(key));
-    const after = new Map();
-    let anchor = null;
+    const after = new Map                      ();
+    let anchor                = null;
     for (const row of this.#rows) {
       const folding =
         row.kind === "message" ? this.#folding.get(row.row.key) : undefined;
@@ -1412,7 +1508,7 @@ export class Transcript {
     ];
   }
 
-  commit(model) {
+  commit(model                 ) {
     const wanted = new Set(model.messages.map((message) => message.key));
     for (const [key, handle] of this.#handles)
       if (!wanted.has(key)) {
@@ -1421,18 +1517,11 @@ export class Transcript {
       }
   }
 
-  /** Run `then` once the draw the transcript last started has committed, or at once
-   *  where none is pending, so what it reads of the transcript is what that draw left. */
-  afterCommit(then) {
-    if (this.#drawing) this.#afterCommit.push(then);
-    else then();
-  }
-
-  #committed() {
-    this.#drawing = false;
-    const reads = this.#afterCommit;
-    this.#afterCommit = [];
-    for (const read of reads) read();
+  /** Resolves once the draw the transcript last started or asked for has committed,
+   *  at once where none is pending, so what reads the transcript after it reads what
+   *  that draw left. */
+  committed() {
+    return this.#soon.committed();
   }
 
   retire() {
@@ -1444,12 +1533,12 @@ export class Transcript {
   // The thread view goes for good, and its transcript with it.
   dispose() {
     this.retire();
-    this.#mounted.close();
+    this.#view.close();
   }
 }
 
 // The face of a step the work in hand does not speak through: the step, still.
-const stepOf = (message) =>
+const stepOf = (message                ) =>
   Object.freeze({
     who: message.by,
     timestamp: message.timestamp,
@@ -1463,57 +1552,63 @@ const stepOf = (message) =>
  * The component mounts into `box`, the part's box, whose one child the message is, as
  * the message is first presented. */
 export class MessageAlone {
-  handle;
+           handle               ;
 
   #box;
   #commands;
-  #mounted = null;
-  #reading = null;
-  #news = null;
+  #view                                          = null;
+  #reading                        = null;
+  #news                    = null;
+  // A draw the message asks for (`drawsSoon`).
+  #soon = drawsSoon(
+    () => this.#draw(),
+    () => this.#view?.committed() ?? Promise.resolve(),
+  );
 
-  constructor(box, commands) {
+  constructor(box             , commands                 ) {
     this.#box = box;
     this.#commands = commands;
     this.handle = new MessageHandle(commands, {
-      redraw: () => queueMicrotask(() => this.#draw()),
+      redraw: () => this.#soon.ask(),
+      committed: () => this.#soon.committed(),
     });
   }
 
   /** Draws `reading`, with `news`, the thread's notice of what its reader holds back,
-   * where this part says it, and null where it says none. */
-  present(reading, news) {
+   * where this part says it, and null where it says none; the promise is the draw's. */
+  present(reading                , news                   ) {
     this.#reading = reading;
     this.#news = news;
-    this.#draw();
+    return this.#draw();
   }
 
-  #draw() {
+  #draw()                {
+    this.#soon.drawing();
     const reading = this.#reading;
-    if (!reading) return;
+    if (!reading) return Promise.resolve();
     const props = {
       drawing: drawn({
-        kind: "message",
+        kind: "message"         ,
         row: this.handle.present(reading),
         news: this.#news,
       }),
       commands: this.#commands,
     };
-    if (this.#mounted) this.#mounted.root.setProps(props);
-    else
-      this.#mounted = mountMessages(this.#box, props, (event) => {
-        if (event._tag === "RequestedEdit") this.handle.openEdit();
-        else if (event._tag === "RequestedTodo")
-          void this.#commands.showTodo(event.todo);
-        else if (event._tag === "PickedReaction")
-          pickReaction(this.#commands, this.handle, event.emoji);
-      });
-    settleDrawn();
+    this.#view ??= mountMessages(this.#box, (event) => {
+      if (event._tag === "RequestedEdit") this.handle.openEdit();
+      else if (event._tag === "RequestedTodo") void this.#commands.showTodo(event.todo);
+      else if (event._tag === "PickedReaction")
+        pickReaction(this.#commands, this.handle, event.emoji);
+    });
+    const draw = this.#view.draw(props);
+    settleDrawn(draw);
+    return draw;
   }
 
   retire() {
     this.#reading = null;
     this.handle.retire();
-    this.#mounted?.close();
-    this.#mounted = null;
+    this.#view?.close();
+    this.#view = null;
   }
 }

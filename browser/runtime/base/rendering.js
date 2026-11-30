@@ -1,5 +1,4 @@
-// Compiled from rendering.ts by build/typescript.mjs; edit that file.
-/* Leaf's settled reading of the page's rendering, as structured renderingState for
+/* Compiled from rendering.ts by build/typescript.mjs; edit that file. */ /* Leaf's settled reading of the page's rendering, as structured renderingState for
    chrome and geometry.
    updatesSettled says no queued update is waiting and the last update produced no
    size change a counted observer heard. preparationsSettled says no registered finite
@@ -96,16 +95,24 @@ import {
 import { enqueueWork, runWork } from "../lib/queued-work.js";
 import { frameVisibility, onFrameVisibility } from "./frame-visibility.js";
 
+
+
+
+
+
+
+
+
 // A counted observer delivered since the last check.
 let heard = false;
 let quiet = false;
 let checking = false;
 let preparations = 0;
 
-const preparationObservers = new Set();
+const preparationObservers                           = new Set();
 
 /** Observe each finite preparation's begin and terminal settle or cancel. */
-export function observePreparations(observer) {
+export function observePreparations(observer                     ) {
   preparationObservers.add(observer);
   return () => preparationObservers.delete(observer);
 }
@@ -120,7 +127,7 @@ export function holdRendering() {
   const observers = [...preparationObservers];
   for (const observer of observers) observer("begin", identity);
   let released = false;
-  return (phase = "settle") => {
+  return (phase                                     = "settle") => {
     if (released) return;
     released = true;
     preparations--;
@@ -141,11 +148,12 @@ observeRenderingWork((work) => {
 
 /** Continuous mechanical motion, such as a playing film, does not hold resting
  * proof open. Its owner cancels this browser frame when stopped or retired. */
-export const nextAnimation = (callback) => requestAnimationFrame(callback);
-export const cancelAnimation = (id) => cancelAnimationFrame(id);
+export const nextAnimation = (callback                      ) =>
+  requestAnimationFrame(callback);
+export const cancelAnimation = (id        ) => cancelAnimationFrame(id);
 
 // Those waiting for the frame asked for when they asked to paint (`afterOwedFrame`).
-let owedFrame = [];
+let owedFrame                 = [];
 function paintedOwed() {
   const waiting = owedFrame;
   owedFrame = [];
@@ -154,7 +162,7 @@ function paintedOwed() {
 
 /** Resolve once the frame the page has asked for has painted, or at once where it has
  * asked for none or draws no frames. */
-export function afterOwedFrame() {
+export function afterOwedFrame()                {
   if (!callbacksPending() || !rendered()) return Promise.resolve();
   // A callback asked for now joins the pass the waiting callbacks run in, and a task
   // queued from a frame's callbacks runs once the frame has painted. A page at rest
@@ -167,7 +175,7 @@ document.addEventListener("visibilitychange", () => {
   if (!rendered()) paintedOwed();
 });
 
-const owedThisScript = new Map();
+const owedThisScript                                 = new Map();
 function settleScript() {
   // A callback asked for while the others run is visited too: a Map's iteration reaches
   // what joins it before the end.
@@ -180,7 +188,7 @@ function settleScript() {
     }
   }
 }
-export function afterScript(callback) {
+export function afterScript(callback               ) {
   if (!owedThisScript.size) queueMicrotask(settleScript);
   if (!owedThisScript.has(callback))
     owedThisScript.set(callback, enqueueWork(callback));
@@ -231,9 +239,9 @@ function check() {
 // Those waiting for the rendering begun when they asked to settle (`afterSettling`),
 // each with the last preparation begun before it asked; the preparations not yet
 // released, by the order they began in.
-let settling = [];
+let settling                                           = [];
 let begun = 0;
-const pending = new Set();
+const pending              = new Set();
 const owed = () => {};
 
 /** Call `settled` once the rendering that work begun now sets going has settled: a
@@ -243,7 +251,7 @@ const owed = () => {};
  *     answers to that input included, such as a widget preparing what a disclosure the
  *     reader opened shows. Returns a function that withdraws the wait, which a page whose
  *     rendering never quiets would otherwise hold for as long as the page stays open. */
-export function afterSettling(settled) {
+export function afterSettling(settled            )             {
   const waiter = { settled, since: begun };
   settling.push(waiter);
   nextFrame(owed);

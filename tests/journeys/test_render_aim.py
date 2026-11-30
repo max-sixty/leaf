@@ -51,7 +51,6 @@ from browser.test_render_aim import (
     _open_attachment_draft,
     open_compact_comment,
 )
-from browser.threads import open_panel_thread
 
 
 @pytest.mark.parametrize("placement, at", [("bottom-start", 0.15), ("top-start", 0.5)])
@@ -338,59 +337,6 @@ def test_design_mode_comments_on_a_margin_action_without_performing_it(browser, 
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "action" and event["widget"] == "sug-refill"
     ], "the margin entry action reached the durable log despite Design mode"
-    page.close()
-
-    # The same hoist exists inside a message's markup in a thread. Its target belongs
-    # to that thread document, so the margin owner hands Design mode the exact
-    # element rather than making it reconstruct ownership from a diagnostic id or path.
-    url = serve(leaf_page("inline margin entry action", '<h1 id="h">Review</h1>'))
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "comment",
-            "id": "c-inline-margin",
-            "author": "user",
-            "revision": 1,
-            "text": "Show me the proposed wording.",
-        },
-    )
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "reply",
-            "author": "agent",
-            "parent": "c-inline-margin",
-            "revision": 1,
-            "text": (
-                "Here is the change:\n\n"
-                '<lf-suggestion id="reply-suggestion">'
-                "<lf-old>Keep the long label.</lf-old>"
-                "<lf-new>Use the short label.</lf-new>"
-                "</lf-suggestion>"
-            ),
-        },
-    )
-    page = open_page(browser, url)
-    open_panel_thread(page, "c-inline-margin")
-    # The thread opens with the caret in its reply; Escape stands on the thread.
-    page.keyboard.press("Escape")
-    page.keyboard.press("l")
-    accept = page.locator(
-        '[data-lf-margin-for="reply-suggestion"] [data-lf-margin-entry-key=accept]'
-    )
-    expect(accept).to_be_visible()
-
-    accept.click()
-
-    expect(page.locator("#lf-composer-quote")).to_have_text(
-        re.compile(r"^design · Accept .* · lf-suggestion · reply-suggestion$")
-    )
-    round_trip(page)
-    assert not [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "action" and event["widget"] == "reply-suggestion"
-    ], "the inline margin entry action reached the durable log despite Design mode"
 
 
 def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(

@@ -1,5 +1,4 @@
-// Compiled from sample-child.ts by build/typescript.mjs; edit that file.
-/* The isolated child's explicit interface to its containing page. Values cross the
+/* Compiled from sample-child.ts by build/typescript.mjs; edit that file. */ /* The isolated child's explicit interface to its containing page. Values cross the
  * port; documents, DOM nodes, functions and browser owners remain in this realm.
  * `ready` announces the usable, upgraded interface, independently of saved state.
  * Commands that need history wait at their owning child capability. */
@@ -14,23 +13,39 @@ import { pagePresented, pageUpgraded } from "../base/page-paint.js";
 import { startNearWork, whenArrived } from "../readings/presentation.js";
 import { sizeObserver } from "../lib/frame-pass.js";
 
+
+
+
+
+
+
+
 const child = document.documentElement.lfSample;
-const commands = {};
-const observers = new Set();
-export function onSampleNotice(_type, callback) {
+const commands                 = {};
+const observers                     = new Set();
+export function onSampleNotice(_type               , callback               ) {
   observers.add(callback);
   return () => observers.delete(callback);
 }
-export function registerSampleCommand(name, callback) {
+export function registerSampleCommand                        (
+  name   ,
+  callback                                ,
+) {
   commands[name] = callback;
   return () => {
     delete commands[name];
   };
 }
-export function sampleNotice(notice) {
+export function sampleNotice(notice                            ) {
   child?.send(notice);
 }
-async function execute({ method, detail }) {
+async function execute                        ({
+  method,
+  detail,
+}
+
+
+ ) {
   const command = commands[method];
   if (!command) throw new Error(`Unknown sample command: ${method}`);
   return await command(detail);
@@ -54,7 +69,7 @@ if (child) {
   let arriving = false;
   // A parent cannot inspect focus in this opaque document. Report whether a
   // control holds it, and retain its node while a parent control borrows focus.
-  let currentLocation = null;
+  let currentLocation                 = null;
   onCurrentLocation((node) => {
     if (node && node !== document.body) currentLocation = node;
     sampleNotice({
@@ -67,7 +82,7 @@ if (child) {
   // (sample.js, `claim`). The inputs are the document's one reading of them
   // (dom/focus.js, `onUserInput`). A click is input of its own, since by pointer or by
   // Enter or Space it lands after the press that began it.
-  const input = (event) => {
+  const input = (event       ) => {
     if (!event.isTrusted || event.type === "blur") return;
     sampleNotice({ type: "input", detail: { type: event.type } });
   };

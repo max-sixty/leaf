@@ -2345,9 +2345,12 @@ function TreeRows(
 // The Moments list: a row for each authored moment, those of another scope hidden and
 // those the recording lacks unavailable, with `current`, the places of the moments the
 // playhead stands on, comma-joined, as the current rows. Each row's press is a command
-// that travels (`trace.moment-N`), since it brings the moment's evidence into view. It
-// is drawn again only when the moments, the scope or the current ones change, so a
-// playhead moving between captures draws none of it.
+// that travels (`trace.moment-N`), since it brings the moment's evidence into view,
+// declared on the row itself under one selector for every row: a selector per moment
+// fills the browser's cache of parsed selectors, which holds a few hundred, so every
+// selector the page reads afterwards is parsed again. The list is drawn again only
+// when the moments, the scope or the current ones change, so a playhead moving between
+// captures draws none of it.
 function MomentList(
   h: Html.H<Msg>,
   all: readonly Moment[],
@@ -2365,7 +2368,7 @@ function MomentList(
       ...all.map((one) => {
         const at =
           one.scope && index ? timeOf(index, one.time, one.stream) : "Unavailable";
-        return h.button
+        const row = h.button
           .key(String(one.index))
           .attrs(pressAttributes("row", "lf-trace-bookmark"))
           .attrs({
@@ -2373,7 +2376,6 @@ function MomentList(
             disabled: quoted ? "" : undefined,
             "aria-label": `Moment ${one.number} · ${one.label} · ${at}`,
             "aria-current": standing.has(one.index) ? "true" : undefined,
-            "data-lf-moment": String(one.index),
           })
           .children(
             h.span
@@ -2384,33 +2386,36 @@ function MomentList(
             h.span.class("lf-trace-moment-label lf-row-main").children(one.label ?? ""),
             h.span.class("lf-trace-moment-time lf-row-end").children(at),
           );
+        return quoted ? row : row.onMount(Keys<Msg>({ scope: momentKeys(one) }));
       }),
       h.p
         .class("lf-rows-empty")
         .attr("hidden", shown.size || all.some((one) => !one.scope) ? "" : undefined)
         .children("No saved moments in this stream."),
     );
-  return quoted ? list : list.onMount(Keys<Msg>({ scope: momentKeys(all) }));
+  return list;
 }
 
-// The moments' keys, one scope for as long as the moments are the same, so a draw of
-// the list that moves the playhead's moments hands `Keys` the scope it holds.
-const momentScopes = new WeakMap<readonly Moment[], DrawnKeys<Msg>>();
-function momentKeys(all: readonly Moment[]) {
-  let scope = momentScopes.get(all);
+// A moment row's keys, one scope for as long as the moment is the same, so a draw of
+// the list that moves the playhead's moments hands each row's `Keys` the scope it holds.
+const momentScopes = new WeakMap<Moment, DrawnKeys<Msg>>();
+function momentKeys(one: Moment) {
+  let scope = momentScopes.get(one);
   if (!scope)
     momentScopes.set(
-      all,
+      one,
       (scope = {
-        title: "In a recording's moments",
-        rows: all.map((one): DrawnRow<Msg> => ({
-          id: `trace.moment-${one.index + 1}`,
-          title: `moment ${one.number}${one.label ? `, ${one.label}` : ""}`,
-          travels: true,
-          control: `.lf-trace-bookmark[data-lf-moment="${one.index}"]`,
-          when: !!one.scope,
-          message: Message.PressedMoment({ index: one.index }),
-        })),
+        title: "On a recording's moment",
+        rows: [
+          {
+            id: `trace.moment-${one.index + 1}`,
+            title: `moment ${one.number}${one.label ? `, ${one.label}` : ""}`,
+            travels: true,
+            control: ".lf-trace-bookmark",
+            when: !!one.scope,
+            message: Message.PressedMoment({ index: one.index }),
+          },
+        ],
       }),
     );
   return scope;

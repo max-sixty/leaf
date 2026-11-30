@@ -690,7 +690,7 @@ function messageView(
   row: MessageRow,
   place: Place,
   commands: ViewCommands,
-  news?: NewsNotice | null,
+  news: NewsNotice | null = null,
 ) {
   const meta = h.span.class("lf-msg-meta").children(
     saidTime(h, row.said),
@@ -743,12 +743,12 @@ function messageView(
       h.b.children(row.by),
       meta,
       " ",
-      news === undefined
-        ? null
-        : NewsNotice(h, {
+      news
+        ? NewsNotice(h, {
             key: "news",
             props: { news, primary: true, reflows: false, header: null },
-          }),
+          })
+        : null,
       h.span.class("lf-msg-control-room").children(controlsView(h, row)),
     );
   const body = h.div

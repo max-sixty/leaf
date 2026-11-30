@@ -221,17 +221,19 @@ const PlaceGap = Mount.make(
 // The label opens the quote only where three lines cut the words, which is read while
 // the quote is shut, as it first stands and again as its size changes; a change of its
 // size resizes the view its container's observers watch, so the reading follows in the
-// next frame rather than inside the observer's delivery. New words in a shut quote keep
-// its height of three lines, so the reading follows them too.
+// next frame rather than inside the observer's delivery. A change of size misses two
+// cases, so a change of its words or of whether it stands open is read too: new words
+// in a shut quote keep its height of three lines, and a quote that fits whole once
+// open, as after the window widens, folds back to the height it had.
 const MeasureQuote = Mount.makeStream(
   "ThreadCardView.quote",
   { args: { open: Schema.Boolean, words: Schema.String } },
   (quote: HTMLElement, args, changes) =>
     Stream.callback<Msg>((queue) =>
       Effect.gen(function* () {
-        let { open } = args;
+        let drawn = args;
         const fit = () => {
-          if (!open)
+          if (!drawn.open)
             Queue.offerUnsafe(
               queue,
               ThreadCardMessage.MeasuredQuote({
@@ -248,12 +250,10 @@ const MeasureQuote = Mount.makeStream(
           }),
           (sizes) => Effect.sync(() => sizes.disconnect()),
         );
-        let { words } = args;
         yield* Stream.runForEach(changes, (next) =>
           Effect.sync(() => {
-            open = next.open;
-            if (next.words === words) return;
-            words = next.words;
+            if (next.open === drawn.open && next.words === drawn.words) return;
+            drawn = next;
             nextRender(fit);
           }),
         ).pipe(Effect.forkScoped);

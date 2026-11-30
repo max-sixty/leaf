@@ -456,12 +456,13 @@ const said = (news: ThreadChange["news"]) => {
 export type NewsNotice = { text: string; label: string; open: () => Element | null };
 
 /** The control that says what a row holds and shows it, drawn from the reading's
- *  `news` ({text, label, open}), and hidden while there is none; `open` returns the
- *  thread to land a keyboard on, since the notice goes with what it held. A thread's
- *  view draws it as a child where it keeps the notice in its body or a message part's
- *  head (thread-view.js, transcript.js), and a container's place apart for it, or a
- *  reply part, mounts it as a root of its own; `primary` marks a part's notice and
- *  `reflows` one whose words reflow with its row. It is an inline press that
+ *  `news` ({text, label, open}) while news waits and only then, so its key stands only
+ *  while a press has something to show; `open` returns the thread to land a keyboard
+ *  on, since the notice goes with what it held. A thread's view draws it as a child
+ *  where it keeps the notice in its body or a message part's head (thread-view.js,
+ *  transcript.js), and its owner mounts it as a root of its own in a container's place
+ *  apart for it; `primary` marks a part's notice and `reflows` one whose words reflow
+ *  with its row. It is an inline press that
  *  announces news waiting (`data-lf-news`, controls.css), in the accent the unread dot
  *  wears. It says one count of all
  *  that waits, "2 new", in every placement, which is its accessible name too, so a
@@ -486,15 +487,13 @@ export const NewsHeader = Schema.Struct({
 });
 export type NewsHeader = (typeof NewsHeader)["Type"];
 const NewsNoticeProps = Schema.Struct({
-  news: Schema.NullOr(
-    Schema.Struct({
-      text: Schema.String,
-      label: Schema.String,
-      open: Schema.declare(
-        (value): value is NewsNotice["open"] => typeof value === "function",
-      ),
-    }),
-  ),
+  news: Schema.Struct({
+    text: Schema.String,
+    label: Schema.String,
+    open: Schema.declare(
+      (value): value is NewsNotice["open"] => typeof value === "function",
+    ),
+  }),
   primary: Schema.Boolean,
   reflows: Schema.Boolean,
   header: Schema.NullOr(NewsHeader),
@@ -550,7 +549,6 @@ export const NewsNotice = Html.component({
         )
         .attr("data-lf-news", "")
         .attr("data-lf-reflow", reflows ? "text" : undefined)
-        .attr("hidden", news ? undefined : "")
         .attr("data-lf-room", header?.room ? NEWS_ROOM : undefined)
         .style({
           "--lf-thread-news-start": header?.start,
@@ -558,11 +556,11 @@ export const NewsNotice = Html.component({
         })
         // Its whole label, under the count it shows, is what the preview reads
         // (annotations/preview.js).
-        .prop("lfPreview", () => (news?.label ? { detail: [news.label] } : null))
-        .onMount(PressNews({ open: news?.open ?? noLanding }))
+        .prop("lfPreview", () => (news.label ? { detail: [news.label] } : null))
+        .onMount(PressNews({ open: news.open }))
         // The news is Leaf's, so the words wear Leaf's voice, as the panel's field does
         // a reading all Leaf says (base/voice.js).
-        .children(h.span.attr("data-lf-voice", "leaf").children(news?.text ?? ""))
+        .children(h.span.attr("data-lf-voice", "leaf").children(news.text))
     );
   },
 });

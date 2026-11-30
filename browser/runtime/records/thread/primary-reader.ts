@@ -9,7 +9,7 @@ import { HOLDS, authoredSettled, messageReading } from "./messages.js";
 import { MessageAlone } from "./transcript.js";
 import { afterDraw } from "../../readings/effect-root.js";
 import { createReplyView } from "./replies.js";
-import { keeps, keepsHidden } from "../../lib/keeps.js";
+import { keeps } from "../../lib/keeps.js";
 import { generatedElement } from "../../dom/widget-elements.js";
 import { readApplication, whenWidgetsPresented } from "../../state/semantic-state.js";
 import { elementById } from "../../readings/passages.js";
@@ -608,17 +608,16 @@ export function createPrimaryReader(
         const first =
           selected.find((part) => part.key === item.key && part.kind === "message") ??
           selected.find((part) => part.key === item.key);
-        const notice = Boolean(news) && first === item;
+        const notice = first === item ? (news ?? null) : null;
         if (view.kind === "message") {
           view.reading = messageModel(item.thread, view.messageKey);
-          view.news = notice ? (news ?? null) : null;
+          view.news = notice;
           view.draw();
-        } else {
-          if (notice && news) view.notice.set(news);
-          keepsHidden(view.notice.node, !notice);
+        } else if (notice) {
+          view.notice.set(notice);
           if (view.notice.node.parentNode !== view.node)
             move(view.node, view.notice.node, null);
-        }
+        } else view.notice.node.remove();
       }
     }
     // A thread or a reply part standing in the document takes the row being written in

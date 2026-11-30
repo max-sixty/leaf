@@ -625,7 +625,7 @@ function wordsView(h, row) {
 
 /** A message as every surface draws it, in its `place` in a transcript, with a part's
  * notice of news at its head's end where it stands alone (primary-reader.js). */
-function messageView(h, row, place, commands, news) {
+function messageView(h, row, place, commands, news = null) {
   const meta = h.span.class("lf-msg-meta").children(
     saidTime(h, row.said),
     row.unread
@@ -677,12 +677,12 @@ function messageView(h, row, place, commands, news) {
       h.b.children(row.by),
       meta,
       " ",
-      news === undefined
-        ? null
-        : NewsNotice(h, {
+      news
+        ? NewsNotice(h, {
             key: "news",
             props: { news, primary: true, reflows: false, header: null },
-          }),
+          })
+        : null,
       h.span.class("lf-msg-control-room").children(controlsView(h, row)),
     );
   const body = h.div

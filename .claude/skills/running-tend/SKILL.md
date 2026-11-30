@@ -505,3 +505,10 @@ names. When one ran none in the past week, start a run by merging a pull request
 that edits `.github/dependabot.yml`: any change to that file starts every
 ecosystem's update run. If that starts none either, assign the maintainer, since
 only an admin can see whether Dependabot is paused.
+
+Dependabot cannot move the pnpm version `packageManager` pins, so move it in a pull
+request of its own each week: run
+`pnpm self-update "$(node .github/scripts/mature-pnpm.mjs "$(pnpm config get minimumReleaseAge)")"`,
+which picks the newest release at least `minimumReleaseAge` old and rewrites
+`packageManager` and the lockfile header. If nothing changed, or an open pull request
+already targets that version, skip it; otherwise open (or update) one PR for the bump.

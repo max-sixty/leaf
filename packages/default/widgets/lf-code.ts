@@ -50,7 +50,7 @@ import {
   type DrawnRow,
 } from "/runtime/effect-widget.js";
 import { KeepInTab } from "/runtime/widget-services.js";
-import { onUserInput, scrollersOf, tabStore } from "/runtime/portable-api.js";
+import { keptInTab, onUserInput, scrollersOf } from "/runtime/portable-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { bodyText } from "/runtime/lib/data-body.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
@@ -199,8 +199,6 @@ type Msg = typeof Message.Type;
 
 const Source = Html.ref("code-source", "pre");
 const PlayheadRow = Html.ref("code-playhead", "span");
-const wrapKey = (id: string) => `code-wrap:${id}`;
-const notesKey = (id: string) => `code-notes:${id}`;
 
 /** The source's lines, each a run of tokens whose `style` is Shiki's declarations. */
 export class ColorCode extends Query.Service<ColorCode>()("lf-code/ColorCode", {
@@ -411,17 +409,14 @@ export const Code = Html.component({
     CompletedReadCodeWrap: ($, { wrapped, horizontal }) => {
       const offset = wrapped ? $.model.horizontal : horizontal;
       return $.evolve({ wrap: !wrapped, horizontal: offset }).run(
-        KeepInTab.make({ key: wrapKey($.props.host.id), value: String(!wrapped) }),
+        KeepInTab.make({ name: "wrap", value: String(!wrapped) }),
         RefreshCodeLayout.make({ horizontal: wrapped ? offset : undefined }),
       );
     },
     PressedNotes: ($) => {
       const notesShown = !$.model.notesShown;
       return $.evolve({ notesShown }).run(
-        KeepInTab.make({
-          key: notesKey($.props.host.id),
-          value: notesShown ? "shown" : "hidden",
-        }),
+        KeepInTab.make({ name: "notes", value: notesShown ? "shown" : "hidden" }),
         RefreshCodeLayout.make({}),
       );
     },
@@ -563,7 +558,7 @@ defineWidget("lf-code", Component.provide(Code, colorCode), {
     interactive: document.documentElement.hasAttribute("data-lf-interactive"),
     initialWrapTitle: () =>
       wraps(host.querySelector(sourceSelector)) ? "unwrap lines" : "wrap lines",
-    savedWrap: tabStore.get(wrapKey(host.id)),
-    savedNotes: tabStore.get(notesKey(host.id)),
+    savedWrap: keptInTab(host, "wrap"),
+    savedNotes: keptInTab(host, "notes"),
   }),
 });

@@ -54,7 +54,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { Keys, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { KeepInTab } from "/runtime/widget-services.js";
-import { tabStore } from "/runtime/portable-api.js";
+import { keptInTab } from "/runtime/portable-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
@@ -68,7 +68,6 @@ const Saved = Schema.Struct({ time: Schema.Number, rate: Schema.Number });
 
 const MotionProps = Schema.Struct({
   ...widgetProps,
-  key: Schema.String,
   duration: Schema.Number,
   label: Schema.String,
   saved: Schema.NullOr(Saved),
@@ -285,7 +284,7 @@ const keep = ($, next) => {
   const was = $.model;
   if (playing || (time === was.time && rate === was.rate && !was.playing)) return next;
   return next.run(
-    KeepInTab.make({ key: $.props.key, value: JSON.stringify({ time, rate }) }),
+    KeepInTab.make({ name: "clock", value: JSON.stringify({ time, rate }) }),
   );
 };
 
@@ -454,10 +453,8 @@ defineWidget("lf-motion", Motion, {
     },
   },
   inputs: (element) => {
-    const key = `motion:${element.id}`;
-    const saved = tabStore.get(key);
+    const saved = keptInTab(element, "clock");
     return {
-      key,
       duration: Number(element.getAttribute("duration")),
       label: element.getAttribute("aria-label") ?? "",
       saved: saved === null ? null : JSON.parse(saved),

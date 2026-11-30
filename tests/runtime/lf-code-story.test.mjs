@@ -33,7 +33,7 @@ test("the reading controls keep their choices and restore the sideways position"
     assert.equal(story.model.notesShown, false);
     story.send({ _tag: "PressedNotes" });
     story.expectExact(
-      KeepInTab.make({ key: "code-notes:walk", value: "shown" }),
+      KeepInTab.make({ name: "notes", value: "shown" }),
       RefreshCodeLayout.make({}),
     );
     story.resolve(KeepInTab, Component.noop);
@@ -49,7 +49,7 @@ test("the reading controls keep their choices and restore the sideways position"
       horizontal: 48,
     });
     story.expectExact(
-      KeepInTab.make({ key: "code-wrap:walk", value: "true" }),
+      KeepInTab.make({ name: "wrap", value: "true" }),
       RefreshCodeLayout.make({ horizontal: undefined }),
     );
     story.resolve(KeepInTab, Component.noop);
@@ -63,7 +63,7 @@ test("the reading controls keep their choices and restore the sideways position"
       horizontal: 0,
     });
     story.expectExact(
-      KeepInTab.make({ key: "code-wrap:walk", value: "false" }),
+      KeepInTab.make({ name: "wrap", value: "false" }),
       RefreshCodeLayout.make({ horizontal: 48 }),
     );
     story.resolve(KeepInTab, Component.noop);

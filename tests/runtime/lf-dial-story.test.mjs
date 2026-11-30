@@ -18,11 +18,9 @@ test("a new depth turns the page and is kept in the tab, while refolding only tu
     const host = document.createElement("lf-dial");
     const scope = document.createElement("section");
     scope.append(host);
-    const storageKey = "lf-dial:report";
     const story = yield* Story.make(Dial, {
       host,
       scope,
-      storageKey,
       groupName: "report-depth",
       stored: "skim",
     });
@@ -40,7 +38,7 @@ test("a new depth turns the page and is kept in the tab, while refolding only tu
       assert.equal(story.model.depth, depth);
       const [{ command: keep }] = story.pending;
       assert.equal(keep.name, "leaf/KeepInTab");
-      assert.deepEqual(keep.args, { key: storageKey, value: depth });
+      assert.deepEqual(keep.args, { name: "depth", value: depth });
       story.resolve(keep, undefined);
     }
 
@@ -65,7 +63,6 @@ test("the dial holds its preview through the press that aims at a new depth", ()
       host,
       scope: host,
       groupName: "report-depth",
-      storageKey: "lf-dial:report",
       stored: "read",
     });
     finishMeasurement(story, host, host);

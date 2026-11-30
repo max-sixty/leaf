@@ -558,9 +558,9 @@ let readings = 0;
 // of which receives that input. Dedicated attributes leave component classes with
 // their owners. Public shadow parts expose both marks too, so vendor-part rules
 // can choose a carrier on the actual focus ancestry rather than its whole host.
-// Current location is synchronous, but its paint uses the gesture's final destination:
-// a layer can return focus in one microtask and move it again in another during one
-// gesture. Painting those intermediate arrivals would restore unchanged marks.
+// Current location is synchronous, while its paint steps behind same-script DOM updates
+// queued with `afterScript`, landing once at the settled destination in the same
+// microtask checkpoint so intermediate handoffs never paint and remove unchanged marks.
 //
 // A box that shows the focus of a control inside it, as a choice rings its radio, is
 // named by the control (`--lf-focus-box`, base.css), and the paint marks it
@@ -726,20 +726,12 @@ const refreshFocusPaint = () => {
   if (node?.isConnected) watchCurrentLocationAround(node);
   paintFocus(node?.isConnected ? node : null);
 };
-let returnPaintPending = false;
-const paintAfterScript = () => {
-  if (!returnPaintPending) refreshFocusPaint();
-};
-const queueFocusPaint = () => afterScript(paintAfterScript);
-const queueReturnFocusPaint = () => {
-  if (returnPaintPending) return;
-  returnPaintPending = true;
-  nextRender(() => {
-    if (!returnPaintPending) return;
-    returnPaintPending = false;
-    refreshFocusPaint();
-  });
-};
+// Focus paint derives from DOM state, so it steps behind same-script DOM updates queued
+// with `afterScript` (such as a command closing a layer after `command-reference` hands
+// focus back) while still landing in the same microtask checkpoint, before layout and
+// motion read focus marks for the frame.
+const deferFocusPaint = () => afterScript(refreshFocusPaint);
+const queueFocusPaint = () => afterScript(deferFocusPaint);
 const paintRoots = new WeakSet();
 function watchFocusPaintIn(root) {
   if (paintRoots.has(root)) return;
@@ -764,14 +756,7 @@ function publish(node, cause) {
   if (node && press && !press.released) takenOver = true;
   watchCurrentLocationAround(node);
   paintDestination = node && new WeakRef(node);
-  // A command-reference return may precede the command's own focus move in this
-  // gesture. Its ring waits for the frame; a forward move supersedes that return
-  // and still paints after the current script, before the next frame is shown.
-  if (cause === "return") queueReturnFocusPaint();
-  else {
-    returnPaintPending = false;
-    queueFocusPaint();
-  }
+  queueFocusPaint();
   if (node === (published?.deref() ?? null) && !departed) return;
   departed = false;
   const left = published?.deref() ?? null;

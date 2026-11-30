@@ -42,6 +42,7 @@ const {
   typesText,
 } = await import("/runtime/dom/focus.js");
 const { retainUserIntent } = await import("/runtime/dom/user-intent.js");
+const { afterScript } = await import("/runtime/base/rendering.js");
 
 const heard = [];
 onCurrentLocation((node, cause) => heard.push([node, cause]));
@@ -175,6 +176,43 @@ test("the box a control names shows its focus while the control holds it", async
   await settled();
   assert.equal(box.hasAttribute("data-lf-control-focus"), false);
   assert.equal(box.hasAttribute("data-lf-control-focus-visible"), false);
+});
+
+test("a return paints after same-script work without dropping shared focus-within", async () => {
+  const { box, first, second, other } = scene();
+  first.style.setProperty("--lf-focus-box", "section");
+  focusDestination(first, "move");
+  await settled();
+  assert.equal(box.hasAttribute("data-lf-control-focus-visible"), true);
+  const writes = [];
+  const observer = new MutationObserver((records) => writes.push(...records));
+  observer.observe(box, { attributes: true, subtree: true });
+  focusDestination(second, "return");
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(box.hasAttribute("data-lf-control-focus"), false);
+  assert.equal(box.hasAttribute("data-lf-control-focus-visible"), false);
+  assert.equal(box.hasAttribute("data-lf-focus-within"), true);
+  assert.equal(second.hasAttribute("data-lf-focus"), true);
+  assert.equal(
+    writes.some(
+      ({ target, attributeName }) =>
+        target === box && attributeName === "data-lf-focus-within",
+    ),
+    false,
+  );
+  // A follow-up move queued with `afterScript` in the same turn runs before paint so the
+  // intermediate return destination (`first`) is never marked and unmarked.
+  writes.length = 0;
+  focusDestination(first, "return");
+  afterScript(() => focusDestination(other, "move"));
+  await settled();
+  observer.disconnect();
+  assert.equal(
+    writes.some(({ target }) => target === first),
+    false,
+  );
+  assert.equal(other.hasAttribute("data-lf-focus"), true);
 });
 
 test("a control that stops naming its box while it holds focus takes the box's marks off", async () => {

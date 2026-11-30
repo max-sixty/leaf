@@ -276,9 +276,21 @@ def test_a_send_moves_the_panel_s_view_as_one_stream(browser, serve):
     assert opened[0] > 10, f"the view opened in place: {opened}"
     assert max(opened) - min(opened) < 1, f"the opening view came apart: {opened}"
 
-    write(field(page), "And the mobile cohort too.")
+    write(field(page), "And the mobile cohort too.\nAnd the weekend shift.")
     with sending(page, "the reply"):
         page.keyboard.press("ControlOrMeta+Enter")
+    page.wait_for_function(f"document.querySelectorAll('{turns}').length === 2")
+    rendered(page)
+    bottom_cut = page.evaluate(
+        """() => {
+            const view = document.querySelector('.lf-fp-view[data-lf-route=thread]');
+            const cut = getComputedStyle(view).getPropertyValue('--lf-box-cut').trim().split(/\\s+/);
+            return Number.parseFloat(cut[2] ?? '0') || 0;
+        }"""
+    )
+    assert bottom_cut < 1, (
+        f"the view clipped its bottom above the emptied row: {bottom_cut}"
+    )
     replied = offsets(2)
     assert replied[0] > 10, f"the view grew in place: {replied}"
     assert max(replied) - min(replied) < 1, f"the stream came apart: {replied}"
@@ -315,6 +327,7 @@ def test_a_send_into_a_full_thread_view_starts_where_the_view_stood(browser, ser
     write(field(page), "And the mobile cohort too.\nAnd the weekend shift.")
     settled(page)
     read = """() => [document.querySelector('.lf-fp-title'),
+        document.querySelector('.lf-fp-view[data-lf-route=thread] .lf-thread-jump'),
         ...document.querySelectorAll('.lf-fp-view[data-lf-route=thread] .lf-msg')]
         .map(node => node.getBoundingClientRect().top)"""
     stood = page.evaluate(read)
@@ -324,18 +337,20 @@ def test_a_send_into_a_full_thread_view_starts_where_the_view_stood(browser, ser
     page.wait_for_function(
         "n => document.querySelectorAll('.lf-fp-view[data-lf-route=thread] .lf-msg').length"
         " === n",
-        arg=len(stood),
+        arg=len(stood) - 1,
     )
     rendered(page)
     drawn = page.evaluate(read)
-    # A reading later in the send's rendering, as the user's landing on the view takes,
-    # cancels the motion it carries on from; only the motions still running finish.
+    cancelled = page.evaluate(
+        "() => window.__lfHeld.filter(motion => motion.playState === 'idle').length"
+    )
     page.evaluate(
         "() => window.__lfHeld.splice(0)"
         ".filter(motion => motion.playState !== 'idle')"
         ".forEach(motion => motion.finish())"
     )
     settled(page)
+    assert cancelled == 0, "the send's motion was cancelled and restarted mid-frame"
     assert drawn[: len(stood)] == pytest.approx(stood, abs=1), (stood, drawn)
 
 

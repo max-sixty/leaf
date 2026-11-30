@@ -380,7 +380,6 @@ export function createSelectionComposer({
       label: suggest ? "Suggest" : "Comment",
       collapse: true,
     });
-    keeps(fabSuggest, "aria-label", suggest ? "Suggest" : "Comment");
     syncComposer();
     syncResponseOptions();
     repaint(); // the submit action says which of the two the box will do

@@ -544,7 +544,7 @@ PAINTED_SHADE = """() => {
 
 def test_the_shadow_shade_differs_between_light_and_dark_schemes(browser, serve):
     """`--lf-shade` resolves to a different ink in light and dark schemes, so the
-    `--lf-raise-*` heights checked in `tests/model/test_theme_tokens.py` adapt to dark
+    `--lf-raise-*` heights checked by ESLint (`leaf-css/theme-lifts`) adapt to dark
     grounds instead of vanishing over dark paper."""
     page = open_page(browser, serve(LONG_PAGE))
     light = page.evaluate(PAINTED_SHADE)

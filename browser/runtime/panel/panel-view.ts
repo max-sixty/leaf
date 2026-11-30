@@ -1,17 +1,17 @@
 /* The floating panel's chrome view (panel/floating-panel.js): one Effect UI root
    mounted on `<leaf-floating-panel>` (readings/effect-root.ts, `mountChrome`) that draws
    the whole shell — card, opened head/stage/controls, row, peek and corner fold mark —
-   and hosts ported views (`ErrorsList`, `VersionsList`) directly as Effect UI child
-   components.
+   and hosts ported views (`ErrorsList`, `VersionsList`, `PagesList`, `MenuView`,
+   `ThreadsList`) and Threads' `NewsNotice` directly as Effect UI child components.
 
    It keeps no state of its own: `floating-panel.js` owns the panel's navigation trail,
    openings, holds, search query, expanded state and keyboard scopes, derives one props
    snapshot per paint, and handles every typed event this view emits. Native editors,
-   page search's input and search controls, and Threads' held-news notice are retained
-   DOM nodes adopted via `Adopt` (`beforeCommit: true`) into seats that never empty
-   their drawn children, so caret, typed words and undo history survive every redraw.
-   Unported Lit views render into the opening's `.lf-fp-view` via `RenderLit` until each
-   view ports to an Effect UI child component of this root. */
+   page search's input and search controls are retained DOM nodes adopted via `Adopt`
+   (`beforeCommit: true`) into seats that never empty their drawn children, so caret,
+   typed words and undo history survive every redraw. Unported Lit views render into the
+   opening's `.lf-fp-view` via `PresentView` until each view ports to an Effect UI child
+   component of this root. */
 import {
   Component,
   Effect,
@@ -23,11 +23,15 @@ import {
 } from "/vendor/effect-ui.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
 import { strictRef } from "../lib/effect-helpers.js";
-import { actionIcon, iconAttributes, iconMarkup } from "../lib/icon-paths.js";
 import { voicedNodes } from "../base/voice.js";
+import { NewsNotice } from "../records/thread/held-news.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
 import { Adopt, SameNode } from "../readings/effect-root.js";
 import { ErrorsList, ErrorsListEvents, ErrorsListProps } from "./errors-list.js";
+import { MenuView, MenuViewEvents, MenuViewProps } from "./menu-view.js";
+import { PagesList, PagesListProps } from "./pages-list.js";
+import { actionSvg, iconSvg, VoiceWord } from "./panel-helpers.js";
+import { ThreadsList, ThreadsListEvents, ThreadsListProps } from "./threads-list.js";
 import {
   VersionsList,
   VersionsListEvents,
@@ -36,12 +40,16 @@ import {
 
 const keepsFocus = { preventDefault: "always" } as const;
 
-const SaidPart = Schema.Struct({
+const OpenNewsSchema = strictRef<() => Element | null>(
+  (value): value is () => Element | null => typeof value === "function",
+);
+
+const JoinedNoticeProps = Schema.Struct({
   text: Schema.String,
-  voice: Schema.Literals(["agent", "leaf"]),
+  label: Schema.String,
+  open: OpenNewsSchema,
 });
-const VoiceWord = Schema.Union([Schema.String, SaidPart]);
-type VoiceWord = typeof VoiceWord.Type;
+type JoinedNoticeProps = typeof JoinedNoticeProps.Type;
 
 const HeldPart = Schema.Union([Schema.String, Schema.Struct({ key: Schema.String })]);
 type HeldPart = typeof HeldPart.Type;
@@ -120,6 +128,18 @@ const PanelStageBody = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("versions"),
     props: VersionsListProps,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("leaves"),
+    props: PagesListProps,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("menu"),
+    props: MenuViewProps,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("threads"),
+    props: ThreadsListProps,
   }),
   Schema.Struct({
     kind: Schema.Literal("thread"),
@@ -208,8 +228,9 @@ const FloatingPanelProps = Schema.Struct({
   initial: Schema.Boolean,
   initialWords: Schema.Array(VoiceWord),
   pageFieldName: Schema.String,
+  resolved: Schema.Boolean,
   head: Schema.NullOr(PanelHeadProps),
-  joinedNotice: Schema.NullOr(SameNode),
+  joinedNotice: Schema.NullOr(JoinedNoticeProps),
   stage: Schema.NullOr(PanelStageProps),
   controls: Schema.NullOr(PanelControlsProps),
   expanded: Schema.Boolean,
@@ -243,6 +264,8 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   ToggledFind: {},
   ErrorsEvent: { event: ErrorsListEvents },
   VersionsEvent: { event: VersionsListEvents },
+  MenuEvent: { event: MenuViewEvents },
+  ThreadsEvent: { event: ThreadsListEvents },
 });
 type FloatingPanelMessage = (typeof FloatingPanelMessage)["Type"];
 type H = Html.H<FloatingPanelMessage>;
@@ -261,6 +284,8 @@ const FloatingPanelEvents = UiSchema.TaggedEnum({
   ToggledFind: {},
   ErrorsEvent: { event: ErrorsListEvents },
   VersionsEvent: { event: VersionsListEvents },
+  MenuEvent: { event: MenuViewEvents },
+  ThreadsEvent: { event: ThreadsListEvents },
 });
 type FloatingPanelEvents = (typeof FloatingPanelEvents)["Type"];
 
@@ -301,12 +326,6 @@ export const PresentView = Mount.make(
     ).pipe(Effect.as(Component.noop));
   },
 );
-
-const iconSvg = (h: H, icon: string, className: string) =>
-  h.svg.attrs(iconAttributes(icon, className)).prop("innerHTML", iconMarkup(icon));
-
-const actionSvg = (h: H, action: string, className: string) =>
-  iconSvg(h, actionIcon(action), className);
 
 const heldNodes = (h: H, words: readonly HeldPart[]) =>
   words.map((part) =>
@@ -421,6 +440,29 @@ const stageView = (h: H, stage: PanelStageProps, callbacks: PanelCallbacks | nul
         key: `versions:${stage.openingKey}`,
         props: body.props,
         onEmit: (event) => FloatingPanelMessage.VersionsEvent({ event }),
+      }),
+    );
+  if (body.kind === "leaves")
+    return base.children(
+      PagesList(h, {
+        key: `leaves:${stage.openingKey}`,
+        props: body.props,
+      }),
+    );
+  if (body.kind === "menu")
+    return base.children(
+      MenuView(h, {
+        key: `menu:${stage.openingKey}`,
+        props: body.props,
+        onEmit: (event) => FloatingPanelMessage.MenuEvent({ event }),
+      }),
+    );
+  if (body.kind === "threads")
+    return base.children(
+      ThreadsList(h, {
+        key: `threads:${stage.openingKey}`,
+        props: body.props,
+        onEmit: (event) => FloatingPanelMessage.ThreadsEvent({ event }),
       }),
     );
   return base.children(
@@ -554,6 +596,8 @@ export const FloatingPanelView = Html.component({
     ErrorsEvent: ($, { event }) => $.emit(FloatingPanelEvents.ErrorsEvent({ event })),
     VersionsEvent: ($, { event }) =>
       $.emit(FloatingPanelEvents.VersionsEvent({ event })),
+    MenuEvent: ($, { event }) => $.emit(FloatingPanelEvents.MenuEvent({ event })),
+    ThreadsEvent: ($, { event }) => $.emit(FloatingPanelEvents.ThreadsEvent({ event })),
   },
   view: (h) => {
     const props = h.props;
@@ -561,6 +605,7 @@ export const FloatingPanelView = Html.component({
       initial,
       initialWords,
       pageFieldName,
+      resolved,
       head,
       joinedNotice,
       stage,
@@ -589,32 +634,43 @@ export const FloatingPanelView = Html.component({
         .class("lf-fp-card")
         .children(
           h.div.class("lf-fp-inner").children(
-            h.div.class("lf-fp-opened").children(
-              h.div
-                .class("lf-fp-head")
-                .attr("data-lf-thread", headThreadId ?? undefined)
-                .attr("data-lf-thread-view", headThreadId !== null ? "" : undefined)
-                .children(
-                  ...(head ? headView(h, head, callbacks) : []),
-                  joinedNotice
-                    ? h.span
-                        .key("joined")
-                        .class("lf-fp-joined")
-                        .children(
-                          h.span
-                            .class("lf-fp-news-outlet")
-                            .onMount(Adopt({ nodes: [joinedNotice] })),
-                        )
-                    : null,
-                ),
-              h.div
-                .class("lf-fp-stage")
-                .children(stage ? stageView(h, stage, callbacks) : null),
-              h.div
-                .class("lf-fp-controls")
-                .attr("hidden", controls === null ? "" : undefined)
-                .children(...(controls ? controlsView(h, controls, callbacks) : [])),
-            ),
+            h.div
+              .class("lf-fp-opened")
+              .attr("data-lf-resolved", resolved ? "" : undefined)
+              .children(
+                h.div
+                  .class("lf-fp-head")
+                  .attr("data-lf-thread", headThreadId ?? undefined)
+                  .attr("data-lf-thread-view", headThreadId !== null ? "" : undefined)
+                  .children(
+                    ...(head ? headView(h, head, callbacks) : []),
+                    joinedNotice
+                      ? h.span
+                          .key("joined")
+                          .class("lf-fp-joined")
+                          .children(
+                            h.span.class("lf-fp-news-outlet").children(
+                              NewsNotice(h, {
+                                key: "joined-news",
+                                props: {
+                                  news: joinedNotice,
+                                  primary: false,
+                                  reflows: false,
+                                  header: null,
+                                },
+                              }),
+                            ),
+                          )
+                      : null,
+                  ),
+                h.div
+                  .class("lf-fp-stage")
+                  .children(stage ? stageView(h, stage, callbacks) : null),
+                h.div
+                  .class("lf-fp-controls")
+                  .attr("hidden", controls === null ? "" : undefined)
+                  .children(...(controls ? controlsView(h, controls, callbacks) : [])),
+              ),
             h.div.class("lf-fp-row").children(
               actionPress(h, "symbol", "lf-fp-expand", roomLabel, {
                 action: expanded ? "fit" : "expand",
@@ -770,6 +826,7 @@ export const FloatingPanelView = Html.component({
 export type {
   FloatingPanelEvents,
   FloatingPanelProps,
+  JoinedNoticeProps,
   PanelBadgesProps,
   PanelControlsProps,
   PanelExitProps,

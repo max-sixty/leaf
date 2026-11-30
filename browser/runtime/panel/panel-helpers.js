@@ -1,0 +1,199 @@
+/* Compiled from panel-helpers.ts by build/typescript.mjs; edit that file. */ /* Shared stateless Effect UI helpers, schemas and mounts for the floating panel's
+   views (`panel-view.ts`, `pages-list.ts`, `menu-view.ts`, `threads-list.ts`, and
+   future On views):
+
+   - `VoiceWord` / `StatusWord`: schemas for speaker-attributed runs (`base/voice.js`,
+     `state/activity-words.js`) so panel views receive pure, structurally comparable
+     props.
+   - `ObserveFeedback` & `statusNodes`: observes exposure of the agent's status sentence
+     with the shared read-tracking owner while a view draws it and releases it when the
+     view stops drawing it.
+   - `PanelAge`: draws a `<time>` element carrying `agePreview` from pre-computed
+     relative age text (computed inside the owner's signal effect so clock ticks stay
+     subscribed).
+   - `BandedGroups`: draws keyed `.lf-rows-group` sections with sticky count bands and
+     optional foldable disclosure headings (`.lf-fp-settled`). */
+
+import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { voicedNodes } from "../base/voice.js";
+import { pressAttributes } from "../lib/controls.js";
+import { strictRef } from "../lib/effect-helpers.js";
+import { actionIcon, iconAttributes, iconMarkup } from "../lib/icon-paths.js";
+import { agePreview } from "../state/presence.js";
+
+export const SaidPart = Schema.Struct({
+  text: Schema.String,
+  voice: Schema.Literals(["agent", "leaf"]),
+});
+export const VoiceWord = Schema.Union([Schema.String, SaidPart]);
+
+
+const StatusSource = Schema.Struct({
+  item: Schema.String,
+  event_id: Schema.String,
+});
+
+const StatusSaidPart = Schema.Struct({
+  text: Schema.String,
+  voice: Schema.Literals(["agent", "leaf"]),
+  source: Schema.optional(Schema.NullOr(StatusSource)),
+});
+export const StatusWord = Schema.Union([Schema.String, StatusSaidPart]);
+
+
+export const AgeProps = Schema.Struct({
+  datetime: Schema.String,
+  text: Schema.String,
+});
+
+
+const FeedbackSpecSchema = Schema.Struct({
+  input_id: Schema.String,
+  reply_id: Schema.String,
+  reply_kind: Schema.String,
+  presentation_kind: Schema.String,
+  surface: Schema.String,
+});
+
+
+
+
+export const ObserveFeedbackFnSchema = strictRef                   (
+  (value)                             => typeof value === "function",
+);
+
+// Each node of the agent's status sentence is observed while a view draws it, and let
+// go as it stops.
+export const ObserveFeedback = Mount.make(
+  "FloatingPanel.observeFeedback",
+  {
+    args: {
+      feedback: FeedbackSpecSchema,
+      observe: Schema.NullOr(ObserveFeedbackFnSchema),
+    },
+  },
+  (node         , _args, changes)                                       => {
+    let stop                      = null;
+    return Stream.runForEach(changes, ({ feedback, observe }) =>
+      Effect.sync(() => {
+        stop?.();
+        stop = observe ? observe(node, feedback) : null;
+      }),
+    ).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          stop?.();
+        }),
+      ),
+      Effect.as(Component.noop),
+    );
+  },
+);
+
+/** Draws status words in their speakers' faces, observing exposure of any agent
+ *  sentence carrying response identity (`source`). */
+export const statusNodes =      (
+  h             ,
+  words                                    ,
+  observe                          ,
+)                                 => {
+  const parts                        =
+    typeof words === "string" || "voice" in words ? [words] : words;
+  const nodes                                 = [];
+  for (const part of parts) {
+    if (typeof part === "string" || !part.source) {
+      nodes.push(...voicedNodes(h, part));
+    } else {
+      nodes.push(
+        h.span
+          .class("lf-fp-status-feedback")
+          .attr("data-lf-voice", part.voice)
+          .onMount(
+            ObserveFeedback({
+              feedback: {
+                input_id: part.source.item,
+                reply_id: part.source.event_id,
+                reply_kind: "work",
+                presentation_kind: "status_words",
+                surface: "panel",
+              },
+              observe,
+            }),
+          )
+          .children(part.text),
+      );
+    }
+  }
+  return nodes;
+};
+
+export const iconSvg =      (h             , icon        , className        ) =>
+  h.svg.attrs(iconAttributes(icon, className)).prop("innerHTML", iconMarkup(icon));
+
+export const actionSvg =      (h             , action        , className        ) =>
+  iconSvg(h, actionIcon(action), className);
+
+/** An age the panel shows, which previews the clock time behind it as every age does
+ *  (`state/presence.js`, `agePreview`): short in `.lf-fp-age` at a line's end, or in
+ *  Leaf's voice inside a sentence Leaf says (`spoken`). */
+export const PanelAge =      (
+  h             ,
+  age          ,
+  {
+    face = "lf-fp-age",
+    spoken = false,
+  }                                             = {},
+) => {
+  const base = h.time.attr("datetime", age.datetime).prop("lfPreview", agePreview);
+  const node = (!spoken && face ? base.class(face) : base).children(age.text);
+  return spoken ? h.span.attr("data-lf-voice", "leaf").children(node) : node;
+};
+
+
+
+
+
+
+
+
+
+
+/** Groups of rows, each in a keyed `.lf-rows-group` section opened by its sticky count
+ *  band, with foldable groups wearing a `.lf-fp-settled` disclosure press. */
+export const BandedGroups =         (
+  h             ,
+  groups                           ,
+  renderRow                                                     ,
+  onToggle                       ,
+) =>
+  groups.map((group) => {
+    const count = group.count ?? group.items.length;
+    const folds = Boolean(group.folds);
+    const isOpen = Boolean(group.open);
+    const folded = folds && !isOpen;
+    return h.section
+      .key(group.key)
+      .class("lf-rows-group")
+      .children(
+        h.h3
+          .key("head")
+          .class("lf-rows-head")
+          .children(
+            folds
+              ? h.button
+                  .attrs(pressAttributes("row", "lf-fp-settled lf-disclosure-marker"))
+                  .attr("data-lf-band", "")
+                  .attr("aria-expanded", isOpen ? "true" : "false")
+                  .on("click", () => onToggle?.(group.key))
+                  .children(
+                    h.span.class("lf-row-main").children(group.title),
+                    h.span.class("lf-row-end").children(String(count)),
+                  )
+              : [
+                  h.span.class("lf-row-main").children(group.title),
+                  h.span.class("lf-row-end").children(String(count)),
+                ],
+          ),
+        ...(folded ? [] : group.items.map((item) => renderRow(item, group))),
+      );
+  });

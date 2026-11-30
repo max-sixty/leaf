@@ -280,7 +280,8 @@ def verify_saved_state(browser, worker: LocalWorker) -> dict[str, dict]:
         "private document woke its container",
     )
     page.locator("#saved-state-recall").wait_for(state="visible")
-    page.locator("#heat-opt-window[selected]").wait_for(state="visible")
+    # The state is read before the drawn choice is awaited, so a choice that never
+    # draws is told apart from one the durable record lost.
     state_response = read_state(context.request, state_url)
     check(
         state_response.headers.get("leaf-state-source") == "durable",
@@ -292,6 +293,18 @@ def verify_saved_state(browser, worker: LocalWorker) -> dict[str, dict]:
         <= {event["id"] for event in state["events"]},
         "saved events were not restored",
     )
+    try:
+        page.locator("#heat-opt-window[selected]").wait_for(state="visible")
+    except PlaywrightError:
+        options = page.evaluate(
+            """() => [...document.querySelectorAll("#heat-first lf-option")].map(
+                (option) => option.id + (option.hasAttribute("selected") ? " selected" : "")
+            )"""
+        )
+        raise RuntimeError(
+            f"restored choice {seeded['choice']} never drew; options: {options}; "
+            "browser errors: " + said(failures)
+        ) from None
     resource_url = page.locator('link[href*="saved-state-recall.css"]').get_attribute(
         "href"
     )

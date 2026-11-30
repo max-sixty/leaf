@@ -312,16 +312,24 @@ def widget_messages(structure: ThreadStructure) -> dict:
     }
 
 
+def _about(thread: dict) -> dict | None:
+    """What a thread is about as a move takes it off its place: the words a version's
+    rewrite took from it, else its anchor, else what it was detached from. So a
+    second move keeps the words the first one kept."""
+    return thread["rewritten_from"] or thread["anchor"] or thread["detached_from"]
+
+
 def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -> dict:
     """Fold threads using the admitted answer coordinate.
 
     Answer effects survive retirement of their source widget. An unrelated action
     of another verb cannot supersede one, while an explicit answer with null
     effect replaces a closing answer without itself closing a thread. ``anchor`` is
-    the thread's current page location, and ``detached_from`` retains the last real
-    anchor when a null replacement or removed passage leaves the thread detached.
-    ``rewritten_from`` retains the anchor a ``reanchor`` moved off, whose quoted words a
-    version rewrote, until a reply chooses the thread's place again.
+    the thread's current page location. ``rewritten_from`` retains the anchor a
+    ``reanchor`` moved off, whose quoted words a version rewrote, until a reply chooses
+    the thread's place again. ``detached_from`` retains what the thread was about when
+    a null replacement or a removed subject left it detached: those rewritten words,
+    else its last anchor (`_about`).
     A new reply resumes the thread; failure receipts and progress leave its
     closure in force, and so does a message the agent sent `unannounced`
     into a thread the user resolved (`thread.post_reply`). A later resolution closes
@@ -496,7 +504,7 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
             continue
         if e["kind"] == "reanchor":
             if thread := threads.get(e["thread"]):
-                previous = thread["anchor"]
+                previous = _about(thread)
                 thread["rewritten_from"] = previous if e["anchor"] else None
                 thread["detached_from"] = previous if e["anchor"] is None else None
                 thread["anchor"] = e["anchor"]
@@ -528,7 +536,7 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
                 thread["title"] = e["title"]
             if "anchor" in e:
                 thread["detached_from"] = (
-                    thread["anchor"] if e["anchor"] is None else None
+                    _about(thread) if e["anchor"] is None else None
                 )
                 thread["anchor"] = e["anchor"]
                 thread["rewritten_from"] = None

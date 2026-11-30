@@ -110,6 +110,7 @@ import {
   HOLDS,
   LISTED_NAME,
   anchorPlace,
+  goneLabel,
   messageReading,
   threadName,
   threadPassage,
@@ -176,7 +177,8 @@ import { excerptWords } from "../../lib/words.js";
 // reads as the quote does: a revision took the words out of the latest version, which
 // may not be the version shown, where they can still stand; they can't be found on the
 // page; they come from earlier data; or they have changed, so the thread stands on what
-// held them (`resolveAnchor`'s fallback for words it doesn't place once). Words the page
+// held them (`resolveAnchor`'s fallback for words it doesn't place once). An element a
+// version took away is named as it was while it stood (`goneLabel`). Words the page
 // shows more than once, with no context to pick a copy, have no status: they are on the
 // page, and the thread stands on their section, or in Threads where it names none. A
 // thread draws it where its container asks (`ThreadOutlets`, `quote`), as the floating
@@ -188,7 +190,8 @@ import { excerptWords } from "../../lib/words.js";
 // place of their own, and the head's title for any other.
 function quoteReading(thread, anchors) {
   const quoted = threadPassage(thread);
-  const place = anchorPlace(quoted, thread.root.about);
+  const gone = goneLabel(thread);
+  const place = anchorPlace(quoted, thread.root.about, gone);
   const words = quoted?.quote ?? "";
   if (!place && !words) return null;
   const placement = anchors.placedAt(thread.id);
@@ -209,7 +212,7 @@ function quoteReading(thread, anchors) {
       !standsIn(thread.anchor, placement),
     );
   const status = detached
-    ? thread.detached_from
+    ? thread.detached_from || gone
       ? leafSays("Not in the latest version")
       : repeated
         ? null

@@ -81,8 +81,12 @@ import { dressCode } from "../../readings/code-dressing.js";
 import { agePreview, ago, clockTime, saidAt } from "../../state/presence.js";
 import { elementById, says } from "../../readings/passages.js";
 import { designName } from "../../base/design-readings.js";
-import { sectionLabel } from "../../readings/addressable-names.js";
-import { addressableWord } from "../../lib/element-word.js";
+import {
+  LABEL_WORDS,
+  registeredTag,
+  sectionLabel,
+} from "../../readings/addressable-names.js";
+import { addressableWord, tagWord } from "../../lib/element-word.js";
 import { datumLabel, visualPartLabel } from "../../readings/anchor-resolution.js";
 import { importWidgets, rememberPassageParts } from "../widget-loader.js";
 import { ReactionStripView } from "./reaction-strips.js";
@@ -1275,24 +1279,30 @@ export const addressableAt = (id: string) =>
   elementById(id) ?? messageHolding(id)?.element ?? null;
 
 // What a coordinate names besides any words it quotes: a design subject, a datum, a
-// drawing's part or a section. A passage is named by its words alone.
+// drawing's part or a section. A passage is named by its words alone. A section the
+// page holds no element for goes by `gone`, the label it had where it last stood
+// (`goneLabel`), else its id.
 function coordinatePlace(
   anchor: Anchor | null | undefined,
   about: string | null | undefined,
+  gone: string | undefined,
 ) {
   if (about === "design") {
     const addressable = anchor?.section ? addressableAt(anchor.section) : null;
-    return addressable ? designName(addressable) : anchor?.section || "the page";
+    return addressable
+      ? designName(addressable)
+      : gone || anchor?.section || "the page";
   }
   const datum = datumLabel(anchor);
   if (datum) return anchor?.quote ? datum : `§ ${datum}`;
   if (anchor?.quote || !anchor?.section) return "";
   const addressable = addressableAt(anchor.section);
+  const absent = gone || anchor.section;
   if (anchor.visual) {
     const part = visualPartLabel(addressable, anchor.visual) ?? anchor.visual;
-    return `§ ${addressable ? `${addressableWord(addressable)} · ${part}` : `${anchor.section} · ${part}`}`;
+    return `§ ${addressable ? `${addressableWord(addressable)} · ${part}` : `${absent} · ${part}`}`;
   }
-  return `§ ${addressable ? sectionLabel(addressable) : anchor.section}`;
+  return `§ ${addressable ? sectionLabel(addressable) : absent}`;
 }
 
 // The words a thread is about, as its head quotes them: those a version's rewrite took
@@ -1302,14 +1312,33 @@ export const threadPassage = (
   thread: Pick<Thread, "rewritten_from" | "detached_from" | "anchor">,
 ) => thread.rewritten_from ?? thread.detached_from ?? thread.anchor;
 
+// The label of the element a thread is about, while the page holds no element by its
+// id, as the version that placed the thread on it read the element (`gone_element`):
+// its kind's word, and its name or else, for plain markup, its words cut short, which
+// is as much of `sectionLabel` as the element's markup settles. So the head names it
+// as it did while the element stood.
+export function goneLabel(
+  thread: Pick<Thread, "anchor" | "detached_from" | "gone_element">,
+) {
+  const element = thread.gone_element;
+  const section = (thread.detached_from ?? thread.anchor)?.section;
+  if (!element || !section || addressableAt(section)) return undefined;
+  const words = registeredTag(element.tag)
+    ? ""
+    : excerptWords(element.says, LABEL_WORDS);
+  return [tagWord(element.tag), element.name || words].filter(Boolean).join(" · ");
+}
+
 // Where an anchor stands, apart from the words it quotes: "design · heading · t", or
 // "" for a passage, which its words name alone. A named control part belongs to the
-// place in every reading, not just Design.
+// place in every reading, not just Design. `gone` names a section the page no longer
+// holds (`coordinatePlace`).
 export const anchorPlace = (
   anchor: Anchor | null | undefined,
   about?: string | null | undefined,
+  gone?: string,
 ) =>
-  [about === "design" && "design", anchor?.part, coordinatePlace(anchor, about)]
+  [about === "design" && "design", anchor?.part, coordinatePlace(anchor, about, gone)]
     .filter(Boolean)
     .join(" · ");
 

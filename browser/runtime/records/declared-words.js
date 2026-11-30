@@ -264,11 +264,14 @@ export function markDeclared(root       ) {
           markViews(el);
           continue;
         }
-        keeps(
-          el,
-          attribute,
-          !value ? null : value === true || mark.presence ? "" : String(value),
-        );
+        // An authored override is the mark's value, written below, so the
+        // declaration doesn't write it first and put it back.
+        if (!authored || !el.hasAttribute(authored))
+          keeps(
+            el,
+            attribute,
+            !value ? null : value === true || mark.presence ? "" : String(value),
+          );
         const role = mark.role?.[String(value)];
         if (role && !el.hasAttribute("role")) keeps(el, "role", role);
         if (role && !el.hasAttribute("aria-label"))

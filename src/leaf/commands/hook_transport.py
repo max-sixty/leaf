@@ -149,7 +149,8 @@ from leaf.agents.delivery import (
     record_pickup,
 )
 from leaf.base.findings import Finding
-from leaf.base.harness import HOOK_TIMEOUT_S, Harness, claim_harness
+from leaf.base.harness import claim_harness
+from leaf.base.harnesses.base import HOOK_TIMEOUT_S, Harness
 from leaf.base.schema import ANSWER_INSTRUCTION
 from leaf.base.service import is_preview
 from leaf.base.state import (

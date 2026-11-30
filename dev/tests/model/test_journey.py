@@ -19,8 +19,8 @@ from playwright.sync_api import BrowserContext
 from playwright.sync_api import Page as BrowserPage
 
 from leaf.agents.delivery import inline_context
-from leaf.base import harness
-from leaf.base.harness import NUDGE_WORDS
+from leaf.base.harnesses import claude_code as claude_code_model
+from leaf.base.harnesses.base import NUDGE_WORDS
 from leaf.log.interaction_log import read_interactions
 from leaf_dev import ROOT
 from leaf_dev.commands.journey import _claude_code as journey_claude_code
@@ -545,7 +545,7 @@ def test_the_journey_reads_claude_codes_status_as_it_is_now(tmp_path, monkeypatc
     (tmp_path / "sessions").mkdir()
     record = tmp_path / "sessions" / f"{os.getpid()}.json"
     # Leaf's listing reads within one time bucket throughout.
-    monkeypatch.setattr(harness.time, "monotonic", lambda: 0.0)
+    monkeypatch.setattr(claude_code_model.time, "monotonic", lambda: 0.0)
 
     def write(status: str, at: int) -> None:
         with record.open("w") as written:
@@ -563,14 +563,14 @@ def test_the_journey_reads_claude_codes_status_as_it_is_now(tmp_path, monkeypatc
     cc = journey_claude_code.ClaudeCode.__new__(journey_claude_code.ClaudeCode)
     cc.session = "s"
     write("idle", 1)
-    live_turn_result = harness.ClaudeCodeHarness(
+    live_turn_result = claude_code_model.ClaudeCodeHarness(
         session="s", agent="Claude"
     ).live_turn()
     assert live_turn_result is not None
     assert live_turn_result["state"] == "idle"
     assert cc.idle()
     write("busy", 2)
-    live_turn_result_2 = harness.ClaudeCodeHarness(
+    live_turn_result_2 = claude_code_model.ClaudeCodeHarness(
         session="s", agent="Claude"
     ).live_turn()
     assert live_turn_result_2 is not None

@@ -19,7 +19,8 @@ from leaf.agents.presence import read_work, turn_ending
 from leaf.base.detached import StartRefused
 from leaf.base.files import file_stamp
 from leaf.base.findings import Finding, note, with_held
-from leaf.base.harness import HOOK_TIMEOUT_S, Harness, claim_harness, session_harness
+from leaf.base.harness import claim_harness, session_harness
+from leaf.base.harnesses.base import HOOK_TIMEOUT_S, Harness
 from leaf.base.leases import (
     end_if_terminated,
     release_lease,

@@ -109,12 +109,12 @@ with the user's authority. The policy admits same-origin parents, which already 
 the page's DOM and request authority (`structure.FRAME_ANCESTORS_CSP`). A page's
 running server also admits each other Leaf server that holds its lease under the same
 state home, by its exact origin (`presence.live_servers`), since those serve with the
-same key (`server.host_key`) and so already hold that authority. When Antigravity
-Desktop App's sidecar is running (`harness.antigravity_app_endpoint`), the running
-server also admits the exact webview and ancestor origins the sidecar recorded in its
-live endpoint record (`frame_ancestors`), and sets a `Partitioned` `SameSite=None;
-Secure` key cookie on framed loopback arrivals so the cookie stays scoped to the
-sidecar's top-level site and cannot authorize any third-party frame. It names no host
+same key (`server.host_key`) and so already hold that authority. When a live desktop harness host reports framing origins
+(`harness.frame_ancestors`), such as Antigravity Desktop App's sidecar
+(`harnesses/antigravity.py`), the running server also admits those exact webview
+and ancestor origins and sets a `Partitioned` `SameSite=None; Secure` key cookie
+on framed loopback arrivals so the cookie stays scoped to the sidecar's
+top-level site and cannot authorize any third-party frame. It names no host
 wildcard, which would admit every server on the host, Leaf or not. A temporary server,
 whose key is its own, admits only its own origin, as does leaf.page, whose Worker reads
 the policy from the site manifest. A sample child's documents carry no policy, since an

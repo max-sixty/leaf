@@ -90,6 +90,7 @@ import {
   visualAt,
 } from "../../readings/anchor-resolution.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
+import { openedChange } from "../../features/version.js";
 import { threadNamed } from "../../records/thread/state.js";
 import { CARET_KEYS, selectsAll, WORKS } from "../../dom/control-selectors.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
@@ -1535,7 +1536,8 @@ export function createResponseSurface({
       !placement ||
       !advertisesKeys() ||
       focused()?.localName === "iframe" ||
-      pageSelection()
+      pageSelection() ||
+      openedChange()
     )
       return null;
     const { rest } = commentDestination();

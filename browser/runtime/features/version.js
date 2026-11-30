@@ -105,6 +105,7 @@
  */
 import {
   afterSettling,
+  holdRendering,
   nextAnimation,
   observePreparations,
   renderingState,
@@ -145,6 +146,7 @@ import { focusPlace } from "../readings/user-place.js";
 import { SourcePairs, patchTree, patchRetains } from "../dom/dom-children.js";
 import { handingBackPlace, savedReadingSettled } from "../dom/keyboard/bindings.js";
 import { paintKeys, pruneScopedElements } from "../dom/keyboard/scopes.js";
+import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { repaint } from "../dom/repaint.js";
 import { queryAllUnder } from "../dom/shadow.js";
 import { gesture, notice } from "../transport/notifications.js";
@@ -214,9 +216,8 @@ import {
   leafReloads,
   reportPageError,
 } from "../transport/layer-client.js";
-import { projectDocument, readApplication, readPart } from "../state/semantic-state.js";
-import { AsyncDirective, directive, nothing } from "/vendor/lit.js";
-import { batch, effect, signal, untracked } from "/vendor/signals-core.js";
+import { projectDocument, readApplication } from "../state/semantic-state.js";
+import { batch, effect, signal } from "/vendor/signals-core.js";
 
 import {
   ADDRESSABLE,
@@ -462,101 +463,6 @@ const parenthesized = (roles) => {
   return said.length ? ` (${said.join(", ")})` : "";
 };
 
-// How many changes stand since each version older than the one being read, which
-// Versions says on its Compare: what a comparison with it would mark (`changesSince`).
-// A count reads the revision being read and the widgets' state, so it stands while
-// both do; the publisher keeps the widgets' state the same object while it holds.
-// While Versions is open it counts the missing ones among the versions whose Compare
-// shows in the window (`countWhenShown`), newest first and one at a time. A count
-// fetches its version and compares the whole page, so what opening Versions, a pick or
-// a stamp sets off follows the rows on screen, not how many versions the session has
-// stamped (AGENTS.md, "Responsiveness"). Closing Versions or the page moving on leaves
-// at most one count half done. Rejected: counting the rows near the window as
-// `nearObserver` reads it (dom/geometry.js), whose 600px past each edge of a scroller suits
-// layout work; for counts, each pick would also fetch and compare those 600px of rows.
-const widgetStates = readPart((root) => root.effective.widgets);
-const versionCounts = signal({
-  revision: null,
-  widgets: null,
-  counts: new Map(),
-});
-/** How many changes a comparison with the version at `revision` would mark, or null
- * until Versions has counted them for the page as it stands. */
-export const changesCounted = (revision) => {
-  const at = versionCounts.value;
-  return at.revision === runtime.currentRevision && at.widgets === widgetStates()
-    ? (at.counts.get(revision) ?? null)
-    : null;
-};
-/** The versions whose Compare shows in the window, by revision. */
-const countsShown = new Set();
-const shownRevision = new WeakMap();
-// Wakes Versions' counting for the page as it stands when a row comes into view; it
-// does nothing while Versions is closed.
-let countShown = () => {};
-let showing;
-const watchShowing = () =>
-  (showing ??= new IntersectionObserver((entries) => {
-    for (const { target, isIntersecting } of entries) {
-      const revision = shownRevision.get(target);
-      if (revision === undefined) continue;
-      if (isIntersecting) countsShown.add(revision);
-      else countsShown.delete(revision);
-    }
-    countShown();
-  }));
-/** `<button ${countWhenShown(revision)}>`: while Versions is open, it counts the
- * changes since the version at `revision` once this element shows in the window. */
-export const countWhenShown = directive(
-  class extends AsyncDirective {
-    node = null;
-    render(_revision) {
-      return nothing;
-    }
-    update(part, [revision]) {
-      if (this.node !== part.element) {
-        this.node = part.element;
-        watchShowing().observe(this.node);
-      }
-      shownRevision.set(this.node, revision);
-      return nothing;
-    }
-    disconnected() {
-      if (!this.node) return;
-      showing?.unobserve(this.node);
-      const revision = shownRevision.get(this.node);
-      if (revision !== undefined) countsShown.delete(revision);
-    }
-    reconnected() {
-      if (this.node) watchShowing().observe(this.node);
-    }
-  },
-);
-async function countVersions(revision, widgets, open) {
-  const counts = () => {
-    const at = versionCounts.peek();
-    return at.revision === revision && at.widgets === widgets ? at.counts : new Map();
-  };
-  // A version whose count fails keeps Compare's word, and the others still count.
-  const failed = new Set();
-  while (open()) {
-    const entry = runtime.versions.findLast(
-      ({ revision: at }) =>
-        countsShown.has(at) && comparable(at) && !counts().has(at) && !failed.has(at),
-    );
-    if (!entry) return;
-    const n = await changesSince(revisionBase(entry), open).catch(() => null);
-    if (!open()) return;
-    if (n === null) failed.add(entry.revision);
-    else
-      versionCounts.value = {
-        revision,
-        widgets,
-        counts: new Map(counts()).set(entry.revision, n),
-      };
-  }
-}
-
 function menuRows(state, notes, active) {
   const latest = state.versions.at(-1)?.version;
   const seen = seenBase()?.revision;
@@ -569,7 +475,7 @@ function menuRows(state, notes, active) {
     ])}`,
     note: notes[entry.version] ?? null,
     current: entry.version === runtime.currentStamp,
-    active: false,
+    active: entry.revision === active.revision,
     comparable: comparable(entry.revision),
   }));
   for (const revision of draftRevisions()) {
@@ -758,9 +664,6 @@ const diffMarked = new Set();
  * the element its gap stands before, after or in, as `gap` says (`changedSince`). */
 
 let diffChanges = [];
-// What the server says the version shown was saved after, read with the base
-// (`/api/view`, `saved_after`): null where it can say nothing (change-provenance.js).
-let diffSavedAfter = null;
 // Where each block a change took out stood among the base version's blocks, so its card
 // reads it in its place (`changeRedline`).
 const stoodAt = new WeakMap();
@@ -834,12 +737,11 @@ function diffBlocks(root) {
   );
 }
 /** What a comparison folds of one revision at a log boundary, as `/api/view` answers it:
- * its document projection, and what the version at `shown` was saved after. */
-async function baseReading(baseRevision, throughSeq, shown) {
+ * its document projection. */
+async function baseReading(baseRevision, throughSeq) {
   const params = new URLSearchParams({
     revision: String(baseRevision),
     through_seq: String(throughSeq),
-    ...(shown === null ? {} : { shown: String(shown) }),
   });
   const res = await fetch(pageUrl(`api/view?${params}`));
   // The reading is another revision's, so only its server is held to this document's.
@@ -1505,18 +1407,30 @@ export function toggleChangeCard(change) {
   if (!changeCard(change)) return null;
   cardOpen = cardOpen === change ? null : change;
   tick(comparisonGeneration);
+  paintKeys();
   return cardOpen ? "showing the change" : "change hidden";
 }
 export function closeChangeCard() {
   if (!cardOpen) return;
   cardOpen = null;
   tick(comparisonGeneration);
+  paintKeys();
 }
 
 // Whether a revision can be compared with the one being read: any earlier one, which
 // is which stamped rows the menu builds a press onto.
 export const comparable = (revision) =>
   runtime.currentRevision !== null && revision < runtime.currentRevision;
+// In-flight preparation hold for `showComparison`, so async comparison marks (like tab
+// diff chips) land as part of the gesture that asked for them (`base/rendering.js`,
+// `holdRendering`), and a stop or newer comparison cancels any prior hold immediately.
+let diffHold = null;
+function releaseDiffHold(phase) {
+  const hold = diffHold;
+  diffHold = null;
+  hold?.(phase);
+}
+
 // Whether the comparison is active and what against, or which base a stopped one is
 // waiting on — the only thing that decides it, the marks and the paint being renderings
 // rather than a second copy.
@@ -1527,6 +1441,8 @@ function setDiff(on, base = null, pendingBase = null) {
     if (on) diffBase.value = base;
     if (!on) {
       diffRequest++; // a stop outranks a comparison still on its way
+      releaseDiffHold("cancel");
+      if (pendingBase === null) leavePageMode("comparison");
       // The card leaves with the marks it reads.
       cardOpen = null;
       diffWordsOf.clear();
@@ -1534,11 +1450,11 @@ function setDiff(on, base = null, pendingBase = null) {
       for (const b of diffMarked) b.classList.remove("lf-ins-block");
       diffMarked.clear();
       diffChanges = [];
-      diffSavedAfter = null;
     }
     // Native effects run after both the selection and its marked DOM have settled.
     tick(comparisonGeneration);
   });
+  paintKeys();
 }
 // The one way a comparison starts, from a row's Compare, from the return notice's Show
 // changes (host/since-seen.js), or from an activation putting back the one it dropped. It states a base rather than toggling
@@ -1547,6 +1463,9 @@ function setDiff(on, base = null, pendingBase = null) {
 // comparison faster than one arrives, and a marking pass that could interleave with the
 // next one's would leave two bases' marks in place under a picker naming one of them.
 export async function showComparison(base) {
+  // Claim the shared page-mode slot before starting the comparison so any other mode
+  // (Draw, Design, Select) exits and open views yield (`dom/page-modes.js`).
+  enterPageMode("comparison", () => endComparison({ spoken: false }));
   // Selection is immediate even though its result needs two documents. Clear the prior
   // marks, move the menu's checked state to the requested base, and expose the wait as
   // busy. A fast walk then never leaves the last completed base highlighted under focus
@@ -1555,21 +1474,32 @@ export async function showComparison(base) {
   setDiff(false, null, base);
   const mine = ++diffRequest;
   const wanted = () => mine === diffRequest;
+  const hold = holdRendering();
+  diffHold = hold;
   let loaded;
   try {
-    loaded = await loadBase(base, wanted, runtime.currentRevision);
+    loaded = await loadBase(base, wanted);
   } catch {
     if (wanted()) {
       diffPendingBase.value = null;
+      leavePageMode("comparison");
+      paintKeys();
       raiseError(`Couldn't load ${base.name}`);
     }
+    if (diffHold === hold) releaseDiffHold("cancel");
+    else hold("cancel");
     return;
   }
-  if (!loaded || !wanted()) return;
+  if (!loaded || !wanted()) {
+    if (diffHold === hold) releaseDiffHold("cancel");
+    else hold("cancel");
+    return;
+  }
   const diff = diffWith(loaded.doc, loaded.baseAuthored, loaded.baseDocument);
   commitDiff(diff);
-  diffSavedAfter = loaded.savedAfter;
   setDiff(true, base);
+  if (diffHold === hold) releaseDiffHold("settle");
+  else hold("settle");
   // A notice about the comparison, which the page field's standing words say as it
   // starts ("5 changes since v2", panel/floating-panel.js, `standing`), so it shows where
   // they don't, as on the folded leaf, and while this comparison stands.
@@ -1580,26 +1510,24 @@ export async function showComparison(base) {
   );
 }
 // A base's document and the server's projection of it at the log this tab has applied,
-// which `diffWith` reads, and what the version at `shown` was saved after. Null once
-// `wanted` says a later press made it moot.
-async function loadBase(base, wanted, shown = null) {
+// which `diffWith` reads. Null once `wanted` says a later press made it moot.
+async function loadBase(base, wanted) {
   const documentRequest = authoredDocument(base.url);
   while (true) {
     const throughSeq = runtime.lastEventSeq;
     if (throughSeq === null)
       throw new Error("A comparison requires an accepted log reading");
-    const [doc, { document: baseDocument, saved_after: savedAfter }] =
-      await Promise.all([
-        documentRequest,
-        baseReading(base.revision, throughSeq, shown),
-      ]);
+    const [doc, { document: baseDocument }] = await Promise.all([
+      documentRequest,
+      baseReading(base.revision, throughSeq),
+    ]);
     if (!wanted()) return null;
     if (runtime.lastEventSeq !== throughSeq) continue;
     // Typed authored state reads the source, which formatting leaves alone: it formats
     // a copy (`paintedSource`), with the renderer loaded here.
     const baseAuthored = stageAuthoredStates(doc);
     await loadDeclaredMarkdown(pageDocument(doc));
-    return { doc, baseDocument, baseAuthored, savedAfter };
+    return { doc, baseDocument, baseAuthored };
   }
 }
 /** How many changes a comparison with `base` would mark, read without marking any, for
@@ -1618,9 +1546,11 @@ export async function changesSince(base, wanted) {
 // A press that ends a comparison says so, as `g H` does when it hides annotations, so a
 // screen reader hears the marks go rather than keeping the comparison's count; the page
 // field's standing words go with it, so it shows where they don't.
-const endComparison = () => {
+export const endComparison = ({ spoken = true } = {}) => {
+  if (selectedBase() === null) return;
   setDiff(false);
-  notice("Changes hidden", { about: "comparison", stands: () => !comparisonBase() });
+  if (spoken)
+    notice("Changes hidden", { about: "comparison", stands: () => !comparisonBase() });
 };
 // A press names one stamped version, so pressing the current one again is the way off
 // it: Compare is a toggle where it is lit and a switch of base where it isn't. Versions
@@ -1636,12 +1566,6 @@ const pressComparison = (version) => {
 
 /** The base the page's marks compare with, or null where nothing is compared. */
 export const comparisonBase = () => (diffOn.value ? diffBase.value : null);
-/** The user's messages the server says waited while the version the comparison shows
- * was saved, read with its base; null where it can say nothing. */
-export const comparisonSavedAfter = () => {
-  comparisonGeneration.value;
-  return diffOn.value ? diffSavedAfter : null;
-};
 // Selection leads the documents it needs. Menu focus follows that immediate reading,
 // while the public projection above stays paired with the marks that have settled.
 export const selectedBase = () => diffPendingBase.value ?? comparisonBase();
@@ -3210,37 +3134,18 @@ export function createVersionController({
   function mount() {
     versionPicker.configure({
       activate: (entry) => {
-        if (entry.version !== null) goVersion(entry.version);
-        else if (entry.active) goActive();
+        if (entry.current) {
+          if (selectedBase() !== null) endComparison();
+          if (entry.active && !LIVE_ROOT) goActive();
+          return;
+        }
+        if (entry.active) goActive();
+        else if (entry.version !== null) goVersion(entry.version);
       },
       compare: pressComparison,
       latest: goActive,
     });
     effect(paintPicker);
-    // Versions counts while it is open, for the page as it stands: a revision landing
-    // or a widget's state moving stops the counting under way and starts the next, and
-    // a row coming into view wakes it once it has counted those already in view.
-    effect(() => {
-      if (!versions.shows()) return;
-      const revision = runtime.currentRevision;
-      const widgets = widgetStates();
-      if (revision === null) return;
-      let open = true;
-      let counting = false;
-      const wake = () => {
-        if (counting) return;
-        counting = true;
-        void countVersions(revision, widgets, () => open).finally(() => {
-          counting = false;
-        });
-      };
-      countShown = wake;
-      untracked(wake);
-      return () => {
-        open = false;
-        countShown = () => {};
-      };
-    });
   }
 
   return {

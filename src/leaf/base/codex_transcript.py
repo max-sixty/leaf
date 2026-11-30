@@ -13,7 +13,7 @@ keeps only the hook-provided path needed to observe that source. Codex's startup
 hook captures that path before a page is claimed, including for a dispatched chat
 whose first input runs no prompt hook.
 
-It stands in `base`, beside Claude Code's transcript readers in `harness.py`, because
+It stands in `base`, beside Claude Code's transcript readers in `harnesses/claude_code.py`, because
 the Codex harness's `reconcile_turn` reads it. It writes nothing but the session
 lifecycle record.
 """

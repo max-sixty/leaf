@@ -64,7 +64,8 @@ import shlex
 from datetime import datetime
 from pathlib import Path
 
-from leaf.base.harness import NUDGE_WORDS, claude_code_config
+from leaf.base.harnesses.base import NUDGE_WORDS
+from leaf.base.harnesses.claude_code import claude_code_config
 from leaf_dev import ROOT
 
 # The directory change an agent puts before a command, which says nothing of it.

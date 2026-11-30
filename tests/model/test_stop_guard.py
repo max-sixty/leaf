@@ -57,11 +57,11 @@ from interact_support import (
 
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
-from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
 from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
+from leaf.base.harnesses import base as harness_base_model
 from leaf.base.json_block import read_json_block
 from leaf.base.service import PREVIEW
 from leaf.commands import cli as cli_model
@@ -989,7 +989,9 @@ def test_a_stop_reminder_recovers_the_exact_reply_address(
         else:
             with transaction_model.PageTransaction(page_dir) as page:
                 page.take_claim(
-                    harness_model.EmbeddedHarness("prior", "Prior owner", os.getpid())
+                    harness_base_model.EmbeddedHarness(
+                        "prior", "Prior owner", os.getpid()
+                    )
                 )
             cleanup_model.open_session_turn("prior")
             original = delivery_model.read_delivery(

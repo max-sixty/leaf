@@ -28,11 +28,11 @@ from interact_support import (
 
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
-from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import state as state_model
 from leaf.base.files import latest_revision
 from leaf.base.findings import Finding
+from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.commands.session import set_status
@@ -409,7 +409,7 @@ def test_advice_wakes_nobody_once_what_came_with_it_is_answered(
     assert [e["id"] for e in deliverable(claimed)] == [advice["id"], comment["id"]]
     nudged = []
     monkeypatch.setattr(
-        harness_model.ClaudeCodeHarness,
+        claude_code_model.ClaudeCodeHarness,
         "nudge",
         lambda harness, page, quoted: nudged.append(page) or True,
     )
@@ -420,7 +420,7 @@ def test_advice_wakes_nobody_once_what_came_with_it_is_answered(
     state_model.close_session_turn("s1")
     runs = iter([True])
     monkeypatch.setattr(
-        harness_model.ClaudeCodeHarness,
+        claude_code_model.ClaudeCodeHarness,
         "process_runs",
         lambda harness: next(runs, False),
     )
@@ -439,7 +439,7 @@ def test_advice_wakes_nobody_once_what_came_with_it_is_answered(
         "command": False,
     }
     monkeypatch.setattr(
-        harness_model.ClaudeCodeHarness, "live_turn", lambda harness: dict(idle)
+        claude_code_model.ClaudeCodeHarness, "live_turn", lambda harness: dict(idle)
     )
     server_rows_model.nudge_interrupted(claimed)
     assert nudged == []

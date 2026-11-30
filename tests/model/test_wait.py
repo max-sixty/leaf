@@ -55,6 +55,8 @@ from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
 from leaf.base.detached import StartRefused
+from leaf.base.harnesses import base as harness_base_model
+from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.state import kernel_protocol
 from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
@@ -703,9 +705,9 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     # The hook names another session: nothing to watch, and nothing wakes.
     assert hooks_model.cmd_watch("claude-code", {**stop, "session_id": "s2"}) is None
     # Under plain `--print` Claude Code would wait on the hook, holding the turn.
-    launched = harness_model.process_argv
+    launched = claude_code_model.process_argv
     argv = ["claude", "-p", "hello"]
-    monkeypatch.setattr(harness_model, "process_argv", lambda pid: argv)
+    monkeypatch.setattr(claude_code_model, "process_argv", lambda pid: argv)
     assert hooks_model.cmd_watch("claude-code", stop) is None
     # Its stream-json output alone changes nothing; streamed input does.
     argv = ["claude", "-p", "hello", "--output-format", "stream-json"]
@@ -716,7 +718,7 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     harness_4 = harness_model.session_harness()
     assert harness_4 is not None
     assert harness_4.watches_between_turns()
-    monkeypatch.setattr(harness_model, "process_argv", launched)
+    monkeypatch.setattr(claude_code_model, "process_argv", launched)
 
     initialized = threading.Event()
     passes = []
@@ -816,7 +818,7 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     )
     nudged = []
     monkeypatch.setattr(
-        harness_model.ClaudeCodeHarness,
+        claude_code_model.ClaudeCodeHarness,
         "nudge",
         lambda harness, page, quoted: nudged.append(page) or True,
     )
@@ -938,7 +940,7 @@ def test_a_watch_leaves_input_to_a_later_turn_while_it_runs(
         asked.set()
         return live
 
-    monkeypatch.setattr(harness_model.ClaudeCodeHarness, "live_turn", live_turn)
+    monkeypatch.setattr(claude_code_model.ClaudeCodeHarness, "live_turn", live_turn)
     passed = threading.Event()
     await_news = session_model.Watch.await_news
 
@@ -1473,7 +1475,9 @@ def test_a_wait_hands_a_new_owner_the_update_its_predecessor_left_unanswered(
     serving(page_dir, 1)
     session_model.cmd_waiting(page_dir)
     with transaction_model.PageTransaction(page_dir) as page:
-        page.take_claim(harness_model.EmbeddedHarness("prior", "Prior", os.getpid()))
+        page.take_claim(
+            harness_base_model.EmbeddedHarness("prior", "Prior", os.getpid())
+        )
     cleanup_model.open_session_turn("prior")
     asked = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "why here?"}

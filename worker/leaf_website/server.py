@@ -78,7 +78,7 @@ from leaf.agents.presence import read_work
 from leaf.agents.thread import fail_answer
 from leaf.agents.thread_titles import app_server_title, name_thread
 from leaf.base.files import latest_revision, revision_path
-from leaf.base.harness import EmbeddedHarness
+from leaf.base.harnesses.base import EmbeddedHarness
 from leaf.base.leases import release_lease, take_wait_lease, waiter_lease_path
 from leaf.base.page_memory import Slot, memo
 from leaf.base.refusals import Refused

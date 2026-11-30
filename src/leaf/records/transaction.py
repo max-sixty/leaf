@@ -59,7 +59,7 @@ from leaf.log.event_log import (
 )
 
 if TYPE_CHECKING:
-    from leaf.base.harness import Harness
+    from leaf.base.harnesses.base import Harness
 
 
 class ClaimTransition(NamedTuple):

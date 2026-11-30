@@ -1160,7 +1160,7 @@ const commandReferenceCommandActive = () =>
   (focused() === searchInput() || focusedCommandId() !== null);
 
 // ↑ or ↓ chooses the command after the one the user stands on, and the walk says where
-// it stands among the commands shown, once the draw has moved the user there.
+// the chosen command stands among the commands shown, once the draw has shown it.
 function moveCommandReferenceSelection(step) {
   reference?.root.send(
     CommandReferenceMessage.Stepped({ step, from: focusedCommandId() }),
@@ -1172,7 +1172,7 @@ function moveCommandReferenceSelection(step) {
       () =>
         listWalkPosition(
           shownCommands().map((row) => row.dataset.lfCommand),
-          focusedCommandId() ?? reference?.root.model()?.selectedCommandId,
+          reference?.root.model()?.selectedCommandId,
         ),
       { list: () => [shownCommands()[0], shownCommands().at(-1)] },
     ),

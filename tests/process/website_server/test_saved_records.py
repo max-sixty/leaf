@@ -643,32 +643,6 @@ print(json.dumps(sorted(sys.modules)))
         assert len(stored["publications"]) == 2
 
 
-def test_a_rewrite_that_puts_a_files_size_and_time_back_is_published(
-    page_dir, tmp_path, monkeypatch
-):
-    """A file rewritten to the same size, with its modification time put back, as a
-    copy that keeps times does, still reaches the store, since its change time moved."""
-    from leaf_website.storage import restore
-
-    site = tmp_path / "site"
-    private = site / "page"
-    shutil.copytree(page_dir, private)
-    write_manifest(site, {"/example": ("page", "example")})
-    notes = private / "notes.txt"
-    notes.write_text("first words")
-    with durable_page_store() as (store_url, stored):
-        monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
-        assert restore(site)
-        publications = serving(storage.Publications(site, RESTORED), monkeypatch)
-        settle(publications, private)
-        before = notes.stat()
-        notes.write_text("other words")
-        os.utime(notes, ns=(before.st_atime_ns, before.st_mtime_ns))
-        settle(publications, private)
-        [digest] = stored["records"]["/example"]["notes.txt"]["chunks"]
-        assert stored["blobs"][digest] == b"other words"
-
-
 def test_a_page_a_visitor_only_opened_keeps_no_record(page_dir, tmp_path, monkeypatch):
     """Focusing a text box prewarms the page's container, and a draft is saved apart
     from the page. Neither changes the page, so the server publishes no record of it,

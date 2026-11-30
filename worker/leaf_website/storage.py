@@ -318,11 +318,13 @@ def _record_files(page_dir: Path) -> list[Path]:
 
 def _current(page_dir: Path) -> str:
     """The page's reading as its directory stands: the stamp of each file its record
-    carries, by its name in the record. The stamp carries the change time
-    (`files.file_stamp`, `changed`), as a bound file's does (`file_bindings.observed`),
-    so a rewrite that puts a file's size and modification time back moves it too."""
+    carries (`files.file_stamp`), by its name in the record. The stamp leaves out the
+    change time: a page's revision links its files into the next one, and the site
+    build links one file into every page that holds it, so an edit to one page would
+    move the change time of another's. A rewrite that puts a file's size and
+    modification time back goes unpublished until the page next changes."""
     stamps = sorted(
-        (path.relative_to(page_dir).as_posix(), file_stamp(path, changed=True))
+        (path.relative_to(page_dir).as_posix(), file_stamp(path))
         for path in _record_files(page_dir)
     )
     return hashlib.sha256(repr(stamps).encode()).hexdigest()

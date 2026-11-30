@@ -27,6 +27,7 @@ import subprocess
 import sys
 
 MAX_BEFORE_BYTES = 256 * 1024
+MAX_TOTAL_BEFORE_BYTES = 4 * 1024 * 1024
 _INDEX_RE = re.compile(r"^index ([0-9a-f]+)\.\.[0-9a-f]+", re.MULTILINE)
 _BINARY_RE = re.compile(r"^(?:Binary files .+ differ|GIT binary patch)$", re.MULTILINE)
 _ONE_SIDED_RE = re.compile(r"^(?:new|deleted) file mode ", re.MULTILINE)
@@ -42,11 +43,11 @@ def _git_path(token: str) -> str:
 
 def _preimage_oid(patch: str) -> str | None:
     """The preimage blob id of a single-section textual change, or None."""
-    if patch.count("\ndiff --git ") > 0:
-        return None
-    if _BINARY_RE.search(patch) or _ONE_SIDED_RE.search(patch) or not _HUNK_RE.search(patch):
+    if patch.count("\ndiff --git ") > 0 or not _HUNK_RE.search(patch):
         return None
     header = patch.partition("\n@@ ")[0]
+    if _BINARY_RE.search(header) or _ONE_SIDED_RE.search(header):
+        return None
     match = _INDEX_RE.search(header)
     if not match:
         return None
@@ -55,14 +56,40 @@ def _preimage_oid(patch: str) -> str | None:
 
 
 def _read_git_blobs(oids: list[str]) -> dict[str, str]:
-    """Read UTF-8 text blobs from the current Git repository in one batch call."""
+    """Read small UTF-8 text blobs from the current Git repository in two batch calls."""
     if not oids:
         return {}
     unique = list(dict.fromkeys(oids))
     try:
+        checked = subprocess.run(
+            ["git", "cat-file", "--batch-check"],
+            input="".join(f"{oid}\n" for oid in unique).encode("ascii"),
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        return {}
+    if checked.returncode != 0:
+        return {}
+    wanted: list[str] = []
+    total_bytes = 0
+    for oid, line in zip(unique, checked.stdout.splitlines(), strict=False):
+        parts = line.split(b" ")
+        if len(parts) != 3 or parts[1] != b"blob":
+            continue
+        try:
+            size = int(parts[2])
+        except ValueError:
+            continue
+        if size <= MAX_BEFORE_BYTES and total_bytes + size <= MAX_TOTAL_BEFORE_BYTES:
+            wanted.append(oid)
+            total_bytes += size
+    if not wanted:
+        return {}
+    try:
         proc = subprocess.run(
             ["git", "cat-file", "--batch"],
-            input="".join(f"{oid}\n" for oid in unique).encode("ascii"),
+            input="".join(f"{oid}\n" for oid in wanted).encode("ascii"),
             capture_output=True,
             check=False,
         )
@@ -72,7 +99,7 @@ def _read_git_blobs(oids: list[str]) -> dict[str, str]:
         return {}
     stream = io.BytesIO(proc.stdout)
     blobs: dict[str, str] = {}
-    for oid in unique:
+    for oid in wanted:
         header = stream.readline()
         if not header:
             break
@@ -119,7 +146,9 @@ def patch_manifest(source: str) -> dict:
     entries = []
     for path, patch in files.items():
         entry: dict[str, str] = {"path": path, "patch": patch}
-        if (oid := oids.get(path)) is not None and (before := blobs.get(oid)) is not None:
+        if (oid := oids.get(path)) is not None and (
+            before := blobs.get(oid)
+        ) is not None:
             entry["before"] = before
         entries.append(entry)
     return {"files": entries}

@@ -1596,3 +1596,40 @@ test("a row its update brings into view moves by Leaf's reveal, never the browse
     el.remove();
   }
 });
+
+test("a Mount that moves an inputs signal during first draw updates the one standing root", async () => {
+  const note = signal("first");
+  let mountedCount = 0;
+  const Notify = Mount.make("NotifyInput", {}, () =>
+    Effect.sync(() => {
+      mountedCount += 1;
+      if (note.value === "first") note.value = "from-mount";
+      return Component.noop;
+    }),
+  );
+  const Reentrant = Html.component({
+    name: "Reentrant",
+    props: Schema.Struct({ ...widgetProps, note: Schema.String }),
+    model: Schema.Struct({}),
+    message: UiSchema.TaggedEnum({}),
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) =>
+      h.div.onMount(Notify()).children(h.span.class("note").children(h.props.note)),
+  });
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Reentrant, { shadow: true, inputs: () => ({ note: note.value }) });
+  const el = document.createElement(tag);
+  document.body.append(el);
+  try {
+    await Promise.resolve();
+    assert.equal(mountedCount, 1);
+    assert.equal(el.shadowRoot?.querySelector(".note")?.textContent, "from-mount");
+    note.value = "after";
+    await Promise.resolve();
+    assert.equal(el.shadowRoot?.querySelector(".note")?.textContent, "after");
+  } finally {
+    el.remove();
+  }
+});

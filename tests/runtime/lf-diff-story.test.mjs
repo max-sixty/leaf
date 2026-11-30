@@ -17,7 +17,10 @@ import {
   FoldAll,
   Land,
   ReturnFocus,
+  expansionForLine,
+  gapKeyOf,
 } from "../../packages/diff/widgets/lf-diff.js";
+import { parseDiffFromFile } from "../../packages/diff/vendor/pierre-parser.esm.js";
 
 /** @param {string} path @param {number} lines */
 const patch = (path, lines = 1) =>
@@ -40,6 +43,7 @@ const props = {
   value: patch("a.py") + patch("b.py"),
   savedQuery: null,
   savedFolds: null,
+  savedExpanded: null,
 };
 
 /** @param {(s: any) => void} steps @param {object} [given] */
@@ -343,4 +347,146 @@ test("a diff taken out and put back in a later task keeps its filter and folds",
     tabStore.set("diff-folds:kept-view", null);
     HTMLElement.prototype.attachInternals = attach;
   }
+});
+
+test("hidden-line expansions accumulate by direction, merge for reveals, and persist in the tab", () => {
+  story((s) => {
+    s.send(
+      DiffMessage.PressedExpand({
+        path: "a.py",
+        gapKey: "before:54",
+        direction: "up",
+        lines: 20,
+      }),
+    )
+      .expectExact(
+        KeepInTab.make({
+          key: "diff-expanded:",
+          value: JSON.stringify({
+            "a.py": { "before:54": { fromStart: 20, fromEnd: 0 } },
+          }),
+        }),
+      )
+      .resolve(KeepInTab, Component.noop);
+    s.send(
+      DiffMessage.PressedExpand({
+        path: "a.py",
+        gapKey: "before:54",
+        direction: "down",
+        lines: 20,
+      }),
+    )
+      .expectExact(
+        KeepInTab.make({
+          key: "diff-expanded:",
+          value: JSON.stringify({
+            "a.py": { "before:54": { fromStart: 20, fromEnd: 20 } },
+          }),
+        }),
+      )
+      .resolve(KeepInTab, Component.noop);
+    // A reveal already covered by the current expansion keeps the model and writes nothing.
+    s.send(
+      DiffMessage.ExpandedForLine({
+        path: "a.py",
+        gapKey: "before:54",
+        fromStart: 12,
+        fromEnd: 0,
+      }),
+    ).expectNone();
+    // A deeper reveal grows only the side it needs.
+    s.send(
+      DiffMessage.ExpandedForLine({
+        path: "a.py",
+        gapKey: "before:54",
+        fromStart: 28,
+        fromEnd: 0,
+      }),
+    )
+      .expectExact(
+        KeepInTab.make({
+          key: "diff-expanded:",
+          value: JSON.stringify({
+            "a.py": { "before:54": { fromStart: 28, fromEnd: 20 } },
+          }),
+        }),
+      )
+      .resolve(KeepInTab, Component.noop);
+    assert.deepEqual(s.model.expanded, {
+      "a.py": { "before:54": { fromStart: 28, fromEnd: 20 } },
+    });
+  });
+  story(
+    (s) => {
+      assert.deepEqual(s.model.expanded, {
+        "a.py": { "before:54": { fromStart: 20, fromEnd: 5 } },
+      });
+    },
+    {
+      savedExpanded: JSON.stringify({
+        "a.py": {
+          "before:54": { fromStart: 20, fromEnd: 5 },
+          tail: { fromStart: 0, fromEnd: 0 },
+        },
+      }),
+    },
+  );
+});
+
+test("gapKeyOf and expansionForLine map hidden lines across leading, middle, trailing, and shifted hunks", () => {
+  const base = Array.from({ length: 65 }, (_, i) => `line ${i + 1}\n`);
+  const edited = [...base];
+  edited[8] = "line 9 changed\n";
+  edited[56] = "line 57 changed\n";
+  const file = parseDiffFromFile(
+    { name: "app.py", contents: base.join("") },
+    { name: "app.py", contents: edited.join("") },
+    { context: 3, preferredDiffLib: "jsdiff" },
+    true,
+  );
+  assert.equal(gapKeyOf(file, 0), "before:6");
+  assert.equal(gapKeyOf(file, 1), "before:54");
+  assert.equal(gapKeyOf(file, 2), "tail");
+
+  // Leading gap expands fromEnd; middle gap picks nearer edge; trailing expands fromStart.
+  assert.deepEqual(
+    expansionForLine(file, { path: "app.py", side: "both", oldLine: 2, newLine: 2 }),
+    { gapKey: "before:6", fromStart: 0, fromEnd: 5 },
+  );
+  assert.deepEqual(
+    expansionForLine(file, { path: "app.py", side: "both", oldLine: 20, newLine: 20 }),
+    { gapKey: "before:54", fromStart: 10, fromEnd: 0 },
+  );
+  assert.deepEqual(
+    expansionForLine(file, { path: "app.py", side: "new", newLine: 48 }),
+    { gapKey: "before:54", fromStart: 0, fromEnd: 8 },
+  );
+  assert.deepEqual(
+    expansionForLine(file, { path: "app.py", side: "old", oldLine: 64 }),
+    { gapKey: "tail", fromStart: 5, fromEnd: 0 },
+  );
+  // Lines already inside a hunk or in a partial file need no expansion.
+  assert.equal(
+    expansionForLine(file, { path: "app.py", side: "both", oldLine: 8, newLine: 8 }),
+    null,
+  );
+  assert.equal(
+    expansionForLine(
+      { ...file, isPartial: true },
+      { path: "app.py", side: "both", oldLine: 20, newLine: 20 },
+    ),
+    null,
+  );
+
+  // Inserting an earlier hunk shifts hunkIndex from 1 to 2, while gapKey stays "before:54".
+  const shifted = [...edited];
+  shifted[24] = "line 25 changed\n";
+  const revised = parseDiffFromFile(
+    { name: "app.py", contents: base.join("") },
+    { name: "app.py", contents: shifted.join("") },
+    { context: 3, preferredDiffLib: "jsdiff" },
+    true,
+  );
+  assert.equal(revised.hunks.length, 3);
+  assert.equal(gapKeyOf(revised, 2), "before:54");
 });

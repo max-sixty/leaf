@@ -982,8 +982,7 @@ export function defineWidget(
           const next = this.#read(reading.signal);
           if (next) {
             this.#inputs = next;
-            if (!seeding)
-              untracked(() => (this.#root ? this.#update() : this.#mount()));
+            if (!seeding) untracked(() => (this.#root ? this.#update() : this.#ask()));
           }
           return () => reading.abort();
         });

@@ -918,12 +918,11 @@ def test_a_diff_of_a_file_and_its_committed_text_follows_the_typing(
     browser, serve, tmp_path
 ):
     """A diff given a file's committed text and the file's editor compares the two once
-    the typing rests, as `git diff` would: Git's three lines of context and only the rows that
-    patch holds, so the one unchanged line on either side of the change stays out of the
-    drawing, with no control to bring it in. Two equal texts say there are no changes,
-    and two plain strings, which name no file, compare as the unnamed file. A patch
-    written beside the two texts is reported, since the diff never reads it."""
-    text = "".join(f"Line {number}\n" for number in range(1, 10))
+    the typing rests, with Git's three lines of context and expandable separators for
+    the unchanged runs around the hunk. Two equal texts say there are no changes, and
+    two plain strings, which name no file, compare as the unnamed file. A patch written
+    beside the two texts is reported, since the diff never reads it."""
+    text = "".join(f"Line {number}\n" for number in range(1, 13))
     file = tmp_path / "notes.md"
     file.write_text(text)
     url = serve(
@@ -952,9 +951,9 @@ def test_a_diff_of_a_file_and_its_committed_text_follows_the_typing(
     expect(plain.locator(".lf-diff-line")).to_have_count(2)
     consume_browser_errors(page, "a diff comparing two texts holds no patch <pre>")
 
-    page.locator("lf-file-editor .cm-line", has_text="Line 5").click()
+    page.locator("lf-file-editor .cm-line", has_text="Line 6").click()
     page.keyboard.press("End")
-    edited = text.replace("Line 5", "Line 5 edited")
+    edited = text.replace("Line 6", "Line 6 edited")
     with page.expect_response(
         lambda response: (
             response.request.method == "POST"
@@ -969,17 +968,23 @@ def test_a_diff_of_a_file_and_its_committed_text_follows_the_typing(
       .map(row => JSON.parse(row.dataset.lfDatum)).filter(d => d.length > 2)
       .map(([, side, line]) => `${side}${line}`)""")
     assert sides == [
-        "both2",
         "both3",
         "both4",
-        "old5",
-        "new5",
-        "both6",
+        "both5",
+        "old6",
+        "new6",
         "both7",
         "both8",
+        "both9",
     ]
-    expect(diff.locator("[data-separator]")).to_have_text(["1 unmodified line"])
-    expect(diff.locator("[data-expand-button]")).to_have_count(0)
+    expect(diff.locator(".lf-diff-separator-count")).to_have_text(
+        ["2 unmodified lines", "3 unmodified lines"]
+    )
+    diff.locator(".lf-diff-expand").first.click()
+    expect(diff.locator(".lf-diff-line")).to_have_count(10)
+    expect(diff.locator('[data-lf-datum=\'["notes.md","both",1,1]\']')).to_contain_text(
+        "Line 1"
+    )
     assert file.read_text() == edited
 
 
@@ -2275,3 +2280,180 @@ def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, 
     )
     assert held.evaluate("node => node.isConnected")
     expect(note).to_be_visible()
+
+
+def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serve):
+    """A manifest file carrying its preimage (`before`) expands hidden lines in chunks
+    or all at once, preserves keyboard focus across chunk-to-Show-all and separator
+    removal, lets expanded lines hold comments across reload and in fresh tabs, keeps
+    `]`/`[` on the original hunks, auto-expands for authored notes, threads, and
+    `lfRevealDatum`, and falls back to partial rendering when a preimage cannot apply."""
+    before = "".join(f"line_{n} = {n}\n" for n in range(1, 66))
+    patch_app = (
+        "diff --git a/app.py b/app.py\n"
+        "--- a/app.py\n"
+        "+++ b/app.py\n"
+        "@@ -6,7 +6,7 @@\n"
+        " line_6 = 6\n"
+        " line_7 = 7\n"
+        " line_8 = 8\n"
+        "-line_9 = 9\n"
+        "+line_9 = 900\n"
+        " line_10 = 10\n"
+        " line_11 = 11\n"
+        " line_12 = 12\n"
+        "@@ -54,7 +54,7 @@\n"
+        " line_54 = 54\n"
+        " line_55 = 55\n"
+        " line_56 = 56\n"
+        "-line_57 = 57\n"
+        "+line_57 = 5700\n"
+        " line_58 = 58\n"
+        " line_59 = 59\n"
+        " line_60 = 60\n"
+    )
+    # Simulates a patch whose preimage cannot apply cleanly (e.g. `git diff -w` or
+    # textconv): the valid patch must still render its hunks without refusing the file.
+    patch_whitespace = (
+        "diff --git a/ws.py b/ws.py\n"
+        "--- a/ws.py\n"
+        "+++ b/ws.py\n"
+        "@@ -1,2 +1,2 @@\n"
+        " keep\n"
+        "-old\n"
+        "+new\n"
+    )
+    manifest = {
+        "files": [
+            {"path": "app.py", "patch": patch_app, "before": before},
+            {
+                "path": "ws.py",
+                "patch": patch_whitespace,
+                "before": "keep   \nold\n",
+            },
+        ]
+    }
+    url = serve(
+        leaf_page(
+            "Hidden lines",
+            '<h1>Review</h1><lf-diff id="patch" source="review-patch">'
+            '<lf-diff-note id="tail-note" file="app.py" side="new" at="64">'
+            "Explains line 64 outside the initial hunks.</lf-diff-note>"
+            "</lf-diff>",
+        )
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", manifest)
+    page = open_page(browser, url)
+    diff = page.locator("#patch")
+    app_file = diff.locator('.lf-diff-file[data-lf-path="app.py"]')
+    ws_file = diff.locator('.lf-diff-file[data-lf-path="ws.py"]')
+    expect(ws_file.locator(".lf-error")).to_have_count(0)
+    expect(ws_file.locator("[data-line]")).to_have_count(3)
+    expect(ws_file.locator(".lf-diff-expand")).to_have_count(0)
+
+    # Authored note on line 64 auto-expanded the trailing gap and slotted under line 64.
+    line_64 = app_file.locator('[data-lf-datum=\'["app.py","both",64,64]\']')
+    expect(line_64).to_be_visible()
+    slotted_datum = page.locator("#tail-note").evaluate(
+        "note => note.assignedSlot?.previousElementSibling?.querySelector('[data-lf-datum]')?.dataset.lfDatum"
+    )
+    assert slotted_datum == '["app.py","both",64,64]'
+
+    # Leading 5-line gap offers Show all alone; middle 41-line gap offers chunked actions.
+    seps = app_file.locator("[data-separator]")
+    expect(seps).to_have_count(2)
+    expect(seps.nth(0).locator(".lf-diff-separator-count")).to_have_text(
+        "5 unmodified lines"
+    )
+    expect(seps.nth(0).locator(".lf-diff-expand")).to_have_text(["Show all"])
+    expect(seps.nth(1).locator(".lf-diff-separator-count")).to_have_text(
+        "41 unmodified lines"
+    )
+    expect(seps.nth(1).locator(".lf-diff-expand")).to_have_text(
+        ["Show 20 ↓", "Show 20 ↑", "Show all"]
+    )
+
+    # Keyboard-drive expansion: Show 20 ↓ leaves 21 lines (keeps Show 20 ↓), Show 20 ↑
+    # drops to 1 line and switches to Show all alone (handing focus to Show all rather
+    # than dropping to body), and Show all closes the separator and focuses line 33.
+    down_btn = seps.nth(1).locator('[data-lf-expand="up"]')
+    down_btn.focus()
+    page.keyboard.press("Enter")
+    expect(
+        app_file.locator('[data-lf-datum=\'["app.py","both",25,25]\']')
+    ).to_be_visible()
+    expect(seps.nth(1).locator(".lf-diff-separator-count")).to_have_text(
+        "21 unmodified lines"
+    )
+    up_btn = seps.nth(1).locator('[data-lf-expand="down"]')
+    up_btn.focus()
+    page.keyboard.press("Enter")
+    expect(seps.nth(1).locator(".lf-diff-separator-count")).to_have_text(
+        "1 unmodified line"
+    )
+    expect(seps.nth(1).locator(".lf-diff-expand")).to_have_text(["Show all"])
+    expect(seps.nth(1).locator('[data-lf-expand="both"]')).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(seps).to_have_count(1)
+    expect(
+        app_file.locator('[data-lf-datum=\'["app.py","both",33,33]\']')
+    ).to_be_visible()
+    expect(
+        app_file.locator('[data-lf-datum=\'["app.py","both",33,33]\']')
+    ).to_be_focused()
+
+    # `]` steps only across original hunk heads (6 and 54), not expanded lines.
+    app_file.locator("summary").focus()
+    page.keyboard.press("]")
+    expect(
+        app_file.locator('[data-lf-datum=\'["app.py","both",6,6]\']')
+    ).to_be_focused()
+    page.keyboard.press("]")
+    expect(
+        app_file.locator('[data-lf-datum=\'["app.py","both",54,54]\']')
+    ).to_be_focused()
+
+    # Comment on an expanded line and verify reload restores expansion + inline thread.
+    line_25 = app_file.locator('[data-lf-datum=\'["app.py","both",25,25]\']')
+    line_25.hover()
+    app_file.locator(
+        '.lf-diff-line-comment[data-lf-line=\'["app.py","both",25,25]\']'
+    ).click()
+    expect(page.locator(".lf-composer")).to_be_visible()
+    write(page.locator(".lf-composer leaf-text"), "Note on expanded line 25")
+    with sending(page, "expanded line comment"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    expect(
+        app_file.locator('[data-lf-thread-datum=\'["app.py","both",25,25]\']')
+    ).to_contain_text("Note on expanded line 25")
+
+    page.reload()
+    wait_until_ready(page)
+    expect(
+        page.locator('#patch [data-lf-datum=\'["app.py","both",25,25]\']')
+    ).to_be_visible()
+    expect(
+        page.locator('#patch [data-lf-thread-datum=\'["app.py","both",25,25]\']')
+    ).to_contain_text("Note on expanded line 25")
+
+    # Fresh tab (no saved expansion): the thread on line 25 auto-expands its gap and
+    # seats inline, while the unthreaded leading gap stays collapsed until lfRevealDatum.
+    fresh = open_page(browser, url)
+    expect(
+        fresh.locator('#patch [data-lf-datum=\'["app.py","both",25,25]\']')
+    ).to_be_visible()
+    expect(
+        fresh.locator('#patch [data-lf-thread-datum=\'["app.py","both",25,25]\']')
+    ).to_contain_text("Note on expanded line 25")
+    expect(
+        fresh.locator('#patch [data-lf-datum=\'["app.py","both",2,2]\']')
+    ).to_have_count(0)
+    revealed = fresh.evaluate("""async () => {
+      const d = document.querySelector('#patch');
+      await d.lfRevealDatum('["app.py","both",2,2]');
+      return Boolean(d.lfDataDatum('["app.py","both",2,2]')?.matches?.('[data-line]'));
+    }""")
+    assert revealed is True
+    expect(
+        fresh.locator('#patch [data-lf-datum=\'["app.py","both",2,2]\']')
+    ).to_be_visible()

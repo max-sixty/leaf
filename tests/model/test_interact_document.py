@@ -4991,3 +4991,93 @@ def test_native_git_file_operations_survive_capture_without_invented_hunks(
     for value in (manifest, empty, binary):
         page_data_model.cmd_data_set(page_dir, "native-patch", value)
         assert read_page_data(page_dir)["sources"]["native-patch"]["value"] == value
+
+
+def test_patch_manifest_attaches_before_only_for_small_utf8_textual_changes(
+    page_dir, tmp_path
+):
+    """When run in the repository that produced a patch, `patch_manifest.py` attaches
+    each modified, renamed-with-edits, or copied-with-edits textual file's preimage as
+    `before`, and omits it for one-sided, metadata-only, binary, replacement, non-UTF-8,
+    and oversized blobs, or when run outside the repo."""
+    repository = tmp_path / "repo"
+    repository.mkdir()
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(repository), *args],
+            check=True,
+            text=True,
+            capture_output=True,
+        ).stdout
+
+    git("init")
+    git("config", "user.email", "test@example.com")
+    git("config", "user.name", "Test")
+    mod_before = "".join(f"line {n}\n" for n in range(1, 20))
+    ren_before = "rename alpha\nrename beta\nrename gamma\n"
+    copy_before = "copy one\ncopy two\ncopy three\ncopy four\n"
+    large_before = "x" * (256 * 1024 + 16) + "\n"
+    (repository / "mod.py").write_text(mod_before)
+    (repository / "old.py").write_text(ren_before)
+    (repository / "src.txt").write_text(copy_before)
+    (repository / "deleted.py").write_text("gone\n")
+    (repository / "mode.sh").write_text("#!/bin/sh\necho hi\n")
+    (repository / "binary.dat").write_bytes(b"old\0blob\n")
+    latin_before = b"caf\xe9\n" + b"".join(f"row {n}\n".encode() for n in range(2, 12))
+    (repository / "latin.txt").write_bytes(latin_before)
+    (repository / "large.txt").write_text(large_before)
+    (repository / "replace").write_text("file\n")
+    git("add", ".")
+    git("commit", "-m", "base")
+
+    (repository / "mod.py").write_text(mod_before.replace("line 10", "line ten"))
+    (repository / "old.py").unlink()
+    (repository / "new.py").write_text(ren_before.replace("beta", "BETA"))
+    (repository / "copied.txt").write_text(copy_before + "copy five\n")
+    (repository / "added.py").write_text("brand new\n")
+    (repository / "deleted.py").unlink()
+    (repository / "mode.sh").chmod(0o755)
+    (repository / "binary.dat").write_bytes(b"new\0blob\n")
+    (repository / "latin.txt").write_bytes(latin_before.replace(b"row 10", b"row ten"))
+    (repository / "large.txt").write_text(large_before + "tail\n")
+    (repository / "replace").unlink()
+    (repository / "replace").symlink_to("mod.py")
+    git("add", ".")
+    patch = git("diff", "--cached", "-U3", "-M", "-C", "--find-copies-harder")
+
+    def run_manifest(cwd):
+        proc = subprocess.run(
+            [*LEAF_COMMAND, "package", "run", "diff", "patch_manifest.py"],
+            cwd=cwd,
+            input=patch,
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+        return json.loads(proc.stdout)
+
+    in_repo = run_manifest(repository)
+    by_path = {entry["path"]: entry for entry in in_repo["files"]}
+    assert by_path["mod.py"].get("before") == mod_before
+    assert by_path["new.py"].get("before") == ren_before
+    assert by_path["copied.txt"].get("before") == copy_before
+    for path in (
+        "added.py",
+        "deleted.py",
+        "mode.sh",
+        "binary.dat",
+        "latin.txt",
+        "large.txt",
+        "replace",
+    ):
+        assert "before" not in by_path[path], path
+
+    outside = run_manifest(tmp_path)
+    assert all("before" not in entry for entry in outside["files"])
+
+    declare_data_input(
+        page_dir, "hydrated-patch", {"type": "object"}, contract="unified-diff"
+    )
+    page_data_model.cmd_data_set(page_dir, "hydrated-patch", in_repo)
+    assert read_page_data(page_dir)["sources"]["hydrated-patch"]["value"] == in_repo

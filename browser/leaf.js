@@ -335,7 +335,12 @@ async function boot() {
     aim: { isOn: aim.aimIsOn, target: aim.aimedTarget },
     pointer: pointerAt,
     designMode,
-    pointerModeActive: () => drawing.drawModeActive() || regionCapture.active(),
+    // The target picker replaces Draw mode and Capture area (dom/page-modes.js), so while
+    // it stands a press picks; it stands before the page yields to it, while the mode it
+    // replaces still holds its flag.
+    pointerModeActive: () =>
+      !targets.targetPickerOpen() &&
+      (drawing.drawModeActive() || regionCapture.active()),
     targetPaint: { clearAim, geometryChanged, labelAim, paintAim },
     shiftDrawings: drawingPaint.shifted,
     queueLegend: designMode.queueLegend,

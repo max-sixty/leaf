@@ -558,16 +558,16 @@ def test_rest_watches_a_frame_created_by_contained_arrival(browser, serve):
 # instead. The `browser` fixture is Chromium. The gap needs `lf-option`'s shadow root,
 # so this entry goes when #7437 removes it.
 OPTION_TITLE_BOX = re.compile(
-    r"\s*- strong \[box=([\d.]+),([\d.]+),([\d.]+),([\d.]+)\]: "
+    r"(\s*)- strong \[box=([\d.]+),([\d.]+),([\d.]+),([\d.]+)\]: "
     r"Require three failed probes in a row"
 )
 
 
 def _option_title_space(before, after):
     old, new = OPTION_TITLE_BOX.fullmatch(before), OPTION_TITLE_BOX.fullmatch(after)
-    if not (old and new and old[2] == new[2] and old[4] == new[4]):
+    if not (old and new and old[1] == new[1] and old[3] == new[3] and old[5] == new[5]):
         return False
-    moved = [abs(float(old[i]) - float(new[i])) for i in (1, 3) if old[i] != new[i]]
+    moved = [abs(float(old[i]) - float(new[i])) for i in (2, 4) if old[i] != new[i]]
     return len(moved) == 1 and moved[0] <= 4.5
 
 

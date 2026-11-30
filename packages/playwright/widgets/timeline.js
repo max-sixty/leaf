@@ -788,9 +788,6 @@ export function Timeline     (h             , props               ) {
 
 // Gestures -------------------------------------------------------------------------
 
-// Re-exported for sibling trace modules that import `afterCommit` from here.
-export { afterCommit };
-
 const Itself = Schema.Unknown.pipe(
   Schema.overrideToEquivalence(Equivalence.strictEqual),
 );

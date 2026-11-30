@@ -21,7 +21,6 @@ const row = (id) => ({
 });
 const first = [row("a")];
 const props = {
-  key: "activity-reading:feed",
   ready: true,
   printing: false,
   current: first,

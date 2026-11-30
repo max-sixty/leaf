@@ -364,7 +364,7 @@
      code gutter Leaf draws: a diff's, with old and new four-digit line numbers and its
      sign column. That row is 112 characters (the gutter's `2 × digits + 2`, the sign's 2,
      then 100 of text), 28px for the gutter's add-comment button, and 10px of borders and
-     padding (packages/diff: lf-diff.js sets the gutter, widget-shadow.css its padding). It
+     padding (packages/diff: lf-diff.ts sets the gutter, widget-shadow.css its padding). It
      is derived from --lf-code-size rather than stated,
      so a code size the root sets carries it. A character is taken as 0.61em: the --lf-mono
      stack's widest common faces advance 0.602em (Menlo, DejaVu Sans Mono; SF Mono is 0.6em), and

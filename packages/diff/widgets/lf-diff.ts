@@ -44,8 +44,9 @@
  * words. Until the first source's open files are drawn, the root shows the authored
  * children through a slot, so an inline patch stays readable while Pierre loads. Leaf's
  * presentation waits on that first drawing, and later on each file's while it renders,
- * as a preparation of its own (`Preparing`, `pending-task`), so a file one cause opens
- * never lands as another's. Rows are keyed by their datum coordinate, so an unchanged
+ * as a hold of its own (`HoldPresentation`), so a file one cause opens never lands as
+ * another's. The view holds on the authored slot until the files stand drawn, then on
+ * a file's fold only while the file renders. Rows are keyed by their datum coordinate, so an unchanged
  * line keeps its nodes, and a selection or focus in it, across a revision or expansion.
  * Line conversations follow the visible reader width while source lines may scroll
  * sideways. Each source row owns its gutter control; ordinary block flow places
@@ -115,15 +116,16 @@ import {
 import {
   asSearchField,
   focusDestination,
+  keptInTab,
   langForPath,
   retainUserIntent,
   scrollIntoView,
-  tabStore,
   threadSurface,
 } from "/runtime/portable-api.js";
 import {
   declare,
   defineWidget,
+  HoldPresentation,
   Keys,
   Outputs,
   widgetProps,
@@ -141,7 +143,6 @@ import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { ensureSyntaxLanguage } from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { closestAcross } from "/runtime/lib/shadow-tree.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
@@ -486,9 +487,9 @@ function parsedFiles(source: string): ParsedFile[] {
 // Pierre splits a change whose deleted and added line counts differ into pieces, so
 // its most similar lines pair up (`realignChangeContentBySimilarity`, run by
 // `parsePatchFiles` since @pierre/diffs 1.3.0). That serves a split view, which Leaf
-// never draws. In the unified view it moved a rewrite's four deleted lines between the
-// 11th and 12th of its 19 added ones, cutting the new function in two and painting the
-// indentation it had paired as changed words. Leaf joins the pieces back into the one
+// never draws. In the unified view it interleaves a rewrite's deleted lines among its
+// added ones, cutting the new code apart and painting the text it paired as changed
+// words. Leaf joins the pieces back into the one
 // change git wrote, its deletions above its additions. A git patch never puts two
 // changes side by side without context, so a one-sided change beside another is always
 // such a piece. The rows, line numbers and comment coordinates are the same either way.
@@ -1134,22 +1135,16 @@ const DiffProps = Schema.Struct({
 type DiffProps = typeof DiffProps.Type;
 
 // How the user looks at the diff in this tab — the filter's words, the folds they made
-// and the hidden-line gaps they expanded — is kept in the tab (`tabStore`,
+// and the hidden-line gaps they expanded — is kept in the tab (`KeepInTab`,
 // module-state.md, "State only this tab keeps"), so a diff that mounts again, as one in
 // a thread view the user closes and opens again does, comes back as they left it.
-const queryKey = (id: string) => `diff-filter:${id}`;
-const foldsKey = (id: string) => `diff-folds:${id}`;
-const expandedKey = (id: string) => `diff-expanded:${id}`;
-const keepQuery = (props: DiffProps, query: string) =>
-  KeepInTab.make({ key: queryKey(props.host.id), value: query || null });
-const keepFolds = (props: DiffProps, folds: Readonly<Record<string, boolean>>) =>
-  KeepInTab.make({ key: foldsKey(props.host.id), value: JSON.stringify(folds) });
-const keepExpanded = (
-  props: DiffProps,
-  expanded: Readonly<Record<string, FileExpansion>>,
-) =>
+const keepQuery = (query: string) =>
+  KeepInTab.make({ name: "filter", value: query || null });
+const keepFolds = (folds: Readonly<Record<string, boolean>>) =>
+  KeepInTab.make({ name: "folds", value: JSON.stringify(folds) });
+const keepExpanded = (expanded: Readonly<Record<string, FileExpansion>>) =>
   KeepInTab.make({
-    key: expandedKey(props.host.id),
+    name: "expanded",
     value: Object.keys(expanded).length ? JSON.stringify(expanded) : null,
   });
 function savedFolds(text: string | null): Record<string, boolean> {
@@ -1768,24 +1763,6 @@ const afterCommit = Effect.callback<void>((resume) => {
   queueMicrotask(() => resume(Effect.void));
 });
 
-// A drawing Leaf's presentation waits on (`pending-task`): the first arrival's, while
-// the authored source shows through, and then each file's own, so a file one cause
-// opens lands as that cause's work and not as another's that is still rendering. The
-// view issues it on the authored slot until the files stand drawn, then on a file's
-// fold only while the file renders, and the task settles as the draw that drops it
-// commits.
-const Preparing = Mount.make(
-  "PrepareDiffDrawing",
-  { args: { host: ElementNode } },
-  (_node: HTMLElement, { host }) => {
-    const { promise, resolve } = Promise.withResolvers<void>();
-    return Effect.sync(() => host.dispatchEvent(new PendingTaskEvent(promise))).pipe(
-      Effect.andThen(Effect.never),
-      Effect.ensuring(Effect.sync(() => resolve())),
-    );
-  },
-);
-
 type Step = { readonly id: number; readonly ready: boolean };
 
 // The gesture behind a step waiting on its destination, captured as the step arrives
@@ -2109,16 +2086,18 @@ const Connect = Mount.makeStream(
                 revealing.splice(revealing.indexOf(reveal), 1);
                 reveal.done();
               }
-              // The files shown, their folds, whether their rows have loaded, and their
-              // expanded gaps, which seat threads: an unloaded, closed, or collapsed gap
-              // seats none on its lines, so Leaf asks for the seats again. Expand all
-              // folds every file in one draw, which asks once.
+              // The files shown, whether each seats threads on its lines, and their
+              // expanded gaps: a file closed or still loading its rows seats none, nor
+              // does a collapsed gap, so Leaf asks for the seats again once a file both
+              // stands open and holds its rows. A file opening ahead of its rows changes
+              // no seat, so Expand all, which folds every file in one draw and loads
+              // their rows in another, asks once.
               const seating = (files: readonly ConnectFile[]) =>
                 files
                   .filter((file) => !file.filtered)
                   .map(
                     (file) =>
-                      `${file.path}\t${file.open}\t${file.loaded}\t${file.expanded}`,
+                      `${file.path}\t${file.open && file.loaded}\t${file.expanded}`,
                   )
                   .join("\n");
               if (seating(was.files) !== seating(next.files)) layoutChanged(host);
@@ -2639,7 +2618,7 @@ function fileEntry(
   const textual = kept || !verified || "error" in source || summary.hunkCount !== 0;
   const fold = h.details.key("fold").ref(FoldRef.at(path)).class("lf-diff-fold");
   const body = textual
-    ? (preparing ? fold.onMount(Preparing({ host })) : fold)
+    ? (preparing ? fold.onMount(HoldPresentation({ host })) : fold)
         // Open as it arrives; from then on the fold is the browser's, which no draw
         // writes.
         .attr("open", openAtFirst ? "" : undefined)
@@ -3016,7 +2995,9 @@ function view(h: H, props: DiffProps, model: DiffModel) {
     : !ready
       ? // Until the files stand drawn, the authored source shows through, and Leaf's
         // presentation waits on their drawing as one preparation.
-        body.children(h.slot.key("authored").onMount(Preparing({ host: props.host })))
+        body.children(
+          h.slot.key("authored").onMount(HoldPresentation({ host: props.host })),
+        )
       : records && derived.entries.length === 0
         ? // Two compared texts that are the same have no files, and say so where
           // the files would stand.
@@ -3209,8 +3190,7 @@ export const Diff = Html.component({
           : [],
     ),
   update: {
-    Searched: ($, { query, hold }) =>
-      $.evolve({ query, hold }).run(keepQuery($.props, query)),
+    Searched: ($, { query, hold }) => $.evolve({ query, hold }).run(keepQuery(query)),
     PressedSearchKey: ($) =>
       $.run(HtmlCommand.focus(SearchRef, noop)).run(
         HtmlCommand.scrollIntoView(SearchRef, noop, { block: "nearest" }),
@@ -3218,7 +3198,7 @@ export const Diff = Html.component({
     PressedClearFilter: ($) =>
       $.evolve({ query: "", hold: "" }).run(
         ReturnFocus.make({ host: $.props.host, toSearch: true }),
-        keepQuery($.props, ""),
+        keepQuery(""),
       ),
     PressedLeaveFilter: ($) =>
       $.run(ReturnFocus.make({ host: $.props.host, toSearch: false })),
@@ -3240,7 +3220,7 @@ export const Diff = Html.component({
         rendered: open ? inView($.props, $.model, paths) : $.model.rendered,
       }).run(
         Announce.make({ words: `${open ? "Expanded" : "Collapsed"} all files` }),
-        keepFolds($.props, folds),
+        keepFolds(folds),
       );
     },
     ToggledFile: ($, { path, open }) => {
@@ -3252,13 +3232,13 @@ export const Diff = Html.component({
         folds,
         rendered: open ? inView($.props, $.model, [path]) : $.model.rendered,
       });
-      return was?.open === open ? next : next.run(keepFolds($.props, folds));
+      return was?.open === open ? next : next.run(keepFolds(folds));
     },
     RevealedFile: ($, { path }) =>
       $.props.singleFile
         ? $.evolve({ active: path, rendered: inView($.props, $.model, [path]) })
         : $.model.query
-          ? $.evolve({ query: "", hold: "" }).run(keepQuery($.props, ""))
+          ? $.evolve({ query: "", hold: "" }).run(keepQuery(""))
           : $.model,
     PressedExpand: ($, { path, gapKey, direction, start, end }) => {
       const nextRanges = mergeRanges($.model.expanded[path], [{ start, end }]);
@@ -3266,7 +3246,7 @@ export const Diff = Html.component({
       const next = $.evolve({
         expanded: applied.expanded,
         rendered: applied.rendered,
-      }).run(keepExpanded($.props, applied.expanded));
+      }).run(keepExpanded(applied.expanded));
       if (!applied.remaining && applied.firstRevealed)
         return next.run(HtmlCommand.focus(LineRef.at(applied.firstRevealed), noop));
       if (applied.remaining && direction !== "both" && !applied.remaining.chunked)
@@ -3283,7 +3263,7 @@ export const Diff = Html.component({
       return $.evolve({
         expanded: applied.expanded,
         rendered: applied.rendered,
-      }).run(keepExpanded($.props, applied.expanded));
+      }).run(keepExpanded(applied.expanded));
     },
     RenderedFile: ($, { path, rendering }) =>
       $.evolve({ rendered: (rendered) => ({ ...rendered, [path]: rendering }) }),
@@ -3333,7 +3313,7 @@ export const Diff = Html.component({
         folds,
         active: (active) => ($.props.singleFile ? path : active),
         rendered: inView($.props, $.model, [path]),
-      }).run(keepFolds($.props, folds));
+      }).run(keepFolds(folds));
     },
     CheckedStep: ($, { id, stands }) => {
       const step = $.model.step;
@@ -3389,9 +3369,9 @@ defineWidget("lf-diff", Diff, {
       pinned: !closestAcross(host, ".lf-chrome"),
       // Drawn files offer Comment while a surface is registered.
       commentable: Boolean(threadSurface(host).open),
-      savedQuery: tabStore.get(queryKey(host.id)),
-      savedFolds: tabStore.get(foldsKey(host.id)),
-      savedExpanded: tabStore.get(expandedKey(host.id)),
+      savedQuery: keptInTab(host, "filter"),
+      savedFolds: keptInTab(host, "folds"),
+      savedExpanded: keptInTab(host, "expanded"),
       notes: [...host.querySelectorAll<HTMLElement>(":scope > lf-diff-note")].map(
         (node) => ({
           node,

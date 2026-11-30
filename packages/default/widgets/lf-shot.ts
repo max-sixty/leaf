@@ -1,18 +1,24 @@
+import { Component } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
-import { tabStore } from "/runtime/widget-api.js";
+import { keptInTab } from "/runtime/widget-api.js";
 import "/vendor/webawesome-views.js";
 import {
-  inspectionKey,
   isView,
   readAttributes,
   savedInspection,
   Shot,
+  shotQueries,
+  watchedAttributes,
 } from "./shot-component.js";
 
 let nextOptionsId = 0;
 const optionsIds = new WeakMap<HTMLElement, string>();
-defineWidget("lf-shot", Shot, {
-  inputs: (host) => {
+defineWidget("lf-shot", Component.provide(Shot, shotQueries), {
+  inputs: (host, reread, signal) => {
+    // A script that restates the pair or its facts makes the shot read them again.
+    const restated = new MutationObserver(reread);
+    restated.observe(host, { attributes: true, attributeFilter: watchedAttributes });
+    signal.addEventListener("abort", () => restated.disconnect());
     let optionsId = optionsIds.get(host);
     if (!optionsId) {
       do optionsId = `lf-shot-options-${++nextOptionsId}`;
@@ -25,7 +31,7 @@ defineWidget("lf-shot", Shot, {
       optionsId,
       attributes: readAttributes(host),
       opening: isView(opening) ? opening : "slider",
-      saved: savedInspection(tabStore.get(inspectionKey(host.id))),
+      saved: savedInspection(keptInTab(host, "inspection")),
       reservedWidth: Number(host.dataset.lfMediaWidth ?? 0),
       reservedHeight: Number(host.dataset.lfMediaHeight ?? 0),
     };

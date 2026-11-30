@@ -148,7 +148,7 @@ export function observeUserView() {
     void fetch(pageUrl("api/user-view"), {
       method: "POST",
       // The runtime it names keeps a tab from before an update from describing the
-      // page a newer runtime draws (`_runtime_gate`).
+      // page a newer runtime draws (`http_routes.runtime_gate`).
       headers: layerHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ ...view, checks }),
       keepalive,

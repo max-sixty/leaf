@@ -160,7 +160,7 @@
    space, which a transformed ancestor scales, so each length crosses by the reference's
    scale, and `fit` is handed lengths in that space, as CSS sizes the surface in it. */
 
-import { scrollAxes } from "../../dom/element-frame.js";
+import { scrollAxes } from "../../dom/element-axes.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import {
   carried,

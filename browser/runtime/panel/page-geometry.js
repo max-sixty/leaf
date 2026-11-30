@@ -29,7 +29,7 @@ import { closestAcross } from "../lib/shadow-tree.js";
  * pointer: typeof import("../base/pointer.js").pointerAt,
  * designMode: Pick<DesignMode, "active" | "target" | "inspectElement" | "name">,
  * pointerModeActive: () => boolean,
- * targetPaint: Pick<typeof import("../readings/target-paint.js"), "clearAim" | "geometryChanged" | "labelAim" | "paintAim" | "shifted">,
+ * targetPaint: Pick<typeof import("../readings/target-paint.js"), "clearAim" | "geometryChanged" | "labelAim" | "paintAim">,
  * shiftDrawings: () => unknown, queueLegend: DesignMode["queueLegend"],
  * legendScrolled: DesignMode["legendScrolled"],
  * activeActionAnchor: () => import("../../types/domain.js").Anchor | null,
@@ -122,7 +122,7 @@ export function createPageGeometry({
   function pageScrolled() {
     refreshAnchorHover?.();
     refreshAim();
-    targetPaint.shifted();
+    targetPaint.geometryChanged();
     shiftDrawings();
     legendScrolled();
     if (activeActionAnchor()) queueActionPlacement();

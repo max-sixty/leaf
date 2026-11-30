@@ -99,7 +99,7 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
     expect(page.locator("main")).to_be_visible()
     tab_store = page.evaluate(
         """async () => {
-          const { tabStore } = await window.__lfWidgetApi();
+          const { tabStore } = await window.__lfCheckApi();
           return {
             read: tabStore.read('refused'),
             wrote: tabStore.set('refused', '1'),

@@ -512,7 +512,7 @@ let home: Element | null = null;
 // holds, and a reading is new each time it is read.
 let face: ChromeView<PreviewFaceProps> | null = null;
 // The face's latest draw, which resolves once it has committed.
-let faceDrawn: Promise<boolean> = Promise.resolve(true);
+let faceDrawn: Promise<void> = Promise.resolve();
 let held: Fit = whole(null);
 // The reading the face was last given.
 let drawn: Reading | null = null;

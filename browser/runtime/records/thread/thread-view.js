@@ -1,5 +1,4 @@
-// Compiled from thread-view.ts by build/typescript.mjs; edit that file.
-/* The view of a whole thread, which its owner (thread-card.js, `ThreadView`) mounts into
+/* Compiled from thread-view.ts by build/typescript.mjs; edit that file. */ /* The view of a whole thread, which its owner (thread-card.js, `ThreadView`) mounts into
    the node its container places, `.lf-page-thread`, and the parts of it a container
    stands apart.
 
@@ -41,11 +40,14 @@ import { measure } from "../../lib/shown-box.js";
 import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
 import { Adopt } from "../../readings/effect-root.js";
 import { DeclareKeys, DeclaredKeysSchema } from "../../dom/keyboard/scopes.js";
-import { ThreadMessages } from "./transcript.js";
-import { NewsHeader, NewsNotice } from "./held-news.js";
+import { ThreadMessages,                      } from "./transcript.js";
+import { NewsHeader, NewsNotice,                      } from "./held-news.js";
 
-const isFunction = (value) => typeof value === "function";
-const isObject = (value) => typeof value === "object" && value !== null;
+
+const isFunction = (value         )                                         =>
+  typeof value === "function";
+const isObject = (value         )                  =>
+  typeof value === "object" && value !== null;
 
 // ---------------------------------------------------------------------------
 // The settlement
@@ -63,6 +65,7 @@ const SettlementProps = Schema.Struct({
   label: Schema.String,
   keys: DeclaredKeysSchema,
 });
+
 
 export const ThreadSettlement = Html.component({
   name: "ThreadSettlement",
@@ -126,31 +129,50 @@ export const NextUnread = Html.component({
 
 /** What the words the thread is about read as (thread-card.js, `quoteReading`). */
 
+
+
+
+
+
+
+
+
 const ThreadCardProps = Schema.Struct({
   // The container's head line, where it stands in the thread.
-  line: Schema.NullOr(Schema.declare((value) => isObject(value))),
+  line: Schema.NullOr(Schema.declare((value)                       => isObject(value))),
   // Whether a box scrolls the messages, which the jumps stand over.
   scrolls: Schema.Boolean,
-  quote: Schema.NullOr(Schema.declare((value) => isObject(value))),
+  quote: Schema.NullOr(
+    Schema.declare((value)                        => isObject(value)),
+  ),
   // Whether the quote shows, and whether its label names the headings over words with
   // no place of their own (thread-card.js, `ThreadOutlets`, `quote`).
   quoteShown: Schema.Boolean,
   quoteTrail: Schema.Boolean,
   quoteId: Schema.String,
-  transcript: Schema.declare((value) => isObject(value)),
+  transcript: Schema.declare((value)                           => isObject(value)),
   // Whether a head line holds the notice and the settlement, outside the thread or in
   // it; else they stand in its body.
   lined: Schema.Boolean,
   // The notice and the settlement, where they stand in the thread's body.
-  news: Schema.NullOr(Schema.declare((value) => isObject(value))),
+  news: Schema.NullOr(
+    Schema.declare((value)                                                =>
+      isObject(value),
+    ),
+  ),
   // Where the notice stands on the first header's line (held-news.js, `NewsHeader`).
   newsHeader: Schema.NullOr(NewsHeader),
   settlement: Schema.NullOr(SettlementProps),
   // The composer's reply row, where it stands in the thread.
-  reply: Schema.NullOr(Schema.declare((value) => isObject(value))),
+  reply: Schema.NullOr(
+    Schema.declare((value)                       => isObject(value)),
+  ),
   // Who keeps the room the reply holds (reply-continuity.js).
-  gap: Schema.declare((value) => isFunction(value)),
+  gap: Schema.declare((value)                                       =>
+    isFunction(value),
+  ),
 });
+
 
 const ThreadCardMessage = UiSchema.TaggedEnum({
   RequestedEditTranscript: { key: Schema.String },
@@ -176,17 +198,20 @@ export const ThreadCardEvent = UiSchema.TaggedEnum({
   RequestedJump: { to: Schema.Literals(["start", "end"]) },
 });
 
+
+
+
 // The room the reply keeps, which its keeper writes (reply-continuity.js).
 const PlaceGap = Mount.make(
   "ThreadCardView.gap",
   {
     args: {
-      gap: Schema.declare((value) => isFunction(value)).pipe(
-        Schema.overrideToEquivalence(Equivalence.strictEqual),
-      ),
+      gap: Schema.declare((value)                                       =>
+        isFunction(value),
+      ).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual)),
     },
   },
-  (node, { gap }) =>
+  (node             , { gap }) =>
     Effect.sync(() => {
       gap(node);
       return Component.noop;
@@ -203,8 +228,8 @@ const PlaceGap = Mount.make(
 const MeasureQuote = Mount.makeStream(
   "ThreadCardView.quote",
   { args: { open: Schema.Boolean, words: Schema.String } },
-  (quote, args, changes) =>
-    Stream.callback((queue) =>
+  (quote             , args, changes) =>
+    Stream.callback     ((queue) =>
       Effect.gen(function* () {
         let drawn = args;
         const fit = () => {
@@ -249,7 +274,11 @@ const MeasureQuote = Mount.makeStream(
 // open sends, takes a line the label already holds rather than growing the head under
 // the user's controls. A container standing beside the words, as a margin card's bracket
 // does, already shows where they stand, so there they go unnamed.
-function quoteView(h, props, model) {
+function quoteView(
+  h   ,
+  props                 ,
+  model                                           ,
+) {
   const { quote, quoteShown, quoteTrail, quoteId } = props;
   const head = h.header
     .key("quote")
@@ -317,7 +346,7 @@ function quoteView(h, props, model) {
 // (thread-card.js, the header). The start's comes before the quote and the transcript
 // in the thread's body and the end's after them, so in a box that scrolls the whole
 // thread, the start's sticks from the box's first scroll.
-const jump = (h, to) =>
+const jump = (h   , to                 ) =>
   actionPress(h, "mark", "lf-thread-jump", undefined, {
     action: to === "start" ? "first-message" : "latest-message",
   })

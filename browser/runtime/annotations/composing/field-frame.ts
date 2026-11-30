@@ -36,8 +36,14 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import type { Hint, HintView, HintWords } from "../../records/composition-input.js";
 import { Adopt, SameNode } from "../../readings/effect-root.js";
-import { actionPress, pressAttributes } from "../../lib/controls.js";
+import {
+  actionPress,
+  pressAttributes,
+  selectableAttributes,
+} from "../../lib/controls.js";
+import { NOTICE_PRESS } from "../../transport/notifications.js";
 import { counted } from "../../lib/words.js";
 import { restArming } from "../../lib/rest-arming.js";
 import { DeclareKeys, DeclaredKeysSchema } from "../../dom/keyboard/scopes.js";
@@ -76,7 +82,9 @@ const SendProps = Schema.Struct({
 export type SendProps = typeof SendProps.Type;
 
 const FrameProps = Schema.Struct({
-  editor: SameNode,
+  // The box's own nodes the field holds, which the frame never draws: its editor, then
+  // any of its owner's beside the words.
+  nodes: Schema.Array(SameNode),
   send: Schema.NullOr(SendProps),
   // Whether the box holds words (`data-lf-words`).
   words: Schema.Boolean,
@@ -85,14 +93,15 @@ const FrameProps = Schema.Struct({
   sentMedia: Schema.Boolean,
   // The microphone: where a dictation stands (dictation.js), and the error it last
   // failed with, if any, `no-speech` where it heard nothing, which the microphone says
-  // no more of than Retry; the words it says meanwhile; whether it stands; and the keys
-  // that press it.
+  // no more of than Retry; the words it says meanwhile; whether it stands, and whether
+  // a press of it would do nothing now; and the keys that press it.
   dictation: Schema.NullOr(
     Schema.Struct({
       phase: Schema.Literals(["idle", "starting", "listening", "stopping"]),
       failure: Schema.NullOr(Schema.String),
       status: Schema.String,
       hidden: Schema.Boolean,
+      disabled: Schema.Boolean,
       keys: DeclaredKeysSchema,
     }),
   ),
@@ -130,6 +139,7 @@ const FrameMessage = UiSchema.TaggedEnum({
   PressedMediaRemove: { index: Schema.Number },
   PressedStrokeUndo: {},
   PressedDrawingRemove: {},
+  PressedDictate: {},
   PointedSend: {},
   ArmedSend: {},
   LeftSend: {},
@@ -154,6 +164,7 @@ const FrameEvent = UiSchema.TaggedEnum({
   RequestedRemoveMedia: { index: Schema.Number },
   RequestedUndoStroke: {},
   RequestedRemoveDrawing: {},
+  RequestedDictate: {},
 });
 export type FrameEventType = (typeof FrameEvent)["Type"];
 
@@ -345,7 +356,7 @@ const shelf = (h: H, { drawing, media, sentMedia }: FrameProps) => {
 // one listening, wait for one stopping, or try again after one failed. A dictation that
 // failed hearing nothing says no more than Retry.
 const microphone = (h: H, dictation: NonNullable<FrameProps["dictation"]>) => {
-  const { phase, failure, status, hidden } = dictation;
+  const { phase, failure, status, hidden, disabled } = dictation;
   const live = phase === "starting" || phase === "listening";
   const state =
     phase !== "idle"
@@ -362,12 +373,14 @@ const microphone = (h: H, dictation: NonNullable<FrameProps["dictation"]>) => {
         : "Dictate";
   return actionPress(h, "symbol", "lf-compose-dictate", label, { action: "dictate" })
     .attr("hidden", hidden ? "" : undefined)
+    .attr("aria-disabled", disabled ? "true" : undefined)
     .attr("data-lf-disc", "")
     .attr("data-lf-tone", state === "failed" ? "negative" : undefined)
     .attr("data-lf-dictation", state ?? undefined)
     .attr("aria-pressed", live ? "true" : "false")
     .attr("aria-description", status || undefined)
     .on("mousedown", () => undefined, keepsFocus)
+    .on("click", FrameMessage.PressedDictate())
     .onMount(DeclareKeys({ declared: dictation.keys }));
 };
 
@@ -387,6 +400,13 @@ export const CompositionFrame = Html.component({
       $.emit(FrameEvent.RequestedRemoveMedia({ index })),
     PressedStrokeUndo: ($) => $.emit(FrameEvent.RequestedUndoStroke()),
     PressedDrawingRemove: ($) => $.emit(FrameEvent.RequestedRemoveDrawing()),
+    // A press asks for a dictation only of a microphone that stands and would act.
+    PressedDictate: ($) => {
+      const mic = $.props.dictation;
+      return mic && !mic.hidden && !mic.disabled
+        ? $.emit(FrameEvent.RequestedDictate())
+        : $;
+    },
     PointedSend: ($) => $.evolve({ send: "pointed" }),
     ArmedSend: ($) => $.evolve({ send: "armed" }),
     LeftSend: ($) => $.evolve({ send: "away" }),
@@ -412,7 +432,7 @@ export const CompositionFrame = Html.component({
         .attr("data-lf-words", props.words ? "" : undefined)
         .attr("data-lf-send-pointed", model.send === "away" ? undefined : "")
         .attr("data-lf-send-armed", model.send === "armed" ? "" : undefined)
-        .onMount(Adopt({ nodes: [props.editor] }))
+        .onMount(Adopt({ nodes: props.nodes }))
         .children(
           props.sentMedia ? shelf(h, props) : null,
           send
@@ -458,4 +478,118 @@ export const SendSeat = Html.component({
   init: () => ({}),
   update: { PressedSend: ($) => $.emit(SendSeatEvent.RequestedSend()) },
   view: (h) => sendPress(h, h.props, false, SendSeatMessage.PressedSend()),
+});
+
+/** Words of a box's owner's own (records/composition-input.js, `Hint`): `view` draws
+ *  `data`, which is the view's to draw. */
+export const hint = <D>(view: HintView<D>, data: D): Hint => ({
+  view: view as HintView<unknown>,
+  data,
+});
+const HintWordsSchema = Schema.declare<HintWords>(
+  (value): value is HintWords =>
+    typeof value === "string" || (typeof value === "object" && value !== null),
+);
+const drawHint = (h: Html.H<never>, words: HintWords) =>
+  typeof words === "string" ? words : words.view(h, words.data);
+
+const HintProps = Schema.Struct({
+  // Whether the placeholder says more than its plain words, which the field draws itself
+  // while this one stands out of its slot.
+  rich: Schema.Boolean,
+  lead: HintWordsSchema,
+  words: HintWordsSchema,
+  // What entering the box does, the key that enters or sends it, and where Return
+  // sends a box that holds lines, the key for a new line.
+  entering: Schema.String,
+  key: Schema.String,
+  line: Schema.String,
+});
+export type HintProps = typeof HintProps.Type;
+
+/** The box's placeholder as it says more than its plain words (input.js, `paint`),
+ *  slotted into the editor's placeholder (text-field.js), which hides it from assistive
+ *  technology, as the field reads its words as its `aria-placeholder`. While the
+ *  placeholder says only its plain words, the span stands out of the slot, so the field
+ *  draws them itself. */
+export const BoxHint = Html.component({
+  name: "BoxHint",
+  props: HintProps,
+  model: Schema.Struct({}),
+  message: UiSchema.TaggedEnum({}),
+  events: UiSchema.TaggedEnum({}),
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) => {
+    const { rich, lead, words, entering, key, line } = h.props;
+    return h.span
+      .class("lf-compose-placeholder")
+      .attr("slot", rich ? "placeholder" : undefined)
+      .children(
+        ...(rich
+          ? [
+              h.span.class("lf-compose-placeholder-lead").children(drawHint(h, lead)),
+              h.span.class("lf-compose-placeholder-words").children(drawHint(h, words)),
+              h.span.class("lf-compose-placeholder-enters").children(entering),
+              h.kbd.class("lf-key-badge").children(key),
+              line
+                ? h.span
+                    .class("lf-compose-placeholder-line")
+                    .children(
+                      `· ${NEW_LINE} `,
+                      h.kbd.class("lf-key-badge").children(line),
+                    )
+                : null,
+            ]
+          : []),
+      );
+  },
+});
+
+// The box's own press at rest (input.js, `enters`): its word and the keys that make it.
+const RestPressProps = Schema.Struct({
+  press: Schema.NullOr(
+    Schema.Struct({ word: Schema.String, keys: Schema.Array(Schema.String) }),
+  ),
+});
+export type RestPressProps = typeof RestPressProps.Type;
+const RestPressMessage = UiSchema.TaggedEnum({ Pressed: {} });
+const RestPressEvent = UiSchema.TaggedEnum({ RequestedPress: {} });
+
+/** The box's own press at rest, at its placeholder's far end, in the field's `end` slot
+ *  (text-field.js), as the entering word and its key are, so it stands only while the
+ *  box's words do, and reads in their face. Its mousedown keeps the caret and focus
+ *  where they are, and the press keeps the notice that offers it
+ *  (transport/notifications.js, `NOTICE_PRESS`). A pointer presses it where it reads,
+ *  and a key through the press's own command, so it takes no tab stop; a touchscreen,
+ *  shown no keys, is shown no press either (input.js, `enters`). With no press, the span
+ *  stands hidden out of the slot. */
+export const RestPress = Html.component({
+  name: "RestPress",
+  props: RestPressProps,
+  model: Schema.Struct({}),
+  message: RestPressMessage,
+  events: RestPressEvent,
+}).make({
+  init: () => ({}),
+  update: { Pressed: ($) => $.emit(RestPressEvent.RequestedPress()) },
+  view: (h) => {
+    const { press } = h.props;
+    if (!press) return h.span.attr("hidden", "");
+    return h.span
+      .attrs(selectableAttributes("button", "lf-compose-press", "inline"))
+      .attr("slot", "end")
+      .attr("data-lf-hint", "")
+      .attr("tabindex", "-1")
+      .attr(NOTICE_PRESS, "")
+      .on("mousedown", () => undefined, keepsFocus)
+      .on("click", RestPressMessage.Pressed())
+      .children(
+        h.span.class("lf-compose-press-word").children(press.word),
+        press.keys.length
+          ? KeySequence(h, keySequenceModel(neutralSteps(press.keys)))
+          : null,
+      );
+  },
 });

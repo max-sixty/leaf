@@ -51,7 +51,11 @@
    a flush (`Renderer.Root`'s `send` and `setProps` return nothing), and a microtask
    queued after the call that queued the flush runs once that flush has committed,
    unless an update asked for a view transition (`$.viewTransition`), whose commit
-   waits for the browser to start it. No view Leaf mounts asks for one. */
+   waits for the browser to start it. No view Leaf mounts asks for one. By then each
+   Mount that writes as its args arrive has written what the draw gave it, since the
+   flush hands a Mount its args and starts a new one synchronously, as a thread's
+   message words are written (records/thread/transcript.ts, `Words`). A Mount that
+   writes a microtask later, as `Keys` does (effect-widget.ts), may not have. */
 import {
   BrowserHost,
   Cause,
@@ -122,39 +126,42 @@ export const mountRoot = <Props, Model, Msg, Events, R>(
 // no view transition holds the commit back (above).
 const afterDraw = <T>(then: () => T) => Promise.resolve().then(then);
 
-type Keep = NonNullable<Parameters<typeof holdFocus>[1]>;
-type StandIns = Parameters<NonNullable<ReturnType<typeof holdFocus>>>;
+type Keep = NonNullable<Parameters<typeof holdFocus>[1]> & {
+  standIns?: Parameters<NonNullable<ReturnType<typeof holdFocus>>>;
+};
 
 /** Keeps where the user is in `scope` across each draw of a view drawn there. `drawn`,
  *  called in the task that started a draw, holds the node the user is on
  *  (dom/focus.js, `holdFocus`, with `keep`'s options) and, once the draw has
  *  committed, puts them back as that hold's restore says: where the draw took their
- *  node away, on the node `keep`'s key marks now, else on `standIns`, else nowhere. A
- *  draw started before the last one's draw committed carries that one's hold where it
- *  finds the user already gone, and only the latest restores, then runs `drawn` (the
- *  owner's work after its draws), in the same task, so no newer draw comes between.
- *  `drawn`'s promise resolves after that, with whether its draw was the latest, and
- *  `committed` gives the latest draw's promise while it is pending, and a resolved one
- *  where none is. `cancel` drops a hold whose draw won't come, as a view closed before
- *  its flush. */
-export function keepAcross(scope: Element, keep: Keep = {}, latest?: () => void) {
+ *  node away, on the node `keep`'s key marks now, else on `keep`'s `standIns`, else
+ *  nowhere. A draw started before the last one's draw committed carries that one's hold
+ *  where it finds the user already gone, and only the latest restores, then runs
+ *  `latest` (the owner's work after its draws), in the same task, so no newer draw
+ *  comes between. `drawn`'s promise resolves after that, and `committed` gives the
+ *  latest draw's promise while it is pending, and a resolved one where none is.
+ *  `cancel` drops a hold whose draw won't come, as a view closed before its flush. */
+export function keepAcross(
+  scope: Element,
+  { standIns = [], ...keep }: Keep = {},
+  latest?: () => void,
+) {
   let pending:
-    | { restore: ReturnType<typeof holdFocus>; drawn: Promise<boolean> }
+    | { restore: ReturnType<typeof holdFocus>; drawn: Promise<void> }
     | undefined;
   return {
-    drawn(...standIns: StandIns): Promise<boolean> {
+    drawn(): Promise<void> {
       const restore = holdFocus(scope, keep) ?? pending?.restore ?? null;
-      const drawn: Promise<boolean> = afterDraw(() => {
-        if (pending?.drawn !== drawn) return false;
+      const drawn: Promise<void> = afterDraw(() => {
+        if (pending?.drawn !== drawn) return;
         pending = undefined;
         restore?.(...standIns);
         latest?.();
-        return true;
       });
       pending = { restore, drawn };
       return drawn;
     },
-    committed: () => pending?.drawn ?? Promise.resolve(true),
+    committed: () => pending?.drawn ?? Promise.resolve(),
     cancel() {
       pending = undefined;
     },
@@ -166,21 +173,20 @@ let chromeMounts = 0;
 /** A view of the runtime's own chrome (`mountChrome`), drawn with `Props` and given
  *  messages of `Msg`. */
 export type ChromeView<Props, Msg = never> = {
-  draw(props: Props, ...standIns: StandIns): Promise<boolean>;
-  send(message: Msg, ...standIns: StandIns): Promise<boolean>;
-  committed(): Promise<boolean>;
+  draw(props: Props): Promise<void>;
+  send(message: Msg): Promise<void>;
+  committed(): Promise<void>;
   close(): void;
 };
 
 /** A view of the runtime's own chrome that asks for no services, drawn into
- *  `container`, an empty node the caller owns. `draw(props, ...standIns)` mounts
- *  `component` on its first call, which draws at once, so its nodes stand as `draw`
- *  returns, and gives the root `props` on each later one, which draws in Effect UI's
- *  flush; across a later draw the user keeps their place in `container` (`keepAcross`,
- *  with `keep`), and its promise says, once it has committed, whether it was the
- *  latest. `send` gives the root a message, its draw kept the same way, and
- *  `committed` resolves once the latest draw has committed. `close` frees `container`
- *  at once. `onEmit` hears the root's events. A throw in it is the owner's defect,
+ *  `container`, an empty node the caller owns. `draw(props)` mounts `component` on its
+ *  first call, which draws at once, so its nodes stand as `draw` returns, and gives the
+ *  root `props` on each later one, which draws in Effect UI's flush; across a later
+ *  draw the user keeps their place in `container` (`keepAcross`, with `keep`), and its
+ *  promise resolves once that draw has committed. `send` gives the root a message, its
+ *  draw kept the same way, and `committed` resolves once the latest draw has committed.
+ *  `close` frees `container` at once. `onEmit` hears the root's events. A throw in it is the owner's defect,
  *  reported as a listener's throw is, and the view stays; Effect UI would fail the root
  *  for it. A root that fails stands as an empty box, and its failure is reported as an
  *  uncaught error is, so the page goes on without the view; `onFailure` hears that it
@@ -211,10 +217,10 @@ export function mountChrome<Props, Model, Msg, Events>(
   const keeper = keepAcross(container, keep);
   let root: Renderer.Root<Model, Msg, Props> | null = null;
   return {
-    draw(props: Props, ...standIns: StandIns): Promise<boolean> {
+    draw(props: Props): Promise<void> {
       if (root) {
         root.setProps(props);
-        return keeper.drawn(...standIns);
+        return keeper.drawn();
       }
       root = Effect.runSync(
         mountRoot(component, props, container, {
@@ -235,11 +241,11 @@ export function mountChrome<Props, Model, Msg, Events>(
           },
         }).pipe(Scope.provide(scope)),
       );
-      return Promise.resolve(true);
+      return Promise.resolve();
     },
-    send(message: Msg, ...standIns: StandIns): Promise<boolean> {
+    send(message: Msg): Promise<void> {
       root?.send(message);
-      return keeper.drawn(...standIns);
+      return keeper.drawn();
     },
     committed: keeper.committed,
     // Closing takes the view's nodes away at once and lets each of its Mounts finish

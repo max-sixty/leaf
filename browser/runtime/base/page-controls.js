@@ -1,5 +1,4 @@
-// Compiled from page-controls.ts by build/typescript.mjs; edit that file.
-/* The page's controls as the lines of a menu, which the floating panel's menu draws
+/* Compiled from page-controls.ts by build/typescript.mjs; edit that file. */ /* The page's controls as the lines of a menu, which the floating panel's menu draws
  * (panel/floating-panel.js) without naming any of them.
  *
  * A module registers each control it offers once, as one row: its `label` (for a row
@@ -29,7 +28,8 @@
 import { signal } from "/vendor/signals-core.js";
 import { afterScript } from "./rendering.js";
 
-const EMPTY = Object.freeze([]);
+
+const EMPTY                    = Object.freeze([]);
 
 // Where each contributor's rows stand, among the others'.
 export const PAGE_CONTROL_RANK = Object.freeze({
@@ -52,6 +52,8 @@ export const PAGE_CONTROL_RANK = Object.freeze({
   exit: 120,
 });
 
+
+
 // What a row is about, which decides where a menu built from rows puts it: on the menu
 // itself (`page`), behind its Navigate or Annotations entry, or, for a keyboard's
 // convenience for where the reader stands, such as Resume writing (`keys`), behind
@@ -60,14 +62,34 @@ export const PAGE_CONTROL_RANK = Object.freeze({
 // preview or Leaf the page runs (`about`) stands in About this page alone, which lists
 // every row that copies (panel/page-inspection.js); the user chose that over
 // each such copy also standing in the menu.
-const rows = new Map();
+const rows                                                  = new Map();
 let sequence = 0;
 const revision = signal(0);
 
-const read = (value) => (typeof value === "function" ? value() : value);
+const read =                                                                    (
+  value               ,
+)    => (typeof value === "function" ? value() : value);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /** Register one row of the page's controls. */
-export function registerPageControl(row) {
+export function registerPageControl(row             ) {
   if (!row.key || !Number.isFinite(row.rank) || !row.label)
     throw new TypeError(
       `Page control ${row.key} needs a key, a numeric rank and a label`,

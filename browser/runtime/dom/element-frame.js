@@ -1,5 +1,4 @@
-// Compiled from element-frame.ts by build/typescript.mjs; edit that file.
-/* This module owns the frame an element's content coordinates live in, in the
+/* Compiled from element-frame.ts by build/typescript.mjs; edit that file. */ /* This module owns the frame an element's content coordinates live in, in the
  * viewport: its CSS border box (element-axes.js, `elementBorderFrame`), the intrinsic
  * pixels of replaced content, or SVG user units; and the conversion of a viewport
  * movement into a scroller's own offsets. Drawing records points in these frames, so
@@ -9,14 +8,21 @@ import { shownBox } from "./geometry.js";
 import { elementBorderFrame, scrollAxes } from "./element-axes.js";
 import { chromeRoot } from "../base/chrome.js";
 
+
+
 // Resolve the browser's computed two-component <position> in the free space left
 // around replaced content. Only percentage units acquire a signed pixel basis here;
 // the browser still parses and evaluates CSS math, including min/max/clamp. A cover
 // fit can leave negative space, which a CSS containing block cannot represent. The
 // probe measures in the chrome root, where no reading of the page hears it come and go.
-const nativePositions = new WeakMap();
-let positionProbe;
-function nativePosition(source, position, horizontal, vertical) {
+const nativePositions                                                   = new WeakMap();
+let positionProbe                                                                ;
+function nativePosition(
+  source         ,
+  position        ,
+  horizontal        ,
+  vertical        ,
+) {
   const key = JSON.stringify([position, horizontal, vertical]);
   const prior = nativePositions.get(source);
   if (prior?.key === key) return prior.offset;
@@ -35,10 +41,10 @@ function nativePosition(source, position, horizontal, vertical) {
     throw new TypeError(
       `Computed object-position has no second component: ${position}`,
     );
-  const pixels = (value, space) =>
+  const pixels = (value        , space        ) =>
     value.replace(
       /([-+]?(?:\d*\.)?\d+(?:e[-+]?\d+)?)%/gi,
-      (_unit, percent) => `${(Number(percent) * space) / 100}px`,
+      (_unit        , percent        ) => `${(Number(percent) * space) / 100}px`,
     );
   if (!positionProbe) {
     const measure = document.createElement("div");
@@ -70,7 +76,7 @@ function nativePosition(source, position, horizontal, vertical) {
 // with the picture. SVG's native user-space matrix carries viewBox camera pans as
 // well as scale; its viewport origin never rebases stored points. Text reflow adds pixels
 // to an HTML frame instead of stretching the points already held there.
-export function elementFrame(source) {
+export function elementFrame(source         ) {
   const box = shownBox(source);
   if (!box.width || !box.height) return null;
   if (source instanceof window.SVGGraphicsElement) {
@@ -117,7 +123,7 @@ export function elementFrame(source) {
           : null;
   if (native) {
     if (!native.width || !native.height) return null;
-    const edge = (side) =>
+    const edge = (side                                     ) =>
       Number.parseFloat(style[`border${side}Width`]) +
       Number.parseFloat(style[`padding${side}`]);
     const contentWidth = width - edge("Left") - edge("Right");
@@ -155,11 +161,11 @@ export function elementFrame(source) {
 // one-axis scroller uses that axis's projected displacement; a two-axis scroller uses
 // the inverse basis. At an edge the browser clamps one offset, so the other axis must
 // take the remaining projected movement or a rotated scroller leaves words clipped.
-export function localScrollBy(source, { x, y }) {
+export function localScrollBy(source         , { x, y }       ) {
   const axes = scrollAxes(source);
   const horizontal = source.scrollWidth > source.clientWidth;
   const vertical = source.scrollHeight > source.clientHeight;
-  const along = (axis) => {
+  const along = (axis       ) => {
     const amounts = [
       ...(x && axis.x ? [x / axis.x] : []),
       ...(y && axis.y ? [y / axis.y] : []),
@@ -170,10 +176,13 @@ export function localScrollBy(source, { x, y }) {
     );
   };
   const range = scrollRange(source);
-  const reach = (offset, current, [minimum, maximum]) =>
-    Math.max(minimum - current, Math.min(maximum - current, offset));
-  const reachLeft = (offset) => reach(offset, source.scrollLeft, range.left);
-  const reachTop = (offset) => reach(offset, source.scrollTop, range.top);
+  const reach = (
+    offset        ,
+    current        ,
+    [minimum, maximum]                  ,
+  ) => Math.max(minimum - current, Math.min(maximum - current, offset));
+  const reachLeft = (offset        ) => reach(offset, source.scrollLeft, range.left);
+  const reachTop = (offset        ) => reach(offset, source.scrollTop, range.top);
   if (!horizontal) return { left: 0, top: vertical ? reachTop(along(axes.y)) : 0 };
   if (!vertical) return { left: reachLeft(along(axes.x)), top: 0 };
   const determinant = axes.x.x * axes.y.y - axes.x.y * axes.y.x;

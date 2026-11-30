@@ -1,5 +1,4 @@
-// Compiled from scopes.ts by build/typescript.mjs; edit that file.
-/* Scopes: where a group of rows applies, registered against an element and gathered by
+/* Compiled from scopes.ts by build/typescript.mjs; edit that file. */ /* Scopes: where a group of rows applies, registered against an element and gathered by
    title for the surfaces that project them.
 
    Current location inside a surface is determined by focus, not merely that the surface is open. A view's
@@ -57,6 +56,7 @@ import {
 import { computed, effect, untracked } from "/vendor/signals-core.js";
 import {
   ariaShortcuts,
+  availabilityOwners,
   bindings,
   checked,
   commandAvailable,
@@ -71,6 +71,7 @@ import {
   titleOf,
   descriptionOf,
   live,
+  pressedButton,
   validateRows,
   word,
 } from "./bindings.js";
@@ -88,22 +89,42 @@ import { stageOf, watchOwner } from "../arrivals.js";
 import { COMMANDS } from "../../lib/widget-events.js";
 import { reportFailure } from "../../lib/failure.js";
 
+
+
+
 // `stated` is the `lfCommands` object the scope was read from, where it was.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // The scopes still owed a first paint. A declaration joins here and `reflectFirstScopes`
 // takes it out again, so one reading is owed per declaration whether that reading stands
 // or refuses it. Transient by construction: `attachScope` schedules the frame that drains
 // the set in the same breath as it adds to it.
-const unpainted = new Map();
+const unpainted = new Map                        ();
 // Native button activation belongs to the same row as its keyed invocation. Resolve
 // getters and attachments again at the press: a retained listener must not retain a
 // replaced command or invoke a control its owner no longer declares. The weak set
 // prevents duplicate listeners when one capability is attached in several places.
 const wiredButtons = new WeakSet();
-const buttonBaselines = new WeakMap();
+const buttonBaselines
+
+
+  = new WeakMap();
 const BUTTON_AVAILABILITY = Symbol("native command availability");
-const commandAvailabilityReaders = new Set();
-export function watchCommandAvailability(read) {
+const commandAvailabilityReaders                  = new Set();
+export function watchCommandAvailability(read            ) {
   commandAvailabilityReaders.add(read);
   availabilityDirty = true;
   return () => commandAvailabilityReaders.delete(read);
@@ -111,8 +132,8 @@ export function watchCommandAvailability(read) {
 const reflectCommandAvailability = () => {
   for (const read of commandAvailabilityReaders) read();
 };
-const commandScopeReaders = new Set();
-export function watchCommandScopes(read) {
+const commandScopeReaders                             = new Set();
+export function watchCommandScopes(read                       ) {
   commandScopeReaders.add(read);
   return () => commandScopeReaders.delete(read);
 }
@@ -134,26 +155,32 @@ export function watchCommandScopes(read) {
 // `PAGE_SOURCE`, which every paint marks, since their getters may read anywhere.
 const PAGE_SOURCE = Object.freeze({ page: true });
 
-const readings = new WeakMap();
-const named = new WeakMap();
-const namers = new WeakMap();
-const sourceRefs = new WeakMap();
-const refOf = (source) => {
+const readings
+
+
+  = new WeakMap();
+const named
+
+
+  = new WeakMap();
+const namers = new WeakMap                                               ();
+const sourceRefs = new WeakMap                                     ();
+const refOf = (source              ) => {
   let ref = sourceRefs.get(source);
   if (!ref) sourceRefs.set(source, (ref = new WeakRef(source)));
   return ref;
 };
-const lifetimes = new WeakSet();
-const marked = new Set();
+const lifetimes = new WeakSet         ();
+const marked = new Set              ();
 // Contribution controls have a native activation adapter that retains the projected
 // surface and gesture intent. Its registration is also the row's semantic callback, so a
 // scope projected onto its own control adds no second activation.
-const projectedOnto = (control, scope) =>
+const projectedOnto = (control         , scope       ) =>
   [...(projectedScopes.get(control)?.values() ?? [])].some(
     (projected) => scopeIdentity(projected) === scopeIdentity(scope),
   );
 // Each row with a handler, under each button it or its routes name.
-function buttonNames(source) {
+function buttonNames(source              ) {
   const [element, scopes] =
     source instanceof Element
       ? [
@@ -167,7 +194,7 @@ function buttonNames(source) {
           document.documentElement,
           [...commandScopeReaders].flatMap((read) => [...read()]),
         ];
-  const names = new Map();
+  const names = new Map                                    ();
   for (const scope of scopes) {
     if (scope.contextual || scope.sequence) continue;
     for (const row of scope.rows) {
@@ -185,7 +212,10 @@ function buttonNames(source) {
   }
   return names;
 }
-const sameNames = (before, after) =>
+const sameNames = (
+  before                                         ,
+  after                                         ,
+) =>
   before.size === after.size &&
   [...after].every(([control, now]) => {
     const was = before.get(control) ?? [];
@@ -200,12 +230,12 @@ const sameNames = (before, after) =>
     );
   });
 // Made on first ask.
-function readingOf(source) {
+function readingOf(source              ) {
   let reading = readings.get(source);
   if (!reading) {
     // The same names as before stay the same reading, so its readers read again only
     // when one moved.
-    let last = new Map();
+    let last = new Map                                    ();
     reading = computed(() =>
       followingFocus(() => {
         const next = buttonNames(source);
@@ -220,14 +250,14 @@ function readingOf(source) {
 // A mechanical change to `source`: it and the buttons it names are read again. A mark
 // asks for no frame, since a painter's is read at the tail of the frame it paints in;
 // a change outside the frame asks for one where it is reported.
-function mark(source) {
+function mark(source              ) {
   marked.add(source);
   if (source instanceof Element) dirtyElements.add(source);
   for (const control of named.get(source)?.keys() ?? []) dirtyButtons.add(control);
 }
 // Leaving the page or arriving in it marks the source. Registering reads the arrivals
 // already made, whose owners' callbacks no reading may subscribe to.
-function stand(source) {
+function stand(source         ) {
   if (lifetimes.has(source)) return;
   lifetimes.add(source);
   let registered = false;
@@ -241,7 +271,7 @@ function stand(source) {
   );
   registered = true;
 }
-function reread(source) {
+function reread(source              ) {
   mark(source);
   repaint();
 }
@@ -265,7 +295,7 @@ function takeChanges() {
 }
 // What read the source's reading stops first, its element's reflection and its buttons'
 // availability, which its mark owes a reading again, so dropping it notifies nothing.
-function retire(source) {
+function retire(source              ) {
   if (!readings.delete(source)) return;
   if (source instanceof Element) {
     tracked.get(source)?.();
@@ -277,7 +307,7 @@ function retire(source) {
   }
 }
 // Keep membership to the source's reading, and mark the buttons it names or stops naming.
-function nameButtons(source) {
+function nameButtons(source              ) {
   const now = readingOf(source);
   const before = named.get(source);
   if (now === before) return;
@@ -295,8 +325,8 @@ function nameButtons(source) {
 }
 // The commands `control` can run now: its slice of the reading of each naming source
 // that stands, in the order the sources came to name it.
-function commandsAt(control) {
-  const found = [];
+function commandsAt(control                   )                    {
+  const found                    = [];
   const refs = namers.get(control);
   for (const ref of refs ?? []) {
     const source = ref.deref();
@@ -322,7 +352,7 @@ function commandsAt(control) {
 // The one command a button answers now: the available declaration, or the first where
 // none is. Two available at once is an ambiguous button. A row that only adds a key to
 // press the button names it with no `run`, and claims nothing (control-keys.js).
-function chosenCommand(candidates) {
+function chosenCommand                         (candidates             )    {
   const available = candidates.filter(
     ({ scope, row, entry }) =>
       (!scope.when || scope.when()) &&
@@ -337,7 +367,7 @@ function chosenCommand(candidates) {
   return first ?? candidates[0];
 }
 // A button no declaration names any more gets its own attributes back.
-function releaseButton(control) {
+function releaseButton(control         ) {
   const baseline = buttonBaselines.get(control);
   if (!(control instanceof HTMLButtonElement) || !baseline) return;
   buttonAvailability.get(control)?.();
@@ -354,13 +384,13 @@ function releaseButton(control) {
 // readings and its command's predicates: a signal either reads moving marks this
 // button alone for the next frame. The effect holds the button only while it first
 // reads them, and a later run that finds the button gone disposes it.
-const buttonAvailability = new WeakMap();
-function reflectButton(control) {
+const buttonAvailability                               = new WeakMap();
+function reflectButton(control                   ) {
   buttonAvailability.get(control)?.();
   const ref = new WeakRef(control);
-  let reading = control;
+  let reading                           = control;
   // What the effect's first run threw, which it runs before `effect` returns.
-  let failure = null;
+  let failure          = null;
   const dispose = effect(() => {
     if (reading) {
       const read = reading;
@@ -368,14 +398,9 @@ function reflectButton(control) {
       try {
         followingFocus(() => {
           // A button nothing can run is let go by the pass this marks.
-          const [first, ...rest] = commandsAt(read);
-          if (!first) return;
-          const command = chosenCommand([first, ...rest]);
-          const { scope, row, entry } = command;
-          const disabled =
-            (scope.when && !scope.when()) ||
-            !commandAvailable(row, entry === row ? null : entry);
-          keeps(read, "aria-disabled", disabled ? "true" : null);
+          const command = pressedCommand(read);
+          if (command !== undefined)
+            keeps(read, "aria-disabled", command ? null : "true");
         });
       } catch (error) {
         failure = error;
@@ -391,7 +416,7 @@ function reflectButton(control) {
   buttonAvailability.set(control, dispose);
   if (failure) throw failure;
 }
-function claimButton(control) {
+function claimButton(control                   ) {
   if (!buttonBaselines.has(control))
     buttonBaselines.set(control, {
       disabled: control.disabled,
@@ -404,54 +429,121 @@ function claimButton(control) {
   if (control.disabled) control.disabled = false;
   rememberScopedElement(control);
 }
-// Say that a command runs, before it does, however it was invoked: by its key, from
-// the command reference, or by a click on the control it names, which carries no
-// binding. A listener reads what ran, as the interaction log records it and a region
-// capture gives way to another command, and whether it takes the user somewhere
-// (`travels`), as the suite's shift watch reads it. `title` names a step the row took in
-// place of its `run`, as a close request's `keep`.
-export function announceInvocation(invocation, title = null) {
+
+// The gesture a run belongs to, while it runs: the key it was made with, whether any
+// step travels, and the command it will say it ran, if any yet.
+let gesture                                                                          =
+  null;
+const saidOf = (
+  invocation                                                                     ,
+  title                = null,
+)       => {
   const { row, entry } = invocation;
   const route = entry.route;
-  document.dispatchEvent(
-    new window.CustomEvent("lf-command-invoked", {
-      // Dynamic words are facts of this invocation. Reading the register later
-      // would describe the state after the command changed it.
-      detail: {
-        id: invocation.id,
-        binding: invocation.binding,
-        title: title ?? titleOf(route?.title === undefined ? row : route),
-        description: descriptionOf(route?.description === undefined ? row : route),
-        travels: Boolean(row.travels),
-      },
-    }),
+  return {
+    id: invocation.id,
+    title: title ?? titleOf(route?.title === undefined ? row : route),
+    description: descriptionOf(route?.description === undefined ? row : route),
+  };
+};
+// Run a command for the user, by its key, from the command reference or a menu, or by
+// a press of a button whose command Leaf runs, given the element the press came from,
+// put them where the command says they land (`lands`, bindings.js), and say once its
+// run has ended which command the gesture ran (`lf-command-invoked`), as the
+// interaction log records it, and whether it takes the user somewhere (`travels`), as
+// the suite's shift watch reads it. A command run while another runs, as the button a
+// key presses or the command the reference lists, is that gesture's: the gesture says
+// the innermost ran, under the key the user pressed (`key`, none for a press of a
+// control or a pick from a list), and that it travelled if any step did. A run that
+// only presses a button (bindings.js, `pressedButton`), as a key on a row with no
+// result of its own makes, says the row ran only where the button's own view hears
+// the press and the button is drawn available (`disabled` or `aria-disabled`, on the
+// button itself); where Leaf runs the button's press (`wireButton`, a contribution's
+// control), the press says what it made, and a press nothing takes says nothing. A
+// pointer press a view hears says nothing, and a key on a button whose view declines
+// the press while drawing it available says its row ran. Each command's words are read
+// as it starts, since its run changes them. `title` names a step the row takes in place
+// of its `run`, as a close request's `keep`.
+export function invoke(
+  invocation                                                                     ,
+  run               ,
+  from                ,
+  { key, title = null }                                                      = {},
+) {
+  const { row } = invocation;
+  const outer = gesture;
+  const button = pressedButton(run);
+  const own =
+    !button ||
+    (!leafPresses(button) && button.matches(":not(:disabled, [aria-disabled='true'])"));
+  const mine = (gesture = {
+    key: outer ? outer.key : key,
+    travels: Boolean(outer?.travels || row.travels),
+    said: own ? saidOf(invocation, title) : null,
+  });
+  try {
+    run();
+    const to = row.lands?.(from);
+    if (to) focusDestination(to, "move");
+  } finally {
+    gesture = outer;
+    if (outer) {
+      outer.travels = mine.travels;
+      outer.said = mine.said ?? outer.said;
+    } else if (mine.said)
+      document.dispatchEvent(
+        new window.CustomEvent("lf-command-invoked", {
+          detail: { ...mine.said, binding: mine.key, travels: mine.travels },
+        }),
+      );
+  }
+}
+// Whether Leaf runs a press of `control`: a row names it with a result, or a
+// contribution that owns a command holds it, the one owner besides a wired button's
+// command to paint its availability (bindings.js, `availabilityOwners`). The wired
+// painter's claim lasts until the next paint, so only `commandsAt` answers for it.
+function leafPresses(control                   ) {
+  readPressNames();
+  return (
+    commandsAt(control).length > 0 ||
+    availabilityOwners(control).some((owner) => owner !== BUTTON_AVAILABILITY)
   );
 }
-// Run a row's result and put the user where it says they land (`lands`, bindings.js),
-// given the element the press came from.
-export function runLanding(row, run, from) {
-  run();
-  const to = row.lands?.(from);
-  if (to) focusDestination(to, "move");
+// The command a press of `control` runs now: undefined where no row runs its press, and
+// null where the one that does is unavailable. A row that only presses the button asks
+// the same (`claimButton`).
+function pressedCommand(control                   ) {
+  const [first, ...rest] = commandsAt(control);
+  if (!first) return undefined;
+  const command = chosenCommand([first, ...rest]);
+  const { scope, row, entry } = command;
+  return (!scope.when || scope.when()) &&
+    commandAvailable(row, entry === row ? null : entry)
+    ? command
+    : null;
 }
-function wireButton(control) {
+// The membership this task changed, read before a press reads a button's names: the
+// marks, and every source owed a reading, in the page or not.
+function readPressNames() {
+  takeChanges();
+  for (const source of [...dirtyElements, PAGE_SOURCE]) nameButtons(source);
+}
+// A press of a button whose command Leaf runs is run and said here, as the click
+// reaches the button, so a listener of the button's own can refuse it first.
+function wireButton(control                   ) {
   claimButton(control);
   if (wiredButtons.has(control)) return;
   wiredButtons.add(control);
   control.addEventListener("click", (event) => {
     if (event.defaultPrevented || event.button !== 0 || !control.isConnected) return;
-    // The membership this task changed is read first: the marks, and every source owed
-    // a reading, in the page or not.
-    takeChanges();
-    for (const source of [...dirtyElements, PAGE_SOURCE]) nameButtons(source);
-    const [first, ...rest] = commandsAt(control);
-    if (!first) return;
-    const { scope, row, entry, run } = chosenCommand([first, ...rest]);
-    const route = entry === row ? null : entry;
+    readPressNames();
+    const command = pressedCommand(control);
+    if (command === undefined) return;
     event.preventDefault();
-    if ((scope.when && !scope.when()) || !commandAvailable(row, route)) return;
-    announceInvocation({ id: entry.id, row, entry: { route }, binding: undefined });
-    runLanding(row, run, control);
+    if (!command) return;
+    const { row, entry, run } = command;
+    const route = entry === row ? null : entry;
+    invoke({ id: entry.id, row, entry: { route } }, run, control);
   });
 }
 // A button is pressed as soon as it can be reached, which can be before the frame that
@@ -461,8 +553,8 @@ function wireButton(control) {
 // from the declaration's reading. A control a getter names is wired too where it
 // already stands; one that doesn't yet is wired at the element's reading. The buttons
 // are all read before any is wired (`declaredButtons`), since a getter can throw.
-function declaredButtons(scope) {
-  const found = [];
+function declaredButtons(scope       ) {
+  const found                      = [];
   if (scope.contextual || scope.sequence) return found;
   for (const row of scope.rows) {
     if ((!row.run && !row.runKey) || typeof row.routes === "function") continue;
@@ -474,7 +566,7 @@ function declaredButtons(scope) {
   }
   return found;
 }
-function wireButtons(buttons) {
+function wireButtons(buttons                              ) {
   for (const control of buttons) {
     wireButton(control);
     // The pass reads whether the declaration names it after all.
@@ -484,18 +576,19 @@ function wireButtons(buttons) {
 
 // The scopes declared against an element — a WeakMap, so a scope leaves with the element
 // that owns it — and, for the command reference dialog, their rows gathered under each title. A section is
-const elementScopes = new WeakMap();
+const elementScopes = new WeakMap                        ();
 // The scopes other owners project onto an element, keyed by the owner, so one control can
 // carry several: a margin entry holds its widget's scope and an obligation's digit route at once.
-const projectedScopes = new WeakMap();
+const projectedScopes = new WeakMap                                      ();
 const commandScopeCapabilities = new WeakSet();
-export const scopeIdentity = (scope) => scope.identity ?? scope;
-const isCommandScope = (capability) => commandScopeCapabilities.has(capability);
+export const scopeIdentity = (scope       ) => scope.identity ?? scope;
+const isCommandScope = (capability        )                                  =>
+  commandScopeCapabilities.has(capability);
 // Context aliases are their own scope so native text entry always precedes them,
 // even when the original declaration is attached to the exact editor. They remain
 // references to that attachment, not copied handlers or a second command inventory.
-const localContexts = new WeakMap();
-function localContext(source, scope) {
+const localContexts = new WeakMap                                ();
+function localContext(source         , scope       )        {
   let contexts = localContexts.get(source);
   if (!contexts) localContexts.set(source, (contexts = new WeakMap()));
   let contextual = contexts.get(scope);
@@ -515,7 +608,7 @@ function localContext(source, scope) {
   }
   return contextual;
 }
-export const scopesAt = (element) => {
+export const scopesAt = (element         )          => {
   const original = [
     elementScopes.get(element),
     ...(projectedScopes.get(element)?.values() ?? []),
@@ -529,15 +622,18 @@ export const scopesAt = (element) => {
 // owner, so a disabled action keeps its keys reserved; removing/replacing an attachment
 // withdraws its old commands at invocation and at the next reading. Both a local widget
 // and a question representative use this same compiler.
-const contextRowsBySource = new WeakMap();
-function contextRows(declarations) {
+const contextRowsBySource
+
+
+  = new WeakMap();
+function contextRows(declarations                        )            {
   return declarations.flatMap(({ source, scope, rows = scope.rows }) => {
     let scopes = contextRowsBySource.get(source);
     if (!scopes) contextRowsBySource.set(source, (scopes = new WeakMap()));
     let rowsBySource = scopes.get(scope);
     if (!rowsBySource) scopes.set(scope, (rowsBySource = new WeakMap()));
     return rows.flatMap((row) => {
-      const contributions = () =>
+      const contributions = ()                          =>
         commandRoutes(row).length ? commandRoutes(row) : [row];
       if (!contributions().some((contribution) => contextBindings(contribution).length))
         return [];
@@ -608,14 +704,19 @@ function contextRows(declarations) {
 // A contextual owner relates the current focus to an original command region.
 // Resolve that relation as part of the scope reading, never as a paint effect:
 // restoring focus and invoking a command in the same turn sees the same routes.
-const contextScopeReaders = new Set();
-export function contextScopes(title, resolve) {
+const contextScopeReaders                                                = new Set();
+export function contextScopes(
+  title        ,
+  resolve
+
+                                                                           ,
+) {
   const identity = Object.freeze({});
-  const read = (origin) => {
+  const read = (origin                ) => {
     const projection = resolve(origin);
     if (!projection) return null;
     // The reading stands for one walk of the scopes, which reads its rows many times.
-    let rows;
+    let rows                       ;
     return {
       identity,
       title,
@@ -635,15 +736,15 @@ export function contextScopes(title, resolve) {
 // can then be collected, while an element temporarily moved out of the document keeps
 // its declaration when it reconnects. Holding the elements or merged closures here
 // retained an entire prior version.
-export const scopeRefs = new Set();
-const scopeRefFor = new WeakMap();
+export const scopeRefs = new Set                  ();
+const scopeRefFor = new WeakMap                           ();
 // Each element's place in `scopeRefs`, which orders declarations wherever they are merged.
-const scopeOrder = new WeakMap();
+const scopeOrder = new WeakMap                 ();
 let remembered = 0;
 export const pruneScopedElements = () => {
   for (const ref of scopeRefs) if (!ref.deref()) scopeRefs.delete(ref);
 };
-function rememberScopedElement(el) {
+function rememberScopedElement(el         ) {
   if (scopeRefFor.has(el)) return;
   const ref = new WeakRef(el);
   scopeRefFor.set(el, ref);
@@ -652,7 +753,7 @@ function rememberScopedElement(el) {
 }
 // The reference stops enumerating an element once nothing stands on it: no local
 // declaration, no projected one, and no native button ownership still owed a handback.
-function forgetScopedElement(el) {
+function forgetScopedElement(el         ) {
   if (elementScopes.has(el) || projectedScopes.has(el) || buttonBaselines.has(el))
     return;
   const ref = scopeRefFor.get(el);
@@ -711,7 +812,7 @@ function forgetScopedElement(el) {
 // Stand a declaration on `where` in place of whatever stood there, owed its first
 // reading. A scope is never changed once it stands: its contextual aliases are built
 // from it once (`localContext`), so a new reading is a new scope.
-function attachScope(where, declaration, stated) {
+function attachScope(where         , declaration       , stated         ) {
   const scope = { ...declaration, el: where, validated: false, stated };
   // Read before anything changes, since a getter can throw, which leaves the scope
   // standing as it was, or say a newer declaration on the element, which then stands.
@@ -732,7 +833,7 @@ function attachScope(where, declaration, stated) {
 // and re-read the element's shortcuts from what remains: projected scopes on it stand,
 // and an element the reference forgets is never read again. Returns whether anything
 // was withdrawn.
-function detachScope(element, scope) {
+function detachScope(element         , scope                          ) {
   if (elementScopes.get(element) !== scope) return false;
   unpainted.delete(element);
   elementScopes.delete(element);
@@ -744,7 +845,11 @@ function detachScope(element, scope) {
 
 // Both element-bound keys and a reusable command capability declare the same scope.
 // Attachment decides when its scene is validated, not what a declaration may contain.
-function declaredScope(title, rows, options) {
+function declaredScope(
+  title               ,
+  rows                    ,
+  options                                            ,
+) {
   const { when, escape, ready, claims } =
     typeof options === "function" ? { when: options } : (options ?? {});
   if (escape !== undefined && escape !== "inner")
@@ -763,7 +868,23 @@ function declaredScope(title, rows, options) {
   };
 }
 
-export function keys(where, ...declaration) {
+
+
+
+
+
+
+
+export function keys(
+  where         ,
+  ...declaration
+
+
+
+
+
+
+) {
   if (declaration[1] === undefined)
     return attachScope(where, declaration[0].scope).rows;
   const [title, rows, options] = declaration;
@@ -773,10 +894,14 @@ export function keys(where, ...declaration) {
 /** The keys an Effect UI view declares on a node it draws, given that node: where the
  *  scope stands, and its title and rows. */
 
+
+
+
+
 // A function compares as itself, so an owner that makes its declaration once declares
 // it once for each node drawn for it.
-export const DeclaredKeysSchema = Schema.declare(
-  (value) => typeof value === "function",
+export const DeclaredKeysSchema = Schema.declare              (
+  (value)                        => typeof value === "function",
 ).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
 
 // A scope an Effect UI view declares: the Mount stands the declaration its args give
@@ -786,7 +911,7 @@ export const DeclaredKeysSchema = Schema.declare(
 export const DeclareKeys = Mount.make(
   "DeclareKeys",
   { args: { declared: DeclaredKeysSchema } },
-  (node, _args, changes) => {
+  (node             , _args, changes) => {
     let withdraw = () => {};
     return Stream.runForEach(changes, ({ declared }) =>
       Effect.sync(() => {
@@ -830,9 +955,9 @@ export const DeclareKeys = Mount.make(
 // every page at every mutation, and would still leave a later change to be said. So
 // the element says it, and the render check walks once for one never heard
 // (`commandsUnread`).
-const heard = new WeakSet();
+const heard = new WeakSet         ();
 /** Whether `element` holds an `lfCommands` this module never read. */
-export const commandsUnread = (element) =>
+export const commandsUnread = (element         ) =>
   element.lfCommands != null && !heard.has(element);
 addEventListener(COMMANDS, (event) => {
   const [element] = event.composedPath();
@@ -861,7 +986,7 @@ addEventListener(COMMANDS, (event) => {
 
 // One scope wherever it stands: every attachment and projection of a capability
 // shares its identity, so the scopes around a place count its commands once.
-function capabilityOf(declaration) {
+function capabilityOf(declaration       )                    {
   const capability = Object.freeze({
     scope: { ...declaration, identity: Object.freeze({}) },
   });
@@ -875,7 +1000,11 @@ function capabilityOf(declaration) {
  * may attach the same capability to independent controls while each active reading is
  * rooted at the visible control in its own native layer.
  */
-export function commandScope(title, rows, options) {
+export function commandScope(
+  title               ,
+  rows                    ,
+  options                                 ,
+) {
   const capability = capabilityOf(declaredScope(title, rows, options));
   validateRows(capability.scope.rows, title ?? "a scope");
   return capability;
@@ -891,8 +1020,10 @@ export function commandScope(title, rows, options) {
 // given. What they mean now is read where each attachment or projection is first
 // painted, as for `keys`, and not here as `commandScope` reads it: an element says its
 // keys as it upgrades, which can be before the state its rows read is set.
-const stated = new WeakMap();
-export function statedScope(declaration) {
+const stated = new WeakMap                           ();
+export function statedScope(
+  declaration                                                        ,
+)                    {
   if (isCommandScope(declaration)) return declaration;
   let capability = stated.get(declaration);
   if (!capability) {
@@ -907,7 +1038,11 @@ export function statedScope(declaration) {
 // `projector` is whatever the projecting owner keys its projection by; projecting again
 // under the same key replaces that owner's scope and leaves every other owner's scope in place,
 // and a null capability withdraws it.
-export function projectCommandScope(control, projector, capability = null) {
+export function projectCommandScope(
+  control         ,
+  projector                 ,
+  capability                           = null,
+) {
   dirtyButtons.add(control);
   const projections = projectedScopes.get(control) ?? new Map();
   if (capability == null) {
@@ -937,13 +1072,13 @@ export function projectCommandScope(control, projector, capability = null) {
 // A scope may sit on a nested control rather than the widget itself, so the walk goes
 // down from `root` as it renders (`eachRendered`). It costs the widget's size, not the
 // page's, and returns the scopes in the order they were declared.
-function scopesWithin(root, activeOnly) {
-  const scopedIn = [];
+function scopesWithin(root         , activeOnly         ) {
+  const scopedIn            = [];
   if (root.isConnected)
     eachRendered(root, (node) => {
       if (elementScopes.has(node) || projectedScopes.has(node)) scopedIn.push(node);
     });
-  const found = [];
+  const found                = [];
   const seen = new Set();
   const declared = scopedIn.sort(
     (a, b) => (scopeOrder.get(a) ?? Infinity) - (scopeOrder.get(b) ?? Infinity),
@@ -960,8 +1095,8 @@ function scopesWithin(root, activeOnly) {
   }
   return found;
 }
-export const commandDeclarationsWithin = (root) => scopesWithin(root, false);
-export function commandsWithin(root) {
+export const commandDeclarationsWithin = (root         ) => scopesWithin(root, false);
+export function commandsWithin(root         ) {
   return scopesWithin(root, true).flatMap(({ source, scope }) =>
     scope.rows.filter(live).map((row) => ({ source, scope, row })),
   );
@@ -974,11 +1109,11 @@ export function commandsWithin(root) {
 // union also holds every key that reaches the element as a control from where the user is
 // now, which its preview draws as key chips (control-keys.js, `paintCoreControls`, which
 // says so here with `projectControlShortcuts`, since it reads this module's readings).
-let reaching = () => "";
-export function projectControlShortcuts(read) {
+let reaching                               = () => "";
+export function projectControlShortcuts(read                              ) {
   reaching = read;
 }
-export function reflectElementShortcuts(element) {
+export function reflectElementShortcuts(element         ) {
   const available = scopesAt(element).filter((scope) => !scope.when || scope.when());
   for (const scope of available) {
     try {
@@ -1063,15 +1198,15 @@ export function reflectFirstScopes() {
 // when the user arrived on it, since a change that takes the node out of the page, as a
 // drop does, takes the climb to them with it.
 let keysDirty = true;
-const dirtyElements = new Set();
-function scopesAround(node) {
-  const found = [];
+const dirtyElements = new Set         ();
+function scopesAround(node             ) {
+  const found            = [];
   for (let at = node; at; at = renderedParent(at))
     if (isElement(at) && scopeRefFor.has(at)) found.push(at);
   return found;
 }
-let aroundArrival = [];
-function markAroundMove(node, _cause, left) {
+let aroundArrival                     = [];
+function markAroundMove(node                , _cause         , left                ) {
   const around = scopesAround(node);
   const marks = [
     ...aroundArrival.map((ref) => ref.deref()),
@@ -1083,7 +1218,7 @@ function markAroundMove(node, _cause, left) {
   if (marks.length) repaint();
 }
 onCurrentLocation(markAroundMove);
-const tracked = new WeakMap();
+const tracked                               = new WeakMap();
 // Native buttons read the same predicates for their availability. A command may name a
 // control outside the element declaring it, so which buttons it names comes from the
 // element's reading (`readingOf`), not from the buttons. Each button's availability is
@@ -1092,15 +1227,15 @@ const tracked = new WeakMap();
 // such a signal for a button whose rows asked (`followingFocus`). Every button is read
 // again on `paintKeys()`. Contribution projections read the same predicates, as one
 // tracked reader beside them.
-const dirtyButtons = new Set();
-let availabilityTracking = null;
+const dirtyButtons = new Set         ();
+let availabilityTracking                      = null;
 let availabilityDirty = true;
 function reflectAvailabilityReaders() {
   availabilityDirty = false;
   availabilityTracking?.();
   let first = true;
   // What the effect's first run threw, which it runs before `effect` returns.
-  let failure = null;
+  let failure          = null;
   availabilityTracking = effect(() => {
     if (first) {
       first = false;
@@ -1155,7 +1290,7 @@ function reflectButtonsTracked() {
   }
   for (const failure of failures) reportError(failure);
 }
-function reflectTracked(element) {
+function reflectTracked(element         ) {
   // This reading answers whatever owed the element one.
   dirtyElements.delete(element);
   tracked.get(element)?.();
@@ -1171,9 +1306,9 @@ function reflectTracked(element) {
     return;
   }
   const ref = new WeakRef(element);
-  let initial = element;
+  let initial                 = element;
   // What the effect's first run threw, which it runs before `effect` returns.
-  let failure = null;
+  let failure          = null;
   const dispose = effect(() => {
     if (initial) {
       const current = initial;
@@ -1219,7 +1354,7 @@ export const paintKeys = () => {
 /** Mark for reflection the scoped elements inside `root`, as a renderer that has just
  * rewritten that part of the document does, and repaint the frame whose shared surfaces,
  * the hints among them, read the same rows. */
-export const paintKeysWithin = (root) => {
+export const paintKeysWithin = (root      ) => {
   paintedRoots.add(root);
   repaint();
 };
@@ -1229,13 +1364,13 @@ export const paintKeysWithin = (root) => {
 // update the whole page's scoped elements. A placed node about to move out of a painted
 // root takes the marks of the scoped elements it holds with it (dom/dom-move.js), so the
 // frame finds them wherever they land.
-const paintedRoots = new Set();
+const paintedRoots = new Set      ();
 installMoveKeys((node) => {
   if (!paintedRoots.size) return;
-  for (let at = node; at; at = composedParentNode(at))
+  for (let at = node               ; at; at = composedParentNode(at))
     if (paintedRoots.has(at)) return markScopedIn(node);
 });
-const markScopedIn = (node) =>
+const markScopedIn = (node      ) =>
   eachRendered(node, (element) => {
     if (!scopeRefFor.has(element)) return;
     mark(element);
@@ -1244,18 +1379,18 @@ const markScopedIn = (node) =>
 // Each element at or under `node` as it renders (`eachRenderedElement`), into a closed
 // stage by its host (`stageOf`) too. `node` may be a painted shadow root, or a text
 // node a move carries. A widget's scopes and a paint's marks are found by the same steps.
-function eachRendered(node, visit) {
+function eachRendered(node      , visit                            ) {
   if (isElement(node)) visit(node);
   eachRenderedElement(node, (child) => eachRendered(child, visit), stagedRoot);
 }
-const stagedRoot = (host) => host.shadowRoot ?? stageOf(host);
+const stagedRoot = (host         ) => host.shadowRoot ?? stageOf(host);
 function claimPaintedRoots() {
   if (!paintedRoots.size) return;
   // Whether a node is a painted root or stands in one, remembered for every node a climb
   // passes, so roots that share ancestors climb each of them once.
-  const covered = new Map();
-  const coveredFrom = (node) => {
-    const passed = [];
+  const covered = new Map               ();
+  const coveredFrom = (node             ) => {
+    const passed         = [];
     let answer = false;
     for (let at = node; at; at = composedParentNode(at)) {
       const known = covered.get(at);
@@ -1272,7 +1407,7 @@ function claimPaintedRoots() {
     for (const at of passed) covered.set(at, answer);
     return answer;
   };
-  const around = new Set();
+  const around = new Set         ();
   for (const root of paintedRoots) {
     if (coveredFrom(composedParentNode(root))) continue;
     markScopedIn(root);
@@ -1294,13 +1429,13 @@ function claimPaintedRoots() {
 // boundary the way `closest` climbs inside one, so a widget staging its controls in a
 // shadow tree declares them the same way. Generated margin controls own their visible
 // position directly; they no longer borrow scopes from hidden source controls.
-export function scopesFor(node) {
+export function scopesFor(node                ) {
   const contexts = [...contextScopeReaders]
     .map((read) => read(node))
     .filter((scope) => scope !== null);
-  const found = [];
+  const found          = [];
   const seen = new Set();
-  const collect = (start) => {
+  const collect = (start                ) => {
     for (let a = start; a; a = renderedParent(a)) {
       for (const scope of [...scopesAt(a), ...contexts.filter(({ el }) => el === a)]) {
         const identity = scopeIdentity(scope);
@@ -1320,7 +1455,7 @@ export function scopesFor(node) {
 // disarms it. Every panel and mode in the runtime carries a rung of some kind, so a
 // question asked of the whole stack would answer yes almost everywhere and the sequence would
 // never arm at all.
-export const claimsEsc = (node) =>
+export const claimsEsc = (node                ) =>
   scopesFor(node).some((scope) =>
     scope.rows.some((row) => bindings(row).includes("Escape") && live(row)),
   );

@@ -56,6 +56,7 @@ import {
 import { computed, effect, untracked } from "/vendor/signals-core.js";
 import {
   ariaShortcuts,
+  availabilityOwners,
   bindings,
   checked,
   commandAvailable,
@@ -70,6 +71,7 @@ import {
   titleOf,
   descriptionOf,
   live,
+  pressedButton,
   validateRows,
   word,
 } from "./bindings.js";
@@ -396,14 +398,9 @@ function reflectButton(control: HTMLButtonElement) {
       try {
         followingFocus(() => {
           // A button nothing can run is let go by the pass this marks.
-          const [first, ...rest] = commandsAt(read);
-          if (!first) return;
-          const command = chosenCommand([first, ...rest]);
-          const { scope, row, entry } = command;
-          const disabled =
-            (scope.when && !scope.when()) ||
-            !commandAvailable(row, entry === row ? null : entry);
-          keeps(read, "aria-disabled", disabled ? "true" : null);
+          const command = pressedCommand(read);
+          if (command !== undefined)
+            keeps(read, "aria-disabled", command ? null : "true");
         });
       } catch (error) {
         failure = error;
@@ -432,62 +429,121 @@ function claimButton(control: HTMLButtonElement) {
   if (control.disabled) control.disabled = false;
   rememberScopedElement(control);
 }
-// Say that a command runs, before it does, however it was invoked: by its key, from
-// the command reference, or by a click on the control it names, which carries no
-// binding. A listener reads what ran, as the interaction log records it and a region
-// capture gives way to another command, and whether it takes the user somewhere
-// (`travels`), as the suite's shift watch reads it. `title` names a step the row took in
-// place of its `run`, as a close request's `keep`.
-export function announceInvocation(
-  invocation: {
-    id: string;
-    row: Command;
-    entry: { route: CommandRoute | null };
-    binding: string | undefined;
-  },
+type Said = { id: string; title: string; description: string };
+// The gesture a run belongs to, while it runs: the key it was made with, whether any
+// step travels, and the command it will say it ran, if any yet.
+let gesture: { key: string | undefined; travels: boolean; said: Said | null } | null =
+  null;
+const saidOf = (
+  invocation: { id: string; row: Command; entry: { route: CommandRoute | null } },
   title: string | null = null,
-) {
+): Said => {
   const { row, entry } = invocation;
   const route = entry.route;
-  document.dispatchEvent(
-    new window.CustomEvent("lf-command-invoked", {
-      // Dynamic words are facts of this invocation. Reading the register later
-      // would describe the state after the command changed it.
-      detail: {
-        id: invocation.id,
-        binding: invocation.binding,
-        title: title ?? titleOf(route?.title === undefined ? row : route),
-        description: descriptionOf(route?.description === undefined ? row : route),
-        travels: Boolean(row.travels),
-      },
-    }),
+  return {
+    id: invocation.id,
+    title: title ?? titleOf(route?.title === undefined ? row : route),
+    description: descriptionOf(route?.description === undefined ? row : route),
+  };
+};
+// Run a command for the user, by its key, from the command reference or a menu, or by
+// a press of a button whose command Leaf runs, given the element the press came from,
+// put them where the command says they land (`lands`, bindings.js), and say once its
+// run has ended which command the gesture ran (`lf-command-invoked`), as the
+// interaction log records it, and whether it takes the user somewhere (`travels`), as
+// the suite's shift watch reads it. A command run while another runs, as the button a
+// key presses or the command the reference lists, is that gesture's: the gesture says
+// the innermost ran, under the key the user pressed (`key`, none for a press of a
+// control or a pick from a list), and that it travelled if any step did. A run that
+// only presses a button (bindings.js, `pressedButton`), as a key on a row with no
+// result of its own makes, says the row ran only where the button's own view hears
+// the press and the button is drawn available (`disabled` or `aria-disabled`, on the
+// button itself); where Leaf runs the button's press (`wireButton`, a contribution's
+// control), the press says what it made, and a press nothing takes says nothing. A
+// pointer press a view hears says nothing, and a key on a button whose view declines
+// the press while drawing it available says its row ran. Each command's words are read
+// as it starts, since its run changes them. `title` names a step the row takes in place
+// of its `run`, as a close request's `keep`.
+export function invoke(
+  invocation: { id: string; row: Command; entry: { route: CommandRoute | null } },
+  run: () => unknown,
+  from: Element | null,
+  { key, title = null }: { key?: string | undefined; title?: string | null } = {},
+) {
+  const { row } = invocation;
+  const outer = gesture;
+  const button = pressedButton(run);
+  const own =
+    !button ||
+    (!leafPresses(button) && button.matches(":not(:disabled, [aria-disabled='true'])"));
+  const mine = (gesture = {
+    key: outer ? outer.key : key,
+    travels: Boolean(outer?.travels || row.travels),
+    said: own ? saidOf(invocation, title) : null,
+  });
+  try {
+    run();
+    const to = row.lands?.(from);
+    if (to) focusDestination(to, "move");
+  } finally {
+    gesture = outer;
+    if (outer) {
+      outer.travels = mine.travels;
+      outer.said = mine.said ?? outer.said;
+    } else if (mine.said)
+      document.dispatchEvent(
+        new window.CustomEvent("lf-command-invoked", {
+          detail: { ...mine.said, binding: mine.key, travels: mine.travels },
+        }),
+      );
+  }
+}
+// Whether Leaf runs a press of `control`: a row names it with a result, or a
+// contribution that owns a command holds it, the one owner besides a wired button's
+// command to paint its availability (bindings.js, `availabilityOwners`). The wired
+// painter's claim lasts until the next paint, so only `commandsAt` answers for it.
+function leafPresses(control: HTMLButtonElement) {
+  readPressNames();
+  return (
+    commandsAt(control).length > 0 ||
+    availabilityOwners(control).some((owner) => owner !== BUTTON_AVAILABILITY)
   );
 }
-// Run a row's result and put the user where it says they land (`lands`, bindings.js),
-// given the element the press came from.
-export function runLanding(row: Command, run: () => unknown, from: Element | null) {
-  run();
-  const to = row.lands?.(from);
-  if (to) focusDestination(to, "move");
+// The command a press of `control` runs now: undefined where no row runs its press, and
+// null where the one that does is unavailable. A row that only presses the button asks
+// the same (`claimButton`).
+function pressedCommand(control: HTMLButtonElement) {
+  const [first, ...rest] = commandsAt(control);
+  if (!first) return undefined;
+  const command = chosenCommand([first, ...rest]);
+  const { scope, row, entry } = command;
+  return (!scope.when || scope.when()) &&
+    commandAvailable(row, entry === row ? null : entry)
+    ? command
+    : null;
 }
+// The membership this task changed, read before a press reads a button's names: the
+// marks, and every source owed a reading, in the page or not.
+function readPressNames() {
+  takeChanges();
+  for (const source of [...dirtyElements, PAGE_SOURCE]) nameButtons(source);
+}
+// A press of a button whose command Leaf runs is run and said here, as the click
+// reaches the button, so a listener of the button's own can refuse it first.
 function wireButton(control: HTMLButtonElement) {
   claimButton(control);
   if (wiredButtons.has(control)) return;
   wiredButtons.add(control);
   control.addEventListener("click", (event) => {
     if (event.defaultPrevented || event.button !== 0 || !control.isConnected) return;
-    // The membership this task changed is read first: the marks, and every source owed
-    // a reading, in the page or not.
-    takeChanges();
-    for (const source of [...dirtyElements, PAGE_SOURCE]) nameButtons(source);
-    const [first, ...rest] = commandsAt(control);
-    if (!first) return;
-    const { scope, row, entry, run } = chosenCommand([first, ...rest]);
-    const route = entry === row ? null : entry;
+    readPressNames();
+    const command = pressedCommand(control);
+    if (command === undefined) return;
     event.preventDefault();
-    if ((scope.when && !scope.when()) || !commandAvailable(row, route)) return;
-    announceInvocation({ id: entry.id, row, entry: { route }, binding: undefined });
-    runLanding(row, run, control);
+    if (!command) return;
+    const { row, entry, run } = command;
+    const route = entry === row ? null : entry;
+    invoke({ id: entry.id, row, entry: { route } }, run, control);
   });
 }
 // A button is pressed as soon as it can be reached, which can be before the frame that

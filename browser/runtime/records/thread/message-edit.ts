@@ -134,8 +134,8 @@ import { signal } from "/vendor/signals-core.js";
 import type { MessageHandle } from "./messages.js";
 import type { createThreadActions } from "./actions.js";
 import type { WireInput } from "../composition-input.js";
-import type { LeafTextElement } from "../../annotations/composing/text-field.js";
 
+type LeafTextElement = HTMLElementTagNameMap[typeof TEXT_FIELD];
 type EditOptions = NonNullable<
   Parameters<ReturnType<typeof createThreadActions>["edit"]>[3]
 >;
@@ -423,7 +423,7 @@ export class MessageEditor {
     // in a closed tree, so a mark of no size after it is what a reveal can aim at.
     this.foot = document.createElement("span");
     this.foot.className = "lf-msg-edit-foot";
-    this.node.append(this.input);
+    this.node.append(this.input, this.foot);
     // The words a closed rewrite left, or the message's own. An empty draft is none.
     this.input.value = kept?.text || said();
     // Until the user changes them, the words are the message's, so a rewrite the view
@@ -525,6 +525,8 @@ export class MessageEditor {
       hasContent: () => true,
       submitIn: actions,
       sentMedia: true,
+      // The foot follows the words, ahead of the message's pictures under them.
+      fieldNodes: [this.foot],
       save: (value) => {
         saveDraft(ctx, value, { over: base });
         tellDraft(ctx, value, { over: base });
@@ -587,8 +589,6 @@ export class MessageEditor {
     });
     sync = wired;
     opened = whole();
-    // The foot follows the words, ahead of the message's pictures under them.
-    this.input.after(this.foot);
     // Escape answers on the editor's controls as in its words, so it is a scope of the
     // editor's own, on the box and on its controls, rather than a row of the text box
     // alone; closing is a step ahead of the ladder's way out of a text box.

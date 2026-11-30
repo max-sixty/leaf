@@ -1,5 +1,4 @@
-// Compiled from model.ts by build/typescript.mjs; edit that file.
-/* Pure thread structure and turn-taking projected by the server.
+/* Compiled from model.ts by build/typescript.mjs; edit that file. */ /* Pure thread structure and turn-taking projected by the server.
 
    A reaction is a message whose content is an emoji; the user's reaches the agent but
    owes it no answer (events.md, "Reactions"). Every drawing of a thread, a card or the message parts a
@@ -19,11 +18,44 @@
 import { PENDING } from "./identity.js";
 import { kept, keptEach } from "../kept.js";
 
-export const isReaction = (message) => Boolean(message.emoji);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+export const isReaction = (message                    ) => Boolean(message.emoji);
 
 // The reactions the user may choose on one of the agent's messages, each with the
 // reaction of theirs in force on it that a press takes back (`inForce`).
-const reactionChoices = (thread, message, latest, emoji, inForce) => ({
+const reactionChoices =
+
+
+ (
+  thread        ,
+  message   ,
+  latest         ,
+  emoji           ,
+  inForce              ,
+) => ({
   thread,
   message: message.key,
   latest,
@@ -36,33 +68,50 @@ const reactionChoices = (thread, message, latest, emoji, inForce) => ({
 // each surface keeps its own face, and the emoji is the control's face and its name on
 // all of them.
 /** @param emoji the layer's `$reactions.emoji` */
-export const emojiChoices = (emoji, inForce) =>
+export const emojiChoices =                               (
+  emoji           ,
+  inForce              ,
+) =>
   emoji.map((choice) => ({
     emoji: choice,
     inForce: inForce.find((item) => item.emoji === choice) ?? null,
   }));
 // The user's reaction on a message, which its strip draws as a chip.
-const chip = (message, thread) =>
-  isReaction(message) && message.author === "user" && message.id !== thread.root.id;
-export const turns = (thread) =>
-  thread.msgs.filter((message) => !chip(message, thread));
+const chip = (
+  message                                                 ,
+  thread                          ,
+) => isReaction(message) && message.author === "user" && message.id !== thread.root.id;
+export const turns =
+
+ (thread
+
+
+ ) => thread.msgs.filter((message) => !chip(message, thread));
 // The name for a thread that the log's answer does not change: the user's own attempt
 // where their gesture opened the thread, else the id the log gave it. Anything
 // that has to outlive that transition with the user in it — a reply draft, a
 // margin row — keys itself by this rather than by the id, which changes when the log
 // answers.
-export const threadKey = (thread) => thread.root.attempt ?? thread.id;
+export const threadKey = (thread                                            ) =>
+  thread.root.attempt ?? thread.id;
 // The name a message is drawn under, which the log's answer does not change: the
 // user's own attempt for a message this tab sent, else the id the log gave it.
-export const messageKey = (message) => message.attempt ?? message.id;
+export const messageKey = (message                                         ) =>
+  message.attempt ?? message.id;
 
 // Every name that reaches a thread: its key (`threadKey`), its own id, the id of each
 // message in it, which a reply or settlement names as its `parent`, and the pending id
 // a message this tab sent went by before the log named it. A key that is an attempt
 // can't be another thread's name: an attempt is 32 hex digits (base/ids.js) or one of the
 // server's prefixed ones, and the log's ids are 8 (`event_log.new_event_id`).
-export function threadNames(threads) {
-  const byName = new Map();
+export function threadNames
+
+
+
+
+
+ (threads              ) {
+  const byName                 = new Map();
   for (const thread of threads) {
     byName.set(threadKey(thread), thread);
     byName.set(thread.id, thread);
@@ -77,8 +126,13 @@ export function threadNames(threads) {
 // Where in `threads` the open conversations about each element stand, by the id of the
 // element their anchor names (`section`): a resolved thread stands under none, and nor
 // does a thread with no anchor, which is about the page as a whole.
-export function threadsBySection(threads) {
-  const bySection = new Map();
+export function threadsBySection(
+  threads
+
+
+     ,
+) {
+  const bySection                        = new Map();
   threads.forEach((thread, at) => {
     const section = thread.anchor?.section;
     if (!section || thread.resolved) return;
@@ -91,7 +145,12 @@ export function threadsBySection(threads) {
 
 // A message whose words the user may rewrite: one of their own that the log holds, with
 // words to revise. A reaction or a bare drawing has none (`event_contracts._edit_error`).
-export const editable = (message) =>
+export const editable = (message
+
+
+
+
+ ) =>
   message.author === "user" &&
   !message.pending &&
   !message.emoji &&
@@ -100,28 +159,34 @@ export const editable = (message) =>
 // A message its author deleted: a rewrite took all its words, and no drawing stands in
 // for them, or they took it back while something stood on it (events.md, "Messages").
 // It keeps its place in its thread, where answers to it still stand.
-export const deleted = (message) =>
+export const deleted = (message
+
+
+
+
+ ) =>
   Boolean(message.withdrawn) ||
   (Boolean(message.edited) && !message.text && !message.drawing);
 
 // A thread record's unread versions (`readThreadRecords`), in log order.
 
 /** Whether a thread holds words the user hasn't read. */
-const hasUnread = (thread) => thread.unread.length > 0;
+const hasUnread = (thread        ) => thread.unread.length > 0;
 /** Whether a thread announces the words that reach it: only while it stands open. A
  * resolved thread's unread words are no news, so the news the panel counts never
  * outnumbers the open threads; the user's reply reopens its thread, and the user chose
  * to leave what reaches a closed one unannounced, as the agent's message in a thread
  * they resolved is. */
-export const announces = (thread) => !thread.resolved;
+export const announces = (thread                                ) => !thread.resolved;
 /** Whether a thread is news: one that announces its words (`announces`) and holds some
  * the user hasn't read. */
-export const isNews = (thread) => announces(thread) && hasUnread(thread);
+export const isNews = (thread                                   ) =>
+  announces(thread) && hasUnread(thread);
 /** What the panel counts of the threads it lists: those still open, which Threads' tab
  * says, and those that are news (`isNews`), which the leaf's dot says. A page's
  * served row counts the same way
  * (`served_state.thread.thread_counts`); tests/thread_count_cases.json holds both. */
-export function threadCounts(threads) {
+export function threadCounts(threads                                                ) {
   return {
     open: threads.filter((thread) => !thread.resolved).length,
     unread: threads.filter(isNews).length,
@@ -134,7 +199,19 @@ export function threadCounts(threads) {
  * it. A message that reaches a closed thread without reopening it, as the
  * agent's unannounced one does, leaves the thread where its closing put it, so a row's
  * place and its age agree. */
-export function lastChange(thread) {
+export function lastChange
+
+
+
+
+
+
+
+ (thread
+
+
+
+ ) {
   if (thread.resolved) return thread.resolved.seq ?? Infinity;
   let last = -Infinity;
   for (const message of thread.msgs)
@@ -143,7 +220,7 @@ export function lastChange(thread) {
 }
 /** `items` newest first by `at`, the later of two that tie first, as the later of two
  * threads in the log's order is the later started. */
-export const newestFirst = (items, at) =>
+export const newestFirst =    (items              , at                     ) =>
   items
     .map((item) => ({ item, at: at(item) }))
     .reverse()
@@ -154,7 +231,10 @@ export const newestFirst = (items, at) =>
 // element anchor naming that widget and carrying nothing else. Spelled again here
 // because a thread that seated itself differently for the half-second before it lands
 // would move once it arrived.
-export const seatOf = (message) =>
+export const seatOf = (message
+
+
+ ) =>
   message.about || !message.anchor || Object.keys(message.anchor).length !== 1
     ? null
     : (message.anchor.section ?? null);
@@ -177,11 +257,15 @@ export const seatOf = (message) =>
 // no log beyond the gesture: it waits on the agent for its send, whose record the
 // publisher makes under the pending id its local workflow shares
 // (`host/application.js`, `localUpdates`), and asks nothing yet.
-const sending = (turn) => `update:${turn.id}`;
+const sending = (turn                )            => `update:${turn.id}`;
 
 // A message as the log's answer will draw it once the rewrite the user is taking back
 // is gone: with the words that rewrite replaced, under the rewrite before it, if any.
-function unedited(thread, message, withdrawn) {
+function unedited(
+  thread        ,
+  message                        ,
+  withdrawn                     ,
+) {
   const { edited, ...rest } = message;
   if (!edited || !withdrawn.has(edited.id)) return message;
   const revisions = thread.revisions.filter((edit) => edit.message === message.id);
@@ -200,7 +284,10 @@ function unedited(thread, message, withdrawn) {
 // A message the user is taking back, as the press draws it: in its place, with no words
 // and no mark, saying the words it was sent with, which its first rewrite replaced, as
 // the log's placeholder does (`events.message_reading`).
-function takenBack(thread, message) {
+function takenBack(
+  thread        ,
+  message                        ,
+)                         {
   const { emoji, drawing, suggestion, edited, ...rest } = message;
   const sent = thread.revisions.find((edit) => edit.message === message.id)?.was;
   const was = emoji ?? sent ?? message.text ?? "";
@@ -215,7 +302,10 @@ function takenBack(thread, message) {
 // `gestures` are the ledger's thread gestures, oldest first: each comment, reply or
 // rewrite as the thread draws it, each settlement with the `localParent` its pending
 // parent went by, and each undo.
-export function foldThreads(threads, gestures) {
+export function foldThreads(
+  threads                   ,
+  gestures                          ,
+)           {
   if (!gestures.length) return [...threads];
   const withdrawn = new Set(
     gestures.flatMap((gesture) => (gesture.kind === "undo" ? [gesture.undoes] : [])),
@@ -223,12 +313,12 @@ export function foldThreads(threads, gestures) {
   // Each served thread a gesture leaves alone stands as served, the very object, so
   // the readings after this one can tell it unchanged by identity. `owned` holds the
   // threads this fold made, which a gesture may change in place.
-  const owned = new Set();
+  const owned              = new Set();
   // The press keeps the place of each message it takes back, a reaction included,
   // as the log does where something stands on it. A chip nothing answers takes no
   // place, so it comes off: the message naming it as its parent is what the log's
   // answer keeps it for (`events.standing_withdrawn`).
-  const without = (thread) => {
+  const without = (thread        )           => {
     const answered = new Set(thread.msgs.map((message) => message.parent));
     const msgs = thread.msgs.flatMap((message) =>
       !withdrawn.has(message.id) || message.withdrawn
@@ -248,7 +338,7 @@ export function foldThreads(threads, gestures) {
       msgs.every((message, at) => message === thread.msgs[at])
     )
       return [thread];
-    const copy = {
+    const copy         = {
       ...thread,
       root: msgs.find(({ id }) => id === thread.root.id) ?? thread.root,
       msgs,
@@ -257,7 +347,7 @@ export function foldThreads(threads, gestures) {
     owned.add(copy);
     return [copy];
   };
-  const copies = withdrawn.size ? threads.flatMap(without) : [...threads];
+  const copies           = withdrawn.size ? threads.flatMap(without) : [...threads];
   // A thread the user opened answers to two names for as long as this tab holds a
   // reply written against the first: the one this page gave it, and the one the log
   // gave back. Both reach the one thread, so a reply written into the card a
@@ -265,7 +355,7 @@ export function foldThreads(threads, gestures) {
   const byName = threadNames(copies);
   // A served thread a gesture changes is copied first, where it stands in the list
   // and under each of its names.
-  const own = (thread) => {
+  const own = (thread        ) => {
     if (owned.has(thread)) return thread;
     const copy = { ...thread };
     owned.add(copy);
@@ -274,10 +364,10 @@ export function foldThreads(threads, gestures) {
       if (named === thread) byName.set(name, copy);
     return copy;
   };
-  const opened = [];
+  const opened           = [];
   for (const gesture of gestures) {
     if (gesture.kind === "comment") {
-      const thread = {
+      const thread         = {
         id: gesture.id,
         root: gesture,
         title: null,
@@ -341,7 +431,12 @@ export function foldThreads(threads, gestures) {
 // there and a press can take one back: the root of each open thread a reaction of
 // theirs opened there, whether or not the agent has answered it. Where a thread stands
 // is the page's to say (annotations/reactions.js, `standsOn`).
-export const reactionsAt = (threads, standsHere) =>
+export const reactionsAt =
+
+ (
+  threads              ,
+  standsHere                        ,
+)              =>
   threads
     .filter(
       (thread) =>
@@ -352,18 +447,25 @@ export const reactionsAt = (threads, standsHere) =>
     )
     .map((thread) => thread.root);
 
-export const seatRoot = (thread) => thread.seat;
+export const seatRoot = (thread                      ) => thread.seat;
 
 // When a message last moved: its latest edit, else its own arrival. Every ordering that
 // asks what is newest — the first unread, news, Threads' rows — reads this,
 // so an agent message edited today is today's in all of them. A message or rewrite still
 // being sent carries the clock the user's gesture gave it and no log position yet.
-export const moved = (message) =>
+export const moved = (message
+
+
+
+ ) =>
   message.edited
     ? { seq: message.edited.seq ?? null, ts: message.edited.ts }
     : { seq: message.seq ?? null, ts: message.ts ?? null };
 
-const versionKey = ({ message, version }) => `${message}\u0000${version}`;
+const versionKey = ({ message, version }                ) =>
+  `${message}\u0000${version}`;
+
+
 
 /* Public thread values. The publisher calls this after folding local gestures
    and admitted obligations. Authored source stays with its prepared document; only
@@ -384,29 +486,41 @@ const versionKey = ({ message, version }) => `${message}\u0000${version}`;
    hold every message's. */
 
 // The reactions a registry declares none of.
-const NO_REACTIONS = Object.freeze([]);
+const NO_REACTIONS            = Object.freeze([]);
 
-const NONE = Object.freeze([]);
+const NONE                   = Object.freeze([]);
 
-function grouped(items, key) {
+function grouped   (items              , key                                        ) {
   const groups = Map.groupBy(items, key);
   groups.delete(null);
   groups.delete(undefined);
-  return groups;
+  return groups                    ;
 }
 
+
+
+
+
+
+
+
+
 // A widget whose state no action has set.
-const NO_STATE = Object.freeze({});
+const NO_STATE                = Object.freeze({});
 
 // Each list a thread holds, selected once for every thread while the lists stand.
-const byThread = kept((workflows, obligations) => ({
-  workflows: grouped(workflows, (workflow) => workflow.thread),
-  obligations: grouped(obligations, (obligation) => obligation.thread),
-}));
+const byThread = kept(
+  (workflows                     , obligations                             ) => ({
+    workflows: grouped(workflows, (workflow) => workflow.thread),
+    obligations: grouped(obligations, (obligation) => obligation.thread),
+  }),
+);
 // What this tab is marking read, by message.
-const markingByMessage = kept((marking) => grouped(marking, (item) => item.message));
+const markingByMessage = kept((marking                           ) =>
+  grouped(marking, (item) => item.message),
+);
 // A widget in a thread's message, with its state, kept while that state stands.
-const unitOf = keptEach((descriptor, state) => ({
+const unitOf = keptEach((descriptor                  , state               )       => ({
   id: descriptor.id,
   tag: descriptor.tag,
   message:
@@ -414,24 +528,36 @@ const unitOf = keptEach((descriptor, state) => ({
   state,
 }));
 // The widgets in each thread's messages, with their state.
-const unitsByThread = kept((descriptors, widgets) => {
-  const units = new Map();
-  for (const descriptor of descriptors.values()) {
-    if (descriptor.document.kind !== "thread") continue;
-    const unit = unitOf(descriptor, widgets.get(descriptor.id)?.state ?? NO_STATE);
-    const held = units.get(descriptor.document.thread);
-    if (held) held.push(unit);
-    else units.set(descriptor.document.thread, [unit]);
-  }
-  return units;
-});
+const unitsByThread = kept(
+  (
+    descriptors                                 ,
+    widgets                                     ,
+  ) => {
+    const units                                  = new Map();
+    for (const descriptor of descriptors.values()) {
+      if (descriptor.document.kind !== "thread") continue;
+      const unit = unitOf(descriptor, widgets.get(descriptor.id)?.state ?? NO_STATE);
+      const held = units.get(descriptor.document.thread);
+      if (held) held.push(unit);
+      else units.set(descriptor.document.thread, [unit]);
+    }
+    return units;
+  },
+);
 
 // A message's own reading: its fields less those its turn's admission alone carries,
 // its captured words with the state of the widgets in them, and the workflows serving
 // it, the message's own inputs and the actions on widgets in it, in the published order
 // `strongestWorkflow` reads.
 const messageReading = keptEach(
-  (message, thread, unread, workflows, units, authored) => {
+  (
+    message         ,
+    thread        ,
+    unread         ,
+    workflows                     ,
+    units                 ,
+    authored                          ,
+  ) => {
     const {
       html,
       plainText,
@@ -445,7 +571,9 @@ const messageReading = keptEach(
     } = message;
     if (html && !authored)
       throw new Error(`Authored message ${message.id} has no captured body`);
-    const body =
+    const body
+
+                                                                    =
       html && authored
         ? { kind: "authored", ...authored, units }
         : {
@@ -463,23 +591,50 @@ const messageReading = keptEach(
 // explicitly restored while news is held. They preserve the values an admitted message
 // can carry without claiming its admission-only correlations.
 
+
+
+
+
+
+
+
 // A message's reading with the reactions the user may choose on it, where it is one of
 // the agent's they may answer, each with the user's reaction in force on it that a
 // press takes back. The publisher supplies the vocabulary; controls and commands read
 // these same choices, including the exact reaction in force an explicit removal
 // withdraws.
-const withReactions = keptEach((message, thread, choosing, latest, emoji, inForce) => ({
-  ...message,
-  reactions: choosing ? reactionChoices(thread, message, latest, emoji, inForce) : null,
-}));
+const withReactions = keptEach(
+  (
+    message                  ,
+    thread        ,
+    choosing         ,
+    latest         ,
+    emoji           ,
+    inForce                             ,
+  ) => ({
+    ...message,
+    reactions: choosing
+      ? reactionChoices(thread, message, latest, emoji, inForce)
+      : null,
+  }),
+);
 
 // One thread's record.
 const threadRecord = keptEach(
   /** @param marking what this tab is marking read of its messages */
-  (thread, ready, emoji, marking, workflows, obligations, units, bodies) => {
+  (
+    thread        ,
+    ready         ,
+    emoji           ,
+    marking                           ,
+    workflows                     ,
+    obligations                             ,
+    units                 ,
+    bodies                          ,
+  ) => {
     const key = threadKey(thread);
     const locallyRead = new Set(marking.map(versionKey));
-    const unread = thread.msgs.flatMap(({ id }) => {
+    const unread                   = thread.msgs.flatMap(({ id }) => {
       const version = thread.unread[id];
       return version !== undefined &&
         !locallyRead.has(versionKey({ message: id, version }))
@@ -492,7 +647,7 @@ const threadRecord = keptEach(
     const workflowsOn = grouped(workflows, (workflow) =>
       workflow.subject.kind === "widget" ? workflow.subject.id : null,
     );
-    const messageWorkflows = (message) => {
+    const messageWorkflows = (message         )                      => {
       const own = workflowsOf.get(message.id) ?? NONE;
       const inIt = unitsIn.get(message.id);
       if (!inIt) return own;
@@ -502,15 +657,16 @@ const threadRecord = keptEach(
       ]);
       return workflows.filter((workflow) => serving.has(workflow));
     };
-    const msgs = thread.msgs.map((message) =>
-      messageReading(
-        message,
-        key,
-        unreadMessages.has(message.id),
-        messageWorkflows(message),
-        unitsIn.get(message.id) ?? NONE,
-        bodies?.get(message.id),
-      ),
+    const msgs = thread.msgs.map(
+      (message) =>
+        messageReading(
+          message,
+          key,
+          unreadMessages.has(message.id),
+          messageWorkflows(message),
+          unitsIn.get(message.id) ?? NONE,
+          bodies?.get(message.id),
+        )                    ,
     );
     // A user's reaction in force on each message, and the agent's newest message the
     // user may address, read once for the thread rather than once per message.
@@ -570,13 +726,13 @@ const threadRecord = keptEach(
  * @param obligations the view's obligations, of which each thread holds those that
  *   stand in it */
 export function readThreadRecords(
-  threads,
-  document,
-  widgets,
-  workflows,
-  obligations = NONE,
-  markingRead = NONE,
-  ready = true,
+  threads                   ,
+  document                  ,
+  widgets                                     ,
+  workflows                     ,
+  obligations                              = NONE,
+  markingRead                            = NONE,
+  ready          = true,
 ) {
   const emoji = document.registry.$reactions?.emoji ?? NO_REACTIONS;
   const lists = byThread(workflows, obligations);

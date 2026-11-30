@@ -12,6 +12,7 @@ import {
   syncInput,
 } from "/runtime/annotations/composing/input.js";
 import { raiseError } from "/runtime/transport/errors.js";
+import { dispatchKey } from "/runtime/dom/keyboard/dispatch.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 
 const drawn = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -39,7 +40,7 @@ function composer(t, options = {}, owner = null) {
   });
   const field = row.querySelector("leaf-composition-field");
   t.after(() => row.remove());
-  return { row, input, sync, field, button: sync.button };
+  return { row, input, sync, field, button: sync.button() };
 }
 
 test("composer chrome reacts to errors and availability while preserving the editor and controls", async (t) => {
@@ -205,7 +206,7 @@ test("a rewrite's generated save control shares its action row with retained dis
 test("a send settling after the field leaves does not resubscribe the detached view", async (t) => {
   const busy = signal(false);
   let reads = 0;
-  const { row, input, button } = composer(t, {
+  const { row, input, sync } = composer(t, {
     busy: () => {
       reads++;
       return busy.value;
@@ -221,7 +222,27 @@ test("a send settling after the field leaves does not resubscribe the detached v
   assert.equal(reads, before);
   document.body.append(row);
   await drawn();
-  assert.equal(button.getAttribute("aria-disabled"), "true");
+  assert.equal(sync.button()?.getAttribute("aria-disabled"), "true");
+});
+
+test("a box draws its placeholder once it says more, lets it go as the box leaves, and draws it again", async (t) => {
+  const { row, input } = composer(t);
+  await drawn();
+  const hint = () => input.querySelector(":scope > .lf-compose-placeholder");
+  // A box whose placeholder says only its plain words mounts nothing for it.
+  assert.equal(hint(), null);
+  // The caret in names the send key beside the words.
+  input.focus();
+  await drawn();
+  assert.ok(hint());
+  row.remove();
+  await drawn();
+  assert.equal(hint(), null);
+  assert.equal(input.querySelector(".lf-compose-press, [slot='end']"), null);
+  document.body.append(row);
+  input.focus();
+  await drawn();
+  assert.ok(hint());
 });
 
 test("a frame that fails leaves the editor and its words on the page", async (t) => {
@@ -239,7 +260,7 @@ test("a frame that fails leaves the editor and its words on the page", async (t)
   assert.equal(input.value, "Kept words");
 });
 
-test("a frame that fails its first draw leaves the words the user goes on typing kept", (t) => {
+test("a frame that fails its first draw leaves the box wired and its words kept", (t) => {
   const report = globalThis.reportError;
   globalThis.reportError = () => {};
   t.after(() => (globalThis.reportError = report));
@@ -256,17 +277,144 @@ test("a frame that fails its first draw leaves the words the user goes on typing
     inputHint: () => null,
   });
   // A word the view can't draw, as a bug in a caller would give it, fails the first draw.
-  assert.throws(() =>
-    inputs.wireInput(input, {
-      hint: "Comment",
-      sends: "send",
-      altLabel: () => Symbol("no word"),
-      save: (value) => saved.push(value),
-      send: () => {},
-    }),
-  );
+  const sync = inputs.wireInput(input, {
+    hint: "Comment",
+    sends: "send",
+    altLabel: () => Symbol("no word"),
+    save: (value) => saved.push(value),
+    send: () => {},
+  });
   assert.equal(input.isConnected, true);
+  assert.equal(sync.composition().field, null);
+  assert.equal(sync.button(), null);
   input.value = "Words typed after";
   input.dispatchEvent(new Event("input"));
   assert.deepEqual(saved, ["Words typed after"]);
+});
+
+test("a box that comes back draws its frame again, holding its editor and its owner's nodes", async (t) => {
+  const own = document.createElement("button");
+  own.className = "own-node";
+  const { row, input, sync } = composer(t, { fieldNodes: [own] });
+  await drawn();
+  const field = sync.composition().field;
+  assert.equal(input.parentElement, field);
+  assert.equal(own.parentElement, field);
+  const send = sync.button();
+  assert.ok(send);
+  row.remove();
+  await drawn();
+  // The frame went with the box.
+  assert.equal(sync.composition().frame.childElementCount, 0);
+  // The editor stays in the box while it is out of the page, so a box put back finds it.
+  assert.equal(row.contains(input), true);
+  document.body.append(row);
+  await drawn();
+  const again = sync.composition().field;
+  assert.ok(again && again !== field && again.isConnected);
+  assert.equal(input.parentElement, again);
+  assert.equal(own.parentElement, again);
+  assert.ok(sync.button() && sync.button() !== send && sync.button()?.isConnected);
+  assert.equal(input.value, "Kept words");
+});
+
+test("a box wired out of the page draws its views only as it arrives, and a lasting one at once and for good", async (t) => {
+  const inputs = createCompositionInputs({
+    uploadMedia: () => {},
+    inputHint: () => null,
+  });
+  const wire = (lasting) => {
+    const row = document.createElement("div");
+    const input = document.createElement("textarea");
+    input.restartHistory = () => {};
+    input.checkVisibility = () => true;
+    row.append(input);
+    const sync = inputs.wireInput(input, {
+      hint: "Comment",
+      sends: "send",
+      save: () => {},
+      send: () => {},
+      lasting,
+    });
+    t.after(() => row.remove());
+    return { row, sync };
+  };
+  const passing = wire(false);
+  assert.equal(passing.sync.composition().frame.childElementCount, 0);
+  document.body.append(passing.row);
+  await drawn();
+  assert.ok(passing.sync.composition().field);
+  const kept = wire(true);
+  const field = kept.sync.composition().field;
+  assert.ok(field);
+  document.body.append(kept.row);
+  await drawn();
+  kept.row.remove();
+  await drawn();
+  assert.equal(kept.sync.composition().field, field);
+});
+
+test("a box wired out of the page and taken away before it stood mounts nothing", async (t) => {
+  const inputs = createCompositionInputs({
+    uploadMedia: () => {},
+    inputHint: () => null,
+  });
+  const row = document.createElement("div");
+  const input = document.createElement("textarea");
+  input.restartHistory = () => {};
+  input.checkVisibility = () => true;
+  row.append(input);
+  const sync = inputs.wireInput(input, {
+    hint: "Comment",
+    sends: "send",
+    // A placeholder that says more and a press at rest, each of which has a view.
+    hintParts: () => "Waiting on you",
+    enters: () => ({ word: "Next", keys: ["n"], run: () => {} }),
+    save: () => {},
+    send: () => {},
+  });
+  document.body.append(row);
+  row.remove();
+  await drawn();
+  t.after(() => row.remove());
+  assert.equal(sync.composition().frame.childElementCount, 0);
+  assert.equal(input.querySelector(".lf-compose-placeholder, .lf-compose-press"), null);
+});
+
+test("a press of the microphone, by pointer or by key, says once that dictation ran", async (t) => {
+  const previous = globalThis.SpeechRecognition;
+  globalThis.SpeechRecognition = class {
+    start() {}
+    stop() {}
+    abort() {}
+    addEventListener() {}
+  };
+  const heard = [];
+  const hear = (event) => heard.push(event.detail);
+  document.addEventListener("lf-command-invoked", hear);
+  t.after(() => {
+    globalThis.SpeechRecognition = previous;
+    document.removeEventListener("lf-command-invoked", hear);
+  });
+  const { row, sync } = composer(t);
+  sync.load("");
+  await drawn();
+  const microphone = row.querySelector(".lf-compose-dictate");
+  assert.equal(microphone.hidden, false);
+  microphone.click();
+  await drawn();
+  assert.deepEqual(
+    heard.map(({ id, binding }) => [id, binding]),
+    [["text.dictate", undefined]],
+  );
+  microphone.focus();
+  dispatchKey(new KeyboardEvent("keydown", { key: "Enter", cancelable: true }));
+  await drawn();
+  assert.deepEqual(
+    heard.map(({ id, binding }) => [id, binding]),
+    [
+      ["text.dictate", undefined],
+      ["text.dictate", "Enter"],
+    ],
+  );
 });

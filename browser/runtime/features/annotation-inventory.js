@@ -1,5 +1,4 @@
-// Compiled from annotation-inventory.ts by build/typescript.mjs; edit that file.
-/* The current annotation inventory, independent of its page presentation.
+/* Compiled from annotation-inventory.ts by build/typescript.mjs; edit that file. */ /* The current annotation inventory, independent of its page presentation.
 
    This owner projects the application's published Threads, On lists, provenance and
    workflows together with producer-declared contributions. Frozen readings contain
@@ -76,6 +75,20 @@ import {
 } from "./version.js";
 import { inChrome } from "../base/ui-marks.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // The words of every obligation's row, one reading for all of them, so a collection
 // finds each row's words unchanged by identity rather than by reading them
 // (`captureItem`).
@@ -91,8 +104,47 @@ const inProgress = readPart(
     ),
 );
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /** The page map's commands (panel/page-map-dialog.js), as the margin and the host are
  * handed them. */
+
+
+
+
+
+
+
+
+
 
 // What the inventory reads from the semantic root: the Questions, the workflows its
 // entries report, the shown revision and the agent's to-dos, and the projection whose
@@ -101,7 +153,7 @@ const inProgress = readPart(
 // where the thread, or a saved draft, is placed (`placedAt`, `savedAt`) and whether a
 // widget seats it (`claimed`), so a pass that moves one repaints the margin, and one
 // that moves none leaves it.
-export const annotationSelection = (root) => ({
+export const annotationSelection = (root              ) => ({
   projection: root.effective.projection,
   obligations: root.effective.obligations,
   workflows: root.effective.workflows,
@@ -116,8 +168,16 @@ export function createAnnotationInventory({
   goToObligation,
   scrollToElement,
   resumeDraft,
-}) {
-  const humanized = (value) =>
+}
+
+
+
+
+
+
+
+ ) {
+  const humanized = (value                           ) =>
     String(value ?? "")
       .replace(/[-_]+/g, " ")
       .trim();
@@ -126,7 +186,7 @@ export function createAnnotationInventory({
   // below that by each element's place among its authored siblings. A name reads only
   // the siblings between the target and that element, so naming every target costs the
   // page once rather than its square, and a name survives content added above the id.
-  function targetPath(target) {
+  function targetPath(target         )         {
     const host = shadowHost(target.getRootNode());
     // IDs and sibling paths are scoped to a shadow root. Prefix them with the host's
     // own stable path so two instances of the same shadow template stay distinct,
@@ -165,41 +225,44 @@ export function createAnnotationInventory({
 
   // Where a group stands in the page's reading order (readings/resolved-target.js,
   // `readingOrder`): the row it points into, else its passage, else its target.
-  const placeIn = (group) => {
+  const placeIn = (group       ) => {
     const place = readingPlace(group.passage, group.point);
     return place.node ? place : { ...place, node: group.target };
   };
 
   // Targets and generated-reading callbacks stay outside the model. Registered
   // contributions already publish their own immutable model readings.
-  const targets = new Map();
-  const itemSources = new WeakMap();
-  const targetFor = (entry) => (entry ? (targets.get(entry.key) ?? null) : null);
+  const targets = new Map                 ();
+  const itemSources = new WeakMap                            ();
+  const targetFor = (entry                                                ) =>
+    entry ? (targets.get(entry.key) ?? null) : null;
   // The row a pointed entry stands by (groupFor), as anchor-placement last placed it, while
   // it still stands inside its target. Where the entry stands (`entryPlace`) is that
   // row, else the target: every reading of where an entry is on the page, as against
   // what it is about, asks this.
-  const points = new Map();
-  const entryPoint = (entry) =>
+  const points = new Map                 ();
+  const entryPoint = (entry                                                ) =>
     entry ? livePoint(targetFor(entry), points.get(entry.key)) : null;
-  const entryPlace = (entry) => entryPoint(entry) ?? targetFor(entry);
+  const entryPlace = (entry                                                ) =>
+    entryPoint(entry) ?? targetFor(entry);
   // The surface of each entry about a part of a picture (groupFor), by the entry's key.
   // Such an entry is about the part alone, where a pointed row's comment is about its
   // whole target, so `entryPart` gives the part and the surface its anchor resolved to,
   // which pointing at the entry marks. It gives none while the picture draws no part,
   // and pointing at the entry then marks the picture.
-  const parts = new Map();
-  const entryPart = (entry) => {
+  const parts = new Map                 ();
+  const entryPart = (entry                                                ) => {
     const element = entryPoint(entry);
     const surface = element && entry ? parts.get(entry.key) : undefined;
     return element && surface ? { element, surface } : null;
   };
   // The passage a quoting entry stands by (groupFor), as anchor-placement last resolved
   // it (readings/resolved-target.js).
-  const passages = new Map();
-  const entryPassage = (entry) => (entry ? (passages.get(entry.key) ?? null) : null);
+  const passages = new Map                   ();
+  const entryPassage = (entry                                                ) =>
+    entry ? (passages.get(entry.key) ?? null) : null;
   // A pointed row is named by its words as the page reads them, cells and blocks apart.
-  const pointName = (words) => {
+  const pointName = (words                           ) => {
     const excerpt = words && excerptWords(words, 32);
     return excerpt ? `“${excerpt}”` : null;
   };
@@ -207,7 +270,7 @@ export function createAnnotationInventory({
   // as the comment box names it (records/thread/messages.js, `anchorPlace`), which its anchor
   // resolved with it, and stands by the part where the picture draws it, at the
   // picture's top where it draws none yet.
-  const partRow = (target, placement, id) => {
+  const partRow = (target         , placement           , id        )          => {
     const element = targetElement(placement);
     const drawn = element && element !== target ? element : null;
     return {
@@ -217,10 +280,10 @@ export function createAnnotationInventory({
       surface: drawn && (targetSurface(placement) ?? drawn),
     };
   };
-  const sourceItem = (item) => itemSources.get(item);
+  const sourceItem = (item                ) => itemSources.get(item);
   // An item equal to the one last at its place comes back as that object (`share`), and
   // takes this reading's capabilities, which close over the live target.
-  function captureItem(item, last) {
+  function captureItem(item          , last                            ) {
     const { activate, discloses, change, ...data } = item;
     const snapshot = Object.freeze(
       share(last, {
@@ -241,10 +304,10 @@ export function createAnnotationInventory({
   // order is the margin's, so the strongest is the server's. A receipt is looked up by
   // its id among those still in progress, so each item costs what it holds rather than
   // every workflow on the page.
-  const workflowReceipt = (items) => {
+  const workflowReceipt = (items                           ) => {
     const at = inProgress();
     const published = workflows();
-    const receipts = new Set();
+    const receipts = new Set        ();
     for (const { workflowReceipt } of items) {
       const index = workflowReceipt ? at.get(workflowReceipt.id) : undefined;
       if (index !== undefined) receipts.add(index);
@@ -263,7 +326,7 @@ export function createAnnotationInventory({
   // its id), the element it stands by or the passage (a resolved anchor), the words
   // that name it, and, where that element is the part the row is about, the part's
   // surface.
-  function groupFor(groups, target, pointed = null) {
+  function groupFor(groups        , target         , pointed                 = null) {
     const key = pointed ? `${targetPath(target)}@${pointed.key}` : targetPath(target);
     const slot = pointed ? `point:${key}` : target;
     let group = groups.get(slot);
@@ -306,14 +369,17 @@ export function createAnnotationInventory({
   // to one part of the page leaves a datum in another unchanged. Keyed afresh on every
   // collection, one comment on a large text document would read that document again
   // each time another document drew.
-  const passageKeys = keptEach((target) => {
+  const passageKeys = keptEach((target         ) => {
     readsElement(target);
-    return new Map();
+    return new Map                           ();
   });
-  function passageRows(target, quoted) {
+  function passageRows(
+    target         ,
+    quoted                                               ,
+  )           {
     // Each key by the passage's first text node, then by where it starts there and what
     // it says.
-    const kept = passageKeys(target);
+    const kept                                 = passageKeys(target);
     const asked = quoted.map((passage) => ({
       passage,
       node: passage[0].node,
@@ -326,27 +392,31 @@ export function createAnnotationInventory({
         unkeyed.map(({ passage }) => passage),
       );
       unkeyed.forEach(({ node, key }, at) =>
-        kept.set(node, (kept.get(node) ?? new Map()).set(key, read[at])),
+        kept.set(node, (kept.get(node) ?? new Map()).set(key, read[at]          )),
       );
     }
-    return asked.map(({ node, key }) => kept.get(node)?.get(key));
+    return asked.map(({ node, key }) => kept.get(node)?.get(key)          );
   }
-  function readPassageRows(target, quoted) {
+  function readPassageRows(
+    target         ,
+    quoted                                               ,
+  )           {
     // How many of the target's words stand before each passage's first character, as
     // reading the target only up to there would say: all of them where the passage
     // starts in none of its text nodes.
-    const starts = new Map();
+    const starts = new Map                                       ();
     for (const [{ node, start }] of quoted)
       starts.set(node, (starts.get(node) ?? new Map()).set(start, undefined));
     const text = quoteFrom(textNodesUnder(target), (node, offset, length) => {
       const at = starts.get(node);
       if (at?.has(offset)) at.set(offset, length);
     });
-    const before = ({ node, start }) => starts.get(node)?.get(start) ?? text.length;
+    const before = ({ node, start }         ) =>
+      starts.get(node)?.get(start) ?? text.length;
     const words = quoted.map((segments) => quoteFrom(segments));
     const places = findEach(text, words);
     return quoted.map(([first], at) => {
-      const said = words[at];
+      const said = words[at]          ;
       const ahead = before(first);
       // No words split a reading between every character.
       let count = said ? 0 : ahead - 1;
@@ -361,15 +431,20 @@ export function createAnnotationInventory({
     });
   }
   // A reading of each target made once a pass, however many of its groups ask.
-  const perTarget = (read) => {
-    const kept = new Map();
-    return (target) => {
+  const perTarget =    (read                        ) => {
+    const kept = new Map            ();
+    return (target         ) => {
       if (!kept.has(target)) kept.set(target, read(target));
-      return kept.get(target);
+      return kept.get(target)     ;
     };
   };
 
-  function add(groups, target, item, pointed = null) {
+  function add(
+    groups        ,
+    target                            ,
+    item          ,
+    pointed                 = null,
+  ) {
     if (!target?.isConnected || inChrome(target)) return;
     const group = groupFor(groups, target, pointed);
     group.items.push(item);
@@ -384,7 +459,11 @@ export function createAnnotationInventory({
   // A receipt's face is its category's icon and rank under the receipt's own word,
   // so one reading of a receipt never names a different stage than its text does. Its
   // line says when, in the interface's words, and what the agent said of it.
-  function agentWorkflowFace(receipt) {
+  function agentWorkflowFace(receipt                             )
+
+
+
+           {
     if (!receipt) return null;
     const word = workflowWord(receipt, agentName());
     if (!word) return null;
@@ -408,34 +487,39 @@ export function createAnnotationInventory({
     };
   }
 
-  function marginThreadItem(thread) {
+
+
+  function marginThreadItem(thread                                 ) {
     return thread ? `comment:${threadKey(thread)}` : null;
   }
 
-  let entries = Object.freeze([]);
+  let entries                            = Object.freeze([]);
   // Each entry by its key, with the group it was made from.
-  let lastEntries = new Map();
+  let lastEntries                                                            =
+    new Map();
   // An entry is a function of its group (`marginEntry`), and each thing a group holds is
   // the same object while it holds still: a published record is shared across
   // publications, an item through `captureItem`, and a contribution's model is new only
   // when its producer publishes. So a group holding what the last under its key held
   // keeps that entry.
-  function keptEntry(group) {
+  function keptEntry(group            )                 {
     const last = lastEntries.get(group.key);
     if (!last) return marginEntry(group);
-    const held = (field) => {
+    const held = (field                  ) => {
       const [was, now] = [last.group[field], group[field]];
       return Array.isArray(now) && Array.isArray(was)
         ? was.length === now.length && now.every((thing, at) => thing === was[at])
         : was === now;
     };
-    return Object.keys(group).every(held) ? last.entry : marginEntry(group);
+    return (Object.keys(group)                        ).every(held)
+      ? last.entry
+      : marginEntry(group);
   }
-  const watchers = new Set();
+  const watchers                                                    = new Set();
 
   // A resolved thread leaves the margin, unless a reply is being written in it: saved
   // words and an editing session are distinct, and only an active session keeps it.
-  const threadHasDiscussion = (thread) =>
+  const threadHasDiscussion = (thread              ) =>
     !thread.resolved || replyIsEditing(threadKey(thread));
 
   // A command's subject does not depend on whether an overlay or exact widget seat
@@ -446,13 +530,13 @@ export function createAnnotationInventory({
   // as a chart's keys stand on a point (`focusedVisualPart`), and at no other place in
   // the picture. There it outranks a thread on the whole picture, as a pointed row
   // does, since it is about where the user stands.
-  function threadIdsAt(node) {
+  function threadIdsAt(node             ) {
     const place = placeOf(node);
-    let standsOn;
+    let standsOn                           ;
     // How a thread on part `element` of picture `target` stands at the place: 3 where
     // it is about where the user stands, null where it is about another part, and
     // undefined for any other thread.
-    const partRank = ({ anchor }, element, target) => {
+    const partRank = ({ anchor }              , element         , target         ) => {
       if (!anchor?.visual || element === target) return undefined;
       if (place && under(place, element)) return 3;
       if (place !== target) return null;
@@ -499,9 +583,9 @@ export function createAnnotationInventory({
   // placing a new group into the kept order. A collection would then cost what the
   // gesture changed.
   function collectEntries() {
-    const groups = new Map();
+    const groups         = new Map();
     const labelOf = perTarget(addressableLabel);
-    const receiptByCoordinate = new Map();
+    const receiptByCoordinate = new Map                  ();
     for (const receipt of visibleWidgetWorkflows()) {
       // A widget's workflow names its owner, unit and verb.
       const coordinate = receipt.coordinate;
@@ -511,7 +595,7 @@ export function createAnnotationInventory({
     // an entry where it is about: a reply or a rewrite in its thread's row, and a
     // comment at its passage or element. A press takes the user back to writing it
     // (`resumeDraft`), and its preview reads its words as they now stand.
-    const draftItem = (draft) => ({
+    const draftItem = (draft             )           => ({
       kind: "draft",
       id: `draft:${draft.context}`,
       draft: draft.context,
@@ -524,7 +608,7 @@ export function createAnnotationInventory({
         return resumeDraft(draft.context, route);
       },
     });
-    const threadDrafts = new Map();
+    const threadDrafts = new Map                    ();
     const placedDrafts = [];
     for (const draft of draftsReading()) {
       if (draft.part === "reply" || draft.part === "rewrite") {
@@ -542,14 +626,28 @@ export function createAnnotationInventory({
     // the row its passage, pointed row or part gives it, so a draft about the passage a
     // thread quotes joins that thread's row, and drafts about two passages of one
     // paragraph, or two points of one chart, stand apart.
-    const standing = [];
-    const quotedIn = new Map();
-    const stand = (thread, drafts, placement, anchor) => {
+    const standing
+
+
+
+
+
+
+
+        = [];
+    const quotedIn = new Map                                               ();
+    const stand = (
+      thread                     ,
+      drafts            ,
+      placement                              ,
+      anchor        ,
+    ) => {
       const target = placement?.place;
       if (!target) return;
       const [first, ...rest] = targetSegments(placement);
       const point = livePoint(target, placement.point);
-      const passage = !point && first ? [first, ...rest] : null;
+      const passage                                          =
+        !point && first ? [first, ...rest] : null;
       if (passage) quotedIn.set(target, [...(quotedIn.get(target) ?? []), passage]);
       standing.push({ thread, drafts, placement, target, point, passage, anchor });
     };
@@ -564,7 +662,7 @@ export function createAnnotationInventory({
       const anchor = draftAnchor(draft);
       if (anchor) stand(null, [draftItem(draft)], savedAt(draft.context), anchor);
     }
-    const rows = new Map(
+    const rows                         = new Map(
       [...quotedIn].map(([target, quoted]) => [target, passageRows(target, quoted)]),
     );
     for (const {
@@ -576,7 +674,7 @@ export function createAnnotationInventory({
       passage,
       anchor,
     } of standing) {
-      const pointed = point
+      const pointed                 = point
         ? {
             key: placement.pointRow,
             element: point,
@@ -586,7 +684,7 @@ export function createAnnotationInventory({
           ? partRow(target, placement, anchor.visual)
           : passage
             ? {
-                key: rows.get(target)?.shift(),
+                key: rows.get(target)?.shift()          ,
                 passage: placement,
                 name: pointName(anchor.quote),
               }
@@ -844,12 +942,13 @@ export function createAnnotationInventory({
     points.clear();
     parts.clear();
     passages.clear();
-    const nextEntries = new Map();
+    const nextEntries                     = new Map();
     const contextOf = perTarget(outlineContexts(subjects));
     // Each group's place read once for the sort, and each node's climb once in it.
     const places = new Map(collected.map((group) => [group, placeIn(group)]));
     const order = renderedOrdering();
-    const placeOfGroup = (group) => places.get(group);
+    const placeOfGroup = (group       ) =>
+      places.get(group)                              ;
     entries = Object.freeze(
       collected
         .sort((left, right) =>
@@ -861,7 +960,7 @@ export function createAnnotationInventory({
           if (group.surface) parts.set(group.key, group.surface);
           if (group.passage) passages.set(group.key, group.passage);
           const lastItems = lastEntries.get(group.key)?.group.items;
-          const made = Object.freeze({
+          const made             = Object.freeze({
             key: group.key,
             targetId: group.target.id,
             title: labelWords(
@@ -897,7 +996,11 @@ export function createAnnotationInventory({
     return entries;
   }
 
-  function revealTarget(target, account, scrollToElement) {
+  function revealTarget(
+    target                ,
+    account        ,
+    scrollToElement                 ,
+  ) {
     if (!target?.isConnected) return;
     scrollToElement(target, scrollBehavior(), "nearest");
     // The account goes to the bottom notice rather than to the live region alone:
@@ -909,7 +1012,7 @@ export function createAnnotationInventory({
   return Object.freeze({
     collect: collectEntries,
     read: () => entries,
-    watch(watcher) {
+    watch(watcher                                              ) {
       watchers.add(watcher);
       try {
         watcher(entries);
@@ -929,6 +1032,7 @@ export function createAnnotationInventory({
     targetPath,
     threadItem: marginThreadItem,
     threadIdsAt,
-    activate: (item, route) => sourceItem(item)?.activate(route),
+    activate: (item                , route                       ) =>
+      sourceItem(item)?.activate(route),
   });
 }

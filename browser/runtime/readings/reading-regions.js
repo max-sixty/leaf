@@ -1,5 +1,4 @@
-// Compiled from reading-regions.ts by build/typescript.mjs; edit that file.
-/* Reading regions are stable semantic places whose current scroll container may change.
+/* Compiled from reading-regions.ts by build/typescript.mjs; edit that file. */ /* Reading regions are stable semantic places whose current scroll container may change.
 
    A region binds one stable id to a host and body. The host makes focus in a pane's
    header or footer select that pane; the body is the region's scroller whenever the
@@ -104,7 +103,31 @@ import {
 } from "./passages.js";
 import { deepFocus, onCurrentLocation, pressing } from "../dom/focus.js";
 
-const regions = new Map();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const regions = new Map                            ();
 // Reads the marks written since the watch below last delivered (the header says why).
 // Every question about the registry asks through `registered` or `regionsAround`,
 // which read them first.
@@ -113,9 +136,9 @@ const registered = () => {
   readMarks();
   return regions;
 };
-const transitionWatchers = new Set();
+const transitionWatchers                                               = new Set();
 
-const depthOf = (node) => {
+const depthOf = (node      ) => {
   let depth = 0;
   for (
     let current = node instanceof Element ? node : node.parentElement;
@@ -126,13 +149,18 @@ const depthOf = (node) => {
   return depth;
 };
 
-const live = (region) => Boolean(region?.host.isConnected && region.body.isConnected);
+const live =                          (region               )              =>
+  Boolean(region?.host.isConnected && region.body.isConnected);
 // The regions each host holds and each body shows, in the order they registered, so a
 // question about the regions around a node climbs from it rather than asking each one.
-const byHost = new WeakMap();
-const byBody = new WeakMap();
-const current = (region) => regions.get(region.id) === region && live(region);
-function* regionsAround(node, index) {
+const byHost = new WeakMap                               ();
+const byBody = new WeakMap                               ();
+const current = (region                    ) =>
+  regions.get(region.id) === region && live(region);
+function* regionsAround(
+  node                         ,
+  index                                        ,
+) {
   readMarks();
   for (let at = node; at; at = renderedParent(at))
     if (isElement(at))
@@ -144,14 +172,14 @@ function* regionsAround(node, index) {
 // sample without asking any geometry; `shown` (below) asks whether the browser draws
 // the host at all, which a region scrolled out of the window still is; `hidden` asks
 // whether the region has bounds to give now, concealed or clipped away entirely.
-const concealed = (region) =>
+const concealed = (region               ) =>
   region.host.closest("[hidden], [aria-hidden='true']") !== null ||
   region.body.matches("details:not([open])");
 
-const hidden = (region) =>
+const hidden = (region               ) =>
   !live(region) || concealed(region) || shownRect(region.host, new Map()) === null;
 
-const regionRecord = (region) => ({
+const regionRecord = (region               )                => ({
   id: region.id,
   host: region.host,
   body: region.body,
@@ -167,17 +195,27 @@ const regionRecord = (region) => ({
 // it was.
 const THIS_DOCUMENT = `lf-region:${performance.timeOrigin}`;
 let unnamed = 0;
-export const regionId = (owner, name, box) =>
+export const regionId = (owner                , name        , box         ) =>
   owner?.id && authoredScope(box) === pageDocument()
     ? `lf-region:${owner.id}:${name}`
     : `${THIS_DOCUMENT}:${(unnamed += 1)}`;
 
-export function registerReadingRegion({ id, host, body, onReach = undefined }) {
+export function registerReadingRegion({
+  id,
+  host,
+  body,
+  onReach = undefined,
+}
+
+
+
+
+ ) {
   if (typeof id !== "string" || !id)
     throw new Error("leaf: a reading region needs an id");
   if (live(regions.get(id)))
     throw new Error(`leaf: reading region ${id} is already live`);
-  const region = {
+  const region                     = {
     id,
     host,
     body,
@@ -219,8 +257,8 @@ export function registerReadingRegion({ id, host, body, onReach = undefined }) {
 // arrival or removal never renames it; an unnamed one takes its place among the unnamed
 // ones, in a namespace of its own. Document composition asks on every pass, since a
 // revision can replace `main`'s children and a resize can change which of them the stylesheet marks.
-const layoutRegions = new Map();
-const marked = (box) =>
+const layoutRegions                                                 = new Map();
+const marked = (box         ) =>
   box.checkVisibility() &&
   getComputedStyle(box).getPropertyValue("--lf-reading-region").trim() === "layout";
 export function syncLayoutRegion() {
@@ -254,7 +292,11 @@ export function syncLayoutRegion() {
 
 // Replace a region's contents with another subject's (see the header). A box that is no
 // region's body has no place to keep, so the render runs alone.
-export function showReadingSubject(body, subject, render) {
+export function showReadingSubject   (
+  body         ,
+  subject               ,
+  render         ,
+)    {
   readMarks();
   const region = byBody.get(body)?.find(current);
   if (!region || region.subject === subject) {
@@ -268,13 +310,13 @@ export function showReadingSubject(body, subject, render) {
   return rendered;
 }
 
-export const readingRegion = (id) => {
+export const readingRegion = (id                           ) => {
   const region = id == null ? undefined : registered().get(id);
   return live(region) ? regionRecord(region) : undefined;
 };
 
 // The region whose body is `box`, as a box that scrolls names the region it scrolls.
-export const readingRegionOfBody = (box) => {
+export const readingRegionOfBody = (box                            ) => {
   readMarks();
   const region = box ? byBody.get(box)?.find(current) : undefined;
   return region && regionRecord(region);
@@ -291,9 +333,10 @@ export const unconcealedReadingRegions = () =>
     .map(regionRecord);
 
 // The region whose host is nearest around `node`: the first its climb meets.
-const regionAt = (node) => regionsAround(node, byHost).next().value ?? undefined;
+const regionAt = (node                         ) =>
+  regionsAround(node, byHost).next().value ?? undefined;
 
-export const readingRegionFor = (node) => {
+export const readingRegionFor = (node                         ) => {
   const region = regionAt(node);
   return region && regionRecord(region);
 };
@@ -317,20 +360,21 @@ export const readingRegionFor = (node) => {
 // page region they acted in last (`pageReadingRegion`), which a surface opened on top of
 // it never replaced. A landing in the document asks the page's answer alone, since a
 // surface is no part of the document it lands in.
-let recentRegionId = null;
-let pageRegionId = null;
+let recentRegionId                = null;
+let pageRegionId                = null;
 // Chrome can focus body between pointerdown on unfocusable words and pointerup.
 // That focus belongs to the same press while it is down (dom/focus.js, `pressing`);
 // pointerdown has already named its place.
-const readingInputReaders = new Set();
-export const onReadingInput = (read) => readingInputReaders.add(read);
-const readingInput = (node) => {
+const readingInputReaders                            = new Set();
+export const onReadingInput = (read                      ) =>
+  readingInputReaders.add(read);
+const readingInput = (node      ) => {
   for (const read of readingInputReaders) read(node);
 };
 // The region the reading keys chose, until the user next acts anywhere
 // (`chooseReadingRegion`).
-let chosenRegionId = null;
-const actedAt = (at, arriving) => {
+let chosenRegionId                = null;
+const actedAt = (at      , arriving         ) => {
   chosenRegionId = null;
   const region = readingRegionFor(at);
   if (region) {
@@ -361,12 +405,13 @@ onCurrentLocation((node) => {
 export const recentReadingRegion = () => readingRegion(recentRegionId);
 // A region hidden from layout — a closed panel's list, a pane in a tab not shown — is not
 // where the user reads. One scrolled out of the window still is.
-const shown = (region) => (region?.host.checkVisibility() ? region : undefined);
+const shown = (region                           ) =>
+  region?.host.checkVisibility() ? region : undefined;
 // A region the reading keys chose for the user (panel/navigation.js, `regionForStep`) is the
 // one they acted in, as a wheel there makes it, so a walk goes on from it. It stays the
 // keys' choice rather than the user's until the user next acts, which the keys read to
 // keep the page ahead of it.
-export const chooseReadingRegion = (region) => {
+export const chooseReadingRegion = (region               ) => {
   actedAt(region.host, false);
   chosenRegionId = region.id;
 };
@@ -388,7 +433,7 @@ export const userReadingRegion = () => {
 // geometry that must contain the node itself instead walks outward to the body it lives
 // in. Keep that containment walk shared with scrollerFor so placement and travel cannot
 // disagree about which reading box holds a control.
-export const containingReadingRegionFor = (node) => {
+export const containingReadingRegionFor = (node                         ) => {
   let region = regionAt(node);
   while (region) {
     if (renderedUnder(node, region.body)) return regionRecord(region);
@@ -397,7 +442,7 @@ export const containingReadingRegionFor = (node) => {
   return undefined;
 };
 
-const asRegion = (regionOrNode) => {
+const asRegion = (regionOrNode              ) => {
   if (typeof regionOrNode === "string") return registered().get(regionOrNode);
   if (!regionOrNode) return undefined;
   const named = registered().get(regionOrNode.id);
@@ -406,10 +451,10 @@ const asRegion = (regionOrNode) => {
   return containing ? regions.get(containing.id) : undefined;
 };
 
-const scrolls = (box) => userScrollport(getComputedStyle(box).overflowY);
+const scrolls = (box         ) => userScrollport(getComputedStyle(box).overflowY);
 
 // "bounded" when the region's own body scrolls, "flow" when something outside it does.
-export const regionScrollBehavior = (regionOrNode) => {
+export const regionScrollBehavior = (regionOrNode              ) => {
   const region = asRegion(regionOrNode);
   return region &&
     live(region) &&
@@ -420,7 +465,7 @@ export const regionScrollBehavior = (regionOrNode) => {
     : "flow";
 };
 
-export function effectiveScroller(regionOrNode) {
+export function effectiveScroller(regionOrNode              )          {
   const region = asRegion(regionOrNode);
   if (!region) return pageScroller;
   if (regionScrollBehavior(region) === "bounded") return region.body;
@@ -436,31 +481,33 @@ export function effectiveScroller(regionOrNode) {
 // by nothing else. A drag naming the wrong one sits at the edge waiting for a scroll
 // that never comes. The list answers here as any region does: the panel registers it as
 // its bounded reading region (`registerReadingRegion`).
-export const scrollerFor = (el) => {
+export const scrollerFor = (el                         ) => {
   const region = containingReadingRegionFor(el);
   return region ? effectiveScroller(region) : pageScroller;
 };
 
 installScrollerLookup(scrollerFor);
 
-export function shownRegionBounds(regionOrNode) {
+export function shownRegionBounds(regionOrNode              ) {
   const region = asRegion(regionOrNode);
   if (!region || hidden(region)) return null;
   return shownRect(region.body, new Map());
 }
 
-export function watchReadingRegionTransitions(listener) {
+export function watchReadingRegionTransitions(
+  listener                                         ,
+) {
   transitionWatchers.add(listener);
   return () => transitionWatchers.delete(listener);
 }
 
-const notify = (detail) => {
+const notify = (detail                   ) => {
   for (const listener of transitionWatchers) listener(detail);
 };
 
-const compositionTransitions = new Map();
+const compositionTransitions = new Map                                ();
 
-export async function preserveReadingRegions(owner, change) {
+export async function preserveReadingRegions(owner         , change               ) {
   const transition = {
     owner,
     regions: readingRegions().filter((region) => under(region.host, owner)),
@@ -492,14 +539,17 @@ export async function preserveReadingRegions(owner, change) {
 }
 
 // Whether a region is scrolled by the box last seen for it, at the width last seen.
-const asSeen = (region, scroller, width) =>
-  region.scroller === scroller && region.width === width;
+const asSeen = (
+  region                    ,
+  scroller         ,
+  width                    ,
+) => region.scroller === scroller && region.width === width;
 let viewportHeight = innerHeight;
 
 // The page's width and the top of its landing band as last seen, or null before the
 // first delivery. The page needs no registration: the root is always there, and its
 // size changes only with the window's.
-let pageSeen = null;
+let pageSeen                                         = null;
 const pageGeometry = () => ({
   width: pageScroller.clientWidth,
   band: landingBand(pageScroller)?.top ?? 0,
@@ -537,7 +587,7 @@ const pageMoved = (now = pageGeometry()) => {
 // A region that stands otherwise than last seen with no size change to announce it, as a
 // body whose overflow a class turns off, is read again before the next frame paints,
 // which announces it, so a record waits for that rather than for some box to resize.
-const nearby = new Set();
+const nearby = new Set         ();
 // An entry can arrive for a body whose last region has let go of it, as Firefox and
 // WebKit deliver one queued before the body was unobserved.
 const near = nearObserver((entries) => {
@@ -545,13 +595,13 @@ const near = nearObserver((entries) => {
     if (isIntersecting && byBody.get(target)?.length) nearby.add(target);
     else nearby.delete(target);
 });
-const unannounced = new Set();
+const unannounced = new Set                    ();
 let announcing = 0;
-export function regionsSettled(at = []) {
+export function regionsSettled(at                                    = []) {
   readMarks();
   if (viewportHeight !== innerHeight || pageMoved()) return false;
-  const asked = new Set();
-  const moved = (region) => {
+  const asked = new Set                                ();
+  const moved = (region                                ) => {
     if (asked.has(region)) return false;
     asked.add(region);
     if (
@@ -590,13 +640,13 @@ export function regionsSettled(at = []) {
 // shifts them all. A hidden region keeps what was last seen of it and is compared again
 // once it shows. Read on the observer's delivery, which follows layout; nothing here
 // writes a box it observes.
-function measureRegions(asked) {
+function measureRegions(asked                                      ) {
   const viewportChanged = viewportHeight !== innerHeight;
   viewportHeight = innerHeight;
-  const shifted = [];
-  const read = new Set();
+  const shifted                = [];
+  const read = new Set                    ();
   // Reads `region` again, and says whether it changed scroller.
-  const measure = (region) => {
+  const measure = (region                    ) => {
     if (read.has(region) || !current(region) || !shown(region)) return false;
     read.add(region);
     const scroller = effectiveScroller(region);
@@ -620,10 +670,10 @@ function measureRegions(asked) {
   // The regions whose bodies `body` draws, slotted ones and those in stages included, as
   // `effectiveScroller` climbs to it. A box this delivery has walked already, as the body
   // of a handoff inside this one, is not walked again.
-  const walked = new Set();
-  const inside = (body) => {
-    const found = [];
-    const visit = (node) => {
+  const walked = new Set         ();
+  const inside = (body         ) => {
+    const found                       = [];
+    const visit = (node         ) => {
       walked.add(node);
       eachRenderedElement(
         node,
@@ -657,7 +707,7 @@ function measureRegions(asked) {
   pageSeen = now;
   if (shifted.length) notify({ phase: "shift", shifted });
 }
-const stagedRoot = (host) => stageOf(host) ?? openRoot(host);
+const stagedRoot = (host         ) => stageOf(host) ?? openRoot(host);
 const sizes = sizeObserver((entries) =>
   measureRegions(entries.flatMap(({ target }) => byHost.get(target) ?? [])),
 );
@@ -685,9 +735,10 @@ addEventListener("resize", () => nextRender(() => measureRegions(null)), {
 //   again in a replacement document.
 const BODY = PAGE_PAINT_ATTRIBUTE.scrollSurface;
 const HOST = PAGE_PAINT_ATTRIBUTE.scrollHost;
-const stated = new Map();
-const hosts = new WeakMap();
-function readBody(body) {
+const stated                                                                  =
+  new Map();
+const hosts = new WeakMap                 ();
+function readBody(body         ) {
   const name = body.isConnected ? body.getAttribute(BODY) : null;
   let host = body;
   for (let at = renderedParent(body); name && at; at = renderedParent(at)) {
@@ -707,7 +758,7 @@ function readBody(body) {
 // while the body stands, so each change to what a box hosts offers again the bodies it
 // hosted and those it may host now: the marked ones in its own tree, and in its shadow
 // stage where the box is a widget hosting a body it drew there.
-function readHost(box) {
+function readHost(box         ) {
   const name = box.isConnected ? box.getAttribute(HOST) : null;
   if (name === (hosts.get(box) ?? null)) return;
   if (name === null) hosts.delete(box);
@@ -718,7 +769,7 @@ function readHost(box) {
   for (const tree of [box, stageOf(box)])
     for (const body of tree?.querySelectorAll(named) ?? []) readBody(body);
 }
-const readBox = (box) => {
+const readBox = (box         ) => {
   readHost(box);
   readBody(box);
 };

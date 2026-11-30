@@ -1,5 +1,4 @@
-// Compiled from landing-scroll.ts by build/typescript.mjs; edit that file.
-/* Document-local scrolling through the boxes holding a destination.
+/* Compiled from landing-scroll.ts by build/typescript.mjs; edit that file. */ /* Document-local scrolling through the boxes holding a destination.
  *
  * Anchor travel and widget walks share this operation: the owning reading region
  * places the destination at its landing band, then each enclosing region reveals
@@ -142,13 +141,17 @@ import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { renderedParent, renderedUnder } from "../lib/shadow-tree.js";
 import { setScroll } from "../dom/arrivals.js";
 
+
+
+
+
 // The browser snaps a scroll to the device's pixels, so a move asked to travel a
 // fraction goes up to a pixel further than asked about half the time. A box held at the
 // band's edge, as a growing reply row is (`keepInBand`), would be carried past it by a
 // pixel under the user's aim, so its move travels only the whole pixels, leaving it less
 // than a pixel short. Every other landing reveals, and keeps the browser's snapping: cut
 // short, a target a fraction past an inner scrollport's edge would stay clipped there.
-const snappedToward = (from, top) => {
+const snappedToward = (from        , top        ) => {
   const scale = window.devicePixelRatio || 1;
   const snapped = (top > from ? Math.floor : Math.ceil)(top * scale) / scale;
   return top > from ? Math.max(from, snapped) : Math.min(from, snapped);
@@ -169,10 +172,20 @@ const snappedToward = (from, top) => {
 // above the destination after the landing starts, in the same task or during the glide,
 // still leaves the destination where the landing puts it.
 const land = (
-  box,
-  by,
-  behavior,
-  { kept = false, from = box.scrollTop, held = false, aim } = {},
+  box         ,
+  by                                 ,
+  behavior                ,
+  {
+    kept = false,
+    from = box.scrollTop,
+    held = false,
+    aim,
+  }
+
+
+
+
+    = {},
 ) => {
   const asked = from + (by.top ?? 0);
   if (glides(box, behavior)) return glideTo(box, asked, aim);
@@ -187,7 +200,7 @@ const land = (
 
 // Whether `where` is still on the page to be landed: in the document and drawing a box,
 // since one removed or not rendered reads as an empty box at the window's corner.
-function standsOnPage(where) {
+function standsOnPage(where             ) {
   const { x, y, width, height } = destinationBox(where);
   return Boolean(holderOf(where)?.isConnected && (x || y || width || height));
 }
@@ -195,7 +208,7 @@ function standsOnPage(where) {
 // A destination's landing margin on one side. A range has none of its own and takes the
 // larger of those of the elements it starts and ends with, so a side list's run of a
 // group's label and a tab keeps the room the tab's ring needs (lf-tabs.js, `#showTab`).
-function scrollMargin(where, side = "Top") {
+function scrollMargin(where             , side             = "Top")         {
   if (!(where instanceof Range))
     return (
       Number.parseFloat(
@@ -214,7 +227,7 @@ function scrollMargin(where, side = "Top") {
 // box longer than its room never shows whole and the user must still see the control
 // they stand on. Every walk out to the scrollers that move starts there, so a scroller
 // between the control and that box, such as a file editor's, is never moved to show it.
-function shownFor(where) {
+function shownFor(where             )              {
   const ring = ringBox(where);
   if (ring === where) return where;
   const box = placeBox(ring);
@@ -222,15 +235,21 @@ function shownFor(where) {
   return box.height <= room.height && box.width <= room.width ? ring : where;
 }
 // The box a landing has to show of `where` (`shownFor`).
-const destinationBox = (where) => placeBox(shownFor(where));
-const holderOf = (where) => placeHolder(shownFor(where));
+const destinationBox = (where             ) => placeBox(shownFor(where));
+const holderOf = (where             ) => placeHolder(shownFor(where));
 
 // What stands over `holder` in `box`. A sideways scroller restarts the header slot
 // without becoming the vertical reading region; `visibleBand` reads the headers outside
 // it.
-const readingTop = (holder, box, band) => visibleBand(box, holder)?.top ?? band.top;
+const readingTop = (holder                , box         , band     ) =>
+  visibleBand(box, holder)?.top ?? band.top;
 
-function topMargin(where, box, band, holder = holderOf(where)) {
+function topMargin(
+  where             ,
+  box         ,
+  band     ,
+  holder                 = holderOf(where),
+) {
   return Math.max(scrollMargin(where), readingTop(holder, box, band) - band.top);
 }
 
@@ -241,13 +260,14 @@ function topMargin(where, box, band, holder = holderOf(where)) {
 // `scrollIntoReadingBand` reads it. With `until`, the height is the room for the run
 // from `where`'s top to `until`'s foot, which is what a landing at `where`'s start
 // promises of a later node; only the boxes holding the whole run bound it.
-export const landingRoom = (where, until) => roomAround(shownFor(where), where, until);
+export const landingRoom = (where             , until          ) =>
+  roomAround(shownFor(where), where, until);
 
 // The same room for `where` shown as `shown`, the box it or its ring stands in. The
 // boxes clipping a range start at the element holding it, and an element's at its parent.
-function roomAround(shown, where, until) {
+function roomAround(shown             , where             , until          ) {
   const holder = placeHolder(shown);
-  const regions = new Map();
+  const regions = new Map                         ();
   let previous = null;
   for (const box of scrollersOf(holder)) {
     regions.set(box, previous);
@@ -283,7 +303,7 @@ function roomAround(shown, where, until) {
   return { width, height };
 }
 
-export function fitsWhole(where) {
+export function fitsWhole(where             ) {
   const box = destinationBox(where);
   const room = landingRoom(where);
   return box.height <= room.height && box.width <= room.width;
@@ -292,8 +312,8 @@ export function fitsWhole(where) {
 // `where`'s box (`destinationBox`) out to its margins, the ring's room. A negative
 // margin, which lets a landing leave a control above the band's top, as one in a stuck
 // header (element-marks.css), takes nothing from the box: the user must see all of it.
-function marginBox(where, box) {
-  const margin = (side) => Math.max(0, scrollMargin(where, side));
+function marginBox(where             , box         ) {
+  const margin = (side            ) => Math.max(0, scrollMargin(where, side));
   const top = margin("Top");
   const left = margin("Left");
   return new DOMRect(
@@ -308,7 +328,7 @@ function marginBox(where, box) {
 // nearest box that scrolls it clip, which no landing moves, as a joined option group's
 // own edge cuts the ring's room around its row. A box that scrolls, as a wide table's
 // does sideways, is one a landing moves.
-function landable(shown, out) {
+function landable(shown             , out         )      {
   for (
     let box = shown instanceof Range ? placeHolder(shown) : renderedParent(shown);
     box instanceof Element;
@@ -321,8 +341,18 @@ function landable(shown, out) {
 // Whether `seen`, what the user sees of `want`, covers it along each axis where `box`
 // fits `room`. Along an axis where it is longer, the landing's own arithmetic answers
 // (see `alreadyShown`), so this asks nothing there.
-function seesWhole(seen, box, want, room) {
-  const along = (start, end, length, size) =>
+function seesWhole(
+  seen     ,
+  box         ,
+  want     ,
+  room                                   ,
+) {
+  const along = (
+    start                ,
+    end                    ,
+    length        ,
+    size        ,
+  ) =>
     atLayoutPrecision(length) > atLayoutPrecision(size) ||
     (atLayoutPrecision(seen[start]) <= atLayoutPrecision(want[start]) &&
       atLayoutPrecision(seen[end]) >= atLayoutPrecision(want[end]));
@@ -334,14 +364,17 @@ function seesWhole(seen, box, want, room) {
 
 // Whether the user is on `where` or inside it, so it wears its ring and is measured out
 // to the ring's room (see the header).
-const ringed = (where) =>
+const ringed = (where             ) =>
   where instanceof Element && where.matches(":focus-within, [data-lf-focus-within]");
 
 // `ringed` measures it out to its ring's room before the user is on it, for a choice of
 // where focus will land made before it arrives (margin-projection.js, `seenRows`).
 export function alreadyShown(
-  where,
-  { block = "nearest", ringed: on = ringed(where) } = {},
+  where             ,
+  {
+    block = "nearest",
+    ringed: on = ringed(where),
+  }                                                      = {},
 ) {
   const shown = shownFor(where);
   const box = destinationBox(where);
@@ -357,7 +390,7 @@ export function alreadyShown(
   const ahead = travel && seenGlided(shown, out, travel);
   if (travel && !ahead) return false;
   const { x, y } = travel ?? { x: 0, y: 0 };
-  const sees = (want) =>
+  const sees = (want     ) =>
     seesWhole(seen, box, want, room) &&
     (!ahead ||
       seesWhole(
@@ -385,7 +418,13 @@ export function alreadyShown(
 
 // How far to scroll a box down so that `box`, where `where` stands, lands at `block` in
 // `band`, as though the box carried it the whole way.
-function placementBy(where, box, block, band, margin) {
+function placementBy(
+  where             ,
+  box                          ,
+  block                       ,
+  band     ,
+  margin        ,
+) {
   const room = band.bottom - band.top;
   const place =
     block === "start"
@@ -426,7 +465,11 @@ function placementBy(where, box, block, band, margin) {
 // `m` pulled the page back most of the way. A move past that first stop would scroll
 // the text beside the track, to where its own place or its holder's end carries it on:
 // a side list stuck beside the item it opens would scroll the item's start away.
-function readingBandMoves(where, holder, block) {
+function readingBandMoves(
+  where             ,
+  holder                ,
+  block                       ,
+)                                         {
   const boxes = [...scrollersOf(holder)];
   const shown = shownFor(where);
   const node = placeHolder(shown);
@@ -437,11 +480,11 @@ function readingBandMoves(where, holder, block) {
   });
   return whereGlidesLand(boxes, () => {
     const landed = placeBox(shown);
-    const moves = [];
+    const moves               = [];
     let margin = 0;
     // How far the moves found so far carry the destination up the window.
     let carry = 0;
-    let inner = null;
+    let inner                 = null;
     for (const { box, scale, ahead } of regions) {
       const rect = new DOMRect(landed.x, landed.y - carry, landed.width, landed.height);
       const band = landingBand(box, rect);
@@ -477,7 +520,7 @@ function readingBandMoves(where, holder, block) {
 // Where travel's landing (`scrollIntoReadingBand`, centred, as anchor travel lands)
 // would leave `where`: in the band where its regions can scroll that far, and short
 // of it at a region's end.
-export function landedBox(where) {
+export function landedBox(where             ) {
   const rect = destinationBox(where);
   const { moved } = readingBandMoves(where, holderOf(where), "center");
   return new DOMRect(rect.x, rect.y - moved, rect.width, rect.height);
@@ -488,11 +531,19 @@ export function landedBox(where) {
 // shows its destination now, as a replaced view must, and not at the glide's end. A
 // region's glide asks `aim` where the landing now puts it (`landingAim`).
 function scrollIntoReadingBand(
-  where,
-  holder,
-  block,
-  behavior,
-  { kept = false, held = false, aim } = {},
+  where             ,
+  holder                ,
+  block                       ,
+  behavior                ,
+  {
+    kept = false,
+    held = false,
+    aim,
+  }
+
+
+
+    = {},
 ) {
   const { moves } = readingBandMoves(where, holder, block);
   for (const { box, local, moved, ahead } of moves)
@@ -512,11 +563,21 @@ function scrollIntoReadingBand(
 // destination is already shown (`alreadyShown`). Null once the destination is removed or
 // not rendered (`standsOnPage`).
 function landingAim(
-  where,
-  aligned,
-  holder,
-  { block, within, sideways, targetScroller },
-) {
+  where             ,
+  aligned             ,
+  holder         ,
+  {
+    block,
+    within,
+    sideways,
+    targetScroller,
+  }
+
+
+
+
+   ,
+)                                        {
   return (box) => () => {
     if (!standsOnPage(where)) return null;
     if (block === "nearest" && aligned === where && alreadyShown(where))
@@ -555,7 +616,7 @@ function landingAim(
 // in its place where it fits whole (`fitsWhole`), so the label comes in with the item
 // where there is room and the item comes in alone where there is not.
 export function scrollIntoView(
-  target,
+  target                                ,
   {
     alignment,
     behavior = "auto",
@@ -564,7 +625,15 @@ export function scrollIntoView(
     sideways = true,
     kept = false,
     including = null,
-  } = {},
+  }
+
+
+
+
+
+
+
+    = {},
 ) {
   if (!target) return;
   const where = including && fitsWhole(including) ? including : target;
@@ -599,7 +668,12 @@ export function scrollIntoView(
 // each read when the caller asks for it, after it made the last: every box clipping the
 // destination reveals it across at the nearest edge, and each inside `targetScroller`
 // down too.
-function* innerMoves(where, targetScroller, within, sideways) {
+function* innerMoves(
+  where             ,
+  targetScroller                            ,
+  within                ,
+  sideways         ,
+) {
   // Horizontal inspection can belong to any ancestor, the owning region included.
   // Only inner scrollports prepare Y; the region and its outers glide below.
   let inside = true;
@@ -644,7 +718,7 @@ function* innerMoves(where, targetScroller, within, sideways) {
 // before it is none, and every one is asked rather than their sum: a pane bringing in
 // more of a box while the page carries the pane back leaves the box where it stood,
 // and still shows more of it.
-function landsStill(where, block) {
+function landsStill(where             , block                       ) {
   const holder = holderOf(where);
   const targetScroller = scrollersOf(holder).next().value;
   for (const { box, by } of innerMoves(where, targetScroller, null, true))
@@ -668,7 +742,7 @@ function landsStill(where, block) {
 // already sees it: a row seen whole but growing into the band's clearance moves with each
 // keystroke, where one that waited until it passed under the chrome would jump by a line
 // and the clearance at once (records/thread/reply-landing.js, `revealWritingArea`).
-export const keepInBand = (where) =>
+export const keepInBand = (where             ) =>
   scrollIntoReadingBand(where, holderOf(where), "nearest", "instant", { held: true });
 
 // A Tab's arrival (see the header), read once the browser's own reveal has moved: at
@@ -677,13 +751,13 @@ export const keepInBand = (where) =>
 // under the floating panel, which this landing brings above it, is where the user is
 // (user-place.js, `focusPlace`), so Enter pressed before the frame follows it rather
 // than letting go of it.
-let arrival = null;
-function landArrival(node) {
+let arrival                                           = null;
+function landArrival(node         ) {
   arrival = null;
   if (deepFocus() !== node) return;
   scrollIntoView(node, { block: "nearest" });
 }
-onCurrentLocation((node, cause) => {
+onCurrentLocation((node                , cause               ) => {
   if (cause !== "step" || !node) return;
   cancelRender(arrival?.render);
   arrival = { node, render: nextRender(() => landArrival(node)) };

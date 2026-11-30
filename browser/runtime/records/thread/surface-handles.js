@@ -1,5 +1,4 @@
-// Compiled from surface-handles.ts by build/typescript.mjs; edit that file.
-/* Access to host-registered thread surfaces, without importing the page that seats
+/* Compiled from surface-handles.ts by build/typescript.mjs; edit that file. */ /* Access to host-registered thread surfaces, without importing the page that seats
    threads. The placement owner in surfaces.js holds each registration's lifetime;
    widgets can keep a handle before registration or across departure and return.
    Without a registration there is nothing to release, and no opener to offer as a
@@ -12,24 +11,25 @@ import { signal } from "/vendor/signals-core.js";
 
 import { tick } from "../../state/version-signal.js";
 
+
 // The placement owner writes the registrations; accessors read this same directory.
-export const registrations = new Map();
+export const registrations = new Map                       ();
 // Each owner's registration moves a signal of its own, so registering one widget wakes
 // only the readers of that widget's opener rather than every widget on the page.
-const versions = new WeakMap();
-const versionOf = (owner) => {
+const versions = new WeakMap                         ();
+const versionOf = (owner         ) => {
   let version = versions.get(owner);
   if (!version) versions.set(owner, (version = signal(0)));
   return version;
 };
 
-export function setRegistration(owner, registration) {
+export function setRegistration(owner         , registration                     ) {
   if (registration) registrations.set(owner, registration);
   else registrations.delete(owner);
   tick(versionOf(owner));
 }
 
-export function updateSurface(registration) {
+export function updateSurface(registration              ) {
   if (registration.reconcileQueued) return;
   registration.reconcileQueued = true;
   queueMicrotask(() => {
@@ -43,7 +43,7 @@ export function updateSurface(registration) {
 // open and nothing to release. A widget whose seats changed says so as it says any
 // change in what it holds, with `lf-layout`, which asks for a thread pass
 // (annotations/anchor-controls.js).
-export const threadSurface = (owner) =>
+export const threadSurface = (owner         ) =>
   Object.freeze({
     get open() {
       versionOf(owner).value;
@@ -54,7 +54,7 @@ export const threadSurface = (owner) =>
     // to outlet, leaves the widget's outlet under `node` now, for where the next
     // commit would put it once `node` is gone, so the removal cannot take the user's
     // editor with it.
-    release(node) {
+    release(node      ) {
       const registration = registrations.get(owner);
       if (!registration) return;
       const outlet = registration.composition.outlet();

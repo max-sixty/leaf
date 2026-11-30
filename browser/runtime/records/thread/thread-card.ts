@@ -97,15 +97,11 @@
    and over a column kept clear of words for the chevrons, which took its width from
    every message. */
 import { nextRender, sizeObserver } from "../../lib/frame-pass.js";
-import {
-  holdFocus,
-  focusDestination,
-  focused,
-  currentLocationIn,
-} from "../../dom/focus.js";
+import { focusDestination, focused, currentLocationIn } from "../../dom/focus.js";
 import { effect, signal, untracked } from "/vendor/signals-core.js";
 import { Equal } from "/vendor/effect-ui.js";
 import { share } from "../../base/snapshot.js";
+import type { HintWords } from "../composition-input.js";
 import { turns, threadKey } from "../../state/thread/model.js";
 import {
   HOLDS,
@@ -587,8 +583,8 @@ export type ThreadReplyOptions = Omit<
   "hint" | "hintParts" | "hintLead"
 > & {
   hint?: (drawn: DrawnThread) => string;
-  hintParts?: (drawn: DrawnThread) => unknown;
-  hintLead?: (drawn: DrawnThread) => unknown;
+  hintParts?: (drawn: DrawnThread) => HintWords | null;
+  hintLead?: (drawn: DrawnThread) => HintWords | null;
 };
 export type ThreadOutlets = {
   head?: { news: HTMLElement; controls: HTMLElement; unread?: HTMLElement };
@@ -747,6 +743,8 @@ export class ThreadView {
     answer: NonNullable<ThreadChange["answers"]>;
     before: { extent: number; limit: number };
   } | null = null;
+  // The draw of the paint that last brought such an answer, which draws it.
+  #answerDrawn: Promise<unknown> = Promise.resolve();
   // The answer the box's end last followed into sight, while it answers the user's last
   // turn (`placesEnd`).
   #followed: NonNullable<ThreadChange["answers"]> | null = null;
@@ -958,7 +956,13 @@ export class ThreadView {
   // that commit (`#paint`).
   #placeRead = false;
   #place: ReturnType<ReplyContinuity["before"]> = null;
-  #restoreFocus: ReturnType<typeof holdFocus> = null;
+  // Where a draw that took the user's place hands them on, until that draw commits: the
+  // thread itself after a press that shows what it holds (`#showNews`), else its reply.
+  // None where the paint's caller puts them itself (`repaint`'s `placing`), or where
+  // the container stands the reply apart, since as one rewrite gives way to the next, a
+  // landing in the panel's field would let go of the height its view holds for a
+  // rewrite and take it again in the same press (panel/floating-panel.js, `holdThread`).
+  #handOn: "thread" | "reply" | null = null;
   // Counts the paints, so only the latest's reading of its draw runs (`#paint`).
   #paints = 0;
 
@@ -991,8 +995,21 @@ export class ThreadView {
         lined,
         scrolls: Boolean(scroller),
       };
+      // A draw that takes away the control the user is on hands them on (`#handOn`),
+      // which is the card's own act and one the list holding the card defers to.
       this.#view = mountChrome(ThreadCardView, this.node, {
         onEmit: (event) => this.#heard(event),
+        keep: {
+          standIns: [
+            () =>
+              this.#handOn === "thread"
+                ? this.node
+                : this.#handOn === "reply" &&
+                  this.#commands.landInThread(
+                    this.node.querySelector(SAY_BOX) ?? this.node,
+                  ),
+          ],
+        },
       });
       void this.#view.draw(this.#props());
       // The transcript's element, which the view drew as it mounted.
@@ -1018,7 +1035,7 @@ export class ThreadView {
         ...this.#transcript.leaving(model),
       ]);
     }
-    this.#restoreFocus ??= placing ? null : holdFocus(this.node);
+    if (this.#handOn !== "thread") this.#handOn = placing || replyApart ? null : "reply";
     this.#model = model;
     const change = prior && scroller ? threadChange(prior, model) : null;
     const box = scroller?.(this.#transcript.node) ?? null;
@@ -1077,6 +1094,7 @@ export class ThreadView {
       arrived: Boolean(prior),
       awaited: this.#waiting ? { label: this.#waiting.label } : null,
     });
+    if (change?.answers && box) this.#answerDrawn = this.#transcript.committed();
     void this.#drawView();
     this.#drawApart(lined ? settlement : null);
     setChildren(this.#apart.reply, replyApart ? [this.#reply.node] : []);
@@ -1100,32 +1118,14 @@ export class ThreadView {
     void this.#transcript.committed().then(() => {
       if (painted !== this.#paints || !this.#received) return;
       const place = this.#place;
-      const restoreFocus = this.#restoreFocus;
       this.#place = null;
       this.#placeRead = false;
-      this.#restoreFocus = null;
+      this.#handOn = null;
       if (!lined && this.#model.news)
         measure(this.node, () => this.#retainHeaderSlot());
       else this.#releaseHeaderSlot();
       if (standing) this.#continuity.after(place);
       else this.#continuity.release();
-      // A page thread whose render took the user's place puts them in its reply, or on
-      // the thread itself.
-      // Handing it on is the card's own act, which the list holding the card defers to.
-      // A thread whose container stands its reply apart lands no one there: as one
-      // rewrite gives way to the next, a landing in the panel's field would let go of
-      // the height its view holds for a rewrite and take it again in the same press
-      // (panel/floating-panel.js, `holdThread`).
-      restoreFocus?.(
-        ...(replyApart
-          ? []
-          : [
-              () =>
-                this.#commands.landInThread(
-                  this.node.querySelector(SAY_BOX) ?? this.node,
-                ),
-            ]),
-      );
     });
     return this.node;
   }
@@ -1158,8 +1158,14 @@ export class ThreadView {
   // a new opening landed where it shows first. What the thread reads of them waits for
   // this (the header).
   settled() {
-    // The answer stands in the transcript once its draw has committed (transcript.js).
-    void this.#transcript.committed().then(() => this.#fitAnswer());
+    // The answer stands in the transcript once the draw of the paint that brought it
+    // has committed (transcript.js). A paint that brings a newer answer meanwhile draws
+    // that one later, so the fit waits for its draw in turn.
+    const fit = (drawn: Promise<unknown>): void =>
+      void drawn.then(() =>
+        drawn === this.#answerDrawn ? this.#fitAnswer() : fit(this.#answerDrawn),
+      );
+    fit(this.#answerDrawn);
     const { head, line } = this.#outlets;
     if (this.#unreadAsked || (!head?.unread && !line)) return;
     this.#unreadAsked = true;
@@ -1195,7 +1201,7 @@ export class ThreadView {
 
   // Draws the view again, and gives that draw's promise.
   #drawView() {
-    return this.#view?.draw(this.#props()) ?? Promise.resolve(true);
+    return this.#view?.draw(this.#props()) ?? Promise.resolve();
   }
 
   // Each part its container stands apart, while it shows (`ThreadOutlets`, `head`), a
@@ -1309,19 +1315,22 @@ export class ThreadView {
     // the next frame, after the transcript is drawn.
     nextRender(() => {
       if (this.#waiting !== next) return;
+      // Whether the reader still stands where the fit read them, read before the draw
+      // that brings New reply: no input comes between that draw and its commit, while
+      // what other code changes as New reply joins, as a message above it growing and
+      // the box anchoring its scroll to it, is the glide's to follow.
+      const glides =
+        !waiting &&
+        atEnd &&
+        turn.isConnected &&
+        !readerScrolls(scroller) &&
+        scrollGoal(scroller) === stood;
       this.repaint();
+      if (!glides) return;
       // New reply stands in the transcript once that draw has committed (transcript.js),
       // and the glide reads its ground.
       void this.#transcript.committed().then(() => {
-        if (
-          this.#waiting !== next ||
-          waiting ||
-          !atEnd ||
-          !turn.isConnected ||
-          readerScrolls(scroller) ||
-          scrollGoal(scroller) !== stood
-        )
-          return;
+        if (this.#waiting !== next || !turn.isConnected) return;
         // The user's turn stands wholly in sight, between the box's top edge and New
         // reply's ground, its head first where it is taller than that, read where the
         // box is headed, New reply stuck at its foot, through the box's transforms. The
@@ -1543,9 +1552,8 @@ export class ThreadView {
   // the user on the thread's title.
   #showNews() {
     if (!this.#model.news) return;
-    const restoreFocus = holdFocus(this.node);
+    this.#handOn = "thread";
     this.#model.news.open();
-    restoreFocus?.(this.node);
   }
 
   // A press means what its control drew, and shows what the thread holds; where the

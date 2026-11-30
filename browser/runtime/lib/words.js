@@ -1,5 +1,4 @@
-// Compiled from words.ts by build/typescript.mjs; edit that file.
-/* Words as a label reads them: whitespace collapsed, an excerpt cut at a word boundary,
+/* Compiled from words.ts by build/typescript.mjs; edit that file. */ /* Words as a label reads them: whitespace collapsed, an excerpt cut at a word boundary,
    a count with its noun, and a label's first letter capitalized to open a sentence.
    Pure, so a record's fold, a reading of the page and a widget share one truncation
    rule. */
@@ -10,7 +9,7 @@
 const SPACES = /\s+/g;
 
 /** A value's words on one line: each run of whitespace one space, none at either end. */
-export const labelWords = (value) =>
+export const labelWords = (value         ) =>
   String(value ?? "")
     .replace(SPACES, " ")
     .trim();
@@ -20,7 +19,7 @@ export const labelWords = (value) =>
 // Only enough of a long value to hold more than `cap` characters once collapsed is
 // read, doubling the read until it does, since collapsing and splitting all of a large
 // document's words would cost every pass that names it.
-export function excerptWords(value, cap) {
+export function excerptWords(value         , cap        ) {
   const text = String(value ?? "");
   for (let read = 2 * cap + 16; ; read *= 2) {
     const words = labelWords(text.slice(0, read));
@@ -41,18 +40,20 @@ export function excerptWords(value, cap) {
 
 // The last of a value's words, cut as `excerptWords` cuts the first: at most `cap`
 // characters from a word's start, after an ellipsis where it cut.
-export const lastWords = (value, cap) =>
+export const lastWords = (value         , cap        ) =>
   [...excerptWords([...String(value ?? "")].toReversed().join(""), cap)]
     .toReversed()
     .join("");
 
 // Words a notice names something by, cut as `excerptWords` cuts them, in quotes:
 // “Rollout safety”.
-export const quotedWords = (value, cap = 60) => `“${excerptWords(value, cap)}”`;
+export const quotedWords = (value         , cap         = 60) =>
+  `“${excerptWords(value, cap)}”`;
 
 // A count with its noun, singular for one: "1 reply", "3 replies", "0 replies".
-export const counted = (count, one, many = `${one}s`) =>
+export const counted = (count        , one        , many         = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`;
 
 // Words with their first letter capitalized, as a label opens a sentence or a title.
-export const capitalized = (words) => words.charAt(0).toUpperCase() + words.slice(1);
+export const capitalized = (words        ) =>
+  words.charAt(0).toUpperCase() + words.slice(1);

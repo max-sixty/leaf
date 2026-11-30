@@ -396,7 +396,7 @@ export function createCommandHints({
     }
     const chips: { seat: HTMLElement; owner: Element; corner: Box }[] = [];
     // The draws of the chips whose seats stood and now say another digit.
-    const redrawn: Promise<boolean>[] = [];
+    const redrawn: Promise<void>[] = [];
     for (const { binding, presented, corner } of placed) {
       // During a scroll only existing seats update; new chips wait for placement
       // so they cannot flash at an unmeasured position.

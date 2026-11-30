@@ -164,6 +164,13 @@ export function createPrimaryReader(
   const views = new Map<string, RetainedPart>();
   const destinations = new Map<string, RetainedPart[]>();
   const nativeMessages = new Set<string>();
+  // The pass a release of held news asks for, which settles once that pass has drawn,
+  // before its widgets are prepared, or once it ends without drawing.
+  let nextDraw: PromiseWithResolvers<void> | null = null;
+  const passDrawn = () => {
+    nextDraw?.resolve();
+    nextDraw = null;
+  };
   const held = new HeldNews(
     owner,
     (key) => {
@@ -192,7 +199,13 @@ export function createPrimaryReader(
               )),
       };
     },
-    () => update().catch(() => {}),
+    () => {
+      const pass = (nextDraw ??= Promise.withResolvers());
+      void update()
+        .catch(() => {})
+        .finally(() => nextDraw === pass && passDrawn());
+      return pass.promise;
+    },
   );
   let shown = new Map<string, HeldThread>();
   // The thread as a whole where the presentation draws one around its parts, as the
@@ -635,6 +648,7 @@ export function createPrimaryReader(
     // The widgets of the messages it drew stand in it, or in the drawing that holds them.
     await authoredSettled();
     drawn();
+    passDrawn();
     const widgets = threadWidgets(readApplication().document.descriptors).filter((id) =>
       renderedUnder(elementById(id), owner),
     );

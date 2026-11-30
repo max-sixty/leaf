@@ -1,5 +1,4 @@
-// Compiled from ids.ts by build/typescript.mjs; edit that file.
-/* The runtime's identifiers: one random identifier, and the numbering that names an
+/* Compiled from ids.ts by build/typescript.mjs; edit that file. */ /* The runtime's identifiers: one random identifier, and the numbering that names an
    object in a key built of strings.
 
    `randomId` is 128 random bits as 32 hex digits, for command attempts, draft
@@ -18,9 +17,9 @@ export const randomId = () =>
 // from 1, and the same number at every later ask, so a key built of strings, or one Lit
 // compares, can name the object. It holds the objects weakly.
 export function objectIds() {
-  const ids = new WeakMap();
+  const ids                          = new WeakMap();
   let last = 0;
-  return (object) => {
+  return (object        ) => {
     let id = ids.get(object);
     if (id === undefined) ids.set(object, (id = ++last));
     return id;

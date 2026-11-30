@@ -1,5 +1,4 @@
-// Compiled from selectors.ts by build/typescript.mjs; edit that file.
-/* Stable DOM relations shared by thread views and focus recovery. */
+/* Compiled from selectors.ts by build/typescript.mjs; edit that file. */ /* Stable DOM relations shared by thread views and focus recovery. */
 import { upFrom, closestAcross } from "../../lib/shadow-tree.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 // A drawn thread: a thread on the page, in the margin or on a seat, or a chrome's view
@@ -9,13 +8,15 @@ import { TEXT_FIELD } from "../../dom/control-selectors.js";
 // anywhere in one stands in that thread for every reading of it, `c` included.
 export const THREAD = ".lf-page-thread, [data-lf-thread-view]";
 // The logged id a drawn thread carries. Each reader of the id takes it from here.
-export const drawnThreadId = (node) => node?.getAttribute("data-lf-thread") ?? null;
+export const drawnThreadId = (node                            ) =>
+  node?.getAttribute("data-lf-thread") ?? null;
 // The page threads drawn under `root` that carry the logged id `id`, in tree order.
-export const drawnThreadsWithId = (root, id) =>
+export const drawnThreadsWithId = (root            , id        ) =>
   root.querySelectorAll(`.lf-page-thread[data-lf-thread="${CSS.escape(id)}"]`);
 // What names the messages drawn for the logged event `id`, each of which carries the id
 // (messages.js).
-export const messageWithId = (id) => `.lf-msg[data-lf-event="${CSS.escape(id)}"]`;
+export const messageWithId = (id        ) =>
+  `.lf-msg[data-lf-event="${CSS.escape(id)}"]`;
 // The row a reply is written in; the row a node holding it holds itself, as a reply
 // part does (primary-reader.js); the row a drawn thread holds, in the box its view keeps
 // the row in (thread-view.js) or as a reply part holds it; and the box in that row.
@@ -24,6 +25,14 @@ export const OWN_SAY_ROW = `:scope > ${SAY_ROW}`;
 const VIEW_SAY_ROW = `:scope > .lf-thread-view > .lf-thread-reply-box > ${SAY_ROW}`;
 export const THREAD_SAY_ROW = `${VIEW_SAY_ROW}, ${OWN_SAY_ROW}`;
 export const SAY_BOX = `${VIEW_SAY_ROW} ${TEXT_FIELD}, ${OWN_SAY_ROW} ${TEXT_FIELD}`;
+
+
+
+
+
+
+
+
 
 // A drawn thread's own parts: the box its reply is written in, the control that settles
 // it, whose `lf-resolve` or `lf-reopen` says which way, and the press that moves it to
@@ -44,14 +53,15 @@ export const SAY_BOX = `${VIEW_SAY_ROW} ${TEXT_FIELD}, ${OWN_SAY_ROW} ${TEXT_FIE
 // field (`wholeThread`), and `controls`, the element holding the controls it draws for
 // the thread as its own, as the panel's head holds Close, which focus's identity finds
 // by their keys (records/carry.js, `focusedBy`).
-const declaredParts = new WeakMap();
-export const declareThreadParts = (thread, parts) => declaredParts.set(thread, parts);
+const declaredParts = new WeakMap                      ();
+export const declareThreadParts = (thread         , parts             ) =>
+  declaredParts.set(thread, parts);
 // The control `selector` names that is `thread`'s own, not a thread's inside it.
-const ownControl = (thread, selector) => {
-  const controls = thread.querySelectorAll(selector);
+const ownControl = (thread         , selector        ) => {
+  const controls                          = thread.querySelectorAll(selector);
   return [...controls].find((control) => control.closest(THREAD) === thread) ?? null;
 };
-const ownParts = {
+const ownParts                                                                  = {
   reply: (thread) => thread.querySelector(SAY_BOX),
   controls: (thread) => thread,
   settlement: (thread) => ownControl(thread, ".lf-resolve, .lf-reopen"),
@@ -59,9 +69,9 @@ const ownParts = {
 };
 // The drawings of one thread from `thread` outward: itself, then each drawing of the
 // same thread around it.
-function* drawingsOf(thread) {
+function* drawingsOf(thread         )                     {
   const id = drawnThreadId(thread);
-  let at = thread;
+  let at                 = thread;
   for (
     ;
     at === thread || (at && id && drawnThreadId(at) === id);
@@ -72,13 +82,20 @@ function* drawingsOf(thread) {
 // The whole of the thread drawn at `thread`: its outermost drawing, or the element that
 // drawing declares as the whole. It holds the thread's messages, so a reading of them
 // searches it, and it is the thread a keyboard stands on, as a reply box's way back.
-export function wholeThread(thread) {
+export function wholeThread(thread         ) {
   let outer = thread;
   for (const drawing of drawingsOf(thread)) outer = drawing;
   return declaredParts.get(outer)?.whole(outer) ?? outer;
 }
 
-export function threadPart(thread, name) {
+
+
+
+
+export function threadPart(
+  thread         ,
+  name                                              ,
+) {
   for (const at of drawingsOf(thread)) {
     const part = (declaredParts.get(at) ?? ownParts)[name](at);
     if (part) return part;

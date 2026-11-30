@@ -1,5 +1,4 @@
-// Compiled from state-application.ts by build/typescript.mjs; edit that file.
-/* Prepare asynchronously, adopt one semantic root synchronously, then wait for the page
+/* Compiled from state-application.ts by build/typescript.mjs; edit that file. */ /* Prepare asynchronously, adopt one semantic root synchronously, then wait for the page
    to show it.
 
    Complete readings are ordered by transaction time, event sequence, and active
@@ -41,33 +40,45 @@ import {
   semanticNewsReading,
 } from "./semantic-news.js";
 
+
+
+
+
+
 // Each message's captured words, kept while they read the same (state/kept.js): an authored
 // message's are its island's, and any other's its words as a label reads them. A
 // thread's are kept together while its messages' are, so its record stands while its
 // messages do (state/thread/model.js, `readThreadRecords`).
-const plainBody = keptEach((_message, text) => ({
+const plainBody = keptEach((_message        , text        )               => ({
   text,
 }));
 const threadBodies = keptEach(
-  (thread, ...bodies) =>
-    new Map(thread.msgs.map((message, at) => [message.id, bodies[at]])),
+  (thread                                     , ...bodies                ) =>
+    new Map(thread.msgs.map((message, at) => [message.id, bodies[at] ])),
 );
 
 // The map a reading writes: the prior document's copied on the reading's first change
 // to it, and that copy after, so a reading that changes nothing keeps the prior map.
-const writable = (map, prior) => (map === prior ? new Map(map) : map);
+const writable =       (map                   , prior                   ) =>
+  map === prior ? new Map(map) : (map             );
 
 export function createStateApplication({
   prepareActivation,
   acceptData,
   notifyDataSubscribers,
   accountPending,
-}) {
-  let presentedNews = null;
+}
+
+
+
+
+ ) {
+
+  let presentedNews                       = null;
   // What a queued news notice says when it shows, against the latest presented reading.
   // Made here, not in `receiveState`, whose scope holds the activation and the document
   // it replaced: a notice waiting its turn would keep both alive.
-  const newsFormat = (current) => (value) =>
+  const newsFormat = (current               ) => (value                         ) =>
     semanticNewsNotice(currentSemanticNews(value, current.reading, current.observed));
   let stateApplying = false;
   let admission = Promise.resolve();
@@ -75,11 +86,12 @@ export function createStateApplication({
   // it is still being prepared or applied. Until one is adopted or dropped,
   // `runtime.state` is the state before it, so whoever asks what the page already
   // has asks `stateInHand`.
-  const inHand = new Set();
+  const inHand = new Set                ();
 
-  async function runSerialized(operation) {
+  async function runSerialized   (operation                      ) {
     const prior = admission;
-    const { promise, resolve: release } = Promise.withResolvers();
+    const { promise, resolve: release }                             =
+      Promise.withResolvers();
     admission = promise;
     await prior;
     try {
@@ -89,7 +101,7 @@ export function createStateApplication({
     }
   }
 
-  async function receiveState(state) {
+  async function receiveState(state                ) {
     inHand.add(state);
     countTraffic("received");
     try {
@@ -109,7 +121,7 @@ export function createStateApplication({
     return newest;
   }
 
-  async function applyState(state) {
+  async function applyState(state                ) {
     if (!sameLayer(state.layer.generation)) return;
     // Data is ordered by when the server took the reading, even in a crossed older log read.
     const dataChanged = acceptData(state.data, state.taken);

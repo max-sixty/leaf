@@ -1,5 +1,4 @@
-// Compiled from shown-box.ts by build/typescript.mjs; edit that file.
-/* Whether and where an element shows a box, and `measure`, which waits for one. Any
+/* Compiled from shown-box.ts by build/typescript.mjs; edit that file. */ /* Whether and where an element shows a box, and `measure`, which waits for one. Any
    document can load it, so a widget on a plain HTML page waits for its room as it does
    on a Leaf page. Leaf's dom/geometry.js builds its readings of what the page shows on the
    boxes this module reads. */
@@ -13,7 +12,7 @@ import { sizeObserver } from "./frame-pass.js";
 // half a millisecond each at 1,024 sections of the bench's asks page. The range lets go
 // of the node once read, so it holds nothing a page has removed.
 const contents = document.createRange();
-function readContents(node, read) {
+function readContents   (node      , read                     )    {
   contents.selectNodeContents(node);
   try {
     return read(contents);
@@ -23,15 +22,15 @@ function readContents(node, read) {
   }
 }
 // The boxes of the lines `node`'s contents are drawn in, and the box around them all.
-export const contentsRects = (node) =>
+export const contentsRects = (node      ) =>
   readContents(node, (range) => [...range.getClientRects()]);
-const contentsBox = (node) =>
+const contentsBox = (node      ) =>
   readContents(node, (range) => range.getBoundingClientRect());
 
 // What draws something to see without words: a replaced element, or a widget, which is
 // a custom element. Empty boxes and spacers draw nothing, so no place stands on them.
 export const DRAWING = "img, svg, canvas, video, picture, iframe, object, embed";
-export const draws = (element) =>
+export const draws = (element         ) =>
   element.matches(DRAWING) || element.localName.includes("-");
 
 // The box an element shows as. An element that generates none of its own — a
@@ -45,7 +44,7 @@ export const draws = (element) =>
 // widget's: a page or a project layer styles any wrapper this way in a line. So the answer is a fact about elements, kept here rather than in
 // one reader, and every reader asks this one function, or dom/geometry.js's `shownBox`
 // built on it, where an element is.
-export function elementBox(el) {
+export function elementBox(el         ) {
   const r = el.getBoundingClientRect();
   // A zero-sized box still belongs to its element. Only a boxless wrapper takes
   // its bounds from contents, which a hidden-until-found panel deliberately skips.
@@ -89,15 +88,15 @@ export function elementBox(el) {
 // widget paper reached is observed afresh once the page is back on screen, since the
 // browser reports only a change from the size it last delivered and the screen may lay
 // the box out at the size paper did.
-const measurements = new WeakMap();
+const measurements                               = new WeakMap();
 const paper = matchMedia("print");
-const onPaper = new Set();
+const onPaper               = new Set();
 paper.addEventListener("change", () => {
   if (paper.matches) return;
   for (const el of onPaper) unmeasured.observe(el);
   onPaper.clear();
 });
-const drawn = (el) => {
+const drawn = (el         ) => {
   if (paper.matches || skipped(el)) return false;
   const box = elementBox(el);
   return Boolean(box.width || box.height);
@@ -123,7 +122,7 @@ const unmeasured = sizeObserver((entries) => {
 });
 /** Run `take` once `el` shows a box on screen: at once where it does, and otherwise the
  * first time it does. A later call for the same element replaces a `take` still waiting. */
-export function measure(el, take) {
+export function measure(el         , take            ) {
   // The box it shows as, not this element's own rect: a `display: contents` wrapper
   // draws no box of its own and never will, and its contents are what the measurement
   // is about. Asked the narrow way it would wait forever, holding the take and the

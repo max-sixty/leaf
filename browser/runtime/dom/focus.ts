@@ -1020,6 +1020,9 @@ document.addEventListener(
     setTimeout(() => {
       if (readings !== departure) return;
       const at = document.activeElement;
+      // Focus a frame's own document took reaches this one with no `focusin`, so the
+      // frame is read as where the user now stands, not the node they left.
+      if (at !== null && isHTML(at, "iframe")) return reconcile(null, null);
       if (at !== null && at !== document.body) return;
       if (heldByLabel()) return;
       if (!drawn(left)) return publish(null, "drop");
@@ -1505,7 +1508,13 @@ export function holdFocus(
 ): FocusRestore | null {
   const node = heldIn(scope);
   if (!node) return null;
-  const restore = holdOn(node, { itself: !alike });
+  const back = holdOn(node, { itself: !alike });
+  // Focus that isn't lost stays where the user has it, whether or not a keyed item
+  // holds it. The place last heard of can be one they have since left, as for a frame
+  // they went on into.
+  const restore: FocusRestore = alike
+    ? back
+    : (...standIns) => (focusLost() ? back(...standIns) : deepFocus() === node);
   if (!key) return restore;
   const isItem = (each: Element) => each.matches(`[${key}]`) && owns(each);
   let item: Element | null = node;
@@ -1601,9 +1610,7 @@ export function holdFocus(
       return Boolean(place && focusDestination(place, "return"));
     };
     if (!alike) {
-      // Focus that isn't lost, and the user's own node where it survived, before any
-      // search of the items.
-      if (!focusLost()) return deepFocus() === node;
+      // The user's own node where it survived, before any search of the items.
       if (drawn(node) && restore()) return true;
       return restore(
         ...keyed(same).filter(placeable),

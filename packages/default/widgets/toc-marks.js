@@ -1,4 +1,4 @@
-/* Where the page's open threads, its On Me items and, while the changes view is on, its
+/* Compiled from toc-marks.ts by build/typescript.mjs; edit that file. */ /* Where the page's open threads, its On Me items and, while the changes view is on, its
  * changes stand along the contents: how many of each the section each row leads holds.
  *
  * A row's section is its stretch of the page, as the map draws it: from its destination
@@ -30,26 +30,34 @@
 import { elementById } from "/runtime/widget-api.js";
 import { under } from "/runtime/lib/shadow-tree.js";
 
-/** @typedef {{threads: number, onMe: number, changes: number}} SectionMarks */
-/** @typedef {{heading: Element | null, destination: Element}} MarkedSection */
-/** @typedef {{
- *   threads: readonly {resolved?: unknown, anchor: {section?: string | null} | null}[],
- *   onMe: readonly {source: {id: string}}[],
- *   changes: readonly {blocks: readonly Element[], at: Element, gap: "before" | "after" | "in" | null}[],
- * }} MarkedReadings */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /** Each section's marks, by its heading (the start row's may be null), for those that
  *  hold any: from the page's threads (`readThreads().threads`), the obligations waiting
  *  on the user its document holds (`readObligations(scope).user`), and
  *  the comparison's changes in it (`comparisonChanges(scope)`).
- * @param {Element} scope the document the outline covers
- * @param {readonly MarkedSection[]} sections the outline's rows, the start row first
- * @param {MarkedReadings} readings
- * @returns {Map<Element | null, SectionMarks>} */
-export function sectionMarks(scope, sections, { threads, onMe, changes }) {
+ * @param scope the document the outline covers
+ * @param sections the outline's rows, the start row first */
+export function sectionMarks(
+  scope         ,
+  sections                          ,
+  { threads, onMe, changes }                ,
+)                                    {
   const [start] = sections;
-  /** @type {Map<Element | null, SectionMarks>} */
-  const marks = new Map();
+  const marks = new Map                              ();
   if (!start) return marks;
   // Each row's stretch starts at its destination's first word, in the page's order,
   // which the outline's order keeps: a heading's destination never holds an earlier one.
@@ -58,32 +66,28 @@ export function sectionMarks(scope, sections, { threads, onMe, changes }) {
     .map((row) => ({ row, at: firstWord(row.destination) }));
   // The row whose stretch holds `node`: the last starting at it or before it, or with
   // `strictly`, before it.
-  /** @param {Node} node @param {boolean} [strictly] */
-  const rowAt = (node, strictly = false) => {
+  const rowAt = (node      , strictly = false) => {
     let low = 0;
     let high = starts.length;
     while (low < high) {
       const middle = (low + high) >> 1;
-      const at = /** @type {Node} */ (starts[middle]?.at);
+      const at = starts[middle]?.at        ;
       if (at === node ? !strictly : follows(at, node)) low = middle + 1;
       else high = middle;
     }
     return starts[low - 1]?.row ?? start;
   };
-  /** @param {Element} element */
-  const rowFor = (element) => rowAt(firstWord(inScope(element, scope)));
+  const rowFor = (element         ) => rowAt(firstWord(inScope(element, scope)));
   // The row a removal was taken from: the one holding the last word its gap stands after
   // or in, and for a gap before an element, the one holding what stands before that
   // element's first word, which is not the row an element opens.
-  /** @param {MarkedReadings["changes"][number]} removal */
-  const removedFrom = ({ at, gap }) => {
+  const removedFrom = ({ at, gap }                                   ) => {
     const element = inScope(at, scope);
     return gap === "before"
       ? rowAt(firstWord(element), true)
       : rowAt(lastWord(element));
   };
-  /** @param {MarkedSection} row @param {keyof SectionMarks} kind */
-  const count = (row, kind) => {
+  const count = (row               , kind                    ) => {
     const held = marks.get(row.heading) ?? { threads: 0, onMe: 0, changes: 0 };
     held[kind] += 1;
     marks.set(row.heading, held);
@@ -108,12 +112,11 @@ export function sectionMarks(scope, sections, { threads, onMe, changes }) {
 }
 
 /** What a section's marks say, in the words its link's preview shows them in, or ""
- *  for none: "2 threads · 1 waiting on me · 1 change".
- * @param {SectionMarks | undefined} marks */
-export function marksWords(marks) {
+ *  for none: "2 threads · 1 waiting on me · 1 change". */
+export function marksWords(marks                          ) {
   if (!marks) return "";
-  /** @param {number} count @param {string} one */
-  const counted = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
+  const counted = (count        , one        ) =>
+    `${count} ${one}${count === 1 ? "" : "s"}`;
   return [
     marks.threads ? counted(marks.threads, "thread") : "",
     marks.onMe ? `${marks.onMe} waiting on me` : "",
@@ -124,19 +127,16 @@ export function marksWords(marks) {
 }
 
 // Whether `node` stands after `at` in the page, inside it included.
-/** @param {Node} at @param {Node} node */
-const follows = (at, node) =>
+const follows = (at      , node      ) =>
   Boolean(at.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING);
 // The element's first and last words, or the element where it has none.
-/** @param {Element} element @returns {Node} */
-function firstWord(element) {
+function firstWord(element         )       {
   const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode())
     if (node.textContent?.trim()) return node;
   return element;
 }
-/** @param {Element} element @returns {Node} */
-function lastWord(element) {
+function lastWord(element         )       {
   const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
   for (let node = walker.lastChild(); node; node = walker.previousNode())
     if (node.textContent?.trim()) return node;
@@ -144,8 +144,7 @@ function lastWord(element) {
 }
 // Where an element stands in the outline's document: itself, or the host of the shadow
 // tree it stands in.
-/** @param {Element} element @param {Element} scope @returns {Element} */
-function inScope(element, scope) {
+function inScope(element         , scope         )          {
   let at = element;
   for (
     let root = at.getRootNode();

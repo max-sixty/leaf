@@ -13,7 +13,7 @@ const drawn = () => new Promise((committed) => setTimeout(committed));
 const wireInput = () =>
   Object.assign(() => {}, {
     value: () => "",
-    button: null,
+    button: () => null,
     load() {},
     cancelDictation() {},
   });

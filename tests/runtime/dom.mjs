@@ -7,7 +7,10 @@
    ranges, and the geometry types — in this process.
 
    Node resolves the runtime's imports through the same composed paths as a served
-   page (`tests/served-paths.mjs`).
+   page (`tests/served-paths.mjs`), but for Effect UI: a test loads the package the
+   vendored bundle is built from (`build/entries/effect-ui/entry.mjs`), under the
+   bundle's `production` condition, so a widget and `@effect/ui/testing` share one copy
+   of it, as an app's components and their tests do.
 
    This is not Chrome, and which readings may be asked of it is `tests/AGENTS.md`'s,
    under "Put each assertion at the boundary that owns it". */
@@ -208,15 +211,22 @@ document.head.append(sheets);
 
 // A test's comparisons go through `assert.mjs`, which writes a node as its opening tag.
 const ASSERT = new URL("./assert.mjs", import.meta.url).href;
+const EFFECT_UI = new URL("../../build/entries/effect-ui/entry.mjs", import.meta.url)
+  .href;
 
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier === "node:assert/strict" && context.parentURL !== ASSERT)
       return { url: ASSERT, shortCircuit: true };
+    if (specifier === "/vendor/effect-ui.js")
+      return { url: EFFECT_UI, shortCircuit: true };
     // An unanswered one falls through, so it reads as the module Node could not find
     // rather than as a missing file at a path the layer would never have served it at.
     const file = served(specifier, context.parentURL);
     if (file) return { url: pathToFileURL(file).href, shortCircuit: true };
-    return next(specifier, context);
+    return next(specifier, {
+      ...context,
+      conditions: [...context.conditions, "production"],
+    });
   },
 });

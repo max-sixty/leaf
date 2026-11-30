@@ -543,10 +543,36 @@ export function seatHints<T extends HintFace>(
   return faces.map((face) => ({ face, box: boxes.get(face) ?? null }));
 }
 
-// Settles once the scene arming paints has been drawn (`arm`).
-const armingDrawn = () =>
-  scrollDrawn() ??
-  new Promise((drawn) => nextFrame(() => nextFrame(() => drawn(undefined))));
+// Whether the scene arming paints is still arriving. Chrome may be on its way to its
+// rest, as the floating panel's box is while it takes the size of a view the user opened
+// as they pressed, revealing the view's rows only as its edges reach them, so a row
+// below the edge reads as covered. A motion on the document's timeline may not yet have
+// drawn a frame past its start, as a fade that began at the press stands at opacity 0
+// until then, which a busy host can put off past the frame arming paints. Only a motion
+// that moves forward on the document's timeline ever passes its start: a scroll-driven
+// one whose scroller can't scroll stays pending until it can, and one held at a rate of
+// zero stands at its start for good.
+const arriving = () =>
+  !sameBoxes(coverBoxes(), coverBoxes(null, { rest: true })) ||
+  document
+    .getAnimations()
+    .some(
+      (played) =>
+        played.timeline === document.timeline &&
+        played.playState === "running" &&
+        played.playbackRate > 0 &&
+        (played.pending || Number(played.currentTime ?? 0) <= 0),
+    );
+
+const frame = () => new Promise((drawn) => nextFrame(() => drawn(undefined)));
+// Looks again each frame while the scene is arriving and `wanted` still holds, so a map
+// disarmed meanwhile stops looking.
+const arrived = (wanted: () => boolean): Promise<unknown> | undefined =>
+  wanted() && arriving() ? frame().then(() => arrived(wanted)) : undefined;
+// Settles once the scene arming paints has been drawn (`arm`), the frame a scroll just
+// written draws (dom/arrivals.js, `scrollDrawn`) or else two frames, and has arrived.
+const armingDrawn = (wanted: () => boolean) =>
+  Promise.resolve(scrollDrawn() ?? frame().then(frame)).then(() => arrived(wanted));
 
 export type HintSessionOptions<
   C extends { code: string },
@@ -747,19 +773,21 @@ export function createHintSession<
   // it stood until the next rendering update (dom/arrivals.js, `scrollDrawn`), so a map
   // read then would name a margin entry the thread card the walk opened is arriving to
   // cover, and Tab would walk to it. Arming changes the scene too, in the frame it
-  // paints: a decision's picks show again once their digits go, and a panel view or a
-  // thread card that began to fade in as the user pressed shows its controls from that
-  // frame on. Armed before then, the map is read at once, for a
-  // key typed meanwhile, and shows no chip (`paint`); it is read again once that scene is drawn,
-  // unless a letter typed meanwhile holds it, so no code the user sees changes as the
-  // map settles. `then` hears what the map found then, unless the user has typed or
-  // walked meanwhile.
+  // paints: a decision's picks show again once their digits go. A panel view the user
+  // opened as they pressed shows all its controls only once its fade has begun and the
+  // panel's box has reached its new size (`arriving`). Armed before then, the map is read
+  // at once, for a key typed meanwhile, and shows no chip (`paint`); it is read again
+  // once that scene is drawn and has arrived, unless a letter typed meanwhile holds it,
+  // so no code the user sees changes as the map settles. `then` hears what the map found
+  // then, unless the user has typed or walked meanwhile.
   let reading: Promise<unknown> | null = null;
   function arm(then: (found: C[]) => void = () => {}): Promise<void> {
     clearConfirm();
     armed = true;
     hold(read());
-    const drawn = (reading = armingDrawn());
+    const drawn: Promise<unknown> = (reading = armingDrawn(
+      () => armed && reading === drawn,
+    ));
     return drawn.then(() => {
       if (!armed || reading !== drawn) return;
       reading = null;

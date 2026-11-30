@@ -17,11 +17,26 @@
  * target.
  * That owner renders and places the resulting entries, in the rail or as a pin, and
  * reads rendered descendants when a project makes the target `display: contents`. A suggestion never creates a second RHS surface or
- * geometry model of its own. */
-import { nothing } from "/vendor/lit.js";
-import { LeafElement } from "/runtime/lib/leaf-element.js";
-import { failSoft } from "/runtime/lib/failure.js";
+ * geometry model of its own.
+ *
+ * It is a plain custom element, since it draws no node of its own: its words are the
+ * author's two slots, which the theme paints from the marks this module writes on them,
+ * its controls are entries the margin draws, and its emphasis is highlight ranges. As
+ * an Effect UI widget it would draw an empty box inside the author's inline content and
+ * do all of this from Mounts on nodes its view never drew, and `Margin`
+ * (effect-widget.ts) stands a contribution on its widget's element alone, where this
+ * one perches on the containing passage once an accepted deletion leaves layout and
+ * hands the user from the decision they pressed to its Undo.
+ *
+ * It speaks the widget protocol itself (module-widgets.md). It says `lf-connect` as it
+ * connects, inside which Leaf sets its `state`. Each set of `state` draws at once, in
+ * the setter, a press's included, since Leaf sets the reading that holds the press
+ * before `lf-action` returns; so it says no `pending-task`, and a setter that throws is
+ * Leaf's to report, with the failure shown after the slots. It records with `lf-action`
+ * and `lf-undo`, and says `lf-commands` as what its keys offer moves. */
+import { untracked } from "/vendor/signals-core.js";
 import { keeps } from "/runtime/lib/keeps.js";
+import { COMMANDS, CONNECT, sendGesture } from "/runtime/lib/widget-events.js";
 import { foldBlock } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
 import {
@@ -32,6 +47,7 @@ import {
 import { alignText } from "/runtime/lib/text-alignment.js";
 import { shownParts } from "../runtime/dom/geometry.js";
 
+/** @import { WidgetState } from "../types/domain.js" */
 /** @typedef {"accept" | "reject"} Outcome */
 /** @typedef {{decide?: {detail?: {outcome?: Outcome}}}} SuggestionState */
 /** @typedef {ReturnType<typeof textNodesUnder>[number]} TextSegment */
@@ -197,7 +213,7 @@ function toRanges(segments, spans) {
 
 customElements.define(
   "lf-suggestion",
-  class extends LeafElement {
+  class extends HTMLElement {
     // What the obligation was answered with: the decision.
     /** @param {unknown} value */
     static answerWords(value) {
@@ -209,6 +225,8 @@ customElements.define(
         : "Rejected";
     }
 
+    /** @type {WidgetState | undefined} */
+    #state;
     /** @type {ReturnType<typeof registerContribution> | null} */
     #margin = null;
     /** @type {HTMLElement["lfCommands"]} */
@@ -216,29 +234,41 @@ customElements.define(
     /** @type {Outcome | null} */
     #presentedOutcome = null;
 
+    /** Leaf's reading of the suggestion (module-widgets.md, "`state`"), undefined off a
+     *  Leaf page. Each set draws it at once. */
+    get state() {
+      return this.#state;
+    }
+    /** @param {WidgetState | undefined} value */
+    set state(value) {
+      this.#state = value;
+      this.#draw();
+    }
+
     // A move that keeps the element in the page (`moveBefore`, dom-move.js), as a card
     // carried to another column makes, keeps its contribution to the shared margin
     // entry cluster and its emphasis, which follow it there. A move that takes it out
     // and puts it back, as where the browser lacks `moveBefore`, disconnects it, and
     // connecting again restores both.
     connectedCallback() {
-      super.connectedCallback();
-      this.#offer();
-      if (this.hasUpdated) this.#emphasize();
+      // A paint that inserts the element connects it inside that paint, and what it
+      // reads to connect is its own, never that paint's to follow.
+      untracked(() => {
+        // Leaf sets `state` before this returns where it can, which draws it.
+        this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true }));
+        // The controls first, so a failure of the paint below leaves them working.
+        this.#offer();
+        // Presentation, not input, so an exhibited pending change gets it too: quoting
+        // gates the action channel, never what a change looks like. Both read the
+        // state Leaf set; painted attributes are output only.
+        this.#voice();
+        this.#emphasize();
+      });
     }
 
     connectedMoveCallback() {}
 
-    setup() {
-      // Presentation, not input, so an exhibited pending change gets it too: quoting
-      // gates the action channel, never what a change looks like. Both read the
-      // state Leaf set; painted attributes are output only.
-      this.#emphasize();
-      this.#voice();
-    }
-
     disconnectedCallback() {
-      super.disconnectedCallback();
       this.#margin?.unregister();
       this.#margin = null;
       clearEmphasis(this);
@@ -278,7 +308,7 @@ customElements.define(
     /** @returns {(Outcome | "undo")[]} */
     #offered() {
       const outcome = this.#outcome();
-      const decide = this.state?.decide;
+      const decide = this.#state?.decide;
       if (outcome)
         return decide && "undoable" in decide && decide.undoable ? ["undo"] : [];
       /** @type {Outcome[]} */
@@ -309,7 +339,7 @@ customElements.define(
         ...FACE[kind],
         label: WORDS[kind],
         accessibleLabel: `${WORDS[kind]} the suggested change: ${change()}`,
-        disabled: !this.state?.decide?.available,
+        disabled: !this.#state?.decide?.available,
         activation: kind,
         scope: this.#commands,
       });
@@ -363,9 +393,7 @@ customElements.define(
         immediate,
         focus: focus ?? (held ? this.#focusKey() : null),
       });
-      this.dispatchEvent(
-        new CustomEvent("lf-commands", { bubbles: true, composed: true }),
-      );
+      this.dispatchEvent(new CustomEvent(COMMANDS, { bubbles: true, composed: true }));
     }
 
     #ensureCommands() {
@@ -393,9 +421,7 @@ customElements.define(
         })),
       };
       this.lfCommands = this.#commands;
-      this.dispatchEvent(
-        new CustomEvent("lf-commands", { bubbles: true, composed: true }),
-      );
+      this.dispatchEvent(new CustomEvent(COMMANDS, { bubbles: true, composed: true }));
     }
 
     // What the change is about, for the button's label and failure receipt: the
@@ -424,49 +450,55 @@ customElements.define(
     }
 
     // A press makes the reversible decision locally and the outbox carries that exact
-    // projection until the log accounts for it. A refusal removes the local winner, and
-    // the reading returns the pending suggestion with Accept and Reject.
+    // projection until the log accounts for it. Leaf sets the reading that holds it
+    // before `lf-action` returns, which settles the slot (`#draw`), so the retired slot
+    // folds before the document-wide settlement paint can hide the old words without
+    // motion. A refusal removes the local winner, and the reading returns the pending
+    // suggestion with Accept and Reject.
     /** @param {Outcome} outcome @param {((key: string) => void) | null} [focus] */
     #decide(outcome, focus = null) {
       if (this.#outcome()) return;
-      if (!this.state?.decide?.available) return;
+      if (!this.#state?.decide?.available) return;
       const label = this.#label();
       // This decision replaces words the user may still have selected. Clear that
       // page range before moving its nodes, independent of whether activation came from
       // pointer, Enter, Space, or an address route; otherwise later reconciliation can
       // reconstruct the relocated range and raise its Comment field again.
       getSelection()?.removeAllRanges();
-      const dispatched = this.record(
-        "decide",
-        { outcome },
-        {
-          says: `${outcome === "accept" ? "Accepted" : "Rejected"} suggested change: ${label}`,
-        },
-      );
+      const dispatched = sendGesture(this, "lf-action", {
+        verb: "decide",
+        detail: { outcome },
+        says: `${outcome === "accept" ? "Accepted" : "Rejected"} suggested change: ${label}`,
+      });
       if (!dispatched) return;
-      // The gesture has decided the slot's visible state. Fold it before the
-      // document-wide settlement paint can hide the old words without motion. Undo takes
-      // the pressed margin entry's seat, so focus stays where the press was.
-      try {
-        this.#settle(outcome);
-      } catch (error) {
-        failSoft(this, error);
-      }
+      // Undo takes the pressed margin entry's seat, so focus stays where the press was.
       this.#refreshMargin({ immediate: Boolean(focus) });
       focus?.("undo");
     }
 
     #undoOutcome() {
-      if (this.#outcome()) this.takeBack("decide");
+      if (this.#outcome()) sendGesture(this, "lf-undo", { verb: "decide" });
+    }
+
+    // Draws the reading Leaf set. A draw that finds the outcome it presents already
+    // changes nothing on the page, which is what makes the poll's replay of this tab's
+    // own decision the no-op an absolute action promises to be. The private presented
+    // outcome owns that idempotence; the attribute is CSS and export paint and never
+    // feeds the component's semantic decisions back in. Every draw publishes the margin
+    // reading, since whether a decision is available or undoable moves with no outcome
+    // moving. Asked once the page stands as the decision leaves it, since a margin
+    // entry says where down the page its target is.
+    #draw() {
+      const outcome = this.#outcome();
+      if (outcome !== this.#presentedOutcome) {
+        if (outcome) this.#settle(outcome);
+        else this.#reopen();
+      }
+      this.#refreshMargin();
     }
 
     /** @param {Outcome} outcome */
     #settle(outcome) {
-      // A settle that changes nothing does nothing, which is what makes the poll's
-      // replay of this tab's own decision the no-op an absolute action promises to be.
-      // The private presented outcome owns that idempotence; the attribute is CSS and
-      // export paint and never feeds the component's semantic decisions back in.
-      if (this.#presentedOutcome === outcome) return;
       // Read before the state moves: deciding retires the slot, and its words leave
       // the page's reading with it.
       const fold = this.#fold(outcome);
@@ -484,10 +516,19 @@ customElements.define(
       this.#voice();
       fold?.();
       // The only remaining circle is Undo, which still acts; the fold and surviving
-      // content carry the outcome without leaving another status beside them. Asked
-      // once the page stands as the decision leaves it, since a margin entry says
-      // where down the page its target is.
-      this.#refreshMargin();
+      // content carry the outcome without leaving another status beside them.
+    }
+
+    // An undo, from this tab or another: the slots stand as proposed again, with their
+    // words and emphasis, and a fold still playing stops.
+    #reopen() {
+      for (const slot of this.querySelectorAll(":scope > lf-old, :scope > lf-new"))
+        for (const animation of slot.getAnimations()) animation.cancel();
+      this.#presentedOutcome = null;
+      this.removeAttribute("data-lf-state");
+      renderRetired(this, null);
+      this.#voice();
+      this.#emphasize();
     }
 
     // The retired slot's room, given back as motion rather than taken in a frame. Only
@@ -584,40 +625,8 @@ customElements.define(
       return this.#subject();
     }
 
-    render() {
-      const { state } = this;
-      this.#draw(state);
-      if (this.matches("[data-lf-exhibit] *") || !this.#margin) return nothing;
-      // Signals publish before the projection adapter. Keep the currently focused entry
-      // until that adapter applies the new state: the next complete reading can hand
-      // focus directly to its semantic replacement instead of losing the user's place
-      // when this draw removes it first.
-      if (
-        this.#margin.hasCurrentLocation() &&
-        outcomeOf(state) !== this.#presentedOutcome
-      )
-        return nothing;
-      this.#refreshMargin();
-      return nothing;
-    }
-
-    /** @param {SuggestionState | undefined} state */
-    #draw(state) {
-      const outcome = outcomeOf(state);
-      if (outcome) return this.#settle(outcome);
-      if (!this.#presentedOutcome) return;
-      for (const slot of this.querySelectorAll(":scope > lf-old, :scope > lf-new"))
-        for (const animation of slot.getAnimations()) animation.cancel();
-      this.#presentedOutcome = null;
-      this.removeAttribute("data-lf-state");
-      renderRetired(this, null);
-      this.#refreshMargin();
-      this.#voice();
-      this.#emphasize();
-    }
-
     #outcome() {
-      return outcomeOf(this.state);
+      return outcomeOf(this.#state);
     }
   },
 );

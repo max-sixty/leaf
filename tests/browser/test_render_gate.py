@@ -1052,9 +1052,9 @@ def test_replay_findings_keep_the_throw_site(browser, serve):
     page = open_page(browser, serve(SHORT_SUGGESTION))
     page.evaluate("""async () => {
       const {validationWidgetStates} = await window.__lfCheckApi();
-      const widget = validationWidgetStates().find(s => s.widget?.redraw).widget;
-      window.restoreReplay = () => { delete widget.render; };
-      widget.render = function replayProjection() { throw new TypeError('replay rejected'); };
+      const {widget} = validationWidgetStates().find(s => s.widget?.id === 'sug');
+      window.restoreReplay = () => { delete widget.redraw; };
+      widget.redraw = function replayProjection() { throw new TypeError('replay rejected'); };
     }""")
     try:
         findings = render_checks_model.evaluate_probe(page, "relativeReplays")

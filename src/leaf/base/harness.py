@@ -48,6 +48,7 @@ from leaf.base.state import (
     STRING,
     Record,
     advance_turn,
+    aware_instant,
     chat_exists,
     described,
     flocked,
@@ -1004,17 +1005,39 @@ class AntigravityHarness(EnvironmentHarness):
         return antigravity_send_message(self.session, text, title="Leaf: new input")
 
     def live_turn(self) -> dict | None:
+        """Live run state from `ConversationService/GetConversation`.
+
+        `GetConversation` publishes `state.updateTime` (the last step's mutation
+        time, which advances on every step while `runState` stays
+        `RUN_STATE_RUNNING`), not a state-transition timestamp. For `busy`, date
+        `since` from the session record's `turn_opened` (falling back to
+        `updateTime` before any turn has opened): it stays fixed across steps and
+        subagent waits after `turn_closed` (so `activity.start_holds` keeps the
+        closed turn's start during `Waiting for subagent` and page servers do not
+        re-fold on every step), and advances whenever a later turn opens (so a
+        start from an earlier turn lapses without relying on a poll catching an
+        idle gap). For `idle`, return `updateTime` so an interrupted open turn
+        compares `since >= renewed` cleanly (`activity.claimant_turn`)."""
         conversation = antigravity_conversation(self.session)
         if not conversation:
             return None
         state = conversation.get("state") or {}
         run_state = state.get("runState")
         updated = state.get("updateTime")
-        if not isinstance(updated, str) or not updated:
-            return None
         if run_state == "RUN_STATE_RUNNING":
-            return {"state": "busy", "since": updated, "command": False}
+            record = session_record(self.session)
+            opened = record.get("turn_opened") if record else None
+            since = (
+                opened
+                if isinstance(opened, str) and aware_instant(opened) is not None
+                else updated
+            )
+            if not isinstance(since, str) or aware_instant(since) is None:
+                return None
+            return {"state": "busy", "since": since, "command": False}
         if run_state in ("RUN_STATE_IDLE", "RUN_STATE_CANCELLING"):
+            if not isinstance(updated, str) or aware_instant(updated) is None:
+                return None
             return {"state": "idle", "since": updated, "command": False}
         return None
 

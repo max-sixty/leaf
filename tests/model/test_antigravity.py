@@ -362,6 +362,103 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
     assert len(attempts) == 1
 
 
+def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
+    """`state.updateTime` advances on every Antigravity step while `runState` stays
+    `RUN_STATE_RUNNING`. `live_turn()` dates `busy` from `turn_opened` so
+    `activity.start_holds` keeps a closed turn's start across a subagent wait,
+    lapses once `RUN_STATE_IDLE` appears or a later turn opens (even without an
+    intervening idle poll), and keeps `idle` dated from `updateTime`."""
+    from datetime import datetime
+
+    from leaf.records import activity as activity_model
+
+    sid = "agy-busy-pin"
+    harness_model.ANTIGRAVITY_ENDPOINT.write(
+        state_model.session_file(sid, "antigravity"),
+        {"address": "127.0.0.1:58803", "token": "tok", "pid": os.getpid()},
+    )
+    harness = harness_model.AntigravityHarness(sid, "Antigravity")
+
+    current_response: dict = {}
+
+    def poll(run_state: str, update_time: str) -> dict | None:
+        current_response["state"] = {"runState": run_state, "updateTime": update_time}
+        monkeypatch.setattr(
+            harness_model, "_antigravity_conversations", harness_model.Slot()
+        )
+        return harness.live_turn()
+
+    monkeypatch.setattr(
+        harness_model,
+        "_fetch_antigravity_conversation",
+        lambda _sid, _ep: dict(current_response),
+    )
+
+    # T1 opens at 10:00:00, writes a start at 10:00:05, closes at 10:00:10 while a
+    # subagent stays active (`RUN_STATE_RUNNING` with updateTime advancing to 10:00:12).
+    t1_open = "2026-11-29T10:00:00+00:00"
+    t1_start = {"turn": "t1", "ts": "2026-11-29T10:00:05+00:00"}
+    t1_end = "2026-11-29T10:00:10+00:00"
+    state_model.write_session(
+        {
+            "id": sid,
+            "generation": "g1",
+            "ended": None,
+            "turn": "t1",
+            "turn_opened": t1_open,
+            "turn_closed": t1_end,
+            "revision": 1,
+            "provider": False,
+            "lifetime": {"pid": os.getpid()},
+        }
+    )
+
+    # First poll lands after turn_closed; `since` is T1's turn_opened (10:00:00).
+    live1 = poll("RUN_STATE_RUNNING", "2026-11-29T10:00:12Z")
+    assert live1 == {"state": "busy", "since": t1_open, "command": False}
+    present_t1 = {"turn": "t1", "live_turn": live1}
+    assert activity_model.start_holds(
+        t1_start, present_t1, ended=datetime.fromisoformat(t1_end)
+    )
+
+    # Later steps advance updateTime while still running; `since` stays fixed.
+    live2 = poll("RUN_STATE_RUNNING", "2026-11-29T10:01:30Z")
+    assert live2 == live1
+
+    # Turn T2 opens without any reader having polled an idle gap in between:
+    # `since` moves to T2's turn_opened, so T1's old start lapses cleanly.
+    t2_open = "2026-11-29T10:10:00+00:00"
+    state_model.write_session(
+        {
+            "id": sid,
+            "generation": "g1",
+            "ended": None,
+            "turn": "t2",
+            "turn_opened": t2_open,
+            "turn_closed": None,
+            "revision": 2,
+            "provider": False,
+            "lifetime": {"pid": os.getpid()},
+        }
+    )
+    live3 = poll("RUN_STATE_RUNNING", "2026-11-29T10:10:05Z")
+    assert live3 == {"state": "busy", "since": t2_open, "command": False}
+    assert not activity_model.start_holds(
+        t1_start, {"turn": "t2", "live_turn": live3}, ended=None
+    )
+
+    # Antigravity goes IDLE: `since` is updateTime and starts lapse.
+    live_idle = poll("RUN_STATE_IDLE", "2026-11-29T10:12:00Z")
+    assert live_idle == {
+        "state": "idle",
+        "since": "2026-11-29T10:12:00Z",
+        "command": False,
+    }
+    assert not activity_model.start_holds(
+        t1_start, {"turn": "t2", "live_turn": live_idle}, ended=None
+    )
+
+
 def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_path):
     """`antigravity_generate` runs `agy -p --output-format json --json-schema`,
     strips session identity vars, validates output, and maps 429 to `RateLimited`."""

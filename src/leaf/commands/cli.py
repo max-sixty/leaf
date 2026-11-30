@@ -330,7 +330,7 @@ def hook(harness: str, if_claimed: bool, watch: bool, pages: bool, fork: bool) -
 @cli.command(cls=PrintsItself, hidden=True)
 def session_end() -> None:
     """End the harness instance named by the JSON payload on stdin."""
-    from leaf.base.state import end_harness_instance
+    from leaf.base.sessions import end_harness_instance
     from leaf.commands.hooks import read_payload
 
     payload = read_payload()

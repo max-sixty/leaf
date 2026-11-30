@@ -4,7 +4,7 @@ publication into the session lifecycle record (`sync_transcript_turn`).
 Codex can resume without a user prompt, and such a turn runs no prompt hook. Its
 native transcript supplies ordered turn starts and endings that both the queue
 adapter (`codex_adapter.py`) and the hooks (`Harness.reconcile_turn`) publish
-through `sync_transcript_turn` to the lifecycle owner (`state.py`). The source must
+through `sync_transcript_turn` to the lifecycle owner (`sessions.py`). The source must
 name the session and establish the current provider turn before it replaces one, so
 a prompt ahead of the transcript cannot be rolled back, and a closed turn stays
 closed. Source timestamps date observations, so reading an old start does not renew
@@ -25,10 +25,8 @@ from functools import lru_cache
 from pathlib import Path
 from threading import RLock
 
-from leaf.base.state import (
+from leaf.base.sessions import (
     advance_turn,
-    aware_instant,
-    flocked,
     new_session,
     session_live,
     session_lock_path,
@@ -36,6 +34,7 @@ from leaf.base.state import (
     turn_closed,
     write_session,
 )
+from leaf.base.state import aware_instant, flocked
 
 
 def transcript_event(line: bytes) -> tuple[str, str, str] | None:

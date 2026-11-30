@@ -66,19 +66,12 @@ import psutil
 from leaf.agents.app_server import private_app_server
 from leaf.base.leases import adapter_is_live
 from leaf.base.server import running_server
-from leaf.base.state import hooks_ran
+from leaf.base.sessions import hooks_ran
 from leaf.commands.agent_state import cmd_page_state
 from leaf.log.event_log import read_events
 from leaf.log.events import logged_fragment
 from leaf_dev import ROOT
-from leaf_dev.arms import (
-    PageClient,
-    blocks,
-    codex_home,
-    environment,
-    install_codex_plugin,
-    now,
-)
+from leaf_dev.arms import environment
 from leaf_dev.codex_task import Task, queue_to_server, trust_plugin_hooks
 from leaf_dev.commands.journey._journey import (
     Isolation,
@@ -99,6 +92,9 @@ from leaf_dev.review_scenario import (
     prepare,
     require,
 )
+from leaf_dev.sandbox import codex_home, install_codex_plugin
+from leaf_dev.serving import PageClient
+from leaf_dev.traces import blocks, now
 
 RESTART_TURN = "Reply with the single word OK."
 # A resumed turn only reports its interruption, so the first boundary it reaches is
@@ -361,7 +357,7 @@ def steps(codex: Codex, user: User, page: Path, executable: str) -> None:
         "the task left by its last client did not close",
     )
     # The instance's SessionEnd retires the evidence that Leaf's hooks run in it
-    # (`state.end_harness_instance`).
+    # (`sessions.end_harness_instance`).
     require(
         not hooks_ran(codex.session),
         "the task left by its last client did not end its instance",

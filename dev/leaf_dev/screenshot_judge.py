@@ -18,7 +18,8 @@ def screenshot_judge(screenshots: Path | None, login: Path) -> dict:
     harness setup here because the Promptfoo adapter runs this file as a script for
     each judge call, where it needs only the prepared seed and the standard library.
     """
-    from leaf_dev.arms import JUDGE_MODELS, codex_home, codex_program
+    from leaf_dev.arms import JUDGE_MODELS
+    from leaf_dev.sandbox import codex_home, codex_program
 
     return {
         "id": Path(__file__).with_suffix(".mjs").as_uri(),

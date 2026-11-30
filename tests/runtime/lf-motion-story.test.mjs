@@ -10,7 +10,6 @@ import { KeepInTab } from "/runtime/widget-services.js";
 import { Motion, MotionMessage } from "../../packages/motion/widgets/lf-motion.js";
 
 const props = {
-  key: "motion:study",
   duration: 1000,
   label: "A study",
   saved: null,
@@ -24,7 +23,7 @@ const story = (steps, given = {}) =>
   }).pipe(Effect.scoped, Effect.runSync);
 
 const kept = (/** @type {number} */ time, rate = 1) =>
-  KeepInTab.make({ key: "motion:study", value: JSON.stringify({ time, rate }) });
+  KeepInTab.make({ name: "clock", value: JSON.stringify({ time, rate }) });
 
 test("the study starts paused where the tab kept it", () =>
   story(

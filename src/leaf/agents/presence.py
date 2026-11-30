@@ -358,8 +358,8 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
         # Opaque identity of the claiming session's current turn on this page.
         # An opened delivery names this value; equality, rather than timestamps,
         # is what says that exact update is in the turn running now. It and the
-        # stamps below keep the session record's names, so `state.turn_open` and
-        # `state.turn_closed` read this state as they read a claim.
+        # stamps below keep the session record's names, so `sessions.turn_open` and
+        # `sessions.turn_closed` read this state as they read a claim.
         "turn": claim["turn"] if claim else None,
         # When the claiming session's current turn closed, or None while it is open.
         # A `working` claim older than this is one that no later turn renewed

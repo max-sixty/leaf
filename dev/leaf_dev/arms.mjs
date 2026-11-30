@@ -10,7 +10,7 @@ const ROOT = resolve(import.meta.dirname, "../..");
 /**
  * The JSON that Python prints given `args`, run in `leaf_dev`'s environment. `pnpm run`
  * puts this checkout's directories first on PATH, so they are left out for the child:
- * its `codex_program` finds the host's CLI, as it does under a `leaf-dev` command.
+ * its `sandbox.codex_program` finds the host's CLI, as it does under a `leaf-dev` command.
  */
 export function python(...args) {
   const PATH = process.env.PATH.split(delimiter)

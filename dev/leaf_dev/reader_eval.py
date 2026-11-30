@@ -16,9 +16,9 @@ import turbohtml
 
 from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 from leaf_dev import ROOT
-from leaf_dev.arms import build_source
 from leaf_dev.arrangement_eval import Run, capture_phase, listing
 from leaf_dev.eval_cases import definition
+from leaf_dev.serving import build_source
 
 DEFINITION = definition("reader_eval")
 REQUEST = DEFINITION["request"]

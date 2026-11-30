@@ -8,7 +8,7 @@ from click.testing import CliRunner
 from interact_support import STATED_TIMEOUT, wait_for
 from render_harness import LONG_PAGE
 
-from leaf.base import state as state_model
+from leaf.base import sessions as sessions_model
 from leaf.base.files import latest_revision
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as log_model
@@ -19,7 +19,7 @@ def test_a_turn_hands_a_failing_version_over_and_hears_about_it(
     claimed, headless_shell, monkeypatch
 ):
     monkeypatch.delenv(handover_pass_model.VARIABLE)
-    state_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     (claimed / "index.html").write_text(
         LONG_PAGE.replace(
             "</main>",
@@ -32,7 +32,7 @@ def test_a_turn_hands_a_failing_version_over_and_hears_about_it(
     started = runner.invoke(cli_model.cli, ["server", "start", str(claimed)])
     assert started.exit_code == 0, started.output
     try:
-        state_model.close_session_turn("s1")
+        sessions_model.close_session_turn("s1")
         [told] = wait_for(
             lambda: [
                 event

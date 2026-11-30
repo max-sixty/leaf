@@ -35,7 +35,7 @@ from leaf.base import files as files_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
-from leaf.base import state as cleanup_model
+from leaf.base import sessions as sessions_model
 from leaf.base.findings import Finding
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import cli as cli_model
@@ -44,7 +44,7 @@ from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
 from leaf.source.render_checks import HANDOVER_DEADLINE_MS, wait_until_ready
 from leaf.source.structure import SourceDocument
-from leaf_dev import ROOT, arms
+from leaf_dev import ROOT
 from leaf_dev.commands import preview as preview_model
 from leaf_dev.example_data import named_source
 
@@ -661,7 +661,7 @@ def test_a_user_preview_restarts_under_its_original_codex_claim(
         with theme.open("a", encoding="utf-8") as stream:
             stream.write("\nh1 { color: teal; }\n")
         assert claim is not None
-        cleanup_model.end_session(claim["id"])
+        sessions_model.end_session(claim["id"])
     wait_for(
         lambda: server_model.running_server(directory),
         lambda running: not running,
@@ -669,7 +669,7 @@ def test_a_user_preview_restarts_under_its_original_codex_claim(
     )
     assert not service_model.claim_is_active(service_model.page_claim(directory))
     wait_for(
-        lambda: leases_model.lock_is_held(arms.preview_lease(directory)),
+        lambda: leases_model.lock_is_held(preview_model.preview_lease(directory)),
         lambda held: not held,
         failure="the ended session left its preview running",
     )

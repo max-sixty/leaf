@@ -595,7 +595,7 @@ const placementsRule = {
       (arg.type === "Identifier" && /^opt/u.test(arg.name));
     // CodeMirror's imported state effect asks its view's scroll handler to reveal, and
     // Effect UI's `HtmlCommand.scrollIntoView` asks the Html.Host, Leaf's
-    // (host/effect-root.ts); neither is the browser method. Resolve the binding to an
+    // (readings/effect-root.ts); neither is the browser method. Resolve the binding to an
     // `EditorView` or `HtmlCommand` a vendored bundle exports, the runtime's or a
     // package's own, so aliases work and a local element merely named EditorView does
     // not gain an exception.

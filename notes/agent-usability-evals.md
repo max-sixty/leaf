@@ -448,7 +448,8 @@ LEAF_RENDER_VIEWPORT=fixed uv run python - <<'PY'
 import tempfile, time
 from pathlib import Path
 from leaf_dev import ROOT
-from leaf_dev.arms import build_source, run_leaf
+from leaf_dev.arms import run_leaf
+from leaf_dev.serving import build_source
 from leaf_dev.example_data import catalog_sources
 arm = ROOT
 scratch = Path(tempfile.mkdtemp(dir=ROOT / ".tmp"))

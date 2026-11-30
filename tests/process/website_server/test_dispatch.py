@@ -23,7 +23,7 @@ from websockets.exceptions import ConnectionClosedError
 from leaf.agents.app_server import AppServerRequestRejected
 from leaf.agents.codex import delivery_owed_updates, delivery_records
 from leaf.agents.delivery import read_delivery
-from leaf.base.state import session_record
+from leaf.base.sessions import session_record
 from leaf.commands.session import set_status
 from leaf.log.event_log import read_events
 from leaf.pages.hosting import LeafHTTPServer
@@ -663,7 +663,7 @@ def test_a_prewarm_composes_the_page_layer(page_dir, tmp_path, monkeypatch):
 def test_hosted_start_retains_its_admitted_epoch_until_it_begins(
     page_dir, monkeypatch, replacement
 ):
-    from leaf.base.state import end_session, prompt_turn
+    from leaf.base.sessions import end_session, prompt_turn
 
     append_event(
         page_dir, {"kind": "comment", "author": "user", "text": "An old request"}

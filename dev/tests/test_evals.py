@@ -17,11 +17,12 @@ from types import SimpleNamespace
 import pytest
 from click.testing import CliRunner
 
-from leaf_dev import arms
-from leaf_dev.arms import LiveSession, private_program
+from leaf_dev import arms, serving, sessions
 from leaf_dev.commands.eval import run as module
 from leaf_dev.eval_codex import records_for
 from leaf_dev.eval_records import run_samples
+from leaf_dev.sandbox import private_program
+from leaf_dev.sessions import LiveSession
 
 
 def test_live_session_drains_output_while_observing_the_page(tmp_path, monkeypatch):
@@ -59,7 +60,7 @@ def test_live_session_drains_output_while_observing_the_page(tmp_path, monkeypat
             "listening": True,
         }
 
-    monkeypatch.setattr(arms, "read_page_state", state)
+    monkeypatch.setattr(sessions, "read_page_state", state)
     stream = tmp_path / "stream.jsonl"
     with LiveSession(child, stream, watch=(tmp_path, tmp_path, page)) as live:
         assert list(live.records()) == messages
@@ -949,7 +950,7 @@ def test_arrangement_retains_linked_pages_per_phase(tmp_path, monkeypatch, brows
         for page in (main, handoff):
             run.leaf("server", "start", str(page), check=True)
             servers.callback(run.leaf, "server", "stop", str(page))
-            urls[page] = arms.read_page_state(ROOT, run.state, page)["server"]["url"]
+            urls[page] = serving.read_page_state(ROOT, run.state, page)["server"]["url"]
         (main / "index.html").write_text(
             "<!doctype html><html><head><title>Queue</title></head><body><main>"
             '<h1 id="title">Queue</h1>'
@@ -1054,8 +1055,8 @@ def test_arrangement_retains_linked_pages_per_phase(tmp_path, monkeypatch, brows
     workflow.author(cleanup, cleanup_work)
     retained = json.loads((cleanup.directory / "page-phase1-pages.json").read_text())
     assert len(retained) == 3
-    for page in arms.pages(cleanup_work):
-        assert arms.read_page_state(ROOT, cleanup.state, page)["server"] is None
+    for page in serving.pages(cleanup_work):
+        assert serving.read_page_state(ROOT, cleanup.state, page)["server"] is None
     shutil.rmtree(cleanup_work)
 
 

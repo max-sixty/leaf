@@ -40,6 +40,7 @@ from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.detached import StartRefused
 from leaf.base.findings import Finding
@@ -293,9 +294,9 @@ def test_a_server_has_the_copy_its_session_runs_restart_it(
             },
         )
     serving(claimed, available_loopback_port(), "session")
-    cleanup_model.record_hook_seen("s1", root)
+    sessions_model.record_hook_seen("s1", root)
     if copy == "codex, once the session ended":
-        cleanup_model.end_harness_instance("s1")
+        sessions_model.end_harness_instance("s1")
     monkeypatch.setattr(cleanup_model, "PLUGIN_ROOT", root.resolve())
     attempts, replaced = [], []
     refusals = iter([StartRefused("the new copy could not build its environment")])
@@ -326,7 +327,7 @@ def test_a_server_has_the_copy_its_session_runs_restart_it(
         elif number == 0 and copy in HOOKS_MOVE_TO:
             (hooks / "bin").mkdir(parents=True)
             (hooks / "bin" / "leaf").touch(mode=0o755)
-            cleanup_model.record_hook_seen("s1", hooks)
+            sessions_model.record_hook_seen("s1", hooks)
             replaced.append(copy)
         elif number == 0:
             (root / ".venv").rmdir()
@@ -339,7 +340,7 @@ def test_a_server_has_the_copy_its_session_runs_restart_it(
             again = tmp_path.joinpath(*HOOKS_MOVE_AGAIN[copy])
             (again / "bin").mkdir(parents=True)
             (again / "bin" / "leaf").touch(mode=0o755)
-            cleanup_model.record_hook_seen("s1", again)
+            sessions_model.record_hook_seen("s1", again)
         elif number == 3:
             service = server_model.read_service(claimed)
             assert service is not None
@@ -429,7 +430,7 @@ def test_a_new_copy_restarts_only_the_server_that_asked(claimed, monkeypatch):
     assert restarted == []
     assert follow(claimed, "fixture-server", asking).exit_code == 0
     assert restarted == [(claimed, holder)]
-    cleanup_model.end_harness_instance("s1")
+    sessions_model.end_harness_instance("s1")
     assert follow(claimed, "fixture-server", asking).exit_code == 0
     assert restarted == [(claimed, holder)]
 
@@ -461,7 +462,7 @@ def test_a_new_copy_renews_a_page_left_at_an_older_protocol_first(
     finds another server in place of the one that asked and restarts nothing more.
     Where the session's hooks run another Leaf, the page stays at the protocol they
     read."""
-    cleanup_model.record_hook_seen(
+    sessions_model.record_hook_seen(
         "s1",
         Path("/another/leaf")
         if hooks_run == "another Leaf"

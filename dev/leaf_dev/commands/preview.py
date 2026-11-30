@@ -18,7 +18,7 @@ User previews resume the page in their slot, preserving its feedback and authore
 revisions. Plain previews build fresh from the fixture. A start into a slot another
 preview is serving is refused. The slot is a page directory under
 `LEAF_PREVIEWS_ROOT` (default `.tmp/previews/`), marked by its `preview.json`, with
-its lease at `<slot>.lock` beside it (`arms.preview_lease`).
+its lease at `<slot>.lock` beside it (`preview_lease`).
 
 A product document is served as builders read it, with the parts other sources own
 composed in (`page_fixtures.authored_markup`), and an edit to one of those owners
@@ -88,13 +88,7 @@ from leaf.records.publishing import (
 )
 from leaf.source.runtime_selection import forget_tree, read_runtime
 from leaf_dev import ROOT
-from leaf_dev.arms import (
-    STOP_SIGNALS,
-    arm_python,
-    base_option,
-    preview_lease,
-    terminated,
-)
+from leaf_dev.arms import arm_python, base_option
 from leaf_dev.example_data import (
     capture_file,
     data_companion,
@@ -121,6 +115,7 @@ from leaf_dev.page_fixtures import (
     source_manifest_candidates,
     source_packages,
 )
+from leaf_dev.serving import STOP_SIGNALS, terminated
 
 TMP = ROOT / ".tmp"
 # A slot names a page directory, so its name must stay inside the root.
@@ -744,14 +739,21 @@ def discard_preview(page: Path) -> None:
     service a `--user` preview left behind when it was killed outright is stopped
     first, since its record goes with the page.
     """
-    from leaf.base.service import claim_path
-    from leaf.base.state import CLAIM
+    from leaf.base.claims import CLAIM, claim_path
     from leaf.pages.hosting import cmd_stop
 
     if page.exists():
         cmd_stop(page)
         shutil.rmtree(page)
     CLAIM.remove(claim_path(page))
+
+
+def preview_lease(page: Path) -> Path:
+    """The lock a running `leaf-dev preview` holds on its slot `page`: beside the
+    page, not in it, since a discard removes the page and a lock on a removed inode
+    excludes nobody."""
+    page.parent.mkdir(parents=True, exist_ok=True)
+    return page.with_name(f"{page.name}.lock")
 
 
 def run_preview(

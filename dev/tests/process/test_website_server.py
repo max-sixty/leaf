@@ -36,7 +36,7 @@ from process.website_server import (  # noqa: F401
 )
 
 from leaf.base.files import revision_path
-from leaf.base.state import session_record
+from leaf.base.sessions import session_record
 from leaf.log.event_log import read_events
 from leaf.source.render_checks import HANDOVER_DEADLINE_MS, OUTSTANDING
 from leaf_dev import ROOT, startup, website
@@ -1078,8 +1078,8 @@ def test_a_title_written_after_the_reply_is_still_timed(tmp_path):
     server serves, since the journey reads titles from it."""
     from leaf.agents.thread import title_event
     from leaf.log.event_log import append_event
-    from leaf_dev.arms import PageClient, serving
     from leaf_dev.review_scenario import prepare
+    from leaf_dev.serving import PageClient, serving
 
     state, page_dir = tmp_path / "state", tmp_path / "page"
     prepare(ROOT, state, page_dir)

@@ -111,7 +111,9 @@
  * the textbox rather than in it (below), and takes the pointer, so a press on it is its
  * own and never a press on the field.
  * Rejected: the press among the slotted words, whose `aria-hidden` took it out of the
- * accessibility tree.
+ * accessibility tree; and that press with the words it stands among hidden one by one,
+ * which hid them from Leaf's reading of what the user sees too (dom/geometry.js,
+ * `presented`), so the agent's status there never counted as seen.
  *
  * A connected field holding words draws them in its editor. An empty one builds its
  * editor when the user arrives in it (`#build`), since a page can show many empty
@@ -280,8 +282,8 @@ sheet.replaceSync(`
   /* The box's own press at the far end takes the pointer where it reads, so while one
      stands the placeholder stands over the empty line; the rest of it passes the
      pointer on to the line beneath, as any placeholder does. A box offers one only
-     while its field is empty and the caret is elsewhere (annotations/composing/input.js,
-     \`pressAtRest\`), so it stands over no caret. */
+     while its field is empty and the caret is elsewhere
+     (annotations/composing/field-frame.js, \`RestPress\`), so it stands over no caret. */
   .lf-field-end::slotted(*) { flex: none; pointer-events: auto; }
   :host(:state(end-held)) .lf-field-placeholder { z-index: 1; }
   /* The trailing action's room, on every line. */

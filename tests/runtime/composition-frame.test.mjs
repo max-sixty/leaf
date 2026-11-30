@@ -1,8 +1,9 @@
 /* The composition box's frame (annotations/composing/field-frame.js): what its presses
    ask of its owner and where the pointer stands as to Send, as a story, what it draws
    from its props, as a scene, with no editor, draft or page behind it, and what it
-   brings into view once drawn, mounted. The owner's readings of the draft are
-   composing-input.test.mjs's, and the frame on a page the browser suite's. */
+   brings into view once drawn, mounted; and the placeholder the box draws in its
+   editor, as a scene. The owner's readings of the draft are composing-input.test.mjs's,
+   and the frame on a page the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "@effect/ui/testing";
@@ -12,7 +13,9 @@ import { DeclareKeys } from "/runtime/dom/keyboard/scopes.js";
 import {
   ArmSend,
   attachedPicture,
+  BoxHint,
   CompositionFrame,
+  RestPress,
 } from "/runtime/annotations/composing/field-frame.js";
 
 const editor = document.createElement("textarea");
@@ -84,6 +87,28 @@ test("each press asks the owner for what it names, and Send arms as the pointer 
     assert.equal(s.model.send, "away");
   }));
 
+test("a press on the microphone asks for a dictation only while it stands and would act", () => {
+  const mic = {
+    phase: "idle",
+    failure: null,
+    status: "",
+    hidden: false,
+    disabled: false,
+    keys: micKeys,
+  };
+  for (const [dictation, asks] of [
+    [null, false],
+    [{ ...mic, hidden: true }, false],
+    [{ ...mic, disabled: true }, false],
+    [mic, true],
+  ])
+    Effect.gen(function* () {
+      const s = yield* Story.make(CompositionFrame, { ...props, dictation });
+      const pressed = s.send({ _tag: "PressedDictate" });
+      if (asks) pressed.emitted({ _tag: "RequestedDictate" });
+    }).pipe(Effect.scoped, Effect.runSync);
+});
+
 test("an empty box offering dictation stands the microphone in Send's place", () =>
   scene(
     {
@@ -94,6 +119,7 @@ test("an empty box offering dictation stands the microphone in Send's place", ()
         failure: null,
         status: "",
         hidden: false,
+        disabled: false,
         keys: micKeys,
       },
     },
@@ -165,3 +191,78 @@ test("a picture attached to a sent message comes into view in the draw that hold
   assert.equal(pictures.length, 2);
   assert.deepEqual(revealed, [[pictures[1], { block: "nearest" }]]);
 });
+
+/** @param {object} given @param {(s: any) => void} read */
+const hint = (given, read) =>
+  Effect.gen(function* () {
+    read(
+      yield* Scene.make(BoxHint, {
+        rich: false,
+        lead: "",
+        words: "Comment",
+        entering: "",
+        key: "",
+        line: "",
+        ...given,
+      }),
+    );
+  }).pipe(Effect.scoped, Effect.runSync);
+
+test("a placeholder that says only its words stands out of the editor's slot", () =>
+  hint({}, (s) => {
+    const placeholder = s.get(Locator.className("lf-compose-placeholder"));
+    assert.equal(placeholder.attrs?.slot, undefined);
+    assert.equal(Locator.textOf(placeholder), "");
+  }));
+
+test("a placeholder that says more draws its owner's words and its keys", () =>
+  hint(
+    {
+      rich: true,
+      lead: {
+        view: (h, words) => [h.span.class("standing").children(words)],
+        data: "Waiting on you",
+      },
+      words: "Reply",
+      entering: "to write",
+      key: "C",
+      line: "Shift+Return",
+    },
+    (s) => {
+      const placeholder = s.get(Locator.className("lf-compose-placeholder"));
+      assert.equal(placeholder.attrs?.slot, "placeholder");
+      const lead = s.get(Locator.className("lf-compose-placeholder-lead"));
+      assert.equal(Locator.textOf(lead), "Waiting on you");
+      const words = s.get(Locator.className("lf-compose-placeholder-words"));
+      assert.equal(Locator.textOf(words), "Reply");
+      const line = s.get(Locator.className("lf-compose-placeholder-line"));
+      assert.match(Locator.textOf(line), /New line/);
+    },
+  ));
+
+/** @param {object} props @param {(s: any) => void} read */
+const restPress = (props, read) =>
+  Effect.gen(function* () {
+    read(yield* Scene.make(RestPress, props));
+  }).pipe(Effect.scoped, Effect.runSync);
+
+test("the press at rest stands in the editor's end slot, and its click asks for it", () =>
+  restPress({ press: { word: "Next", keys: ["n"] } }, (s) => {
+    const press = s.get(Locator.className("lf-compose-press"));
+    assert.equal(press.attrs?.slot, "end");
+    assert.equal(press.attrs?.tabindex, "-1");
+    assert.equal(
+      Locator.textOf(s.get(Locator.className("lf-compose-press-word"))),
+      "Next",
+    );
+    s.fire(Locator.className("lf-compose-press"), "click").emitted({
+      _tag: "RequestedPress",
+    });
+  }));
+
+test("with no press at rest, the editor's end slot stays empty", () =>
+  restPress({ press: null }, (s) => {
+    const empty = s.get(Locator.tag("span"));
+    assert.equal(empty.attrs?.slot, undefined);
+    assert.equal(empty.attrs?.hidden, "");
+  }));

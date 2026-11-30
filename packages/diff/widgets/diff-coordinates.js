@@ -1,4 +1,4 @@
-/* Diff owns durable datum identities and transient source locations.
+/* Compiled from diff-coordinates.ts by build/typescript.mjs; edit that file. */ /* Diff owns durable datum identities and transient source locations.
  * File identities are [destinationPath, "file"]; changed lines are
  * [destinationPath, "old"|"new", line]; context lines retain the exact pair
  * [destinationPath, "both", oldLine, newLine]. Paired identities require both numbers.
@@ -9,8 +9,16 @@
  * its durable datum identity. Either address matches only its named side's number.
  * Ambiguous addresses detach rather than choose a file by order. Decoding validates
  * the external key once; file and line lookup consume that reading. */
-/** @param {DiffCoordinate} coordinate */
-export const diffDatumKey = ({ path, file, side, oldLine, newLine }) =>
+
+
+
+
+
+
+
+
+
+export const diffDatumKey = ({ path, file, side, oldLine, newLine }                ) =>
   JSON.stringify(
     file
       ? [path, "file"]
@@ -19,15 +27,11 @@ export const diffDatumKey = ({ path, file, side, oldLine, newLine }) =>
         : [path, side, side === "old" ? oldLine : newLine],
   );
 
-/** @param {string} path @param {string} side @param {number} line */
-export const diffLocationKey = (path, side, line) =>
+export const diffLocationKey = (path        , side        , line        ) =>
   JSON.stringify([path, "source", side, line]);
 
-/** @typedef {{path: string, file?: true, source?: true, side?: string, oldLine?: number, newLine?: number}} DiffCoordinate */
-
-/** @param {string} key @returns {DiffCoordinate | null} */
-export function readDiffCoordinate(key) {
-  let parts;
+export function readDiffCoordinate(key        )                        {
+  let parts         ;
   try {
     parts = JSON.parse(key);
   } catch {
@@ -62,12 +66,15 @@ export function readDiffCoordinate(key) {
   return null;
 }
 
-/**
- * @template {{record: {path: string, previousPath?: string | null | undefined, operation?: string | undefined}}} Entry
- * @param {readonly Entry[] | null | undefined} entries
- * @param {DiffCoordinate | null} coordinate
- */
-export function findDiffFile(entries, coordinate) {
+export function findDiffFile
+
+
+
+
+
+
+
+ (entries                                     , coordinate                       ) {
   if (!coordinate || !entries) return null;
   if (coordinate.source && coordinate.side === "old") {
     const renamed = entries.filter(
@@ -88,9 +95,13 @@ export function findDiffFile(entries, coordinate) {
 }
 
 // File lookup has already chosen the source's owner; its lines carry destination paths.
-/** @template {{side: string, oldLine?: number | undefined, newLine?: number | undefined}} Line
- * @param {readonly Line[]} lines @param {DiffCoordinate | null} coordinate */
-export function findDiffLine(lines, coordinate) {
+export function findDiffLine
+
+
+
+
+
+ (lines                 , coordinate                       ) {
   if (!coordinate) return null;
   const matching = lines.filter((line) =>
     coordinate.side === "both"

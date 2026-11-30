@@ -50,16 +50,15 @@ from leaf_dev.website import (
 from leaf_website import SITE_MANIFEST
 
 PAGES = (
-    ("/", "product", True),
-    ("/examples/triage-board/", "example", True),
-    ("/examples/feature-gallery/versions/v1.html", "example", False),
+    ("/", True),
+    ("/examples/triage-board/", True),
+    ("/examples/feature-gallery/versions/v1.html", False),
 )
 
 
 def verify_page(
     browser,
     path: str,
-    kind: str,
     release: str,
     activate: bool,
     *,
@@ -69,17 +68,7 @@ def verify_page(
     context = open_render_context(browser)
     page = open_render_page(context)
     url = urljoin(f"{origin}/", path.lstrip("/"))
-    with page.expect_response(
-        lambda response: (
-            response.url.endswith("/api/performance")
-            and response.request.method == "POST"
-        )
-    ) as startup_report:
-        failures, _ = load_presented(page, url)
-    check(
-        startup_report.value.status == 204,
-        f"{url} startup report returned {startup_report.value.status}",
-    )
+    failures, _ = load_presented(page, url)
 
     identity = page.evaluate("window.__leafVerifier.identity")
     check(identity["release"] == release, f"{url} served release {identity['release']}")
@@ -165,31 +154,17 @@ def verify_page(
         state.get("release") == release,
         f"{state_url} reached a container on another release",
     )
-    check(
-        state.get("publication", {}).get("kind") == kind,
-        f"{state_url} returned the wrong page kind",
-    )
     if path == "/examples/triage-board/":
         neighbor_url = urljoin(f"{origin}/", "how-it-works/")
         neighbor = open_render_page(context)
-        with neighbor.expect_response(
-            lambda response: (
-                response.url.endswith("/api/performance")
-                and response.request.method == "POST"
-            )
-        ) as neighbor_report:
-            neighbor_failures, neighbor_response = load_presented(
-                neighbor,
-                neighbor_url,
-                f"{neighbor_url} did not load beside an active page",
-            )
+        neighbor_failures, neighbor_response = load_presented(
+            neighbor,
+            neighbor_url,
+            f"{neighbor_url} did not load beside an active page",
+        )
         check(
             neighbor_response.headers.get("leaf-session") != "active",
             f"{neighbor_url} inherited another page's private container",
-        )
-        check(
-            neighbor_report.value.status == 204,
-            f"{neighbor_url} startup report returned {neighbor_report.value.status}",
         )
         check(
             not neighbor_failures,
@@ -494,11 +469,10 @@ def run_verification(
     profiles = {}
     with headless_shell() as browser:
         print("Leaf startup profile (observed, not a pass/fail budget):", flush=True)
-        for path, kind, activate in PAGES:
+        for path, activate in PAGES:
             profile = verify_page(
                 browser,
                 path,
-                kind,
                 release,
                 activate,
                 origin=origin,

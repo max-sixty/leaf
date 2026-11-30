@@ -147,7 +147,7 @@ def test_an_app_server_turn_names_the_untitled_thread_it_answers(page_dir, app_s
     endpoint, received = titling_app_server(app_server, '{"title": "Export speed"}')
     records = []
     thread_titles.name_thread(
-        thread_titles.app_server_title(endpoint),
+        thread_titles.title_generator(codex_inference.app_server_generate(endpoint)),
         page_dir,
         comment["id"],
         "hosted-thread",
@@ -201,7 +201,7 @@ def test_a_title_is_drawn_from_the_opening_message_not_the_latest(page_dir, app_
     endpoint, received = titling_app_server(app_server, '{"title": "Export speed"}')
     records = []
     thread_titles.name_thread(
-        thread_titles.app_server_title(endpoint),
+        thread_titles.title_generator(codex_inference.app_server_generate(endpoint)),
         page_dir,
         comment["id"],
         "hosted-thread",
@@ -229,7 +229,7 @@ def test_a_title_the_model_refuses_leaves_the_thread_to_the_agent(page_dir, app_
     endpoint, _ = titling_app_server(app_server, None)
     records = []
     thread_titles.name_thread(
-        thread_titles.app_server_title(endpoint),
+        thread_titles.title_generator(codex_inference.app_server_generate(endpoint)),
         page_dir,
         comment["id"],
         "hosted-thread",
@@ -255,7 +255,9 @@ def test_a_title_refused_for_rate_limits_is_asked_again_until_its_cap(
     def name(comment, endpoint):
         records = []
         thread_titles.name_thread(
-            thread_titles.app_server_title(endpoint),
+            thread_titles.title_generator(
+                codex_inference.app_server_generate(endpoint)
+            ),
             page_dir,
             comment["id"],
             "hosted-thread",
@@ -708,7 +710,9 @@ def test_both_harnesses_are_asked_for_a_title_in_the_same_words(
     [completion] = [each["request"] for each in asked]
 
     endpoint, received = titling_app_server(app_server, '{"title": "Export speed"}')
-    thread_titles.app_server_title(endpoint)(request, page_dir)
+    thread_titles.title_generator(codex_inference.app_server_generate(endpoint))(
+        request, page_dir
+    )
     [start] = [m for m in received if m.get("method") == "thread/start"]
     [turn] = [m for m in received if m.get("method") == "turn/start"]
     instructions = start["params"]["baseInstructions"]

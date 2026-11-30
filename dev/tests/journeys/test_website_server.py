@@ -39,4 +39,4 @@ def test_the_preview_generator_bootstraps_a_new_catalog_entry(tmp_path, monkeypa
     ).read_bytes() == existing.read_bytes()
     with refresh_previews.serve_examples(site) as root:
         state = json.loads(get(f"{root}/examples/ideas-to-implement/api/state")[0])
-    assert state["publication"]["kind"] == "example"
+    assert state["publication"] == {"agent": "Agent"}

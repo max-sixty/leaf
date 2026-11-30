@@ -9,7 +9,7 @@
 import { pageStatus, statusModel } from "../state/activity-words.js";
 import { keeps } from "../lib/keeps.js";
 import { el } from "../lib/elements.js";
-import { WEBSITE_DELIVERY, runtime, runtimeResource } from "../state/context.js";
+import { runtime, runtimeResource } from "../state/context.js";
 import { chromeRoot } from "../base/chrome.js";
 import { announce, gesture } from "../transport/notifications.js";
 import { effect, signal, untracked } from "/vendor/signals-core.js";
@@ -22,10 +22,7 @@ import { holdingError } from "../transport/errors.js";
 // ---------- status ----------
 // Upgrade opens new comments before the buffered saved reading is applied.
 const LOADING_LINE =
-  "The page is ready for reading and new comments. Saved comments and choices are still loading; new comments go through once they have." +
-  (WEBSITE_DELIVERY
-    ? " Website examples can take longer to load their comments and choices than a usual Leaf page."
-    : "");
+  "The page is ready for reading and new comments. Saved comments and choices are still loading; new comments go through once they have.";
 const LOADING = Object.freeze({
   kind: "loading",
   tone: "",

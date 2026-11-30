@@ -437,6 +437,34 @@ type Said = { id: string; title: string; description: string };
 // step travels, and the command it will say it ran, if any yet.
 let gesture: { key: string | undefined; travels: boolean; said: Said | null } | null =
   null;
+// How many commands gestures have said they ran, which a press its view hears reads
+// to learn whether one ran during it.
+let saidCount = 0;
+// Say that `said` ran: in the gesture under way, whose key it takes, or at once.
+function say(said: Said, travels: boolean) {
+  saidCount += 1;
+  if (gesture) {
+    gesture.said = said;
+    gesture.travels ||= travels;
+  } else
+    document.dispatchEvent(
+      new window.CustomEvent("lf-command-invoked", {
+        detail: { ...said, binding: undefined, travels },
+      }),
+    );
+}
+const saidOf = (
+  invocation: { id: string; row: Command; entry: { route: CommandRoute | null } },
+  title: string | null = null,
+): Said => {
+  const { row, entry } = invocation;
+  const route = entry.route;
+  return {
+    id: invocation.id,
+    title: title ?? titleOf(route?.title === undefined ? row : route),
+    description: descriptionOf(route?.description === undefined ? row : route),
+  };
+};
 // Run a command for the user, by its key, from the command reference or a menu, or by
 // a press of a button whose command Leaf runs, given the element the press came from,
 // put them where the command says they land (`lands`, bindings.js), and say once its
@@ -447,28 +475,24 @@ let gesture: { key: string | undefined; travels: boolean; said: Said | null } | 
 // the innermost ran, under the key the user pressed (`key`, none for a press of a
 // control or a pick from a list), and that it travelled if any step did. A run that
 // only presses a button (bindings.js, `pressesButton`) is no command of its own: the
-// press says what it made (`wireButton`), and a press nothing takes says nothing. Each
-// command's words are read as it starts, since its run changes them. `title` names a
-// step the row takes in place of its `run`, as a close request's `keep`.
+// press says what it made (`wireButton`, `heardPresses`), and a press nothing takes
+// says nothing. Each command's words are read as it starts, since its run changes them.
+// `title` names a step the row takes in place of its `run`, as a close request's
+// `keep`.
 export function invoke(
   invocation: { id: string; row: Command; entry: { route: CommandRoute | null } },
   run: () => unknown,
   from: Element | null,
   { key, title = null }: { key?: string | undefined; title?: string | null } = {},
 ) {
-  const { row, entry } = invocation;
-  const route = entry.route;
+  const { row } = invocation;
   const outer = gesture;
+  const own = !pressesButton(run);
+  if (own) saidCount += 1;
   const mine = (gesture = {
     key: outer ? outer.key : key,
     travels: Boolean(outer?.travels || row.travels),
-    said: pressesButton(run)
-      ? null
-      : {
-          id: invocation.id,
-          title: title ?? titleOf(route?.title === undefined ? row : route),
-          description: descriptionOf(route?.description === undefined ? row : route),
-        },
+    said: own ? saidOf(invocation, title) : null,
   });
   try {
     run();
@@ -487,7 +511,6 @@ export function invoke(
       );
   }
 }
-const noop = () => {};
 // The command a press of `control` runs now: undefined where no row runs its press, and
 // null where the one that does is unavailable. A row that only presses the button asks
 // the same (`claimButton`).
@@ -501,38 +524,23 @@ function pressedCommand(control: HTMLButtonElement) {
     ? command
     : null;
 }
-// A button a row names hears its press here, as it reaches the button. Where a row runs
-// the press, this runs it and says so; where the button's own view hears the press, as
-// a row naming it with no `run` declares, the view has acted by now (Effect UI hears
-// clicks on the root element), and this says which command the press made: the first
-// such row live as the button is drawn. Either way the press is said once, and a key
-// that pressed the button is that press's gesture (`invoke`). A button only views hear
-// is wired without being claimed (`claim`), so nothing is written on it.
-function wireButton(control: HTMLButtonElement, claim = true) {
-  if (claim) claimButton(control);
+// The membership this task changed, read before a press reads a button's names: the
+// marks, and every source owed a reading, in the page or not.
+function readPressNames() {
+  takeChanges();
+  for (const source of [...dirtyElements, PAGE_SOURCE]) nameButtons(source);
+}
+// A press of a button whose command Leaf runs is run and said here, as the click
+// reaches the button, so a listener of the button's own can refuse it first.
+function wireButton(control: HTMLButtonElement) {
+  claimButton(control);
   if (wiredButtons.has(control)) return;
   wiredButtons.add(control);
   control.addEventListener("click", (event) => {
-    if (event.button !== 0 || !control.isConnected) return;
-    // The membership this task changed is read first: the marks, and every source owed
-    // a reading, in the page or not.
-    takeChanges();
-    for (const source of [...dirtyElements, PAGE_SOURCE]) nameButtons(source);
+    if (event.defaultPrevented || event.button !== 0 || !control.isConnected) return;
+    readPressNames();
     const command = pressedCommand(control);
-    if (command === undefined) {
-      const viewed = viewedAt(control).find(
-        ({ scope, row, entry }) =>
-          (!scope.when || scope.when()) &&
-          commandAvailable(row, entry === row ? null : entry),
-      );
-      if (viewed) {
-        const { row, entry } = viewed;
-        const route = entry === row ? null : entry;
-        invoke({ id: entry.id, row, entry: { route } }, noop, control);
-      }
-      return;
-    }
-    if (event.defaultPrevented) return;
+    if (command === undefined) return;
     event.preventDefault();
     if (!command) return;
     const { row, entry, run } = command;
@@ -547,22 +555,65 @@ function wireButton(control: HTMLButtonElement, claim = true) {
 // from the declaration's reading. A control a getter names is wired too where it
 // already stands; one that doesn't yet is wired at the element's reading. The buttons
 // are all read before any is wired (`declaredButtons`), since a getter can throw.
+// A press of a button whose own view hears it, as a row naming the button with no
+// `run` declares, is the view's to run: what it says, the first such row live, with its
+// words and the button as drawn (`disabled` or `aria-disabled`, whoever writes it), is
+// read as the click starts, before any handler acts, and said once the click has passed
+// every handler, where none stopped or refused it (`preventDefault`) and no command
+// Leaf ran during it said so itself. A key that pressed the button is that press's
+// gesture (`invoke`). Leaf writes nothing on such a button. Two presses count
+// imperfectly: one a view declines while drawing its button available, and a native
+// Enter on a focused button, which says no key.
+const heardPresses = new WeakMap<Event, { said: Said; travels: boolean; at: number }>();
+addEventListener(
+  "click",
+  (event) => {
+    if (event.button !== 0) return;
+    const control = event
+      .composedPath()
+      .find((node): node is HTMLButtonElement => node instanceof HTMLButtonElement);
+    // A contribution's control is Leaf's to press, and its activation says so
+    // (features/contributions.js).
+    if (!control?.isConnected || projectedScopes.get(control)?.size) return;
+    readPressNames();
+    if (commandsAt(control).length) return;
+    const heard = viewedAt(control).find(
+      ({ scope, row, entry }) =>
+        (!scope.when || scope.when()) &&
+        commandAvailable(row, entry === row ? null : entry),
+    );
+    if (!heard) return;
+    const { row, entry } = heard;
+    const route = entry === row ? null : entry;
+    heardPresses.set(event, {
+      said: saidOf({ id: entry.id, row, entry: { route } }),
+      travels: Boolean(row.travels),
+      at: saidCount,
+    });
+  },
+  true,
+);
+addEventListener("click", (event) => {
+  const heard = heardPresses.get(event);
+  if (heard && !event.defaultPrevented && heard.at === saidCount)
+    say(heard.said, heard.travels);
+});
 function declaredButtons(scope: Scope) {
-  const found: [HTMLButtonElement, boolean][] = [];
+  const found: HTMLButtonElement[] = [];
   if (scope.contextual || scope.sequence) return found;
   for (const row of scope.rows) {
-    if (typeof row.routes === "function") continue;
+    if ((!row.run && !row.runKey) || typeof row.routes === "function") continue;
     for (const entry of row.routes?.length ? row.routes : [row]) {
       const control = word(entry.control ?? row.control);
       if (control instanceof HTMLButtonElement && !projectedOnto(control, scope))
-        found.push([control, Boolean(row.run || row.runKey)]);
+        found.push(control);
     }
   }
   return found;
 }
-function wireButtons(buttons: readonly [HTMLButtonElement, boolean][]) {
-  for (const [control, runs] of buttons) {
-    wireButton(control, runs);
+function wireButtons(buttons: readonly HTMLButtonElement[]) {
+  for (const control of buttons) {
+    wireButton(control);
     // The pass reads whether the declaration names it after all.
     dirtyButtons.add(control);
   }
@@ -1334,8 +1385,6 @@ function reflectButtonsTracked() {
   for (const control of dirty) {
     if (!(control instanceof HTMLButtonElement) || !commandsAt(control).length) {
       releaseButton(control);
-      if (control instanceof HTMLButtonElement && viewedAt(control).length)
-        wireButton(control, false);
       continue;
     }
     wireButton(control);

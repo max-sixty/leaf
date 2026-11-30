@@ -276,7 +276,9 @@ const SearchField = Mount.makeStream(
               id: "map.search.open",
               keys: ["Enter"],
               title: "open first",
-              when: () => Boolean(first()),
+              // The first row presses only while it is drawn available.
+              when: () =>
+                Boolean(first()?.matches(":not(:disabled, [aria-disabled='true'])")),
               run: () => first()?.click(),
             },
           ],

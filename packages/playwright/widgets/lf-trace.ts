@@ -122,8 +122,8 @@ import {
   scopedMediaUrl,
   scrollIntoView,
   showReadingSubject,
-  tabStore,
 } from "/runtime/widget-api.js";
+import { keptInTab } from "/runtime/portable-api.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import {
   actionPress,
@@ -880,7 +880,6 @@ type Msg = typeof Message.Type;
 const TraceEvent = UiSchema.TaggedEnum({ "lf-trace-moment": { key: Schema.String } });
 type TraceEvent = typeof TraceEvent.Type;
 
-const viewKey = (id: string) => `trace-view:${id}`;
 const scopeKey = (scope: string | null) => scope ?? "";
 const NO_VIEW: ScopeView = {
   selected: null,
@@ -1416,10 +1415,9 @@ const OpenTree = Command.make("OpenTraceTree", {}, () =>
 // opened where the next Model opens it.
 function commit($: Update, next: Model, ...commands: Issued[]) {
   const kept = JSON.stringify(keptOf(next));
-  const id = $.props.id;
   const persist =
-    !next.playing && id && ($.model.playing || kept !== JSON.stringify(keptOf($.model)))
-      ? [KeepInTab.make({ key: viewKey(id), value: kept })]
+    !next.playing && ($.model.playing || kept !== JSON.stringify(keptOf($.model)))
+      ? [KeepInTab.make({ name: "view", value: kept })]
       : [];
   const opened = next.treeOpen && !$.model.treeOpen ? [OpenTree.make()] : [];
   return $.set(next).run(...commands, ...opened, ...persist);
@@ -3631,7 +3629,7 @@ defineWidget("lf-trace", Trace, {
       },
     ),
     quoted: host.matches("[data-lf-exhibit] *"),
-    saved: host.id ? tabStore.get(viewKey(host.id)) : null,
+    saved: keptInTab(host, "view"),
   }),
   members: {
     playing: {

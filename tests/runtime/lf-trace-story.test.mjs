@@ -8,8 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
-import { tabStore } from "/runtime/portable-api.js";
-import { KeepInTab } from "/runtime/widget-services.js";
+import { KeepInTab, leafServices } from "/runtime/widget-services.js";
 import { Trace } from "../../packages/playwright/widgets/lf-trace.js";
 
 const sha = "a".repeat(64);
@@ -377,6 +376,12 @@ test("a page with no image shows none, so no capture stands for it", () =>
   ));
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+/** Keep `value` as the trace `element`'s view for the tab, as its `KeepInTab` does.
+ *  @param {Element} element @param {string | null} value */
+const keep = (element, value) =>
+  Effect.runSync(
+    KeepInTab.make({ name: "view", value }).effect.pipe(leafServices(element)),
+  );
 // Gives happy-dom's form internals the validity the scope chooser's radios read, and
 // says how to take it back.
 const formInternals = () => {
@@ -460,7 +465,7 @@ test("a recording taken out and put back in a later task keeps how the user look
     );
   } finally {
     el.remove();
-    tabStore.set("trace-view:kept-trace", null);
+    keep(el, null);
     restore();
   }
 });
@@ -518,7 +523,7 @@ test("a member asked to fit before its recording arrives reports the fit", async
   );
   el.id = "fit-trace";
   const restore = formInternals();
-  tabStore.set("trace-view:fit-trace", zoomed);
+  keep(el, zoomed);
   document.body.append(el);
   try {
     await settled();
@@ -529,7 +534,7 @@ test("a member asked to fit before its recording arrives reports the fit", async
     assert.equal(el.inspectionView, null);
   } finally {
     el.remove();
-    tabStore.set("trace-view:fit-trace", null);
+    keep(el, null);
     restore();
   }
 });

@@ -1992,7 +1992,7 @@ function forgetPartsBeneath(nodes) {
   };
   const tops = new Set();
   for (let at of nodes) {
-    for (let host; holdsSlot(at) && (host = shadowHost(at.getRootNode()));) at = host;
+    for (let host; (host = shadowHost(at.getRootNode())) && holdsSlot(at);) at = host;
     tops.add(at);
   }
   tops.forEach(under);

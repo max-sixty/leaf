@@ -2159,7 +2159,7 @@ function forgetPartsBeneath(nodes: ReadonlySet<Node>) {
   };
   const tops = new Set<Node>();
   for (let at of nodes) {
-    for (let host; holdsSlot(at) && (host = shadowHost(at.getRootNode()));) at = host;
+    for (let host; (host = shadowHost(at.getRootNode())) && holdsSlot(at);) at = host;
     tops.add(at);
   }
   tops.forEach(under);

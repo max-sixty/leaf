@@ -136,6 +136,7 @@ import type { MessageHandle } from "./messages.js";
 import type { createThreadActions } from "./actions.js";
 import type { WireInput } from "../composition-input.js";
 
+type LeafTextElement = HTMLElementTagNameMap[typeof TEXT_FIELD];
 type EditOptions = NonNullable<
   Parameters<ReturnType<typeof createThreadActions>["edit"]>[3]
 >;
@@ -354,7 +355,7 @@ function closeMessageEdit(id: string, { discard }: { discard: boolean }) {
  * editor into view. */
 export class MessageEditor {
   declare node: HTMLDivElement;
-  declare input: HTMLElementTagNameMap[typeof TEXT_FIELD];
+  declare input: LeafTextElement;
   declare actions: HTMLSpanElement;
   declare foot: HTMLSpanElement;
 

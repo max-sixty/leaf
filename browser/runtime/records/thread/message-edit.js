@@ -155,6 +155,7 @@ import { afterDraw } from "../../readings/effect-root.js";
 
 
 
+
 // What a message's view answers by opening its rewrite, as a press on its Edit control.
 export const OPEN_MESSAGE_EDIT = "lf-open-message-edit";
 // message id -> {view, thread}: the view drawing its editor, null once that view is

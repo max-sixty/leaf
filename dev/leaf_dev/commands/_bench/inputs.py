@@ -133,11 +133,9 @@ COLOURED = """(d) => {
 RUN_HEIGHT = """([x, y]) => document.elementFromPoint(x, y)
   .closest(".lf-text-document-run").getBoundingClientRect().height"""
 # The target of the margin row whose thread card is open.
-# The first letter of a two-letter code a Go-to chip shows, once the map has drawn.
-PREFIX = """() => [...document.querySelectorAll('.lf-go-to-hint')]
-  .filter((chip) => chip.checkVisibility({ visibilityProperty: true }))
-  .map((chip) => chip.dataset.lfHintCode ?? '')
-  .find((code) => code.length > 1)?.[0]"""
+# The Go-to chips on screen.
+CHIPS = """[...document.querySelectorAll('.lf-go-to-hint')]
+  .filter((chip) => chip.checkVisibility({ visibilityProperty: true }))"""
 OPEN_ROW = """() => document
   .querySelector('[aria-controls="lf-margin-preview"][aria-expanded="true"]')
   ?.closest("[data-lf-margin-for]")?.dataset.lfMarginFor"""
@@ -549,12 +547,17 @@ def leave_picker(tab: Tab) -> None:
 
 def open_go_to(tab: Tab) -> Goals:
     """Leave nothing focused, arm Go-to (`g`), and note the first letter of a
-    two-letter code its map shows (`PREFIX`), which `hint_letter` types: on the
+    two-letter code its map shows, which `hint_letter` types: on the
     `contents` page, the contents' rows give the map more targets than letters."""
     tab.page.evaluate("() => document.activeElement?.blur()")
     tab.page.keyboard.press("g")
-    tab.target = {"prefix": until(tab.page, PREFIX, "Go-to showed no two-letter code")}
+    until(tab.page, f"() => {CHIPS}.length > 0", "Go-to drew no chip")
     tab.quiet(600)
+    prefix = tab.page.evaluate(f"() => {CHIPS}.map((chip) => chip.dataset.lfHintCode ?? '')"
+                               ".find((code) => code.length > 1)?.[0] ?? null")
+    if prefix is None:
+        raise click.ClickException("Go-to's map on this page holds no two-letter code")
+    tab.target = {"prefix": prefix}
     return {}
 
 

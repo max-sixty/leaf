@@ -128,6 +128,7 @@ function hintMap(t, names) {
       session.paint();
       await new Promise((drawn) => afterDraw(drawn));
     },
+    layer,
     taken,
     links,
     show: (names) => (inView = names),
@@ -383,6 +384,38 @@ test("without character routes the chips go, and the walk and Enter remain", asy
   assert.equal(native?.dataset.lfHintNative, "Enter");
   map.enter();
   assert.deepEqual(map.taken, ["one"]);
+});
+
+// Each chip stands in its seat while it hides, so a walk without character routes shows
+// the next chip where it already stands rather than seating the map again at each Tab.
+test("without character routes a walk shows each chip in the seat it stood in", async (t) => {
+  const map = hintMap(t, ["one", "two", "three"]);
+  setQuickShortcuts(false);
+  t.after(() => setQuickShortcuts(true));
+  await map.session.arm();
+  await map.paint();
+  const seats = [...map.layer.querySelectorAll(".lf-chip-seat")];
+  assert.equal(seats.length, 3);
+  const showing = () =>
+    seats.filter((seat) => seat.isConnected && seat.style.visibility !== "hidden");
+  for (const shown of [0, 1, 2]) {
+    map.tab();
+    await map.paint();
+    assert.deepEqual(showing(), [seats[shown]]);
+  }
+  assert.deepEqual([...map.layer.querySelectorAll(".lf-chip-seat")], seats);
+});
+
+// A map put away before its chips are measured leaves no seat behind, as Escape typed
+// in the task that armed it does.
+test("a map disarmed before its draw is seated leaves no chip", async (t) => {
+  const map = hintMap(t, ["one", "two"]);
+  await map.session.arm();
+  map.session.paint();
+  map.session.disarm();
+  await map.paint();
+  assert.deepEqual(map.shown(), []);
+  assert.equal(map.layer.querySelectorAll(".lf-chip-seat").length, 0);
 });
 
 test("a disarmed map paints nothing and is read fresh when armed again", async (t) => {

@@ -791,11 +791,11 @@ export function createHintSession({
     ];
   }
 
-  // Seats every member's chip, whatever narrowing or character routes leave showing,
-  // and stands the seats of the chips that show where the seating puts them. Widening
-  // the map onto a chip with no seat seats the whole map anew. A chip whose seat stood
-  // draws its new face in Effect UI's flush (chip-seats.js), so the chips are measured
-  // once that draw has committed, before the frame paints.
+  // Seats every member's chip where the seating puts it, whatever narrowing or character
+  // routes leave showing, and shows those that show (`reveal`), so a walk or a letter
+  // that shows another chip finds it seated and drawn. A chip whose seat stood draws its
+  // new face in Effect UI's flush (chip-seats.js), so the chips are measured once that
+  // draw has committed, before the frame paints.
   function draw(plans, barriers) {
     const browsed = hinted()[at];
     const drawn = plans.map((plan) => {
@@ -817,14 +817,7 @@ export function createHintSession({
       seatingDrawn = null;
       // The coded map is spread around the fixed chrome.
       const placed = plans.length ? spreadHints(seats, drawn) : [];
-      const showing = showable(plans);
-      const showingSet = new Set(showing);
-      seats.place(
-        placed.filter((_, index) => {
-          const plan = plans[index];
-          return plan !== undefined && showingSet.has(plan);
-        }),
-      );
+      seats.place(placed);
       seating = {
         barriers,
         withheld: new Set(
@@ -833,7 +826,7 @@ export function createHintSession({
           ),
         ),
       };
-      reveal(showing);
+      reveal(showable(plans));
     });
   }
 
@@ -850,9 +843,10 @@ export function createHintSession({
   // holds where they were seated: the chrome's barriers stand where the seats were
   // measured against them, every chip that shows has a seat, and the walk is not on a
   // withheld chip, which seats the map again with that chip first (`seatHints`,
-  // `browsed`).
+  // `browsed`). Seats a draw has yet to measure stand for no one: a paint before that
+  // draw has committed draws again, for the map as it then stands.
   function standing(plans, barriers) {
-    if (!seating) return false;
+    if (!seating || seatingDrawn) return false;
     const heard = hinted()[at];
     return (
       !(heard && seating.withheld.has(heard)) &&

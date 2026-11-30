@@ -807,10 +807,8 @@ def test_a_caret_is_drawn_at_a_lines_end_and_after_a_list_bullet(
         )
         rendered(page)
         wrapped = box.bounding_box()
-        hold_motion(page)
         # The first line's words are those each platform's fonts fit in the box's
-        # column, so the caret after the last word ends it, and the lines the words give
-        # up move the box.
+        # column, so the caret after the last word ends it.
         first_line = field.evaluate(FIRST_LINE)
         assert first_line, wrapped
         page.keyboard.press("ControlOrMeta+a")
@@ -828,6 +826,12 @@ def test_a_caret_is_drawn_at_a_lines_end_and_after_a_list_bullet(
             one_line,
             wrapped,
         )
+        # Adding and removing a blank line keeps the box's top and start edges fixed
+        # while the foot closes up over the tween, with the caret at the column's end.
+        page.keyboard.press("Shift+Enter")
+        rendered(page)
+        hold_motion(page)
+        page.keyboard.press("Backspace")
         rendered(page)
         held_motion(page, ".lf-fab-ground")
         # Read the final moving frame, before cleanup restores the field's resting clip.

@@ -60,8 +60,8 @@ from interact_support import (
 )
 
 from leaf.agents import thread as thread_model
-from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
+from leaf.base.harnesses import codex as codex_model
 from leaf.commands import session as session_model
 
 
@@ -110,7 +110,7 @@ def test_agent_sees_codex_watcher_recovery(codex_claimed_page, capsys, snapshot)
         assert "running `leaf wait`, alone or after `leaf delivery ack`" in reason
         assert "background" not in reason
         acknowledge = session_model.wait_acknowledgement(
-            harness_model.CodexHarness("codex-thread", "Codex"), page
+            codex_model.CodexHarness("codex-thread", "Codex"), page
         )("0a1b2c3d")
         assert (
             "run `leaf delivery ack 0a1b2c3d && leaf wait` in unified exec"

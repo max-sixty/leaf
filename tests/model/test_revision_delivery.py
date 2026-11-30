@@ -987,3 +987,72 @@ def test_stylesheet_cors_mark_preserves_an_unquoted_trailing_slash():
     link = turbohtml.parse(delivered).find("link")
     assert link is not None
     assert link.attr("title") == "a/"
+
+
+def test_a_revision_takes_its_place_in_the_log_from_the_event_naming_its_bundle(
+    page_dir,
+):
+    """A save a read activates appends an `activation` naming its bundle, after every
+    event before it, however old a revision a message names; a save a reply publishes
+    takes the reply's place, the end of the wait it answers."""
+    from click.testing import CliRunner
+    from interact_support import append_command, response_reference
+
+    from leaf.commands import cli as cli_model
+    from leaf.log import event_log as event_log_model
+    from leaf.records.revisioning import activate_source
+
+    index = page_dir / "index.html"
+    said = ["Ship dark."]
+
+    def save(words):
+        index.write_text(index.read_text().replace(said[-1], words, 1))
+        said.append(words)
+
+    def place(revision):
+        [named] = [
+            event
+            for event in event_log_model.read_events(page_dir)
+            if event.get("publication") and event["revision"] == revision
+        ]
+        return named["seq"]
+
+    first = activate_source(page_dir).revision
+    save("Ship dark, behind a flag.")
+    unread = activate_source(page_dir).revision
+    asked = append_command(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": first,
+            "text": "Which flag?",
+            "anchor": {"section": "plan"},
+        },
+    )
+    assert place(unread) < asked["seq"]
+    save("Ship dark, behind the rollout flag.")
+    assert place(activate_source(page_dir).revision) > asked["seq"]
+
+    save("Ship dark, behind the rollout flag, off by default.")
+    replied = CliRunner().invoke(
+        cli_model.cli,
+        [
+            "thread",
+            "reply",
+            "--done",
+            response_reference(page_dir, asked),
+            "--text",
+            "The rollout flag, off by default.",
+            "--title",
+            "Thread title",
+        ],
+        catch_exceptions=False,
+    )
+    assert replied.exit_code == 0, replied.output
+    [reply] = [
+        event
+        for event in event_log_model.read_events(page_dir)
+        if event["kind"] == "reply"
+    ]
+    assert place(reply["revision"]) == reply["seq"]

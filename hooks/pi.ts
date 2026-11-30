@@ -1,7 +1,7 @@
 /**
  * Leaf's watcher and hook transport in Pi: the extension does for a Pi session what `hooks.json`
  * does for a Claude Code one (`PiHarness` in
- * `src/leaf/base/harness.py`).
+ * `src/leaf/base/harnesses/pi.py`).
  *
  * Highly experimental: a trial of Leaf on Pi. The site and most references
  * still name only Claude Code and Codex.
@@ -47,7 +47,7 @@ import { WatchOwner } from "./watch.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const LEAF = path.join(ROOT, "bin", "leaf");
-// The prompt and Stop hooks' timeout (`HOOK_TIMEOUT_S` in `harness.py`, which a test
+// The prompt and Stop hooks' timeout (`HOOK_TIMEOUT_S` in `harnesses/base.py`, which a test
 // holds this to), and SessionEnd's (`hooks.json`).
 const HOOK_TIMEOUT_MS = 20_000;
 const SESSION_END_TIMEOUT_MS = 3_000;

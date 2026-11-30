@@ -446,13 +446,34 @@ export function createMarginBars(inventory) {
     keeps(outline, "data-lf-gap", pointed && !pointed.blocks.length ? "" : null);
     redraw();
   });
+  // Clicking outside the open change card closes it, leaving presses on the card
+  // itself or on a Change trigger to toggle normally.
+  function dismissCardOnPointer(event) {
+    if (!card) return;
+    const path = event.composedPath();
+    if (
+      path.some(
+        (node) =>
+          node === card?.node ||
+          (node instanceof Element &&
+            (proxied.has(node) || node.matches('[data-lf-kinds~="change"]'))),
+      )
+    )
+      return;
+    closeChangeCard();
+  }
   effect(() => {
     const change = openedChange();
     for (const [each, proxy] of proxies)
       keeps(proxy, "aria-expanded", String(each === change));
     if (card?.change === change) return;
+    const had = Boolean(card);
     const node = change ? cardFor(change) : null;
     card = change && node ? { change, node } : null;
+    if (Boolean(card) !== had) {
+      if (card) document.addEventListener("pointerdown", dismissCardOnPointer, true);
+      else document.removeEventListener("pointerdown", dismissCardOnPointer, true);
+    }
     redraw();
   });
   // The card is a step Escape takes back (dom/keyboard/AGENTS.md, "Escape").

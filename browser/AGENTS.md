@@ -392,11 +392,17 @@ Motion helps the eye follow a change, and costs the user time whenever they wait
   holding a key that repeats, shows each result at once, since motion trails every
   step after the first: a tab strip's line travels for a pointer and lands at once
   under the arrow keys, and a preview fades in only when no other stood just before.
-  Motion that shows where something came from or went plays for a key as for a
-  pointer, as a sent message rises from the field, a panel view grows from its row, a
-  resolved thread folds away and the page glides by a paging key. It plays over a
-  result already in place, as `runtime/dom/box-motion.js` sets out for a floating box,
-  and the user finds those acts fluid with it and jerky without it.
+  Typing never tweens a text field's words or a list being filtered. Where a key moves
+  the words or rows themselves, as removing a line in a bottom-anchored box, shifting a
+  field below an edit, or narrowing a search list does, the change lands in one frame.
+  Only an outer edge that leaves all text fields' words stationary, such as a
+  top-anchored box's foot closing up behind a removed line, may glide after the key
+  (`runtime/dom/box-motion.js`; check: `tests/journeys/test_floating_box_motion.py`). Motion that shows where something came
+  from or went plays for a key as for a pointer, as a sent message rises from the field,
+  a panel view grows from its row, a resolved thread folds away and the page glides by a
+  paging key. It plays over a result already in place, as `runtime/dom/box-motion.js`
+  sets out for a floating box, and the user finds those acts fluid with it and jerky
+  without it.
 - **Animations are restrained and finite, and acknowledge state changes.** The one continuous animation
   is the sheen (`@keyframes lf-sheen` in `styles/components/surfaces.css`), which marks
   agent work in progress. It stops when the work ends and is static under reduced
@@ -889,7 +895,6 @@ only for what Leaf alone holds (`../packages/AGENTS.md`, "A widget's need of Lea
 | The word for an element's kind, a widget's own word for it included                                   | `lib/element-word.js` `addressableWord`, `widgetWord`                                  |
 | The order a position container lists its units in, and the rank that puts a unit at an index          | `lib/rank.js` `byRank`, `rankAt`, `authoredRank`                                       |
 | Whether the page can copy here, with or without the Clipboard API                                     | `transport/copy-control.js` `canCopy`                                                  |
-| What a version the comparison shows was saved after: the user's messages that waited                  | `features/change-provenance.js` `versionProvenance`                                    |
 | A workflow's word, and its progress face on a control; an open to-do's word                           | `records/thread/workflow.js` `workflowWord`, `progressFace`, `todoWord`                |
 | A thread's word, which Threads states as its status                                                   | `records/thread/workflow.js` `threadAttention`                                         |
 | What a thread's margin entry and Page Map row say of it: its line, turn and receipt                   | `features/margin-model.js` `threadMarks`                                               |

@@ -48,7 +48,7 @@ from leaf.base.state import (
 
 class Claimant(Protocol):
     """The harness of a session that claims a page or asks who holds one
-    (`harness.Harness`)."""
+    (`harnesses/base.py`, `Harness`)."""
 
     @property
     def name(self) -> str: ...

@@ -32,7 +32,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 from leaf.agents import completions
-from leaf.base.harness import IDENTITY_VARIABLES, Harness
+from leaf.base.harness import IDENTITY_VARIABLES
+from leaf.base.harnesses.base import Harness
 from leaf.base.json_block import json_block
 from leaf.source.registry.schema import json_validator
 

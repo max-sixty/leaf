@@ -25,8 +25,8 @@ from leaf.agents import app_server as app_server_model
 from leaf.agents import codex as codex_model
 from leaf.agents import completions, inference, thread_titles
 from leaf.agents.thread import fit_title
-from leaf.base import harness as harness_model
 from leaf.base import state as cleanup_model
+from leaf.base.harnesses import base as harness_base_model
 from leaf.base.json_block import json_block
 from leaf.log import event_log as events_model
 from leaf.log import interaction_log as interaction_model
@@ -139,7 +139,7 @@ def test_an_app_server_turn_names_the_untitled_thread_it_answers(page_dir, app_s
     )
     codex_model.prepare_codex_delivery(
         page_dir,
-        harness_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid()),
+        harness_base_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid()),
     )
     endpoint, received = titling_app_server(app_server, '{"title": "Export speed"}')
     records = []
@@ -193,7 +193,7 @@ def test_a_title_is_drawn_from_the_opening_message_not_the_latest(page_dir, app_
     )
     codex_model.prepare_codex_delivery(
         page_dir,
-        harness_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid()),
+        harness_base_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid()),
     )
     endpoint, received = titling_app_server(app_server, '{"title": "Export speed"}')
     records = []
@@ -221,7 +221,7 @@ def test_a_title_the_model_refuses_leaves_the_thread_to_the_agent(page_dir, app_
     )
     codex_model.prepare_codex_delivery(
         page_dir,
-        harness_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid()),
+        harness_base_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid()),
     )
     endpoint, _ = titling_app_server(app_server, None)
     records = []
@@ -268,7 +268,7 @@ def test_a_title_refused_for_rate_limits_is_asked_again_until_its_cap(
     )
     codex_model.prepare_codex_delivery(
         page_dir,
-        harness_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid()),
+        harness_base_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid()),
     )
     endpoint, received = titling_app_server(
         app_server, '{"title": "Export speed"}', refusals=2
@@ -305,7 +305,7 @@ def test_a_generated_title_yields_to_one_the_agent_wrote_first(page_dir):
     )
     codex_model.prepare_codex_delivery(
         page_dir,
-        harness_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid()),
+        harness_base_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid()),
     )
 
     def generate(request: str, target: Path) -> dict:
@@ -354,7 +354,7 @@ def test_a_generated_title_is_fitted_to_a_thread_title(page_dir):
     )
     codex_model.prepare_codex_delivery(
         page_dir,
-        harness_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid()),
+        harness_base_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid()),
     )
     words = "Tightening\nthe " + "long introduction " * 8
     records = []

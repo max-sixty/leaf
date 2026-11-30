@@ -27,8 +27,7 @@ a later version that moves a playground's preview out of the playground changes
 what an earlier message about the preview was about.
 
 A message as its thread held it at an earlier place in the log (`message_at`) is
-read here too, for a reader that reports the message as it was then: the line saying
-which messages a version was saved after (`provenance.saved_after`).
+read here too, for a reader that reports what a rewrite replaced.
 
 `_DELIVERED_EVENT` in `delivery.py` declares each field. A page whose registry
 doesn't load still has its events reported, without the facts that need the

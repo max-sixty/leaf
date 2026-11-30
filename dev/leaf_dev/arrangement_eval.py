@@ -33,7 +33,7 @@ import turbohtml
 
 from leaf.agents.delivery import opened_input_ids
 from leaf.agents.thread import successful_replies
-from leaf.base.harness import ClaudeCodeHarness
+from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 from leaf.log.event_log import read_events
 from leaf.pages.render_gate import command as render_command_model
 from leaf.records.transaction import requires_agent_attention

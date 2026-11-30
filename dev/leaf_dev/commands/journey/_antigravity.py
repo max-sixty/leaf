@@ -38,7 +38,7 @@ from pathlib import Path
 
 import click
 
-from leaf.base.harness import antigravity_endpoint
+from leaf.base.harnesses.antigravity import antigravity_endpoint
 from leaf.base.service import claim_is_active, page_claim
 from leaf.base.state import session_record, turn_open
 from leaf_dev import ROOT

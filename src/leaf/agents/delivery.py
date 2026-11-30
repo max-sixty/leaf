@@ -129,7 +129,9 @@ _THREAD_DIGEST = object_schema(
         ),
         "anchor": described("Where the thread stands on the page.", _ANCHOR),
         "detached_from": described(
-            "The anchor a detached thread last had, or null.", _ANCHOR
+            "What a detached thread was about: the anchor whose quote a version's "
+            "rewrite had moved it off, else the anchor it last had; or null.",
+            _ANCHOR,
         ),
         "rewritten_from": described(
             "The anchor a revision's rewrite moved the thread off, whose `quote` "

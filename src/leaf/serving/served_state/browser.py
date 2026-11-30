@@ -117,6 +117,7 @@ def browser_state(
         thread, thread_reading = browser_thread(
             viewed,
             lambda event: turn_runs(event, work.presence, work.turn),
+            words,
         )
         # The view's obligations are its own document's beside its threads', and
         # the page's updates' and to-dos', served once: a list row names a

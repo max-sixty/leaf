@@ -90,7 +90,7 @@ keep the browser's order. A close request, such as Android's back gesture, takes
 same step, through its row's `keep` where `run` would throw away unsent words
 (`close-requests.js`).
 
-Page modes (Draw, Design, Target picker, Page search, Area capture) share one slot,
+Page modes (Draw, Design, Comparison, Target picker, Page search, Area capture) share one slot,
 and opening a reading or writing surface leaves them, keeping drafts and ink
 (`dom/page-modes.js` says which surfaces yield and which modes nest). A thread the
 panel opens as a send's last resort keeps the mode and closes before it. Interrupts
@@ -109,8 +109,8 @@ disturbs nothing.
   focus handed back as it closes or as Escape backs the user out (`return`), costs no
   Escape, and one put away stays away until the user aims again, whatever a widget
   declares meanwhile.
-- Draw and Design are page modes; surfaces opened inside them close before the mode
-  exits.
+- Draw, Design, and Comparison (Changes) are page modes; surfaces opened inside them
+  close before the mode exits.
 - A surface's own state, such as Threads' search, clears before the surface closes.
   Page-side selections, targets and margin clusters coexist beside a view the
   floating panel opens, and focus decides which answers first.

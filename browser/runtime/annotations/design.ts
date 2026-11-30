@@ -23,6 +23,7 @@ import {
   pageRung,
   pageScope,
 } from "../dom/keyboard/register.js";
+import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { saying } from "../dom/keyboard/control-keys.js";
 import { inChrome } from "../base/ui-marks.js";
 import type { createResponseSurface } from "./composing/surface.js";
@@ -63,22 +64,14 @@ export function createDesignMode({
   pageGeometry,
   syncGeneral,
   composer,
-  closePreview,
   marginTargetAt,
-  closeDrawMode,
-  closeTargetPicker,
-  closeReactionMode,
   announce,
   repaint,
 }: {
   pageGeometry: { refreshAim: () => unknown; pageShifted: () => unknown };
   syncGeneral: () => unknown;
   composer: Pick<ReturnType<typeof createResponseSurface>, "showFab" | "openComposer">;
-  closePreview: () => unknown;
   marginTargetAt: NonNullable<AimOptions["marginTargetAt"]>;
-  closeDrawMode: () => unknown;
-  closeTargetPicker: () => unknown;
-  closeReactionMode: () => unknown;
   announce: typeof import("../transport/notifications.js").announce;
   repaint: () => unknown;
 }) {
@@ -87,16 +80,8 @@ export function createDesignMode({
   let designModeOn = false;
 
   function setDesignMode(on: boolean, { spoken = true }: { spoken?: boolean } = {}) {
-    // Design mode reinterprets presses on the page and its margin as interface comments,
-    // so retire the thread card rather than leave a thread up that no press can work.
-    // The page is in one mode at a time, as Draw mode's own setter keeps it. A finger
-    // reaches this from More while the picker or Draw mode holds, where no key could.
-    if (on) {
-      closePreview();
-      closeDrawMode();
-      closeTargetPicker();
-      closeReactionMode();
-    }
+    if (on) enterPageMode("design", () => setDesignMode(false, { spoken: false }));
+    else leavePageMode("design");
     designModeOn = on;
     tabStore.set(DESIGN_MODE_KEY, on ? "1" : null);
     // The renderings above are the eye's copy; the mode change is spoken, or it is silent
@@ -397,6 +382,7 @@ export function createDesignMode({
     legend.clear();
     legendBoxes.clear();
     legendRoot.replaceChildren();
+    leavePageMode("design");
     designModeOn = false;
   }
 

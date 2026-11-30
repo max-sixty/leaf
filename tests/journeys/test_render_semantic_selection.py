@@ -176,18 +176,25 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     page.evaluate("getSelection().removeAllRanges()")
     expect(comment).to_be_hidden()
 
-    # Searching inside a mode puts search's ✕ in place of the mode's: it closes
-    # search, after which the mode's ✕ leaves the mode.
-    panel_control(page, "command:draw.mode.enter", at="annotate").tap()
-    exit_draw = leave("Exit Draw mode")
-    expect(exit_draw).to_be_visible()
+    # Searching inside Design mode nests over it: search's ✕ replaces Design's ✕, and
+    # closing search brings Design's ✕ back. Searching from Draw mode replaces Draw mode.
+    panel_control(page, "command:design.mode.enter", at="annotate").tap()
+    exit_design = leave("Exit Design mode")
+    expect(exit_design).to_be_visible()
     panel_control(page, "command:page.search.open", at="navigate").tap()
     expect(next_match).to_be_visible()
-    expect(exit_draw).to_have_count(0)
+    expect(exit_design).to_have_count(0)
     expect(leaf).to_be_visible()
     leave("Close search").tap()
-    exit_draw.tap()
+    exit_design.tap()
+    expect_design_mode(page, on=False)
+
+    panel_control(page, "command:draw.mode.enter", at="annotate").tap()
+    expect(leave("Exit Draw mode")).to_be_visible()
+    panel_control(page, "command:page.search.open", at="navigate").tap()
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+    leave("Close search").tap()
+    expect(leave("Exit Draw mode")).to_have_count(0)
 
     # Picking an element has no `s` under a finger, and selecting words picks no
     # widget; Annotations holds Select mode, named beside the ✕ that closes it, and a

@@ -428,8 +428,8 @@ import {
   escapeInvocation,
   innermostStance,
   pressCommand,
-  standingStances,
 } from "../dom/keyboard/dispatch.js";
+import { leavePageModes, onPageModeEnter } from "../dom/page-modes.js";
 import { rowArrows } from "../lib/keys.js";
 
 const prefs = () => window.lfChrome;
@@ -604,7 +604,7 @@ const ageLine = (word, ts) => html`${voiced(word)} ${clockTime(ts)}`;
  * presses?: (route: R) => {facts?: unknown, presses?: unknown},
  * nominate?: (route: R, collection: import("../records/thread/primary-reader.js").PrimaryCollection, parts: import("../records/thread/primary-reader.js").NominationParts) => unknown,
  * over?: readonly ("threads" | "queue" | "menu")[], rows?: string, at?: string,
- * row?: PanelRoute,
+ * row?: PanelRoute, launcher?: boolean,
  * keys?: readonly import("../dom/keyboard/bindings.js").Command[],
  * claims?: (binding: string) => boolean}} PanelView */
 /** @typedef {{[K in PanelRoute["view"]]: PanelView<RouteFor<K>>}} PanelViews */
@@ -1842,6 +1842,7 @@ export function createFloatingPanel({
     menu: {
       title: () => "Menu",
       quiet: () => true,
+      launcher: true,
       draw: () => menuView(),
       controls: () => ({ crumb: onTabs("menu") }),
       rows: ".lf-fp-item:not(:disabled)",
@@ -1944,12 +1945,14 @@ export function createFloatingPanel({
     },
     errors: {
       title: () => "Errors",
+      launcher: true,
       draw: (route) => errorsList(route),
       over: ["menu"],
     },
     group: {
       key: (route) => `group:${route.group.name}`,
       title: (route) => route.group.label,
+      launcher: true,
       draw: (route) => groupList(route.group.name),
       rows: ".lf-fp-item:not(:disabled)",
       over: ["menu"],
@@ -2025,16 +2028,6 @@ export function createFloatingPanel({
     const [over] = viewOf(route).over ?? [];
     return over ? [{ view: over }, route] : [route];
   };
-  // The stances that stood as each view opened, so Escape takes whichever of a view
-  // and a stance came last (the `floating panel` rung): a mode entered from an open
-  // thread ends first, and a thread opened in a mode closes first. The user asked
-  // for this, since the one entered last is the one they are in. Rejected: the
-  // view always first, which left a mode entered from a thread on as Escape took the
-  // thread away, and the mode always first, which ends the mode under a thread
-  // opened in it. Every stance standing counts, so a view a Go-to key opens in Draw
-  // mode, while both stand, still closes before Draw mode ends.
-  /** @type {WeakMap<PanelRoute, ReadonlySet<import("../dom/keyboard/bindings.js").Scope>>} */
-  const openedIn = new WeakMap();
   // Where the user stood in each list a view opened over (`placeOf`), which its way back
   // returns them to (`back`).
   /** @type {WeakMap<PanelRoute, {row: string | null, rowTop: number | null, scroll: number}>} */
@@ -2043,7 +2036,7 @@ export function createFloatingPanel({
   // (`part`), as the thread a send starts does. A thread opened where the user stands,
   // as a send's is, passes `travel: false` to a package's reader, so its route adds no
   // Back step (features/anchor-travel.js, `prepareNavigationStep`).
-  /** @param {PanelRoute} route @param {{replace?: boolean, reopen?: boolean, focus?: boolean, part?: "reply" | "thread", travel?: boolean}} [options] */
+  /** @param {PanelRoute} route @param {{replace?: boolean, reopen?: boolean, focus?: boolean, part?: "reply" | "thread", travel?: boolean, keepMode?: boolean}} [options] */
   function open(
     route,
     {
@@ -2052,6 +2045,7 @@ export function createFloatingPanel({
       focus = true,
       part = "reply",
       travel = true,
+      keepMode = false,
     } = {},
   ) {
     const before = trail.value.at(-1);
@@ -2060,6 +2054,7 @@ export function createFloatingPanel({
       putAway();
       return;
     }
+    if (!viewOf(route).launcher && !keepMode) leavePageModes();
     if (route.thread && presentation && !presentation.primary) {
       openInPackage(route.thread, { focus, part, travel });
       return;
@@ -2079,7 +2074,6 @@ export function createFloatingPanel({
     // over it.
     if (!trail.value.some((level) => level.view === "threads")) searching = false;
     if (route.thread) arriveAt(route.thread);
-    openedIn.set(route, new Set(standingStances().map(({ scope }) => scope)));
     openLayer(host);
     transition(before, { focus, part });
   }
@@ -2091,6 +2085,7 @@ export function createFloatingPanel({
     key,
     { focus = true, message = null, part = "reply", travel = true } = {},
   ) {
+    leavePageModes();
     if (trail.value.length) close();
     void threadActions.open(threadByKey(key)?.key ?? key, {
       part,
@@ -2110,6 +2105,7 @@ export function createFloatingPanel({
   // opened to read.
   /** @param {string} key */
   function openRow(key) {
+    leavePageModes();
     const intent = retainUserIntent();
     const part = coarsePointer.matches ? "thread" : "reply";
     void threadActions.open(key, { part, intent }).then((landed) => {
@@ -2143,6 +2139,7 @@ export function createFloatingPanel({
     transition(before, { focus: false });
   }
   function writeOnPage() {
+    leavePageModes();
     caretToField = true;
     clearRow();
   }
@@ -3589,7 +3586,11 @@ export function createFloatingPanel({
       data-lf-draft=${draft.context}
       .lfPreview=${() =>
         draftPreview([draft.listed], excerptWords(draft.about, PREVIEWED_LINE))}
-      @click=${() => putAwayThen(() => resumeDraft(draft.context))}
+      @click=${() =>
+        putAwayThen(() => {
+          leavePageModes();
+          void resumeDraft(draft.context);
+        })}
     >
       <span class="lf-row-lead"></span>
       <span class="lf-fp-label lf-row-main"
@@ -5656,10 +5657,6 @@ export function createFloatingPanel({
             };
     const top = trail.value.at(-1);
     if (!top) return null;
-    // A stance entered over this view came after it, so its own step comes first
-    // (`openedIn`).
-    const stance = innermostStance();
-    if (stance && !openedIn.get(top)?.has(stance.scope)) return null;
     if (trail.value.at(-2)?.view === "menu")
       return { root: host, title: "back to menu", out: back };
     if (top.view === "menu")
@@ -6256,6 +6253,9 @@ export function createFloatingPanel({
 
   /** @param {Element} parent */
   function mount(parent) {
+    onPageModeEnter(({ keepsView }) => {
+      if (!keepsView && trail.value.length) putAway();
+    });
     host.draw = paintPanel;
     parent.append(ground, host);
     follow.observe(card);
@@ -6320,7 +6320,10 @@ export function createFloatingPanel({
             return false;
           }
         }
-        open({ view: "thread", thread: thread.key }, { reopen: true, focus: false });
+        open(
+          { view: "thread", thread: thread.key },
+          { reopen: true, focus: false, keepMode: Boolean(last) },
+        );
         return present({ release: true });
       },
     });

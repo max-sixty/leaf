@@ -114,13 +114,8 @@ import {
 
 import { paintBarReactions, reactionAvailable } from "../reactions.js";
 import { threadInput, currentLocationThread } from "../../records/thread/landing.js";
-import {
-  advertisesKeys,
-  commandRun,
-  live,
-  type Command,
-} from "../../dom/keyboard/bindings.js";
-import { standingStances } from "../../dom/keyboard/dispatch.js";
+import { advertisesKeys, type Command } from "../../dom/keyboard/bindings.js";
+import { onPageModeEnter, onPageModesLeave } from "../../dom/page-modes.js";
 import { commandBindingsNow, commandKeysNow } from "../../dom/keyboard/control-keys.js";
 import { pageCommand, pageRung, pageScope } from "../../dom/keyboard/register.js";
 
@@ -1240,6 +1235,8 @@ export function createResponseSurface({
   }
 
   function mount() {
+    onPageModeEnter(standDown);
+    onPageModesLeave(standDown);
     composer.mount();
     placement?.mount();
     coarsePointer.addEventListener("change", observeSelection);
@@ -1743,21 +1740,16 @@ export function createResponseSurface({
     run: () => commentDestination().go(),
   });
 
-  // `g C` leaves any floating bar (keeping its draft) and any standing stance (Draw,
-  // Design) before focusing the panel's comment field (`pageComment.open`).
+  // `g C` opens the panel's page comment field (`pageComment.open`), which exits any
+  // active page mode and stands down any floating bar (keeping drafts) before focusing
+  // the field.
   const pageCommentCommand: Command = {
     id: "comment.page",
     keys: ["Shift+c"],
     title: "Comment field",
     touch: false,
     travels: true,
-    run: () => {
-      standDown();
-      for (const { exit } of standingStances()) {
-        if (live(exit)) commandRun(exit, null)?.();
-      }
-      pageComment.open();
-    },
+    run: () => pageComment.open(),
   };
 
   // Tab opens responses from the editor, outside a list item, where the editor takes

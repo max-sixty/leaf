@@ -181,10 +181,10 @@ def test_the_reference_runs_available_commands_and_explains_the_rest(browser, se
 
     search.fill("r resolve")
     result = help_el.locator(
-        '.lf-command-reference-command[data-lf-command="thread.resolution.toggle"]'
+        '.lf-command-reference-command[data-lf-command="thread.resolution.resolve"]'
     )
     expect(result).to_have_count(1)
-    expect(result).to_have_attribute("data-lf-command", "thread.resolution.toggle")
+    expect(result).to_have_attribute("data-lf-command", "thread.resolution.resolve")
     expect(search).to_have_attribute("aria-haspopup", "listbox")
     page.keyboard.press("ArrowDown")
     expect(search).to_be_focused()

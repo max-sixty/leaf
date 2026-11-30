@@ -231,7 +231,10 @@ def expect_resolved(page, surface, thread, resolved):
             re.compile(r"Reopen$") if resolved else "Resolve thread"
         )
     else:
-        expect(thread).to_have_attribute("data-lf-resolved", str(resolved).lower())
+        if resolved:
+            expect(thread).to_have_attribute("data-lf-resolved", "")
+        else:
+            expect(thread).not_to_have_attribute("data-lf-resolved", "")
 
 
 def send_button(page, surface, thread):
@@ -394,7 +397,7 @@ def test_the_user_s_own_act_in_an_opened_box_begins_their_reply(browser, serve, 
     )
     told(page)
     rendered(page)
-    expect(thread).to_have_attribute("data-lf-resolved", "true")
+    expect(thread).to_have_attribute("data-lf-resolved", "")
     expect(box).to_be_focused()
 
 

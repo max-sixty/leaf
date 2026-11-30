@@ -381,7 +381,7 @@ def test_the_reference_keeps_local_search_state_on_one_lit_surface(browser, serv
     reference = page.locator(".lf-command-reference")
     search = page.get_by_role("combobox", name="Search commands")
     result = reference.locator(
-        '.lf-command-reference-command[data-lf-command="thread.resolution.toggle"]'
+        '.lf-command-reference-command[data-lf-command="thread.resolution.resolve"]'
     )
     page.evaluate(
         """() => {
@@ -390,7 +390,7 @@ def test_the_reference_keeps_local_search_state_on_one_lit_surface(browser, serv
           window.__commandReferenceResults = document.querySelector(
             '.lf-command-reference-results');
           window.__resolutionCommandKeys = document.querySelector(
-            '[data-lf-command="thread.resolution.toggle"] .lf-binding-sequence');
+            '[data-lf-command="thread.resolution.resolve"] .lf-binding-sequence');
           window.__resolutionCommandFirstKey = window.__resolutionCommandKeys.querySelector(
             'kbd');
         }"""
@@ -420,9 +420,9 @@ def test_the_reference_keeps_local_search_state_on_one_lit_surface(browser, serv
           window.__commandReferenceResults === document.querySelector(
             '.lf-command-reference-results') &&
           window.__resolutionCommandKeys === document.querySelector(
-            '[data-lf-command="thread.resolution.toggle"] .lf-binding-sequence') &&
+            '[data-lf-command="thread.resolution.resolve"] .lf-binding-sequence') &&
           window.__resolutionCommandFirstKey === document.querySelector(
-            '[data-lf-command="thread.resolution.toggle"] .lf-binding-sequence kbd')"""
+            '[data-lf-command="thread.resolution.resolve"] .lf-binding-sequence kbd')"""
     )
 
     search.fill("no command has these words")
@@ -433,9 +433,9 @@ def test_the_reference_keeps_local_search_state_on_one_lit_surface(browser, serv
     assert page.evaluate(
         """() =>
           window.__resolutionCommandKeys === document.querySelector(
-            '[data-lf-command="thread.resolution.toggle"] .lf-binding-sequence') &&
+            '[data-lf-command="thread.resolution.resolve"] .lf-binding-sequence') &&
           window.__resolutionCommandFirstKey === document.querySelector(
-            '[data-lf-command="thread.resolution.toggle"] .lf-binding-sequence kbd')"""
+            '[data-lf-command="thread.resolution.resolve"] .lf-binding-sequence kbd')"""
     )
 
 

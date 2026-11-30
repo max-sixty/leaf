@@ -459,7 +459,8 @@ def test_a_key_on_screen_is_a_key_that_works(browser, serve):
     page.keyboard.press("t")
     expect(page.locator(PANEL_THREAD)).to_be_focused()
     register, reference = surfaces_name_what_runs()
-    assert "thread.resolution.toggle" in register["runs"]
+    assert "thread.resolution.resolve" in register["runs"]
+    assert "thread.resolution.reopen" not in register["runs"]
 
     # A second version gives the versions somewhere to go. Their walk is the Versions
     # list's own, declared while it stands in the menu, so no surface names it here.
@@ -479,4 +480,7 @@ def test_a_key_on_screen_is_a_key_that_works(browser, serve):
         page.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)").click()
         expect_open_threads(page, 2 - n)
     open_panel_thread(page, threads[0]).focus()
-    surfaces_name_what_runs()
+    register, reference = surfaces_name_what_runs()
+    assert "thread.resolution.reopen" in register["runs"]
+    assert "thread.resolution.reopen" in reference
+    assert "thread.resolution.resolve" not in reference

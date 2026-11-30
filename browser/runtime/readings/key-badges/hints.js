@@ -484,10 +484,23 @@ export function seatHints(faces, { band, viewport, browsed }) {
   return faces.map((face) => ({ face, box: boxes.get(face) ?? null }));
 }
 
-// Settles once the scene arming paints has been drawn (`arm`).
+// Settles once the scene arming paints has been drawn (`arm`). A fade that began as the
+// user pressed holds its first frame, opacity 0, until the browser starts it, which a
+// busy host can put off past the frame arming paints; the scene is drawn once each
+// such motion has started and drawn a frame.
 const armingDrawn = () =>
   scrollDrawn() ??
-  new Promise((drawn) => nextFrame(() => nextFrame(() => drawn(undefined))));
+  new Promise((drawn) =>
+    nextFrame(() =>
+      nextFrame(() => {
+        const starting = document.getAnimations().filter((played) => played.pending);
+        if (!starting.length) return drawn(undefined);
+        Promise.allSettled(starting.map((played) => played.ready)).then(() =>
+          nextFrame(() => drawn(undefined)),
+        );
+      }),
+    ),
+  );
 
 /* One armed map over a caller's scene.
 

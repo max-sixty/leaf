@@ -4,8 +4,8 @@ import { Story } from "@effect/ui/testing";
 import { AsyncResult, Component, Effect, Equal } from "/vendor/effect-ui.js";
 import { KeepInTab } from "/runtime/widget-services.js";
 import {
+  evidenceOf,
   savedInspection,
-  settled,
   Shot,
 } from "../../packages/default/widgets/shot-component.js";
 
@@ -26,75 +26,69 @@ const props = (saved = null, opening = "slider", attributes = attrs()) => ({
   reservedWidth: 600,
   reservedHeight: 300,
 });
-const requestOf = ({ sources, metadata }) => ({ sources, metadata });
-const captureOf = (attributes) => ({
-  ...requestOf(attributes),
-  urls: attributes.sources,
+const captureOf = ({ sources, metadata }) => ({
+  sources,
+  metadata,
+  urls: sources,
   width: 600,
   height: 300,
 });
-const reading = { width: 600, height: 300, regions: [], description: "Changed" };
-const mask = { url: "data:image/png;base64,bmV3", paper: null };
+const reading = {
+  width: 600,
+  height: 300,
+  regions: [{ x: 10, y: 10, width: 20, height: 20, side: "after", kind: "changed" }],
+  description: "1 changed area",
+};
 
-test("a new pair shows once its reading, and in Pixels its mask, stands beside it, and a refused pair never shows", () => {
-  const before = attrs();
-  const after = attrs("/revised.png");
-  const shown = requestOf(before);
-  const model = { shown, view: "slider" };
+test("a replaced pair loads as the first does, its outlines and mask show only once read for its frames, and a refused pair draws none", () => {
+  const first = captureOf(attrs());
+  const revised = captureOf(attrs("/revised.png"));
+  const mask = { url: "data:image/png;base64,bmV3", paper: null };
+  const loaded = (value) => AsyncResult.success(value);
+  const loading = (value) => AsyncResult.success(value, { waiting: true });
   const none = AsyncResult.initial();
-  const loading = AsyncResult.initial(true);
-  const queries = {
-    shownCapture: AsyncResult.success(captureOf(before)),
-    shownReading: AsyncResult.success(reading),
-    shownMask: none,
-    capture: AsyncResult.success(captureOf(after)),
-    reading: loading,
-    mask: none,
-  };
-  const at = (model, attributes, queries) =>
-    settled(model, props(null, "slider", attributes), queries);
-  // Its frames alone leave the shown pair; its reading brings it on screen.
-  assert.equal(at(model, after, queries), shown);
-  const read = { ...queries, reading: AsyncResult.success(reading) };
-  assert.deepEqual(at(model, after, read), requestOf(after));
-  // In Pixels it waits for its mask too.
-  const pixels = { ...model, view: "pixels" };
-  assert.equal(at(pixels, after, { ...read, mask: loading }), shown);
+  // The first pair's frames, reading and mask.
   assert.deepEqual(
-    at(pixels, after, { ...read, mask: AsyncResult.success(mask) }),
-    requestOf(after),
-  );
-  // A pair whose frames are refused never shows.
-  const refused = { ...queries, capture: AsyncResult.fail("before is 600px wide") };
-  assert.equal(at(model, after, refused), shown);
-  // Frames still loading, or loaded for an earlier pair, show nothing new.
-  const stale = AsyncResult.success(captureOf(after), { waiting: true });
-  assert.equal(at(model, after, { ...read, capture: stale }), shown);
-
-  // The first pair, before its reading, gives way as soon as new frames load.
-  const unread = { ...queries, shownReading: loading };
-  assert.deepEqual(at(model, after, unread), requestOf(after));
-  // So do new facts for the pair on screen, which keep its reading.
-  const focused = attrs("/after.png", {
-    pixelRatio: 2,
-    focus: { x: 0, y: 0, width: 100, height: 50 },
-  });
-  assert.deepEqual(
-    at(model, focused, {
-      ...queries,
-      capture: AsyncResult.success(captureOf(focused)),
+    evidenceOf({
+      capture: loaded(first),
+      reading: loaded(reading),
+      mask: loaded(mask),
     }),
-    requestOf(focused),
+    { capture: first, reading, mask, error: null },
   );
-  // With the pair on screen the one the markup names, nothing moves.
-  assert.equal(at(model, before, read), shown);
-
-  // Before any pair has shown, the first frames to load for the pair the markup names
-  // show, and none it has since replaced.
-  const opening = { shown: null, view: "slider" };
-  const first = { ...queries, capture: AsyncResult.success(captureOf(before)) };
-  assert.deepEqual(at(opening, before, first), requestOf(before));
-  assert.equal(at(opening, after, { ...queries, capture: stale }), null);
+  // While the replacement's frames load, the first pair's frames, reading and mask
+  // stand, since the reading and the mask still read the frames drawn.
+  assert.deepEqual(
+    evidenceOf({
+      capture: loading(first),
+      reading: loaded(reading),
+      mask: loaded(mask),
+    }),
+    { capture: first, reading, mask, error: null },
+  );
+  // Once they load, its reading and mask wait for their own.
+  assert.deepEqual(
+    evidenceOf({
+      capture: loaded(revised),
+      reading: loading(reading),
+      mask: loading(mask),
+    }),
+    { capture: revised, reading: null, mask: null, error: null },
+  );
+  // A refused pair draws no frames beside its refusal.
+  assert.deepEqual(
+    evidenceOf({
+      capture: AsyncResult.fail("before is 600px wide and after is 1200px"),
+      reading: none,
+      mask: none,
+    }),
+    {
+      capture: null,
+      reading: null,
+      mask: null,
+      error: "before is 600px wide and after is 1200px",
+    },
+  );
 });
 
 test("the slider toggles its endpoints without undoing a drag or forgetting its position", () =>

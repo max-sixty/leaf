@@ -58,7 +58,14 @@
  * follows. Masks are computed only once Pixels shows. The divider's exact position
  * survives switching views.
  * Replacing either capture refreshes evidence inside the retained controls and
- * viewports, preserving the reader's inspection.
+ * viewports, preserving the reader's inspection. A replaced pair loads as the first
+ * pair does: its predecessor's frames stand until its own load, and outlines and a
+ * mask show only once read for the frames drawn, so none stands over another pair's
+ * frames. New facts for the same pair, such as a focus, keep its reading. A refused
+ * pair draws no frames beside its refusal. Holding the old frames, outlines and mask
+ * whole until the new pair's reading and mask had loaded took a second set of queries,
+ * a Model field naming the pair on screen and a rule for moving it, on a path only a
+ * script restating a pair in place reaches; the maintainer's call was to let it redraw.
  * Pair's images are original-image links using the shared viewer; dragging or
  * scrolling them never opens the viewer. Image options holds scale, outlines and the
  * pixel key, so the row holds only the views and nothing there reads as a fourth one.
@@ -78,10 +85,9 @@ import {
   Renderer,
   Schema,
   Stream,
-  Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Keys, widgetProps } from "/runtime/effect-widget.js";
+import { HoldPresentation, Keys, widgetProps } from "/runtime/effect-widget.js";
 import { KeepInTab } from "/runtime/widget-services.js";
 import {
   afterPresentation,
@@ -100,7 +106,6 @@ import { reportFailure } from "/runtime/lib/failure.js";
 import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { plainPress } from "/runtime/lib/keys.js";
-import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
@@ -161,8 +166,6 @@ const Mask = Schema.Struct({
   url: Schema.String,
   paper: Schema.NullOr(Schema.Struct({ color: Schema.String, scheme: Schema.String })),
 });
-// A pair as the markup states it: what the frames load.
-const Request = Schema.Struct({ sources: Sources, metadata: Metadata });
 const Room = Schema.Struct({
   available: Schema.Number,
   availableHeight: Schema.UndefinedOr(Schema.Number),
@@ -176,7 +179,6 @@ const SourceGeometry = Schema.Struct({
   focus: Schema.UndefinedOr(Rectangle),
 });
 const Message = UiSchema.TaggedEnum({
-  EvidenceSettled: {},
   EvidenceRefused: { reason: Schema.String },
   RoomMeasured: { room: Room },
   ViewChosen: { view: View },
@@ -192,7 +194,6 @@ type Msg = typeof Message.Type;
 type Capture = typeof Capture.Type;
 type Sources = typeof Sources.Type;
 type Metadata = typeof Metadata.Type;
-type Request = typeof Request.Type;
 type Reading = typeof Reading.Type;
 type Mask = typeof Mask.Type;
 
@@ -400,19 +401,6 @@ export const shotQueries = Layer.suspend(() => {
   );
 });
 
-// Leaf's presentation waits while a capture or a mask loads, until a frame after it
-// lands, so the result has had a turn to commit and fit.
-const HoldShot = Mount.make(
-  "HoldShot",
-  { args: { host: NodeRef }, beforeCommit: true },
-  (_node: HTMLElement, { host }) => {
-    const { promise, resolve } = Promise.withResolvers<void>();
-    return Effect.sync(() => host.dispatchEvent(new PendingTaskEvent(promise))).pipe(
-      Effect.andThen(Effect.never),
-      Effect.ensuring(Effect.sync(() => nextFrame(() => resolve()))),
-    );
-  },
-);
 const ReportRefusal = Command.make(
   "ReportShotRefusal",
   { args: { host: NodeRef, reason: Schema.String } },
@@ -695,8 +683,6 @@ const ShotProps = Schema.Struct({
   reservedHeight: Schema.Number,
 });
 const ShotModel = Schema.Struct({
-  // The pair whose frames, reading and mask are on screen, once one has loaded.
-  shown: Schema.NullOr(Request),
   room: Schema.NullOr(Room),
   view: View,
   scale: Scale,
@@ -722,12 +708,10 @@ function keepInspection(props: Props, model: Model) {
     value: Object.keys(kept).length ? JSON.stringify(kept) : null,
   });
 }
-const sameSources = Schema.toEquivalence(Sources);
-const sameRequest = Schema.toEquivalence(Request);
 const sameRoom = Schema.toEquivalence(Room);
 
-// What the view draws from: the shown pair's capture, reading and mask, each as its
-// query last held it.
+// What the view draws from: the frames the capture query holds, and the reading and
+// mask read for them.
 type Evidence = {
   readonly capture: Capture | null;
   readonly reading: Reading | null;
@@ -748,148 +732,78 @@ const Trigger = Html.ref("shot-options", "button");
 const ScaleButton = Html.ref("shot-scale", "button");
 
 type Result<A> = AsyncResult.AsyncResult<A, string>;
-type Results = {
-  readonly shownCapture: Result<Capture>;
-  readonly shownReading: Result<Reading>;
-  readonly shownMask: Result<Mask>;
-  readonly capture: Result<Capture>;
-  readonly reading: Result<Reading>;
-  readonly mask: Result<Mask>;
-};
 const valueOf = <A>(result: Result<A>) => Option.getOrNull(AsyncResult.value(result));
-const requestKey = ({ sources, metadata }: Request) =>
-  JSON.stringify([sources.before, sources.after, metadata.pixelRatio, metadata.focus]);
 // A result its query holds for its current args, not one kept while newer args load.
 const fresh = <A>(result: Result<A>) =>
   AsyncResult.isSuccess(result) && !result.waiting ? result.value : null;
-const requestOf = ({ attributes: { sources, metadata } }: Props) => ({
-  sources,
-  metadata,
-});
-// The pair the markup now names, while it isn't the one on screen.
-const replacement = (model: Model, props: Props) => {
-  const latest = requestOf(props);
-  return model.shown && sameRequest(model.shown, latest) ? undefined : latest;
+// A reading and a mask read the pixels of the pair whose frames are drawn.
+const drawnPair = (capture: Result<Capture>) => {
+  const drawn = valueOf(capture);
+  return drawn ? { sources: drawn.sources } : undefined;
 };
-// A reading and a mask read the pixels of the pair the frames have loaded, and of no
-// pair a newer one replaced.
-const loadedPair = (capture: Result<Capture>) => {
-  const loaded = fresh(capture);
-  return loaded ? { sources: loaded.sources } : undefined;
-};
-// What the queries refuse, the newest pair's first.
-const refusal = (queries: Results) =>
-  [
-    queries.capture,
-    queries.reading,
-    queries.mask,
-    queries.shownCapture,
-    queries.shownReading,
-    queries.shownMask,
-  ]
-    .map((result) => Option.getOrNull(AsyncResult.error<unknown, string>(result)))
-    .find((reason) => reason !== null) ?? null;
+/** What the view draws from the queries' results: the frames the capture query
+ *  holds, kept while a replacement loads; the reading and the mask only once read for
+ *  those frames, so none stands over another pair's; and the first refusal. */
+export function evidenceOf(queries: {
+  readonly capture: Result<Capture>;
+  readonly reading: Result<Reading>;
+  readonly mask: Result<Mask>;
+}): Evidence & { readonly error: string | null } {
+  const { capture, reading, mask } = queries;
+  return {
+    capture: valueOf(capture),
+    reading: fresh(reading),
+    mask: fresh(mask),
+    error:
+      [capture, reading, mask]
+        .map((result) => Option.getOrNull(AsyncResult.error<unknown, string>(result)))
+        .find((reason) => reason !== null) ?? null,
+  };
+}
 const refuses = (result: Result<unknown>) =>
   Option.match(AsyncResult.error(result), {
     onNone: () => undefined,
     onSome: (reason) => Message.EvidenceRefused({ reason }),
   });
-const settles = (result: Result<unknown>) =>
-  AsyncResult.isFailure(result)
-    ? refuses(result)
-    : fresh(result) === null
-      ? undefined
-      : Message.EvidenceSettled();
-
-// The pair the shot shows once its queries hold what they hold. New facts for the
-// pair on screen, such as a focus, show at once and keep its reading, and the first
-// pair shows before its reading. A new pair waits for its reading, and in Pixels for
-// its mask too, so the frames, outlines and mask on screen always describe one pair. A
-// refused pair never shows, so its refusal stands beside the last pair that did.
-export function settled(model: Model, props: Props, queries: Results): Model["shown"] {
-  const capture = fresh(queries.capture);
-  if (!capture || !replacement(model, props)) return model.shown;
-  const next = { sources: capture.sources, metadata: capture.metadata };
-  if (
-    !model.shown ||
-    sameSources(model.shown.sources, capture.sources) ||
-    !fresh(queries.shownReading) ||
-    (fresh(queries.reading) && (model.view !== "pixels" || fresh(queries.mask)))
-  )
-    return next;
-  return model.shown;
-}
 
 export const Shot = Html.component({
   name: "Shot",
   props: ShotProps,
   model: ShotModel,
   message: Message,
-  // The view draws the shown pair's queries, and never another pair's result kept
-  // while they load (`dropPrevious`). While the markup names another pair, a second set
-  // loads it, and each of its results settles whether it shows yet. The cache answers
-  // the shown pair's queries at the new pair's args once it shows, so nothing on screen
-  // flashes as it swaps. Masks are computed only while Pixels shows.
+  // Masks are computed only while Pixels shows.
   queries: {
-    shownCapture: {
-      query: LoadCapture,
-      dropPrevious: true,
-      args: ({ model }) => model.shown ?? undefined,
-      onChange: refuses,
-    },
-    shownReading: {
-      query: ReadDifference,
-      dropPrevious: true,
-      args: ({ queries }) => loadedPair(queries.shownCapture),
-      onChange: refuses,
-    },
-    shownMask: {
-      query: DrawMask,
-      dropPrevious: true,
-      args: ({ model, queries }) =>
-        model.view === "pixels" ? loadedPair(queries.shownCapture) : undefined,
-      onChange: refuses,
-    },
     capture: {
       query: LoadCapture,
-      args: ({ model, props }) => replacement(model, props),
-      onChange: settles,
+      args: ({ props: { attributes } }) => ({
+        sources: attributes.sources,
+        metadata: attributes.metadata,
+      }),
+      onChange: refuses,
     },
     reading: {
       query: ReadDifference,
-      args: ({ queries }) => loadedPair(queries.capture),
-      onChange: settles,
+      args: ({ queries }) => drawnPair(queries.capture),
+      onChange: refuses,
     },
     mask: {
       query: DrawMask,
       args: ({ model, queries }) =>
-        model.view === "pixels" ? loadedPair(queries.capture) : undefined,
-      onChange: settles,
+        model.view === "pixels" ? drawnPair(queries.capture) : undefined,
+      onChange: refuses,
     },
   },
 }).make({
   init: ({ props }) => {
     const inspection = { ...opening(props), ...props.saved };
     return {
-      shown: null,
       room: null,
       ...inspection,
       dragged: false,
       pixelsVisited: inspection.view === "pixels",
     };
   },
-  // A pair the markup names again, whose results the cache already holds, settles
-  // without a fetch to say so.
-  subscriptions: ({ props }) => [
-    Subscription.make("named-pair", requestKey(requestOf(props)), () =>
-      Stream.make(Message.EvidenceSettled()),
-    ),
-  ],
   update: {
-    EvidenceSettled: ($) => {
-      const shown = settled($.model, $.props, $.queries);
-      return shown === $.model.shown ? $ : $.evolve({ shown });
-    },
     EvidenceRefused: ($, { reason }) =>
       $.run(ReportRefusal.make({ host: $.props.host, reason })),
     RoomMeasured: ($, { room }) =>
@@ -904,10 +818,7 @@ export const Shot = Html.component({
         view,
         pixelsVisited: model.pixelsVisited || view === "pixels",
       };
-      // A new pair that waited for its mask shows once Pixels closes.
-      return $.set({ ...next, shown: settled(next, props, $.queries) }).run(
-        keepInspection(props, next),
-      );
+      return $.set(next).run(keepInspection(props, next));
     },
     ScaleChosen: ($, { scale }) => {
       const next = { ...$.model, scale };
@@ -945,18 +856,8 @@ export const Shot = Html.component({
       const { host, optionsId } = h.props;
       const { alt } = h.props.attributes;
       const { queries } = h;
-      const shown = {
-        capture: valueOf(queries.shownCapture),
-        reading: valueOf(queries.shownReading),
-        mask: valueOf(queries.shownMask),
-      };
-      const error = refusal(queries);
-      const loading = [
-        queries.shownCapture,
-        queries.shownMask,
-        queries.capture,
-        queries.mask,
-      ].some((result) => result.waiting);
+      const { error, ...shown } = evidenceOf(queries);
+      const loading = queries.capture.waiting || queries.mask.waiting;
       const source = sourceOf(shown, h.props);
       const geometry =
         model.room &&
@@ -1057,7 +958,9 @@ export const Shot = Html.component({
                 .attrs(generated)
                 .children(`<lf-shot> failed: ${error}`)
             : undefined,
-          loading ? h.span.attr("hidden", "").onMount(HoldShot({ host })) : undefined,
+          loading
+            ? h.span.attr("hidden", "").onMount(HoldPresentation({ host }))
+            : undefined,
         );
     }),
 });

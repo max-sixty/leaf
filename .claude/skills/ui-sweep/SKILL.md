@@ -119,8 +119,9 @@ screenshots for hierarchy, spacing, and paint. For motion, capture the path as w
 the endpoints (`tests/AGENTS.md`, "Frames, sequences, and instants"), using
 `uv run leaf-dev probe --animations` alongside `--frames` or `--record` to log finite
 Web Animations, CSS transitions and animations (shadow roots included), and
-multi-frame smooth scrolls. Judge against `browser/AGENTS.md` ("Motion is brief and
-motion review chosen from `../developing-leaf/references/external-ui-skills.md`.
+multi-frame smooth scrolls. Judge against `browser/AGENTS.md`, "Motion is brief and
+keeps the user oriented", and a motion review chosen from
+`../developing-leaf/references/external-ui-skills.md`.
 `HOLD_MOTION` patches `Element.prototype.animate`, which CSS animations bypass, so
 sample their geometry frame by frame. For a paint-only transition, compare the target's
 hit-test rectangle before, during, and after it.

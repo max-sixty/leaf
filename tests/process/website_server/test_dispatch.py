@@ -303,14 +303,14 @@ def test_a_thread_opened_during_a_hosted_turn_is_named_as_it_is_dispatched(
     )
     requests = []
 
-    def app_server_title(endpoint):
-        def generate(request, target):
+    def app_server_generate(endpoint):
+        def generate(request, target, **_):
             requests.append((endpoint, request))
-            return {"title": "Export speed"}
+            return {"value": {"title": "Export speed"}, "usage": {}}
 
         return generate
 
-    monkeypatch.setattr(website_server, "app_server_title", app_server_title)
+    monkeypatch.setattr(website_server, "app_server_generate", app_server_generate)
     try:
         assert harness.attach(page_dir, comment["id"]) == "hosted-thread"
         [title] = wait_for(

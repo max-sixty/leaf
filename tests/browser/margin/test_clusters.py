@@ -69,11 +69,7 @@ def test_obligation_binding_badges_follow_the_visible_margin_entries(
         browser,
         serve(
             MARGIN_ACTIONS_PAGE,
-            website_publication={
-                "kind": "example",
-                "agent": "Leaf guide",
-                "install_url": "/#install",
-            },
+            website_publication={"agent": "Leaf guide"},
         ),
         context=context,
     )

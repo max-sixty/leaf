@@ -93,9 +93,7 @@
   // page's own, and otherwise by asking its server for the page again where it is
   // incomplete, and by waiting for a server that can start the page (bootstrap.js);
   // an export has no server to wait for. A later fault only takes the mark off where
-  // it is incomplete, which the bootstrap reads when it acts. The first is the
-  // earliest evidence and a later one is often its consequence; the bootstrap's
-  // report keeps the first as well.
+  // it is incomplete, which the bootstrap reads when it acts.
   const fault = (reason, incomplete, error = null, page = false) =>
     window.lfDocumentLifetime.whenActive(`fault ${reason}`, () => {
       if (incomplete) {
@@ -123,9 +121,7 @@
                 : {}),
             }
           : null;
-      window.dispatchEvent(
-        new CustomEvent("lf-startup-fault", { detail: { reason, page } }),
-      );
+      window.dispatchEvent(new CustomEvent("lf-startup-fault", { detail: { page } }));
     });
   window.addEventListener(
     "error",

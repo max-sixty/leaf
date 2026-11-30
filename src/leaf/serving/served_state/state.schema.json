@@ -263,20 +263,15 @@
           "additionalProperties": false
         },
         "publication": {
-          "description": "On leaf.page, who answers a published page and where to install Leaf; absent elsewhere.",
+          "description": "On a host that answers every comment itself, such as leaf.page, who answers this copy of the page; absent elsewhere.",
           "type": "object",
           "properties": {
             "agent": {
-              "description": "Who answers the published page.",
+              "description": "Who answers the copy.",
               "type": "string"
-            },
-            "install_url": {
-              "description": "Where to install Leaf.",
-              "type": "string"
-            },
-            "kind": { "type": "string" }
+            }
           },
-          "required": ["agent", "install_url", "kind"],
+          "required": ["agent"],
           "additionalProperties": false
         }
       },

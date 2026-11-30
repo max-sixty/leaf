@@ -220,11 +220,8 @@ export const PresentCopy = Mount.make(
   },
   (copy: HTMLElementTagNameMap["wa-copy-button"], { trigger, ...words }) =>
     Effect.sync(() => {
-      copyControl(
-        "",
-        trigger ? { ...words, trigger } : { ...words, role: "symbol" },
-        copy,
-      );
+      if (trigger) copyControl("", { ...words, trigger }, copy);
+      else copyControl("", { ...words, role: "symbol" }, copy);
       return Component.noop;
     }),
 );

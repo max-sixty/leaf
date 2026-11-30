@@ -199,22 +199,12 @@
  * leave the field behind the box widening around it. Rejected: revealing everything a
  * change moves by the surface's clip, which hides each part that moved until the clip
  * reaches it. */
-import {
-  html,
-  noChange,
-  keyed as keyedBy,
-  live,
-  nothing,
-  ref,
-  render,
-  repeat,
-} from "/vendor/lit.js";
-import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { signal } from "/vendor/signals-core.js";
+import { html, keyed as keyedBy, nothing, ref, render, repeat } from "/vendor/lit.js";
+import { Component, Effect, Equal, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { effect, signal } from "/vendor/signals-core.js";
 import { reveal } from "../dom/widget-elements.js";
 import { mountChrome } from "../readings/effect-root.js";
-import { ErrorsList } from "./errors-list.js";
-import { VersionsList } from "./versions-list.js";
+import { FloatingPanelView } from "./panel-view.js";
 import { el } from "../lib/elements.js";
 import { offeredAction } from "../lib/controls.js";
 import { actionTemplate, iconTemplate } from "../lib/icons.js";
@@ -224,7 +214,7 @@ import { atLayoutPrecision, keeps, keepsHidden } from "../lib/keeps.js";
 import { keepFieldKeys } from "../base/field-keys.js";
 import { statusReading } from "./page-status.js";
 import { leavesRows } from "../host/live-leaves.js";
-import { keys } from "../dom/keyboard/scopes.js";
+import { keys, paintKeysWithin } from "../dom/keyboard/scopes.js";
 import { pageCommand, pageDoor, pageRung } from "../dom/keyboard/register.js";
 import {
   advertisesKeys,
@@ -253,7 +243,6 @@ import {
   newestFirst,
   threadCounts,
 } from "../state/thread/model.js";
-import { LeafElement } from "../lib/leaf-element.js";
 import {
   RESOLVED,
   threadAttention,
@@ -287,7 +276,6 @@ import {
   threadName,
   threadPassage,
   threadPreview,
-  viewHeading,
 } from "../records/thread/messages.js";
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { declareThreadParts } from "../records/thread/selectors.js";
@@ -391,7 +379,7 @@ import { rove } from "../lib/roving.js";
 import { rowWalk, walkWords } from "../records/walk-position.js";
 import { capitalized, counted, excerptWords } from "../lib/words.js";
 import { coarsePointer } from "../base/pointer.js";
-import { afterScript, afterSettling } from "../base/rendering.js";
+import { afterScript, afterSettling, holdRendering } from "../base/rendering.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { boxMotion } from "../dom/box-motion.js";
 import { landedBox, scrollIntoView } from "../readings/landing-scroll.js";
@@ -602,10 +590,8 @@ const ageLine = (word, ts) => [word, ` ${clockTime(ts)}`];
  * thread?: string, group?: MenuGroup, errors?: readonly import("../transport/errors.js").RaisedError[]}} PanelRoute */
 /** @template {PanelRoute["view"]} K @typedef {Extract<PanelRoute, {view: K}>} RouteFor */
 /** @template {PanelRoute} R @typedef {{
- * title: (route: R) => string, draw: (route: R) => unknown,
- * key?: (route: R) => string, head?: (route: R) => unknown, quiet?: (route: R) => boolean,
- * controls?: (route: R) => {crumb?: unknown, aux?: unknown},
- * presses?: (route: R) => {facts?: unknown, presses?: unknown},
+ * title: (route: R) => string, draw?: (route: R) => unknown,
+ * key?: (route: R) => string, quiet?: (route: R) => boolean,
  * nominate?: (route: R, collection: import("../records/thread/primary-reader.js").PrimaryCollection, parts: import("../records/thread/primary-reader.js").NominationParts) => unknown,
  * over?: readonly ("threads" | "queue" | "menu")[], rows?: string, at?: string,
  * row?: PanelRoute, launcher?: boolean,
@@ -615,13 +601,7 @@ const ageLine = (word, ts) => [word, ` ${clockTime(ts)}`];
 /** @typedef {{key: string, draw: (gone: boolean) => unknown}} MenuSeat */
 
 /** @typedef {FloatingPanel} FloatingPanelElement For its generated tag. */
-class FloatingPanel extends LeafElement {
-  draw = () => {};
-  render() {
-    this.draw();
-    return noChange;
-  }
-}
+class FloatingPanel extends HTMLElement {}
 customElements.define("leaf-floating-panel", FloatingPanel);
 
 /** @typedef {NonNullable<ReturnType<typeof import("../host/application.js").mountApplication>>} Application */
@@ -777,39 +757,121 @@ export function createFloatingPanel({
   // While a row's press runs its command (`putAwayThen`), the row's posture keeps what
   // it shows, and the press draws it once it has finished. The posture is what stands
   // around the field's occupant and follows it, which no command reads or focuses:
-  // `paintNow` writes it through `posture` and `panelTemplate` draws it through `marks`.
+  // `paintNow` writes it through `posture` and `panelProps` holds the exit and badges.
   // Which editor or search stands in the field stays live, since the command may open
   // and focus it. Of the posture, `data-lf-offers` decides whether the field or a
   // seated comment box stands in the row (floating-panel.css), so a command that put
   // the caret in the page's field before returning would find the field hidden there;
   // none does today.
   let rowPress = false;
-  // One template owns the panel's shell, views and editor placement. Its detached first
-  // drawing (`initial`) establishes the retained nodes that setup wires below, and is
-  // also the row a served document stands from its first paint, before this module has
-  // loaded (build/panel-row.mjs writes it to runtime/panel-row.html, and bootstrap.js
-  // stands it): what the row shows before the panel has a reading or an editor. So it
-  // draws the leaf without a count and, in the editor's seat, the field's words
-  // in a box of their own (`.lf-fp-words`), which the bootstrap rewrites with the keys it
-  // holds, under a textarea the user writes in until the editor stands
-  // (`.lf-fp-served-field`); the panel's first paint puts the editor there, saying the
-  // same words where they stood (floating-panel.css), and takes the textarea's words
-  // (`write`, at `mount`). The peek must follow the leaf in the tree so it
-  // can anchor to it.
+  /** @type {import("./panel-view.js").PanelExitProps | null} */
+  let heldExit = null;
+  /** @type {import("./panel-view.js").PanelBadgesProps} */
+  let heldBadges = { unseen: false, news: 0, kept: 0, onUser: 0 };
+  /** @type {import("./panel-view.js").PanelCallbacks} */
+  const panelCallbacks = Equal.byReferenceUnsafe({
+    declareView: (view) => declareView(view),
+    leafPreview: () => leafPreview(),
+    onPagePreview: (inMessage) =>
+      !inMessage && wouldChoose(false)
+        ? { detail: [`${BESIDE_PASSAGES} from now on`] }
+        : null,
+    tabPreview: (label, command) => {
+      const steps = command ? commandBindingsNow(command) : [];
+      return steps.length ? { name: label, keys: [steps] } : null;
+    },
+  });
+  /** @param {import("./panel-view.js").FloatingPanelEvents} event */
+  function heardPanel(event) {
+    switch (event._tag) {
+      case "PressedBack":
+        back();
+        return;
+      case "PressedClose":
+        close();
+        return;
+      case "PressedShowOnPage": {
+        const top = trail.value.at(-1);
+        const thread = threadOf(top);
+        if (!thread) return;
+        if (placedAt(thread.id)?.message)
+          void openThreadSubject(thread.id, { intent: retainUserIntent() });
+        else showOnPage(thread.key);
+        return;
+      }
+      case "ToggledExpand":
+        expanded = !expanded;
+        paint();
+        return;
+      case "UpdatedQuery":
+        query = event.value;
+        refit();
+        paint();
+        return;
+      case "PressedExit":
+        fieldExit(activeSearch(), trail.value.at(-1) ?? null)?.press();
+        return;
+      case "PressedLeaf":
+        pressLeaf();
+        return;
+      case "PressedMinimize":
+        rows()
+          .find((entry) => entry.key === `command:${FOLD}`)
+          ?.press?.(null);
+        return;
+      case "PressedTab":
+        refit();
+        onTab(event.tab);
+        return;
+      case "SelectedArrangement": {
+        const values = queueTab === "you" ? ON_ME_GROUPINGS : AGENT_LAYOUTS;
+        const option = values.find((value) => value === event.value);
+        if (option === undefined)
+          throw new Error("Panel arrangement selection has no declared option");
+        if (queueTab === "you")
+          onMe.choose(/** @type {(typeof ON_ME_GROUPINGS)[number]} */ (option));
+        else agentLayout.write(/** @type {(typeof AGENT_LAYOUTS)[number]} */ (option));
+        refit();
+        fromTop = true;
+        paint();
+        return;
+      }
+      case "ToggledFind":
+        if (!searching) findThreads();
+        else closeThreadSearch();
+        return;
+      case "ErrorsEvent":
+        heardErrors(event.event);
+        return;
+      case "VersionsEvent":
+        heardVersions(event.event);
+        return;
+    }
+  }
+  // One Effect UI root (`FloatingPanelView`) owns the panel's shell, views and editor
+  // placement. Its detached first drawing (`initial`) establishes the retained nodes
+  // that setup wires below, and is also the row a served document stands from its first
+  // paint, before this module has loaded (build/panel-row.mjs writes it to
+  // runtime/panel-row.html, and bootstrap.js stands it): what the row shows before the
+  // panel has a reading or an editor. So it draws the leaf without a count and, in the
+  // editor's seat, the field's words in a box of their own (`.lf-fp-words`), which the
+  // bootstrap rewrites with the keys it holds, under a textarea the user writes in until
+  // the editor stands (`.lf-fp-served-field`); the panel's first live paint puts the
+  // editor there, saying the same words where they stood (floating-panel.css), and takes
+  // the textarea's words (`write`, at `mount`). The peek must follow the leaf in the
+  // tree so it can anchor to it.
   // The leaf's count keeps its room even when empty; a count arriving moves nothing
   // beside it. The corner mark presses the fold command's row, as the menu does, so
   // its press is announced and logged like the key's.
-  function panelTemplate(initial = false) {
-    // The row's posture, which a row's press holds (`rowPress`).
-    /** @param {unknown} drawn */
-    const marks = (drawn) => (rowPress ? noChange : drawn);
+  /** @param {boolean} [initial] @returns {import("./panel-view.js").FloatingPanelProps} */
+  function panelProps(initial = false) {
     const top = initial ? null : (trail.value.at(-1) ?? null);
     const search = initial ? null : activeSearch();
     const searchMode = initial ? "" : searchModeOf(search);
     const searchControls = search?.controls ?? [];
     const searchLabel = `Search ${searchMode}`;
-    const prompt = searchMode === "menu" ? SEARCH_PROMPTS.menu : SEARCH_PROMPTS.threads;
-    const thread = top ? (threadOf(top)?.id ?? null) : null;
+    const searchPrompt =
+      searchMode === "menu" ? SEARCH_PROMPTS.menu : SEARCH_PROMPTS.threads;
     const input = initial ? null : fieldInput();
     const reading = initial ? null : fieldReading(top?.thread ?? null, input);
     const selection =
@@ -832,19 +894,28 @@ export function createFloatingPanel({
     // search's own ✕ ends the row under a list's tabs while it holds the field, so the
     // list's Close waits, unseen, for the search to end, and one ✕ shows at the foot;
     // it keeps its room, so the search press beside it stays under the pointer.
-    const closeAtFoot = Boolean(top && viewOf(top).controls);
-    const peek = initial ? null : peekPresentation();
+    const closeAtFoot = Boolean(top && ON_VIEW.has(top.view));
+    const peek = initial ? null : peekProps();
     // A stance's ✕ in the row has the stance's name beside it, as a search's has its
     // scope, read from the dispatcher as the ✕ is (`fieldExit`).
     const stanceName = exit && !search ? stanceWords(innermostStance()?.scope) : null;
+    /** @type {import("./panel-view.js").PanelModeProps | null} */
     const mode = search
-      ? html`<span class="lf-fp-mode-word">Search </span>${iconTemplate(
-            "search",
-            "lf-fp-mode-icon",
-          )}<span>${searchMode}</span>`
+      ? { kind: "search", scope: searchMode }
       : held
-        ? heldParts(held)
-        : (stanceName ?? (selection ? "Selection" : nothing));
+        ? { kind: "held", words: held }
+        : stanceName
+          ? { kind: "text", text: stanceName }
+          : selection
+            ? { kind: "text", text: "Selection" }
+            : null;
+    const modePreview = search
+      ? searchLabel
+      : held
+        ? heldText(held)
+        : selection && !stanceName && reading
+          ? wordsText(reading.words)
+          : null;
     const leafName = [
       folded ? "Unfold Leaf" : LEAF_PRESSES[initial ? "menu" : leafOpens(reading)],
       leafMarks(onUser, news, kept),
@@ -852,204 +923,45 @@ export function createFloatingPanel({
     ]
       .filter(Boolean)
       .join(" · ");
-    const viewClose = html`<button
-      type="button"
-      ${offeredAction("symbol", "lf-fp-exit lf-fp-close", "Close", { action: "close" })}
-      data-lf-carry="close"
-      ?data-lf-unoffered=${Boolean(search) && !menuSearching() && closeAtFoot}
-      @mousedown=${(/** @type {MouseEvent} */ event) => event.preventDefault()}
-      @click=${() => close()}
-    ></button>`;
-    const roomLabel = expanded ? "Less room to write" : "More room to write";
-    return html`
-      <div class="lf-fp-card">
-        <div class="lf-fp-inner">
-          <div class="lf-fp-opened">
-            <div
-              class="lf-fp-head"
-              data-lf-thread=${thread ?? nothing}
-              ?data-lf-thread-view=${thread !== null}
-            >
-              ${
-                top ? headTemplate(top, closeAtFoot ? nothing : viewClose) : nothing
-              }${initial ? nothing : joinedTemplate()}
-            </div>
-            <div class="lf-fp-stage">
-              ${
-                initial || !top
-                  ? nothing
-                  : // A one-item `repeat` keyed by the opening, not `keyed`: Lit's
-                    // `keyed` drops the old view without releasing its `ref`, so the
-                    // stage's part kept every view it ever drew.
-                    repeat(
-                      [top],
-                      () => opening,
-                      (route) =>
-                        html`<div
-                          class="lf-fp-view"
-                          tabindex="-1"
-                          data-lf-route=${route.view}
-                          data-lf-thread=${threadOf(route)?.id ?? nothing}
-                          ?data-lf-thread-view=${threadOf(route) !== null}
-                          ?data-lf-rises=${Boolean(route.thread)}
-                          ${ref(declareView)}
-                          style=${opening.room !== null ? `height: ${opening.room}px` : nothing}
-                        >
-                          ${viewOf(route).draw(route)}
-                        </div>`,
-                    )
-              }
-            </div>
-            <div class="lf-fp-controls" ?hidden=${!closeAtFoot}>
-              ${top && closeAtFoot ? controlsTemplate(top, viewClose) : nothing}
-            </div>
-          </div>
-          <div class="lf-fp-row">
-            <button
-              type="button"
-              ${offeredAction("symbol", "lf-fp-expand", roomLabel, {
-                action: expanded ? "fit" : "expand",
-              })}
-              aria-pressed=${String(expanded)}
-              @mousedown=${(/** @type {MouseEvent} */ event) => event.preventDefault()}
-              @click=${() => {
-                expanded = !expanded;
-                paint();
-              }}
-            ></button>
-            <div
-              class="lf-fp-field"
-              @mousedown=${(/** @type {MouseEvent} */ event) => {
-                // Holding the caret, the slot runs to the panel's edges and wears the
-                // ring there (floating-panel.css), so its padding reads as the field's:
-                // a press on it keeps the focus the words hold.
-                if (event.target === event.currentTarget) event.preventDefault();
-              }}
-            >
-              <div class="lf-fp-editors" ?hidden=${Boolean(search)}>
-                ${
-                  initial
-                    ? html`<div class="lf-compose-field">
-                        <span class="lf-fp-words"
-                          ><span class="lf-compose-placeholder"
-                            ><span class="lf-compose-placeholder-words"
-                              >${voiced(statusModel.summaryParts)}</span
-                            ></span
-                          ></span
-                        ><textarea
-                          class="lf-fp-served-field"
-                          name="comment"
-                          rows="1"
-                          aria-label=${PAGE_FIELD_NAME}
-                          autocapitalize="sentences"
-                        ></textarea>
-                      </div>`
-                    : top?.thread
-                      ? replyOutlet
-                      : pageEditor().box
-                }
-              </div>
-              <div
-                class=${`lf-fp-search-surface${searchMode === "page" ? " lf-page-search" : ""}`}
-                role="search"
-                aria-label=${searchMode ? `Search ${searchMode}` : nothing}
-                ?hidden=${!searchMode}
-              >
-                ${initial ? nothing : (pageSearch?.input ?? nothing)}<input
-                  type="search"
-                  class="lf-fp-search"
-                  name="thread-search"
-                  placeholder=${prompt}
-                  data-lf-voice="leaf"
-                  aria-label=${searchLabel}
-                  .value=${live(initial ? "" : query)}
-                  ?hidden=${searchMode !== "threads" && searchMode !== "menu"}
-                  @input=${(
-                    /** @type {InputEvent & {currentTarget: HTMLInputElement}} */ event,
-                  ) => {
-                    query = event.currentTarget.value;
-                    refit();
-                    paint();
-                  }}
-                />
-              </div>
-              <span
-                class="lf-fp-mode"
-                ?hidden=${mode === nothing}
-                aria-label=${search ? searchLabel : nothing}
-                .lfPreview=${() => {
-                  const words = search
-                    ? searchLabel
-                    : held
-                      ? heldText(held)
-                      : selection && !stanceName
-                        ? wordsText(reading.words)
-                        : null;
-                  return words ? { name: words } : null;
-                }}
-                >${mode}</span
-              >
-              <div class="lf-fp-actions" ?hidden=${!searchControls.length}>
-                ${searchControls}
-              </div>
-            </div>
-            <div class="lf-fp-response"></div>
-            ${marks(
-              exit
-                ? html`<button
-                    type="button"
-                    ${offeredAction("symbol", "lf-fp-exit", exit.label, {
-                      action: "close",
-                    })}
-                    ?disabled=${Boolean(exit.disabled)}
-                    @mousedown=${(/** @type {MouseEvent} */ event) =>
-                      event.preventDefault()}
-                    @click=${() => exit.press()}
-                  ></button>`
-                : nothing,
-            )}
-            <button
-              type="button"
-              ${offeredAction("symbol", "lf-fp-leaf", leafName, { action: "menu" })}
-              data-lf-tone=${statusModel.tone || nothing}
-              aria-expanded=${folded ? nothing : String(!initial && onViewStands())}
-              .lfPreview=${leafPreview}
-              @click=${pressLeaf}
-            >
-              ${marks(
-                html`<span class="lf-badges" aria-hidden="true"
-                  ><span class="lf-fp-error-dot" ?data-lf-shown=${unseen}></span
-                  ><span
-                    class="lf-fp-news-dot lf-unread-dot"
-                    ?data-lf-shown=${news > 0 || kept > 0}
-                    ?data-lf-drafts=${!news}
-                  ></span
-                  ><span class="lf-fp-badge lf-badge-count" ?data-lf-shown=${onUser > 0}
-                    >${onUser || ""}</span
-                  ></span
-                >`,
-              )}
-            </button>
-          </div>
-        </div>
-      </div>
-      <div class="lf-fp-peek" ?data-lf-shown=${Boolean(peek?.shown)}>
-        ${peek?.content ?? nothing}
-      </div>
-      <button
-        ${offeredAction("mark", "lf-fp-minimize", "Fold to the leaf", {
-          action: "minimize",
-        })}
-        data-lf-corner
-        tabindex="-1"
-        @click=${() =>
-          rows()
-            .find((entry) => entry.key === `command:${FOLD}`)
-            ?.press?.(null)}
-      ></button>
-    `;
+    const nextExit = exit
+      ? { label: exit.label, disabled: Boolean(exit.disabled) }
+      : null;
+    const nextBadges = { unseen, news, kept, onUser };
+    if (!rowPress) {
+      heldExit = nextExit;
+      heldBadges = nextBadges;
+    }
+    const activeEditor = initial ? null : top?.thread ? replyOutlet : pageEditor().box;
+    return {
+      initial,
+      initialWords: CONNECTING.summaryParts,
+      pageFieldName: PAGE_FIELD_NAME,
+      head: top ? headProps(top, closeAtFoot, search) : null,
+      joinedNotice: initial ? null : joinedNoticeNode(),
+      stage: initial || !top ? null : stageProps(top),
+      controls: top && closeAtFoot ? controlsProps(top, search) : null,
+      expanded,
+      activeEditor,
+      searchMode,
+      searchPrompt,
+      query: initial ? "" : query,
+      pageSearchInput: initial ? null : (pageSearch?.input ?? null),
+      searchControls,
+      mode,
+      modePreview,
+      exit: rowPress ? heldExit : nextExit,
+      leaf: {
+        name: leafName,
+        tone: statusModel.tone || "",
+        expanded: folded ? null : !initial && onViewStands(),
+      },
+      badges: rowPress ? heldBadges : nextBadges,
+      peek,
+      callbacks: panelCallbacks,
+    };
   }
-  render(panelTemplate(true), host);
+  const panelView = mountChrome(FloatingPanelView, host, { onEmit: heardPanel });
+  void panelView.draw(panelProps(true));
   /** @param {string} name */
   const shell = (name) => {
     const node = host.querySelector(`.lf-fp-${name}`);
@@ -1349,16 +1261,6 @@ export function createFloatingPanel({
   /** @param {HeldWords} words */
   const heldText = (words) =>
     words.map((part) => (typeof part === "string" ? part : part.key)).join("");
-  // The held keys as chips among Leaf's words. This Lit form stands only while the
-  // panel's own Lit mode chip and peek draw them; the field's placeholder takes the
-  // Effect UI form (`fieldHint`).
-  /** @param {HeldWords} words */
-  const heldParts = (words) =>
-    words.map((part) =>
-      typeof part === "string"
-        ? voiced(leafSays(part))
-        : html`<kbd class="lf-key-badge lf-held-key">${part.key}</kbd>`,
-    );
   // What the empty field says and what its end offers, as field-readings.js orders the
   // readings, from the moment's facts for the field asked about: the page's
   // (`key` null) or an open thread's reply box. `drawn` is the thread as its view draws
@@ -1767,6 +1669,12 @@ export function createFloatingPanel({
     if (Boolean(draftOf(fieldInput())) !== drafted) paint();
   }
   field.addEventListener("input", retype);
+  // Holding the caret, the slot runs to the panel's edges and wears the ring there
+  // (floating-panel.css), so its padding reads as the field's: a press on it keeps the
+  // focus the words hold.
+  field.addEventListener("mousedown", (event) => {
+    if (event.target === event.currentTarget) event.preventDefault();
+  });
   // A press on the page's editor while words stand selected on the page comments on
   // them, as its placeholder says, rather than writing on the page (`selectedWords`).
   // The words are the ones the field quotes as the press begins, so the press does what
@@ -1933,7 +1841,6 @@ export function createFloatingPanel({
       quiet: () => true,
       launcher: true,
       draw: () => menuView(),
-      controls: () => ({ crumb: onTabs("menu") }),
       rows: ".lf-fp-item:not(:disabled)",
       keys: [
         {
@@ -1948,7 +1855,6 @@ export function createFloatingPanel({
       title: () => "Threads",
       quiet: () => true,
       draw: () => threadsView(),
-      controls: () => threadsControls(),
       rows: ".lf-fp-draft, .lf-fp-thread, .lf-fp-settled",
       // It opens on its first thread, so Enter there opens a conversation whether or
       // not Drafts stands over it.
@@ -1965,12 +1871,6 @@ export function createFloatingPanel({
     thread: {
       key: (route) => `thread:${route.thread}`,
       title: (route) => threadTitle(route.thread),
-      head: (route) => {
-        const thread = threadOf(route);
-        return thread ? viewHeading(thread) : threadTitle(route.thread);
-      },
-      draw: () => threadView(),
-      presses: (route) => threadPresses(route),
       nominate: (route, collection, parts) => nominateThread(route, collection, parts),
       over: ["threads", "queue", "menu"],
     },
@@ -1978,7 +1878,6 @@ export function createFloatingPanel({
       title: () => tabLabel(queueTab),
       quiet: () => true,
       draw: () => onView(),
-      controls: () => queueControls(),
       nominate: (_route, collection, parts) => nominateAsked(collection, parts),
       // Done's band is a row, as Threads' Resolved is, so the arrows reach what it
       // folds (`groupedItems`).
@@ -1993,7 +1892,6 @@ export function createFloatingPanel({
     versions: {
       title: () => "Versions",
       launcher: true,
-      draw: () => versionsList(),
       rows: ".lf-fp-version > .lf-fp-item",
       at: ".lf-fp-version[data-lf-at] > .lf-fp-item",
       row: { view: "versions" },
@@ -2036,7 +1934,6 @@ export function createFloatingPanel({
     errors: {
       title: () => "Errors",
       launcher: true,
-      draw: (route) => errorsList(route),
       over: ["menu"],
     },
     group: {
@@ -2080,6 +1977,7 @@ export function createFloatingPanel({
   // next. Each field is described where it is used.
   /**
    * @typedef {{
+   *   id: number,
    *   drawn: boolean,
    *   resolved: boolean | null,
    *   room: number | null,
@@ -2094,11 +1992,12 @@ export function createFloatingPanel({
    *   seatHeights: Map<string, number>,
    *   menuSeats: { key: string, draw: (gone: boolean) => unknown }[] | null,
    *   menuLines: { summary: number, explain: number } | null,
-   *   views: Map<string, {node: Element, view: import("../readings/effect-root.js").ChromeView<any, any>}>,
    * }} Opening
    */
+  let openingSeq = 0;
   /** @returns {Opening} */
   const freshOpening = () => ({
+    id: ++openingSeq,
     drawn: false,
     resolved: null,
     room: null,
@@ -2111,27 +2010,39 @@ export function createFloatingPanel({
     seatHeights: new Map(),
     menuSeats: null,
     menuLines: null,
-    views: new Map(),
   });
   let opening = freshOpening();
-  // Whether the paint under way gave a standing drawn view new props (`drawnView`).
-  let redrawn = false;
-  // A view Effect UI draws, mounted into a node of its own as its opening first draws it
-  // and given its props at each paint after, which stands in the stage where the view's
-  // Lit template stood. Each lasts as long as its opening (`transition`). This is how a
-  // ported view stands in the panel's Lit stage until the panel draws with Effect UI
-  // itself and each view is its child.
-  /** @param {string} name @param {any} component @param {unknown} props
-   * @param {(event: any) => void} onEmit */
-  function drawnView(name, component, props, onEmit) {
-    let kept = opening.views.get(name);
-    if (!kept) {
-      const node = document.createElement("div");
-      kept = { node, view: mountChrome(component, node, { onEmit }) };
-      opening.views.set(name, kept);
-    } else redrawn = true;
-    void kept.view.draw(props);
-    return kept.node;
+  /** @param {PanelRoute} route @returns {import("./panel-view.js").PanelStageProps} */
+  function stageProps(route) {
+    const thread = threadOf(route);
+    /** @type {import("./panel-view.js").PanelStageProps["body"]} */
+    let body;
+    if (route.view === "errors") body = { kind: "errors", props: errorsProps(route) };
+    else if (route.view === "versions")
+      body = { kind: "versions", props: versionsProps() };
+    else if (route.view === "thread")
+      body = { kind: "thread", threadKey: thread?.key ?? route.thread };
+    else {
+      // Evaluate the Lit template synchronously inside the signal effect so every signal
+      // the unported view reads stays tracked; RenderLit writes it into `.lf-fp-view`.
+      const template = viewOf(route).draw?.(route) ?? nothing;
+      body = {
+        kind: "lit",
+        draw: Equal.byReferenceUnsafe(
+          /** @param {HTMLElement} node */ (node) => {
+            render(template, node);
+          },
+        ),
+      };
+    }
+    return {
+      openingKey: String(opening.id),
+      route: route.view,
+      threadId: thread?.id ?? null,
+      rises: Boolean(route.thread),
+      room: opening.room,
+      body,
+    };
   }
 
   // ---------- navigation ----------
@@ -2305,7 +2216,12 @@ export function createFloatingPanel({
     trail.value = trail.value.slice(0, -1);
     const after = trail.value.at(-1);
     const drawn = transition(before, { focus: false });
-    returnTo(place ?? (after && places.get(after)) ?? null, before, drawn, intent);
+    return returnTo(
+      place ?? (after && places.get(after)) ?? null,
+      before,
+      drawn,
+      intent,
+    );
   }
   // Stands the user in the list just drawn as `place` left them, once the reader has
   // drawn into it (`drawn`). On the row they stood on, the list scrolls so that row
@@ -2321,41 +2237,47 @@ export function createFloatingPanel({
    * @param {PanelRoute | null | undefined} left @param {PromiseLike<unknown> | null} drawn
    * @param {import("../dom/user-intent.js").UserIntent | null} intent */
   function returnTo(place, left, drawn, intent) {
-    const view = shownView();
-    if (!view) return;
-    const rows = listRows();
-    const thread = threadOf(left);
-    const stood =
-      rows.find((node) => place?.row != null && rowKey(node) === place.row) ??
-      (place?.row != null
-        ? /** @type {HTMLElement | null} */ (
-            view.querySelector(`[data-lf-key="${CSS.escape(place.row)}"]`)
-          )
-        : null);
-    const row =
-      stood ??
-      rows.find(
-        (node) =>
-          (left && rowKey(node) === routeKey(left)) ||
-          (thread && rowOf(node, thread.id)),
-      );
-    const at = row ?? (left ? view : null);
-    if (at) focusDestination(at, "return");
+    const targetOpening = opening;
     const still = intent ?? retainUserIntent();
-    void Promise.resolve(drawn).then(() => {
-      if (!still() || shownView() !== view) return;
-      const moved =
-        stood?.isConnected && place?.rowTop != null
-          ? contentTop(stood, view) - place.rowTop
-          : 0;
-      if (place) moveScrollerBy(view, place.scroll + moved - view.scrollTop);
-      if (
-        row &&
-        row !== stood &&
-        row.isConnected &&
-        !overlaps(row.getBoundingClientRect(), view.getBoundingClientRect())
-      )
-        scrollIntoView(row, { block: "nearest", within: view, kept: true });
+    const leaveReply = pendingLeaveReply;
+    pendingLeaveReply = false;
+    return whenCommitted().then(() => {
+      if (opening !== targetOpening || !still()) return;
+      const view = shownView();
+      if (!view) return;
+      const rows = listRows();
+      const thread = threadOf(left);
+      const stood =
+        rows.find((node) => place?.row != null && rowKey(node) === place.row) ??
+        (place?.row != null
+          ? /** @type {HTMLElement | null} */ (
+              view.querySelector(`[data-lf-key="${CSS.escape(place.row)}"]`)
+            )
+          : null);
+      const row =
+        stood ??
+        rows.find(
+          (node) =>
+            (left && rowKey(node) === routeKey(left)) ||
+            (thread && rowOf(node, thread.id)),
+        );
+      const at = row ?? (left ? view : leaveReply ? leaf : null);
+      if (at) still.handoff(() => focusDestination(at, "return"));
+      return Promise.resolve(drawn).then(() => {
+        if (!still() || shownView() !== view) return;
+        const moved =
+          stood?.isConnected && place?.rowTop != null
+            ? contentTop(stood, view) - place.rowTop
+            : 0;
+        if (place) moveScrollerBy(view, place.scroll + moved - view.scrollTop);
+        if (
+          row &&
+          row !== stood &&
+          row.isConnected &&
+          !overlaps(row.getBoundingClientRect(), view.getBoundingClientRect())
+        )
+          scrollIntoView(row, { block: "nearest", within: view, kept: true });
+      });
     });
   }
   // A press that puts the view away, the leaf's or a door's, takes a user standing in
@@ -2556,11 +2478,15 @@ export function createFloatingPanel({
   /** @param {Element | null} view */
   const heightOf = (view) =>
     view instanceof HTMLElement ? elementBorderFrame(view).height : null;
-  /** @param {number | null} height */
-  const holdThread = (height) => {
+  /** @param {number | null} height @param {{immediate?: boolean}} [options] */
+  const holdThread = (height, { immediate = false } = {}) => {
     if (!trail.value.at(-1)?.thread || opening.room !== null || height === null)
       return false;
     opening.room = height;
+    if (immediate) {
+      const view = openView();
+      if (view) view.style.height = `${height}px`;
+    }
     return true;
   };
   // The view's head line stands on the edge its growth carries, so a press on any of
@@ -2693,7 +2619,7 @@ export function createFloatingPanel({
     if (Math.abs(holding(view) - press.holds) < 0.5) return;
     const above = contentTop(press.node, view) - press.at;
     if (Math.abs(above) < 0.5) {
-      if (holdThread(press.height)) paint();
+      if (holdThread(press.height, { immediate: true })) paint();
       return;
     }
     press.keep();
@@ -2719,11 +2645,12 @@ export function createFloatingPanel({
     const writing = inRewrite(node) && Boolean(view) && renderedUnder(node, view);
     if (writing === opening.rewriting) return;
     if (writing) {
-      opening.rewriting = holdThread(stood);
+      opening.rewriting = holdThread(stood, { immediate: true });
       if (!opening.rewriting) return;
     } else {
       opening.rewriting = false;
       opening.room = null;
+      if (view) view.style.height = "";
     }
     // At once, since the same move measures the view the hold sizes: entering a rewrite
     // reveals it, and leaving one asks whether the view covers where focus returns.
@@ -2784,9 +2711,7 @@ export function createFloatingPanel({
   // it now belongs (`threadsListing`, `draftsListing`).
   // The keys of the rows a notice's press lands on, while its paint draws them
   // (`showJoined`).
-  /** @type {Set<string> | null} */
-  let landingKeys = null;
-  // The outlet the view's fit watches (`paintNow`).
+  // The outlet the view's fit watches (`afterCommit`).
   /** @type {HTMLElement | null} */
   let fitted = null;
   function refit() {
@@ -2815,10 +2740,7 @@ export function createFloatingPanel({
       seatOnMe(queueLists());
     const changed =
       (before ? routeKey(before) : null) !== (after ? routeKey(after) : null);
-    if (changed) {
-      for (const { view } of opening.views.values()) view.close();
-      opening = freshOpening();
-    }
+    if (changed) opening = freshOpening();
     // Taking the panel away from a thread ends the editing session of its reply, as a
     // press elsewhere does (records/thread/replies.js), keeping the draft: the field no longer
     // draws that reply, and a session left standing would carry the user back to it.
@@ -2832,26 +2754,37 @@ export function createFloatingPanel({
     // edge of the shrinking box; and a thread or On faded out empty, since the reader
     // takes back what it drew in them as the next view comes (`present`).
     if (changed) viewMovingUntil = performance.now() + viewResizeMs();
-    paint();
+    const targetOpening = opening;
+    const byPress = pressLed();
+    const intent = retainUserIntent();
+    const painted = paint();
     // The reader draws what the view arriving holds, and lets go of what the one
     // going held: a thread's messages, or the obligations On shows as messages.
-    const drawn =
-      reading || (before && viewOf(before).nominate)
-        ? present({ release: reading })
-        : null;
-    // A view a send opens rises with the box as the stream does (`streamSend`).
-    const arriving = changed ? shownView() : null;
-    if (arriving && following.theirs() !== "send")
-      playMotion(arriving, [{ opacity: 0 }, { opacity: 1 }], {
-        duration: fadeMs(),
-        easing: "linear",
-      });
-    if (focus) focusView(after, drawn, stoodIn, part);
+    const needsPresent = Boolean(reading || (before && viewOf(before).nominate));
+    const drawn = painted.then(() => {
+      if (opening !== targetOpening) return;
+      // A view a send opens rises with the box as the stream does (`streamSend`).
+      const arriving = changed ? shownView() : null;
+      if (arriving && following.theirs() !== "send")
+        playMotion(arriving, [{ opacity: 0 }, { opacity: 1 }], {
+          duration: fadeMs(),
+          easing: "linear",
+        });
+      const presented = needsPresent ? present({ release: reading }) : null;
+      if (focus && intent()) focusView(after, presented, stoodIn, part, byPress);
+      return presented;
+    });
     return drawn;
   }
   /** @param {PanelRoute | undefined} route @param {PromiseLike<unknown> | null} drawn
-   * @param {string | null} [stoodIn] @param {"reply" | "thread"} [part] */
-  function focusView(route, drawn, stoodIn = null, part = "reply") {
+   * @param {string | null} [stoodIn] @param {"reply" | "thread"} [part] @param {boolean} [byPress] */
+  function focusView(
+    route,
+    drawn,
+    stoodIn = null,
+    part = "reply",
+    byPress = pressLed(),
+  ) {
     if (!route) return;
     const view = shownView();
     // A thread opens with the caret in its reply, as the one field means, once Leaf's
@@ -2896,7 +2829,7 @@ export function createFloatingPanel({
     const first =
       rows.find((row) => !row.matches(".lf-fp-settled")) ??
       (rows.length ? null : view?.querySelector("button, input"));
-    const target = stoodRow || (pressLed() ? view : (at ?? first ?? view));
+    const target = stoodRow || (byPress ? view : (at ?? first ?? view));
     // The row of the thread the user was in takes them back where they came from.
     if (target) focusDestination(target, target === stoodRow ? "return" : "move");
     // The row the user lands on comes into view, or the one the list opens at where
@@ -3186,7 +3119,7 @@ export function createFloatingPanel({
     return html`<div class="lf-fp-state" ?data-lf-held-lines=${held !== null}>
         ${part("summary", statusParts(summaryParts))}${part("explain", explains)}
       </div>
-      ${repeat(
+      ${keyedRows(
         seats,
         ({ key }) => key,
         ({ key, draw }) => now.get(key)?.draw(false) ?? draw(true),
@@ -3217,48 +3150,44 @@ export function createFloatingPanel({
   /** @param {ReturnType<typeof versionsReading>["rows"][number]} entry */
   const versionKey = (entry) =>
     `${entry.version === null ? "draft" : "version"}:${entry.revision}`;
-  // Versions (panel/versions-list.js) as the picker reads now. It opens at the version
+  // Versions (panel/versions-list.ts) as the picker reads now. It opens at the version
   // it offers to compare with (features/version.js, `selection.offered`), else at the
   // version shown.
-  function versionsList() {
+  /** @returns {import("./versions-list.js").VersionsListProps} */
+  function versionsProps() {
     const { rows, picker, selection, latest } = versionsReading();
-    return drawnView(
-      "versions",
-      VersionsList,
-      {
-        failed: latest.failed
-          ? { label: latest.label ?? "", error: latest.error ?? "" }
-          : null,
-        rows: rows.map((entry) => ({
-          key: versionKey(entry),
-          version: entry.version,
-          active: entry.active,
-          name: entry.name,
-          note: entry.note,
-          current: entry.current,
-          at:
-            selection.offered === null
-              ? entry.current
-              : entry.comparable && entry.revision === selection.offered,
-          comparable: entry.comparable,
-          comparing: selection.on && selection.base === entry.revision,
-        })),
-        token: picker.token,
-      },
-      heardVersions,
-    );
+    return {
+      failed: latest.failed
+        ? { label: latest.label ?? "", error: latest.error ?? "" }
+        : null,
+      rows: rows.map((entry) => ({
+        key: versionKey(entry),
+        version: entry.version,
+        active: entry.active,
+        name: entry.name,
+        note: entry.note,
+        current: entry.current,
+        at:
+          selection.offered === null
+            ? entry.current
+            : entry.comparable && entry.revision === selection.offered,
+        comparable: entry.comparable,
+        comparing: selection.on && selection.base === entry.revision,
+      })),
+      token: picker.token,
+    };
   }
   /** @param {import("./versions-list.js").VersionsListEvents} event */
   function heardVersions(event) {
     if (event._tag === "RequestedShow") showVersion(event);
     else putAwayThen(() => versionPicker.compare(event.version));
   }
-  // The errors the user has met, which the Errors list draws (panel/errors-list.js) from
+  // The errors the user has met, which the Errors list draws (panel/errors-list.ts) from
   // the errors it opened with, each as it stands now, with what a copy adds after each:
   // what About this page copies to say which page, Leaf and agent session the page runs
   // as (page-about.js).
-  /** @param {RouteFor<"errors">} route */
-  function errorsList({ errors }) {
+  /** @param {RouteFor<"errors">} route @returns {import("./errors-list.js").ErrorsListProps} */
+  function errorsProps({ errors }) {
     const live = new Set(errorsReading().map((error) => error.id));
     const rows = errors.map((error) => ({
       id: error.id,
@@ -3276,7 +3205,7 @@ export function createFloatingPanel({
           .map((entry) => entry.copies)
           .join("\n\n")
       : null;
-    return drawnView("errors", ErrorsList, { rows, details }, heardErrors);
+    return { rows, details };
   }
   // What the Errors list tells: an error's press, which puts the list away and runs it,
   // and a dismissal, which the list stands without from then on.
@@ -3433,36 +3362,37 @@ export function createFloatingPanel({
     opening.drawnDrafts = null;
     // The paint stands the list's walk on the row it lands on: a rove after it would
     // take back the stop the paint first gave another row, a write that changes nothing.
-    landingKeys = keys;
-    paint();
-    landingKeys = null;
-    const row = threadRows().find((candidate) => {
-      const key = candidate.getAttribute("data-lf-key");
-      return key !== null && keys.has(key);
+    pendingLandingKeys = keys;
+    const targetOpening = opening;
+    const intent = retainUserIntent();
+    void paint().then(() => {
+      if (opening !== targetOpening || !intent()) return;
+      const row = threadRows().find((candidate) => {
+        const key = candidate.getAttribute("data-lf-key");
+        return key !== null && keys.has(key);
+      });
+      if (!row) return;
+      scrollIntoView(row, { block: "nearest" });
+      if (carried) focusDestination(row, "move");
     });
-    if (!row) return null;
-    scrollIntoView(row, { block: "nearest" });
-    if (carried) focusDestination(row, "move");
     return null;
   }
-  // The notice while the list holds a row, else nothing.
-  function joinedTemplate() {
-    if (!showing({ view: "threads" })) return nothing;
+  // The notice node while the list holds a row, else null.
+  function joinedNoticeNode() {
+    if (!showing({ view: "threads" })) return null;
     const { joined } = threadsListing();
     const drafts = draftsListing().joined.length;
     const facts = [
       ...(drafts ? [counted(drafts, "new draft")] : []),
       ...joinedFacts(joined),
     ];
-    if (!facts.length) return nothing;
+    if (!facts.length) return null;
     joinedNotice.set({
       text: newsCount(joined.length + drafts),
       label: facts.join(" · "),
       open: showJoined,
     });
-    return html`<span class="lf-fp-joined"
-      ><span class="lf-fp-news-outlet">${joinedNotice.node}</span></span
-    >`;
+    return joinedNotice.node;
   }
   // What left a list stands folded under one heading, its name and count, which the
   // user unfolds, so a page whose conversations have all settled takes one row rather
@@ -3836,13 +3766,14 @@ export function createFloatingPanel({
       drawn: threadDrawn(thread, view, outlet),
     });
   }
-  // A deliberate view change shows the reader the whole current thread.
+  // A deliberate view change shows the reader the whole current thread once the view
+  // that holds its outlet has committed.
   function present({ release = false } = {}) {
     if (!presentation) return Promise.resolve();
-    return presentation
-      .update({ release })
+    return whenCommitted()
+      .then(() => presentation?.update({ release }))
       .then(() => {
-        if (holdRoom()) paint();
+        if (holdRoom()) return paint();
       })
       .catch(() => {});
   }
@@ -3919,13 +3850,6 @@ export function createFloatingPanel({
   declareView(head);
   declareView(replyOutlet);
 
-  function threadView() {
-    return html`<div
-      class="lf-fp-messages lf-fp-outlet"
-      data-lf-reflow="append"
-    ></div>`;
-  }
-
   // ---------- On: obligations answered where they are read ----------
   // The lists are the publisher's (`readQueues`): what waits on the user and on the
   // agent, a tab each. The view has no name of its own: its title is the open tab's.
@@ -4000,8 +3924,14 @@ export function createFloatingPanel({
       open({ view: "queue" });
       return;
     }
-    paint();
-    focusView(trail.value.at(-1), null);
+    const route = trail.value.at(-1);
+    const targetOpening = opening;
+    const byPress = pressLed();
+    const intent = retainUserIntent();
+    void paint().then(() => {
+      if (opening === targetOpening && trail.value.at(-1) === route && intent())
+        focusView(route, null, null, "reply", byPress);
+    });
   }
   // An On list's empty text (state/queues.js, `emptyOnList`), a sentence but for the
   // ellipsis of one still loading.
@@ -4071,42 +4001,6 @@ export function createFloatingPanel({
       : null,
   );
 
-  // ---------- choosing an arrangement ----------
-  // A view's choice among its arrangements, at its foot: a symbol, as Leaf's controls
-  // are (browser/AGENTS.md, "Controls are few and quiet"), over the platform's own select, which
-  // a key, a pointer and a finger each open on its list of words, the chosen one
-  // checked. The select stands unseen over the symbol, so it is what each of them
-  // presses; its name and choice are the tooltip. The choice is kept for every page,
-  // and the view fits what it then shows. The user chose the symbol over
-  // the select showing its chosen word, bordered or not.
-  /** @template {string} T @param {{label: string, values: readonly T[], name: (value: T) => string,
-   * current: T, choose: (value: T) => unknown}} options */
-  const chooser = ({ label, values, name, current, choose }) =>
-    html`<span
-      class="lf-fp-chooser"
-      .lfPreview=${() => ({ name: `${label}: ${name(current)}` })}
-      >${actionTemplate("arrange", "lf-action-icon")}<select
-        aria-label=${label}
-        .value=${live(current)}
-        @change=${(/** @type {Event & {currentTarget: HTMLSelectElement}} */ event) => {
-          const option = values.find((value) => value === event.currentTarget.value);
-          if (option === undefined)
-            throw new Error("Panel arrangement selection has no declared option");
-          choose(option);
-          refit();
-          fromTop = true;
-          paint();
-        }}
-      >
-        ${values.map(
-          (value) =>
-            html`<option value=${value} ?selected=${value === current}>
-              ${name(value)}
-            </option>`,
-        )}
-      </select></span
-    >`;
-
   // ---------- the plan ----------
   // What each state reads as to assistive tech, which hears no mark.
   // A step's face: where it stands, and for a done one how it ended.
@@ -4160,14 +4054,19 @@ export function createFloatingPanel({
               ${offeredAction("inline", "lf-fp-plan-tag")}
               @click=${() => {
                 chooseQueueTab("you");
-                paint();
-                // The pressed step leaves with the plan, so focus moves to the list
-                // it turned to rather than falling to the page.
-                const tab = controls.querySelector(
-                  '.lf-fp-filters [aria-pressed="true"]',
-                );
-                if (!tab) throw new Error("On Me has no active tab after selecting it");
-                focusDestination(tab, "move");
+                const targetOpening = opening;
+                const intent = retainUserIntent();
+                void paint().then(() => {
+                  if (opening !== targetOpening || !intent()) return;
+                  // The pressed step leaves with the plan, so focus moves to the list
+                  // it turned to rather than falling to the page.
+                  const tab = controls.querySelector(
+                    '.lf-fp-filters [aria-pressed="true"]',
+                  );
+                  if (!tab)
+                    throw new Error("On Me has no active tab after selecting it");
+                  focusDestination(tab, "move");
+                });
               }}
             >
               On Me
@@ -4261,10 +4160,15 @@ export function createFloatingPanel({
   /** @param {string} key */
   function foldItem(key) {
     toggleItem(key);
-    const line = shownView()?.querySelector(
-      `.lf-fp-on-item[data-lf-key="${CSS.escape(key)}"] .lf-fp-on-line`,
-    );
-    if (line) focusDestination(line, "return");
+    const targetOpening = opening;
+    const intent = retainUserIntent();
+    void whenCommitted().then(() => {
+      if (opening !== targetOpening || !intent()) return;
+      const line = shownView()?.querySelector(
+        `.lf-fp-on-item[data-lf-key="${CSS.escape(key)}"] .lf-fp-on-line`,
+      );
+      if (line) focusDestination(line, "return");
+    });
   }
   // A card opening or folding changes the view's height only by what the list makes
   // it: opened, by what the card lacks below the view's foot, and folded, by the room
@@ -4712,11 +4616,24 @@ export function createFloatingPanel({
   // its rows keyed inside it. A row that moves to another group, as an item the agent
   // starts or finishes does, is drawn afresh there, and the paint's hold puts focus back
   // on the row carrying its key (`paintNow`, dom/focus.js `holdFocus`).
+  /** Evaluates keyed Lit row templates synchronously inside the signal effect so any
+   *  signal a row reads (such as the relative-age clock) subscribes before `PresentView`
+   *  commits on a microtask, while `repeat` still reconciles each row by key.
+   * @template T
+   * @param {readonly T[]} items @param {(item: T) => unknown} keyOf @param {(item: T) => unknown} draw */
+  function keyedRows(items, keyOf, draw) {
+    const drawn = items.map((item) => ({ key: keyOf(item), template: draw(item) }));
+    return repeat(
+      drawn,
+      ({ key }) => key,
+      ({ template }) => template,
+    );
+  }
   /** @template T
    * @template {{key: string | Element, title: string, items: readonly T[], count?: number, folds?: boolean}} G
    * @param {readonly G[]} groups @param {(item: T) => unknown} keyOf @param {(item: T, group: G) => unknown} line */
   function bandedGroups(groups, keyOf, line) {
-    return repeat(
+    return keyedRows(
       groups,
       (group) => group.key,
       (group) => {
@@ -4730,7 +4647,7 @@ export function createFloatingPanel({
                   <span class="lf-row-main">${group.title}</span
                   ><span class="lf-row-end">${count}</span>
                 </h3>`
-          }${folded ? nothing : repeat(group.items, keyOf, (item) => line(item, group))}
+          }${folded ? nothing : keyedRows(group.items, keyOf, (item) => line(item, group))}
         </section>`;
       },
     );
@@ -4988,7 +4905,7 @@ export function createFloatingPanel({
     const rows = leavesRows(runtime.state);
     if (!rows.length) return html`<p class="lf-rows-empty">No pages are live.</p>`;
     return html`<div class="lf-fp-list">
-      ${repeat(
+      ${keyedRows(
         rows,
         (row) => row.key,
         (row) => {
@@ -5027,56 +4944,6 @@ export function createFloatingPanel({
   }
 
   // ---------- the head and the controls: the view's name, and its presses ----------
-  // A tab with a count (`count(name)` a number rather than null) says it even at zero,
-  // in a quieter ink, in a room kept for two digits, so news changing the count moves
-  // no tab beside it and no tab stands with a blank where its count would go.
-  // Rejected: a blank at zero, which reads as a gap after the word, and the word
-  // centred in a room wider on both sides, which stood it off centre once it had a
-  // count, as On Me nearly always does. An empty gap stands between two tabs, for the
-  // strip's gutter track (floating-panel.css, `.lf-fp-filters`). A tab the view doesn't
-  // show names the Go-to door that opens it (`door`), so it previews the door's keys,
-  // such as `g A` on On <agent>'s, where they would press it from where the user is,
-  // and wears the door's key as its Go-to chip (`data-lf-command`), so the user meets
-  // the key where they reach for the list. A tab is named by the words it shows, its
-  // list and its count, as "Threads 2", so a user who speaks what they see reaches it
-  // (WCAG 2.5.3, Label in Name), while its preview's keys follow the list's name alone,
-  // "Threads", not "Threads 2". Rejected: the list's name alone with the count as its
-  // description, which left the count out of the name the user speaks.
-  /** @template {string} T @param {readonly T[]} names @param {T} current
-   * @param {(name: T) => string} label @param {(name: T) => unknown} choose
-   * @param {(name: T) => number | null} count @param {(name: T) => string | null} door */
-  const tabs = (names, current, label, choose, count, door) =>
-    html`<div class="lf-fp-filters" data-lf-scroll role="group" aria-label="Show">
-      ${names.map((name, at) => {
-        const counted = count(name);
-        const gap = at ? html`<span class="lf-fp-tab-gap"></span>` : nothing;
-        const opens = current === name ? null : door(name);
-        return html`${gap}<button
-            type="button"
-            ${offeredAction("word", "lf-fp-tab")}
-            aria-pressed=${String(current === name)}
-            data-lf-command=${opens ?? nothing}
-            .lfPreview=${() => {
-              const steps = opens ? commandBindingsNow(opens) : [];
-              return steps.length ? { name: label(name), keys: [steps] } : null;
-            }}
-            @click=${() => {
-              refit();
-              choose(name);
-            }}
-          >
-            <span class="lf-fp-tab-words"
-              >${label(name)}${
-                counted === null
-                  ? nothing
-                  : html` <span class="lf-fp-count" ?data-lf-zero=${!counted}
-                      >${counted}</span
-                    >`
-              }</span
-            >
-          </button>`;
-      })}
-    </div>`;
   // Threads' own search, which its search button and `/` in Threads open: a fresh
   // search the first time, and the one standing, words kept, after that.
   function findThreads() {
@@ -5090,45 +4957,35 @@ export function createFloatingPanel({
   }
   // The view's head line, in two parts. First its name: the way back to the list it
   // opened over, a ‹ alone that names that list as its tooltip; the view's name
-  // (`VIEWS`, `title`, `head` and `quiet`), which for a thread says whether a title is on
-  // its way (`viewHeading`); and the facts the view states after it. Then the view's
-  // presses, ended by its Close where the view has no tabs (`closeAtFoot`). A view's
-  // `presses` gives both its facts and its presses.
-  /** @param {PanelRoute} top @param {unknown} close */
-  const headTemplate = (top, close) => {
+  // (`VIEWS`, `title`, and `quiet`), which for a thread says whether a title is on its
+  // way (`threadHeadingWords` / `viewHeadingNodes`); and the facts the view states after
+  // it. Then the view's presses, ended by its Close where the view has no tabs
+  // (`closeAtFoot`).
+  /** @param {PanelRoute} top @param {boolean} closeAtFoot
+   * @param {PanelSearch | typeof threadSearch | null} search
+   * @returns {import("./panel-view.js").PanelHeadProps} */
+  function headProps(top, closeAtFoot, search) {
     const view = viewOf(top);
     const parent = trail.value.at(-2);
-    const { facts = nothing, presses = nothing } = view.presses?.(top) ?? {};
-    return html`<div class="lf-fp-name">
-        ${
-          parent
-            ? html`<button
-                type="button"
-                ${offeredAction("symbol", "lf-fp-back", `Back to ${titleOf(parent)}`, {
-                  action: "back",
-                })}
-                @click=${back}
-              ></button>`
-            : nothing
-        }
-        <h2 class=${view.quiet?.(top) ? "lf-fp-title lf-quiet" : "lf-fp-title"}>
-          ${(view.head ?? view.title)(top)}
-        </h2>
-        ${facts}
-      </div>
-      ${
-        presses === nothing && close === nothing
-          ? nothing
-          : html`<div class="lf-fp-aux">${presses}${close}</div>`
-      }`;
-  };
-  // A view's foot, as its head line is in two parts: its tabs (`VIEWS`, `controls`),
-  // then what stands beside them, ended by its Close; a view with none has no foot.
-  /** @param {PanelRoute} top @param {unknown} close */
-  function controlsTemplate(top, close) {
-    const { crumb = nothing, aux = nothing } = viewOf(top).controls?.(top) ?? {};
-    return html`<div class="lf-fp-crumb">${crumb}</div>
-      <div class="lf-fp-aux">${aux}${close}</div>`;
+    const thread = top.view === "thread" ? threadOf(top) : null;
+    let onPage = null;
+    if (thread) {
+      const inMessage = Boolean(placedAt(thread.id)?.message);
+      opening.onPageSeat ||=
+        Boolean(thread.anchor) && (inMessage || showsOnPage(thread.key));
+      if (opening.onPageSeat) onPage = { inMessage, disabled: !thread.anchor };
+    }
+    return {
+      threadId: thread?.id ?? null,
+      backLabel: parent ? `Back to ${titleOf(parent)}` : null,
+      title: titleOf(top),
+      threadHeading: thread ? threadHeadingWords(thread) : null,
+      quiet: Boolean(view.quiet?.(top)),
+      threadKey: thread?.key ?? null,
+      onPage,
+      showClose: !closeAtFoot,
+      closeUnoffered: Boolean(search) && !menuSearching() && closeAtFoot,
+    };
   }
   // The On view's tabs: the menu, the two lists and Threads, at the controls' start,
   // where every other view's way back stands, since they name the view. The menu and
@@ -5137,18 +4994,18 @@ export function createFloatingPanel({
   // over a menu of its own standing over the leaf, which reaches neither list nor
   // Threads; the leaf opens the view on it, or on the list its marks point at.
   const TAB_LABELS = Object.freeze({ menu: "Menu", threads: "Threads" });
-  /** @param {"menu" | "you" | "agent" | "threads"} current */
-  function onTabs(current) {
+  /** @param {"menu" | "you" | "agent" | "threads"} current
+   * @returns {import("./panel-view.js").PanelControlsProps["tabs"]} */
+  function onTabsProps(current) {
     const lists = queueLists();
     // A list is counted once the server's reading is in, as Threads is (`openCount`),
     // so no tab says 0 of a list the page can't read yet or offline.
     const counted = readQueues().phase === "ready";
-    return tabs(
-      ON_TABS,
-      current,
-      (tab) => (tab === "menu" || tab === "threads" ? TAB_LABELS[tab] : tabLabel(tab)),
-      onTab,
-      (tab) =>
+    return ON_TABS.map((tab) => ({
+      id: tab,
+      label: tab === "menu" || tab === "threads" ? TAB_LABELS[tab] : tabLabel(tab),
+      current: current === tab,
+      count:
         tab === "menu"
           ? null
           : tab === "threads"
@@ -5156,8 +5013,8 @@ export function createFloatingPanel({
             : counted
               ? lists[tab].length
               : null,
-      (tab) => (tab === "menu" ? null : ON_DOORS[tab]),
-    );
+      command: current === tab || tab === "menu" ? null : ON_DOORS[tab],
+    }));
   }
   // A tab keeps the user on it, as turning between the lists always has, so the press
   // that stands Threads in the list's place leaves focus on the Threads tab.
@@ -5173,105 +5030,48 @@ export function createFloatingPanel({
       open({ view: "queue" }, { replace: true, focus: false });
     else if (turned) paint();
   }
-  // Threads' tabs and its search.
-  function threadsControls() {
+  // A view's foot, as its head line is in two parts: its tabs, then what stands beside
+  // them, ended by its Close; a view outside ON_VIEW has no foot.
+  /** @param {PanelRoute} top @param {PanelSearch | typeof threadSearch | null} search
+   * @returns {import("./panel-view.js").PanelControlsProps} */
+  function controlsProps(top, search) {
+    const current =
+      top.view === "queue" ? queueTab : top.view === "threads" ? "threads" : "menu";
+    /** @type {import("./panel-view.js").PanelControlsProps["aux"]} */
+    let aux = null;
+    if (top.view === "threads") {
+      aux = { kind: "find", pressed: searching };
+    } else if (top.view === "queue") {
+      if (queueTab === "you") {
+        const grouping = onMe.grouping();
+        aux = {
+          kind: "chooser",
+          label: "Group On Me",
+          current: grouping,
+          currentName: groupingLabel(grouping),
+          options: ON_ME_GROUPINGS.map((value) => ({
+            value,
+            label: groupingLabel(value),
+          })),
+        };
+      } else {
+        const currentLayout = layoutOf();
+        aux = {
+          kind: "chooser",
+          label: `Show On ${agentName()} as`,
+          current: currentLayout,
+          currentName: capitalized(currentLayout),
+          options: AGENT_LAYOUTS.map((value) => ({
+            value,
+            label: capitalized(value),
+          })),
+        };
+      }
+    }
     return {
-      crumb: onTabs("threads"),
-      aux: html`<button
-        type="button"
-        ${offeredAction("symbol", "", "Find a thread or message", { action: "find" })}
-        aria-pressed=${String(searching)}
-        @click=${() => {
-          if (!searching) {
-            findThreads();
-            return;
-          }
-          closeThreadSearch();
-        }}
-      ></button>`,
-    };
-  }
-  function queueControls() {
-    // The view's chooser follows its tabs.
-    return {
-      crumb: onTabs(queueTab),
-      aux:
-        queueTab === "you"
-          ? chooser({
-              label: "Group On Me",
-              values: ON_ME_GROUPINGS,
-              name: groupingLabel,
-              current: onMe.grouping(),
-              choose: onMe.choose,
-            })
-          : chooser({
-              label: `Show On ${agentName()} as`,
-              values: AGENT_LAYOUTS,
-              name: capitalized,
-              current: layoutOf(),
-              choose: agentLayout.write,
-            }),
-    };
-  }
-  // A thread's parts of its head line: the place of its held news after its name, and
-  // its presses, between the places of Next unread and its Resolve, which the thread
-  // draws in all of them.
-  /** @param {RouteFor<"thread">} route */
-  function threadPresses(route) {
-    const thread = threadOf(route);
-    if (!thread) return {};
-    // Resolve, and Reopen in its place, is the thread's own, which it draws in the place
-    // last on the line, before Close (`nominateThread`), as a card's head draws it.
-    // A thread about an element an agent sent in a message stands in that message
-    // (annotations/anchor-placement.js), so its way there is Show in message, which opens the
-    // message's thread here on that element (records/thread/destination.js,
-    // `openThreadSubject`).
-    const inMessage = Boolean(placedAt(thread.id)?.message);
-    // A thread the destinations handed the panel as their last resort, whose place the
-    // page draws nowhere, has no page to show (records/thread/destination.js, `showsOnPage`).
-    // One the page shows only the place of, as a window with no room for the rail does,
-    // goes there.
-    opening.onPageSeat ||=
-      Boolean(thread.anchor) && (inMessage || showsOnPage(thread.key));
-    // Next unread stands first, in a place of its own the thread draws it in.
-    const presses = html`${keyedBy(
-      thread.key,
-      html`<span class="lf-fp-unread-outlet"></span>`,
-    )}${
-      opening.onPageSeat
-        ? html`<button
-            type="button"
-            ${
-              inMessage
-                ? offeredAction("symbol", "lf-fp-on-page", "Show in message", {
-                    action: "show",
-                  })
-                : // The press that moves the thread to Leaf's other place for it
-                  // (`lf-thread-move`, records/thread/selectors.js), which `p` presses.
-                  offeredAction("symbol", "lf-fp-on-page lf-thread-move", undefined, {
-                    action: "show-on-page",
-                  })
-            }
-            .lfPreview=${() =>
-              !inMessage && wouldChoose(false)
-                ? { detail: [`${BESIDE_PASSAGES} from now on`] }
-                : null}
-            data-lf-carry="show"
-            ?disabled=${!thread.anchor}
-            ?data-lf-unoffered=${!thread.anchor}
-            @click=${() => {
-              if (inMessage)
-                void openThreadSubject(thread.id, { intent: retainUserIntent() });
-              else showOnPage(thread.key);
-            }}
-          ></button>`
-        : nothing
-    }${keyedBy(thread.key, html`<span class="lf-fp-thread-controls"></span>`)}`;
-    return {
-      facts: html`<span class="lf-fp-facts"
-        >${keyedBy(thread.key, html`<span class="lf-fp-news-outlet"></span>`)}</span
-      >`,
-      presses,
+      tabs: onTabsProps(current),
+      aux,
+      closeUnoffered: Boolean(search) && !menuSearching(),
     };
   }
 
@@ -5289,30 +5089,97 @@ export function createFloatingPanel({
   }
 
   // A paint can blur what it removes, and the blur asks for a paint; that one runs
-  // once this has finished rather than inside it. Every paint runs through the panel's
-  // Lit host, so the readings it draws repaint it whichever input
-  // asked for the paint.
+  // once this has finished rather than inside it. Every live paint runs inside one
+  // Preact signal effect so the readings it draws repaint the panel when any signal
+  // moves, and commits asynchronously through `FloatingPanelView`.
+  let mounted = false;
+  let scheduled = false;
+  /** @type {(() => void) | null} */
+  let stopWatching = null;
+  /** @type {(() => void) | null} */
+  let releaseRender = null;
   let painting = false;
   let again = false;
+  let commitSeq = 0;
+  /** @type {Promise<void>} */
+  let commitPromise = Promise.resolve();
+  /** @type {{view: HTMLElement, restore: ReturnType<typeof holdFocus>} | null} */
+  let pendingHold = null;
+  let pendingLeaveReply = false;
+  /** @type {Set<string> | null} */
+  let pendingLandingKeys = null;
+  /** @type {(() => void) | null} */
+  let pendingHandoff = null;
+  /** @type {(() => void) | null} */
+  let releaseHandoffHold = null;
+  const releaseHandoff = () => {
+    const release = releaseHandoffHold;
+    releaseHandoffHold = null;
+    release?.();
+  };
+  const holdPanelRendering = () => {
+    if (mounted && !releaseRender) releaseRender = holdRendering();
+  };
+  const releasePanelRendering = () => {
+    if (!releaseRender) return;
+    const release = releaseRender;
+    releaseRender = null;
+    release();
+  };
+  function whenCommitted() {
+    return commitPromise;
+  }
+  function schedulePaint() {
+    if (scheduled || !mounted) return;
+    scheduled = true;
+    holdPanelRendering();
+    queueMicrotask(() => {
+      if (!scheduled) return;
+      scheduled = false;
+      paint();
+    });
+  }
   function paint() {
-    if (painting) again = true;
-    else {
-      host.requestUpdate();
-      host.performUpdate();
+    if (!mounted) return commitPromise;
+    if (painting) {
+      again = true;
+      return commitPromise;
     }
+    scheduled = false;
+    holdPanelRendering();
+    let first = true;
+    stopWatching?.();
+    try {
+      stopWatching = effect(() => {
+        if (!first) {
+          schedulePaint();
+          return;
+        }
+        first = false;
+        paintPanel();
+      });
+    } catch (error) {
+      releasePanelRendering();
+      releaseHandoff();
+      throw error;
+    }
+    return commitPromise;
   }
   function paintPanel() {
     draws += 1;
     painting = true;
+    /** @type {Promise<void>} */
+    let drawn;
+    /** @type {Opening} */
+    let paintedOpening;
     try {
       // A thread's view draws a thread of the reading. One the reading no longer holds,
       // as a refused send's or an undone comment's, leaves it nothing to draw, so it goes
       // with its thread, as a card does (margin-projection.js), whoever opened it.
       const top = trail.value.at(-1);
       if (top?.thread && !threadOf(top)) close();
-      paintNow();
-      if (holdRoom()) paintNow();
-      if (holdMenu()) paintNow();
+      paintedOpening = opening;
+      drawn = paintNow();
     } finally {
       painting = false;
     }
@@ -5321,10 +5188,31 @@ export function createFloatingPanel({
       paintPanel();
       return;
     }
-    seatOnItems();
-    fitOpened();
-    showFromTop();
-    landWalked();
+    const mySeq = ++commitSeq;
+    commitPromise = drawn.then(
+      () => {
+        if (commitSeq !== mySeq) return commitPromise;
+        try {
+          afterCommit(paintedOpening);
+          if (commitSeq === mySeq && pendingHandoff) {
+            const finish = pendingHandoff;
+            pendingHandoff = null;
+            finish();
+          }
+        } catch (error) {
+          if (commitSeq === mySeq && !scheduled) releasePanelRendering();
+          releaseHandoff();
+          throw error;
+        }
+        if (commitSeq !== mySeq) return commitPromise;
+        if (!scheduled) releasePanelRendering();
+      },
+      (error) => {
+        if (commitSeq === mySeq && !scheduled) releasePanelRendering();
+        releaseHandoff();
+        throw error;
+      },
+    );
   }
   // A card's seat is the height it first stands at once its message is drawn; a card
   // whose message Leaf's reader has not drawn yet asks it to (`nominate`), once, and
@@ -5399,7 +5287,6 @@ export function createFloatingPanel({
   }
   function paintNow() {
     const top = trail.value.at(-1) ?? null;
-    const drawing = opening;
     const search = activeSearch();
     const folded = prefs().rest === "mark" && !top && !search;
     keeps(host, "data-lf-search", searchModeOf(search) || null);
@@ -5408,14 +5295,17 @@ export function createFloatingPanel({
     markResolved(
       top?.thread ? (opening.resolved ?? Boolean(threadOf(top)?.resolved)) : false,
     );
-    // Capture native focus before Lit commits the next view and editor.
-    const heldView = shownView();
-    const focusHold = heldView
-      ? { view: heldView, restore: holdFocus(heldView, { key: "data-lf-key" }) }
-      : null;
+    // Capture native focus on the first paint of a batch before Effect UI commits the
+    // next view and editor.
+    if (!pendingHold) {
+      const heldView = shownView();
+      const restore = heldView ? holdFocus(heldView, { key: "data-lf-key" }) : null;
+      if (heldView && restore) pendingHold = { view: heldView, restore };
+    }
     const replying = Boolean(top?.thread);
     const leavesReply = !replying && editorSeat.contains(replyOutlet);
     const hadEditorFocus = currentLocationIn(editorSeat);
+    if (leavesReply && hadEditorFocus && !search) pendingLeaveReply = true;
     const heading = threadOf(top)?.id ?? null;
     keeps(replyOutlet, "data-lf-thread", heading);
     keeps(replyOutlet, "data-lf-thread-view", heading === null ? null : "");
@@ -5427,7 +5317,6 @@ export function createFloatingPanel({
     const posture = (name, value) => {
       if (!rowPress) keeps(host, name, value);
     };
-    const caretLands = caretToField && !replying && !search;
     const words = Boolean(draftOf(input));
     drafted = words;
     drawnWriting = writesIn(input);
@@ -5447,23 +5336,18 @@ export function createFloatingPanel({
     const gestures = beat !== answered ? moment : null;
     answered = beat;
 
-    render(panelTemplate(), host);
+    const drawn = panelView.draw(panelProps());
     noteDrawnRows();
     if (gestures) gestureLeaf(gestures);
-
+    return drawn;
+  }
+  /** @param {Opening} drawing */
+  function afterCommit(drawing) {
     // Geometry, native focus and reading regions consume the committed tree.
     for (const copy of copyItems.values()) if (!copy.isConnected) copy.remove();
-    // A view Effect UI draws (`drawnView`) commits its first draw as it mounts and the
-    // props a later paint gives it in Effect UI's flush, so where this paint gave a
-    // standing one new props, the hold puts the user back, and the rows take their one
-    // stop, once that draw commits, unless the view has gone by then.
-    const settles = redrawn;
-    redrawn = false;
-    const restoreHold = () => {
-      if (focusHold && focusHold.view === shownView())
-        focusHold.restore?.(focusHold.view);
-    };
-    if (!settles) restoreHold();
+    const hold = pendingHold;
+    pendingHold = null;
+    if (hold && hold.view === shownView()) hold.restore?.(hold.view);
     drawing.drawn = true;
     regionViews();
     const contents = viewContents();
@@ -5474,41 +5358,45 @@ export function createFloatingPanel({
         for (const box of [contents.outlet, contents.view]) fit.observe(box);
       fitted = outlet;
     }
+    const top = trail.value.at(-1) ?? null;
     const declaredAt = top ? viewOf(top).at : undefined;
     // A notice's landing outranks the focused row, so its paint stands the walk on the
     // landing in one write; `showJoined` then moves focus there where it stood in the
-    // list or on the notice. The walk may wait for a draw, so it keeps the landing this
-    // paint was given rather than reading `landingKeys`, which `showJoined` clears.
-    const landing = landingKeys;
-    const roveRows = () => {
-      const listed = roveTargets();
-      rove(
-        listed,
-        listed.find((row) => {
-          const key = row.dataset.lfKey;
-          return key !== undefined && landing?.has(key);
-        }) ??
-          listed.find((row) => row === focused()) ??
-          listed.find((row) => row.getAttribute("tabindex") === "0") ??
-          (declaredAt ? listed.find((row) => row.matches(declaredAt)) : undefined) ??
-          listed[0],
-      );
-    };
-    const painted = opening;
-    if (!settles) roveRows();
-    else
-      void Promise.all(
-        [...painted.views.values()].map(({ view }) => view.committed()),
-      ).then(() => {
-        if (opening !== painted) return;
-        restoreHold();
-        roveRows();
-      });
-    if (leavesReply && hadEditorFocus && !search) focusDestination(leaf, "return");
-    if (caretLands) {
+    // list or on the notice.
+    const landing = pendingLandingKeys;
+    pendingLandingKeys = null;
+    const listed = roveTargets();
+    rove(
+      listed,
+      listed.find((row) => {
+        const key = row.dataset.lfKey;
+        return key !== undefined && landing?.has(key);
+      }) ??
+        listed.find((row) => row === focused()) ??
+        listed.find((row) => row.getAttribute("tabindex") === "0") ??
+        (declaredAt ? listed.find((row) => row.matches(declaredAt)) : undefined) ??
+        listed[0],
+    );
+    const leaveReply = pendingLeaveReply;
+    pendingLeaveReply = false;
+    if (leaveReply && !top?.thread && !activeSearch()) focusDestination(leaf, "return");
+    if (caretToField && !top?.thread && !activeSearch()) {
       caretToField = false;
       focusDestination(pageEditor().input, "move");
     }
+    paintKeysWithin(host);
+
+    let repainted = false;
+    if (holdRoom()) repainted = true;
+    if (holdMenu()) repainted = true;
+    if (repainted) {
+      paint();
+      return;
+    }
+    seatOnItems();
+    fitOpened();
+    showFromTop();
+    landWalked();
   }
 
   // ---------- the field's presses ----------
@@ -5591,10 +5479,16 @@ export function createFloatingPanel({
     else if (opens === "threads") {
       refit();
       open({ view: "threads" });
+    } else if (pressLed() && !coarsePointer.matches) {
+      open({ view: "menu" }, { focus: false });
+      const targetOpening = opening;
+      const intent = retainUserIntent();
+      void whenCommitted().then(() => {
+        if (opening === targetOpening && menuSearching() && intent())
+          focusDestination(threadSearchInput, "move");
+      });
     } else {
       open({ view: "menu" });
-      if (pressLed() && !coarsePointer.matches)
-        focusDestination(threadSearchInput, "move");
     }
   }
   // What the leaf's marks count: what waits on the user, the threads with news, and the
@@ -5626,18 +5520,15 @@ export function createFloatingPanel({
   // them. The leaf's preview names what pressing it does (annotations/preview.js), and folded, says
   // the page's status under that, which the row and the menu already show unfolded; the
   // words keep still while they show, even as the live status ages.
-  function peekPresentation() {
+  /** @returns {import("./panel-view.js").PanelPeekProps | null} */
+  function peekProps() {
     const held = heldWords.value;
     const notice = passing();
     const telling = (held || notice) && host.dataset.lfRest === "mark";
-    return {
-      content: !telling
-        ? nothing
-        : held
-          ? heldParts(held)
-          : voiced(noticeWords(notice ?? "")),
-      shown: Boolean(telling),
-    };
+    if (!telling) return null;
+    if (held) return { kind: "held", words: held };
+    const words = noticeWords(notice ?? "");
+    return { kind: "notice", words: Array.isArray(words) ? words : [words] };
   }
   // The leaf's label carries the status's summary for a screen reader, which its
   // preview says in full, so the preview names the leaf in fewer words. A passing
@@ -5782,12 +5673,20 @@ export function createFloatingPanel({
     if (to === undefined) return;
     if (to === "menu" || to === "threads") query = "";
     onTab(to);
-    if (!strip) {
-      focusView(trail.value.at(-1), null);
-      return;
-    }
-    const pressed = controls.querySelector('.lf-fp-tab[aria-pressed="true"]');
-    if (pressed) focusDestination(pressed, "move");
+    const route = trail.value.at(-1);
+    const targetOpening = opening;
+    const byPress = pressLed();
+    const intent = retainUserIntent();
+    void whenCommitted().then(() => {
+      if (opening !== targetOpening || trail.value.at(-1) !== route || !intent())
+        return;
+      if (!strip) {
+        focusView(route, null, null, "reply", byPress);
+        return;
+      }
+      const pressed = controls.querySelector('.lf-fp-tab[aria-pressed="true"]');
+      if (pressed) focusDestination(pressed, "move");
+    });
   }
   keys(host, "In the floating panel", [
     ...rowWalk({
@@ -6009,7 +5908,7 @@ export function createFloatingPanel({
       heldCurrentLocation = readPlace(left);
     if (!inside && writesIn(fieldInput()) === drawnWriting) return;
     if (painting) again = true;
-    else host.requestUpdate();
+    else schedulePaint();
   });
   // A press away from the panel puts away what stands open above the row (dom/focus.js,
   // `onPressAway`). A press in a modal over the panel is not on the page (`overPanel`).
@@ -6248,12 +6147,17 @@ export function createFloatingPanel({
     if (!showing({ view: "queue" })) open({ view: "queue" }, { focus: false });
     opening.openItem = todo;
     fitting = true;
-    paint();
-    const view = shownView();
-    const line = view?.querySelector(
-      `.lf-fp-on-item[data-lf-key="${CSS.escape(todo)}"] .lf-fp-on-line`,
-    );
-    if (view) focusDestination(pressLed() || !line ? view : line, "move");
+    const targetOpening = opening;
+    const byPress = pressLed();
+    const intent = retainUserIntent();
+    void paint().then(() => {
+      if (opening !== targetOpening || !intent()) return;
+      const view = shownView();
+      const line = view?.querySelector(
+        `.lf-fp-on-item[data-lf-key="${CSS.escape(todo)}"] .lf-fp-on-line`,
+      );
+      if (view) focusDestination(byPress || !line ? view : line, "move");
+    });
   }
 
   // A live revision carries the thread open here, and where its view was read to,
@@ -6338,10 +6242,10 @@ export function createFloatingPanel({
 
   /** @param {Element} parent */
   function mount(parent) {
+    mounted = true;
     onPageModeEnter(({ keepsView }) => {
       if (!keepsView && trail.value.length) putAway();
     });
-    host.draw = paintPanel;
     parent.append(ground, host);
     follow.observe(card);
     // The window changed size, which the box's motion takes as it stands
@@ -6414,43 +6318,57 @@ export function createFloatingPanel({
     });
     // Upgrade turns the status to its loading words without a publication.
     document.addEventListener(UPGRADE, () => paint(), { once: true });
-    paint();
-    // The panel takes over the row the document served, and the field the held keys'
-    // words, in the frame the panel first draws (`heldWords`; bootstrap.js).
-    document.dispatchEvent(
-      new CustomEvent("lf-held-keys-seat", {
-        detail: {
-          /** @param {HeldWords | null} words */
-          show(words) {
-            heldWords.value = words;
-            if (words) announce(heldText(words));
-          },
-          // The served row's field, which the user may have written in before the
-          // panel stood (`initial`): its words go on in the page's field, a space
-          // after a draft the field holds, which the row didn't show, and the caret,
-          // if the user is in the textarea, with the selection where it stood. The
-          // caret moves while the textarea still stands, so a phone's keyboard has a
-          // field to stay up for.
-          /** @param {HTMLTextAreaElement} box */
-          write(box) {
-            const inBox = focused() === box;
-            if (!box.value && !inBox) return;
-            const input = pageEditor().input;
-            const draft =
-              box.value && /\S$/.test(input.value) ? `${input.value} ` : input.value;
-            if (box.value) input.edit(draft + box.value);
-            if (!inBox) return;
-            input.setSelectionRange(
-              draft.length + box.selectionStart,
-              draft.length + box.selectionEnd,
-              box.selectionDirection,
-            );
-            writeOnPage();
-            paint();
-          },
-        },
-      }),
-    );
+    releaseHandoffHold = holdRendering();
+    pendingHandoff = () => {
+      try {
+        // The panel takes over the row the document served, and the field the held keys'
+        // words, once the live editor stands in the row (`heldWords`; bootstrap.js).
+        document.dispatchEvent(
+          new CustomEvent("lf-held-keys-seat", {
+            detail: {
+              /** @param {HeldWords | null} words */
+              show(words) {
+                heldWords.value = words;
+                if (words) announce(heldText(words));
+              },
+              // The served row's field, which the user may have written in before the
+              // panel stood (`initial`): its words go on in the page's field, a space
+              // after a draft the field holds, which the row didn't show, and the caret,
+              // if the user is in the textarea, with the selection where it stood. The
+              // caret moves while the textarea still stands, so a phone's keyboard has a
+              // field to stay up for.
+              /** @param {HTMLTextAreaElement} box */
+              write(box) {
+                const inBox = focused() === box;
+                if (!box.value && !inBox) return;
+                const input = pageEditor().input;
+                const draft =
+                  box.value && /\S$/.test(input.value)
+                    ? `${input.value} `
+                    : input.value;
+                if (box.value) input.edit(draft + box.value);
+                if (!inBox) return;
+                input.setSelectionRange(
+                  draft.length + box.selectionStart,
+                  draft.length + box.selectionEnd,
+                  box.selectionDirection,
+                );
+                leavePageModes();
+                if (prefs().rest === "mark") prefs().setRest("row");
+                keeps(host, "data-lf-rest", "row");
+                if (trail.value.length) clearRow();
+                caretToField = false;
+                focusDestination(input, "move");
+                paint();
+              },
+            },
+          }),
+        );
+      } finally {
+        releaseHandoff();
+      }
+    };
+    void paint();
   }
 
   return {
@@ -6512,18 +6430,21 @@ export function createFloatingPanel({
       const top = trail.value.at(-1);
       const route = list && /** @type {PanelRoute} */ ({ view: list.view });
       const turned = list?.tab ? chooseQueueTab(list.tab) : false;
-      if (threadOf(top) && route && trail.value.at(-2)?.view === route.view) {
-        backTo(list, intent);
-        return;
-      }
+      if (threadOf(top) && route && trail.value.at(-2)?.view === route.view)
+        return backTo(list, intent);
       if (threadOf(top)) close();
-      if (route && !showing(route)) open(route);
-      if (!list) return;
+      if (route && !showing(route)) open(route, { focus: false });
+      if (!list) return whenCommitted();
       if (turned) paint();
       const drawn = present().then(
         () => new Promise((settled) => afterSettling(() => settled(undefined))),
       );
-      returnTo(list, from ? { view: "thread", thread: from } : null, drawn, intent);
+      return returnTo(
+        list,
+        from ? { view: "thread", thread: from } : null,
+        drawn,
+        intent,
+      );
     },
     listShown: () => {
       const top = trail.value.at(-1);

@@ -179,3 +179,5 @@ export const VersionsList = Html.component({
     );
   },
 });
+
+export { VersionsListEvents, VersionsListProps };

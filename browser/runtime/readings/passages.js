@@ -1676,8 +1676,10 @@ const isPair = (raw, i) =>
 // Reported is not the same as read. The runtime's chrome lives in the same document —
 // the floating panel, its views, the composer — and repaints on nearly
 // every gesture: one drag-select release wrote 38 records, every one of them under
-// `.lf-ui`, and each would have bought a walk the reading never needed. So a record counts
-// only where the reading reads, by the walk's own rules (`contextAt`) asked of the place
+// `.lf-ui`, and each would have bought a walk the reading never needed. Each such surface
+// is a Leaf surface (`LEAF_SURFACE`), in no document's reading (`readingDocument`), so its
+// records are not read. In a message, which the panel holds, a record counts only where
+// the message's reading reads, by the walk's own rules (`contextAt`) asked of the place
 // the change landed, rather than by a second list of what chrome looks like.
 //
 // `class` is in the filter for `.lf-ui` and for the `.lf-rendered` mark that silences a
@@ -1693,13 +1695,12 @@ const isPair = (raw, i) =>
 //
 // The pieces the page's reading is kept in (`Piece`) answer by one rule: a piece's own
 // change forgets that piece, and a piece that arrives or leaves forgets the reading it
-// stands in. So a record inside a part or a stretch forgets it wherever it lands, chrome
-// included, since a widget's chrome can hold words the walk reads through a declared
-// label, stage or slot (`hear`, `movesWalk`); a record outside every piece counts where
-// its place reads, and wherever what it puts in or takes out is or holds a piece
-// (`speaks`, `holdsPiece`). A message has no pieces, so the second half is the whole of
-// its rule: a change the watcher accepts there forgets the message's whole reading, and a
-// widget in a message stands in the panel's chrome, outside it.
+// stands in. So on the page a record forgets the piece it lands in wherever it lands,
+// chrome included (`hear`, `movesWalk`), since chrome can hold words the walk reads
+// through a declared label, stage or slot, and what a walk read there before the change
+// is gone by the time the record is read. A message has no pieces: a change its filter
+// accepts forgets the message's whole reading, and a widget in a message stands in the
+// panel's chrome, outside it.
 const NAMING_ATTRIBUTES = ["label", "aria-label", "alt", "for", "type"];
 const READING_MARKERS = [
   "class",
@@ -1754,31 +1755,14 @@ const holdsSaid = (node) =>
   (node.matches(SAID) || node.querySelector(SAID) !== null);
 // Whether a node can put words in the reading, standing where `read` says its document
 // reads (`readsIn` of its parent). A node that starts chrome (`chromeMark`) and holds no
-// label and no piece is silent wherever it goes, which is what the panel's re-rendered
-// rows are.
+// label is silent wherever it goes, which is what the panel's re-rendered rows are.
 const speaks = (node, read) =>
-  (read && !(isElement(node) && chromeMark(node) === true)) ||
-  holdsSaid(node) ||
-  holdsPiece(node);
-// A node that is or holds a part or a stretch: a piece arriving or leaving, which changes
-// the pieces the walk of its place leaves out, whatever chrome it comes or goes in.
-const holdsPiece = (node) => {
-  if (!isElement(node) || node.matches(LEAF_SURFACE)) return false;
-  const generation = registry.$layer?.generation;
-  if (!pieceTags || pieceTags.generation !== generation)
-    pieceTags = {
-      generation,
-      selector: [DATUM, ...Object.keys(registry.$modules ?? {})].join(", "),
-    };
-  return [node, ...node.querySelectorAll(pieceTags.selector)].some(
-    (element) => element.matches(DATUM) || isStretch(element),
-  );
-};
-let pieceTags = null;
-// Records are read when the queue drains rather than when they were written, so a place
-// is asked about as it stands now. That is still exact: a node that moved between the
-// page and the chrome left a childList record at its page end, which speaks either way.
-// `reads` is where the document the record landed in reads (`readsIn`).
+  (read && !(isElement(node) && chromeMark(node) === true)) || holdsSaid(node);
+// Whether a record in a message changes its reading. Records are read when the queue
+// drains rather than when they were written, so a place is asked about as it stands now.
+// That is still exact: a node that moved between the message's words and its chrome left
+// a childList record at its words' end, which speaks either way. `reads` is where the
+// message reads (`readsIn`).
 const changesTheReading = (record, reads) => {
   const { target } = record;
   if (record.type === "childList") {
@@ -1792,7 +1776,7 @@ const changesTheReading = (record, reads) => {
   return wasSaid || holdsSaid(target) || reads(target.parentNode);
 };
 // Whether a record moves what a walk reads where it lands, whatever chrome that is, as
-// every record in a piece is asked (`hear`).
+// every record on the page is asked (`hear`).
 const movesWalk = (record) =>
   record.type !== "attributes" || namesSettlement(record) || markerMoves(record);
 // A settlement is found by its holder's id (`retiredSlot`), so an id one names, coming or
@@ -2097,14 +2081,19 @@ function hear(records) {
     const scope = readingDocument(target);
     // Every record of the page's is read for the pieces it touches.
     if (!scope || (moved.has(scope) && scope !== page)) continue;
-    // A piece's own change forgets it wherever it lands in the piece; a record outside
-    // every piece counts where its place reads (`changesTheReading`).
-    const piece = scope === page && (readingPart(target) ?? readingStretch(target));
-    if (!(piece ? movesWalk(record) : changesTheReading(record, readsIn(scope))))
+    // On the page, a piece's own change forgets it wherever it lands in the piece; in a
+    // message, a record counts where its place reads (`changesTheReading`).
+    if (
+      !(scope === page ? movesWalk(record) : changesTheReading(record, readsIn(scope)))
+    )
       continue;
-    moved.add(scope);
+    // A record in what has since left the document forgets no piece: the record of its
+    // leaving, in this batch or an earlier one, forgets where it stood. The hearers still
+    // hear the text it took out, which may stand elsewhere in the page now (`written`).
+    const left = !target.isConnected;
+    if (!left) moved.add(scope);
     if (scope !== page) continue;
-    touch(record, beneath);
+    if (!left) touch(record, beneath);
     if (!keeping) continue;
     if (record.type === "characterData") written.add(target);
     if (record.type !== "childList") continue;

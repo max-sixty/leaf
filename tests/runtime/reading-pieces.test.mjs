@@ -396,11 +396,12 @@ for (const drawn of [false, true]) {
 // own, an inline one standing in a line, one after a break that waits for its words,
 // one holding nothing but a break between two runs of one line's words, one inside a
 // datum, a staged one whose slot shows its light children, an inline widget and a widget
-// among them; and widgets whose silent chrome holds words through a door, as package
+// among them; and widgets whose silent chrome holds words the walk reads, as package
 // authors may draw them: staged widgets, one with a status line beside it, a declared
 // label, a staged host whose slot shows a staged child, stages whose chrome holds the
 // slots that show their words, one of them bare text, a stage that wears chrome itself,
-// chrome another widget is put in, and chrome between two runs of a line's words.
+// chrome another widget is put in, and chrome between two runs of a line's words; and
+// chrome in the frame itself holding a declared label, a staged widget and a datum.
 const drawnPage = () => {
   freshVocabulary(true);
   document.body.innerHTML =
@@ -432,6 +433,12 @@ const drawnPage = () => {
     '<lf-w id="w18"><div id="dest4" class="lf-ui"></div></lf-w>' +
     '<lf-w id="w15"><div id="fb">foo<span class="lf-ui"><div id="mid"></div></span>bar' +
     "</div></lf-w>" +
+    '<div id="fw" class="lf-ui"><span id="said3" data-lf-said="">Frame caption</span>' +
+    '</div><lf-w id="w19"></lf-w>' +
+    '<p>Alpha</p><div class="lf-ui">' +
+    datum("fd", "Frame datum") +
+    '<div id="fedit"><lf-staged id="fstage"></lf-staged></div><div id="fdest"></div>' +
+    "</div><p>Beta</p>" +
     '<p id="outro">Outro</p></main>';
   const host = document.querySelector("#host");
   const staged = document.createElement("template");
@@ -464,6 +471,7 @@ const drawnPage = () => {
   by("host6").append("Shown words");
   stage("worn", "<b>Worn words</b>");
   stage("inner2", "<p>Second stage</p>");
+  stage("fstage", "<p>Frame stage</p>");
 };
 /** @param {string} markup */
 const fresh = (markup) => {
@@ -556,6 +564,33 @@ const drawnChanges = () => [
     () => {
       by("mid").setAttribute("data-lf-projection", "w");
       by("mid").setAttribute("data-lf-datum", "mid");
+    },
+  ],
+  [
+    "a declared label leaves the frame's chrome for a widget as its wrapper goes, unmarked",
+    () => {
+      const label = by("said3");
+      by("fw").remove();
+      by("w19").append(label);
+      label.removeAttribute("data-lf-said");
+    },
+  ],
+  [
+    "a datum in the frame's chrome unmarked",
+    () => by("fd").removeAttribute("data-lf-datum"),
+  ],
+  [
+    "an element over a staged widget in the frame's chrome made editable",
+    () => by("fedit").setAttribute("contenteditable", "true"),
+  ],
+  [
+    "a staged widget put in the frame's chrome",
+    () => {
+      const host = Object.assign(document.createElement("lf-staged"), { id: "fnew" });
+      const template = document.createElement("template");
+      template.innerHTML = "<p>New stage</p>";
+      shadowStage(host, [...template.content.childNodes]);
+      by("fdest").append(host);
     },
   ],
   [

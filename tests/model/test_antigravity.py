@@ -20,8 +20,10 @@ from interact_support import (
     serving,
 )
 
-from leaf.agents import inference
 from leaf.agents import wake as wake_model
+from leaf.agents.inference import antigravity as antigravity_inference
+from leaf.agents.inference import base as inference_base
+from leaf.agents.inference import dispatch as inference_dispatch
 from leaf.base import state as state_model
 from leaf.base.harnesses import antigravity as antigravity_model
 from leaf.commands import hooks as hooks_model
@@ -490,14 +492,14 @@ def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_
         )
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    result = inference.antigravity_generate(
+    result = antigravity_inference.antigravity_generate(
         "Comment text",
         tmp_path,
         schema=schema,
         instructions="Return a concise title.",
     )
     assert result["value"] == {"title": "Short thread title"}
-    assert result["model"] == inference.ANTIGRAVITY_MODEL
+    assert result["model"] == antigravity_inference.ANTIGRAVITY_MODEL
     assert result["usage"] == {"inputTokens": 110, "outputTokens": 9}
     assert isinstance(result["durationMs"], int)
     cmd, kwargs = seen[0]
@@ -505,12 +507,12 @@ def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_
     assert "ANTIGRAVITY_CONVERSATION_ID" not in kwargs["env"]
 
     # Wired into harness_generator for antigravity claims.
-    gen = inference.harness_generator(
+    gen = inference_dispatch.harness_generator(
         antigravity_model.AntigravityHarness("agy-1", "Antigravity")
     )
     assert gen is not None
 
-    # Rate limit error maps to inference.RateLimited.
+    # Rate limit error maps to inference_base.RateLimited.
     monkeypatch.setattr(
         subprocess,
         "run",
@@ -518,8 +520,8 @@ def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_
             returncode=1, stdout="", stderr="429 RESOURCE_EXHAUSTED"
         ),
     )
-    with pytest.raises(inference.RateLimited):
-        inference.antigravity_generate(
+    with pytest.raises(inference_base.RateLimited):
+        antigravity_inference.antigravity_generate(
             "Comment", tmp_path, schema=schema, instructions=""
         )
 

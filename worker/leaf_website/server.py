@@ -121,7 +121,7 @@ if TYPE_CHECKING:
 
 PORT = 8080
 # The model every hosted task runs on. Its threads are titled on Codex's title
-# model (`inference.CODEX_MODEL`).
+# model (`inference.codex.CODEX_MODEL`).
 HOSTED_MODEL = "gpt-6-luna"
 # Every thread runs the Leaf plugin's hooks, as a user's Codex does once they trust
 # them. Codex runs a plugin's hooks only once its config records their hashes, and no

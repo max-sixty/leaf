@@ -1166,10 +1166,11 @@ export function defineWidget(
       // root stood to take it, and the messages held for the root read those props.
       // Their draw is said once they have all reached the root.
       const moved = this.#give(live);
-      const held = this.#held.splice(0);
+      const held = live.failed ? [] : this.#held;
+      this.#held = [];
       for (const message of held) root.send(message);
       if (this.isConnected) this.#drawn(live);
-      if (moved || (held.length && !live.failed)) this.#redraws(live);
+      if (moved || held.length) this.#redraws(live);
     }
 
     // Returns whether the element stayed idle after cleanup (false if cleanup reattached it).

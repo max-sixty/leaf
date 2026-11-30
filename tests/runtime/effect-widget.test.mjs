@@ -452,6 +452,17 @@ test("a member whose update fails the root says that draw, and a set after it sa
     el.at = 2;
     await settled();
     assert.deepEqual(said, []);
+    // A held message that fails the root as it mounts says its draw too.
+    const early = /** @type {HTMLElement & {at: number}} */ (
+      document.createElement(tag)
+    );
+    early.addEventListener("error", () => {});
+    early.addEventListener("pending-task", () => said.push("held pending-task"));
+    early.at = -1;
+    document.body.append(early);
+    await settled();
+    assert.deepEqual(said, ["held pending-task"]);
+    early.remove();
   } finally {
     el.remove();
   }

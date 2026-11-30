@@ -839,32 +839,12 @@ export class MessageHandle {
     // Whether this message can be rewritten may have moved, which the reply box's ↑
     // reads (`threadRewrites`).
     messageDrawn();
-    const reactions = model.reactions;
     return Object.freeze({
-      key: model.key,
-      id: model.id,
-      author: model.author,
-      by: model.by,
-      attempt: model.attempt,
-      unread: Boolean(model.unread),
-      pending: model.pending,
-      failure: model.failure,
-      timestamp: model.timestamp,
+      ...model,
       said: saidWhen(model.timestamp),
-      receipt: model.workflowWord
-        ? { words: model.workflowWord, title: model.workflowTitle }
-        : null,
-      leaves: model.leaves && {
-        ...model.leaves,
-        // A to-do's word opens On <agent> at the to-do's row (`showTodo`).
-        opens: `Open in On ${agentName()}`,
-      },
-      edited: model.edited,
+      // A to-do's word opens On <agent> at the to-do's row (`showTodo`).
+      opens: `Open in On ${agentName()}`,
       kept,
-      editable: model.editable,
-      linkable: model.linkable,
-      markdown: model.markdown,
-      body: model.body,
       holds,
       island: island && { nodes: island, take: this.#authoredTake },
       editor: editor && {
@@ -872,22 +852,9 @@ export class MessageHandle {
         actions: editor.actions,
         drawing: model.body.drawing ? this.#drawing : null,
       },
-      reactions: reactions && {
-        id: this.paletteId,
-        latest: reactions.latest,
-        choices: reactions.choices.map(({ emoji, inForce }) => ({
-          emoji,
-          pressed: Boolean(inForce),
-        })),
-      },
+      palette: this.paletteId,
       // The delivery receipt and busy cursor remain independent of the arrival tint.
       arrives: !prior && (model.pending || arrived),
-      read: {
-        id: model.id,
-        version: model.version,
-        author: model.author,
-        failure: model.failure,
-      },
       handle: this,
     });
   }
@@ -922,16 +889,6 @@ export class MessageHandle {
   #drawn(act) {
     const node = this.node;
     if (node) act(node);
-  }
-
-  // The message's fold opened or closed, which shows or hides it: once that draw has
-  // committed, the drawing shown takes the message's widgets.
-  refolded() {
-    const model = this.#model;
-    if (model?.body.authored) {
-      const key = messageKey(model);
-      afterDraw(() => settleAuthored(key));
-    }
   }
 
   // Open the user's own words for rewriting here, with the caret after them; `walked`

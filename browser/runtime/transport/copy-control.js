@@ -11,8 +11,7 @@
  * hides its button for it, and the trigger, a press built by its role, is the face. A
  * failed copy remains an error after the control's transient
  * face changes again; Web Awesome announces the outcome itself. */
-import { offerActionElement, offerAttributes } from "../lib/controls.js";
-import { keeps } from "../lib/keeps.js";
+import { offerActionElement, offerElement } from "../lib/controls.js";
 import { actionElement, iconElement } from "../lib/icon-paths.js";
 import { notice } from "./notifications.js";
 import { raiseError } from "./errors.js";
@@ -59,15 +58,6 @@ function copyThroughSelection(value, trigger) {
     if (before?.isConnected) focusDestination(before, "return");
   }
 }
-
-// A press marked as Leaf's that draws its own face (lib/controls.js, `offer`).
-const offerElement = (host, className) => {
-  for (const [name, value] of Object.entries(
-    offerAttributes(host.localName, className),
-  ))
-    keeps(host, name, value);
-  return host;
-};
 
 /** A copy control named `label` that says `success` or `error` once pressed. It wears
  * the face of `role` (`offerAction`), drawn with `action`'s symbol, which Web Awesome

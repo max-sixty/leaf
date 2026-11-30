@@ -10,8 +10,16 @@
    (annotations/reactions.js), which the strip's Mount registers the strip and its trigger
    with (`ReactionList`): the view writes `popover` as an attribute and leaves the list's
    state to that controller and the browser. */
-import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import type { Html } from "/vendor/effect-ui.js";
+import {
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Option,
+  Renderer,
+  Schema,
+  Stream,
+} from "/vendor/effect-ui.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { isHTML } from "../../lib/shadow-tree.js";
 import { itself } from "../../readings/effect-root.js";
@@ -33,33 +41,28 @@ const Callback = <T extends (...args: never[]) => unknown>() =>
   itself((value): value is T => typeof value === "function");
 
 // The strip registers with the reaction controller once its draw has committed, with its
-// list and the trigger its message's head drew, and answers for both while it stands: a
-// press on the trigger opens or closes the list, the list closing tells the controller,
-// and a reaction pressed closes the list and shows what the thread holds back
-// (thread-card.js), after the view's own handler has sent the reaction (`picked`), as
-// Effect UI hears a press before the strip does. It lets go as the strip leaves.
+// list and the trigger its message's head drew (`TriggerRef`, by the list's id), and
+// answers for both while it stands: a press on the trigger opens or closes the list, the
+// list closing tells the controller, and a reaction pressed closes the list and shows
+// what the thread holds back (thread-card.js), after the view's own handler has sent the
+// reaction (`picked`), as Effect UI hears a press before the strip does. It lets go as
+// the strip leaves.
+const TriggerRef = Html.ref("ReactionStrip.trigger", "button");
 const ReactionList = Mount.make(
   "ReactionList",
   {
     args: {
+      palette: Schema.String,
       register: Callback<ReactionCommands["registerSurface"]>(),
       pressed: Schema.NullOr(Callback<() => void>()),
     },
   },
-  (
-    strip: HTMLElement,
-    args: {
-      register: ReactionCommands["registerSurface"];
-      pressed: (() => void) | null;
-    },
-    changes: Stream.Stream<{ pressed: (() => void) | null }>,
-  ) =>
+  (strip: HTMLElement, args, changes) =>
     Effect.gen(function* () {
       const palette = strip.querySelector(":scope > .lf-react-palette");
-      const trigger = strip
-        .closest(".lf-msg")
-        ?.querySelector(":scope > .lf-msg-head .lf-react-trigger");
-      if (!isHTML(palette, "span") || !isHTML(trigger, "button")) return Component.noop;
+      const refs = yield* Renderer.Refs;
+      const trigger = Option.getOrNull(yield* refs.lookup(TriggerRef.at(args.palette)));
+      if (!isHTML(palette, "span") || !trigger) return Component.noop;
       let { pressed } = args;
       const registration = args.register(strip, { palette, trigger });
       const toggle = () => registration.toggle();
@@ -107,6 +110,7 @@ const ReactionList = Mount.make(
 export const reactionStrip = <Msg>(
   h: Html.H<Msg>,
   reactions: StripReading,
+  palette: string,
   {
     picked,
     commands,
@@ -117,6 +121,7 @@ export const reactionStrip = <Msg>(
     .class("lf-react-strip lf-react-surface", reactions.latest && "lf-open")
     .onMount(
       ReactionList({
+        palette,
         register: commands.registerSurface,
         pressed: commands.pressed ?? null,
       }),
@@ -124,17 +129,17 @@ export const reactionStrip = <Msg>(
     .children(
       h.span
         .class("lf-react-palette lf-popover")
-        .attr("id", reactions.id)
+        .attr("id", palette)
         .attr("popover", "auto")
         .attr("role", "group")
         .attr("aria-label", "Reactions for this reply")
         .children(
-          ...reactions.choices.map(({ emoji, pressed }) =>
+          ...reactions.choices.map(({ emoji, inForce }) =>
             h.button
               .key(emoji)
               .attrs(pressAttributes("reaction", "lf-react"))
               .attr("data-lf-emoji", emoji)
-              .attr("aria-pressed", `${pressed}`)
+              .attr("aria-pressed", `${Boolean(inForce)}`)
               .on("click", picked(emoji))
               .children(h.span.class("lf-react-glyph").children(emoji)),
           ),
@@ -144,10 +149,11 @@ export const reactionStrip = <Msg>(
 /** The strip's trigger, among its message's head controls. Its `aria-expanded` is the
  * layer stack's to keep as the list opens and closes (dom/keyboard/layer-stack.js), so
  * the view writes it once, as the trigger arrives. */
-export const reactionTrigger = <Msg>(h: Html.H<Msg>, reactions: StripReading) =>
+export const reactionTrigger = <Msg>(h: Html.H<Msg>, palette: string) =>
   actionPress(h, "symbol", "lf-msg-control lf-react-trigger", undefined, {
     action: "react",
   })
     .key("react")
+    .ref(TriggerRef.at(palette))
     .attr("aria-expanded", "false")
-    .attr("aria-controls", reactions.id);
+    .attr("aria-controls", palette);

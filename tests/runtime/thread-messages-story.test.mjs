@@ -1,7 +1,7 @@
 /* The update of the view of a thread's messages as a story (`Story`, @effect/ui/testing):
-   what each press on a message asks of its owner, and which folds stand open, with no
-   transcript, thread or page behind it. What the owner does with each event, and the
-   drawing itself, are the browser suite's (tests/browser/threads/). */
+   what each press on a message and on a fold asks of its owner, with no transcript,
+   thread or page behind it. What the owner does with each event, and the drawing
+   itself, are the browser suite's (tests/browser/threads/). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
@@ -41,24 +41,24 @@ test("a press on a message asks its owner for what the press means", () =>
     s.send({ _tag: "FoldedAway", key: "m3" }).emitted({ _tag: "Folded", key: "m3" });
   }));
 
-test("a fold's press opens or closes it and puts the user back on the press", () =>
+test("a fold's press asks its owner to open or close it and puts the user back on the press", () =>
   story((s) => {
-    s.send({ _tag: "ClickedFoldToggle", id: "s1" });
-    assert.deepEqual(s.model, { expanded: ["s1"] });
+    s.send({ _tag: "ClickedFoldToggle", id: "s1", open: true }).emitted({
+      _tag: "ToggledFold",
+      id: "s1",
+      open: true,
+    });
     assert.deepEqual(
       s.pending.map(({ command }) => [command.name, command.args.id]),
       [["ThreadMessages.LandOnFoldToggle", "s1"]],
     );
     s.resolve(LandOnFoldToggle, Component.noop);
-    s.send({ _tag: "ClickedFoldToggle", id: "s1" });
-    assert.deepEqual(s.model, { expanded: [] });
-    s.resolve(LandOnFoldToggle, Component.noop);
   }));
 
-test("a fold the browser's find reaches, or the owner opens, stands open", () =>
+test("a fold the browser's find reaches asks its owner to open it", () =>
   story((s) => {
-    s.send({ _tag: "MatchedFold", id: "s1" });
-    s.send({ _tag: "MatchedFold", id: "s1" });
-    s.send({ _tag: "OpenedFolds", ids: ["s1", "s2"] });
-    assert.deepEqual(s.model, { expanded: ["s1", "s2"] });
+    s.send({ _tag: "MatchedFold", id: "s1" }).emitted({
+      _tag: "MatchedFold",
+      id: "s1",
+    });
   }));

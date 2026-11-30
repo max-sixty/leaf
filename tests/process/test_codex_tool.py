@@ -1,6 +1,6 @@
 """Codex's and Antigravity's sandboxed agents run `leaf` through the `run` tool of the
-MCP server Leaf's plugins declare (`mcp_tool.py`), which the harness starts outside
-its sandbox."""
+MCP server Leaf's plugins declare (`bin/leaf mcp --harness <name>`, `mcp_tool.py`),
+which the harness starts outside its sandbox."""
 
 import json
 import os
@@ -11,12 +11,13 @@ import sys
 import time
 
 import pytest
+from conftest import LEAF_COMMAND
 from interact_support import ROOT, STATED_TIMEOUT
 
 from leaf.base.machine import pid_alive
 
-SERVER = ROOT / "src" / "leaf" / "agents" / "mcp_tool.py"
 MANIFEST = ROOT / ".codex-plugin" / "plugin.json"
+AGY_MCP_CONFIG = ROOT / "mcp_config.json"
 
 # Stands in for Leaf's launcher: it says where it ran, for which thread, with which
 # words and stdin.
@@ -28,34 +29,17 @@ exit 3
 """
 
 
-def stand_in_plugin(root):
-    """A plugin root holding the MCP server and its manifest, with the stand-in as
-    its launcher, so the server runs the stand-in where it would run Leaf."""
-    for part in (SERVER, MANIFEST):
-        copy = root / part.relative_to(ROOT)
-        copy.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(part, copy)
-    launcher = root / "bin" / "leaf"
-    launcher.parent.mkdir()
-    launcher.write_text(STAND_IN)
-    launcher.chmod(0o700)
-    return root / SERVER.relative_to(ROOT)
-
-
-@pytest.fixture
-def server(tmp_path, monkeypatch, spawn):
-    """The MCP server as Codex starts it, after the handshake, with a stand-in
-    for Leaf behind the launcher."""
-    plugin_server = stand_in_plugin(tmp_path / "plugin")
-    monkeypatch.setenv("CODEX_INTERNAL_ORIGINATOR_OVERRIDE", "Codex Desktop")
-    manifest = json.loads(MANIFEST.read_text())
-    # MCP inherits its platform defaults plus the plugin's declared variables.
-    # HOME and PATH are the only platform defaults this stand-in needs.
-    forwarded = {"HOME", "PATH", *manifest["mcpServers"]["leaf"]["env_vars"]}
-    # `spawn` ends it as Codex does, by closing the stdin it reads.
+def _start_mcp_with_stand_in(spawn, launcher, *, harness="codex", env=None):
+    """Run `leaf.agents.mcp_tool` in a subprocess with `LAUNCHER` pointed at `launcher`."""
+    program = (
+        "from pathlib import Path; "
+        "from leaf.agents import mcp_tool; "
+        f"mcp_tool.LAUNCHER = Path({str(launcher)!r}); "
+        f"mcp_tool.main({harness!r})"
+    )
     process = spawn(
-        [sys.executable, "-I", str(plugin_server)],
-        env={key: value for key, value in os.environ.items() if key in forwarded},
+        [sys.executable, "-P", "-c", program],
+        env=env,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,
@@ -66,6 +50,27 @@ def server(tmp_path, monkeypatch, spawn):
     )["capabilities"] == {"tools": {}}
     session.send({"method": "notifications/initialized"})
     return session
+
+
+@pytest.fixture
+def server(tmp_path, monkeypatch, spawn):
+    """The MCP server as Codex starts it, after the handshake, with a stand-in
+    for Leaf behind the launcher."""
+    launcher = tmp_path / "leaf"
+    launcher.write_text(STAND_IN)
+    launcher.chmod(0o700)
+    monkeypatch.setenv("CODEX_INTERNAL_ORIGINATOR_OVERRIDE", "Codex Desktop")
+    manifest = json.loads(MANIFEST.read_text())
+    # MCP inherits its platform defaults plus the plugin's declared variables.
+    # HOME and PATH are the only platform defaults this stand-in needs.
+    forwarded = {"HOME", "PATH", *manifest["mcpServers"]["leaf"]["env_vars"]}
+    # `spawn` ends it as Codex does, by closing the stdin it reads.
+    return _start_mcp_with_stand_in(
+        spawn,
+        launcher,
+        harness="codex",
+        env={key: value for key, value in os.environ.items() if key in forwarded},
+    )
 
 
 class Session:
@@ -99,6 +104,44 @@ class Session:
                 "params": {"name": "run", "arguments": arguments, "_meta": meta},
             }
         )
+
+
+def test_plugin_manifests_declare_mcp_through_bin_leaf():
+    """Both Codex and Antigravity start Leaf's MCP server through `bin/leaf mcp`."""
+    codex_mcp = json.loads(MANIFEST.read_text())["mcpServers"]["leaf"]
+    assert codex_mcp["command"] == "./bin/leaf"
+    assert codex_mcp["args"] == ["mcp", "--harness", "codex"]
+
+    agy_mcp = json.loads(AGY_MCP_CONFIG.read_text())["mcpServers"]["leaf"]
+    assert agy_mcp["command"] == "/bin/sh"
+    assert agy_mcp["args"] == [
+        "${PLUGIN_ROOT}/bin/leaf",
+        "mcp",
+        "--harness",
+        "antigravity",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("harness", "label"),
+    [("codex", "Codex"), ("antigravity", "Antigravity")],
+)
+def test_leaf_mcp_command_serves_tools_list(spawn, harness, label):
+    """`leaf mcp --harness <name>` answers `initialize` and `tools/list` directly."""
+    process = spawn(
+        [*LEAF_COMMAND, "mcp", "--harness", harness],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    session = Session(process)
+    assert session.request(
+        0, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}}
+    )["capabilities"] == {"tools": {}}
+    session.send({"method": "notifications/initialized"})
+    [tool] = session.request(1, "tools/list", {})["tools"]
+    assert tool["name"] == "run"
+    assert label in tool["description"]
 
 
 def test_a_call_runs_leaf_where_and_for_whom_codex_says(server, tmp_path):
@@ -139,6 +182,23 @@ def test_a_call_that_hangs_holds_up_no_other_and_ends_with_the_server(server, tm
         time.sleep(0.05)
 
 
+def test_sigterm_handler_ignores_duplicate_sigterm_before_exiting():
+    """Codex sends SIGTERM to the server's process group (holding both `uv` and
+    Python), so Python can receive both the group signal and `uv`'s forwarded copy.
+    The first SIGTERM must switch SIGTERM to SIG_IGN before raising SystemExit so a
+    second copy cannot interrupt `main`'s `finally` cleanup."""
+    from leaf.agents import mcp_tool
+
+    previous = signal.getsignal(signal.SIGTERM)
+    try:
+        with pytest.raises(SystemExit) as exited:
+            mcp_tool._stop()
+        assert exited.value.code == 0
+        assert signal.getsignal(signal.SIGTERM) == signal.SIG_IGN
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+
+
 def test_a_call_ends_before_codex_gives_up_on_it(tmp_path, monkeypatch):
     """Codex abandons a call at its timeout and cancels nothing, so the server
     ends the command first and says so with whatever it printed."""
@@ -148,7 +208,9 @@ def test_a_call_ends_before_codex_gives_up_on_it(tmp_path, monkeypatch):
     launcher.write_text(STAND_IN)
     launcher.chmod(0o700)
     monkeypatch.setattr(mcp_tool, "LAUNCHER", launcher)
-    ended = mcp_tool.run({"args": ["wait"], "cwd": str(tmp_path)}, None, 0.5)
+    ended = mcp_tool.run(
+        {"args": ["wait"], "cwd": str(tmp_path)}, None, 0.5, harness="codex"
+    )
     assert ended["isError"]
     assert "leaf ended this command after 0.5 s" in ended["content"][0]["text"]
     assert ended["content"][-1]["text"] == f"exit status {-signal.SIGTERM}"
@@ -194,26 +256,19 @@ def test_antigravity_mcp_mode_propagates_conversation_id_and_app_data_dir(
     artifacts directory from Antigravity's `_meta` keys, propagates
     `ANTIGRAVITY_CONVERSATION_ID` and derived `ANTIGRAVITY_APP_DATA_DIR`, and clears
     `ANTIGRAVITY_AGENT` since commands run outside the terminal sandbox."""
-    plugin_server = stand_in_plugin(tmp_path / "plugin")
-    launcher = tmp_path / "plugin" / "bin" / "leaf"
+    launcher = tmp_path / "leaf"
     launcher.write_text(
         "#!/bin/sh\n"
-        'printf \'%s|%s|%s|%s\' "$PWD" "$ANTIGRAVITY_CONVERSATION_ID" '
-        '"$ANTIGRAVITY_APP_DATA_DIR" "$*"\n'
+        'printf \'%s|%s|%s|%s|%s\' "$PWD" "$ANTIGRAVITY_CONVERSATION_ID" '
+        '"$ANTIGRAVITY_APP_DATA_DIR" "$ANTIGRAVITY_AGENT" "$*"\n'
     )
     launcher.chmod(0o700)
-    process = spawn(
-        [sys.executable, "-I", str(plugin_server), "--harness", "antigravity"],
-        env=dict(os.environ),
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        text=True,
+    session = _start_mcp_with_stand_in(
+        spawn,
+        launcher,
+        harness="antigravity",
+        env={**os.environ, "ANTIGRAVITY_AGENT": "1"},
     )
-    session = Session(process)
-    assert session.request(
-        0, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}}
-    )["capabilities"] == {"tools": {}}
-    session.send({"method": "notifications/initialized"})
     artifacts = tmp_path / "app_data" / "brain" / "agy-conv-42"
     session.send(
         {
@@ -236,7 +291,7 @@ def test_antigravity_mcp_mode_propagates_conversation_id_and_app_data_dir(
             {
                 "type": "text",
                 "text": (
-                    f"{tmp_path}|agy-conv-42|{tmp_path / 'app_data'}|page state page"
+                    f"{tmp_path}|agy-conv-42|{tmp_path / 'app_data'}||page state page"
                 ),
             }
         ],

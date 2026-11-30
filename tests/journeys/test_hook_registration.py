@@ -3,8 +3,6 @@
 import json
 import os
 import subprocess
-import sys
-from pathlib import Path
 
 import pytest
 from conftest import LEAF_COMMAND
@@ -82,35 +80,10 @@ def test_the_registered_hook_delivers_or_says_nothing(claimed, event):
     assert (stranger.returncode, stranger.stdout, stranger.stderr) == (0, "", "")
 
 
-def test_the_registered_session_end_releases_shared_claims_without_an_environment(
-    page_dir, tmp_path
-):
-    """A fresh install releases another checkout's claims within harness shutdown.
-
-    Only the launcher and standalone stdlib cleanup exist in this install, since
-    each record's format names its own `since`. No package can be imported and uv
-    refuses to run; macOS's system Python 3.9 exercises the same entry without
-    site packages.
-    """
-    project = tmp_path / "cold-plugin"
-    launcher = project / "bin/leaf"
-    launcher.parent.mkdir(parents=True)
-    launcher.write_bytes((PLUGIN_ROOT / "bin/leaf").read_bytes())
-    launcher.chmod(0o755)
-    program = project / "src/leaf/base/state.py"
-    program.parent.mkdir(parents=True)
-    program.write_bytes((PLUGIN_ROOT / "src/leaf/base/state.py").read_bytes())
-    tools = tmp_path / "tools"
-    tools.mkdir()
-    system_python = Path("/usr/bin/python3")
-    (tools / "python3").symlink_to(
-        system_python if system_python.exists() else sys.executable
-    )
-    uv_called = tmp_path / "uv-called"
-    uv = tools / "uv"
-    uv.write_text('#!/bin/sh\nprintf called > "$UV_CALLED"\nexit 99\n')
-    uv.chmod(0o755)
-
+def test_the_registered_session_end_releases_shared_claims(page_dir, tmp_path):
+    """The registered SessionEnd command runs through `bin/leaf session-end`,
+    releasing this session's claims and markers while leaving malformed claims,
+    missing pages, and foreign claims untouched."""
     record_claim(page_dir, id="ended-session")
     marker_files = [
         cleanup_model.session_file("ended-session", cleanup_model.HOOKS_SUFFIX)
@@ -138,44 +111,32 @@ def test_the_registered_session_end_releases_shared_claims_without_an_environmen
         input=json.dumps(
             {"hook_event_name": "SessionEnd", "session_id": "ended-session"}
         ),
-        env=os.environ
-        | {
-            "CLAUDE_PLUGIN_ROOT": str(project),
-            "PATH": f"{tools}:/usr/bin:/bin",
-            "UV_CALLED": str(uv_called),
-        },
+        env=os.environ | {"CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT)},
         capture_output=True,
         text=True,
-        timeout=STATED_TIMEOUT,
+        timeout=COMPOSITE_TIMEOUT,
         check=False,
     )
     assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
-    assert not uv_called.exists()
     assert not service_model.claim_is_active(service_model.page_claim(page_dir))
     assert not any(marker.exists() for marker in marker_files)
     assert service_model.page_claim(foreign) == foreign_claim
     assert files_model.read_json(missing_path) == missing_claim
     assert not missing_page.exists()
 
-    # An empty shutdown needs neither a page nor a managed environment either.
+    # An empty shutdown succeeds quietly without writing session files.
     done = subprocess.run(
         ["/bin/sh", "-c", _registered_hook_command("claude-code", "SessionEnd")],
         input=json.dumps({"hook_event_name": "SessionEnd", "session_id": "empty"}),
-        env=os.environ
-        | {
-            "CLAUDE_PLUGIN_ROOT": str(project),
-            "PATH": f"{tools}:/usr/bin:/bin",
-            "UV_CALLED": str(uv_called),
-        },
+        env=os.environ | {"CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT)},
         capture_output=True,
         text=True,
-        timeout=STATED_TIMEOUT,
+        timeout=COMPOSITE_TIMEOUT,
         check=False,
     )
     assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
-    assert not uv_called.exists()
 
-    # The console and module entry use the same cleanup in a managed runtime.
+    # The console and module entry use the same cleanup.
     record_claim(page_dir, id="managed-session")
     done = subprocess.run(
         [*LEAF_COMMAND, "session-end"],

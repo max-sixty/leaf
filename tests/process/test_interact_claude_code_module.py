@@ -898,7 +898,7 @@ def test_leaf_hears_nothing_from_a_subagent_and_hands_it_nothing(
     hears from it nor hands it input, since the main session passes it what it
     needs. The module reports none of its calls or turns, so the first report Leaf
     hears is that of the main thread's turn ending after them; and `leaf hook` skips
-    its PostToolBatch (`state.worker_tool_batch`), which hands over nothing and
+    its PostToolBatch (`hooks.worker_tool_batch`), which hands over nothing and
     records no pickup, while the main thread's next boundary hands over the user's
     message."""
     driven = ClaudeCode(spawn, "cc-subagent", {})

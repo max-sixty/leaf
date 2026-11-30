@@ -116,6 +116,16 @@ class Harness:
     ] = None
 
     @classmethod
+    def mcp_meta_env(cls, meta: dict) -> dict[str, str]:
+        """Harness identity variables extracted from an MCP `tools/call` `_meta`."""
+        return {}
+
+    @classmethod
+    def mcp_timeout(cls) -> float:
+        """Tool timeout in seconds before this harness abandons an MCP `run` call."""
+        return 300.0
+
+    @classmethod
     def fits_hook_context(cls, context: str) -> bool:
         """Whether the harness shows `context`, a hook's whole output to the turn,
         to the model whole. Every hook hands a delivery whose context doesn't fit

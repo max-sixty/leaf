@@ -12,7 +12,7 @@ from leaf.base.leases import adapter_is_live
 from leaf.base.machine import ancestry, process_argv
 from leaf.base.page_memory import Slot
 from leaf.base.refusals import Refused
-from leaf.base.state import chat_exists, session_record
+from leaf.base.state import PLUGIN_ROOT, chat_exists, session_record
 
 # One phrase, because the two remedies below name the same recovery: a `leaf
 # wait` already running in the task's shell tool, which the model reads by
@@ -109,6 +109,18 @@ class CodexHarness(EnvironmentHarness):
         """Codex's native transcript also records turns resumed without input,
         which run no prompt hook (`codex_transcript.sync_transcript_turn`)."""
         return sync_transcript_turn(self.session, payload.get("transcript_path"))
+
+    @classmethod
+    def mcp_meta_env(cls, meta: dict) -> dict[str, str]:
+        thread = meta.get("threadId")
+        return {"CODEX_THREAD_ID": str(thread)} if thread else {}
+
+    @classmethod
+    def mcp_timeout(cls) -> float:
+        manifest = json.loads(
+            (PLUGIN_ROOT / ".codex-plugin" / "plugin.json").read_text()
+        )
+        return float(manifest["mcpServers"]["leaf"]["tool_timeout_sec"])
 
     @classmethod
     def run_ack(cls, command: str) -> str:

@@ -121,7 +121,7 @@ the last turn's end and what a summary fork wrote (`summary_fork`), one line eac
 Stop carries none: the clerk forks only after the turn has ended.
 
 A subagent's tool boundary carries nothing: Claude Code names the subagent in its
-PostToolBatch's payload, which the hook skips (`state.worker_tool_batch`), so the
+PostToolBatch's payload, which the hook skips (`hooks.worker_tool_batch`), so the
 session's input reaches only its main thread, which passes a subagent what it needs.
 
 A harness reads a hook's output only after the hook exits, and discards it if the

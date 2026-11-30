@@ -5,11 +5,9 @@ resumed session's pages again."""
 import json
 import os
 import subprocess
-import sys
 
 import pytest
 from interact_support import (
-    PLUGIN_ROOT,
     STATED_TIMEOUT,
     declared,
     read_record,
@@ -248,19 +246,17 @@ def test_session_lifecycle_is_shared_without_rewriting_page_claims(
     capsys.readouterr()
 
 
-def test_cold_session_end_does_not_wait_for_a_page_transaction(claimed):
+def test_session_end_does_not_wait_for_a_page_transaction(claimed):
     """A held page lock cannot consume the harness's three-second SessionEnd deadline.
 
     The transaction stays held for the whole run, so a SessionEnd that waited on it
     would never return: the suite's hang bound tells the two apart without timing
     the hook on a busy machine."""
+    from conftest import LEAF_COMMAND
+
     with transaction_model.PageTransaction(claimed):
         done = subprocess.run(
-            [
-                sys.executable,
-                "-S",
-                str(PLUGIN_ROOT / "src/leaf/base/state.py"),
-            ],
+            [*LEAF_COMMAND, "session-end"],
             input=json.dumps({"hook_event_name": "SessionEnd", "session_id": "s1"}),
             text=True,
             capture_output=True,

@@ -178,10 +178,6 @@ known-first-party = ["leaf", "leaf_dev", "leaf_website"]
 # Match pytest's helper imports below, including tests/browser packages.
 extra-paths = ["tests"]
 
-# SessionEnd runs before a managed environment exists (bin/leaf), on system Python.
-[tool.ruff.per-file-target-version]
-"src/leaf/base/state.py" = "py39"
-
 # The suite is round trips through a real browser rather than computation, so tests
 # shard independently: every test gets its own tmp_path, XDG homes, and server.
 # The site's test modules are one load group because their module-scoped build and

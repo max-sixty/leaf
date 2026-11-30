@@ -854,7 +854,7 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
             f"{name}: the session answered the message itself as well",
         )
         # A subagent's tool boundary carries nothing of the session's input
-        # (`state.worker_tool_batch`), so its transcript holds no delivery.
+        # (`hooks.worker_tool_batch`), so its transcript holds no delivery.
         require(
             not any(
                 inline_delivery(content) is not None

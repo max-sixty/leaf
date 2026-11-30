@@ -189,8 +189,8 @@ updates a page's previous owner received and left unanswered.
 Each harness registers its hooks in `hooks/hooks.json`, `hooks/codex.json`, `hooks/pi.ts`
 or `hooks.json` (Antigravity), passing its name to `leaf hook --harness`, and the hook
 takes the session from its payload (`harness.hook_harness`). `hooks.py` owns what each
-hook does before it reads a page. SessionEnd runs `leaf session-end`, which `bin/leaf`
-hands to `state.py`'s standalone stdlib entry. `hook_transport.py` owns what the prompt,
+hook does before it reads a page. SessionEnd runs `leaf session-end`, which calls
+`state.end_harness_instance`. `hook_transport.py` owns what the prompt,
 tool-boundary and Stop hooks hand into a turn:
 
 - Stop continues a turn for a page of the session's that has no running watcher and

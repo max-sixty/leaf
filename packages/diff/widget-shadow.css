@@ -269,12 +269,16 @@
   visibility: hidden;
 }
 /* One row owns its source and numbered comment button. The source's gutter space
-   leaves selection/copy entirely in the source; the button is native chrome. */
+   leaves selection/copy entirely in the source; the button is native chrome and sticks
+   at the scrollport's start edge while long lines scroll horizontally beneath it. */
 .lf-diff-line {
   position: relative;
+  display: flex;
 }
 .lf-diff-line > [data-line] {
   display: block;
+  flex: 1 1 auto;
+  min-width: 0;
   min-block-size: 1lh;
   padding-inline: calc(var(--lf-diff-gutter) + 2ch) 8px;
 }
@@ -292,32 +296,38 @@
   content: "-";
   color: var(--lf-danger-ink);
 }
-/* A line's numbers, old then new in a cell each, stand over the gutter's width on
-   its line, set against the code in the code's muted ink, a press or not. Where they
-   take a comment they are a gutter press (controls.css, `.lf-gutter`), which draws
-   that ink, with its + in the room before the numbers, shown for the line the
-   pointer is over. */
+/* A line's numbers, old then new in a cell each, stick at the start edge over the
+   gutter's width on its line, set against the code in the code's muted ink, a press or
+   not. Pulling the next flex item back by the gutter's width lets `[data-line]` keep
+   the whole row's box so selection brackets and focus rings frame the line numbers too;
+   the gutter takes an opaque row ground only while the code scrolls beneath it. Where
+   they take a comment they are a gutter press (controls.css, `.lf-gutter`), which draws
+   that ink and ground, with its + in the room before the numbers, shown for the line
+   the pointer is over. */
 .lf-diff-line-number {
-  position: absolute;
+  position: sticky;
   z-index: 2;
-  inset-block: 0;
   inset-inline-start: 0;
+  flex: none;
   width: var(--lf-diff-gutter);
-  height: 100%;
+  margin-inline-end: calc(-1 * var(--lf-diff-gutter));
   --lf-aim-floor: 0px;
   min-width: 0;
   min-height: 0;
-  padding: 0 1ch 0 2ch;
+  padding-inline: 28px 1ch;
+  padding-block: 0;
   font: inherit;
   display: grid;
   grid-template-columns: repeat(2, var(--lf-diff-digits));
   column-gap: 1ch;
+  align-content: start;
   align-items: start;
   justify-content: end;
   text-align: right;
   user-select: none;
 }
 span.lf-diff-line-number {
+  background: transparent;
   color: var(--lf-code-muted);
 }
 .lf-diff-line:hover > .lf-diff-line-comment::before {
@@ -451,6 +461,7 @@ span.lf-diff-line-number {
   display: block;
   overflow: auto hidden;
   overscroll-behavior-x: auto;
+  --lf-more-fade-start: 0px;
   container-type: inline-size;
   container-type: inline-size scroll-state;
   font-family: var(--lf-mono);
@@ -461,6 +472,20 @@ span.lf-diff-line-number {
   border: 0;
   outline: none;
   background: none;
+}
+@media screen {
+  :host(lf-diff.lf-rendered) code[data-code][data-lf-more-before] .lf-diff-line-number {
+    background:
+      linear-gradient(to left, var(--lf-code-border) 1px, transparent 1px),
+      var(--lf-ground);
+  }
+  :host(lf-diff.lf-rendered)
+    code[data-code][data-lf-more-before][data-lf-scroll-direction="rtl"]
+    .lf-diff-line-number {
+    background:
+      linear-gradient(to right, var(--lf-code-border) 1px, transparent 1px),
+      var(--lf-ground);
+  }
 }
 /* Where a row's code starts, past its numbers and its sign, for the notes docked among
    the rows to stand at (styles/notes.css). */
@@ -477,8 +502,14 @@ pre[data-overflow="wrap"] .lf-diff-rows {
 .lf-diff-line[data-line-type="change-deletion"] {
   background: var(--lf-code-del-fill);
 }
+.lf-diff-line[data-line-type="change-deletion"] > .lf-diff-line-number {
+  --lf-ground: var(--lf-code-del-fill);
+}
 .lf-diff-line[data-line-type="change-addition"] {
   background: var(--lf-code-add-fill);
+}
+.lf-diff-line[data-line-type="change-addition"] > .lf-diff-line-number {
+  --lf-ground: var(--lf-code-add-fill);
 }
 .lf-diff-line[data-line-type="change-deletion"] > button {
   color: var(--lf-danger-ink);
@@ -506,13 +537,13 @@ pre[data-overflow="wrap"] .lf-diff-rows {
    chrome's face, as the path does the reverse. The row keeps the source's face,
    so its inset measures the code column in the code's `ch`; the label is a block so
    its line box holds only its own face and the row stays one source line tall. */
-:where(:host(lf-diff))
-  :where([data-separator-wrapper]):is(
-    [data-separator-wrapper],
-    [data-no-newline] > span
-  ),
+:where(:host(lf-diff)) [data-separator-wrapper],
 :where(:host(lf-diff)) [data-no-newline] > span {
   display: block;
+  position: sticky;
+  inset-inline-start: var(--lf-diff-code-at);
+  inline-size: fit-content;
+  max-inline-size: calc(100cqw - var(--lf-diff-code-at) - 8px);
   font: var(--lf-font-small);
   line-height: var(--lf-code-line);
 }
@@ -520,10 +551,10 @@ pre[data-overflow="wrap"] .lf-diff-rows {
    extend horizontally. Inline-size containment keeps a long remark from widening
    the source; sticky positioning keeps the conversation in view while it scrolls.
    The outlet is a row of the code's own ground, and each thread in it stands as a
-   card filling it (surfaces.css). Under a line, the card spans from the code's first
-   column to a gap short of the rows' end, as an author's note does (styles/notes.css),
-   so the line numbers run on past it; a diff too narrow to give the card its least
-   width there starts it that gap from the rows' edge instead. */
+   card capped at the thread-card measure (surfaces.css). Under a line, the outlet spans
+   from the code's first column to a gap short of the rows' end, as an author's note does
+   (styles/notes.css), so the line numbers run on past it; a diff too narrow to give the
+   card its least width there starts it that gap from the rows' edge instead. */
 .lf-diff-thread-outlet {
   min-width: 0;
   white-space: normal;
@@ -603,6 +634,15 @@ pre[data-overflow="wrap"] .lf-diff-rows {
   }
   .lf-diff-rows {
     width: 100%;
+  }
+  .lf-diff-line-number {
+    position: static;
+  }
+  :where(:host(lf-diff)) [data-separator-wrapper],
+  :where(:host(lf-diff)) [data-no-newline] > span {
+    position: static;
+    inline-size: auto;
+    max-inline-size: none;
   }
   .lf-diff-thread-outlet:not(.lf-diff-file-thread-outlet) {
     position: static;

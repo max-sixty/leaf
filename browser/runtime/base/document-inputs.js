@@ -104,6 +104,9 @@
   const typesText = (node) =>
     node instanceof Element &&
     (node.matches(textBox) ||
+      node.localName === "wa-input" ||
+      node.getAttribute("role") === "textbox" ||
+      node.getAttribute("role") === "searchbox" ||
       (node instanceof HTMLElement && node.isContentEditable) ||
       (node instanceof HTMLInputElement && typedTypes.has(node.type)));
   const takesLetters = (node) =>

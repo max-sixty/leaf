@@ -707,30 +707,28 @@ def reaction_resting(page: Page) -> None:
 
 
 def reaction_thread(page: Page) -> None:
-    """The thread the agent's answer to the user's reaction on a passage opens, from
-    Threads: its first message is the reaction, drawn as its emoji."""
-    open_thread(page, "0f47b3ce")
-    settle(page)
-
-
-def reaction_working(page: Page) -> None:
-    """The user's ✂️ on a passage, a message the agent owes an answer, under a pointer
-    resting on its thread's margin entry once the agent has started work on it: the
-    entry says the work's line, as any thread's does."""
+    """The thread the agent's question about the user's reaction on a passage opens,
+    from Threads: its first message is the reaction, drawn as its emoji."""
     cut = PageClient(served_page.get().address).post(
         {
             "kind": "comment",
-            "attempt": "stills-reaction-working-cut",
+            "attempt": "stills-reaction-thread-cut",
             "emoji": "✂️",
             "anchor": {"section": "off-t-workaround", "quote": "After 20 seconds"},
         }
     )
-    as_agent("task", "start", cut["id"], "--text", "Cutting the resend timing")
+    as_agent(
+        "thread",
+        "reply",
+        cut["id"],
+        "--title",
+        "Resend timing",
+        "--text",
+        "Cut only the timing, or the whole resend paragraph?",
+    )
     wait_until_ready(page, PageClient(served_page.get().address).state())
-    mark = page.locator('.lf-margin-marker[aria-label*="After 20 seconds"]')
-    expect(mark).to_have_count(1)
-    mark.hover()
-    rest_past_dwell(page)
+    open_thread(page, cut["id"])
+    settle(page)
 
 
 def agent_emoji_answer(page: Page) -> None:
@@ -4269,7 +4267,6 @@ STATES = (
     State("reaction-pressed", "ship-review", reaction_pressed),
     State("reaction-resting", "ship-review", reaction_resting),
     State("reaction-thread", "ship-review", reaction_thread),
-    State("reaction-working", "ship-review", reaction_working),
     State(
         "agent-emoji-answer", "ship-review", agent_emoji_answer, region=".lf-fp-opened"
     ),

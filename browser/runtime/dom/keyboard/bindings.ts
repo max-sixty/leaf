@@ -366,6 +366,11 @@ const controlOutputs: WeakMap<
   Element,
   Map<symbol, { disabled: boolean; ariaDisabled: boolean }>
 > = new WeakMap();
+// Whether an owner runs `control`'s press and paints its availability here, as a
+// wired button's command does and a contribution that owns a command does where it
+// registers (features/contribution-controls.js, `contributionOwnsCommand`).
+export const pressOwned = (control: Element) =>
+  (controlOutputs.get(control)?.size ?? 0) > 0;
 export function controlAvailabilityOutput(
   control: Element,
   owner: symbol,

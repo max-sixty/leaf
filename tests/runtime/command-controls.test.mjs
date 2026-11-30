@@ -1647,6 +1647,49 @@ test("a contribution invokes its declared command and derives refusal from it", 
   target.remove();
 });
 
+// A contribution that projects keys onto its control but runs its press with its own
+// activation, not a command it owns, leaves the press to that activation, so a key
+// that presses the control says its own row ran, once.
+test("a key on a contribution's control it activates itself says its row ran", async () => {
+  const { contributionEntry, presentContributionHost } =
+    await import("../../browser/runtime/features/contribution-controls.js");
+  const owner = document.createElement("section");
+  owner.tabIndex = -1;
+  const control = document.createElement("button");
+  owner.append(control);
+  document.body.append(owner);
+  let activated = 0;
+  control.addEventListener("click", () => (activated += 1));
+  presentContributionHost(
+    control,
+    contributionEntry({
+      key: "apply",
+      icon: "check",
+      label: "Apply",
+      scope: commandScope("Projected", [
+        { id: "probe.projected-key", title: "Apply", keys: ["x"], run: () => {} },
+      ]),
+    }),
+  );
+  keys(owner, "Alias", [{ id: "probe.alias", title: "Apply", keys: ["a"], control }]);
+  reflectFirstScopes();
+  const said = [];
+  const hear = (/** @type {Event} */ event) => {
+    const { id, binding } = /** @type {CustomEvent} */ (event).detail;
+    said.push(`${id} ${binding}`);
+  };
+  document.addEventListener("lf-command-invoked", hear);
+  try {
+    owner.focus();
+    dispatchKey(new window.KeyboardEvent("keydown", { key: "a", cancelable: true }));
+    assert.equal(activated, 1);
+    assert.deepEqual(said, ["probe.alias a"]);
+  } finally {
+    document.removeEventListener("lf-command-invoked", hear);
+    owner.remove();
+  }
+});
+
 test("a control lookup during contribution normalization waits for the complete reading", async () => {
   const { registerContribution, watchContributions } =
     await import("../../browser/runtime/features/contributions.js");

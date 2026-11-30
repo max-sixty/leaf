@@ -73,6 +73,7 @@ import {
   descriptionOf,
   live,
   pressedButton,
+  pressOwned,
   validateRows,
   word,
 } from "./bindings.js";
@@ -500,11 +501,11 @@ export function invoke(
       );
   }
 }
-// Whether Leaf runs a press of `control`: a row names it with a result, or it is a
-// contribution's control, whose activation runs it (features/contributions.js).
+// Whether Leaf runs a press of `control`: a row names it with a result, or an owner
+// runs it, as a contribution that owns a command does (bindings.js, `pressOwned`).
 function leafPresses(control: HTMLButtonElement) {
   readPressNames();
-  return Boolean(commandsAt(control).length || projectedScopes.get(control)?.size);
+  return commandsAt(control).length > 0 || pressOwned(control);
 }
 // The command a press of `control` runs now: undefined where no row runs its press, and
 // null where the one that does is unavailable. A row that only presses the button asks

@@ -164,18 +164,14 @@
    the element dispatches for the mount. A property set earlier, as a sibling
    connecting first may set one, waits for that mount. A later set draws in Effect
    UI's flush, a microtask later and before the next frame, where it gives the root
-   props that differ from those it holds, field by field by `Equal.equals`. So the
-   adapter starts a draw only for a set that changes some field's value, and gives
-   the root no other props. A field Effect UI finds equal though its value is new, as
-   an inputs reading of a fresh but equal array, draws nothing, and the adapter's work
-   for it is spent for nothing. A member's message starts a draw however its update
-   leaves the Model, since a Command the update starts redraws a view that asks
-   `isRunning`. Each set that starts a draw dispatches a `pending-task` whose promise
-   settles after the flush, and a failed root starts none. Effect UI draws every set
-   made before its flush in that one flush, and a later one in the next, so the
-   adapter's work for the draws it starts runs once, after the latest it started
-   meanwhile has committed: it puts the user back (Focus, typed words and moves,
-   below) where they stood at the latest of those draws that found them in the widget,
+   props that differ, field by field by `Equal.equals`, from those the root holds. The
+   adapter gives the root only props with a field whose value changed, and starts a
+   draw for each of those and each member's message, but none on a failed root. Each
+   set that starts a draw dispatches a `pending-task` whose promise settles after the
+   flush. Effect UI draws every set made before its flush in that one flush, and a
+   later one in the next, so the adapter's work for its draws runs once, after the
+   latest of them has committed: it puts the user back where they stood at the latest
+   of those draws that found them in the widget (Focus, typed words and moves, below),
    and says the draws (Declarations, above). A set or an input a Mount of the first
    draw moves, as a declaration that registers the widget's thread surface moves the
    opener its inputs read, reaches the root once it stands.
@@ -404,9 +400,12 @@ function markInputNodes(value: unknown) {
   visit(value);
 }
 
-// Whether props `a` and `b` hold the same value in each field, which Effect UI, comparing
-// them field by field with `Equal.equals` (its Renderer's "compared shallowly"), draws
-// nothing for.
+// Whether props `a` and `b` hold the same value in each field, which Effect UI,
+// comparing them field by field with `Equal.equals` (its Renderer's "compared
+// shallowly"), draws nothing for. A field it finds equal though its value is new, as an
+// inputs reading of a fresh but equal array, draws nothing too, and the adapter's work
+// for it is spent; `Equal.equals` here would hash whole inputs where Effect UI stops at
+// a differing primitive.
 const sameProps = (a: object, b: object) => {
   const [x, y] = [a as Values, b as Values];
   const keys = Object.keys(x);
@@ -967,10 +966,13 @@ export function defineWidget<Props extends object, Model, Msg>(
           set(this: InstanceType<typeof Widget>, value: unknown) {
             const message = set(value);
             const phase = this.#phase;
-            if (phase.tag === "live" && phase.mounted) {
+            // A message can redraw the view though its update keeps the Model, as a
+            // Command it starts does for a view that asks `isRunning`, or fails it.
+            if (phase.tag !== "live" || !phase.mounted) this.#held.push(message);
+            else if (!phase.failed) {
               phase.mounted.root.send(message);
               this.#redraws(phase);
-            } else this.#held.push(message);
+            }
           },
         });
     }
@@ -1291,7 +1293,7 @@ export function defineWidget<Props extends object, Model, Msg>(
       const held = this.#held.splice(0);
       for (const message of held) root.send(message);
       if (this.isConnected) this.#drawn(live);
-      if (moved || held.length) this.#redraws(live);
+      if (moved || (held.length && !live.failed)) this.#redraws(live);
     }
 
     // Returns whether the element stayed idle after cleanup (false if cleanup reattached it).
@@ -1343,7 +1345,7 @@ export function defineWidget<Props extends object, Model, Msg>(
     #give(phase: LivePhase) {
       const props = this.#props(phase.inputs);
       const { mounted } = phase;
-      if (!mounted || sameProps(props, mounted.props)) return false;
+      if (!mounted || phase.failed || sameProps(props, mounted.props)) return false;
       mounted.props = props;
       mounted.root.setProps(props);
       return true;
@@ -1360,11 +1362,9 @@ export function defineWidget<Props extends object, Model, Msg>(
     // the node the user is on, they land on the datum now carrying its key, or the
     // nearest one still drawn (Focus, typed words and moves, above).
     #redraws(phase: LivePhase) {
-      // A failed root draws nothing until the element connects again (Failure, above).
-      if (phase.failed) return;
       // A draw the adapter starts is the widget's next attempt, so a failure its drawing
-      // reported goes, and one this draw meets stands again.
-      if (!phase.unread) this.#mended();
+      // reported goes, and one this draw meets stands again (Failure, above).
+      if (!phase.failed && !phase.unread) this.#mended();
       const pass = {
         restore:
           holdFocus(this, {

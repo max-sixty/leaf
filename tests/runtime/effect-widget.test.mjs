@@ -418,6 +418,45 @@ test("a member set as the draw of the held ones is said lands after every held o
   }
 });
 
+test("a member whose update fails the root says that draw, and a set after it says none", async () => {
+  const Faulty = Html.component({
+    name: "Faulty",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({ at: Schema.Number }),
+    message: DialMessage,
+  }).make({
+    init: () => ({ at: 0 }),
+    update: (_$, /** @type {{at: number}} */ message) => {
+      if (message.at < 0) throw new Error("cannot take a negative");
+      return { at: message.at };
+    },
+    view: (h, /** @type {{at: number}} */ model) => h.output.children(String(model.at)),
+  });
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Faulty, { members: dialMembers });
+  const el = /** @type {HTMLElement & {at: number}} */ (document.createElement(tag));
+  el.addEventListener("error", () => {});
+  /** @type {string[]} */
+  const said = [];
+  for (const name of ["pending-task", "lf-commands"])
+    el.addEventListener(name, () => said.push(name));
+  document.body.append(el);
+  try {
+    await settled();
+    said.length = 0;
+    el.at = -1;
+    await settled();
+    assert.deepEqual(said, ["pending-task", "lf-commands"]);
+    assert.equal(shown(el), undefined);
+    said.length = 0;
+    el.at = 2;
+    await settled();
+    assert.deepEqual(said, []);
+  } finally {
+    el.remove();
+  }
+});
+
 test("a member the page set before the tag was defined reaches the Model once it mounts", () => {
   const tag = `lf-effect-${++tags}`;
   const el = /** @type {HTMLElement & {at?: number}} */ (document.createElement(tag));

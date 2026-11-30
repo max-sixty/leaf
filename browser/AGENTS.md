@@ -1057,7 +1057,7 @@ leaves the view no harder to work on, and follows this rule:
   significant slowdown. Loading Effect UI itself, which a page pays once whichever
   widget brings it, counts against the move rather than the port. Where no page the
   bench generates holds the widget, the port adds one to `COLLECTIONS`
-  (`dev/leaf_dev/commands/bench.py`).
+  (`dev/leaf_dev/commands/_bench/pages.py`).
 - **A widget that decorates the author's children draws in a light-DOM part before
   them**, as `defineWidget` does by default, and takes a shadow root only where it
   draws on both sides of them or around them and nothing that stays within one tree,

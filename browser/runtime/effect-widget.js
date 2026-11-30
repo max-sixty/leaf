@@ -298,6 +298,7 @@ import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
 import { AUTHORED } from "./base/ui-marks.js";
 import { move } from "./dom/dom-move.js";
 import { SameNode, adoptNodes, keepAcross, mountRoot } from "./readings/effect-root.js";
+import { afterCommit } from "./lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
@@ -491,13 +492,6 @@ const bound = (
 // value, so a view that draws its rows as data again states nothing, and a function or a
 // node by itself, since comparing a node by its properties would walk the document.
 const sameDrawn = (a         , b         ) => share(a, b) === a;
-
-// Effect UI starts a Mount once its first draw has committed, but hands it a later
-// draw's args while it is still patching the nodes, so `Keys` states those once that
-// draw has committed, when every node it drew stands.
-const afterCommit = Effect.callback      ((resume) => {
-  queueMicrotask(() => resume(Effect.void));
-});
 
 const KeysMount = Mount.makeStream(
   "Keys",

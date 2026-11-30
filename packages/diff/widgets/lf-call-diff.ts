@@ -49,6 +49,7 @@ import { Announce, NavigateToDatum } from "/runtime/widget-services.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
 import { offerActionElement } from "/runtime/lib/controls.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
 import type {
   DataCalldiff,
   DataCalldiffNode,
@@ -158,7 +159,7 @@ function labelOf(record: CallRecord) {
 
 // The CallDiff document, compared by identity: Leaf names the snapshot that supplied
 // a drawing by the value object it set.
-const Document = Schema.declare(
+const Document = strictRef(
   (value: unknown): value is DataCalldiff =>
     typeof value === "object" && value !== null,
 );

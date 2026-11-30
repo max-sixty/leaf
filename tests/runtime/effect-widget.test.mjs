@@ -367,6 +367,57 @@ test("a member set before the element connects reaches its root, and draws befor
   }
 });
 
+test("a set that changes no prop's value, or reaches a failed root, starts no draw and says none", async () => {
+  const note = signal({ text: "same" });
+  const el = widget({ inputs: () => ({ note: note.value.text }) });
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Broken);
+  const broken = /** @type {HTMLElement & {state: unknown}} */ (
+    document.createElement(tag)
+  );
+  broken.addEventListener("error", () => {});
+  /** @type {string[]} */
+  const said = [];
+  for (const each of [el, broken])
+    for (const name of ["pending-task", "lf-commands"])
+      each.addEventListener(name, () => said.push(`${each.localName} ${name}`));
+  document.body.append(el, broken);
+  const reading = { decide: { value: "hold" } };
+  el.state = reading;
+  try {
+    await settled();
+    said.length = 0;
+    // Inputs read again to the same props, the same reading set again, and a reading
+    // for a root that failed as it mounted.
+    note.value = { text: "same" };
+    el.state = reading;
+    broken.state = { decide: { value: "ship" } };
+    await settled();
+    assert.deepEqual(said, []);
+    assert.equal(shown(el), "hold");
+  } finally {
+    el.remove();
+    broken.remove();
+  }
+});
+
+test("a member set as the draw of the held ones is said lands after every held one", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Dial, { members: dialMembers });
+  const el = /** @type {HTMLElement & {at: number}} */ (document.createElement(tag));
+  el.at = 1;
+  el.at = 2;
+  el.addEventListener("pending-task", () => (el.at = 3), { once: true });
+  document.body.append(el);
+  try {
+    await settled();
+    assert.equal(el.at, 3);
+    assert.equal(shown(el), "3");
+  } finally {
+    el.remove();
+  }
+});
+
 test("a member the page set before the tag was defined reaches the Model once it mounts", () => {
   const tag = `lf-effect-${++tags}`;
   const el = /** @type {HTMLElement & {at?: number}} */ (document.createElement(tag));
@@ -663,7 +714,7 @@ test("a shadow widget shows its authored children until its root draws, on each 
   }
 });
 
-test("inputs that throw show the box beside the authored children until they read again", () => {
+test("inputs that throw show the box beside the authored children until they read again, as the root holds them included", () => {
   const note = signal("first");
   const el = widget({
     inputs: () => {
@@ -678,7 +729,7 @@ test("inputs that throw show the box beside the authored children until they rea
     note.value = "bad";
     assert.equal(el.querySelector("p")?.textContent, "authored");
     assert.ok(el.querySelector(".lf-error"));
-    note.value = "good";
+    note.value = "first";
     assert.equal(el.querySelector(".lf-error"), null);
   } finally {
     el.remove();
@@ -1284,6 +1335,99 @@ test("a keep-alive item a new state moves to another shelf keeps its node and th
     assert.equal(item("moved"), before);
     assert.equal(before.parentElement, el.querySelectorAll("section")[1]);
     assert.equal(before.value, "unsent");
+  } finally {
+    el.remove();
+  }
+});
+
+const Pressed = UiSchema.TaggedEnum({ Pressed: {} });
+
+// A widget that counts its button's presses in its Model, and draws a field for each
+// item `state.items` names, keyed by its name.
+const Tally = Html.component({
+  name: "Tally",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({ presses: Schema.Number }),
+  message: Pressed,
+}).make({
+  init: () => ({ presses: 0 }),
+  update: { Pressed: ($) => ({ presses: $.model.presses + 1 }) },
+  view: (h, /** @type {{presses: number}} */ model) =>
+    h.div.children(
+      h.button.on("click", Pressed.Pressed()).children(String(model.presses)),
+      .../** @type {{items: string[]}} */ (h.props.state).items.map((name) =>
+        h.input.key(name).attr("data-lf-datum", name),
+      ),
+    ),
+});
+
+/** An element of a new tag drawing `Tally` with `items`, what it said, and its field
+ *  for each item. */
+function tally(/** @type {string[]} */ items) {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Tally);
+  const el = /** @type {HTMLElement & {state: unknown}} */ (
+    document.createElement(tag)
+  );
+  el.state = { items };
+  document.body.append(el);
+  const item = (/** @type {string} */ name) =>
+    /** @type {HTMLInputElement | null} */ (
+      el.querySelector(`[data-lf-datum="${name}"]`)
+    );
+  const drawn = () =>
+    [...el.querySelectorAll("input")].map((input) => input.dataset.lfDatum).join();
+  /** @type {string[]} */
+  const said = [];
+  el.addEventListener("lf-commands", () => said.push(`commands ${drawn()}`));
+  el.addEventListener("pending-task", (event) => {
+    said.push("pending-task");
+    /** @type {any} */ (event).complete.then(() => said.push(`settled ${drawn()}`));
+  });
+  return { el, item, drawn, said };
+}
+
+test("sets before their draws are said hold the user's place and say the draws once, after the latest, a draw of a later flush included", async () => {
+  const { el, item, drawn, said } = tally(["a", "b", "c"]);
+  item("b")?.focus();
+  /** @type {string[]} */
+  const before = [];
+  try {
+    // The press's own draw queues Effect UI's flush. The first set draws in it, and
+    // the second, made once it has run, in the next, which takes the user's field away.
+    /** @type {HTMLButtonElement} */ (el.querySelector("button")).click();
+    queueMicrotask(() => {
+      before.push(drawn());
+      el.state = { items: ["a", "c"] };
+    });
+    el.state = { items: ["a", "b", "c", "d"] };
+    await settled();
+    assert.deepEqual(before, ["a,b,c,d"]);
+    assert.equal(el.querySelector("button")?.textContent, "1");
+    // What waits on either set's pending task finds both draws in, and said.
+    assert.deepEqual(said, [
+      "pending-task",
+      "pending-task",
+      "commands a,c",
+      "settled a,c",
+      "settled a,c",
+    ]);
+    assert.equal(document.activeElement, item("c"));
+  } finally {
+    el.remove();
+  }
+});
+
+test("the user's place a pass holds is where they stood at its latest draw that found them in the widget", async () => {
+  const { el, item } = tally(["a", "b", "c"]);
+  try {
+    // Focus is outside the widget at the first set, and on `b` at the second, which
+    // takes `b` away.
+    el.state = { items: ["a", "b", "c", "d"] };
+    item("b")?.focus();
+    el.state = { items: ["a", "c"] };
+    await settled();
+    assert.equal(document.activeElement, item("c"));
   } finally {
     el.remove();
   }

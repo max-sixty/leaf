@@ -6,7 +6,8 @@ Claude Code, Codex or Pi session the user started
 the alternative, Leaf starting and driving the session itself through the Claude
 Agent SDK, Pi or a Codex App Server, mainly for responsiveness: whether control
 over what is sent when, priorities and interrupts would make replies faster. It
-holds the evidence from October 2026 and the options; no option is chosen.
+holds the evidence from October 2026 and the options. Leaf stays a companion, with a
+fork of the session on Claude Code; whether to host the whole session is open.
 
 ## Where a reply's time goes
 
@@ -91,7 +92,7 @@ allows "an end user … signing in to the unmodified Claude Code binary with the
 own Claude subscription" and says plan limits "assume ordinary, individual usage";
 the [SDK overview](https://code.claude.com/docs/en/agent-sdk/overview) says third
 parties may not "offer claude.ai login … including agents built on the Claude
-Agent SDK". `inference/claude_code.py` already asks the user's own Claude Code session for its
+Agent SDK". `src/leaf/agents/inference/claude_code.py` already asks the user's own Claude Code session for its
 completions, through Leaf's hooks module, and never holds a token, which is the
 shape the legal page allows.
 
@@ -101,19 +102,19 @@ shape the legal page allows.
   and interrupt on an explicit stop on a terminal Codex and Pi; Claude Code and
   Codex app users see no change, and a question asked during a long tool still
   waits for its boundary.
-- **Answer from a fork of the session.** On Claude Code, Leaf's hooks module forks
-  the user's own session for each thread message the session hasn't picked up, so
-  questions get answered in seconds, idle or during long tools, while the session
-  still does every edit ([fork replies](fork-replies.md); the user chose it on
-  2026-10-31, built on the `forked-replies` branch). Costs: a hold on delivery while
-  a fork decides, a cached read of the whole context per message, and answers as of
-  the main thread's last request.
+- **Fork the session beside it.** On Claude Code, Leaf's hooks module forks the
+  user's own session for each thread message, and the fork posts the agent's working
+  line in seconds, idle or during long tools. The fork can't call tools, so it doesn't
+  answer: the session gets the message as it gets any input and answers it itself or
+  gives it to a subagent that answers in the thread. This is built
+  (`src/leaf/agents/forks.py`; [fork replies](fork-replies.md) holds the research).
+  Costs: a cached read of the whole context per message.
 - **Host the whole session in Leaf.** Leaf owns every turn and every control above,
   and with them the transcript, approvals, interruption, reconnects, permission
   modes, compaction and the chat surface, as `leaf.page` already does for Codex
   (`EmbeddedHarness`). It ends wake-up gaps only for sessions Leaf hosts, and turns
   Leaf from a page beside the user's agent into the place they work.
 
-Keep Leaf a companion: the fork reaches Claude Code users without Leaf driving
-the agent, and hosting the session is worth its cost only once a user wants Leaf to be
-where they work.
+Leaf stays a companion: the fork reaches Claude Code users without Leaf driving the
+agent. The open question is hosting the session, worth its cost only once a user wants
+Leaf to be where they work.

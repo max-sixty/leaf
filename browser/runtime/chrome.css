@@ -384,8 +384,16 @@ html[data-lf-draw-mode] {
   .lf-drawing-mark.lf-drawing-parked path {
     stroke-opacity: 0.6;
   }
+  /* Pinned to the window's corner and contained, so the words an announcement writes
+     here lay out only this box. In Chromium, a change inside a fixed box lays out the
+     whole document when the box stands at its static position, which only its parent's
+     layout can find, or has no layout containment. That layout also lays out again
+     every chip anchored to the page. */
   .lf-live {
     position: fixed;
+    top: 0;
+    left: 0;
+    contain: strict;
     width: 1px;
     height: 1px;
     overflow: hidden;

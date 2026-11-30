@@ -10,9 +10,8 @@
    and records nothing itself.
 
    The grip is a symbol (controls.js) whose keys are the board's: the face carries the
-   grip's rows, which read the board as it stands when a key is pressed, and the card's
-   view states them on the grip with `Keys`, the one node they belong to (lf-board.js,
-   "Keys"). A press of the grip or of a destination button, which names its column
+   grip's rows, available as the board's drawing says, and the card's view states them
+   on the grip with `Keys`, the one node they belong to (lf-board.js, "Keys"). A press of the grip or of a destination button, which names its column
    (`data-lf-board-target`), is the board's to hear.
 
    A card whose `shows` names another widget is a view of the pick that widget holds as
@@ -43,7 +42,7 @@ export const CardFace = Schema.Struct({
   column: Schema.String,
   movable: Schema.Boolean,
   held: Schema.Boolean,
-  // The grip's command rows, which the board makes once for each card.
+  // The grip's command rows, available as the board's drawing says (lf-board.js).
   rows: Schema.Any,
   destinations: Schema.Array(
     Schema.Struct({

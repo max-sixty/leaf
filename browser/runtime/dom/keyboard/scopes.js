@@ -396,6 +396,29 @@ function claimButton(control) {
   if (control.disabled) control.disabled = false;
   rememberScopedElement(control);
 }
+// Say that a command runs, before it does, however it was invoked: by its key, from
+// the command reference, or by a click on the control it names, which carries no
+// binding. A listener reads what ran, as the interaction log records it and a region
+// capture gives way to another command, and whether it takes the user somewhere
+// (`travels`), as the suite's shift watch reads it. `title` names a step the row took in
+// place of its `run`, as a close request's `keep`.
+export function announceInvocation(invocation, title = null) {
+  const { row, entry } = invocation;
+  const route = entry.route;
+  document.dispatchEvent(
+    new window.CustomEvent("lf-command-invoked", {
+      // Dynamic words are facts of this invocation. Reading the register later
+      // would describe the state after the command changed it.
+      detail: {
+        id: invocation.id,
+        binding: invocation.binding,
+        title: title ?? titleOf(route?.title === undefined ? row : route),
+        description: descriptionOf(route?.description === undefined ? row : route),
+        travels: Boolean(row.travels),
+      },
+    }),
+  );
+}
 // Run a row's result and put the user where it says they land (`lands`, bindings.js),
 // given the element the press came from.
 export function runLanding(row, run, from) {
@@ -419,6 +442,7 @@ function wireButton(control) {
     const route = entry === row ? null : entry;
     event.preventDefault();
     if ((scope.when && !scope.when()) || !commandAvailable(row, route)) return;
+    announceInvocation({ id: entry.id, row, entry: { route }, binding: undefined });
     runLanding(row, run, control);
   });
 }

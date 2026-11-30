@@ -369,8 +369,8 @@ def test_the_reference_keeps_its_top_and_search_still_when_filtering(
             expect(reference).to_be_hidden()
 
 
-def test_the_reference_keeps_local_search_state_on_one_lit_surface(browser, serve):
-    """Filtering and selection update one stable search surface through Lit.
+def test_the_reference_keeps_local_search_state_on_one_surface(browser, serve):
+    """Filtering and selection update one stable search surface.
 
     The input owns its native value and caret while the projected result model owns the
     selected command. Filtering a selection out clears it rather than retaining a hidden
@@ -411,8 +411,9 @@ def test_the_reference_keeps_local_search_state_on_one_lit_surface(browser, serv
     row = result
     expect(row).to_have_attribute("aria-selected", "true")
     assert search.evaluate(
-        "input => input.ariaActiveDescendantElement?.id"
-    ) == row.get_attribute("id")
+        "(input, row) => input.ariaActiveDescendantElement === row",
+        row.element_handle(),
+    )
     assert page.evaluate(
         """() =>
           window.__commandReferenceSearch === document.querySelector(

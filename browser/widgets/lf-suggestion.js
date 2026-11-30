@@ -39,7 +39,6 @@ import {
   textNodesUnder,
 } from "../runtime/readings/passages.js";
 import { alignText } from "/runtime/lib/text-alignment.js";
-import { shownParts } from "../runtime/dom/geometry.js";
 
 /** @import { WidgetState } from "../types/domain.js" */
 /** @typedef {"accept" | "reject"} Outcome */
@@ -55,6 +54,11 @@ const proposed = (slot) => elementReading(slot, "wrote");
 // has no reading.
 /** @param {SuggestionState | undefined} state */
 const outcomeOf = (state) => state?.decide?.detail?.outcome ?? null;
+// The slot each outcome retires, and the one it keeps.
+const SLOTS = {
+  accept: { going: ":scope > lf-old", kept: ":scope > lf-new" },
+  reject: { going: ":scope > lf-new", kept: ":scope > lf-old" },
+};
 /** @type {Record<Outcome, Pick<EntryInput, "action" | "tone" | "rank">>} */
 const FACE = {
   accept: { action: "accept", tone: "positive", rank: "primary" },
@@ -274,11 +278,14 @@ customElements.define(
         key: `suggestion:${this.id}`,
         // An accepted deletion (or rejected insertion) has no surviving slot and the
         // suggestion itself leaves layout. Undo still belongs to the containing passage,
-        // so that passage becomes its perch while the gesture can be withdrawn.
-        target: () =>
-          !this.#outcome() || shownParts(this).some((part) => part.checkVisibility())
+        // so that passage becomes its perch while the gesture can be withdrawn. Which
+        // slot survives is the outcome's, so no reading of layout decides it.
+        target: () => {
+          const outcome = this.#outcome();
+          return !outcome || this.querySelector(SLOTS[outcome].kept)
             ? this
-            : this.parentElement,
+            : this.parentElement;
+        },
         source: () => this,
         read: () => this.#readMargin(),
         activate: (
@@ -375,14 +382,10 @@ customElements.define(
       return this.#outcome() ? "undo" : "accept";
     }
 
-    /** @param {{immediate?: boolean, focus?: string | null}} [options] */
-    #refreshMargin({ immediate = false, focus = null } = {}) {
+    #refreshMargin() {
       if (!this.#margin) return;
       const held = this.#margin.hasCurrentLocation();
-      this.#margin.update({
-        immediate,
-        focus: focus ?? (held ? this.#focusKey() : null),
-      });
+      this.#margin.update({ focus: held ? this.#focusKey() : null });
       this.dispatchEvent(new CustomEvent(COMMANDS, { bubbles: true, composed: true }));
     }
 
@@ -462,7 +465,8 @@ customElements.define(
       });
       if (!dispatched) return;
       // Undo takes the pressed margin entry's seat, so focus stays where the press was.
-      this.#refreshMargin({ immediate: Boolean(focus) });
+      // Leaf's set inside `lf-action` already published the reading Undo stands in, and
+      // the move draws it before it reads the control (contributions.ts, `arrive`).
       focus?.("undo");
     }
 
@@ -537,9 +541,7 @@ customElements.define(
     /** @param {Outcome} outcome */
     #fold(outcome) {
       /** @type {HTMLElement | null} */
-      const going = this.querySelector(
-        outcome === "accept" ? ":scope > lf-old" : ":scope > lf-new",
-      );
+      const going = this.querySelector(SLOTS[outcome].going);
       if (!going) return null;
       const style = getComputedStyle(going);
       if (style.display !== "block") return null;

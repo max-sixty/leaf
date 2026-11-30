@@ -94,6 +94,7 @@ import {
   Command,
   Component,
   Effect,
+  Equivalence,
   Html,
   HtmlCommand,
   HtmlSubscription,
@@ -806,16 +807,16 @@ const Model = Schema.Struct({
 });
 type Model = typeof Model.Type;
 
-const Itself = Schema.Unknown.annotate({
-  toEquivalence: () => (a: unknown, b: unknown) => a === b,
-});
+const Itself = Schema.Unknown.pipe(
+  Schema.overrideToEquivalence(Equivalence.strictEqual),
+);
 const Host = Schema.declare(
   (value: unknown): value is HTMLElement => value instanceof HTMLElement,
-).annotate({ toEquivalence: () => (a: HTMLElement, b: HTMLElement) => a === b });
+).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
 const Delivery = Schema.declare(
   (value: unknown): value is Recording =>
     typeof value === "object" && value !== null && "archive" in value,
-).annotate({ toEquivalence: () => (a: Recording, b: Recording) => a === b });
+).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
 const BookmarkSchema = Schema.Struct({
   index: Schema.Number,
   target: Schema.String,

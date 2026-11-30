@@ -133,6 +133,7 @@ import {
   Command,
   Component,
   Effect,
+  Equivalence,
   Html,
   Mount,
   Queue,
@@ -238,12 +239,12 @@ const words = (value, between = " ") =>
 
 // ---------- fields ----------
 
-const Control = Schema.instanceOf(HTMLElement).annotate({
-  toEquivalence: () => (a, b) => a === b,
-});
-const AnyNode = Schema.instanceOf(Node).annotate({
-  toEquivalence: () => (a, b) => a === b,
-});
+const Control = Schema.instanceOf(HTMLElement).pipe(
+  Schema.overrideToEquivalence(Equivalence.strictEqual),
+);
+const AnyNode = Schema.instanceOf(Node).pipe(
+  Schema.overrideToEquivalence(Equivalence.strictEqual),
+);
 const FieldKind = Schema.Literals([
   "radios",
   "checkbox",

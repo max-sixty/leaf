@@ -685,8 +685,8 @@
      dim in every box over the ink the panel's Reply wore to stand apart from the
      agent's words, the one box whose word was inked. */
   /* The served row's words, which stand in the editor's place until the panel mounts
-     (panel/floating-panel.js, `panelTemplate`), wear the ink every empty box's words do
-     (theme, `--quiet`), where the editor says them. */
+     (panel/floating-panel.js, `panelProps(true)` drawn by `FloatingPanelView`), wear the
+     ink every empty box's words do (theme, `--quiet`), where the editor says them. */
   .lf-fp-words {
     color: var(--lf-quiet);
   }

@@ -460,7 +460,7 @@ const leafMarks = (onUser, news, kept) =>
     .filter(Boolean)
     .join(", ");
 // The page's field's name where no selection is offered, which the field the document
-// serves wears too (`panelTemplate`, `initial`).
+// serves wears too (`panelProps(true)`, drawn by `FloatingPanelView`).
 const PAGE_FIELD_NAME = "Comment on the page";
 // The field's end at rest while On Me lists anything (`pageOffer`): the walk's route `m`
 // takes (queue-walk.js). No notice carries it, so it has no `stands`; `pageOffer`
@@ -1254,8 +1254,8 @@ export function createFloatingPanel({
   // offers no press at its end while they wait, where a key would only join them. The
   // mode chip says them where an error or a draft takes the field's words, and the
   // folded leaf's peek as it says a notice.
-  // Before the panel stands, the row the document served shows them (`panelTemplate`,
-  // `initial`), which goes as the panel offers its field (`mount`).
+  // Before the panel stands, the row the document served shows them (`panelProps(true)`,
+  // drawn by `FloatingPanelView`), which goes as the panel offers its field (`mount`).
   /** @type {import("@preact/signals-core").Signal<HeldWords | null>} */
   const heldWords = signal(null);
   /** @param {HeldWords} words */
@@ -1407,7 +1407,7 @@ export function createFloatingPanel({
   // says it. A notice or the Go-to word, which pass in a moment, take its place.
   // The thread's word is the one its view draws (`drawn`), held news included, as its
   // Resolve says it. The stance the user is in stands in the mode chip, beside its ✕
-  // (`panelTemplate`).
+  // (`panelProps`, drawn by `FloatingPanelView`).
   // The editor draws it from its data (`leadNodes`); null, where the field says no
   // turn, draws nothing.
   /** @param {string | null} key @param {Element | null} input
@@ -4200,7 +4200,12 @@ export function createFloatingPanel({
     if (change) {
       opening.room = Math.max(0, opening.room + change);
       viewMovingUntil = performance.now() + viewResizeMs();
-      paint();
+      const targetOpening = opening;
+      void paint().then(() => {
+        if (opening === targetOpening && card?.isConnected && shownView() === view)
+          scrollIntoView(card, { block: "nearest", within: view });
+      });
+      return;
     }
     if (card) scrollIntoView(card, { block: "nearest", within: view });
   }

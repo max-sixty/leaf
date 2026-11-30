@@ -22,7 +22,7 @@
    still decides when a passive settlement may move the reader. */
 import { setChildren } from "../../dom/dom-children.js";
 import { generatedElement } from "../../dom/widget-elements.js";
-import { html, render } from "/vendor/lit.js";
+import { keepsText } from "../../lib/keeps.js";
 import { threadKey } from "../../state/thread/model.js";
 import { ThreadView, threadReading } from "./thread-card.js";
 import {
@@ -69,6 +69,10 @@ let activeBatch: SeatBatch | null = null;
 class ResolvedThreads {
   node = document.createElement("details");
   summary = document.createElement("summary");
+  // The words after the summary's fixed "Resolved · ", each written only as it changes,
+  // so a selection in the rest of the line outlives an update.
+  #count = new Text();
+  #names = new Text();
 
   constructor(opened: () => void) {
     this.node.className = "lf-resolved-threads lf-ui";
@@ -76,6 +80,7 @@ class ResolvedThreads {
     generatedElement(this.node);
     this.node.dataset.lfOffer = "";
     this.summary.className = "lf-resolved-summary lf-disclosure-marker";
+    this.summary.append("Resolved · ", this.#count, this.#names);
     // Native disclosure opens at the attribute checkpoint, before paint.
     new MutationObserver(() => {
       if (this.node.open) opened();
@@ -87,7 +92,8 @@ class ResolvedThreads {
     // of names would read as two marks in a row.
     const names = threads.map((thread) => thread.name.replace(/\.$/, "")).join(", ");
     const count = threads.length > 1 ? `${threads.length} · ` : "";
-    render(html`Resolved · ${count}${names}`, this.summary);
+    keepsText(this.#count, count);
+    keepsText(this.#names, names);
     setChildren(this.node, [this.summary, ...nodes]);
   }
 }

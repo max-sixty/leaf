@@ -9,8 +9,8 @@
  * The view places an outlet between the lines a note reads between, where the
  * adapter's `Outlet` places the authored lf-note, keeping code and prose in one native
  * selection range.
- * The authored pre stays visible while the coloring Mount's marker stands. The
- * marker holds Leaf's presentation until the colored view commits or closes.
+ * The authored pre stays visible while the coloring query first loads, and a hidden
+ * marker holds Leaf's presentation while any coloring loads.
  *
  * The reader's wrap (w) and notes (n, or the toolbar mark) choices last for the tab,
  * across revisions. Wrapping preserves the sideways reading position for when the
@@ -28,12 +28,14 @@
  * Resuming when a marked line comes into view would take the pane from a reader
  * who has scrolled up to read the lede. */
 import {
+  AsyncResult,
   Command,
   Component,
   Effect,
   Html,
   Mount,
   Option,
+  Query,
   Renderer,
   Schema,
   Stream,
@@ -167,13 +169,11 @@ const Props = Schema.Struct({
   savedNotes: Schema.NullOr(Schema.String),
 });
 const Model = Schema.Struct({
-  colored: Schema.NullOr(Lines),
   wrap: Schema.NullOr(Schema.Boolean),
   horizontal: Schema.Number,
   notesShown: Schema.Boolean,
 });
 const Message = UiSchema.TaggedEnum({
-  CompletedColorCode: { lines: Lines },
   PressedWrap: {},
   CompletedReadCodeWrap: { wrapped: Schema.Boolean, horizontal: Schema.Number },
   PressedNotes: {},
@@ -184,31 +184,40 @@ const PlayheadRow = Html.ref("code-playhead", "span");
 const wrapKey = (id) => `code-wrap:${id}`;
 const notesKey = (id) => `code-notes:${id}`;
 
-const ColorCode = Mount.make(
-  "ColorCode",
-  { args: { host: ElementNode, source: Schema.String, language: Schema.String } },
-  (_marker, { host, source, language }) =>
-    Effect.gen(function* () {
-      yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          const { promise, resolve } = Promise.withResolvers();
-          host.dispatchEvent(new PendingTaskEvent(promise));
-          return resolve;
-        }),
-        (settle) => Effect.sync(settle),
-      );
-      const { tokens } = yield* Effect.promise(() => syntax(source, language));
-      return Message.CompletedColorCode({
-        lines: tokenLines(tokens).map((line) =>
-          line.map(({ text, style }) => ({
-            text,
-            style: Object.entries(style)
-              .map(([name, value]) => `${name}: ${value}`)
-              .join("; "),
-          })),
-        ),
-      });
-    }),
+/** The source's lines, each a run of tokens whose `style` is Shiki's declarations. */
+export class ColorCode extends Query.Service()("lf-code/ColorCode", {
+  args: { source: Schema.String, language: Schema.String },
+  success: Lines,
+  staleTime: "Infinity",
+}) {}
+
+const colorCode = ColorCode.toLayer(({ source, language }) =>
+  Effect.promise(() => syntax(source, language)).pipe(
+    Effect.map(({ tokens }) =>
+      tokenLines(tokens).map((line) =>
+        line.map(({ text, style }) => ({
+          text,
+          style: Object.entries(style)
+            .map(([name, value]) => `${name}: ${value}`)
+            .join("; "),
+        })),
+      ),
+    ),
+  ),
+);
+
+// Leaf's presentation waits while the marker stands, from before the draw that
+// places it commits.
+export const HoldColoring = Mount.make(
+  "HoldColoring",
+  { args: { host: ElementNode }, beforeCommit: true },
+  (_marker, { host }) => {
+    const { promise, resolve } = Promise.withResolvers();
+    return Effect.sync(() => host.dispatchEvent(new PendingTaskEvent(promise))).pipe(
+      Effect.andThen(Effect.never),
+      Effect.ensuring(Effect.sync(resolve)),
+    );
+  },
 );
 
 function rowsAt(pre, key) {
@@ -363,15 +372,20 @@ export const Code = Html.component({
   props: Props,
   model: Model,
   message: Message,
+  queries: {
+    colored: {
+      query: ColorCode,
+      args: ({ props: { source, language } }) =>
+        language ? { source, language } : undefined,
+    },
+  },
 }).make({
   init: ({ props }) => ({
-    colored: null,
     wrap: props.savedWrap === null ? null : props.savedWrap === "true",
     horizontal: 0,
     notesShown: props.savedNotes !== "hidden",
   }),
   update: {
-    CompletedColorCode: ($, { lines }) => $.evolve({ colored: lines }),
     PressedWrap: ($) => $.run(ReadCodeWrap.make()),
     CompletedReadCodeWrap: ($, { wrapped, horizontal }) => {
       const offset = wrapped ? $.model.horizontal : horizontal;
@@ -391,7 +405,7 @@ export const Code = Html.component({
       );
     },
   },
-  view: (h, { colored, wrap, notesShown }) => {
+  view: (h, { wrap, notesShown }) => {
     const {
       host,
       source,
@@ -403,11 +417,16 @@ export const Code = Html.component({
       interactive,
       initialWrapTitle,
     } = h.props;
-    if (colored === null && language)
-      return h.span.attr("hidden", "").onMount(ColorCode({ host, source, language }));
+    const colored = h.queries.colored;
+    const hold = h.span.attr("hidden", "").onMount(HoldColoring({ host }));
+    if (language && AsyncResult.isInitial(colored)) return hold;
 
+    // A source colored before draws plain, in the same nodes, while its new
+    // coloring loads.
     const { rows, last, foot } = rowsOf(
-      colored ?? source.split("\n").map((text) => [{ text, style: "" }]),
+      AsyncResult.isSuccess(colored) && !colored.waiting
+        ? colored.value
+        : source.split("\n").map((text) => [{ text, style: "" }]),
       lines,
       notes,
     );
@@ -465,6 +484,7 @@ export const Code = Html.component({
                   : null,
               )
           : null,
+        colored.waiting ? hold : null,
       )
       .onMount(
         Keys({
@@ -509,7 +529,7 @@ const notesOf = (host) =>
     (node) => node instanceof HTMLElement && node.localName === "lf-note",
   );
 
-defineWidget("lf-code", Code, {
+defineWidget("lf-code", Component.provide(Code, colorCode), {
   properties: ["playhead"],
   inputs: (host) => ({
     host,

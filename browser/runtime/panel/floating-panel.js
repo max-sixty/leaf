@@ -212,7 +212,7 @@ import {
 import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
 import { reveal } from "../dom/widget-elements.js";
-import { mountChrome } from "../readings/effect-root.js";
+import { afterDraw, mountChrome } from "../readings/effect-root.js";
 import { ErrorsList } from "./errors-list.js";
 import { el } from "../lib/elements.js";
 import { offeredAction } from "../lib/controls.js";
@@ -2058,7 +2058,7 @@ export function createFloatingPanel({
    *   seatHeights: Map<string, number>,
    *   menuSeats: { key: string, draw: (gone: boolean) => unknown }[] | null,
    *   menuLines: { summary: number, explain: number } | null,
-   *   views: Map<string, {node: Element, root: {setProps: (props: any) => void, send: (message: any) => void}, close: () => void}>,
+   *   views: Map<string, {node: Element, root: {setProps: (props: any) => void}, close: () => void}>,
    * }} Opening
    */
   /** @returns {Opening} */
@@ -3261,8 +3261,9 @@ export function createFloatingPanel({
   }
 
   // The errors the user has met, which the Errors list draws (panel/errors-list.js) from
-  // the errors it opened with, each as it stands now. An error whose cause ends under
-  // the user hands them on before its presses go.
+  // the errors it opened with, each as it stands now, with what a copy adds after each:
+  // what About this page copies to say which page, Leaf and agent session the page runs
+  // as (page-about.js).
   /** @param {RouteFor<"errors">} route */
   function errorsList({ errors }) {
     const live = new Set(errorsReading().map((error) => error.id));
@@ -3276,22 +3277,16 @@ export function createFloatingPanel({
       stands: Boolean(error.press?.stands()),
       live: live.has(error.id),
     }));
-    const node = drawnView(
-      "errors",
-      ErrorsList,
-      { rows, copies: canCopy() },
-      heardErrors,
-    );
-    const on = Number(
-      focused(document)?.closest(".lf-fp-error")?.getAttribute("data-lf-key"),
-    );
-    if (errors.some((error) => error.id === on) && !live.has(on))
-      opening.views.get("errors")?.root.send({ _tag: "Cleared", id: on });
-    return node;
+    const details = canCopy()
+      ? pageControls()
+          .filter((entry) => entry.copies && entry.group === "about")
+          .map((entry) => entry.copies)
+          .join("\n\n")
+      : null;
+    return drawnView("errors", ErrorsList, { rows, details }, heardErrors);
   }
-  // What the Errors list tells: an error's press, which puts the list away and runs it;
-  // a dismissal, which the list stands without from then on; and a list left with no
-  // error to stand on, whose way back the user moves to.
+  // What the Errors list tells: an error's press, which puts the list away and runs it,
+  // and a dismissal, which the list stands without from then on.
   /** @param {import("./errors-list.js").ErrorsListEvents} event */
   function heardErrors(event) {
     const route = trail.value.at(-1);
@@ -3299,11 +3294,6 @@ export function createFloatingPanel({
     if (event._tag === "Pressed") {
       const press = route.errors.find((error) => error.id === event.id)?.press;
       if (press) putAwayThen(() => pressReading(press).run());
-      return;
-    }
-    if (event._tag === "RequestedBack") {
-      const back = opened.querySelector(".lf-fp-back") ?? shownView();
-      if (back) focusDestination(back, "move");
       return;
     }
     const { id } = event;
@@ -5457,8 +5447,12 @@ export function createFloatingPanel({
 
     // Geometry, native focus and reading regions consume the committed tree.
     for (const copy of copyItems.values()) if (!copy.isConnected) copy.remove();
-    if (focusHold && focusHold.view === shownView())
+    if (focusHold && focusHold.view === shownView()) {
       focusHold.restore?.(focusHold.view);
+      // A view Effect UI draws (`drawnView`) draws its new props a microtask later, so
+      // the hold puts the user back again once that draw commits.
+      if (opening.views.size) afterDraw(() => focusHold.restore?.(focusHold.view));
+    }
     drawing.drawn = true;
     regionViews();
     const contents = viewContents();

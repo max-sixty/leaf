@@ -232,7 +232,6 @@ const CopyableText = (h, label, value, ref = null) =>
           .prop("value", value)
           .onMount(
             PresentCopy({
-              className: "",
               label: `Copy ${label}`,
               success: `${capitalized(label)} copied`,
               error: `${capitalized(label)} not copied · select the text to copy`,
@@ -523,7 +522,6 @@ export const PageInspectionNoDeps = Html.component({
           .on("wa-error", PageInspectionMessage.FailedCopyingReport())
           .onMount(
             PresentCopy({
-              className: "",
               label: "Copy diagnostics",
               success: COPIED,
               error: NOT_COPIED,

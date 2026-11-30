@@ -52,7 +52,6 @@ const reportCopy = Locator.inside(Locator.attr("class", "lf-dialog-head"), copyB
 /** The copy control a text's copy button is made, by the text's name. @param {string} label */
 const presented = (label) =>
   PresentCopy({
-    className: "",
     label: `Copy ${label}`,
     success: `${capitalized(label)} copied`,
     error: `${capitalized(label)} not copied · select the text to copy`,
@@ -60,7 +59,6 @@ const presented = (label) =>
   });
 const link = presented("Link");
 const reportCopied = PresentCopy({
-  className: "",
   label: "Copy diagnostics",
   success: "Diagnostics copied",
   error: "Diagnostics not copied. Select the report text to copy it manually.",

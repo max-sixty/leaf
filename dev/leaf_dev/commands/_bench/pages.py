@@ -503,6 +503,19 @@ def passage_comment(t: int) -> dict:
     }
 
 
+def crowd_comment(t: int) -> dict:
+    """The user's comment `t` on section 1 of `prose_sections`, so every one stands at
+    one margin entry, whose preview lists them."""
+    return {
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "id": f"q{t}",
+        "text": f"Question {t} on section 1?",
+        "anchor": {"section": "s1"},
+    }
+
+
 def answer(t: int) -> dict:
     """The agent answering thread `t`."""
     return {
@@ -652,6 +665,11 @@ COLLECTIONS: dict[str, Collection] = {
     # The same with a passage mark in every section.
     "passages": Collection(
         prose_sections, lambda n: [passage_comment(t) for t in range(1, n + 1)]
+    ),
+    # Every thread at one place: its margin entry's preview lists them all.
+    "crowd": Collection(
+        lambda _: prose_sections(4),
+        lambda n: [crowd_comment(t) for t in range(1, n + 1)],
     ),
     "rows": Collection(table_rows),
     # Prose beside a reading map of its sections.

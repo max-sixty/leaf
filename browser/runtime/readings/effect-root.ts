@@ -11,22 +11,24 @@
    to what its owner names: the node its key now marks, or a stand-in.
 
    `mountRoot(component, props, container, options)` is the Effect that mounts
-   `component` into `container`, an empty node the caller owns, with
-   `BrowserHost.mountEffect`, and gives back its root, a `Renderer.Root` typed by the
-   component's Model, message and props. The caller runs it with the services the
-   component's type still asks for, a widget's Leaf services (widget-services.ts) for
-   one, and the Scope the root stands until it closes. The root draws its first view
-   as the Effect runs, and a later `setProps` or `send` in Effect UI's flush, a
-   microtask later and before the browser's next frame. The component gets:
+   `component` into `container`, an empty node the caller owns, with `Renderer.mount`
+   over one shared `BrowserHost.layer({ document })` per document (keyed by
+   `container.ownerDocument` so isolated documents such as iframes and test windows keep
+   their own host and document services), and gives back its root, a `Renderer.Root`
+   typed by the component's Model, message and props. The caller runs it with the
+   services the component's type still asks for, a widget's Leaf services
+   (widget-services.ts) for one, and the Scope the root stands until it closes. The root
+   draws its first view as the Effect runs, and a later `setProps` or `send` in Effect
+   UI's flush, a microtask later and before the browser's next frame. The shared
+   per-document context provides:
 
    - Leaf's `Html.Host`, so `HtmlCommand.focus` on an `Html.ref` puts the user on the
      node as `focusDestination(node, "move")` does, which never scrolls the page, lends a
      stop to a node that takes none and tells every reader of where the user is, and
      `HtmlCommand.scrollIntoView` brings the node into view as Leaf's `scrollIntoView`
-     does, within this document. Effect UI's own host does the rest.
-     `BrowserHost.mountEffect` merges its own `Html.Host` over the services the caller
-     provides, so Leaf's is given with `Component.provide`, which wins over it, and the
-     Effect asks for no `Html.Host`.
+     does, within this document. Effect UI's own host does the rest. Merging Leaf's
+     `Html.Host` over `BrowserHost.layer({ document })` once per document lets each mount
+     skip per-mount `Component.provide` and `BrowserHost.mountEffect` setup.
    - The scheduler its Commands and Subscriptions run on: microtasks of the task that
      asked, so a Command a gesture issues runs before the browser's next frame (root
      AGENTS.md, "Responsiveness"). Without one, Effect UI posts them through its
@@ -61,17 +63,18 @@ import {
   Cause,
   Component,
   Effect,
+  Equal,
   Equivalence,
   Exit,
   Html,
   Layer,
   Mount,
+  Renderer,
   Scheduler,
   Schema,
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
-import type { Renderer } from "@effect/ui";
 import { focusDestination, holdFocus } from "../dom/focus.js";
 import { leadChildren } from "../dom/dom-children.js";
 import { isNode } from "../lib/shadow-tree.js";
@@ -89,11 +92,36 @@ const leafHost = Layer.succeed(Html.Host, {
   scrollIntoView: (element, { behavior = "auto", block = "start" }) =>
     scrollIntoView(element, { behavior, block }),
 });
+const syncScheduler = Layer.succeed(Scheduler.Scheduler, microtasks);
+
+const buildDocumentContext = (doc: Document) =>
+  Effect.runSync(
+    Layer.buildWithScope(
+      Layer.mergeAll(BrowserHost.layer({ document: doc }), leafHost, syncScheduler),
+      Scope.makeUnsafe(),
+    ),
+  );
+
+type DocumentContext = ReturnType<typeof buildDocumentContext>;
+
+// One shared BrowserHost + Leaf Html.Host + sync microtask Scheduler context per
+// document. `BrowserHost.layer` attaches document listeners per active subscription, so
+// holding the context for the document's lifetime leaves no idle listeners.
+const documentContexts = new WeakMap<Document, DocumentContext>();
+
+function documentContextFor(doc: Document): DocumentContext {
+  let context = documentContexts.get(doc);
+  if (!context) {
+    context = buildDocumentContext(doc);
+    documentContexts.set(doc, context);
+  }
+  return context;
+}
 
 /** The Effect that mounts `component`, an Effect UI HTML component, into `container`
  *  with `props`. `key` tells repeated mounts of one component apart; `onEmit` hears the
  *  root's events and `fallback` draws in the root's place where it fails, as
- *  `BrowserHost.mountEffect` takes them. */
+ *  `Renderer.mount` takes them. */
 export const mountRoot = <Props, Model, Msg, Events, R>(
   component: Component.Component<
     string,
@@ -112,15 +140,15 @@ export const mountRoot = <Props, Model, Msg, Events, R>(
     "onEmit" | "fallback"
   >,
 ) =>
-  BrowserHost.mountEffect<string, Props, Model, Msg, Events, R, Html.Elements>(
-    Component.provide(component, leafHost),
+  Renderer.mount<string, Props, Model, Msg, Events, R, Html.Elements>(
+    component,
     props,
     container,
     {
       head: false,
       ...options,
     },
-  ).pipe(Effect.provideService(Scheduler.Scheduler, microtasks));
+  ).pipe(Effect.provide(documentContextFor(container.ownerDocument)));
 
 // Runs `then` once the draw a `setProps` or `send` just started has committed, where
 // no view transition holds the commit back (above).
@@ -218,6 +246,7 @@ export function mountChrome<Props, Model, Msg, Events>(
   let root: Renderer.Root<Model, Msg, Props> | null = null;
   return {
     draw(props: Props): Promise<void> {
+      markInputNodes(props);
       if (root) {
         root.setProps(props);
         return keeper.drawn();
@@ -258,11 +287,58 @@ export function mountChrome<Props, Model, Msg, Events>(
   };
 }
 
+const nodeTypeGetter = Object.getOwnPropertyDescriptor(Node.prototype, "nodeType")?.get;
+
+// True for a DOM Node from this window or another (including adopted iframe nodes),
+// without reading user properties or matching ordinary objects with a `nodeType` field.
+function isDomNode(value: object): value is Node {
+  if (value instanceof Node) return true;
+  if (!nodeTypeGetter) return false;
+  try {
+    return typeof nodeTypeGetter.call(value) === "number";
+  } catch {
+    return false;
+  }
+}
+
+/** Marks every DOM node reachable through own data properties of `value` (or its arrays
+ *  and plain records) for reference equality with `Equal.byReferenceUnsafe`. Effect UI
+ *  compares props and Mount args that differ by reference with `Equal.equals`, which
+ *  walks arrays and records into what they hold and would compare two DOM nodes by every
+ *  property they reach — covering the document and throwing on getters such as an SVG
+ *  length's. Both `defineWidget` and `mountChrome` call this before handing props to
+ *  Effect UI. Accessor properties are skipped without invoking their getters. */
+export function markInputNodes(value: unknown): void {
+  const seen = new WeakSet<object>();
+  function visit(current: unknown): void {
+    if (current === null || typeof current !== "object" || seen.has(current)) return;
+    seen.add(current);
+    if (isDomNode(current)) {
+      Equal.byReferenceUnsafe(current);
+      return;
+    }
+    if (Array.isArray(current)) {
+      for (let index = 0; index < current.length; index++) {
+        const descriptor = Object.getOwnPropertyDescriptor(current, index);
+        if (descriptor && "value" in descriptor) visit(descriptor.value);
+      }
+      return;
+    }
+    const prototype = Object.getPrototypeOf(current);
+    if (prototype === Object.prototype || prototype === null) {
+      for (const key of Reflect.ownKeys(current)) {
+        const descriptor = Object.getOwnPropertyDescriptor(current, key);
+        if (descriptor && "value" in descriptor) visit(descriptor.value);
+      }
+    }
+  }
+  visit(value);
+}
+
 /** A node an arg or a prop holds, made in this window or another, compared as itself:
  *  Effect UI compares args that differ by reference by their Schema's equivalence, and
- *  the default one would walk the node. Props never read it, since Effect UI compares
- *  them with `Equal.equals`, so an owner gives a prop holding a node marked
- *  `Equal.byReferenceUnsafe`. */
+ *  the default one would walk the node. Both `defineWidget` and `mountChrome` mark DOM
+ *  nodes in props with `Equal.byReferenceUnsafe` via `markInputNodes`. */
 export const SameNode = Schema.declare(isNode).pipe(
   Schema.overrideToEquivalence(Equivalence.strictEqual),
 );

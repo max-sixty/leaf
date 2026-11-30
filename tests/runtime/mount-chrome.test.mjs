@@ -8,14 +8,24 @@ import test from "node:test";
 import {
   Component,
   Effect,
+  Equal,
+  Exit,
   Html,
+  HtmlCommand,
   Mount,
+  Renderer,
   Schema,
+  Scope,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { focusDestination } from "/runtime/dom/focus.js";
-import { mountChrome } from "/runtime/readings/effect-root.js";
+import { focusDestination, onCurrentLocation } from "/runtime/dom/focus.js";
+import {
+  SameNode,
+  markInputNodes,
+  mountChrome,
+  mountRoot,
+} from "/runtime/readings/effect-root.js";
 
 const CountMessage = UiSchema.TaggedEnum({ Pressed: {} });
 const CountEvent = UiSchema.TaggedEnum({ Pressed: { count: Schema.Number } });
@@ -244,4 +254,153 @@ test("an owner whose handling of an event throws is reported, and its view stays
     { _tag: "Pressed", count: 1 },
     { _tag: "Pressed", count: 2 },
   ]);
+});
+
+test("roots in the same document share one BrowserHost renderer, while another document gets its own", (t) => {
+  const seen = [];
+  const ReadHost = Mount.make("Test.readHost", { args: {} }, () =>
+    Effect.gen(function* () {
+      const renderer = yield* Renderer.Renderer;
+      seen.push(renderer.host);
+      return Component.noop;
+    }),
+  );
+  const Probe = Html.component({
+    name: "HostProbe",
+    props: Schema.Struct({}),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.span.onMount(ReadHost({})),
+  });
+
+  const mountIn = (doc, key) => {
+    const scope = Scope.makeUnsafe();
+    const box = doc.createElement("div");
+    Effect.runSync(mountRoot(Probe, {}, box, { key }).pipe(Scope.provide(scope)));
+    t.after(() => void Effect.runFork(Scope.close(scope, Exit.void)));
+  };
+  mountIn(document, "same-1");
+  mountIn(document, "same-2");
+  const other = document.implementation.createHTMLDocument("other");
+  mountIn(other, "other-1");
+
+  assert.equal(seen.length, 3);
+  assert.equal(seen[0], seen[1]);
+  assert.notEqual(seen[0], seen[2]);
+});
+
+test("HtmlCommand.focus on a chrome root routes through Leaf's Html.Host", async (t) => {
+  const TargetRef = Html.ref("Test.focusTarget", "div");
+  const FocusMsg = UiSchema.TaggedEnum({ Go: {} });
+  const Focusable = Html.component({
+    name: "Focusable",
+    props: Schema.Struct({}),
+    model: Schema.Struct({}),
+    message: FocusMsg,
+  }).make({
+    init: () => ({}),
+    update: {
+      Go: ($) => $.run(HtmlCommand.focus(TargetRef, () => Component.noop)),
+    },
+    view: (h) => h.div.ref(TargetRef).class("target"),
+  });
+  const box = document.createElement("div");
+  document.body.append(box);
+  const view = mountChrome(Focusable, box);
+  t.after(() => {
+    view.close();
+    box.remove();
+  });
+  const seen = [];
+  const stop = onCurrentLocation((node, cause) => seen.push([node, cause]));
+  t.after(stop);
+  view.draw({});
+  await view.send(FocusMsg.Go());
+  const target = box.querySelector(".target");
+  assert.equal(document.activeElement, target);
+  assert.deepEqual(seen, [[target, "move"]]);
+});
+
+test("mountChrome marks DOM nodes in props for reference equality so redrawing never walks them", async (t) => {
+  const NodeView = Html.component({
+    name: "NodeView",
+    props: Schema.Struct({
+      label: Schema.String,
+      items: Schema.Array(Schema.Struct({ node: SameNode })),
+    }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) =>
+      h.span
+        .class("node-view")
+        .children(
+          `${h.props.label}:${h.props.items.map((item) => item.node.textContent).join(",")}`,
+        ),
+  });
+
+  // Simulate an SVG element whose length getter throws when structurally walked.
+  const first = document.createElement("span");
+  first.textContent = "one";
+  const second = document.createElement("span");
+  second.textContent = "two";
+  for (const el of [first, second]) {
+    Object.defineProperty(el, "badGetter", {
+      enumerable: true,
+      get() {
+        throw new Error("getter must not be walked by Equal.equals");
+      },
+    });
+  }
+  const box = document.createElement("div");
+  const view = mountChrome(NodeView, box);
+  t.after(view.close);
+  // Keep `label` constant so Effect UI must compare `items` structurally.
+  view.draw({ label: "same", items: [{ node: first }] });
+  assert.equal(box.querySelector(".node-view")?.textContent, "same:one");
+  await view.draw({ label: "same", items: [{ node: second }] });
+  assert.equal(box.querySelector(".node-view")?.textContent, "same:two");
+});
+
+test("markInputNodes skips getters, marks symbol-keyed nodes, and preserves equality for plain data with nodeType", () => {
+  let getterCalls = 0;
+  const withGetter = Object.freeze(
+    Object.defineProperty({}, "boom", {
+      enumerable: true,
+      get() {
+        getterCalls += 1;
+        throw new Error("getter must not be invoked");
+      },
+    }),
+  );
+  markInputNodes(withGetter);
+  assert.equal(getterCalls, 0);
+
+  const sym = Symbol("node");
+  const a = document.createElement("span");
+  const b = document.createElement("span");
+  for (const el of [a, b]) {
+    Object.defineProperty(el, "badGetter", {
+      enumerable: true,
+      get() {
+        throw new Error("DOM node must be compared by reference");
+      },
+    });
+  }
+  const r1 = { [sym]: a };
+  const r2 = { [sym]: b };
+  markInputNodes(r1);
+  markInputNodes(r2);
+  assert.equal(Equal.equals(r1, r2), false);
+
+  const d1 = { nodeType: 1, value: "a" };
+  const d2 = { nodeType: 1, value: "a" };
+  markInputNodes(d1);
+  markInputNodes(d2);
+  assert.equal(Equal.equals(d1, d2), true);
 });

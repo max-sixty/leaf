@@ -3,6 +3,7 @@
 import re
 from html import escape
 
+import pytest
 from browser.test_render_code_reading import open_keyboard_shortcuts
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -143,3 +144,75 @@ def test_code_wrapping_keeps_source_copy_and_reader_choice(browser, serve):
     assert pre.evaluate("e => e.scrollWidth > e.clientWidth")
     page.keyboard.press("Enter")
     assert "max_attempts=3" in page.evaluate("navigator.clipboard.readText()")
+
+
+def test_code_scroll_mode_pins_line_numbers_elisions_and_notes(browser, serve):
+    """Unwrapping an lf-code block stretches every row across the scrollable width so
+    sticky line numbers, row highlights, elisions and docked notes stay in view across
+    the entire horizontal scroll while keeping the start edge unfaded."""
+    code = (
+        "def short():\n"
+        "    pass\n"
+        "\n"
+        'def long_call(client, job, payload, max_attempts=3, retry_backoff_seconds=2.5, trace_id="abc-123"):\n'
+        "    return upload_with_retries(client, job, payload, max_attempts=max_attempts, retry_backoff_seconds=retry_backoff_seconds)\n"
+    )
+    source = leaf_page(
+        "Sticky code gutter",
+        '<h1 id="title">Sticky code gutter</h1>'
+        f'<lf-code id="code" lines="10-12,50-51" hi="51"><pre><code class="language-python">{escape(code)}</code></pre>'
+        '<lf-note at="25">Skipped helpers.</lf-note>'
+        '<lf-note at="51">Highlighted retry call.</lf-note>'
+        "</lf-code>",
+    )
+    context = browser.new_context(viewport={"width": 640, "height": 800})
+    page = open_page(browser, live_url(serve(source)), context=context)
+    pre = page.locator("#code .lf-code-source")
+    expect(pre).to_have_attribute("data-lf-scroll", "")
+    pre.click(position={"x": 80, "y": 20})
+    page.keyboard.press("w")
+    rendered(page)
+    pre.evaluate("node => { node.scrollLeft = node.scrollWidth; }")
+    scroll_settled(page, "#code .lf-code-source", axis="x")
+
+    reading = pre.evaluate("""node => {
+      const box = node.getBoundingClientRect();
+      const lines = [...node.querySelectorAll('.lf-code-line')].map(el => ({
+        line: el.dataset.lfLine,
+        width: Math.round(el.getBoundingClientRect().width),
+        height: Math.round(el.getBoundingClientRect().height),
+        position: getComputedStyle(el, '::before').position,
+        left: getComputedStyle(el, '::before').left,
+      }));
+      const elided = node.querySelector('.lf-code-elided').getBoundingClientRect();
+      const note = node.querySelector('.lf-code-note').getBoundingClientRect();
+      return {
+        scrollLeft: node.scrollLeft,
+        scrollWidth: node.scrollWidth,
+        clientWidth: node.clientWidth,
+        moreBefore: node.hasAttribute('data-lf-more-before'),
+        fadeStart: getComputedStyle(node).getPropertyValue('--lf-more-fade-start').trim(),
+        preLeft: box.left,
+        preRight: box.right,
+        elidedLeft: elided.left,
+        elidedRight: elided.right,
+        noteLeft: note.left,
+        noteRight: note.right,
+        lines,
+      };
+    }""")
+    assert reading["scrollLeft"] > 0, reading
+    assert reading["moreBefore"] is True, reading
+    assert reading["fadeStart"] == "0px", reading
+    for line in reading["lines"]:
+        assert line["position"] == "sticky", line
+        assert line["left"] == "0px", line
+        assert line["width"] == pytest.approx(reading["scrollWidth"], abs=1), (
+            line,
+            reading,
+        )
+        assert line["height"] == reading["lines"][0]["height"], reading["lines"]
+    assert reading["elidedLeft"] >= reading["preLeft"] - 1, reading
+    assert reading["elidedRight"] <= reading["preRight"] + 1, reading
+    assert reading["noteLeft"] >= reading["preLeft"] - 1, reading
+    assert reading["noteRight"] <= reading["preRight"] + 1, reading

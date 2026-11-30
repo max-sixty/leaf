@@ -474,16 +474,16 @@ span.lf-diff-line-number {
   background: none;
 }
 @media screen {
+  :host(lf-diff.lf-rendered) code[data-code][data-lf-scroll-direction="rtl"] {
+    --lf-diff-gutter-edge: right;
+  }
   :host(lf-diff.lf-rendered) code[data-code][data-lf-more-before] .lf-diff-line-number {
     background:
-      linear-gradient(to left, var(--lf-code-border) 1px, transparent 1px),
-      var(--lf-ground);
-  }
-  :host(lf-diff.lf-rendered)
-    code[data-code][data-lf-more-before][data-lf-scroll-direction="rtl"]
-    .lf-diff-line-number {
-    background:
-      linear-gradient(to right, var(--lf-code-border) 1px, transparent 1px),
+      linear-gradient(
+        to var(--lf-diff-gutter-edge, left),
+        var(--lf-code-border) 1px,
+        transparent 1px
+      ),
       var(--lf-ground);
   }
 }

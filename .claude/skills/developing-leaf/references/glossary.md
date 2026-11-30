@@ -248,9 +248,11 @@ its link's preview counts them.
 | **Binding badge** | A key badge showing a command's current binding |
 | **Preview** | What pointing at a mark, control or value reads, standing beside it over the page: its whole word, the keys that press it, and what pressing it opens or the fact it stands for, never words the face already shows. A resting pointer, Tab and a held finger read it, and `K` reads it wherever a command left focus, or where the caret stands inside focus (`annotations/preview.js`); the card a press opens beside a thread's words is its thread card, not a preview |
 
-Only Design mode and Draw mode are *modes*, lasting until an explicit exit; `g H`
-toggles what the page shows without changing what input means. Commands have stable
-dotted ids.
+Design mode and Draw mode are persistent *page modes* lasting until an explicit exit;
+Target picker, Page search and Area capture are one-shot targeting modes sharing the
+same active slot (`browser/runtime/dom/page-modes.js`), with targeting modes able to
+nest inside Design mode. `g H` toggles what the page shows without changing what input
+means. Commands have stable dotted ids.
 
 An *invoker command* is HTML's request from a button to another element
 (`commandfor`, `command="--seek"`), which one widget sends another; a bare *command* is

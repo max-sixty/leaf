@@ -66,6 +66,7 @@ import {
   pageScope,
   pageScopes,
 } from "../../dom/keyboard/register.js";
+import { enterPageMode, leavePageMode } from "../../dom/page-modes.js";
 import { inChrome } from "../../base/ui-marks.js";
 
 // Hints and the active search result are paint only. The floating panel seats the
@@ -145,13 +146,12 @@ export function createTargetPicker({
   scrollToPassage,
   commentOnTarget,
   updateFab,
-  pointerModeActive,
   readTargets,
   armChanged,
   searchInPanel,
 }) {
   const searchQuery = () => pageSearchInput.value?.trim() ?? "";
-  const canChoose = () => anchoringIsReady() && !pointerModeActive();
+  const canChoose = () => anchoringIsReady();
 
   // Mode predicates feed tracked keyboard controls and the shared panel, so mode
   // changes publish themselves even when accepting a match retains its list.
@@ -278,10 +278,15 @@ export function createTargetPicker({
   function setTargetPicker(on, restore = false, mode = "hints") {
     if (on && (!anchoringIsReady() || (mode === "hints" && !canChoose()))) return;
     if (on) {
+      enterPageMode("target-picker", () => closeTargetPicker(), {
+        nestIn: "design",
+        keepsView: mode === "search",
+      });
       openLayer(pageSearchInput);
       paintTargetPicker(on, mode);
       return;
     }
+    leavePageMode("target-picker");
     // An opener of nowhere hands back nothing, and `handBack` lets the user go.
     const landing = restore && targetPickerOpen();
     const opener = openerOf(pageSearchInput);

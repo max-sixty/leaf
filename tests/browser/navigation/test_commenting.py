@@ -1691,6 +1691,149 @@ def test_g_c_focuses_the_comment_field_from_every_context(browser, serve):
     assert "anchor" not in sent[0]
 
 
+def test_page_modes_and_reading_surfaces_transition_cleanly(browser, serve):
+    """Reading and writing shortcuts (`g T`, `g i`, `g u`) exit active page modes and
+    stand down floating composers without losing drafts, so Escape acts on the newly
+    opened view rather than being stolen by a background composer; view-state toggles
+    (`g H`) and interrupts (`g P` + Escape) leave the active page mode intact."""
+    html = leaf_page(
+        "Page modes",
+        '<h1 id="t">Page modes</h1>'
+        '<p id="prose">A paragraph for drawing and reading-surface transitions.</p>',
+    )
+    url = serve(html)
+    panel_comment(serve.page_dir, "Unread agent note.", None, author="agent")
+    page = open_page(browser, url)
+    comment = page.locator('.lf-fp-field leaf-text[name="comment"]')
+
+    # Seed a page draft, leave the box, enter Draw mode, and verify `g i` exits Draw
+    # mode and resumes the page draft instead of failing as unavailable.
+    page.keyboard.press("c")
+    expect(comment).to_be_focused()
+    page.keyboard.type("kept page draft")
+    page.keyboard.press("Escape")
+    expect(comment).not_to_be_focused()
+    page.keyboard.press("w")
+    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
+    page.keyboard.press("g")
+    page.keyboard.press("i")
+    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+    expect(comment).to_be_focused()
+    expect(comment).to_have_js_property("value", "kept page draft")
+    page.keyboard.press("Escape")
+    expect(comment).not_to_be_focused()
+
+    # Open a floating composer with a draft, move focus off its input, then jump to
+    # Threads via `g T`: the floating composer stands down (keeping its draft), so a
+    # single Escape closes Threads instead of being stolen by the background composer.
+    prose = page.locator("#prose").bounding_box()
+    assert prose
+    page.keyboard.press("w")
+    page.mouse.move(prose["x"] + 10, prose["y"] + 6)
+    page.mouse.down()
+    page.mouse.move(prose["x"] + prose["width"] * 0.4, prose["y"] + 12, steps=6)
+    page.mouse.up()
+    expect(page.locator(".lf-composer[data-lf-open]")).to_have_count(1)
+    expect(page.locator(".lf-fab-input")).to_be_focused()
+    page.keyboard.type("kept ink note")
+    page.keyboard.press("Shift+Tab")
+    expect(page.locator(".lf-composer[data-lf-open]")).to_have_count(1)
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+t")
+    expect(page.locator(panel_view("threads"))).to_be_visible()
+    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+    expect(page.locator(".lf-composer[data-lf-open]")).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(page.locator(panel_view("threads"))).to_have_count(0)
+    drafts = stored_drafts(page)
+    assert any(
+        (draft.get("payload") or {}).get("drawing")
+        and draft.get("text") == "kept ink note"
+        for draft in drafts.values()
+    ), drafts
+
+    # View-state toggle (`g H`) and Interrupt (`g P` + Escape) leave Draw mode intact;
+    # jumping to the first unread message (`g u`) exits Draw mode cleanly.
+    page.keyboard.press("w")
+    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+h")
+    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+h")
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+p")
+    expect(page.locator(".lf-page-map-dialog")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-page-map-dialog")).to_be_hidden()
+    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
+    page.keyboard.press("g")
+    page.keyboard.press("u")
+    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+    expect(page.locator(panel_view("thread"))).to_be_visible()
+
+
+def test_reloading_with_a_design_draft_keeps_design_mode(browser, serve):
+    """History draft restoration on reload does not call `leavePageModes()`, so Design
+    mode and its draft survive reloading while writing in the design composer."""
+    url = serve(
+        leaf_page(
+            "Design reload",
+            '<h1 id="t">Design reload</h1>'
+            '<p id="prose">A paragraph for reloading in Design mode.</p>',
+        )
+    )
+    page = open_page(browser, url)
+    page.keyboard.press("l")
+    expect(page.locator(".lf-fp-mode")).to_have_text("Design")
+    page.locator("#prose").click()
+    fab = page.locator(".lf-fab-input")
+    expect(fab).to_be_focused()
+    write(fab, "design reload draft")
+    page.reload()
+    page.wait_for_selector("body[data-lf-presented]")
+    expect(page.locator(".lf-fp-mode")).to_have_text("Design")
+    expect(page.locator(".lf-legend-box")).not_to_have_count(0)
+
+
+def test_page_search_from_a_margin_thread_card_keeps_the_card_open(browser, serve):
+    """Page search (`/`) sets `keepsView`, so opening and closing search from an open
+    margin thread card keeps the card open."""
+    url = serve(
+        leaf_page(
+            "Margin card search",
+            '<h1 id="t">Margin card search</h1>'
+            '<p id="prose">A paragraph with an anchored thread in the rail.</p>',
+        ),
+        events=[
+            {
+                "kind": "comment",
+                "id": "m1",
+                "author": "user",
+                "revision": 1,
+                "anchor": {"section": "prose"},
+                "text": "Margin thread",
+            }
+        ],
+    )
+    page = open_page(
+        browser,
+        url,
+        context=browser.new_context(viewport={"width": 1440, "height": 900}),
+    )
+    page.locator(".lf-margin-entry").first.click()
+    card = page.locator(".lf-margin-preview")
+    expect(card).to_be_visible()
+    # Clicking the margin entry focuses its reply box; Escape steps out to the card.
+    page.keyboard.press("Escape")
+    expect(card).to_be_visible()
+    page.keyboard.press("/")
+    expect(page.get_by_role("searchbox", name="Search page text")).to_be_focused()
+    expect(card).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(card).to_be_visible()
+
+
 # A deck's slides, each a section the page shows one at a time: two of words, and one
 # that is only a picture.
 DECK_SLIDES = {

@@ -29,7 +29,7 @@
      for each new presentation of the document while the preview stands, so the words
      follow the page, a thread's turn or a link's place, redrawn in place with no fade
      and left as they are where they come back the same: `{name, keys, detail, list,
-     at, about, excerpt, unseen}`, every field optional (module-previews.md). On a control its
+     at, about, excerpt}`, every field optional (module-previews.md). On a control its
      lines stand under the control's own name and keys, and its name replaces the
      accessible name where that says more than the face should; `keys` are presses the
      control's own chips leave out, as a grip's activation keys or the keys of a Go-to
@@ -39,8 +39,7 @@
      inside it, as a chart's point, which the preview stands above; `about` is what it
      is about, which it leaves in view as it does the box it stands by, as a margin
      entry's passage or a time's message; `excerpt` asks
-     for the face's room for a block of the page; `unseen` keeps the face from sight
-     for an element that draws what it shows itself; and `list` is items under the lines,
+     for the face's room for a block of the page; and `list` is items under the lines,
      `{items, more}`, as the threads standing at one place, of which the face shows as
      many as the room it is held to holds, and under them the words `more(count)` gives
      for the rest, as "and 26 more threads" (`fit`), where another preview's last line
@@ -94,10 +93,22 @@
    words Leaf itself says keep their italic (base/voice.js), as they do on every seat. A
    preview that quotes a block of the page, as a link's place does, takes the face's
    excerpt room (`data-lf-face="excerpt"`): the same type, colours and spacing, wider.
-   An element that draws its preview itself, as the dial hangs each depth's page under
-   its button, declares it `unseen` (`data-lf-face="unseen"`): the face stands and ends
-   as any other, Escape's first step and a screen reader's words on focus, and nobody
-   sees it.
+   A widget that draws its previews itself, as the dial hangs each depth's page under
+   its button, says so in its tag's declaration (`draws-preview`), and every preview
+   read inside it wears the face unseen (`data-lf-face="unseen"`): the face stands and
+   ends as any other, Escape's first step and a screen reader's words on focus, and
+   nobody sees it.
+
+   One Effect UI component draws the face (annotations/preview-face.js, `PreviewFace`),
+   mounted into the hint for the page's life (readings/effect-root.ts, `mountChrome`), or
+   until it fails to draw (`mountFace`). This module is its owner: it reads each reading
+   and gives it to the face as a prop, then measures what the face drew to decide where
+   it stands and how much of it the room holds (`fit`), which it gives the face as a prop
+   too. Whether the user can see what a reading stands by reads no face, so it is decided
+   as the reading shows; the side it stands on is decided once the face's draw has
+   committed (`standDrawn`), a microtask later in the same task, before the next frame.
+   So a finger's hold on a target no side has room for, which a long press shows nothing
+   for, keeps the platform's long-press menu shut, where it opened before the port.
 
    One preview stands at a time, in one element: a hint popover (`popover="hint"`), in
    the top layer, so it stands over an open popover around its target, and a hint
@@ -177,12 +188,14 @@
 
    - A pointer resting on a target for `DWELL` shows its preview, fading in, and each
      target it reaches next waits its own `DWELL`, a neighbour in a row of controls
-     included. A target inside the element the standing preview declares it stands by
-     (`at`), as each of the dial's depths stands its preview by the dial, reads at
-     once and redraws the preview where it stands, so the reading changes under a face
-     that holds still. What an element draws for the pointer at once, as a chart's
-     ring on its point, it draws from the pointer's own events, and this preview joins
-     it after the dwell. A pointer that leaves its target for nothing, as on its way
+     included. Inside a widget that draws its previews itself (`draws-preview`), a
+     preview shows once the pointer has rested `SETTLE` since its last move, so a
+     pointer still crossing the widget shows nothing. A target inside the element the
+     standing preview declares it stands by (`at`), as each of the dial's depths stands
+     its preview by the dial, reads at once and redraws the preview where it stands, so
+     the reading changes under a face that holds still. What an element draws for the
+     pointer at once, as a chart's ring on its point, it draws from the pointer's own
+     events, and this preview joins it after the dwell. A pointer that leaves its target for nothing, as on its way
      onto the preview, puts the preview away after `LINGER`. A press hides it, and so
      does any key but Escape, as the platform's tooltip goes, while the key does its
      own work; the target then stays quiet until the pointer comes back to it. A
@@ -273,8 +286,19 @@
    see beside a key they hadn't reached for. Each target waits its own dwell, the next
    along a row included, as the user asked: showing the next at once after one had
    shown, as the platforms' tooltips do, named every control in a thread card's header
-   the pointer crossed on its way to the one it wanted. Leaving for nothing keeps the
-   preview `LINGER`, 200 ms, long enough to cross onto it.
+   the pointer crossed on its way to the one it wanted. A widget's own drawing waits
+   `SETTLE`, 80 ms of rest counted from the pointer's last move, as a hover-intent menu
+   counts it, since the user asked that what is part of an element, as the dial's
+   sheets are, answer the pointer at once. Counted from the pointer's arrival, as
+   `DWELL` is, it hung the dial's sheets under a pointer still crossing one of its
+   depths. What stands around the widget is read after the same rest, as the search
+   outward from any target reads it, unless the widget's `lfPreview` says `false` there,
+   as the dial's does between its depths: a second wait for it, to the end of `DWELL`,
+   kept a deadline of its own and read the widget again where its reading had nowhere
+   to stand, and ending every route's search at the widget took an enclosing element's
+   words from focus inside it. The widget declares it on its tag, which this module
+   reads without running the widget.
+   Leaving for nothing keeps the preview `LINGER`, 200 ms, long enough to cross onto it.
    A finger's is the platform's long press, since a press let go sooner is a
    tap, which presses: Android's, as the user set it, and 500 ms where WebKit says
    nothing, UIKit's default for a long press. A preview says its words whole, wrapping
@@ -322,13 +346,19 @@
    could do, where the window's edge serves; placing it afresh at each new aim inside
    its element, which flipped a chart's preview between above and below its points
    four times in one sweep along a chart at the window's top; reading each target's
-   declaration as the pointer arrives, to show an `unseen` one at once, which ran every
-   widget's `lfPreview` for a pointer only passing over and replaced the reading a
-   chart's focus held, so the pointer crossing a focused chart took its ring away; and
+   declaration as the pointer arrives, to show at once one its widget draws, which ran
+   every widget's `lfPreview` for a pointer only passing over and replaced the reading a
+   chart's focus held, so the pointer crossing a focused chart took its ring away; the
+   dial drawing its sheets from the pointer's own events, beside this module's preview,
+   which left a second way to open and close them that Escape and a key typed into a
+   field during the dwell didn't reach, and showed them to a pointer only crossing; and
    keeping its top
    corner for a new aim, which held a three-line reading above a point to the one line
    between that corner and the point. */
-import { html, nothing, render } from "/vendor/lit.js";
+import { Equal } from "/vendor/effect-ui.js";
+import { afterDraw, mountChrome } from "../readings/effect-root.js";
+import { countOf, PreviewFace, whole } from "./preview-face.js";
+import type { Fit, PreviewFaceProps } from "./preview-face.js";
 import {
   carryChromeStyles,
   closeNativeLayer,
@@ -343,12 +373,14 @@ import { userCaret } from "../dom/native-selection.js";
 import { pageScope } from "../dom/keyboard/register.js";
 import { notice } from "../transport/notifications.js";
 import { offlineInteractive } from "../state/context.js";
+import { declarationFor } from "../state/registry.js";
 import { watchPresentation, whenDocumentPresented } from "../state/semantic-state.js";
 import { plainPress } from "../lib/keys.js";
 import { labelWords } from "../lib/words.js";
 import {
   isElement,
   isHTML,
+  isNativeLayer,
   labelledBy,
   overIn,
   renderedParent,
@@ -401,7 +433,6 @@ type Reading = {
   at: Element | Box | null;
   about: Element | null;
   excerpt: boolean;
-  unseen: boolean;
   restates: boolean;
   declared: Preview | null;
 };
@@ -439,6 +470,7 @@ type Hold = {
 };
 
 const DWELL = 500;
+const SETTLE = 80;
 const LINGER = 200;
 const HOLD = 500;
 // Whether the engine says nothing as a touch press grows long: WebKit, which alone
@@ -446,7 +478,7 @@ const HOLD = 500;
 const holdsUntold = () => "GestureEvent" in window;
 // The timers above, for a reader outside the page that runs the page's clock past one
 // (check-api.js).
-export const PREVIEW_TIMERS = Object.freeze({ DWELL, LINGER, HOLD });
+export const PREVIEW_TIMERS = Object.freeze({ DWELL, SETTLE, LINGER, HOLD });
 
 // The one element every preview draws in.
 const tip = document.createElement("div");
@@ -454,12 +486,11 @@ tip.className = "lf-ui lf-preview";
 tip.id = "lf-preview";
 tip.setAttribute("popover", "hint");
 tip.setAttribute("role", "tooltip");
-// What it shows, which fades in inside the box the browser places: an anchored box that
-// fades is placed again in every frame of the fade, as Chromium 156 lays out the page's
-// root for it, a cost that grows with the page.
-const body = document.createElement("div");
-body.className = "lf-preview-face";
-tip.append(body);
+// What it shows, the face (`PreviewFace`), which fades in inside the box the browser
+// places: an anchored box that fades is placed again in every frame of the fade, as
+// Chromium 156 lays out the page's root for it, a cost that grows with the page. Its
+// root, the face's own box, is the one the face's last mount drew (`mountFace`).
+let body: HTMLElement = tip;
 // The chrome's own box the preview stands in, wherever it stands, a modal dialog of the
 // page's included, so the chrome's sheet dresses it and the margin's observer hears none
 // of its writes (margin-layout.js, `SURFACES`). It takes no box of its own in the
@@ -473,25 +504,78 @@ stage.append(mark, tip);
 // The chrome the preview stands in when no modal dialog does.
 let home: Element | null = null;
 
-// The one face: the name with each press as key chips, then each line of detail.
-const chip = (step: string) => html`<kbd class="lf-key-badge">${step}</kbd>`;
-const chips = (steps: readonly string[]) =>
-  html`<span class="lf-preview-keys">${steps.map(chip)}</span>`;
-const detailLine = (line: Words) =>
-  html`<span class="lf-preview-detail">${line}</span>`;
-const item = (line: Words) =>
-  html`<span class="lf-preview-detail lf-preview-item">${line}</span>`;
-const face: (reading: Reading) => unknown[] = ({ name, keys, detail, list }) => [
-  name || keys.length
-    ? html`<span class="lf-preview-name"
-        ><span class="lf-preview-word">${name}</span>${keys.map(chips)}</span
-      >`
-    : nothing,
-  ...detail.map(detailLine),
-  ...(list
-    ? [...list.items.map(item), html`<span class="lf-preview-more"></span>`]
-    : []),
-];
+// The face's root and what closes it, which stand for the page's life
+// (`mountPreviews`), and what it draws now, which the owner gives it as each reading
+// shows and as each fit holds it to its room. It draws on Effect UI's flush, a microtask
+// later and before the next frame, so what reads the drawn face waits for that draw
+// (`afterDraw`). Each reading and fit compares as itself, since comparing them by value
+// would walk the elements a reading holds, and a reading is new each time it is read.
+let face: ReturnType<
+  typeof mountChrome<PreviewFaceProps, object, never, never>
+> | null = null;
+let held: Fit = whole(null);
+// The reading the face was last given.
+let drawn: Reading | null = null;
+function drawFace(reading: Reading, holding: Fit) {
+  held = holding;
+  if (failed && failed.reading === reading) return;
+  const props = {
+    reading: Equal.byReferenceUnsafe(reading),
+    fit: Equal.byReferenceUnsafe(holding),
+  };
+  drawn = reading;
+  if (failed) mountFace(props);
+  else face?.root.setProps(props);
+}
+// A face that fails to draw, as one a package's word breaks, is reported and puts its
+// preview away, unless another reading has taken that preview's place since, and the
+// next reading mounts a face of its own, so one faulty declaration takes no later
+// preview with it. The reading that failed stands nowhere and isn't drawn again
+// (`standDrawn`). The failed face ends in the hint, unseen.
+let failed: { reading: Reading | null } | null = null;
+function mountFace(props: PreviewFaceProps) {
+  face?.close();
+  failed = null;
+  face = mountChrome(PreviewFace, props, tip, {
+    onFailure: () => {
+      failed = { reading: drawn };
+      const record = shown;
+      queueMicrotask(() => {
+        if (shown === record) hide();
+      });
+    },
+  });
+  body = tip.querySelector<HTMLElement>(":scope > .lf-preview-face") ?? tip;
+}
+// Each reading is drawn held as the last was, so words that come back the same draw
+// nothing new, as on a preview shown again for what it last showed, and the fit that
+// follows changes only what the new words change. The fit measures the face's lines
+// whatever it is held to (`faceLines`).
+const heldFit = (reading: Reading) => {
+  const blocks =
+    (reading.name || reading.keys.length ? 1 : 0) +
+    reading.detail.length +
+    (reading.list?.items.length ?? 0);
+  return fitted(reading, blocks, held.kept, held.clamp, held.cut);
+};
+// The fit that keeps `kept` of a reading's `blocks`, and its list's count for the rest.
+function fitted(
+  reading: Reading,
+  blocks: number,
+  kept: number,
+  clamp: Fit["clamp"],
+  cut: number | null,
+): Fit {
+  const hidden = Math.max(0, blocks - kept);
+  const { list } = reading;
+  return {
+    kept,
+    clamp,
+    cut,
+    more: list ? countOf(list, Math.min(hidden || Infinity, list.items.length)) : null,
+    counts: hidden > 0,
+  };
+}
 
 // A preview longer than the room it stands in shows the lines that fit: the block the room
 // ends in keeps the lines the browser wraps it to that fit there, its last ending in an
@@ -505,47 +589,30 @@ const face: (reading: Reading) => unknown[] = ({ name, keys, detail, list }) => 
 // count, at the foot in their place, says how many more there are in the words its
 // declaration gives. No preview scrolls: what pressing its target opens says the rest.
 // The room alone decides it, measured from the face's top, never from where a past fit
-// left the face's foot, and each place is written once, with its final value, so the
-// lines a past fit clamped are read as they lay out whole.
+// left the face's foot, and the lines a past fit clamped are read as they lay out whole
+// (`faceLines`). The fit is the face's to draw (`PreviewFace`).
 function fit(reading: Reading, room: number) {
   const { blocks, counted } = faceLines(reading);
-  const more = body.querySelector<HTMLElement>(":scope > .lf-preview-more");
   const { list } = reading;
-  const was = clampedNow();
   // Where the room it is held to ends for its lines, measured from its top, a list's
   // count under them.
   const end = wholeHeight() > room ? room - counted : Infinity;
   const over = blocks.findIndex((at) => at.top + at.lines * at.line > end);
   // The block the room ends in, cut by line where it holds words, not a list's item.
-  let clamp: { el: HTMLElement; lines: number } | null = null;
+  let clamp: Fit["clamp"] = null;
   const block = blocks[over];
   if (block && !block.item) {
     let fits = 0;
     while (fits < block.lines && block.top + (fits + 1) * block.line <= end) fits += 1;
     if (fits < block.lines && (fits >= 1 || over === 0))
-      clamp = { el: block.el, lines: Math.max(1, fits) };
+      clamp = { at: over, lines: Math.max(1, fits) };
   }
   const kept = over < 0 ? blocks.length : clamp ? over + 1 : Math.max(1, over);
   // The room ends between two blocks: the last kept says there is more.
   const last = blocks[kept - 1];
-  const cut = !list && !clamp && kept < blocks.length && last ? last.el : null;
-  if (cut && last) clamp = { el: cut, lines: last.lines };
-  if (was && was !== clamp?.el) {
-    keeps(was, "data-lf-clamp", null);
-    was.style.removeProperty("--lf-preview-lines");
-  }
-  if (clamp) {
-    keeps(clamp.el, "data-lf-clamp", "");
-    clamp.el.style.setProperty("--lf-preview-lines", String(clamp.lines));
-  }
-  blocks.forEach(({ block: line, el }, at) => {
-    line.style.visibility = at < kept ? "" : "hidden";
-    keeps(el, "data-lf-cut", el === cut ? "" : null);
-  });
-  if (!list || !more) return;
-  const hidden = blocks.length - kept;
-  if (hidden) render(list.more(Math.min(hidden, list.items.length)), more);
-  more.style.visibility = hidden ? "" : "hidden";
+  const cut = !list && !clamp && kept < blocks.length && last ? kept - 1 : null;
+  if (cut !== null && last) clamp = { at: cut, lines: last.lines };
+  drawFace(reading, fitted(reading, blocks.length, kept, clamp, cut));
 }
 // The block a past fit clamped to the lines that fit, if any.
 const clampedNow = () => body.querySelector<HTMLElement>("[data-lf-clamp]");
@@ -584,11 +651,8 @@ function faceLines(reading: Reading): {
 } {
   const faceTop = body.getBoundingClientRect().top;
   const padEnd = parseFloat(getComputedStyle(body).paddingBlockEnd);
+  // The count line, which a reading drawn whole says for all the items (`whole`).
   const more = body.querySelector<HTMLElement>(":scope > .lf-preview-more");
-  // The count line measures before it says anything, its first words those for all the
-  // items, the longest it can say.
-  if (reading.list && more && !more.textContent)
-    render(reading.list.more(reading.list.items.length), more);
   const counted = reading.list && more ? more.getBoundingClientRect().height : padEnd;
   let held = 0;
   const blocks = (
@@ -916,7 +980,9 @@ function lines(
           [
             ...(declared?.keys ?? []).map((press) => press.map(spell)),
             ...(own.keys ?? []),
-          ].map((steps) => [steps.join(" "), steps]),
+          ]
+            .filter((steps) => steps.length)
+            .map((steps) => [steps.join(" "), steps]),
         ).values(),
       ]
     : [];
@@ -937,7 +1003,6 @@ function lines(
     at: declared?.at ?? null,
     about: declared?.about ?? null,
     excerpt: Boolean(declared?.excerpt),
-    unseen: Boolean(declared?.unseen),
     list,
     restates: false,
     declared,
@@ -1018,6 +1083,17 @@ function candidate(path: Iterable<EventTarget>): Element | null {
 function* climb(node: Element) {
   for (let at = node as Element | null; at; at = renderedParent(at)) yield at;
 }
+// The widget `target` stands in where that widget draws its previews itself, as the
+// nearest widget's declaration around it says (`draws-preview`), read without running
+// the widget, so a pointer only passing over runs none of its code.
+function previewDrawer(target: Target) {
+  if (!isElement(target)) return null;
+  for (const at of climb(target)) {
+    const declared = declarationFor(at);
+    if (declared) return declared["draws-preview"] ? at : null;
+  }
+  return null;
+}
 // What previews from `node` outward on `route`, and where it stands.
 function readOutward(
   node: Element,
@@ -1068,8 +1144,10 @@ let pointing: Target | null = null;
 let pointingRead: Read | null = null;
 let pointingAt: { x: number; y: number } | undefined;
 let dwell: ReturnType<typeof setTimeout> | undefined;
-// The target the dwell counts for, until it ends or stops (`stopDwell`).
+// The target the dwell counts for, until it ends or stops (`stopDwell`), and whether it
+// waits for the pointer's rest (`dwellOn`).
 let dwelling: Target | null = null;
+let settling = false;
 function stopDwell() {
   clearTimeout(dwell);
   dwelling = null;
@@ -1124,6 +1202,16 @@ let spent = false;
 // Where the pointer last stood, which tells a target the user moved onto from one
 // that arrived under a still pointer.
 let rest = { x: NaN, y: NaN };
+// The pointer standing where `event` says, and whether it moved there. A mouse's or a
+// pen's move starts again a wait for its rest (`settling`), once whichever of
+// `pointerover` and `pointermove` hears the move first.
+function moveTo(event: PointerEvent) {
+  const moved = event.clientX !== rest.x || event.clientY !== rest.y;
+  rest = { x: event.clientX, y: event.clientY };
+  if (moved && settling && dwelling && event.pointerType !== "touch")
+    dwellOn(dwelling, true);
+  return moved;
+}
 // Whether the pointer the user last moved or pressed is a finger, which reads a range
 // only while it holds a press (`pointRange`).
 let finger = false;
@@ -1154,16 +1242,17 @@ function readFrom(
   return holder && reading ? { target: from, holder, reading } : null;
 }
 
-// Show what `from` previews on `route`, and say whether one shows. It reads first, and
-// only a new reading replaces the standing preview: an aim at what says nothing there,
-// as empty space inside a chart, leaves it standing, as plain text does, and a preview
-// shown `again` for what it stands for goes once that says nothing. Shown `again`, it
-// draws what its target says now where it stands, with no fade, as a new `aim` inside
-// it where that is what changed; so does the same route's next reading where it stands
-// by the element the standing one stands by (`standsBy`). A focus reading whose subject
-// can't be seen is suspended (`away`) and shows nothing yet, and any other ends. A hold
-// that shows a reading has read, whichever way the reading came, so its release presses
-// nothing.
+// Show what `from` previews on `route`, and say whether one shows, as far as can be told
+// before the face draws it. It reads first, and only a new reading replaces the standing
+// preview: an aim at what says nothing there, as empty space inside a chart, leaves it
+// standing, as plain text does, and a preview shown `again` for what it stands for goes
+// once that says nothing. Shown `again`, it draws what its target says now where it
+// stands, with no fade, as a new `aim` inside it where that is what changed; so does the
+// same route's next reading where it stands by the element the standing one stands by
+// (`standsBy`). A focus reading whose subject can't be seen is suspended (`away`) and
+// shows nothing yet, and any other ends, at once or, where no side has room for it,
+// once the face has drawn it (`standDrawn`). A hold that shows a reading has read,
+// whichever way the reading came, so its release presses nothing.
 function show(
   from: Target,
   route: Route,
@@ -1199,7 +1288,7 @@ function show(
   } else hide();
   const { target, holder, reading } = found;
   keeps(tip, "data-lf-fade", fades ? "" : null);
-  render(face(reading), body);
+  drawFace(reading, heldFit(reading));
   const record: Shown = {
     from,
     target,
@@ -1220,7 +1309,7 @@ function show(
   keeps(
     tip,
     "data-lf-face",
-    reading.unseen ? "unseen" : reading.excerpt ? "excerpt" : null,
+    previewDrawer(target) ? "unseen" : reading.excerpt ? "excerpt" : null,
   );
   keeps(tip, "data-lf-list", reading.list ? "" : null);
   // A hold whose place the next reading takes leaves its holder as `hide` would.
@@ -1247,10 +1336,23 @@ function show(
       on.ariaDescribedByElements = [...(on.ariaDescribedByElements ?? []), tip];
     }
   }
-  // Described first, so a reading that stands nowhere and ends puts that back too.
-  const stands = stand(record, reading, Boolean(standing), aim);
-  if (stands && route === "hold" && hold) hold.read = true;
-  return stands;
+  // Described first, so a reading that stands nowhere and ends puts that back too. One
+  // whose subject can't be seen stands nowhere at once, since that reads no face.
+  if (!seenAnchor(record, reading)) return away(record);
+  standDrawn(record, Boolean(standing), aim);
+  return true;
+}
+// Stand `record` once the face has drawn its reading, which `stand` measures, unless
+// another reading has taken its place meanwhile or the face failed to draw it. A hold
+// whose reading stands has read.
+function standDrawn(record: Shown, standing: boolean, aim: boolean = false) {
+  const { reading } = record;
+  afterDraw(() => {
+    if (shown !== record || record.reading !== reading || failed?.reading === reading)
+      return;
+    if (stand(record, reading, standing, aim) && record.route === "hold" && hold)
+      hold.read = true;
+  });
 }
 // The element a reading of an element stands by: the one it declares (`at`), or the
 // element that declares it, also where it declares a box inside itself. Readings that
@@ -1366,6 +1468,22 @@ function anchorOf(
   if (!source) return null;
   return { source, box: shownBox(el), subject: el };
 }
+// What the preview stands by where the user can see it, else null, followed as the page
+// moves either way (`follow`). What it stands for shows, or it stands nowhere: its own
+// box, a range's line or a declared point, less every box that clips it, the window's
+// included, and, for a box inside the element it stands by, that element's too. The
+// platform hides a preview whose anchor element is clipped away (`position-visibility`,
+// chrome.css), but a chart's point scrolls out of a box while the chart still shows
+// around it. None of it reads the face, so it is known before the face draws a reading
+// (`show`).
+function seenAnchor(record: Shown, reading: Reading) {
+  const anchor = anchorOf(record, reading);
+  if (!anchor) return null;
+  follow(anchor.source);
+  const point = Boolean(reading.at) && !isElement(reading.at);
+  const clips = record.target instanceof Range || point ? clippedContents : clippedRect;
+  return clips(anchor.box, anchor.source, new Map()) ? anchor : null;
+}
 
 // The source the preview was last shown with, where it stood then, what it said, and
 // which side of its stage's mark it stands on. Held weakly, since it outlives the
@@ -1393,7 +1511,9 @@ function seat() {
 // other side of its mark, a change the page's watch of its writes reads as one.
 function open(source: HTMLElement, standing: boolean, moved: boolean) {
   const last = anchored?.deref();
-  if (standing && source === last && !moved) return;
+  // A reading that took a standing one's place before the face drew that one finds the
+  // preview not yet open.
+  if (standing && source === last && !moved && isNativeLayer(tip)) return;
   if (standing) closeNativeLayer(tip);
   if (!moved && source !== last && tip.textContent === said) {
     beforeMark = !beforeMark;
@@ -1506,20 +1626,12 @@ function stand(
   aim: boolean = false,
 ) {
   const moved = seat();
-  const anchor = anchorOf(record, reading);
+  const anchor = seenAnchor(record, reading);
   if (!anchor) return away(record);
   const { source, box, subject } = anchor;
-  follow(source);
   const { target, holder, route } = record;
   const declared = reading.at;
   const point = Boolean(declared) && !isElement(declared);
-  // What it stands for shows, or it stands nowhere: its own box, a range's line or a
-  // declared point, less every box that clips it, the window's included, and, for a box
-  // inside the element it stands by, that element's too. The platform hides a preview
-  // whose anchor element is clipped away (`position-visibility`, chrome.css), but a
-  // chart's point scrolls out of a box while the chart still shows around it.
-  const clips = target instanceof Range || point ? clippedContents : clippedRect;
-  if (!clips(box, source, new Map())) return away(record);
   // What it keeps clear of: the box, as far out as the marks round it reach, and
   // its gap past that.
   const gap =
@@ -1998,14 +2110,25 @@ function point(
     if (!show(target, "pointer", read, at) && shown === left) hide();
   } else {
     if (left) hide();
-    dwelling = target;
-    dwell = setTimeout(() => {
+    dwellOn(target, previewDrawer(target) !== null);
+  }
+}
+// Wait for the pointer on `target`, then show what it previews: `DWELL` from the
+// pointer's arrival, or, inside a widget that draws its previews itself, `SETTLE` from
+// the pointer's last move (`settles`, a wait each move starts again, `moveTo`).
+function dwellOn(target: Target, settles: boolean) {
+  clearTimeout(dwell);
+  dwelling = target;
+  settling = settles;
+  dwell = setTimeout(
+    () => {
       dwelling = null;
       if (pointing !== target) return;
       rested = target;
       show(target, "pointer", pointingRead, pointingAt);
-    }, DWELL);
-  }
+    },
+    settles ? SETTLE : DWELL,
+  );
 }
 
 // Whether the pointer is on the pointer's preview, the one answer for an element's
@@ -2150,8 +2273,7 @@ function holdRange(
 function showHeld(held: Hold) {
   const target = heldTarget(held);
   const says = target instanceof Range ? held.says : null;
-  if (target && show(target, "hold", says, held.at)) held.read = true;
-  else hide();
+  if (!target || !show(target, "hold", says, held.at)) hide();
 }
 
 // What `node` previews changed (`lf-preview`): a preview standing for it reads it
@@ -2239,10 +2361,10 @@ function refresh() {
   if (!found) return hide();
   if (found.target !== record.target)
     return void show(record.from, record.route, record.read, record.at, true);
-  render(face(found.reading), body);
+  drawFace(found.reading, heldFit(found.reading));
   record.reading = found.reading;
   takeWithin(record);
-  stand(record, found.reading, true);
+  standDrawn(record, true);
 }
 let refreshing = false;
 
@@ -2250,6 +2372,8 @@ export function mountPreviews(chrome: HTMLElement) {
   home = chrome;
   chrome.append(stage);
   seated = chrome;
+  // The face stands for the page's life, drawn empty until a preview shows.
+  mountFace({ reading: null, fit: held });
   // Once for each new presentation, a revision's included, after it has painted, and
   // never for a pointer's move.
   const presented = () => {
@@ -2289,8 +2413,7 @@ export function mountPreviews(chrome: HTMLElement) {
     if (event.pointerType === "touch") return;
     const path = event.composedPath();
     beneath = isElement(path[0]) ? path[0] : null;
-    const still = event.clientX === rest.x && event.clientY === rest.y;
-    rest = { x: event.clientX, y: event.clientY };
+    const still = !moveTo(event);
     // Where the browser shows a title's tooltip, the pointer reads nothing more.
     over = tooltipped(path) ? null : candidate(path);
     // The pointer on a preview keeps it, as on its target (WCAG 1.4.13, "Hoverable").
@@ -2316,7 +2439,7 @@ export function mountPreviews(chrome: HTMLElement) {
     "pointermove",
     (event) => {
       if (event.composedPath()[0] !== beneath) arrived(event);
-      rest = { x: event.clientX, y: event.clientY };
+      moveTo(event);
       finger = event.pointerType === "touch";
       // On or off a preview that lets the pointer through is the pointer's place, so it
       // is judged at every move: a pointer sliding into the preview over the element it
@@ -2388,7 +2511,14 @@ export function mountPreviews(chrome: HTMLElement) {
         run: () => {
           const on = here();
           quiet = null;
-          if (!on || !show(on, "focus")) notice("Nothing here has a preview");
+          const none = () => void notice("Nothing here has a preview");
+          if (!on || !show(on, "focus")) return none();
+          // A reading no side has room for stands nowhere too, which is decided once the
+          // face has drawn it.
+          const record = shown;
+          afterDraw(() => {
+            if (record && shown === record && record.away) none();
+          });
         },
       },
     ],

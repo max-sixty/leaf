@@ -2282,6 +2282,63 @@ def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, 
     expect(note).to_be_visible()
 
 
+def test_two_reveals_in_one_task_draw_both_hidden_lines(browser, serve):
+    """Revealing lines in two gaps of one hydrated file in the same task, as Leaf does
+    for threads there, draws both lines and settles both reveals."""
+    before = "".join(f"line_{n} = {n}\n" for n in range(1, 66))
+
+    def hunk(at):
+        return (
+            f"@@ -{at},7 +{at},7 @@\n"
+            + "".join(f" line_{at + i} = {at + i}\n" for i in range(3))
+            + f"-line_{at + 3} = {at + 3}\n+line_{at + 3} = changed\n"
+            + "".join(f" line_{at + i} = {at + i}\n" for i in range(4, 7))
+        )
+
+    patch = (
+        "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n"
+        + hunk(6)
+        + hunk(54)
+    )
+    url = serve(
+        leaf_page(
+            "Hidden lines",
+            '<h1>Review</h1><lf-diff id="patch" source="review-patch"></lf-diff>',
+        )
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "review-patch",
+        {"files": [{"path": "app.py", "patch": patch, "before": before}]},
+    )
+    page = open_page(browser, url)
+    expect(page.locator("#patch [data-separator]").first).to_be_attached()
+    # Each reveal waits on its line, and the line stands as its promise settles.
+    page.evaluate(
+        """() => {
+          const diff = document.querySelector('#patch');
+          const keys = ['["app.py","both",2,2]', '["app.py","both",40,40]'];
+          window.revealed = [];
+          for (const key of keys) {
+            const waits = diff.lfRevealDatum(key);
+            if (typeof waits?.then !== 'function') window.revealed.push([key, 'no wait']);
+            else
+              waits.then(() =>
+                window.revealed.push([
+                  key,
+                  Boolean(diff.shadowRoot.querySelector(`[data-lf-datum='${key}']`)),
+                ]),
+              );
+          }
+        }"""
+    )
+    page.wait_for_function("() => window.revealed.length === 2")
+    assert sorted(page.evaluate("window.revealed")) == [
+        ['["app.py","both",2,2]', True],
+        ['["app.py","both",40,40]', True],
+    ]
+
+
 def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serve):
     """A manifest file carrying its preimage (`before`) expands hidden lines in chunks
     or all at once, preserves keyboard focus across chunk-to-Show-all and separator

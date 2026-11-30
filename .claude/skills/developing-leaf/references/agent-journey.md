@@ -16,11 +16,15 @@ touches:
   command needs from outside its page directory.
 - `codex` (`commands/journey/_codex.py`): after a change to
   `codex.py`, `codex_adapter.py`, `codex_run.py`, `hooks.py`, `hook_transport.py`, or the claim's turn
-  in `service.py`. Add `--sandbox` for a change to `codex_tool.py`, the MCP server in
+  in `service.py`. Add `--sandbox` for a change to `mcp_tool.py`, the MCP server in
   `.codex-plugin/plugin.json`, or what a `leaf` command needs from outside its page
   directory.
 - `pi` (`commands/journey/_pi.py`): after a change to `hooks/pi.ts`, `PiHarness`, `hooks.py`, or
   the watch between turns in `session.py` and what wakes it (`delivery.wake_inputs`).
+- `antigravity` (`commands/journey/_antigravity.py`): after a change to the root
+  `hooks.json`, `AntigravityHarness` (`harnesses/antigravity.py`), `hooks.py`, or
+  `hook_transport.py`. Add `--sandbox` for a change to `mcp_tool.py`, the MCP server in
+  `mcp_config.json`, or what a `leaf` command needs from outside its page directory.
 
 For the website, `tests/AGENTS.md`, "Run what the change needs", says which delivery
 checks CI runs, and `worker/README.md`, "Local development", how to reproduce a Worker

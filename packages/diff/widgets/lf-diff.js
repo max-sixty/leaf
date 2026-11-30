@@ -36,8 +36,11 @@
  * while the file is wanted and its current rendering is missing (`subscriptions`), and
  * come back as data, each line's attributes and highlighted markup, which the Model
  * keeps by path (`rendered`) and the view draws. Each file's `DiffHunksRenderer` stays
- * cached beside its parse (`prepared`), so expanding hidden lines re-slices the already
- * highlighted rows synchronously in the task that handles the press. A revision keeps a
+ * cached beside its parse (`prepared`), so the Subscription that draws a file again
+ * with more of its hidden lines re-slices the already highlighted rows rather than
+ * highlighting them anew. A press on a separator leaves the user on what it showed once
+ * those rows arrive, while the press's gesture still stands (`pressed`, held as a step's
+ * is by `StepHold`). A revision keeps a
  * file's rendering where its parse is unchanged. A changed open file shows its previous
  * rows until its current ones arrive, so the reader's place holds. A closed or
  * filtered-out one draws none of them, and drops them as it comes into view (`inView`),
@@ -96,9 +99,9 @@
  * to the filter and Escape clears it, then leaves it. A step starts in the file the user
  * is in (`FindStep`) and lands at once where its destination is drawn. One that reaches
  * a closed or rendering file opens it and keeps its destination in the Model; the
- * Mount that holds the pressing gesture's intent (`Connect`, `retainUserIntent`) says
+ * Mount that holds the pressing gesture's intent (`StepHold`, `retainUserIntent`) says
  * whether it still stands once the destination is drawn, and only then does the step
- * land (`Land`). Each landing says where it stopped for Leaf's panel (`lf-walk`). */
+ * land (`Land`). A press on a separator waits on the same hold. Each landing says where it stopped for Leaf's panel (`lf-walk`). */
 import {
   Command,
   Component,
@@ -624,8 +627,8 @@ function fileGaps(file) {
 }
 
 // The Model keeps each file's expanded 1-based base-file line ranges, so Story tests see
-// every expansion and revisions inserting hunks keep the same lines open; `applyExpansion`
-// re-slices the cached renderer from those ranges in the same update.
+// every expansion and revisions inserting hunks keep the same lines open; the file's
+// Subscription re-slices the cached renderer from those ranges.
 function mergeRanges(a, b) {
   const all = [...(a ?? []), ...(b ?? [])]
     .filter(({ start, end }) => start >= 1 && start <= end)
@@ -1036,8 +1039,9 @@ const Step = Schema.Struct({
 // the user or a datum reveal opened; `active` the file `view="file"` shows; `rendered`
 // and `refused` what Pierre made of each file's parse; `outlets` the datums whose
 // thread outlets the view draws, and `seats` how many asks for them the update has
-// heard; `step` a step awaiting its destination; `arrived` whether the files have stood
-// drawn, after which the authored slot never returns.
+// heard; `step` a step awaiting its destination, and `pressed` a separator press
+// awaiting the rows it showed, numbered from one count (`steps`); `arrived` whether the
+// files have stood drawn, after which the authored slot never returns.
 const DiffModel = Schema.Struct({
   query: Schema.String,
   hold: Schema.String,
@@ -1055,6 +1059,18 @@ const DiffModel = Schema.Struct({
   seats: Schema.Number,
   step: Schema.NullOr(Step),
   steps: Schema.Number,
+  pressed: Schema.NullOr(
+    Schema.Struct({
+      id: Schema.Number,
+      path: Schema.String,
+      // The parse the pressed separator was drawn from.
+      fileKey: Schema.NullOr(Schema.String),
+      gapKey: Schema.String,
+      direction: ExpansionDirection,
+      start: Schema.Number,
+      end: Schema.Number,
+    }),
+  ),
   arrived: Schema.Boolean,
 });
 
@@ -2621,6 +2637,15 @@ function stepReady(step, derived) {
   return { id: step.id, ready };
 }
 
+// Whether the rows a press asked for stand, or nothing will draw them: the file is gone,
+// closed, filtered out or refused.
+function pressReady(pressed, derived) {
+  if (!pressed) return null;
+  const entry = derived.entries.find(({ path }) => path === pressed.path);
+  const ready = !entry || entry.filtered || !entry.wanted || entry.current;
+  return { id: pressed.id, ready };
+}
+
 // What refuses the whole diff, its markup or its source, with the patch text the box
 // quotes; a manifest or two compared texts have none to quote.
 function refusalOf(props, derived) {
@@ -2690,7 +2715,10 @@ function view(h, props, model) {
             filtered: entry.filtered,
             loaded: entry.rendering !== null,
             open: entry.open,
-            expanded: entry.expandedKey,
+            // The expansion the drawn rows show, which can trail the Model's while
+            // the file draws again, so a reveal waiting on a line of a gap, and the
+            // seats for threads there, are asked again as those rows arrive.
+            expanded: entry.rendering?.expandedKey ?? "",
           })),
         outlets: model.outlets,
         seats: model.seats,
@@ -2733,12 +2761,14 @@ function view(h, props, model) {
   const held = sourceOf(props);
   const compared = held !== null && held.before !== undefined;
   const step = stepReady(model.step, derived);
+  const press = pressReady(model.pressed, derived);
   return h.div
     .style({ display: "contents" })
     .onMount(Keys({ scope: keysOf(props, model, derived) }))
     .children(
       drawn,
       step ? h.span.key("step").attr("hidden", "").onMount(StepHold(step)) : null,
+      press ? h.span.key("press").attr("hidden", "").onMount(StepHold(press)) : null,
       ready || failed
         ? h.div
             .key("foot")
@@ -2824,42 +2854,36 @@ const inView = (props, model, paths) => {
     : model.rendered;
 };
 
-/** Synchronously apply an updated expansion for `path` through the cached Pierre
- *  renderer when available, so clicking an expand control paints in the same task. */
-function applyExpansion(props, model, path, gapKey, nextRanges) {
-  const expanded = { ...model.expanded, [path]: nextRanges };
-  const nextModel = { ...model, expanded };
-  const entry = derive(props, nextModel).entries.find((item) => item.path === path);
-  if (!entry || !("file" in entry.source)) {
-    return { expanded, rendered: model.rendered, firstRevealed: null, remaining: null };
-  }
-  const cached = prepared.get(entry.source.file);
-  if (!cached || cached.overflow !== entry.overflow) {
-    return { expanded, rendered: model.rendered, firstRevealed: null, remaining: null };
-  }
-  const nextRendering = resliceFile(entry.source, cached, entry.expanded);
-  if (!nextRendering) {
-    return { expanded, rendered: model.rendered, firstRevealed: null, remaining: null };
-  }
-  const prev = model.rendered[path];
-  const prevKeys = new Set(
-    (prev?.rows ?? []).flatMap((row) => (row.kind === "line" ? [row.key] : [])),
+/** Where a press on the separator `gapKey` of `path` leaves the user once `rendering`
+ *  draws what it showed: on the gap's `Show all` where a step leaves too few hidden
+ *  lines for another step, since the pressed control goes; on the first line the press
+ *  showed where the gap is gone; and where the pressed control stays, on it. */
+function pressedFocus({ path, gapKey, direction, start, end }, rendering) {
+  const remaining = rendering.rows.find(
+    (row) => row.kind === "separator" && row.gapKey === gapKey,
   );
-  const firstRevealed =
-    nextRendering.rows.find((row) => row.kind === "line" && !prevKeys.has(row.key))
-      ?.key ?? null;
-  const remaining =
-    gapKey === null
-      ? null
-      : (nextRendering.rows.find(
-          (row) => row.kind === "separator" && row.gapKey === gapKey,
-        ) ?? null);
-  return {
-    expanded,
-    rendered: { ...model.rendered, [path]: nextRendering },
-    firstRevealed,
-    remaining,
-  };
+  if (remaining)
+    return direction !== "both" && !remaining.chunked
+      ? HtmlCommand.focus(ExpandRef.at(`${path}\0${gapKey}\0both`), noop)
+      : null;
+  const shown = rendering.rows.find(
+    (row) =>
+      row.kind === "line" &&
+      row.oldLine !== null &&
+      row.oldLine >= start &&
+      row.oldLine <= end,
+  );
+  return shown ? HtmlCommand.focus(LineRef.at(shown.key), noop) : null;
+}
+
+/** Where a press leaves the user once its hold has asked after its gesture: nowhere
+ *  where the gesture no longer stands, or where the file's rows are not yet current or
+ *  are of another parse than the rows the press was made on. */
+export function pressLanding(pressed, entry, stands) {
+  const rendering = entry?.current ? entry.rendering : null;
+  return stands && rendering && rendering.fileKey === pressed.fileKey
+    ? pressedFocus(pressed, rendering)
+    : null;
 }
 
 export const Diff = Html.component({
@@ -2881,6 +2905,7 @@ export const Diff = Html.component({
     seats: 0,
     step: null,
     steps: 0,
+    pressed: null,
     arrived: false,
   }),
   subscriptions: ($) =>
@@ -2942,29 +2967,24 @@ export const Diff = Html.component({
           ? $.evolve({ query: "", hold: "" }).run(keepQuery(""))
           : $.model,
     PressedExpand: ($, { path, gapKey, direction, start, end }) => {
-      const nextRanges = mergeRanges($.model.expanded[path], [{ start, end }]);
-      const applied = applyExpansion($.props, $.model, path, gapKey, nextRanges);
-      const next = $.evolve({
-        expanded: applied.expanded,
-        rendered: applied.rendered,
-      }).run(keepExpanded(applied.expanded));
-      if (!applied.remaining && applied.firstRevealed)
-        return next.run(HtmlCommand.focus(LineRef.at(applied.firstRevealed), noop));
-      if (applied.remaining && direction !== "both" && !applied.remaining.chunked)
-        return next.run(
-          HtmlCommand.focus(ExpandRef.at(`${path}\0${gapKey}\0both`), noop),
-        );
-      return next;
+      const expanded = {
+        ...$.model.expanded,
+        [path]: mergeRanges($.model.expanded[path], [{ start, end }]),
+      };
+      const id = $.model.steps + 1;
+      const fileKey = $.model.rendered[path]?.fileKey ?? null;
+      return $.evolve({
+        expanded,
+        steps: id,
+        pressed: { id, path, fileKey, gapKey, direction, start, end },
+      }).run(keepExpanded(expanded));
     },
     ExpandedForLine: ($, { path, start, end }) => {
       const current = $.model.expanded[path];
-      const nextRanges = mergeRanges(current, [{ start, end }]);
-      if (sameRanges(current, nextRanges)) return $.model;
-      const applied = applyExpansion($.props, $.model, path, null, nextRanges);
-      return $.evolve({
-        expanded: applied.expanded,
-        rendered: applied.rendered,
-      }).run(keepExpanded(applied.expanded));
+      const ranges = mergeRanges(current, [{ start, end }]);
+      if (sameRanges(current, ranges)) return $.model;
+      const expanded = { ...$.model.expanded, [path]: ranges };
+      return $.evolve({ expanded }).run(keepExpanded(expanded));
     },
     RenderedFile: ($, { path, rendering }) =>
       $.evolve({ rendered: (rendered) => ({ ...rendered, [path]: rendering }) }),
@@ -3017,7 +3037,17 @@ export const Diff = Html.component({
       }).run(keepFolds(folds));
     },
     CheckedStep: ($, { id, stands }) => {
-      const step = $.model.step;
+      const { step, pressed } = $.model;
+      // A press's rows stand: where its gesture still does, they leave the user on what
+      // the press showed.
+      if (pressed?.id === id) {
+        const cleared = $.evolve({ pressed: null });
+        const entry = derive($.props, $.model).entries.find(
+          ({ path }) => path === pressed.path,
+        );
+        const focus = pressLanding(pressed, entry, stands);
+        return focus ? cleared.run(focus) : cleared;
+      }
       if (step?.id !== id) return $.model;
       const cleared = $.evolve({ step: null });
       return stands

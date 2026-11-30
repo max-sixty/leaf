@@ -38,9 +38,6 @@ lf-trace {
     block-size: 1lh;
   }
 }
-.lf-trace-view {
-  display: contents;
-}
 .lf-trace-body {
   min-inline-size: 0;
 }
@@ -131,7 +128,7 @@ lf-trace[hidden="until-found"] {
  * the lanes and the playhead. Every mark's left edge is its time:
  * left = edge + t × (track − 2 × edge), with t the fraction of the recording.
  * The scale runs left to right in every text direction, as a chart's time axis
- * does, so its step arrows are always ArrowLeft and ArrowRight (lf-trace.js). */
+ * does, so its step arrows are always ArrowLeft and ArrowRight (lf-trace.ts). */
 .lf-trace-timeline {
   direction: ltr;
   --lf-trace-ruler-h: 26px;
@@ -211,7 +208,7 @@ lf-trace[hidden="until-found"] {
   cursor: crosshair;
   overflow: hidden;
 }
-/* The axis's ticks and gridlines (`timeAxis`, runtime/lib/time-axis.js) each stand in
+/* The axis's ticks and gridlines (`axisMarks`, runtime/lib/time-axis.js) each stand in
    a box as wide as the axis: the ticks in the ruler, and the gridlines in a layer
    from the ruler's foot down every lane, as the playhead runs. */
 .lf-trace-ruler {
@@ -872,7 +869,7 @@ lf-trace-bookmark {
   pointer-events: none;
 }
 /* The input's point in the capture's viewport, as fractions of the viewport's width
-   (lf-trace.js, `#drawInput`): a capture scales the viewport by its width, and a
+   (lf-trace.ts, the input's point): a capture scales the viewport by its width, and a
    screencast frame may crop its foot, so the capture's height is no scale. */
 .lf-trace-input-point {
   position: absolute;

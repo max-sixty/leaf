@@ -37,7 +37,6 @@ import { overCharacter } from "./geometry.js";
 
 import { CONTROLS, PRESSES, WORKS } from "./control-selectors.js";
 import { bodyIsData, registry, tagsDeclaring } from "../state/registry.js";
-import { paintKeysWithin } from "./keyboard/scopes.js";
 import { HOLD } from "../lib/widget-events.js";
 import { showNativeLayer } from "./keyboard/layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
@@ -131,20 +130,18 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
 // Held is half of annotations/composing/engagement.js's `unaccountedGesture`, so taking it up or
 // putting it down moves core's ⌘Z row — a row no widget declares. The hands are a
 // signal, so that row's reflection, which reads them, hears them move (keyboard/scopes.js,
-// `reflectKeys`). The widget's own rows move with the grab too, even where it is a press
-// on an already-focused grip and no focus event fires, so its keys are painted here.
+// `reflectKeys`). A widget's own rows that change with the grab are the widget's to
+// state, as `Keys` does on the draw that changes them.
 const hands: Signal<Set<Event>> = signal(new Set());
 
 export const dragHeld = () => hands.value.size > 0;
 
 document.addEventListener(HOLD, (event) => {
-  const [origin] = event.composedPath();
   const move = (on: boolean) => {
     const held = new Set(hands.peek());
     if (on) held.add(event);
     else held.delete(event);
     hands.value = held;
-    if (origin instanceof Element) paintKeysWithin(origin);
   };
   move(true);
   const ended = () => move(false);

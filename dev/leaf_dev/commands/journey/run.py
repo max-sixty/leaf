@@ -12,6 +12,7 @@ TARGET names what answers the user's release ask and the steps around it, which
 - `codex`: a Codex task reaching Leaf through its hooks and the queue, as the
   desktop app, an IDE extension and a terminal do (`_codex`);
 - `pi`: a Pi session in RPC mode (`_pi`);
+- `antigravity`: an Antigravity CLI session over ACP (`_antigravity`);
 - `website-adapter`: the website's adapter on this machine, against the host's
   Codex login, with no Worker, container limits, credential proxy or Docker;
 - `website-worker`: the built site through the local Worker and its page container;
@@ -186,7 +187,7 @@ def journey(
     """Run the user's journey against TARGET, checking each step, and print its
     timed sample.
 
-    TARGET is `claude-code`, `codex` or `pi` for a session
+    TARGET is `claude-code`, `codex`, `pi` or `antigravity` for a session
     of that harness on this working tree, `website-adapter` for the website's adapter
     on this machine, `website-worker` for the built site through the local Worker,
     or a website origin. A harness's user posts its comments over HTTP unless

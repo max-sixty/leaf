@@ -51,6 +51,8 @@ BENCH_DIAL = "#bench-dial"
 FILM_PLAY = "lf-sort-film .sort-play, lf-merge-film .film-play"
 # A row of the margin, which a page whose Page Map lists anything holds.
 MARGIN_ROW = "[data-lf-margin-for]"
+# The margin entry of section 1, where `crowd` puts every thread and `passages` one.
+ENTRY = '[data-lf-margin-for="s1"] > .lf-margin-marker'
 
 # Leave nothing focused, put the scroller under the window's centre halfway down, less
 # half of `band`: the page, then any scroller inside it there, as a text document's
@@ -132,6 +134,14 @@ COLOURED = """(d) => {
 # How tall the run of a text document's lines at a point stands.
 RUN_HEIGHT = """([x, y]) => document.elementFromPoint(x, y)
   .closest(".lf-text-document-run").getBoundingClientRect().height"""
+# Once Go-to's map has drawn, the first letter of a two-letter code a chip shows, or
+# "" where every code is one letter; null before the map draws.
+PREFIX = """() => {
+  const codes = [...document.querySelectorAll('.lf-go-to-hint')]
+    .filter((chip) => chip.checkVisibility({ visibilityProperty: true }))
+    .map((chip) => chip.dataset.lfHintCode ?? '');
+  return codes.length ? { prefix: codes.find((code) => code.length > 1)?.[0] ?? '' } : null;
+}"""
 # The target of the margin row whose thread card is open.
 OPEN_ROW = """() => document
   .querySelector('[aria-controls="lf-margin-preview"][aria-expanded="true"]')
@@ -450,6 +460,21 @@ def hover_step(tab: Tab) -> None:
     tab.page.mouse.move(tab.target["x"], tab.target["y"] + LINE * lines)
 
 
+def focus_entry(tab: Tab) -> Goals:
+    """Focus section 1's margin entry, whose preview lists the threads it holds, with
+    no preview standing, so `K` draws it afresh."""
+    tab.page.locator(ENTRY).first.focus()
+    if tab.page.evaluate("() => !!document.querySelector('#lf-preview:popover-open')"):
+        tab.page.keyboard.press("Escape")
+    tab.quiet(600)
+    return {}
+
+
+def preview_key(tab: Tab) -> None:
+    """Read the focused entry's preview (annotations/preview.js, `preview.show`)."""
+    tab.page.keyboard.press("Shift+K")
+
+
 def focus_chart(tab: Tab) -> Goals:
     charts = tab.page.locator("lf-chart.lf-rendered[tabindex]")
     charts.nth(charts.count() // 2).focus()
@@ -475,6 +500,32 @@ def focus_film(tab: Tab) -> Goals:
     tab.page.locator(FILM_PLAY).first.focus()
     tab.quiet(600)
     return {}
+
+
+def aim_at_trace(tab: Tab) -> Goals:
+    """Bring the middle recording's timeline into view, where a scrub presses."""
+    timelines = tab.page.locator("lf-trace.lf-rendered .lf-trace-ruler")
+    ruler = timelines.nth(timelines.count() // 2)
+    ruler.scroll_into_view_if_needed()
+    box = ruler.bounding_box()
+    assert box is not None
+    tab.target = {
+        "x": box["x"],
+        "y": box["y"] + box["height"] / 2,
+        "width": box["width"],
+    }
+    tab.quiet(600)
+    return {}
+
+
+def scrub_step(tab: Tab) -> None:
+    """Press the aimed recording's ruler at a time a tenth further along than the last
+    press, or back, and let go: a mouse's scrub, which seeks as it goes down."""
+    at = 0.3 + 0.1 * sum(WAYS[: tab.sample % len(WAYS) + 1])
+    x = tab.target["x"] + tab.target["width"] * min(0.9, max(0.1, at))
+    tab.page.mouse.move(x, tab.target["y"])
+    tab.page.mouse.down()
+    tab.page.mouse.up()
 
 
 def arrow_step(tab: Tab) -> None:
@@ -540,6 +591,46 @@ def leave_picker(tab: Tab) -> None:
     """Close the target picker, then leave Design mode."""
     tab.page.keyboard.press("Escape")
     design_key(tab)
+
+
+def open_go_to(tab: Tab) -> Goals:
+    """Leave nothing focused, arm Go-to (`g`), and note the first letter of a
+    two-letter code its map shows (`PREFIX`), which `hint_letter` types: on the
+    `contents` page, the contents' rows give the map more targets than letters, except
+    at the few sizes whose window shows fewer, where no letter narrows the map."""
+    tab.page.evaluate("() => document.activeElement?.blur()")
+    tab.page.keyboard.press("g")
+    prefix = until(tab.page, PREFIX, "Go-to never drew its map")["prefix"]
+    if not prefix:
+        raise click.ClickException(
+            f"{tab.page.url}: every Go-to code is one letter, so the hint input has no "
+            "letter that narrows the map; measure it on a larger `contents` page"
+        )
+    tab.target = {"prefix": prefix}
+    tab.quiet(600)
+    return {}
+
+
+def hint_letter(tab: Tab) -> None:
+    """Type the noted letter, which narrows the map to the chips whose codes start with
+    it and marks it typed on each, or give it back with Escape, in turn."""
+    tab.page.keyboard.press("Escape" if tab.sample % 2 else tab.target["prefix"])
+
+
+def leave_go_to(tab: Tab) -> None:
+    """Close Go-to, which the last `hint_letter` left with no letter typed."""
+    tab.page.keyboard.press("Escape")
+
+
+def unfocus(tab: Tab) -> Goals:
+    tab.page.evaluate("() => document.activeElement?.blur()")
+    return {}
+
+
+def arm_go_to(tab: Tab) -> None:
+    """Arm Go-to, whose map draws a chip on each target in view, or close it, in
+    turn."""
+    tab.page.keyboard.press("Escape" if tab.sample % 2 else "g")
 
 
 def leave_composer(tab: Tab) -> None:
@@ -980,6 +1071,9 @@ INPUTS: dict[str, Input] = {
     "film-step": Input(
         arrow_step, 16, focus_film, each=False, after=80, needs=FILM_PLAY
     ),
+    "scrub": Input(
+        scrub_step, 16, aim_at_trace, each=False, after=80, needs="lf-trace"
+    ),
     "playground-key": Input(
         type_letter,
         20,
@@ -1020,6 +1114,16 @@ INPUTS: dict[str, Input] = {
     "part": Input(
         press, 4, enter_design, leave=leave_composer, after=400, needs="[role=tab]"
     ),
+    "hint": Input(
+        hint_letter,
+        16,
+        open_go_to,
+        leave=leave_go_to,
+        each=False,
+        after=100,
+        needs="lf-toc#contents",
+    ),
+    "arm": Input(arm_go_to, 8, unfocus, each=False, after=400, needs="lf-toc"),
     "draw": Input(draw_key, 2, halfway, each=False, after=400),
     "capture": Input(capture_toggle, 2, open_annotations, each=False, after=400),
     "data": Input(
@@ -1110,6 +1214,7 @@ INPUTS: dict[str, Input] = {
         whole=True,
     ),
     "browse": Input(run_step, 16, open_tabs, each=False, after=300, needs=DOCUMENTS),
+    "preview": Input(preview_key, 8, focus_entry, after=100, needs=ENTRY),
 }
 
 

@@ -2,6 +2,7 @@
 publication dates, comments, choices, private revisions and installed layers; and how
 the website's server publishes each page as it changes."""
 
+import asyncio
 import hashlib
 import io
 import itertools
@@ -641,6 +642,51 @@ print(json.dumps(sorted(sys.modules)))
         published(2, b"The final word")
         settle(publications, private)
         assert len(stored["publications"]) == 2
+
+
+def test_a_write_during_the_last_upload_reaches_the_store_before_the_server_stops(
+    page_dir, tmp_path, monkeypatch
+):
+    """The agent writes while the follower uploads its last change, and the container
+    stops before the follower takes the write up. A replacement container restores the
+    page from the store alone, so the server's stop returns only once the store holds
+    that write too."""
+    from leaf_website.storage import restore
+
+    site = tmp_path / "site"
+    private = site / "page"
+    shutil.copytree(page_dir, private)
+    write_manifest(site, {"/example": ("page", "example")})
+    uploading = threading.Event()
+    store = storage._store
+
+    with durable_page_store() as (store_url, stored):
+        monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
+        publications = serving(restore(site), monkeypatch)
+
+        def held_until_the_stop(*arguments):
+            monkeypatch.setattr(storage, "_store", store)
+            uploading.set()
+            # With no deadline, which a follower would take for a failed upload and
+            # try again; the sweep's `close` ends the wait if the test's doesn't.
+            publications.closing.wait()
+            return store(*arguments)
+
+        monkeypatch.setattr(storage, "_store", held_until_the_stop)
+        publications.open(private)
+        (private / "notes.md").write_text("A first note")
+        assert uploading.wait(timeout=STATED_TIMEOUT)
+        (private / "notes.md").write_text("The last note")
+
+        # A stop signal reaches `close` inside the server's event loop
+        # (`server.close_on_signal`).
+        async def stop():
+            publications.close()
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            executor.submit(asyncio.run, stop()).result(timeout=STATED_TIMEOUT)
+        [digest] = stored["records"]["/example"]["notes.md"]["chunks"]
+        assert stored["blobs"][digest] == b"The last note"
 
 
 def test_a_page_a_visitor_only_opened_keeps_no_record(page_dir, tmp_path, monkeypatch):

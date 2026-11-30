@@ -594,6 +594,47 @@ test("a button runs the route and control its command names now", () => {
   }
 });
 
+// A click on a command's control says the command runs as its key does, once and before
+// it runs, so what hears invocations hears the click too: a command that travels says
+// so, and a click carries no key.
+test("a click on a command's control announces the invocation before it runs", () => {
+  const owner = document.createElement("section");
+  const button = document.createElement("button");
+  owner.append(button);
+  document.body.append(owner);
+  const heard = [];
+  const hear = (/** @type {Event} */ event) =>
+    heard.push(/** @type {CustomEvent} */ (event).detail);
+  document.addEventListener("lf-command-invoked", hear);
+  keys(owner, "Travelling", [
+    {
+      id: "probe.travel",
+      title: "Go there",
+      keys: ["t"],
+      travels: true,
+      control: button,
+      run: () => heard.push("ran"),
+    },
+  ]);
+  reflectFirstScopes();
+  try {
+    button.click();
+    assert.deepEqual(heard, [
+      {
+        id: "probe.travel",
+        binding: undefined,
+        title: "Go there",
+        description: "",
+        travels: true,
+      },
+      "ran",
+    ]);
+  } finally {
+    document.removeEventListener("lf-command-invoked", hear);
+    owner.remove();
+  }
+});
+
 // A section naming a button outside it, then taken out of the page, leaves the button as
 // it found it: neither the section's unavailable command nor its refusal stays on it,
 // though no paint reaches the button.
@@ -2740,6 +2781,40 @@ test("keys a view draws on its own node answer on the widget's element too", asy
   }
 });
 
+test("a row's control selector names the node that stands now, after a draw replaces it under the same keys", async () => {
+  const { Keys } = await import("/runtime/effect-widget.js");
+  const { el } = await keysWidget((h, model) =>
+    h.div
+      .onMount(
+        Keys({
+          scope: {
+            title: "Going",
+            rows: [{ id: "keys.go", title: "Go", control: ".go" }],
+          },
+        }),
+      )
+      .children(
+        h.button.key(`go-${model.step}`).class("go").children("Go"),
+        h.button
+          .class("bump")
+          .on("click", { _tag: "Went", step: model.step + 1 })
+          .children("Bump"),
+      ),
+  );
+  const control = () => el.lfCommands?.rows[0]?.control?.();
+  try {
+    const first = el.querySelector(".go");
+    assert.equal(control(), first);
+    /** @type {HTMLElement} */ (el.querySelector(".bump")).click();
+    await settle();
+    const second = el.querySelector(".go");
+    assert.notEqual(second, first);
+    assert.equal(control(), second);
+  } finally {
+    el.remove();
+  }
+});
+
 test("Keys states each draw's keys once it commits, reports a refused one and reads the next", async () => {
   const { Keys } = await import("/runtime/effect-widget.js");
   /** @type {unknown[]} */
@@ -3044,12 +3119,8 @@ test("a chosen contribution offer retains its exact reading across a later updat
       activateContributionControl,
     )(chosen.reading.entries[0]);
     // What an entry says is its preview (annotations/preview.js).
-    const { render } = await import("/vendor/lit.js");
-    const said = (control) => {
-      const box = document.createElement("div");
-      render(control.lfPreview().name, box);
-      return box.textContent;
-    };
+    const { wordsText } = await import("/runtime/base/voice.js");
+    const said = (control) => wordsText(control.lfPreview().name);
     assert.match(said(before), /Before the update/);
     const after = materializeContributionControls(
       source.model,

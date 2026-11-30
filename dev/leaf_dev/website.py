@@ -634,10 +634,10 @@ class LocalWorker:
             container in self.containers(), "refusing to stop another run's container"
         )
         stopping = int(time.time())
-        # The server's stop handler returns once the publication under way has
-        # reached the page store (`Publications.close`), which a write made through
-        # `python` leaves to the page's follower. Docker kills the process once the
-        # grace ends, so the grace only caps a handler that never returns.
+        # The server's stop handler returns once the page store holds each page as
+        # its directory stands (`Publications.close`), a write made through `python`
+        # included. Docker kills the process once the grace ends, so the grace only
+        # caps a handler that never returns.
         docker_command("stop", "--time", "60", container, timeout=120)
         # `docker stop` returns once the container stops running, which can precede
         # the `die` event and the update to the list `docker ps` reads. Wait for

@@ -76,6 +76,7 @@ import {
 import { announce, keepsNotice } from "../../transport/notifications.js";
 import { offeredAction, selectableOffered } from "../../lib/controls.js";
 import {
+  KeySequence,
   keySequenceModel,
   keySequenceTemplate,
   neutralSteps,
@@ -924,7 +925,13 @@ export function createCompositionInputs({
         const line = advertisesKeys() ? lineKeyOf(sendKey()) : "";
         return {
           keys: [sendBindings().slice(0, 1)],
-          detail: [line && html`${NEW_LINE} <kbd class="lf-key-badge">${line}</kbd>`],
+          detail: [
+            line &&
+              ((h) => [
+                `${NEW_LINE} `,
+                KeySequence(h, keySequenceModel(neutralSteps([line]))),
+              ]),
+          ],
         };
       };
     mic = field.querySelector("button.lf-compose-dictate");

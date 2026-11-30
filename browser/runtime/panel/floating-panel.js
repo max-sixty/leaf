@@ -210,6 +210,7 @@ import {
   render,
   repeat,
 } from "/vendor/lit.js";
+import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
 import { reveal } from "../dom/widget-elements.js";
 import { el } from "../lib/elements.js";
@@ -265,6 +266,7 @@ import {
   saidBy,
   voiceOf,
   voiced,
+  voicedNodes,
   wordsText,
   COMMENT_HINT,
   REOPEN_HINT,
@@ -278,6 +280,8 @@ import {
   messageText,
   PREVIEWED_LINE,
   threadHeading,
+  threadHeadingNodes,
+  threadHeadingWords,
   threadName,
   threadPassage,
   threadPreview,
@@ -585,7 +589,7 @@ const panelAge = (ts, { face = "lf-fp-age", spoken = false, long = false } = {})
 // the face says only how long ago (browser/AGENTS.md, "A preview says what its target
 // doesn't"). The keyboard reads it at the row, where it can't point at the age.
 /** @param {import("../base/voice.js").Words} word @param {string} ts */
-const ageLine = (word, ts) => html`${voiced(word)} ${clockTime(ts)}`;
+const ageLine = (word, ts) => [word, ` ${clockTime(ts)}`];
 
 /** @typedef {(typeof GROUPS)[number]} MenuGroup */
 /** @typedef {({view: "thread", thread: string} | {view: "group", group: MenuGroup} |
@@ -1174,6 +1178,58 @@ export function createFloatingPanel({
         >${part.text}</span
       >`;
     });
+  // The same words as the leaf's preview draws them, with its face's builder, the
+  // agent's sentence on a node whose exposure reports as the panel's own does.
+  /** @param {import("../state/activity-words.js").Words} words
+   * @returns {import("../base/preview-declaration.js").Draw} */
+  const previewedStatus = (words) => (h) =>
+    [words].flat().flatMap((part) =>
+      typeof part === "string" || !part.source
+        ? voicedNodes(h, part)
+        : [
+            h.span
+              .class("lf-fp-status-feedback")
+              .attr("data-lf-voice", part.voice)
+              .onMount(
+                ObserveFeedback({
+                  feedback: {
+                    input_id: part.source.item,
+                    reply_id: part.source.event_id,
+                    reply_kind: "work",
+                    presentation_kind: "status_words",
+                    surface: "panel",
+                  },
+                }),
+              )
+              .children(part.text),
+          ],
+    );
+  // Each node of the agent's sentence is observed while the preview draws it, and let
+  // go as it stops.
+  const ObserveFeedback = Mount.make(
+    "FloatingPanel.observeFeedback",
+    {
+      args: {
+        feedback: Schema.Struct({
+          input_id: Schema.String,
+          reply_id: Schema.String,
+          reply_kind: Schema.String,
+          presentation_kind: Schema.String,
+          surface: Schema.String,
+        }),
+      },
+    },
+    (/** @type {Element} */ node, _args, changes) => {
+      /** @type {(() => void) | null} */
+      let stop = null;
+      return Stream.runForEach(changes, ({ feedback }) =>
+        Effect.sync(() => {
+          stop?.();
+          stop = observeFeedback(node, feedback);
+        }),
+      ).pipe(Effect.ensuring(Effect.sync(() => stop?.())), Effect.as(Component.noop));
+    },
+  );
   // The trail of views open above the row, innermost last; empty at rest. It is a
   // signal, since the panel's keys read it and follow the signals they read
   // (dom/keyboard/scopes.js): a press that opens Threads gives the panel its `/` with no
@@ -4640,6 +4696,14 @@ export function createFloatingPanel({
     else if (where) end = html`<span class="lf-fp-value">${where}</span>`;
     const name =
       heading || (thread ? threadHeading(thread) : queueTitle(item.obligation));
+    // The name as the line's preview draws it: a thread's pending name as Threads draws
+    // it (`threadHeadingNodes`), the only name that isn't words alone.
+    const previewName =
+      typeof name === "string" || !thread
+        ? name
+        : /** @type {import("../base/preview-declaration.js").Draw} */ (
+            (h) => threadHeadingNodes(h, threadHeadingWords(thread))
+          );
     // An opened line draws a card under it only where the card holds something, such
     // as Discuss. A to-do on the whole page has nothing there, so opening it only shows
     // its running line whole.
@@ -4671,7 +4735,7 @@ export function createFloatingPanel({
         ${offeredAction("row", "lf-fp-item lf-fp-on-line")}
         aria-expanded=${String(opened)}
         ?data-lf-resolved=${!opened && (list === "done" || Boolean(answered))}
-        .lfPreview=${() => (ageSaid ? { name, detail: [ageSaid] } : null)}
+        .lfPreview=${() => (ageSaid ? { name: previewName, detail: [ageSaid] } : null)}
         @click=${() => toggleItem(key)}
       >
         <span class="lf-fp-value lf-fp-on-noun lf-row-lead">${kind}</span
@@ -5619,7 +5683,7 @@ export function createFloatingPanel({
     return {
       name: "Unfold Leaf",
       keys: fold.length ? [fold] : [],
-      detail: [counts, pagePresented() && statusParts(status().explanationParts)],
+      detail: [counts, pagePresented() && previewedStatus(status().explanationParts)],
     };
   }
   // What stands open above the row, the menu as any view, is a step of the page's Escape,
@@ -6448,6 +6512,19 @@ export function createFloatingPanel({
       !activeSearch() &&
       element.closest(".lf-fp-row") !== null &&
       element.closest(".lf-fp-leaf") === null,
+    // Where a stance's own label stands horizontally (the row's mode chip when expanded,
+    // else the folded panel itself) and the row's outer top edge so a chip-less Go-to
+    // chord floats clear of the panel border.
+    stanceAnchor: () => {
+      const row = host.querySelector(".lf-fp-row") ?? host;
+      const rowRect = row.getBoundingClientRect();
+      const mode = host.querySelector(".lf-fp-mode");
+      if (mode instanceof HTMLElement && mode.checkVisibility()) {
+        const modeRect = mode.getBoundingClientRect();
+        return new DOMRect(modeRect.left, rowRect.top, modeRect.width, rowRect.height);
+      }
+      return rowRect;
+    },
     /** @param {import("../records/history.js").RecordList | null} list @param {string | null} from
      * @param {import("../dom/user-intent.js").UserIntent} intent */
     putThreadAway: (list, from, intent) => {

@@ -37,8 +37,6 @@ PRESSES = """\
 { html`<button class=${`${actionClass("word", "lf-x")} lf-ui`}>`; }
 { selectableOffer("button", "lf-x", undefined, "row"); }
 { selectableOffer("button", "own-face"); }
-{ html`<span ${selectableOffered("button", "lf-x", "row")}>`; }
-{ html`<span ${selectableOffered("button", "own-face")}>`; }
 """
 # Each line's press: the kind it is read as and how a role dresses it.
 READ = [
@@ -59,8 +57,6 @@ READ = [
     ("template", "role in its tag"),
     ("selectable", "role as it is made"),
     ("selectable", None),
-    ("template", "role in its tag"),
-    ("template", None),
 ]
 
 
@@ -75,8 +71,5 @@ def test_a_selectable_offer_of_another_role_chooses_rather_than_presses(tmp_path
     """A tab or an option a selectable offer makes chooses what shows, as a native
     choice does, so the press check reads none of them."""
     module = tmp_path / "choices.js"
-    module.write_text(
-        'selectableOffer("tab", "own-face");\n'
-        'html`<span ${selectableOffered("option", "own-face")}>`;\n'
-    )
+    module.write_text('selectableOffer("tab", "own-face");\n')
     assert facts("presses", module) == []

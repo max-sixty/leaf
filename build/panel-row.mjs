@@ -2,14 +2,15 @@
  * before the runtime's modules have loaded (`runtime/panel-row.html`, which the
  * bootstrap stands after `body` and the panel takes over as it mounts).
  *
- * The row is the panel's own first drawing (`panelTemplate`, `initial`, in
- * panel/floating-panel.js), drawn here by the panel's module in the document the runtime's
- * Node tests run in (`tests/runtime/dom.mjs`), so the panel has one drawing of its row
- * and the served copy is its projection. An edit to the row, or to the faces and
- * symbols its controls wear, takes `pnpm run build:browser` to reach the first paint,
- * and `pnpm run check:browser` fails until it has. The copy keeps the drawing's
- * classes, attributes and words, and drops Lit's markers, which name nothing outside
- * the render that made them, and the template's indentation. Its root is a `div` rather than the panel's element,
+ * The row is the panel's own first drawing (`panelProps(true)` in
+ * panel/floating-panel.js, drawn by `FloatingPanelView` in panel/panel-view.ts), drawn
+ * here by the panel's module in the document the runtime's Node tests run in
+ * (`tests/runtime/dom.mjs`), so the panel has one drawing of its row and the served copy
+ * is its projection. An edit to the row, or to the faces and symbols its controls wear,
+ * takes `pnpm run build:browser` to reach the first paint, and `pnpm run check:browser`
+ * fails until it has. The copy keeps the drawing's classes, attributes and words, and
+ * drops the renderer's comment markers, which name nothing outside the render that made
+ * them, and the template's indentation. Its root is a `div` rather than the panel's element,
  * which the runtime defines and would otherwise upgrade before the panel takes the row
  * over. `build/browser/build.mjs` writes and checks it with its other outputs. */
 import { execFileSync } from "node:child_process";

@@ -88,7 +88,11 @@ export function createThreadAddress({
   openPageThread,
 }: {
   shown: () => OpenThread | null;
-  putAway: (list: RecordList | null, from: string | null, intent: UserIntent) => void;
+  putAway: (
+    list: RecordList | null,
+    from: string | null,
+    intent: UserIntent,
+  ) => unknown;
   openPageThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
 }) {
   // The thread an entry's URL names, by its id, or null.
@@ -125,8 +129,8 @@ export function createThreadAddress({
     const list = record?.list ?? null;
     if (!id)
       return open || list
-        ? () => {
-            putAway(list, open?.id ?? null, intent);
+        ? async () => {
+            await putAway(list, open?.id ?? null, intent);
             return false;
           }
         : null;

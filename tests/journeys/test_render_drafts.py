@@ -2,7 +2,7 @@
 
 import pytest
 from browser.margin import leave_card
-from browser.threads import open_panel_thread
+from browser.threads import open_panel_thread, seated_reply
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -187,7 +187,7 @@ def test_a_failed_concurrent_question_send_keeps_the_accepted_attempt(
     )["id"]
     first = open_page(browser, url, context=one_user)
     second = open_page(browser, url, context=one_user)
-    reply = f'#jobs .lf-page-thread[data-lf-thread="{root}"] > .lf-thread-reply'
+    reply = seated_reply(f'#jobs .lf-page-thread[data-lf-thread="{root}"]')
     first_say = first.locator(reply)
     second_say = second.locator(reply)
     raw = "  Retry this exact answer.  "

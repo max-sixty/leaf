@@ -1299,7 +1299,11 @@ def test_c_in_a_seated_thread_reaches_the_thread_it_is_in(browser, serve):
     second = page.locator(f'.lf-page-thread[data-lf-thread="{said[1]}"]')
     second.focus()
     page.keyboard.press("c")
-    expect(second.locator("> .lf-thread-reply leaf-text")).to_be_focused()
+    expect(
+        second.locator(
+            "> .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+        )
+    ).to_be_focused()
 
     # And Esc hands back the press that got them there, which is the keyboard-is-a-stack
     # rule read on the page rather than in the panel. A box asking for `.lf-thread` and

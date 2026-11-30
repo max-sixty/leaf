@@ -90,6 +90,10 @@ export function createThreadAddress({
 
 
 
+
+
+
+
  ) {
   // The thread an entry's URL names, by its id, or null.
   const named = (url     ) => {
@@ -125,8 +129,8 @@ export function createThreadAddress({
     const list = record?.list ?? null;
     if (!id)
       return open || list
-        ? () => {
-            putAway(list, open?.id ?? null, intent);
+        ? async () => {
+            await putAway(list, open?.id ?? null, intent);
             return false;
           }
         : null;

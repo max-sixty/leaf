@@ -44,9 +44,9 @@
  * - "comment": Comment… and that key, as the field says at rest;
  * - "moment": in a stance its Close; else the page's own press, Open latest on an older
  *   version or Next On Me while On Me lists anything (floating-panel.js, `pagePress`);
- *   else Comment… and its key. In a thread, the thread's reply hint (Reply…, or
- *   Reply to reopen… on a resolved thread) and its key, after whose turn it is or a
- *   notice's words;
+ *   else Comment… and its key. In a thread, the thread's own press (Reopen and R on a
+ *   resolved thread), else Reply… and its key, after whose turn it is or a notice's
+ *   words;
  * - "none": nothing.
  * While the page holds keys pressed before it was ready, the end offers nothing, since a
  * key there would only join them. The end shows the page's shortcuts, so a press stands
@@ -113,6 +113,7 @@ import { noticeWords } from "../transport/notifications.js";
  * @property {() => Words} status the status's words
  * @property {() => BoxPress | null} close the stance's Close
  * @property {() => BoxPress | null} pagePress the page's own press
+ * @property {() => BoxPress | null} [threadPress] the thread's own press (Reopen on a resolved thread)
  */
 
 /** @typedef {"standing" | null} Lead
@@ -278,6 +279,6 @@ function endOf(reading, f, words) {
   if (kind === "comment") return COMMENT_HINT;
   if (f.still) return f.close();
   if (kind === "key") return "";
-  if (f.thread) return wordsText(f.destination());
+  if (f.thread) return f.threadPress?.() ?? wordsText(f.destination());
   return f.pagePress() ?? (wordsText(words) ? COMMENT_HINT : "");
 }

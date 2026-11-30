@@ -54,16 +54,16 @@ import {
   scrollIntoView,
 } from "../../readings/landing-scroll.js";
 import { moveScrollerBy, scrollToEnd } from "../../dom/scrolling.js";
-import { SAY_BOX, SAY_ROW, THREAD } from "./selectors.js";
+import { SAY_BOX, SAY_ROW, THREAD, THREAD_SAY_ROW, ownSayRow } from "./selectors.js";
 import type { ThreadReading } from "../../base/held-place.js";
 import type { ThreadRecord } from "./thread-card.js";
 
+// The reply row standing in thread `held`, the one `control` is in where it is in one,
+// found from the control's ancestors, as a keystroke in the row asks.
 const replyRowOf = (held: Element, control: Element) => {
-  const reply =
-    control === held
-      ? [...held.children].find((node) => node.matches(SAY_ROW))
-      : control.closest(SAY_ROW);
-  return reply?.parentElement === held ? reply : null;
+  if (control === held) return held.querySelector(THREAD_SAY_ROW);
+  const row = control.closest(SAY_ROW);
+  return row && ownSayRow(held, row) ? row : null;
 };
 // A reply row pinned to its scroller's foot (a panel card's) stands in the band
 // while the thread's end lies below it, so aiming a scroll at it moves nothing: its place
@@ -77,7 +77,7 @@ export const pinnedReply = (reply: Element | null | undefined) =>
 // card, and elsewhere that reading would answer for the threads list around it.
 const separateTranscript = (held: Element) => {
   const transcript = held.querySelector(
-    ":scope > .lf-thread-transcript-box > .lf-thread-transcript",
+    ":scope > .lf-thread-view > .lf-thread-transcript",
   );
   return transcript && userScrollport(getComputedStyle(transcript).overflowY)
     ? transcript

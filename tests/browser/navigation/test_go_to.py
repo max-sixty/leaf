@@ -827,7 +827,7 @@ def test_a_thread_s_jump_wears_the_key_that_moves_its_messages_while_go_to_stand
     thread = page.locator(
         f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]'
     )
-    jump = thread.locator('> .lf-thread-jump[data-lf-jump="start"]')
+    jump = thread.locator('> .lf-thread-view > .lf-thread-jump[data-lf-jump="start"]')
     expect(jump).to_be_visible()
     rendered(page)
     page.keyboard.press("Escape")

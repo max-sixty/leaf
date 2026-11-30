@@ -35,9 +35,12 @@
    view drawing the thread claims it in place of its own row (`claim`). A thread pass releases and claims in one task, so a user writing in the
    row keeps focus throughout; a row left parked past it keeps its words, caret and
    history, but not the user. A route's view also puts the row in place of its own
-   (`carry`), taking it from a view that holds it out of sight. A closed card whose
-   thread is still in the margin, and a hidden panel, keep their rows, since the user
-   goes on there when they open again. Every view draws whichever row it holds, a
+   (`carry`), taking it from a view that holds it out of sight. A hidden panel keeps
+   its row, since the user goes on there when it opens again. A margin card that closed
+   keeps its row until it has faded; the row then leaves the document with the card's
+   seat, dictation into it stopped, and the card that opens on the thread again claims
+   it, with its words, caret and history (annotations/annotation-overlay/thread-preview.js,
+   `close`). Every view draws whichever row it holds, a
    primary reader's reply part (primary-reader.js) as a card does. */
 import { REPLY_HINT } from "../../base/voice.js";
 import {

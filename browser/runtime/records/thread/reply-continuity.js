@@ -19,7 +19,6 @@
    mirrored draft stays in the box of the last native edit, clipped mid-glyph. */
 import { growthIsSeen, whenNone } from "../../dom/geometry.js";
 import { layoutPx } from "../../lib/keeps.js";
-import { OWN_SAY_ROW } from "./selectors.js";
 
 // The room a box takes in its flow, its margins included; none once it has gone.
 const room = (node         ) => {
@@ -39,12 +38,18 @@ export class ReplyContinuity {
   #space = 0;
   // The boxes a presentation changes itself, each with its height before it.
   #presenting                                      = [];
-  gap = document.createElement("div");
-  constructor(owner             ) {
+  #rowOf;
+  // The room the view keeps for the reply (thread-view.js), which it gives as it draws
+  // it (`place`).
+  #gap                     = null;
+  place = (gap             ) => {
+    this.#gap = gap;
+  };
+  // `row` answers the reply row standing in `owner`, its thread.
+  constructor(owner             , row                      ) {
     this.#owner = owner;
+    this.#rowOf = row;
     owner.classList.add("lf-reply-continuity");
-    this.gap.className = "lf-reply-space";
-    this.gap.setAttribute("aria-hidden", "true");
     owner.addEventListener("toggle", () => {
       if (!this.#visible()) this.release();
     });
@@ -61,7 +66,7 @@ export class ReplyContinuity {
   // `own` are the boxes the presentation opens, closes, changes the words of or removes,
   // whose own height change the extent follows.
   before(own                     = []) {
-    this.#row = this.#owner.querySelector(OWN_SAY_ROW);
+    this.#row = this.#rowOf();
     this.#presenting = [];
     if (!this.#visible()) return null;
     this.#presenting = own
@@ -70,7 +75,7 @@ export class ReplyContinuity {
     return { extent: parseFloat(getComputedStyle(this.#owner).blockSize) };
   }
   after(reading                                       ) {
-    this.#row = this.#owner.querySelector(OWN_SAY_ROW);
+    this.#row = this.#rowOf();
     const presenting = this.#presenting;
     this.#presenting = [];
     if (!this.#row?.isConnected) return this.release();
@@ -91,12 +96,12 @@ export class ReplyContinuity {
   #keep(space        ) {
     if (space === this.#space) return;
     this.#space = space;
-    this.gap.style.setProperty("--lf-reply-space", layoutPx(space));
+    this.#gap?.style.setProperty("--lf-reply-space", layoutPx(space));
   }
   release() {
     this.#departure?.();
     this.#departure = null;
     this.#space = 0;
-    this.gap.style.removeProperty("--lf-reply-space");
+    this.#gap?.style.removeProperty("--lf-reply-space");
   }
 }

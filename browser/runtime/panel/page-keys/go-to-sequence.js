@@ -93,6 +93,7 @@ import {
 } from "../../dom/keyboard/bindings.js";
 import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
 import { drawnBox, layoutWindow, shownWindow } from "../../dom/geometry.js";
+import { overlaps } from "../../dom/rect.js";
 import {
   createHintSession,
   HINT_KEYS,
@@ -126,7 +127,7 @@ import { readReaching, saying } from "../../dom/keyboard/control-keys.js";
 import { repaint } from "../../dom/repaint.js";
 import { landGlides } from "../../dom/scrolling.js";
 import { counted, labelWords } from "../../lib/words.js";
-import { closestAcross } from "../../lib/shadow-tree.js";
+import { closestAcross, drawn } from "../../lib/shadow-tree.js";
 
 // The eye's copy of the go-to map. The layer is aria-hidden because the live region and
 // Tab walk provide the same map without asking a screen reader to traverse paint chrome.
@@ -563,16 +564,40 @@ export function createGoToSequence({
           .filter(Boolean)
           .join(" ")
       : "";
+  // What the walk says a target is (`describe`): the label its author or the platform
+  // gives it, else its words, else its kind. Read as the walk reaches the target rather
+  // than as the map is read, since reading words can walk the passage a target stands
+  // in, and the map is read on every press of `g`.
+  /** @param {{member: Element, kind: string}} candidate */
+  const saysOf = ({ member, kind }) =>
+    member.getAttribute("aria-label")?.trim() ||
+    nativeLabelWords(member) ||
+    waLabelWords(member) ||
+    addressableSays(member) ||
+    placeholderWords(member) ||
+    visibleWords(member) ||
+    kind;
 
   function visibleCandidates() {
     standPageJumps();
     const placement = keyBadgePlacement();
+    const view = layoutWindow();
     /** @type {Set<Element>} */
     const seen = new Set();
     const found = [];
     for (const [order, entry] of TARGET_KINDS.entries())
       for (const candidate of entry.list()) {
         const { member } = candidate;
+        // A member whose box shares no pixel with the window is unseen, as `badgeBox`
+        // would find, and reading its box costs less than any test below, each of which
+        // reads its ancestors or the rendered stack: so those tests run for what the
+        // window shows, not for every member of the page. Its box is read at once rather
+        // than from an observer, which answers a frame late for a member shown in this
+        // very reading, as a page jump standing again here is. A member in content the
+        // browser skips, as in a closed tab, is unseen too, and is asked first, since
+        // reading its box would make the browser lay out what it skips
+        // (lib/shadow-tree.js, `drawn`).
+        if (!drawn(member) || !overlaps(member.getBoundingClientRect(), view)) continue;
         // A role=tab anchor is one activation surface, not a tab and a link. TARGET_KINDS
         // orders the more specific meaning first; genuinely different nested elements stay.
         // A transparent control is unseen, though it takes the pointer, as a message's
@@ -600,16 +625,8 @@ export function createGoToSequence({
             ? fieldAnchor(member, rect)
             : (drawnBox(member, rect) ?? rect);
         seen.add(member);
-        const says =
-          member.getAttribute("aria-label")?.trim() ||
-          nativeLabelWords(member) ||
-          waLabelWords(member) ||
-          addressableSays(member) ||
-          placeholderWords(member) ||
-          visibleWords(member) ||
-          candidate.kind;
         const named = namedKey(member, candidate.presses);
-        found.push({ ...candidate, order, rect, at: { left, top }, says, named });
+        found.push({ ...candidate, order, rect, at: { left, top }, named });
       }
     /** @typedef {{rect: {top: number, left: number}, order: number}} Placed
      * @param {Placed} left @param {Placed} right */
@@ -766,7 +783,7 @@ export function createGoToSequence({
       candidate.go();
     },
     words: {
-      describe: (candidate) => `${candidate.kind}, ${candidate.says}`,
+      describe: (candidate) => `${candidate.kind}, ${saysOf(candidate)}`,
       all: "All go-to hints.",
     },
   };

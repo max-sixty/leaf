@@ -1078,19 +1078,18 @@ export function createHintSession<C extends { code: string }>({
   // draw has committed, before the frame paints.
   function draw(plans: ReturnType<typeof layout>, barriers: HintBarrier[]) {
     const browsed = hinted()[at];
-    const drawn = plans.map((plan) => {
-      const seat = seats.draw(plan.face.key, chip(plan, browsed));
-      const element = identity(plan.candidate);
-      return {
-        seat,
-        element,
-        at: { left: plan.left, top: plan.top },
-        target: plan.target,
-        placement: plan.placement,
-        barriers: coverBoxes(element),
-        browsed: plan.candidate === browsed,
-      };
-    });
+    // What each member keeps clear of is read before any chip draws, so the reads share
+    // the layout the paint began with rather than each forcing one after a chip's write.
+    const kept = plans.map((plan) => coverBoxes(identity(plan.candidate)));
+    const drawn = plans.map((plan, index) => ({
+      seat: seats.draw(plan.face.key, chip(plan, browsed)),
+      element: identity(plan.candidate),
+      at: { left: plan.left, top: plan.top },
+      target: plan.target,
+      placement: plan.placement,
+      barriers: kept[index] ?? [],
+      browsed: plan.candidate === browsed,
+    }));
     drawnCurrent = browsed;
     const pass = (seatingDrawn = {});
     afterDraw(() => {

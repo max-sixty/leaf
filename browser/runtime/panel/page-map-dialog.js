@@ -56,6 +56,7 @@ import {
   Component,
   Effect,
   Equal,
+  Equivalence,
   Html,
   HtmlCommand,
   Mount,
@@ -98,7 +99,7 @@ import {
   trackContributionControl,
 } from "../features/contribution-controls.js";
 import { railStands } from "../readings/content-layout.js";
-import { itself, mountChrome } from "../readings/effect-root.js";
+import { mountChrome } from "../readings/effect-root.js";
 import { effect as watch } from "/vendor/signals-core.js";
 
 import { contributionItemKey, KINDS } from "../base/contribution-model.js";
@@ -114,8 +115,8 @@ import { voicedNodes, wordsText } from "../base/voice.js";
 // ---------------------------------------------------------------------------
 
 // What the owner derives, which no one decodes, so each Schema checks only its shape.
-// A Mount's args compare as themselves (`itself`), since comparing them by value would
-// walk an entry's records and the elements they hold.
+// A Mount's args compare as themselves (`Equivalence.strictEqual`), since comparing
+// them by value would walk an entry's records and the elements they hold.
 const isGroups = (value) => Array.isArray(value);
 const isAction = (value) => typeof value === "object" && value !== null;
 const GroupsSchema = Schema.declare(isGroups);
@@ -197,7 +198,12 @@ const noop = () => Component.noop;
 const PresentRow = Mount.make(
   "PageMap.row",
   {
-    args: { action: itself(isAction), related: Schema.Array(Schema.String) },
+    args: {
+      action: Schema.declare(isAction).pipe(
+        Schema.overrideToEquivalence(Equivalence.strictEqual),
+      ),
+      related: Schema.Array(Schema.String),
+    },
     beforeCommit: true,
   },
   (control, _args, changes) => {
@@ -292,7 +298,9 @@ const Repaint = Mount.make(
   "PageMap.repaint",
   {
     args: {
-      groups: itself(isGroups),
+      groups: Schema.declare(isGroups).pipe(
+        Schema.overrideToEquivalence(Equivalence.strictEqual),
+      ),
       query: Schema.String,
       hasEntries: Schema.Boolean,
     },

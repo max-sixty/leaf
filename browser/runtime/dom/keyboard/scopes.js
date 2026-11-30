@@ -48,7 +48,14 @@ import {
   onCurrentLocation,
 } from "../focus.js";
 import { AsyncDirective, PartType, directive, nothing } from "/vendor/lit.js";
-import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import {
+  Component,
+  Effect,
+  Equivalence,
+  Mount,
+  Schema,
+  Stream,
+} from "/vendor/effect-ui.js";
 import { computed, effect, untracked } from "/vendor/signals-core.js";
 import {
   ariaShortcuts,
@@ -820,7 +827,7 @@ export const commandsOn = directive(
 // it once for each node drawn for it.
 export const DeclaredKeysSchema = Schema.declare(
   (value) => typeof value === "function",
-);
+).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
 
 // `commandsOn` in an Effect UI view: the Mount stands the declaration its args give
 // while the view draws the node it stands on, and withdraws it as the view takes that

@@ -76,6 +76,7 @@ import {
   Command,
   Component,
   Effect,
+  Equivalence,
   Html,
   HtmlCommand,
   Layer,
@@ -118,7 +119,7 @@ import {
 import { fitShotGeometry } from "./shot-geometry.js";
 
 const NodeRef = Schema.instanceOf(HTMLElement).pipe(
-  Schema.overrideToEquivalence(() => (a, b) => a === b),
+  Schema.overrideToEquivalence(Equivalence.strictEqual),
 );
 const View = Schema.Literals(["slider", "pair", "pixels"]);
 const Side = Schema.Literals(["before", "after"]);

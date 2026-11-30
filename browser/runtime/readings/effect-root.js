@@ -58,6 +58,7 @@ import {
   Cause,
   Component,
   Effect,
+  Equivalence,
   Exit,
   Html,
   Layer,
@@ -199,17 +200,14 @@ export function mountChrome(component, container, { onFailure, keep, onEmit } = 
   };
 }
 
-/** A Schema for a value a Mount's args hold that compares as itself, which `guard`
- *  checks the shape of, as a node or a drawing the owner derives: Effect UI compares
- *  args that differ by reference by their Schema's equivalence, and the default one
- *  would walk the value. Props never read it, since Effect UI compares them with
- *  `Equal.equals`, so an owner gives a prop holding such a value marked
+/** A node an arg or a prop holds, made in this window or another, compared as itself:
+ *  Effect UI compares args that differ by reference by their Schema's equivalence, and
+ *  the default one would walk the node. Props never read it, since Effect UI compares
+ *  them with `Equal.equals`, so an owner gives a prop holding a node marked
  *  `Equal.byReferenceUnsafe`. */
-export const itself = (guard) =>
-  Schema.declare(guard).annotate({ toEquivalence: () => (a, b) => a === b });
-
-/** A node an arg or a prop holds, made in this window or another, compared as itself. */
-export const SameNode = itself(isNode);
+export const SameNode = Schema.declare(isNode).pipe(
+  Schema.overrideToEquivalence(Equivalence.strictEqual),
+);
 const Nodes = Schema.Array(SameNode);
 const takeOut = (element, nodes) => {
   for (const node of nodes) if (node.parentNode === element) element.removeChild(node);

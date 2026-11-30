@@ -150,7 +150,7 @@ import {
   skipper,
   treesUnder,
 } from "../lib/shadow-tree.js";
-import { decisionFor, registry, tagsDeclaring, upgrades } from "../state/registry.js";
+import { decisionFor, registry, upgrades } from "../state/registry.js";
 import {
   PAGE_PAINT_ATTRIBUTE,
   pagePresented,
@@ -1691,9 +1691,15 @@ const isPair = (raw, i) =>
 // page is named by (addressable-names.js, `ownNaming`) say nothing about the words
 // either, and are heard only for which names the page bears (`names`).
 //
-// A record in silent chrome still reaches the reading through a door (`throughDoors`).
-// A widget in a message stands in the panel's chrome, outside the message's reading, and
-// a change the watcher accepts in a message forgets the message's whole reading.
+// The pieces the page's reading is kept in (`Piece`) answer by one rule: a piece's own
+// change forgets that piece, and a piece that arrives or leaves forgets the reading it
+// stands in. So a record inside a part or a stretch forgets it wherever it lands, chrome
+// included, since a widget's chrome can hold words the walk reads through a declared
+// label, stage or slot (`hear`, `movesWalk`); a record outside every piece counts where
+// its place reads, and wherever what it puts in or takes out is or holds a piece
+// (`speaks`, `holdsPiece`). A message has no pieces, so the second half is the whole of
+// its rule: a change the watcher accepts there forgets the message's whole reading, and a
+// widget in a message stands in the panel's chrome, outside it.
 const NAMING_ATTRIBUTES = ["label", "aria-label", "alt", "for", "type"];
 const READING_MARKERS = [
   "class",
@@ -1747,103 +1753,57 @@ const holdsSaid = (node) =>
   !node.matches(LEAF_SURFACE) &&
   (node.matches(SAID) || node.querySelector(SAID) !== null);
 // Whether a node can put words in the reading, standing where `read` says its document
-// reads (`readsIn` of its parent): a node that starts chrome (`chromeMark`) is silent
-// wherever it goes, which is what the panel's re-rendered rows are, unless it holds a
-// door (`opensChrome`).
-const speaks = (node, read, target) =>
+// reads (`readsIn` of its parent). A node that starts chrome (`chromeMark`) and holds no
+// label and no piece is silent wherever it goes, which is what the panel's re-rendered
+// rows are.
+const speaks = (node, read) =>
   (read && !(isElement(node) && chromeMark(node) === true)) ||
   holdsSaid(node) ||
-  opensChrome(node, target);
-// Silent chrome, `.lf-ui` with no declared label nearer, still holds words the page
-// reads through a door: a declared label (`SAID`), a declared stage's host, whose tree
-// starts chrome over (`crossed`), what a slot of a declared tree shows in its own light
-// context, or a part or stretch the walk leaves out there. So a node a record puts in or
-// takes out speaks where it holds a door, a label, a datum, a stretch, a host with its
-// stage, or in a declared tree a slot, as it stands when the record is read.
-const opensChrome = (node, target) => {
+  holdsPiece(node);
+// A node that is or holds a part or a stretch: a piece arriving or leaving, which changes
+// the pieces the walk of its place leaves out, whatever chrome it comes or goes in.
+const holdsPiece = (node) => {
   if (!isElement(node) || node.matches(LEAF_SURFACE)) return false;
-  if (isShadowRoot(target.getRootNode()) && holdsSlot(node)) return true;
-  const doors = openings();
-  return [node, ...node.querySelectorAll(doors)].some(
-    (element) =>
-      element.matches(DATUM) || isStretch(element) || declaredRoot(element) !== null,
-  );
-};
-// A datum, or an element of a tag that declares a stage or that a module draws, as one
-// selector read off the vocabulary as it stands.
-let opening = null;
-const openings = () => {
   const generation = registry.$layer?.generation;
-  if (!opening || opening.generation !== generation)
-    opening = {
+  if (!pieceTags || pieceTags.generation !== generation)
+    pieceTags = {
       generation,
-      selector: [
-        DATUM,
-        ...tagsDeclaring((entry) => entry.shadow),
-        ...Object.keys(registry.$modules ?? {}),
-      ].join(", "),
+      selector: [DATUM, ...Object.keys(registry.$modules ?? {})].join(", "),
     };
-  return opening.selector;
-};
-// What a record in silent chrome changes of the doors behind it, as the walk that reads
-// its place found them before the batch it came in (`hear`): a change to which slot
-// shows which node, or to which element is a part, wherever it lands; and a change at
-// an element the walk found over a door, or at the door: a marker there, such as an
-// editing host made around a stage, or one of them taken out, such as an emptied wrapper,
-// which no longer holds what it held. The walk records those elements as it passes
-// (`collect`), so a record asks one set of the piece that reads its place, and only once
-// some walk has found a door.
-let doorsRead = false;
-function throughDoors(record) {
-  const { target } = record;
-  if (record.type === "characterData") return false;
-  if (record.type === "childList") {
-    if (isElement(target) && declaredRoot(target)) return true;
-    // What it puts in speaks for itself (`speaks`).
-    if (!record.removedNodes.length) return false;
-  } else if (!markerMoves(record)) return false;
-  else if (ASSIGNING.includes(record.attributeName ?? "")) return true;
-  if (!doorsRead) return false;
-  // A marker's place is the walk that enters `target`.
-  const at = record.type === "attributes" ? readingParent(target) : target;
-  const root = (at && (readingPart(at) ?? readingStretch(at))) || pageDocument();
-  const walked =
-    root === pageDocument()
-      ? frame?.collected
-      : (parts.get(root) ?? stretches.get(root))?.collected;
-  if (!walked) return false;
-  if (record.type === "attributes")
-    return isElement(target) && walked.doors.has(target);
-  return [...record.removedNodes].some(
-    (node) => isElement(node) && walked.doors.has(node),
+  return [node, ...node.querySelectorAll(pieceTags.selector)].some(
+    (element) => element.matches(DATUM) || isStretch(element),
   );
-}
-const ASSIGNING = ["slot", "name", "data-lf-projection", "data-lf-datum"];
+};
+let pieceTags = null;
 // Records are read when the queue drains rather than when they were written, so a place
 // is asked about as it stands now. That is still exact: a node that moved between the
-// page and the chrome left a childList record at each end. The end it arrives at speaks
-// as it stands, and the end it left speaks where its place reads, or where the walk
-// found a door there (`throughDoors`).
+// page and the chrome left a childList record at its page end, which speaks either way.
 // `reads` is where the document the record landed in reads (`readsIn`).
 const changesTheReading = (record, reads) => {
   const { target } = record;
   if (record.type === "childList") {
     const read = reads(target);
-    return [...record.addedNodes, ...record.removedNodes].some((n) =>
-      speaks(n, read, target),
-    );
+    return [...record.addedNodes, ...record.removedNodes].some((n) => speaks(n, read));
   }
   if (record.type === "characterData") return reads(target.parentNode);
-  // A settlement is found by its holder's id (`retiredSlot`), so an id one names, coming
-  // or going, moves what the holder's slots say.
-  if (record.attributeName === "id" && isElement(target)) {
-    const settled = settlements();
-    if (settled.has(target.id) || (record.oldValue && settled.has(record.oldValue)))
-      return true;
-  }
+  if (namesSettlement(record)) return true;
   if (!markerMoves(record)) return false;
   const wasSaid = record.attributeName === "data-lf-said" && record.oldValue !== null;
   return wasSaid || holdsSaid(target) || reads(target.parentNode);
+};
+// Whether a record moves what a walk reads where it lands, whatever chrome that is, as
+// every record in a piece is asked (`hear`).
+const movesWalk = (record) =>
+  record.type !== "attributes" || namesSettlement(record) || markerMoves(record);
+// A settlement is found by its holder's id (`retiredSlot`), so an id one names, coming or
+// going, moves what the holder's slots say.
+const namesSettlement = (record) => {
+  const { target } = record;
+  if (record.attributeName !== "id" || !isElement(target)) return false;
+  const settled = settlements();
+  return (
+    settled.has(target.id) || (record.oldValue !== null && settled.has(record.oldValue))
+  );
 };
 // Whether an attribute record moves a marker the walk reads at its target, wherever the
 // target stands: a marker moved on `target` itself, so its own markers are what is
@@ -2120,9 +2080,6 @@ function hear(records) {
     for (const named of queryAllUnder(node, "[id]")) ids.add(named.id);
   };
   let renaming = false;
-  // The page's records the reading hears, each read against the walks the page had
-  // before the batch (`throughDoors`), and so before any of them is forgotten.
-  const heard = [];
   for (const record of records) {
     const { target } = record;
     if (renames(record) && !leafSurface(target)) renaming = true;
@@ -2140,16 +2097,13 @@ function hear(records) {
     const scope = readingDocument(target);
     // Every record of the page's is read for the pieces it touches.
     if (!scope || (moved.has(scope) && scope !== page)) continue;
-    if (
-      !changesTheReading(record, readsIn(scope)) &&
-      !(scope === page && throughDoors(record))
-    )
+    // A piece's own change forgets it wherever it lands in the piece; a record outside
+    // every piece counts where its place reads (`changesTheReading`).
+    const piece = scope === page && (readingPart(target) ?? readingStretch(target));
+    if (!(piece ? movesWalk(record) : changesTheReading(record, readsIn(scope))))
       continue;
     moved.add(scope);
-    if (scope === page) heard.push(record);
-  }
-  for (const record of heard) {
-    const { target } = record;
+    if (scope !== page) continue;
     touch(record, beneath);
     if (!keeping) continue;
     if (record.type === "characterData") written.add(target);
@@ -2424,7 +2378,6 @@ function drainReading() {
     parts = new Map();
     stretches = new Map();
     flat = null;
-    doorsRead = false;
     overSlots = new WeakSet();
     partRoots = null;
     pageVersion.move();
@@ -2508,15 +2461,9 @@ function collect(root, marksPieces, entered = null) {
   const keeps = READINGS.says;
   let breakBefore = false;
   const outline = outlineFold();
-  const doors = new Set();
-  // The elements the walk is inside: whether each is chrome, and whether a door stands
-  // under it, which it hands to the one over it as the walk leaves it.
+  // Whether each element the walk is inside holds a slot of a declared tree, which it
+  // hands to the one over it as the walk leaves it (`overSlots`).
   const over = [];
-  const door = (element) => {
-    if (element) doors.add(element);
-    const holder = over.at(-1);
-    if (holder) holder.holds = true;
-  };
   const start =
     entered ?? (inPage(root) ? { ...contextAt(root, null), popover: false } : null);
   if (start)
@@ -2524,8 +2471,6 @@ function collect(root, marksPieces, entered = null) {
       root,
       (node, ctx) => {
         if (!keeps(ctx)) return;
-        // Words a slot in chrome shows, standing in no element of their own there.
-        if (over.at(-1)?.chrome) door(null);
         segments.push(segmentIn(node, ctx, breakBefore));
         breakBefore = false;
         chains.push(ctx.cells);
@@ -2536,11 +2481,9 @@ function collect(root, marksPieces, entered = null) {
         const stretch = !isPart(child);
         if (stretch && !isStretch(child)) return false;
         const inner = enter(ctx, child);
-        if (ctx.chrome) door(child);
         // A piece's slots are the slots of what holds it too (`overSlots`).
-        const holder = over.at(-1);
-        if (holder && isShadowRoot(child.getRootNode()) && holdsSlot(child))
-          holder.slots = true;
+        if (over.length && isShadowRoot(child.getRootNode()) && holdsSlot(child))
+          over[over.length - 1] = true;
         // A piece reached in another context than its kept walk began in is read again.
         const kept = (stretch ? stretches : parts).get(child)?.collected;
         if (kept?.entered && !sameContext(kept.entered, inner))
@@ -2563,36 +2506,25 @@ function collect(root, marksPieces, entered = null) {
         if (keeps(ctx)) breakBefore = true;
       },
       (element, ctx, entering) => {
-        if (entering) {
-          if (over.at(-1)?.chrome && !ctx.chrome) door(element);
-          const slot =
-            isHTML(element, "slot") && shadowHost(element.getRootNode()) !== null;
-          over.push({ chrome: ctx.chrome, holds: false, slots: slot });
-        } else {
-          const left = over.pop();
-          const holder = over.at(-1);
-          if (left?.holds) {
-            if (left.chrome) doors.add(element);
-            if (holder) holder.holds = true;
-          }
-          if (left?.slots) {
-            overSlots.add(element);
-            if (holder) holder.slots = true;
-          }
+        if (entering)
+          over.push(
+            isHTML(element, "slot") && shadowHost(element.getRootNode()) !== null,
+          );
+        else if (over.pop()) {
+          overSlots.add(element);
+          if (over.length) over[over.length - 1] = true;
         }
         outline.enter(element, ctx, entering);
       },
       null,
       start,
     );
-  if (doors.size) doorsRead = true;
   return {
     segments,
     chains,
     marks,
     outline: outline.read(),
     trailing: breakBefore,
-    doors,
     entered: start,
   };
 }

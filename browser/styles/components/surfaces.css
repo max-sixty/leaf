@@ -634,9 +634,25 @@ summary {
    landing or a fit measures by half a gap. */
 .lf-page-thread {
   --lf-msg-user-ground: var(--lf-card);
+  --lf-msg-agent-ground: var(--lf-paper);
+  --lf-msg-user-ink: var(--lf-ok-ink);
+  --lf-msg-agent-ink: var(--lf-accent);
+}
+/* An open resolved thread recedes onto the settled ground and softens its ink and party
+   names toward settled ink (--lf-ink-2), keeping WCAG AA contrast in both schemes while
+   distinguishing settled threads from open ones at a glance. Focusing the reply box still
+   wakes the field up to --lf-card (response.css, floating-panel.css). */
+.lf-page-thread[data-lf-resolved] {
+  --lf-ground: var(--lf-settled-ground);
+  --lf-msg-user-ground: var(--lf-settled-ground);
+  --lf-msg-agent-ground: var(--lf-settled-ground);
+  --lf-msg-user-ink: color-mix(in oklab, var(--lf-ok-ink) 55%, var(--lf-ink-2));
+  --lf-msg-agent-ink: color-mix(in oklab, var(--lf-accent) 55%, var(--lf-ink-2));
+  --lf-msg-ink: var(--lf-ink-2);
+  color: var(--lf-ink-2);
 }
 .lf-thread-transcript > :is(.lf-msg:not([data-lf-summarized]), .lf-thread-working) {
-  --lf-msg-rest-ground: var(--lf-paper);
+  --lf-msg-rest-ground: var(--lf-msg-agent-ground);
   --lf-msg-above: calc(var(--lf-msg-gap) / 2);
   --lf-msg-below: calc(var(--lf-msg-gap) / 2);
   --lf-msg-left: var(--lf-transcript-start, 0px);
@@ -819,10 +835,10 @@ summary {
    the playground, knowing the agent's blue is also the links'. */
 .lf-thread-transcript > .lf-msg > .lf-msg-head > b,
 .lf-thread-transcript > .lf-thread-working > .lf-thread-working-head > b {
-  color: var(--lf-accent);
+  color: var(--lf-msg-agent-ink);
 }
 .lf-thread-transcript > .lf-msg[data-lf-author="user"] > .lf-msg-head > b {
-  color: var(--lf-ok-ink);
+  color: var(--lf-msg-user-ink);
 }
 /* A checkpoint is agent-written reading context, followed in the transcript by the
    messages it covers, which stand where they were said and are hidden while it is

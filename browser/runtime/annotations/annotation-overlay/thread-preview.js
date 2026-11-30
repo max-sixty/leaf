@@ -154,7 +154,6 @@ import {
   scrollLimit,
 } from "../../dom/scrolling.js";
 import { signal } from "/vendor/signals-core.js";
-import { render } from "/vendor/lit.js";
 import { tick } from "../../state/version-signal.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { spokenSubject } from "../../base/contribution-model.js";
@@ -190,8 +189,8 @@ import { threadKey } from "../../state/thread/model.js";
 import {
   anchorLabel,
   releaseAuthoredUnder,
+  threadHeadingWords,
   threadPassage,
-  viewHeading,
 } from "../../records/thread/messages.js";
 import { coarsePointer } from "../../base/pointer.js";
 import {
@@ -253,6 +252,7 @@ import { errorOver } from "../../transport/errors.js";
 
 // A margin card's reply box.
 const REPLY_BOX = `.lf-thread-reply ${TEXT_FIELD}`;
+
 // Where a reading region cuts the card, inward from each of its edges.
 const CUT_EDGES = [
   "--lf-cut-top",
@@ -335,11 +335,10 @@ export function createThreadPreview({
   previewOpenInPanel.lfPreview = () => ({ detail: [`${IN_PANEL} from now on`] });
   // The card's head line: the thread's title, then its notice of held news and Next
   // unread, Previous and Next, Open in panel, the thread's Resolve or Reopen, and Close.
-  // It stands in the thread, above its messages (annotation-chrome.css), and holds the
-  // boxes the thread draws its notice, Next unread and its settlement in (thread-card.js,
-  // `CardOutlets`, `line`). The title says what the floating panel's view of the thread
-  // says over it (`previewItemNode`).
-  const previewTitle = el("h2", "lf-margin-thread-title");
+  // It stands in the thread, above its messages (annotation-chrome.css), which draws it
+  // with its own parts among the card's controls (thread-card.js, `CardOutlets`, `line`).
+  // The title says what the floating panel's view of the thread says over it
+  // (`previewItemNode`).
   const previewList = el("div", "lf-margin-preview-list");
   // The body of the thread the card shows, whose seat goes when it draws another.
   /** @type {HTMLElement | null} */
@@ -1342,10 +1341,6 @@ export function createThreadPreview({
     }
     const { node, body } = view;
     const shownThread = item.thread;
-    // The title says what the floating panel's view of the thread says over it, from
-    // the thread as it stands, so a title arriving with news the thread holds shows
-    // there at once, as in the panel (panel/floating-panel.js, `VIEWS`, `thread`).
-    render(viewHeading(shownThread), previewTitle);
     // The panel's view carries the reply being written along from the closed card
     // (records/thread/replies.js, `carry`).
     previewOpenInPanel.onclick = () => {
@@ -1357,10 +1352,14 @@ export function createThreadPreview({
     session.stopDraw?.();
     const { drawn: rendered, stop } = renderMarginThread(body, shownThread, {
       // The card's head line, which the thread draws with its notice, Next unread and
-      // settlement among the card's own controls (thread-view.js, `HeadLine`).
+      // settlement among the card's own controls (thread-view.js, `HeadLine`). Its title
+      // says what the floating panel's view of the thread says over it, from the thread
+      // as it stands, so a title arriving with news the thread holds shows there at
+      // once, as in the panel (panel/floating-panel.js, `VIEWS`, `thread`).
       line: () => ({
         head: "lf-margin-thread-controls",
-        title: previewTitle,
+        heading: "lf-margin-thread-title",
+        title: threadHeadingWords(shownThread),
         between: [...(previewNav.hidden ? [] : [previewNav]), previewOpenInPanel],
         after: [previewClose],
       }),
@@ -1501,8 +1500,10 @@ export function createThreadPreview({
     // there until then.
     placementDriver.supersede();
     delete preview.dataset.lfThreadPlacement;
+    // The card this close fades, which a later close of another card takes over.
+    const fading = shownBody;
     const hide = () => {
-      if (previewSession) return;
+      if (previewSession || shownBody !== fading) return;
       placementDriver.stop();
       for (const edge of CUT_EDGES) preview.style.removeProperty(edge);
       keepsHidden(preview, true);

@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import {
   checkTypescriptOutputs,
@@ -10,6 +13,8 @@ import {
   staleCompiledModules,
   typescriptOutputs,
 } from "./typescript.mjs";
+
+const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 
 test("a module compiles to 1:1 line-preserving JavaScript without types, comments kept", () => {
   const source = [
@@ -90,4 +95,63 @@ test("each module's output stands beside it, and is stale once its module is gon
     "browser/runtime/one.js",
   ]);
   await assert.rejects(checkTypescriptOutputs(scratch), /browser\/runtime\/one\.js/);
+});
+
+test(".gitattributes and .rgignore hide compiled outputs without hiding hand-written JS", () => {
+  const tracked = execFileSync("git", ["ls-files", "browser/", "packages/"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  })
+    .trim()
+    .split("\n");
+  const isGenerated = (file) =>
+    file.startsWith("browser/vendor/") ||
+    /^packages\/[^/]+\/vendor\//.test(file) ||
+    file.startsWith("browser/styles/vendor/") ||
+    file === "browser/runtime/panel-row.html" ||
+    file === "browser/runtime/lib/syntax-languages.js" ||
+    (file.endsWith(".js") &&
+      existsSync(path.join(repoRoot, `${file.slice(0, -3)}.ts`)));
+
+  const attrLines = execFileSync(
+    "git",
+    ["check-attr", "linguist-generated", "--stdin"],
+    { cwd: repoRoot, input: `${tracked.join("\n")}\n`, encoding: "utf8" },
+  )
+    .trim()
+    .split("\n");
+  const attrs = new Map(
+    attrLines.map((line) => {
+      const i = line.lastIndexOf(": linguist-generated: ");
+      return [line.slice(0, i), line.slice(i + ": linguist-generated: ".length)];
+    }),
+  );
+
+  const falseAttr = tracked.filter(
+    (file) => !isGenerated(file) && attrs.get(file) === "true",
+  );
+  assert.deepEqual(falseAttr, []);
+  const shouldHide = (file) =>
+    /^packages\/[^/]+\/widgets\/[^/]+\.js$/.test(file) ||
+    file === "browser/runtime/bootstrap.js" ||
+    file === "browser/runtime/panel-row.html" ||
+    file.startsWith("browser/vendor/");
+  const missedAttr = tracked.filter(
+    (file) => shouldHide(file) && attrs.get(file) !== "true",
+  );
+  assert.deepEqual(missedAttr, []);
+
+  const rgProbe = spawnSync("rg", ["--files", "browser/", "packages/"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  });
+  if (rgProbe.status === 0) {
+    const visible = new Set(rgProbe.stdout.trim().split("\n"));
+    const falseHidden = tracked.filter(
+      (file) => !isGenerated(file) && !visible.has(file),
+    );
+    assert.deepEqual(falseHidden, []);
+    const missedRg = tracked.filter((file) => shouldHide(file) && visible.has(file));
+    assert.deepEqual(missedRg, []);
+  }
 });

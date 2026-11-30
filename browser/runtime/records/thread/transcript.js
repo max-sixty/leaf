@@ -266,7 +266,7 @@ const ThreadMessagesMessage = UiSchema.TaggedEnum({
   // A message leaving the thread finished folding away.
   FoldedAway: { key: Schema.String },
 });
-const ThreadMessagesEvent = UiSchema.TaggedEnum({
+export const ThreadMessagesEvent = UiSchema.TaggedEnum({
   RequestedEdit: { key: Schema.String },
   RequestedTodo: { todo: Schema.String },
   PickedReaction: { key: Schema.String, emoji: Schema.String },

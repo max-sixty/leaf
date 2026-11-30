@@ -602,6 +602,7 @@ const lastTurn = (model                 ) =>
 
 
 
+
 // A box a thread draws a part in where its container stands the part apart: it lays
 // out as what it holds (surfaces.css) and, as the thread's own box is, is Leaf's.
 const apartBox = () => {
@@ -1064,7 +1065,7 @@ export class ThreadView {
     //   drew resolved threads unlike open ones.
     // Its id names the surface too (`drawnThreadId`).
     keeps(this.node, "data-lf-thread", model.id);
-    keeps(this.node, "data-lf-resolved", model.resolved);
+    keeps(this.node, "data-lf-resolved", model.resolved ? "" : null);
     keeps(this.node, "data-lf-attempt", model.attempt || null);
     // A card is itself where a send or a walk stands the user, so it carries the
     // thread's name, cut short: an untitled thread's name is its first message, which
@@ -1079,9 +1080,10 @@ export class ThreadView {
       ? settlementProps(model, model.settlement, this.#settleKeys)
       : null;
     this.#reply ??= this.#createReply(model);
-    // The words the thread is about follow the page as well as the thread
-    // (`#followQuote`).
-    this.#quoteEffect ??= effect(() => this.#followQuote());
+    // The words the thread is about, read with the rest of what this paint draws, and
+    // again as the page changes without one (`#followQuote`).
+    this.#quote = quoteReading(model.source, this.#commands);
+    this.#quoteEffect ??= this.#followQuote();
     this.#viewProps = {
       line: itself(inLine),
       scrolls: Boolean(scroller),
@@ -1532,15 +1534,23 @@ export class ThreadView {
   // pass reads again after drawing (presentation.js, `readTargets`) and a data refresh
   // changes without changing the thread, so the quote follows that reading by an effect
   // of its own, as well as the thread.
+  // A change of the page that comes without a paint, as a data refresh does, reads the
+  // quote again and draws it; a paint reads it itself (`#paint`), so the first run,
+  // which the paint starts, draws nothing.
   #followQuote() {
-    const thread = this.#shown.value.source;
-    documentChanged();
-    const quote = quoteReading(thread, this.#commands);
-    untracked(() => {
-      this.#quote = quote;
-      if (!this.#viewProps) return;
-      this.#viewProps = { ...this.#viewProps, ...this.#quoteProps() };
-      void this.#drawView();
+    let started = false;
+    return effect(() => {
+      documentChanged();
+      if (!started) {
+        started = true;
+        return;
+      }
+      untracked(() => {
+        this.#quote = quoteReading(this.#shown.peek().source, this.#commands);
+        if (!this.#viewProps) return;
+        this.#viewProps = { ...this.#viewProps, ...this.#quoteProps() };
+        void this.#drawView();
+      });
     });
   }
 
@@ -1619,7 +1629,7 @@ export class ThreadView {
   // (events.md), as the floating panel's field does.
   #createReply(model                 ) {
     const commands = this.#commands.reply;
-    const { hint, hintParts, hintLead, ...options } =
+    const { hint, hintParts, hintLead, enters, ...options } =
       this.#outlets.reply?.options ?? {};
     // The box's empty words say the thread as this view draws it, held news included,
     // so they change with its settlement and notice, when the user shows the news, and
@@ -1652,6 +1662,7 @@ export class ThreadView {
           : () => (drawn().resolved ? REOPEN_HINT : REPLY_HINT),
         ...(hintParts && { hintParts: () => hintParts(drawn()) }),
         ...(hintLead && { hintLead: () => hintLead(drawn()) }),
+        ...(enters && { enters: () => enters(drawn()) }),
         // A container says what the box reads and how a send lands there, as a margin
         // card moves with the send it presents (`ThreadOutlets`, `reply`).
         ...options,

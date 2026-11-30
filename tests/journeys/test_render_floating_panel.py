@@ -929,7 +929,7 @@ def test_a_thread_s_keys_answer_in_its_view(browser, serve):
     page.keyboard.press("Escape")
     expect(thread).to_be_focused()
     with sending(page, "the reopen"):
-        page.keyboard.press("r")
+        page.keyboard.press("Shift+r")
     assert events_model.read_events(serve.page_dir)[-1]["kind"] == "unresolve"
     expect(settle).to_have_accessible_name("Resolve thread")
 

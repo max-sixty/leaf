@@ -100,6 +100,7 @@ import {
   aimedAt,
   boundFile,
 } from "/runtime/widget-api.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 import { sizeObserver, nextFrame } from "/runtime/lib/frame-pass.js";
@@ -954,7 +955,7 @@ function drawLater(readings          , args             , rendering        ) {
 // preview's kind; the language the source is coloured in; the element's id, which the
 // preview's links to its places name; and whether `for` names a widget whose file the
 // preview may edit.
-const Value = Schema.declare(
+const Value = strictRef(
   (value         )                         =>
     typeof value === "string" || (typeof value === "object" && value !== null),
 );

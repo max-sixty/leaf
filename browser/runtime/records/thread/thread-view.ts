@@ -42,9 +42,10 @@ import { Adopt } from "../../readings/effect-root.js";
 import { DeclareKeys, DeclaredKeysSchema } from "../../dom/keyboard/scopes.js";
 import {
   ThreadMessages,
-  type ThreadMessagesEventType,
+  ThreadMessagesEvent,
   type TranscriptProps,
 } from "./transcript.js";
+import { viewHeadingNodes, type threadHeadingWords } from "./messages.js";
 import { NewsHeader, NewsNotice, type NewsNoticeProps } from "./held-news.js";
 import type { Said } from "../../base/voice.js";
 
@@ -131,12 +132,14 @@ export const NextUnread = Html.component({
 // The thread's view
 // ---------------------------------------------------------------------------
 
-/** The margin card's head line (thread-card.js, `CardOutlets`, `line`): the class of
- *  its box, its title, and its own controls, which stand among the thread's, `between`
- *  Next unread and the settlement and `after` the settlement. */
+/** The margin card's head line (thread-card.js, `CardOutlets`, `line`): the classes of
+ *  its box (`head`) and of its title (`heading`), the words of that title
+ *  (messages.js, `threadHeadingWords`), and its own controls, which stand among the
+ *  thread's, `between` Next unread and the settlement and `after` the settlement. */
 export type HeadLine = {
   readonly head: string;
-  readonly title: HTMLElement;
+  readonly heading: string;
+  readonly title: ReturnType<typeof threadHeadingWords>;
   readonly between: readonly Node[];
   readonly after: readonly Node[];
 };
@@ -190,11 +193,8 @@ const ThreadCardProps = Schema.Struct({
 export type ThreadCardProps = (typeof ThreadCardProps)["Type"];
 
 // What the thread's messages tell their owner (transcript.js), passed on as it is.
-const TranscriptEvent = Schema.declare((value): value is ThreadMessagesEventType =>
-  isObject(value),
-);
 const ThreadCardMessage = UiSchema.TaggedEnum({
-  EmittedTranscript: { event: TranscriptEvent },
+  EmittedTranscript: { event: ThreadMessagesEvent },
   RequestedFirstUnreadNextUnread: {},
   ClickedJump: { to: Schema.Literals(["start", "end"]) },
   ClickedQuoteLabel: {},
@@ -202,7 +202,7 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
   MeasuredQuote: { cut: Schema.Boolean },
 });
 export const ThreadCardEvent = UiSchema.TaggedEnum({
-  EmittedTranscript: { event: TranscriptEvent },
+  EmittedTranscript: { event: ThreadMessagesEvent },
   RequestedFirstUnread: {},
   RequestedJump: { to: Schema.Literals(["start", "end"]) },
 });
@@ -425,43 +425,41 @@ export const ThreadCardView = Html.component({
               .key("line")
               .class("lf-thread-line")
               .children(
-                h.div
-                  .class(line.head)
-                  .onMount(Adopt({ nodes: [line.title] }))
-                  .children(
-                    h.span.class("lf-thread-meta-actions").children(
-                      news
-                        ? NewsNotice(h, {
-                            key: "news",
-                            props: {
-                              news,
-                              primary: false,
-                              reflows: false,
-                              header: null,
-                            },
-                          })
-                        : null,
-                      props.unread
-                        ? NextUnread(h, {
-                            key: "unread",
-                            props: props.unread,
-                            onEmit: {
-                              RequestedFirstUnread: () =>
-                                ThreadCardMessage.RequestedFirstUnreadNextUnread(),
-                            },
-                          })
-                        : null,
-                      h.span
-                        .key("between")
-                        .class("lf-thread-line-part")
-                        .onMount(Adopt({ nodes: line.between })),
-                      settle,
-                      h.span
-                        .key("after")
-                        .class("lf-thread-line-part")
-                        .onMount(Adopt({ nodes: line.after })),
-                    ),
+                h.div.class(line.head).children(
+                  h.h2.class(line.heading).children(...viewHeadingNodes(h, line.title)),
+                  h.span.class("lf-thread-meta-actions").children(
+                    news
+                      ? NewsNotice(h, {
+                          key: "news",
+                          props: {
+                            news,
+                            primary: false,
+                            reflows: false,
+                            header: null,
+                          },
+                        })
+                      : null,
+                    props.unread
+                      ? NextUnread(h, {
+                          key: "unread",
+                          props: props.unread,
+                          onEmit: {
+                            RequestedFirstUnread: () =>
+                              ThreadCardMessage.RequestedFirstUnreadNextUnread(),
+                          },
+                        })
+                      : null,
+                    h.span
+                      .key("between")
+                      .class("lf-thread-line-part")
+                      .onMount(Adopt({ nodes: line.between })),
+                    settle,
+                    h.span
+                      .key("after")
+                      .class("lf-thread-line-part")
+                      .onMount(Adopt({ nodes: line.after })),
                   ),
+                ),
               ),
             ...body,
           ]

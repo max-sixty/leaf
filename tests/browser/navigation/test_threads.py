@@ -1282,7 +1282,8 @@ def test_submitting_a_reply_reveals_its_new_message(browser, serve):
 
 
 def test_r_resolves_the_focused_thread_while_x_is_unbound(browser, serve):
-    """A focused thread resolves on r while x remains unbound, and r reopens it."""
+    """A focused thread resolves on r while x remains unbound; on a resolved thread, r
+    notices Already resolved and Shift+r reopens it."""
     url = serve(NOTED_PAGE)
     d = serve.page_dir
 
@@ -1316,17 +1317,24 @@ def test_r_resolves_the_focused_thread_while_x_is_unbound(browser, serve):
         page.keyboard.press("r")
     assert events_model.read_events(serve.page_dir)[-1]["kind"] == "resolve"
 
-    # The same key reopens a focused resolved thread.
+    # On a resolved thread, r does not reopen it (it notices "Already resolved" with a
+    # Reopen press); Shift+r (R) reopens it.
     open_panel_thread(page, c1).focus()
-    expect(
-        page.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)")
-    ).to_have_accessible_name("Reopen")
+    reopen = page.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)")
+    expect(reopen).to_have_accessible_name("Reopen")
+    expect(reopen).to_have_attribute("aria-keyshortcuts", "Enter Space Shift+r")
+    page.keyboard.press("r")
+    rendered(page)
+    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "resolve"
+    expect(reopen).to_have_accessible_name("Reopen")
+    expect(page.locator(".lf-fp-field")).to_contain_text("Already resolved")
+    expect(page.locator(".lf-fp-field .lf-compose-press")).to_contain_text("Reopen")
+    expect(page.locator(".lf-fp-field .lf-compose-press kbd")).to_have_text("R")
     with sending(page, "the reopen"):
-        page.keyboard.press("r")
+        page.keyboard.press("Shift+r")
     assert events_model.read_events(serve.page_dir)[-1]["kind"] == "unresolve"
-    expect(
-        page.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)")
-    ).to_have_accessible_name("Resolve thread")
+    expect(reopen).to_have_accessible_name("Resolve thread")
+    expect(reopen).to_have_attribute("aria-keyshortcuts", "Enter Space r")
 
 
 def test_r_resolves_a_thread_from_wherever_the_user_stands_in_it(browser, serve):

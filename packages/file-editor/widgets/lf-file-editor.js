@@ -112,6 +112,7 @@ import {
   offerAttributes,
   pressAttributes,
 } from "/runtime/lib/controls.js";
+import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { iconAttributes, iconMarkup } from "/runtime/lib/icon-paths.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
@@ -520,7 +521,7 @@ const MenuRef = Html.ref("FileEditor.choices", "div");
 const Conflict = Html.ref("FileEditor.conflict", "button");
 const Choice = Html.ref("FileEditor.choice", "button");
 const focusChoice = (index        ) =>
-  HtmlCommand.focus(Choice.at(String(index)), () => Component.noop);
+  HtmlCommand.focus(Choice.at(String(index)), noop);
 
 // Hide the native popover and return through the control that opened it. Tab keeps
 // its native default, so it can leave the menu in either direction.
@@ -556,14 +557,14 @@ const watchFile = (binding        ) =>
 
 const protectDraft = Subscription.make(
   "protect-file-draft",
-  Stream.callback       (() => {
-    const warn = (event                   ) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    return Effect.acquireRelease(
-      Effect.sync(() => window.addEventListener("beforeunload", warn)),
-      () => Effect.sync(() => window.removeEventListener("beforeunload", warn)),
+  listenEvents       ((_send, signal) => {
+    window.addEventListener(
+      "beforeunload",
+      (event                   ) => {
+        event.preventDefault();
+        event.returnValue = "";
+      },
+      { signal },
     );
   }),
 );

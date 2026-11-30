@@ -191,7 +191,7 @@ def test_a_resolution_from_elsewhere_moves_nothing_after_a_diff_thread(browser, 
     rendered(page)
     assert after.bounding_box() == before
     notice.click()
-    expect(thread).to_have_attribute("data-lf-resolved", "true")
+    expect(thread).to_have_attribute("data-lf-resolved", "")
     expect(thread).to_be_hidden()
     expect(page.locator("lf-diff .lf-resolved-summary")).to_have_text(
         "Resolved · Keep this check beside the changed line"
@@ -646,14 +646,15 @@ def test_settling_a_long_diff_thread_by_key_keeps_it_in_view(browser, serve):
     expect(thread).to_be_focused()
     with sending(page, "the resolve"):
         page.keyboard.press("r")
+    expect(thread).to_be_hidden()
+    expect(page.locator("lf-diff .lf-resolved-summary")).to_be_focused()
     rendered(page)
     scroll_settled(page)
     assert focus_clear_of_the_panel(page), "the resolved thread left the window"
-    expect(page.locator("lf-diff .lf-resolved-summary")).to_be_focused()
     page.keyboard.press("Enter")
     thread.focus()
     with sending(page, "the reopen"):
-        page.keyboard.press("r")
+        page.keyboard.press("Shift+r")
     rendered(page)
     scroll_settled(page)
     assert focus_clear_of_the_panel(page), "the reopened thread left the window"
@@ -1153,7 +1154,7 @@ def test_a_thread_resolved_while_its_reply_is_written_keeps_the_user_on_it(
         notice = thread.locator(".lf-thread-news")
         expect(notice).to_have_text("1 new")
         expect_preview_words(notice, "Resolved")
-        expect(thread).to_have_attribute("data-lf-resolved", "false")
+        expect(thread).not_to_have_attribute("data-lf-resolved", "")
         return
     page.keyboard.type(" tr")
     expect(box).to_have_js_property("value", "Half tr a thought")
@@ -1161,7 +1162,7 @@ def test_a_thread_resolved_while_its_reply_is_written_keeps_the_user_on_it(
     with sending(page, "the reply"):
         thread.get_by_role("button", name="Send", exact=True).click()
     told(page)
-    expect(thread).to_have_attribute("data-lf-resolved", "false")
+    expect(thread).not_to_have_attribute("data-lf-resolved", "")
     expect(thread.locator(".lf-msg", has_text="Half tr a thought")).to_be_visible()
 
 
@@ -1187,7 +1188,7 @@ def test_an_agent_resolving_the_thread_the_user_is_on_waits_behind_its_notice(
     notice = thread.get_by_role("button", name="1 new", exact=True)
     expect_preview_words(notice, "Resolved")
     rendered(page)
-    expect(thread).to_have_attribute("data-lf-resolved", "false")
+    expect(thread).not_to_have_attribute("data-lf-resolved", "")
     expect(thread).to_be_visible()
     expect(thread).to_be_focused()
 
@@ -1195,7 +1196,7 @@ def test_an_agent_resolving_the_thread_the_user_is_on_waits_behind_its_notice(
     expect(page.locator(".lf-resolved-summary")).to_contain_text(
         "Resolved · Opening remark."
     )
-    expect(thread).to_have_attribute("data-lf-resolved", "true")
+    expect(thread).to_have_attribute("data-lf-resolved", "")
     expect(thread).to_be_hidden()
 
 

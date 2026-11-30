@@ -1,4 +1,5 @@
 // Compiled from lf-shot.ts by build/typescript.mjs; edit that file.
+import { Component } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
 import { tabStore } from "/runtime/widget-api.js";
 import "/vendor/webawesome-views.js";
@@ -8,12 +9,18 @@ import {
   readAttributes,
   savedInspection,
   Shot,
+  shotQueries,
+  watchedAttributes,
 } from "./shot-component.js";
 
 let nextOptionsId = 0;
 const optionsIds = new WeakMap();
-defineWidget("lf-shot", Shot, {
-  inputs: (host) => {
+defineWidget("lf-shot", Component.provide(Shot, shotQueries), {
+  inputs: (host, reread, signal) => {
+    // A script that restates the pair or its facts makes the shot read them again.
+    const restated = new MutationObserver(reread);
+    restated.observe(host, { attributes: true, attributeFilter: watchedAttributes });
+    signal.addEventListener("abort", () => restated.disconnect());
     let optionsId = optionsIds.get(host);
     if (!optionsId) {
       do optionsId = `lf-shot-options-${++nextOptionsId}`;

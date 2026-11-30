@@ -64,6 +64,7 @@
  * pixel key, so the row holds only the views and nothing there reads as a fourth one.
  * Print shows both complete original images. */
 import {
+  AsyncResult,
   Command,
   Component,
   Effect,
@@ -71,6 +72,7 @@ import {
   HtmlCommand,
   Mount,
   Option,
+  Query,
   Queue,
   Renderer,
   Schema,
@@ -134,14 +136,9 @@ const ShotAttributes = Schema.Struct({
   sources: Sources,
   metadata: Metadata,
 });
-const Pair = Schema.Struct({ number: Schema.Number, sources: Sources });
-const Request = Schema.Struct({
-  revision: Schema.Number,
-  pair: Pair,
-  metadata: Metadata,
-});
 const Capture = Schema.Struct({
-  request: Request,
+  sources: Sources,
+  metadata: Metadata,
   urls: Sources,
   width: Schema.Number,
   height: Schema.Number,
@@ -158,11 +155,12 @@ const Reading = Schema.Struct({
     }),
   ),
 });
-const Evidence = Schema.Struct({ capture: Capture, reading: Reading });
 const Mask = Schema.Struct({
   url: Schema.String,
   paper: Schema.NullOr(Schema.Struct({ color: Schema.String, scheme: Schema.String })),
 });
+// A pair as the markup states it: what the frames load.
+const Request = Schema.Struct({ sources: Sources, metadata: Metadata });
 const Room = Schema.Struct({
   available: Schema.Number,
   availableHeight: Schema.UndefinedOr(Schema.Number),
@@ -176,16 +174,8 @@ const SourceGeometry = Schema.Struct({
   focus: Schema.UndefinedOr(Rectangle),
 });
 const Message = UiSchema.TaggedEnum({
-  AttributesRead: { attributes: ShotAttributes },
-  CaptureLoaded: { capture: Capture },
-  CaptureRead: Evidence.fields,
-  CaptureRefused: { revision: Schema.Number, reason: Schema.String },
-  MaskReady: { capture: Capture, evidence: Schema.NullOr(Evidence), mask: Mask },
-  MaskFailed: {
-    capture: Capture,
-    evidence: Schema.NullOr(Evidence),
-    reason: Schema.String,
-  },
+  EvidenceSettled: {},
+  EvidenceRefused: { reason: Schema.String },
   RoomMeasured: { room: Room },
   ViewChosen: { view: View },
   ScaleChosen: { scale: Scale },
@@ -198,11 +188,13 @@ const Message = UiSchema.TaggedEnum({
 });
 type Msg = typeof Message.Type;
 type Capture = typeof Capture.Type;
-type Pair = typeof Pair.Type;
+type Sources = typeof Sources.Type;
+type Metadata = typeof Metadata.Type;
 type Request = typeof Request.Type;
-type Evidence = typeof Evidence.Type;
+type Reading = typeof Reading.Type;
+type Mask = typeof Mask.Type;
 
-const watchedAttributes = [
+export const watchedAttributes = [
   "alt",
   "before",
   "after",
@@ -256,38 +248,37 @@ function inTurn<T>(work: () => T | PromiseLike<T>, pressed = false) {
   });
 }
 
-// A metadata revision keeps the capture pair and its decoded images. The cache
-// lets both the requested and displayed pairs go when nothing uses them.
+// Each capture decodes once, for the frames and every reading of its pixels. A load
+// that fails is forgotten, so a pair that names it again loads it again.
 type Images = [HTMLImageElement, HTMLImageElement];
-const loads = new WeakMap<Pair, Promise<Images>>();
+const decoded = new Map<string, Promise<HTMLImageElement>>();
 function loadImage(source: string) {
-  const image = document.createElement("img");
-  image.crossOrigin = "anonymous";
-  return new Promise<HTMLImageElement>((resolve, reject) => {
-    image.onload = () => resolve(image);
-    image.onerror = reject;
-    if (source)
-      image.src = source.startsWith("/media/") ? scopedMediaUrl(source) : source;
-    else reject(new Error("Missing capture"));
-  });
-}
-function loadPair(pair: Pair) {
-  let loaded = loads.get(pair);
-  if (!loaded) {
-    const { before, after } = pair.sources;
-    loaded = Promise.all([loadImage(before), loadImage(after)]);
-    loads.set(pair, loaded);
+  let loading = decoded.get(source);
+  if (!loading) {
+    const image = document.createElement("img");
+    image.crossOrigin = "anonymous";
+    loading = new Promise<HTMLImageElement>((resolve, reject) => {
+      image.onload = () => resolve(image);
+      image.onerror = reject;
+      if (source)
+        image.src = source.startsWith("/media/") ? scopedMediaUrl(source) : source;
+      else reject(new Error("Missing capture"));
+    });
+    decoded.set(source, loading);
+    loading.catch(() => decoded.delete(source));
   }
-  return loaded;
+  return loading;
 }
-function inspectCapture(request: Request, images: Images): Capture {
+const loadPair = ({ before, after }: Sources): Promise<Images> =>
+  Promise.all([loadImage(before), loadImage(after)]);
+function inspectCapture(sources: Sources, metadata: Metadata, images: Images): Capture {
   const [before, after] = images;
   const width = before.naturalWidth;
   if (width !== after.naturalWidth)
     throw new Error(
       `before is ${width}px wide and after is ${after.naturalWidth}px — a pair has to be shot at one viewport, or the flip moves everything`,
     );
-  const { focus, pixelRatio = 1 } = request.metadata;
+  const { focus, pixelRatio = 1 } = metadata;
   if (
     focus &&
     images.some(
@@ -300,7 +291,8 @@ function inspectCapture(request: Request, images: Images): Capture {
       `focus ${focus.x},${focus.y} ${focus.width}×${focus.height} CSS px falls outside its captured images`,
     );
   return {
-    request,
+    sources,
+    metadata,
     urls: { before: before.src, after: after.src },
     width,
     height: Math.max(before.naturalHeight, after.naturalHeight),
@@ -308,61 +300,34 @@ function inspectCapture(request: Request, images: Images): Capture {
 }
 const reasonOf = (reason: unknown) =>
   reason instanceof Error ? reason.message : String(reason);
-const refused = (request: Request, reason: unknown) =>
-  Message.CaptureRefused({ revision: request.revision, reason: reasonOf(reason) });
+const superseded = (signal: AbortSignal) => {
+  if (signal.aborted) throw new Error("superseded");
+};
 
-// Load and mask readiness end after the result has had a turn to commit and fit.
-function pending(host: HTMLElement, work: Promise<unknown>) {
-  host.dispatchEvent(
-    new PendingTaskEvent(
-      work.then(() => new Promise<void>((resolve) => nextFrame(() => resolve()))),
-    ),
-  );
-}
-
-const LoadCapture = Command.make(
-  "LoadShotCapture",
-  { args: { host: NodeRef, request: Request } },
-  ({ host, request }) =>
-    Effect.promise(() => {
-      const work = loadPair(request.pair)
-        .catch(() => {
-          throw new Error(
-            request.metadata.focus
-              ? "focus needs two decoded images"
-              : "could not load the capture pair",
-          );
-        })
-        .then((images) =>
-          Message.CaptureLoaded({ capture: inspectCapture(request, images) }),
-        )
-        .catch((reason: unknown) => refused(request, reason));
-      pending(host, work);
-      return work;
-    }),
-);
-const CompareCapture = Command.make(
-  "CompareShotCapture",
-  { args: { capture: Capture }, mode: "switch" },
-  ({ capture }) =>
-    Effect.promise((signal) =>
-      afterPresentation(() =>
-        inTurn(async () => {
-          if (signal.aborted) return Component.noop;
-          const reading = await compareImages(
-            ...(await loadPair(capture.request.pair)),
-          );
-          return Message.CaptureRead({
-            capture,
-            reading: { ...reading, description: describeDifference(reading) },
-          });
-        }),
-      ).catch((reason: unknown) => refused(capture.request, reason)),
-    ),
-);
+/** The pair the markup names, decoded and checked against its facts. */
+class LoadCapture extends Query.Service<LoadCapture>()("lf-shot/LoadCapture", {
+  args: { sources: Sources, metadata: Metadata },
+  success: Capture,
+  error: Schema.String,
+  staleTime: "Infinity",
+}) {}
+/** Where a pair's pixels differ, read after presentation, one shot at a time. */
+class ReadDifference extends Query.Service<ReadDifference>()("lf-shot/ReadDifference", {
+  args: { sources: Sources },
+  success: Reading,
+  error: Schema.String,
+  staleTime: "Infinity",
+}) {}
+/** A pair's changed pixels as an image, ahead of the readings still queued. */
+class DrawMask extends Query.Service<DrawMask>()("lf-shot/DrawMask", {
+  args: { sources: Sources },
+  success: Mask,
+  error: Schema.String,
+  staleTime: "Infinity",
+}) {}
 
 // A data URL travels with the mask as ordinary Model data. There is no object URL
-// to revoke if a replacement overtakes the command or the widget leaves the page.
+// to revoke if a replacement overtakes the query or the widget leaves the page.
 function maskDataUrl(blob: Blob) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
@@ -375,35 +340,69 @@ function maskDataUrl(blob: Blob) {
   });
 }
 
-const DrawMask = Command.make(
-  "DrawShotMask",
-  { args: { host: NodeRef, capture: Capture, evidence: Schema.NullOr(Evidence) } },
-  ({ host, capture, evidence }) =>
-    Effect.promise((signal) => {
-      const work = inTurn(async () => {
-        if (signal.aborted) return Component.noop;
-        const images = await loadPair(capture.request.pair);
-        const { width, height, data } = compareImagePixels(...images);
-        const canvas = new OffscreenCanvas(width, height);
-        canvas2D(canvas).putImageData(new ImageData(data, width, height), 0, 0);
-        const url = await maskDataUrl(
-          await canvas.convertToBlob({ type: "image/png" }),
-        );
-        const image = document.createElement("img");
-        image.src = url;
-        await image.decode();
-        if (signal.aborted || !host.isConnected) return Component.noop;
-        return Message.MaskReady({
-          capture,
-          evidence,
-          mask: { url, paper: paperOf(images[1]) },
+export const shotQueries = [
+  LoadCapture.toLayer(({ sources, metadata }) =>
+    Effect.tryPromise({
+      try: async () => {
+        const images = await loadPair(sources).catch(() => {
+          throw new Error(
+            metadata.focus
+              ? "focus needs two decoded images"
+              : "could not load the capture pair",
+          );
         });
-      }, true).catch((reason: unknown) =>
-        Message.MaskFailed({ capture, evidence, reason: reasonOf(reason) }),
-      );
-      pending(host, work);
-      return work;
+        return inspectCapture(sources, metadata, images);
+      },
+      catch: reasonOf,
     }),
+  ),
+  ReadDifference.toLayer(({ sources }) =>
+    Effect.tryPromise({
+      try: (signal) =>
+        afterPresentation(() =>
+          inTurn(async () => {
+            superseded(signal);
+            const reading = await compareImages(...(await loadPair(sources)));
+            return { ...reading, description: describeDifference(reading) };
+          }),
+        ),
+      catch: reasonOf,
+    }),
+  ),
+  DrawMask.toLayer(({ sources }) =>
+    Effect.tryPromise({
+      try: (signal) =>
+        inTurn(async () => {
+          superseded(signal);
+          const images = await loadPair(sources);
+          const { width, height, data } = compareImagePixels(...images);
+          const canvas = new OffscreenCanvas(width, height);
+          canvas2D(canvas).putImageData(new ImageData(data, width, height), 0, 0);
+          const url = await maskDataUrl(
+            await canvas.convertToBlob({ type: "image/png" }),
+          );
+          const image = document.createElement("img");
+          image.src = url;
+          await image.decode();
+          return { url, paper: paperOf(images[1]) };
+        }, true),
+      catch: reasonOf,
+    }),
+  ),
+];
+
+// Leaf's presentation waits while a capture or a mask loads, until a frame after it
+// lands, so the result has had a turn to commit and fit.
+const HoldShot = Mount.make(
+  "HoldShot",
+  { args: { host: NodeRef }, beforeCommit: true },
+  (_node: HTMLElement, { host }) => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    return Effect.sync(() => host.dispatchEvent(new PendingTaskEvent(promise))).pipe(
+      Effect.andThen(Effect.never),
+      Effect.ensuring(Effect.sync(() => nextFrame(() => resolve()))),
+    );
+  },
 );
 const ReportRefusal = Command.make(
   "ReportShotRefusal",
@@ -496,24 +495,16 @@ const ShotSurface = Mount.makeStream(
           const size = sizeObserver(measure);
           size.observe(stage);
           if (toolbar) size.observe(toolbar);
-          const read = () =>
-            send(Message.AttributesRead({ attributes: readAttributes(host) }));
-          const attributes = new MutationObserver(read);
-          attributes.observe(host, {
-            attributes: true,
-            attributeFilter: watchedAttributes,
-          });
           const listeners = new AbortController();
           const { signal } = listeners;
           window.addEventListener("resize", measure, { passive: true, signal });
           measure();
-          return { size, attributes, listeners };
+          return { size, listeners };
         }),
-        ({ size, attributes, listeners }) =>
+        ({ size, listeners }) =>
           Effect.sync(() => {
             listeners.abort();
             size.disconnect();
-            attributes.disconnect();
           }),
       ),
     ),
@@ -696,13 +687,8 @@ const ShotProps = Schema.Struct({
   reservedHeight: Schema.Number,
 });
 const ShotModel = Schema.Struct({
-  attributes: ShotAttributes,
-  request: Request,
-  capture: Schema.NullOr(Capture),
-  reading: Schema.NullOr(Reading),
-  mask: Schema.NullOr(Mask),
-  masking: Schema.Boolean,
-  error: Schema.NullOr(Schema.String),
+  // The pair whose frames, reading and mask are on screen.
+  shown: Request,
   room: Schema.NullOr(Room),
   view: View,
   scale: Scale,
@@ -729,31 +715,97 @@ function keepInspection(props: Props, model: Model) {
   });
 }
 const sameSources = Schema.toEquivalence(Sources);
-const sameMetadata = Schema.toEquivalence(Metadata);
+const sameRequest = Schema.toEquivalence(Request);
 const sameRoom = Schema.toEquivalence(Room);
 
-function metadataOf(model: Model) {
-  return model.capture?.request.metadata ?? model.attributes.metadata;
+// What the view draws from: the shown pair's capture, reading and mask, each as its
+// query last held it.
+type Evidence = {
+  readonly capture: Capture | null;
+  readonly reading: Reading | null;
+  readonly mask: Mask | null;
+};
+function metadataOf(shown: Evidence, props: Props) {
+  return shown.capture?.metadata ?? props.attributes.metadata;
 }
-function sourceOf(model: Model, props: Props) {
-  const { focus, pixelRatio = 1 } = metadataOf(model);
+function sourceOf(shown: Evidence, props: Props) {
+  const { focus, pixelRatio = 1 } = metadataOf(shown, props);
   return {
-    sourceWidth: (model.capture?.width ?? props.reservedWidth) / pixelRatio,
-    sourceHeight: (model.capture?.height ?? props.reservedHeight) / pixelRatio,
+    sourceWidth: (shown.capture?.width ?? props.reservedWidth) / pixelRatio,
+    sourceHeight: (shown.capture?.height ?? props.reservedHeight) / pixelRatio,
     focus,
   };
 }
 const Trigger = Html.ref("shot-options", "button");
 const ScaleButton = Html.ref("shot-scale", "button");
 
-function replaces(model: Model, capture: Capture) {
-  return model.capture?.request.pair.number !== capture.request.pair.number;
-}
-function shows(model: Model, capture: Capture) {
-  return !replaces(model, capture);
-}
-function current(model: Model, capture: Capture) {
-  return model.request.revision === capture.request.revision;
+type Result<A> = AsyncResult.AsyncResult<A, string>;
+type Results = {
+  readonly shownCapture: Result<Capture>;
+  readonly shownReading: Result<Reading>;
+  readonly shownMask: Result<Mask>;
+  readonly capture: Result<Capture>;
+  readonly reading: Result<Reading>;
+  readonly mask: Result<Mask>;
+};
+const valueOf = <A>(result: Result<A>) => Option.getOrNull(AsyncResult.value(result));
+// A result its query holds for its current args, not one kept while newer args load.
+const fresh = <A>(result: Result<A>) =>
+  AsyncResult.isSuccess(result) && !result.waiting ? result.value : null;
+const requestOf = ({ attributes: { sources, metadata } }: Props) => ({
+  sources,
+  metadata,
+});
+// The pair the markup now names, while it isn't the one on screen.
+const replacement = (model: Model, props: Props) => {
+  const latest = requestOf(props);
+  return sameRequest(model.shown, latest) ? undefined : latest;
+};
+// A reading and a mask read the pixels of a pair its frames loaded.
+const loadedPair = (capture: Result<Capture>) => {
+  const loaded = valueOf(capture);
+  return loaded ? { sources: loaded.sources } : undefined;
+};
+// What the queries refuse, the newest pair's first.
+const refusal = (queries: Results) =>
+  [
+    queries.capture,
+    queries.reading,
+    queries.mask,
+    queries.shownCapture,
+    queries.shownReading,
+    queries.shownMask,
+  ]
+    .map((result) => Option.getOrNull(AsyncResult.error<unknown, string>(result)))
+    .find((reason) => reason !== null) ?? null;
+const refuses = (result: Result<unknown>) =>
+  Option.match(AsyncResult.error(result), {
+    onNone: () => undefined,
+    onSome: (reason) => Message.EvidenceRefused({ reason }),
+  });
+const settles = (result: Result<unknown>) =>
+  AsyncResult.isFailure(result)
+    ? refuses(result)
+    : fresh(result) === null
+      ? undefined
+      : Message.EvidenceSettled();
+
+// The pair the shot shows once its queries hold what they hold. New facts for the
+// pair on screen, such as a focus, show at once and keep its reading, and the first
+// pair shows before its reading. A new pair waits for its reading, and in Pixels for
+// its mask too, so the frames, outlines and mask on screen always describe one pair. A
+// refused pair never shows, so its refusal stands beside the last pair that did.
+export function settled(model: Model, props: Props, queries: Results): Request {
+  const capture = fresh(queries.capture);
+  if (!capture || !replacement(model, props)) return model.shown;
+  const next = { sources: capture.sources, metadata: capture.metadata };
+  if (
+    sameSources(model.shown.sources, capture.sources) ||
+    !fresh(queries.shownReading) ||
+    (fresh(queries.reading) && (model.view !== "pixels" || fresh(queries.mask)))
+  )
+    return next;
+  return model.shown;
 }
 
 export const Shot = Html.component({
@@ -761,111 +813,62 @@ export const Shot = Html.component({
   props: ShotProps,
   model: ShotModel,
   message: Message,
+  // The view draws the shown pair's queries. While the markup names another pair, a
+  // second set loads it, and each of its results settles whether it shows yet. The
+  // cache answers the shown pair's queries at the new pair's args once it shows, so
+  // nothing on screen flashes as it swaps. Masks are computed only once Pixels shows.
+  queries: {
+    shownCapture: {
+      query: LoadCapture,
+      args: ({ model }) => model.shown,
+      onChange: refuses,
+    },
+    shownReading: {
+      query: ReadDifference,
+      args: ({ queries }) => loadedPair(queries.shownCapture),
+      onChange: refuses,
+    },
+    shownMask: {
+      query: DrawMask,
+      args: ({ model, queries }) =>
+        model.view === "pixels" ? loadedPair(queries.shownCapture) : undefined,
+      onChange: refuses,
+    },
+    capture: {
+      query: LoadCapture,
+      args: ({ model, props }) => replacement(model, props),
+      onChange: settles,
+    },
+    reading: {
+      query: ReadDifference,
+      args: ({ queries }) => loadedPair(queries.capture),
+      onChange: settles,
+    },
+    mask: {
+      query: DrawMask,
+      args: ({ model, queries }) =>
+        model.view === "pixels" ? loadedPair(queries.capture) : undefined,
+      onChange: settles,
+    },
+  },
 }).make({
-  init: ({ props, set }) => {
-    const { attributes } = props;
-    const request = {
-      revision: 1,
-      pair: { number: 1, sources: attributes.sources },
-      metadata: attributes.metadata,
-    };
+  init: ({ props }) => {
     const inspection = { ...opening(props), ...props.saved };
-    return set({
-      attributes,
-      request,
-      capture: null,
-      reading: null,
-      mask: null,
-      masking: false,
-      error: null,
+    return {
+      shown: requestOf(props),
       room: null,
       ...inspection,
       dragged: false,
       pixelsVisited: inspection.view === "pixels",
-    }).run(LoadCapture.make({ host: props.host, request }));
+    };
   },
   update: {
-    AttributesRead: ($, { attributes }) => {
-      const { model, props } = $;
-      const previous = model.request;
-      const samePair = sameSources(previous.pair.sources, attributes.sources);
-      if (samePair && sameMetadata(previous.metadata, attributes.metadata)) {
-        return model.attributes.alt === attributes.alt ? $ : $.evolve({ attributes });
-      }
-      const request = {
-        revision: previous.revision + 1,
-        pair: samePair
-          ? previous.pair
-          : { number: previous.pair.number + 1, sources: attributes.sources },
-        metadata: attributes.metadata,
-      };
-      const next = { ...model, request, attributes };
-      return $.set(next).run(
-        Command.interrupt(CompareCapture),
-        LoadCapture.make({ host: props.host, request }),
-      );
+    EvidenceSettled: ($) => {
+      const shown = settled($.model, $.props, $.queries);
+      return shown === $.model.shown ? $ : $.evolve({ shown });
     },
-    CaptureLoaded: ($, { capture }) => {
-      const { model, props } = $;
-      if (!current(model, capture)) return $;
-      const changed = replaces(model, capture);
-      // A valid metadata revision reuses the displayed reading. The first pair
-      // can show before its reading, but a replacement waits for complete evidence.
-      if (changed && model.reading) return $.run(CompareCapture.make({ capture }));
-      const next = changed
-        ? {
-            ...model,
-            capture,
-            mask: null,
-            masking: model.view === "pixels",
-            error: null,
-          }
-        : { ...model, capture, error: null };
-      return $.set(next).run(
-        ...(changed && next.masking
-          ? [DrawMask.make({ host: props.host, capture, evidence: null })]
-          : []),
-        ...(!model.reading ? [CompareCapture.make({ capture })] : []),
-      );
-    },
-    CaptureRead: ($, { capture, reading }) => {
-      const { model, props } = $;
-      if (!current(model, capture)) return $;
-      const changed = replaces(model, capture);
-      if (changed && model.view === "pixels")
-        return $.run(
-          DrawMask.make({ host: props.host, capture, evidence: { capture, reading } }),
-        );
-      if (!changed) return $.evolve({ capture, reading });
-      const next = {
-        ...model,
-        capture,
-        reading,
-        error: null,
-        mask: null,
-        masking: false,
-      };
-      return $.set(next);
-    },
-    CaptureRefused: ($, { revision, reason }) =>
-      $.model.request.revision === revision
-        ? $.evolve({ error: reason }).run(
-            ReportRefusal.make({ host: $.props.host, reason }),
-          )
-        : $,
-    MaskReady: ($, { capture, evidence, mask }) => {
-      const { model } = $;
-      if (evidence ? !current(model, capture) : !shows(model, capture)) return $;
-      return evidence
-        ? $.evolve({ ...evidence, mask, masking: false, error: null })
-        : $.evolve({ mask, masking: false });
-    },
-    MaskFailed: ($, { capture, evidence, reason }) => {
-      if (evidence ? !current($.model, capture) : !shows($.model, capture)) return $;
-      return $.evolve({ masking: false, error: reason }).run(
-        ReportRefusal.make({ host: $.props.host, reason }),
-      );
-    },
+    EvidenceRefused: ($, { reason }) =>
+      $.run(ReportRefusal.make({ host: $.props.host, reason })),
     RoomMeasured: ($, { room }) =>
       room.available <= 0 || ($.model.room && sameRoom(room, $.model.room))
         ? $
@@ -873,20 +876,15 @@ export const Shot = Html.component({
     ViewChosen: ($, { view }) => {
       const { model, props } = $;
       if (view === model.view) return $;
-      const needsMask =
-        view === "pixels" && model.capture && !model.mask && !model.masking;
       const next = {
         ...model,
         view,
         pixelsVisited: model.pixelsVisited || view === "pixels",
-        masking: Boolean(needsMask) || model.masking,
       };
-      const drawn = $.set(next).run(keepInspection(props, next));
-      return needsMask && model.capture
-        ? drawn.run(
-            DrawMask.make({ host: props.host, capture: model.capture, evidence: null }),
-          )
-        : drawn;
+      // A new pair that waited for its mask shows once Pixels closes.
+      return $.set({ ...next, shown: settled(next, props, $.queries) }).run(
+        keepInspection(props, next),
+      );
     },
     ScaleChosen: ($, { scale }) => {
       const next = { ...$.model, scale };
@@ -922,8 +920,21 @@ export const Shot = Html.component({
   view: (h, model) =>
     h.keepAlive((s) => {
       const { host, optionsId } = h.props;
-      const { alt } = model.attributes;
-      const source = sourceOf(model, h.props);
+      const { alt } = h.props.attributes;
+      const { queries } = h;
+      const shown = {
+        capture: valueOf(queries.shownCapture),
+        reading: valueOf(queries.shownReading),
+        mask: valueOf(queries.shownMask),
+      };
+      const error = refusal(queries);
+      const loading = [
+        queries.shownCapture,
+        queries.shownMask,
+        queries.capture,
+        queries.mask,
+      ].some((result) => result.waiting);
+      const source = sourceOf(shown, h.props);
       const geometry =
         model.room &&
         fitShotGeometry({
@@ -944,7 +955,7 @@ export const Shot = Html.component({
           },
           // A slot keeps the viewport and its ref in Shot's ownership even when
           // the keep-alive frame moves between Slider and Pair.
-          slots: { viewport: shotViewport(h, side, model) },
+          slots: { viewport: shotViewport(h, side, model, shown, alt) },
         }),
       );
       const captures =
@@ -988,7 +999,7 @@ export const Shot = Html.component({
           }),
         )
         .children(
-          toolbar(h, model, optionsId, geometry),
+          toolbar(h, model, shown, optionsId, geometry, h.props),
           h.div
             .class("lf-shotstage")
             .attrs({
@@ -997,7 +1008,7 @@ export const Shot = Html.component({
               role: "region",
               "data-lf-scroll": "capture",
               "aria-label": `Screenshot comparison — ${alt}`,
-              "aria-description": model.reading?.description,
+              "aria-description": shown.reading?.description,
             })
             .onMount(ShotSurface({ host }))
             .children(
@@ -1012,14 +1023,18 @@ export const Shot = Html.component({
                       model.view === "slider" ? dividerKeys : { title: null, rows: [] },
                   }),
                 )
-                .children(captures, model.pixelsVisited ? pixels(h, model) : undefined),
+                .children(
+                  captures,
+                  model.pixelsVisited ? pixels(h, shown, alt) : undefined,
+                ),
             ),
-          model.error
+          error
             ? h.div
                 .class("lf-error")
                 .attrs(generated)
-                .children(`<lf-shot> failed: ${model.error}`)
+                .children(`<lf-shot> failed: ${error}`)
             : undefined,
+          loading ? h.span.attr("hidden", "").onMount(HoldShot({ host })) : undefined,
         );
     }),
 });
@@ -1091,10 +1106,15 @@ const ShotFrame = Html.component({
   },
 });
 
-function shotViewport(h: Html.H<Msg>, side: typeof Side.Type, model: Model) {
-  const { alt } = model.attributes;
-  const source = model.capture?.urls[side];
-  const { reading } = model;
+function shotViewport(
+  h: Html.H<Msg>,
+  side: typeof Side.Type,
+  model: Model,
+  shown: Evidence,
+  alt: string,
+) {
+  const source = shown.capture?.urls[side];
+  const { reading } = shown;
   const pair = model.view === "pair";
   const marks =
     reading &&
@@ -1159,10 +1179,12 @@ function shotViewport(h: Html.H<Msg>, side: typeof Side.Type, model: Model) {
 function toolbar(
   h: Html.H<Msg>,
   model: Model,
+  shown: Evidence,
   optionsId: string,
   geometry: ShotGeometry | null,
+  props: Props,
 ) {
-  const metadata = metadataOf(model);
+  const metadata = metadataOf(shown, props);
   const stacked = model.view === "pair" && geometry?.layout === "stack";
   const offer = offerAttributes;
   const options = h.div
@@ -1221,7 +1243,7 @@ function toolbar(
           .attrs(offer("input", "lf-shot-outline", { type: "checkbox" }))
           .attr("type", "checkbox")
           .checked(model.outlines)
-          .disabled(model.view === "pixels" || !model.reading?.regions.length)
+          .disabled(model.view === "pixels" || !shown.reading?.regions.length)
           .on("change", ({ checked }) =>
             Message.OutlinesChanged({ outlines: Boolean(checked) }),
           ),
@@ -1237,7 +1259,7 @@ function toolbar(
   const end = (position: number) =>
     model.view === "slider" && model.position === position;
   return h.div.attrs(offer("div", "lf-shot-toolbar lf-ui")).children(
-    caption(h, "before", !stacked, model.attributes.alt, end(0)),
+    caption(h, "before", !stacked, props.attributes.alt, end(0)),
     h.div.attrs(offer("div", "lf-shot-actions")).children(
       RadioGroup(h)
         .attrs(offer("wa-radio-group", "lf-shot-views lf-label-hidden"))
@@ -1270,30 +1292,31 @@ function toolbar(
           options,
         ),
     ),
-    caption(h, "after", !stacked, model.attributes.alt, end(100)),
+    caption(h, "after", !stacked, props.attributes.alt, end(100)),
   );
 }
 
-function pixels(h: Html.H<Msg>, model: Model) {
+function pixels(h: Html.H<Msg>, shown: Evidence, alt: string) {
+  const { mask } = shown;
   return h.div
     .class("lf-shotpixels lf-shotimage lf-media-frame")
     .attrs({
       ...generated,
       role: "img",
-      "aria-label": `changed pixels: ${model.attributes.alt}`,
+      "aria-label": `changed pixels: ${alt}`,
     })
     .children(
       h.div
         .class("lf-shotplane")
         .attrs(generated)
         .style({
-          "--lf-shot-paper": model.mask?.paper?.color,
-          colorScheme: model.mask?.paper?.scheme,
+          "--lf-shot-paper": mask?.paper?.color,
+          colorScheme: mask?.paper?.scheme,
         })
         .children(
-          h.img.attrs({ alt: "", src: model.capture?.urls.after }),
+          h.img.attrs({ alt: "", src: shown.capture?.urls.after }),
           h.span.class("lf-shot-pixel-mask").style({
-            "--lf-shot-pixels": model.mask ? `url("${model.mask.url}")` : undefined,
+            "--lf-shot-pixels": mask ? `url("${mask.url}")` : undefined,
           }),
         ),
     );

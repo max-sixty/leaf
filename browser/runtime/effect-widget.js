@@ -728,9 +728,9 @@ export const Outlet = Mount.make(
     }),
 );
 
-/** Holds Leaf's presentation of the page while the element it stands on stands:
- *  `h.span.onMount(HoldPresentation({ host }))`, where `host` is the widget's
- *  element. It says a `pending-task` on `host` as the draw that places it starts,
+/** Holds Leaf's presentation of the page for as long as the element it is mounted on
+ *  is drawn: `h.span.onMount(HoldPresentation({ host }))`, where `host` is the
+ *  widget's element. It says a `pending-task` on `host` as the draw that places it starts,
  *  before that draw commits, since a Mount that starts at commit waits for the
  *  Layers the component provides, and settles it once a draw removes the element or
  *  the root closes. A view issues it while its drawing waits on work it doesn't do

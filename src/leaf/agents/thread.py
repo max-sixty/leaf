@@ -543,8 +543,9 @@ class Refuse:
 class Receipt:
     """A writer that answers only what is still owed: a harness's failure receipt,
     or the working line a line fork of the agent's conversation posts (`forks`). An
-    update that no longer owes an answer takes none. With `fence`, the receipt writes only while `fence` holds of the page under the
-    lock its append takes, as a line goes in only while its round still awaits it. A
+    update that no longer owes an answer takes none. With `fence`, the receipt
+    writes only while `fence` holds of the page under the lock its append takes, as a
+    line goes in only while its round still awaits it. A
     receipt's progress, such as a line fork's working line, takes nothing in hand: its
     writer is not the turn that will answer, and a start would read as that turn's,
     renewing it and holding the update at Working before the session has it."""

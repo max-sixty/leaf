@@ -1,5 +1,5 @@
 /*! Web Awesome 3.15.0 — MIT — licenses: webawesome.LICENSES.txt */
-import{a as P,b as et,c as ot,d as at,e as it,f as rt,g as st,h as lt,i as K,j as ut,k as ct,l as dt}from"./webawesome/chunk-JYLQQHZH.js";import{a as A,b as nt}from"./webawesome/chunk-FKBBDFJF.js";import{a as g,d as v,e as o,g as D,h as w,i as W,j as ht,k as T,l as $,m as O,n as E}from"./webawesome/chunk-R6VXBKT7.js";import{css as Ct}from"/vendor/lit.js";/*! Copyright 2026 Fonticons, Inc. - https://webawesome.com/license */var pt=Ct`
+import{a as P,b as et,c as ot,d as at,e as it,f as rt,g as st,h as lt,i as K,j as ut,k as ct,l as dt}from"./webawesome/chunk-XBGINIVP.js";import{a as A,b as nt}from"./webawesome/chunk-LPOPYR3X.js";import{a as g,d as v,e as o,g as D,h as w,i as W,j as ht,k as T,l as $,m as O,n as E}from"./webawesome/chunk-72MJ7HTX.js";import{css as Ct}from"/vendor/lit.js";/*! Copyright 2026 Fonticons, Inc. - https://webawesome.com/license */var pt=Ct`
   :host {
     --track-size: 0.5em;
     --thumb-width: 1.4em;

@@ -24,6 +24,16 @@ export const SAY_ROW = ".lf-thread-reply";
 export const OWN_SAY_ROW = `:scope > ${SAY_ROW}`;
 const VIEW_SAY_ROW = `:scope > .lf-thread-view > .lf-thread-reply-box > ${SAY_ROW}`;
 export const THREAD_SAY_ROW = `${VIEW_SAY_ROW}, ${OWN_SAY_ROW}`;
+// Whether `row`, a reply row, is thread `held`'s own (`THREAD_SAY_ROW`), read from the
+// row's ancestors.
+export const ownSayRow = (held: Element, row: Element) => {
+  const box = row.parentElement;
+  return (
+    box === held ||
+    (box?.classList.contains("lf-thread-reply-box") === true &&
+      box.parentElement?.parentElement === held)
+  );
+};
 export const SAY_BOX = `${VIEW_SAY_ROW} ${TEXT_FIELD}, ${OWN_SAY_ROW} ${TEXT_FIELD}`;
 
 export type ThreadParts = {

@@ -428,10 +428,11 @@ summary {
   display: contents;
 }
 /* The thread's view, which its node holds (thread-view.js), and the boxes it keeps a
-   container's head line and the composer's reply row in, lay out as what they hold, so
-   the thread's grid places each part. */
+   container's head line, that line's own controls and the composer's reply row in, lay
+   out as what they hold, so the thread's grid and the line's row place each part. */
 .lf-thread-view,
 .lf-thread-line,
+.lf-thread-line-part,
 .lf-thread-reply-box {
   display: contents;
 }
@@ -1144,7 +1145,8 @@ summary {
   gap: 4px;
   margin-inline-start: auto;
 }
-.lf-thread-meta-actions > button {
+.lf-thread-meta-actions > button,
+.lf-thread-line-part > button {
   block-size: 100%;
 }
 /* Under a finger each control is already a finger's width, its symbol a third of that,

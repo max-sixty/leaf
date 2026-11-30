@@ -10,7 +10,6 @@ import { NextUnread, ThreadCardView } from "/runtime/records/thread/thread-view.
 
 const props = {
   line: null,
-  lined: false,
   scrolls: true,
   quote: null,
   quoteShown: false,
@@ -23,6 +22,7 @@ const props = {
   news: null,
   newsHeader: null,
   settlement: null,
+  unread: null,
   reply: null,
   gap: () => {},
 };
@@ -33,21 +33,23 @@ const story = (component, given, steps) =>
     steps(yield* Story.make(component, given));
   }).pipe(Effect.scoped, Effect.runSync);
 
-test("a press in a thread's messages asks the view's owner for what the press means", () =>
+test("what a thread's messages tell the view reaches its owner as it is", () =>
   story(ThreadCardView, props, (s) => {
-    s.send({ _tag: "RequestedEditTranscript", key: "m1" }).emitted({
-      _tag: "RequestedEdit",
-      key: "m1",
-    });
-    s.send({ _tag: "PickedReactionTranscript", key: "m2", emoji: "👍" }).emitted({
-      _tag: "PickedReaction",
-      key: "m2",
-      emoji: "👍",
-    });
-    s.send({ _tag: "ToggledFoldTranscript", id: "s1", open: true }).emitted({
-      _tag: "ToggledFold",
-      id: "s1",
-      open: true,
+    for (const event of [
+      { _tag: "RequestedEdit", key: "m1" },
+      { _tag: "PickedReaction", key: "m2", emoji: "👍" },
+      { _tag: "ToggledFold", id: "s1", open: true },
+    ])
+      s.send({ _tag: "EmittedTranscript", event }).emitted({
+        _tag: "EmittedTranscript",
+        event,
+      });
+  }));
+
+test("Next unread on the head line asks the owner for the first unread reply", () =>
+  story(ThreadCardView, props, (s) => {
+    s.send({ _tag: "RequestedFirstUnreadNextUnread" }).emitted({
+      _tag: "RequestedFirstUnread",
     });
   }));
 

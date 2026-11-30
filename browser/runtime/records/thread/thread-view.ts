@@ -40,7 +40,11 @@ import { measure } from "../../lib/shown-box.js";
 import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
 import { Adopt } from "../../readings/effect-root.js";
 import { DeclareKeys, DeclaredKeysSchema } from "../../dom/keyboard/scopes.js";
-import { ThreadMessages, type TranscriptProps } from "./transcript.js";
+import {
+  ThreadMessages,
+  type ThreadMessagesEventType,
+  type TranscriptProps,
+} from "./transcript.js";
 import { NewsHeader, NewsNotice, type NewsNoticeProps } from "./held-news.js";
 import type { Said } from "../../base/voice.js";
 
@@ -127,6 +131,16 @@ export const NextUnread = Html.component({
 // The thread's view
 // ---------------------------------------------------------------------------
 
+/** The margin card's head line (thread-card.js, `CardOutlets`, `line`): the class of
+ *  its box, its title, and its own controls, which stand among the thread's, `between`
+ *  Next unread and the settlement and `after` the settlement. */
+export type HeadLine = {
+  readonly head: string;
+  readonly title: HTMLElement;
+  readonly between: readonly Node[];
+  readonly after: readonly Node[];
+};
+
 /** What the words the thread is about read as (thread-card.js, `quoteReading`). */
 export type QuoteReading = {
   readonly place: string;
@@ -138,8 +152,9 @@ export type QuoteReading = {
 };
 
 const ThreadCardProps = Schema.Struct({
-  // The container's head line, where it stands in the thread.
-  line: Schema.NullOr(Schema.declare((value): value is HTMLElement => isObject(value))),
+  // The container's head line, where it stands in the thread, which holds the
+  // notice, Next unread and the settlement.
+  line: Schema.NullOr(Schema.declare((value): value is HeadLine => isObject(value))),
   // Whether a box scrolls the messages, which the jumps stand over.
   scrolls: Schema.Boolean,
   quote: Schema.NullOr(
@@ -151,10 +166,8 @@ const ThreadCardProps = Schema.Struct({
   quoteTrail: Schema.Boolean,
   quoteId: Schema.String,
   transcript: Schema.declare((value): value is TranscriptProps => isObject(value)),
-  // Whether a head line holds the notice and the settlement, outside the thread or in
-  // it; else they stand in its body.
-  lined: Schema.Boolean,
-  // The notice and the settlement, where they stand in the thread's body.
+  // The notice and the settlement, where they stand in the thread: on its head line, or
+  // in its body.
   news: Schema.NullOr(
     Schema.declare((value): value is NonNullable<NewsNoticeProps["news"]> =>
       isObject(value),
@@ -163,6 +176,8 @@ const ThreadCardProps = Schema.Struct({
   // Where the notice stands on the first header's line (held-news.js, `NewsHeader`).
   newsHeader: Schema.NullOr(NewsHeader),
   settlement: Schema.NullOr(SettlementProps),
+  // Next unread, on the head line where it offers one.
+  unread: Schema.NullOr(Schema.Struct({ left: Schema.Boolean })),
   // The composer's reply row, where it stands in the thread.
   reply: Schema.NullOr(
     Schema.declare((value): value is HTMLElement => isObject(value)),
@@ -174,27 +189,21 @@ const ThreadCardProps = Schema.Struct({
 });
 export type ThreadCardProps = (typeof ThreadCardProps)["Type"];
 
+// What the thread's messages tell their owner (transcript.js), passed on as it is.
+const TranscriptEvent = Schema.declare((value): value is ThreadMessagesEventType =>
+  isObject(value),
+);
 const ThreadCardMessage = UiSchema.TaggedEnum({
-  RequestedEditTranscript: { key: Schema.String },
-  RequestedTodoTranscript: { todo: Schema.String },
-  PickedReactionTranscript: { key: Schema.String, emoji: Schema.String },
-  PressedNewReplyTranscript: {},
-  FoldedTranscript: { key: Schema.String },
-  ToggledFoldTranscript: { id: Schema.String, open: Schema.Boolean },
-  MatchedFoldTranscript: { id: Schema.String },
+  EmittedTranscript: { event: TranscriptEvent },
+  RequestedFirstUnreadNextUnread: {},
   ClickedJump: { to: Schema.Literals(["start", "end"]) },
   ClickedQuoteLabel: {},
   // Whether three lines cut the shut quote, as the quote's size says.
   MeasuredQuote: { cut: Schema.Boolean },
 });
 export const ThreadCardEvent = UiSchema.TaggedEnum({
-  RequestedEdit: { key: Schema.String },
-  RequestedTodo: { todo: Schema.String },
-  PickedReaction: { key: Schema.String, emoji: Schema.String },
-  PressedNewReply: {},
-  Folded: { key: Schema.String },
-  ToggledFold: { id: Schema.String, open: Schema.Boolean },
-  MatchedFold: { id: Schema.String },
+  EmittedTranscript: { event: TranscriptEvent },
+  RequestedFirstUnread: {},
   RequestedJump: { to: Schema.Literals(["start", "end"]) },
 });
 export type ThreadCardEvent = (typeof ThreadCardEvent)["Type"];
@@ -364,17 +373,10 @@ export const ThreadCardView = Html.component({
 }).make({
   init: () => ({ quoteOpen: false, quoteCut: false }),
   update: {
-    RequestedEditTranscript: ($, { key }) =>
-      $.emit(ThreadCardEvent.RequestedEdit({ key })),
-    RequestedTodoTranscript: ($, { todo }) =>
-      $.emit(ThreadCardEvent.RequestedTodo({ todo })),
-    PickedReactionTranscript: ($, { key, emoji }) =>
-      $.emit(ThreadCardEvent.PickedReaction({ key, emoji })),
-    PressedNewReplyTranscript: ($) => $.emit(ThreadCardEvent.PressedNewReply()),
-    FoldedTranscript: ($, { key }) => $.emit(ThreadCardEvent.Folded({ key })),
-    ToggledFoldTranscript: ($, { id, open }) =>
-      $.emit(ThreadCardEvent.ToggledFold({ id, open })),
-    MatchedFoldTranscript: ($, { id }) => $.emit(ThreadCardEvent.MatchedFold({ id })),
+    EmittedTranscript: ($, { event }) =>
+      $.emit(ThreadCardEvent.EmittedTranscript({ event })),
+    RequestedFirstUnreadNextUnread: ($) =>
+      $.emit(ThreadCardEvent.RequestedFirstUnread()),
     ClickedJump: ($, { to }) => $.emit(ThreadCardEvent.RequestedJump({ to })),
     ClickedQuoteLabel: ($) => $.evolve({ quoteOpen: (open) => !open }),
     MeasuredQuote: ($, { cut }) => $.evolve({ quoteCut: () => cut }),
@@ -383,20 +385,12 @@ export const ThreadCardView = Html.component({
     const props = h.props;
     const transcript = ThreadMessages(h, {
       props: props.transcript,
-      onEmit: {
-        RequestedEdit: ({ key }) => ThreadCardMessage.RequestedEditTranscript({ key }),
-        RequestedTodo: ({ todo }) =>
-          ThreadCardMessage.RequestedTodoTranscript({ todo }),
-        PickedReaction: ({ key, emoji }) =>
-          ThreadCardMessage.PickedReactionTranscript({ key, emoji }),
-        PressedNewReply: () => ThreadCardMessage.PressedNewReplyTranscript(),
-        Folded: ({ key }) => ThreadCardMessage.FoldedTranscript({ key }),
-        ToggledFold: ({ id, open }) =>
-          ThreadCardMessage.ToggledFoldTranscript({ id, open }),
-        MatchedFold: ({ id }) => ThreadCardMessage.MatchedFoldTranscript({ id }),
-      },
+      onEmit: (event) => ThreadCardMessage.EmittedTranscript({ event }),
     });
-    const { news, settlement } = props;
+    const { news, settlement, line } = props;
+    const settle = settlement
+      ? ThreadSettlement(h, { key: "settlement", props: settlement })
+      : null;
     const body = [
       props.scrolls ? jump(h, "start") : null,
       quoteView(h, props, model),
@@ -405,36 +399,70 @@ export const ThreadCardView = Html.component({
       // Beside the first header the notice is a box of its own on that header's line,
       // anchored to the header beside the controls' box at its end (surfaces.css,
       // `.lf-thread-content > .lf-thread-news`); its words change in place.
-      news
+      !line && news
         ? NewsNotice(h, {
             key: "news",
             props: { news, primary: false, reflows: true, header: props.newsHeader },
           })
         : null,
-      news || settlement
+      !line && (news || settlement)
         ? h.div
             .key("controls")
             .class("lf-thread-controls")
             .attr("data-lf-reflow", "text")
-            .children(
-              h.span
-                .class("lf-thread-meta-actions")
-                .children(
-                  settlement ? ThreadSettlement(h, { props: settlement }) : null,
-                ),
-            )
+            .children(h.span.class("lf-thread-meta-actions").children(settle))
         : null,
     ];
     // A head line standing in the thread stands over its messages in the card's grid
     // (annotation-chrome.css), so the two stand as the view's own children rather than
-    // in a content region.
+    // in a content region. Its title and its own controls are the container's, each in
+    // a box laid out as what it holds; the notice, Next unread and the settlement stand
+    // among them, first the notice, held news taking its room from the title.
     return h.div.class("lf-thread-view").children(
-      ...(props.line
+      ...(line
         ? [
             h.div
               .key("line")
               .class("lf-thread-line")
-              .onMount(Adopt({ nodes: [props.line] })),
+              .children(
+                h.div
+                  .class(line.head)
+                  .onMount(Adopt({ nodes: [line.title] }))
+                  .children(
+                    h.span.class("lf-thread-meta-actions").children(
+                      news
+                        ? NewsNotice(h, {
+                            key: "news",
+                            props: {
+                              news,
+                              primary: false,
+                              reflows: false,
+                              header: null,
+                            },
+                          })
+                        : null,
+                      props.unread
+                        ? NextUnread(h, {
+                            key: "unread",
+                            props: props.unread,
+                            onEmit: {
+                              RequestedFirstUnread: () =>
+                                ThreadCardMessage.RequestedFirstUnreadNextUnread(),
+                            },
+                          })
+                        : null,
+                      h.span
+                        .key("between")
+                        .class("lf-thread-line-part")
+                        .onMount(Adopt({ nodes: line.between })),
+                      settle,
+                      h.span
+                        .key("after")
+                        .class("lf-thread-line-part")
+                        .onMount(Adopt({ nodes: line.after })),
+                    ),
+                  ),
+              ),
             ...body,
           ]
         : [

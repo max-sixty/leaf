@@ -155,7 +155,7 @@ import { retainUserIntent } from "../../dom/user-intent.js";
 import { scrollThreadIntoView, pinnedReply } from "./reply-landing.js";
 import { threadRewrites } from "./message-edit.js";
 import { authoredTitle } from "../../base/tab-title.js";
-import { NewsNotice, threadChange } from "./held-news.js";
+import { newsNotice, threadChange } from "./held-news.js";
 import { ReplyContinuity } from "./reply-continuity.js";
 import { Transcript } from "./transcript.js";
 import { mountChrome, type ChromeView } from "../../readings/effect-root.js";
@@ -170,11 +170,12 @@ import type { ThreadPlacements } from "./placement.js";
 import type { Workflow } from "../../../types/domain.js";
 import type { ThreadChange } from "./held-news.js";
 import type {
+  HeadLine,
   SettlementProps,
   ThreadCardEvent,
   ThreadCardProps,
 } from "./thread-view.js";
-import type { NewsHeader, NewsNoticeProps } from "./held-news.js";
+import type { NewsHeader, NewsNotice } from "./held-news.js";
 import type { TranscriptProps } from "./transcript.js";
 import type { MessageCommands } from "./messages.js";
 import type { ReplyCommands, ReplyOptions } from "./replies.js";
@@ -560,9 +561,10 @@ export type ThreadCommands = Omit<MessageCommands, "reply" | "reaction" | "edit"
      step that takes the user where Resolve or Reopen leaves them, or null for the
      thread's own: Reopen in its reply box, Resolve where the user stands (folding.js,
      `settleThread`).
-   Only the margin card says the rest (`CardOutlets`): `line`, its head line, which it
-   arranges around the boxes the thread draws its notice and settlement in, and which
-   the thread stands first, above its messages (annotation-chrome.css);
+   Only the margin card says the rest (`CardOutlets`): `line`, the parts of its head
+   line, which the thread draws first, above its messages, with its notice, Next unread
+   and settlement among the card's own controls (thread-view.js, `HeadLine`;
+   annotation-chrome.css);
    `endNewsMoves()`, whether news at the thread's end, which grows the
    floating card away from the line it keeps, would move what the user is on
    (thread-preview.js, `keptLine`), and since the card stands itself, a landing in it
@@ -594,7 +596,7 @@ export type ThreadOutlets = {
   landing?: (resolved: boolean) => Landing | null;
 };
 type CardOutlets = {
-  line?: (apart: ThreadView["apart"]) => HTMLElement;
+  line?: () => HeadLine;
   endNewsMoves?: () => boolean;
   standsAtEnd?: () => boolean;
 };
@@ -615,9 +617,9 @@ const CONTENT = ":scope > .lf-thread-view > .lf-thread-content";
 // The box the view keeps the reply row in, where the row stands in the thread.
 const REPLY_BOX = ".lf-thread-reply-box";
 
-// A node the view's props hold, which compares as itself: Effect UI compares a prop that
-// changed reference by `Equal.equals`, which would walk the node's fields.
-const node = <N extends HTMLElement>(held: N | null) =>
+// A prop holding nodes, which compares as itself: Effect UI compares a prop that
+// changed reference by `Equal.equals`, which would walk the nodes' fields.
+const itself = <T extends object>(held: T | null) =>
   held && Equal.byReferenceUnsafe(held);
 
 // A part standing apart while it has props: a view in its box, drawn with each, and
@@ -704,10 +706,11 @@ export class ThreadView {
   // The parts its container stands apart, each a root in its place while it shows
   // (`#drawApart`).
   #apartRoots: {
-    news: ChromeView<NewsNoticeProps> | null;
     controls: ChromeView<SettlementProps> | null;
     unread: ChromeView<{ left: boolean }> | null;
-  } = { news: null, controls: null, unread: null };
+  } = { controls: null, unread: null };
+  // The notice where the container stands it apart (`#drawApart`).
+  #notice = newsNotice();
   #continuity;
   #received: ThreadViewModel | null = null;
   #headerSlot: {
@@ -756,8 +759,8 @@ export class ThreadView {
   #unreadAsked = false;
   // The keys on the settlement's press, one declaration for each way it settles.
   #settleKeys = {
-    resolve: settlementKeys(false, () => this.#settle()),
-    reopen: settlementKeys(true, () => this.#settle()),
+    resolve: settlementKeys(false, () => this.#settle(false)),
+    reopen: settlementKeys(true, () => this.#settle(true)),
   };
 
   constructor(commands: ThreadCommands, model: ThreadViewModel) {
@@ -978,9 +981,9 @@ export class ThreadView {
     this.#drawnWith = this.#outside(model);
     // Where the container stands the thread's parts (`ViewOutlets`).
     const { head, line, reply, scroller } = this.#outlets;
-    // A margin card's head line, arranged around the boxes the notice and the
-    // settlement stand in before they are drawn (`CardOutlets`, `line`).
-    const inLine = line?.(this.#apart) ?? null;
+    // A margin card's head line, which the view draws with the thread's parts among
+    // the card's own (`CardOutlets`, `line`).
+    const inLine = line?.() ?? null;
     // Whether the container gives the thread a head line, outside it or in it.
     const lined = Boolean(head || inLine);
     const replyApart = Boolean(reply?.outlet);
@@ -991,8 +994,7 @@ export class ThreadView {
     if (!this.#view) {
       this.#viewProps = {
         ...this.#emptyView(),
-        line: node(inLine),
-        lined,
+        line: itself(inLine),
         scrolls: Boolean(scroller),
       };
       // A draw that takes away the control the user is on hands them on (`#handOn`),
@@ -1081,14 +1083,17 @@ export class ThreadView {
     // (`#followQuote`).
     this.#quoteEffect ??= effect(() => this.#followQuote());
     this.#viewProps = {
-      line: node(inLine),
-      lined,
+      line: itself(inLine),
       scrolls: Boolean(scroller),
       ...this.#quoteProps(),
-      news: lined ? null : (model.news ?? null),
+      news: head ? null : (model.news ?? null),
       newsHeader: this.#newsHeader,
-      settlement: lined ? null : settlement,
-      reply: replyApart ? null : node(this.#reply.node),
+      settlement: head ? null : settlement,
+      unread:
+        inLine && this.#unreadSeat
+          ? { left: (threadNamed(model.key)?.unread.length ?? 0) > 0 }
+          : null,
+      reply: replyApart ? null : itself(this.#reply.node),
       gap: this.#continuity.place,
     };
     this.#transcript.present(model, {
@@ -1096,8 +1101,7 @@ export class ThreadView {
       awaited: this.#waiting ? { label: this.#waiting.label } : null,
     });
     if (change?.answers && box) this.#answerDrawn = this.#transcript.committed();
-    void this.#drawView();
-    this.#drawApart(lined ? settlement : null);
+    this.#drawApart(head ? settlement : null);
     setChildren(this.#apart.reply, replyApart ? [this.#reply.node] : []);
     // The reply row lands in the view that takes it within the task, ahead of the draw
     // that keeps it there (thread-view.js, `Adopt`): its editor keeps its state across a
@@ -1189,12 +1193,12 @@ export class ThreadView {
   #emptyView() {
     return {
       line: null,
-      lined: false,
       scrolls: false,
       ...this.#quoteProps(),
       news: null,
       newsHeader: null,
       settlement: null,
+      unread: null,
       reply: null,
       gap: this.#continuity.place,
     };
@@ -1205,23 +1209,22 @@ export class ThreadView {
     return this.#view?.draw(this.#props()) ?? Promise.resolve();
   }
 
-  // Each part its container stands apart, while it shows (`ThreadOutlets`, `head`), a
-  // root of the part's component in the part's box.
+  // Each part the container stands apart on its own head line, outside the thread,
+  // while it shows (`ThreadOutlets`, `head`): the notice as the node a surface still
+  // drawn without Effect UI places (held-news.js, `newsNotice`), and the settlement and
+  // Next unread each a root of its component in its box.
   #drawApart(settlement: SettlementProps | null) {
     const { key, news } = this.#model;
     const roots = this.#apartRoots;
-    const lined = Boolean(this.#outlets.head || this.#outlets.line);
-    roots.news = standApart<NewsNoticeProps>(
-      roots.news,
-      lined && news ? { news, primary: false, reflows: false, header: null } : null,
-      () => mountChrome(NewsNotice, this.#apart.news),
-    );
+    const { head } = this.#outlets;
+    if (head && news) this.#notice.set(news);
+    setChildren(this.#apart.news, head && news ? [this.#notice.node] : []);
     roots.controls = standApart(roots.controls, settlement, () =>
       mountChrome(ThreadSettlement, this.#apart.controls),
     );
     roots.unread = standApart(
       roots.unread,
-      lined && this.#unreadSeat
+      head && this.#unreadSeat
         ? { left: (threadNamed(key)?.unread.length ?? 0) > 0 }
         : null,
       () =>
@@ -1234,11 +1237,14 @@ export class ThreadView {
   // What the view tells this one: a press on its parts, and its transcript's events.
   #heard(event: ThreadCardEvent) {
     switch (event._tag) {
+      case "EmittedTranscript":
+        this.#transcript.heard(event.event);
+        return;
+      case "RequestedFirstUnread":
+        void this.#commands.read.firstUnread(this.#model.key);
+        return;
       case "RequestedJump":
         this.#jump(event.to);
-        return;
-      default:
-        this.#transcript.heard(event);
     }
   }
 
@@ -1557,22 +1563,23 @@ export class ThreadView {
     this.#model.news.open();
   }
 
-  // A press means what its control drew, and shows what the thread holds; where the
-  // thread already stands as the press means, as one resolved elsewhere whose news
+  // A press means what its control drew, Reopen where it drew the thread `resolved`,
+  // even where a newer reading has yet to draw, and shows what the thread holds; where
+  // the thread already stands as the press means, as one resolved elsewhere whose news
   // waits, it sends nothing (actions.js, `setResolved`).
-  #settle = () => {
+  #settle = (resolved: boolean) => {
     const model = this.#model;
     const { landing } = this.#outlets;
     this.#showNews();
-    if (!model.resolved) dismissReply(model.key);
+    if (!resolved) dismissReply(model.key);
     void settleThread({
       parent: () => this.#model.id,
       key: model.key,
-      resolved: model.resolved,
+      resolved,
       // Where the container says a settlement takes the user, as the floating panel
       // moves on to the next thread and a margin card to the next at its passage, else
       // closes onto it (`ThreadOutlets`, `landing`), else the thread's own.
-      prepareLanding: () => landing?.(model.resolved) ?? this.#prepareThreadLanding(),
+      prepareLanding: () => landing?.(resolved) ?? this.#prepareThreadLanding(),
       ...this.#commands.settlement,
     }).catch(() => {});
   };
@@ -1680,7 +1687,7 @@ export class ThreadView {
     this.#view?.close();
     this.#view = null;
     for (const root of Object.values(this.#apartRoots)) root?.close();
-    this.#apartRoots = { news: null, controls: null, unread: null };
+    this.#apartRoots = { controls: null, unread: null };
     this.#reply?.dispose();
     this.#reply = null;
   }

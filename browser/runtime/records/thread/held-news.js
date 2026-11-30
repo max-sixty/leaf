@@ -458,10 +458,10 @@ const said = (news                      ) => {
  *  `news` ({text, label, open}) while news waits and only then, so its key stands only
  *  while a press has something to show; `open` returns the thread to land a keyboard
  *  on, since the notice goes with what it held. A thread's view draws it as a child
- *  where it keeps the notice in its body or a message part's head (thread-view.js,
- *  transcript.js), and its owner mounts it as a root of its own in a container's place
- *  apart for it; `primary` marks a part's notice and `reflows` one whose words reflow
- *  with its row. It is an inline press that
+ *  wherever the thread keeps the notice: in its body, on its head line or in a message
+ *  part's head (thread-view.js, transcript.js); a surface still drawn without Effect UI
+ *  places `newsNotice()`'s node instead. `primary` marks a part's notice and `reflows`
+ *  one whose words reflow with its row. It is an inline press that
  *  announces news waiting (`data-lf-news`, controls.css), in the accent the unread dot
  *  wears. It says one count of all
  *  that waits, "2 new", in every placement, which is its accessible name too, so a
@@ -567,7 +567,8 @@ export const NewsNotice = Html.component({
 
 /** The notice as a node its owner places itself, `set(news)` giving it the reading's
  *  `news`, for an owner that draws no Effect UI view around it: the floating panel's
- *  Threads list (panel/floating-panel.js) and a reply part (primary-reader.js). */
+ *  Threads list and its thread view's head line (panel/floating-panel.js,
+ *  thread-card.js, `#drawApart`), and a reply part (primary-reader.js). */
 export function newsNotice() {
   const node = offerAction("inline", "lf-thread-news");
   keeps(node, "data-lf-news", "");

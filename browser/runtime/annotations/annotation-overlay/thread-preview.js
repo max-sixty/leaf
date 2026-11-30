@@ -339,10 +339,7 @@ export function createThreadPreview({
   // boxes the thread draws its notice, Next unread and its settlement in (thread-card.js,
   // `CardOutlets`, `line`). The title says what the floating panel's view of the thread
   // says over it (`previewItemNode`).
-  const previewHead = el("div", "lf-margin-thread-controls");
   const previewTitle = el("h2", "lf-margin-thread-title");
-  const previewActions = el("span", "lf-thread-meta-actions");
-  previewHead.append(previewTitle, previewActions);
   const previewList = el("div", "lf-margin-preview-list");
   // The body of the thread the card shows, whose seat goes when it draws another.
   /** @type {HTMLElement | null} */
@@ -1359,17 +1356,14 @@ export function createThreadPreview({
     // follows of the cards a user opens and closes don't pile up.
     session.stopDraw?.();
     const { drawn: rendered, stop } = renderMarginThread(body, shownThread, {
-      line: (apart) => {
-        setChildren(previewActions, [
-          apart.news,
-          apart.unread,
-          ...(previewNav.hidden ? [] : [previewNav]),
-          previewOpenInPanel,
-          apart.controls,
-          previewClose,
-        ]);
-        return previewHead;
-      },
+      // The card's head line, which the thread draws with its notice, Next unread and
+      // settlement among the card's own controls (thread-view.js, `HeadLine`).
+      line: () => ({
+        head: "lf-margin-thread-controls",
+        title: previewTitle,
+        between: [...(previewNav.hidden ? [] : [previewNav]), previewOpenInPanel],
+        after: [previewClose],
+      }),
       // A send from the card is the user's change joining the stream the card shows
       // (dom/box-motion.js, "send"), read before the send draws.
       reply: { options: { sending: following.stream } },
@@ -1513,7 +1507,14 @@ export function createThreadPreview({
       for (const edge of CUT_EDGES) preview.style.removeProperty(edge);
       keepsHidden(preview, true);
       keeps(preview, "inert", null);
-      // Rows inside the retained card can read whether its reply box is shown.
+      // The thread the card showed goes with its seat once it has faded, its view and
+      // what that view keeps with it (records/thread/inline.js, `pruneThreadSeat`), as
+      // when another card takes its place.
+      const shown = shownBody;
+      shownBody = null;
+      setChildren(previewList, []);
+      if (shown) pruneThreadSeat(shown);
+      // Rows the card held can no longer read whether its reply box is shown.
       // Hiding after the fade is later than the focus move that closed the card.
       paintKeysWithin(preview);
     };

@@ -349,18 +349,18 @@ def test_a_card_s_head_line_cuts_its_title_beside_a_whole_notice(browser, serve)
 # its Edit's symbol and its time's end.
 HEAD_LINE = """([line, notice]) => {
   const box = (node) => node.getBoundingClientRect();
-  const presses = line.querySelector('.lf-thread-meta-actions');
+  const presses = [...line.querySelectorAll('.lf-thread-meta-actions button')];
+  const thread = line.closest('.lf-page-thread');
   return {
     left: box(line).left,
     right: box(line).right,
     bottom: box(line).bottom,
     notice: box(notice).left,
-    end: box(presses.lastElementChild).right,
-    head: box(line.parentElement.querySelector('.lf-thread-transcript .lf-msg-head')).top,
-    edit: box(line.parentElement.querySelector(
+    end: box(presses.at(-1)).right,
+    head: box(thread.querySelector('.lf-thread-transcript .lf-msg-head')).top,
+    edit: box(thread.querySelector(
       '.lf-thread-transcript .lf-msg-head .lf-msg-controls > .lf-msg-edit svg')).left,
-    time: box(line.parentElement.querySelector('.lf-thread-transcript .lf-msg-head time'))
-      .right,
+    time: box(thread.querySelector('.lf-thread-transcript .lf-msg-head time')).right,
   };
 }"""
 

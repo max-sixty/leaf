@@ -44,6 +44,7 @@ from browser.drafts import (
     cancel_draft,
     choose_comment_target,
 )
+from browser.threads import seated_reply
 from leaf.base.findings import Finding
 from leaf.log import event_log as events_model
 from leaf.serving.drafts import DRAFTS
@@ -77,7 +78,7 @@ def seated_reply_page(serve):
 def seat_reply(page):
     """The row the seated thread's reply is written in."""
     return page.locator(
-        f'#jobs .lf-page-thread[data-lf-thread="{SEAT_THREAD}"] > .lf-thread-reply'
+        seated_reply(f'#jobs .lf-page-thread[data-lf-thread="{SEAT_THREAD}"]')
     )
 
 

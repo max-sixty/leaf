@@ -1025,7 +1025,7 @@ def aim_at_about(tab: Tab) -> Goals:
     put_away_about(tab)
     open_menu(tab.page)
     aim_at_press(tab, '.lf-fp-item[data-lf-row="inspection"]')
-    return {"shown": ("shows", [".lf-inspection-dialog", "Source captured"])}
+    return {"painted": ("shows", [".lf-inspection-dialog", "Source captured"])}
 
 
 def put_away_about(tab: Tab) -> None:
@@ -1181,7 +1181,9 @@ INPUTS: dict[str, Input] = {
         needs=MARGIN_ROW,
         whole=True,
     ),
-    "about": Input(press, 4, aim_at_about, leave=put_away_about, after=400, whole=True),
+    "about": Input(
+        press, 4, aim_at_about, leave=put_away_about, paints=True, after=400, whole=True
+    ),
     "draft": Input(
         type_letter, 20, open_draft, leave=drop_draft, each=False, after=60, needs="h1"
     ),

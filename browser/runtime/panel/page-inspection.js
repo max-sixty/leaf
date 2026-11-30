@@ -53,6 +53,7 @@ import { copyControl } from "../transport/copy-control.js";
 import { pageControls } from "../base/page-controls.js";
 import {
   closeLayer,
+  currentLocationIn,
   focusDestination,
   handBack,
   openLayer,
@@ -68,7 +69,7 @@ import { reveal } from "../dom/widget-elements.js";
 import { el } from "../lib/elements.js";
 import { actionPress, offerAction, pressAttributes } from "../lib/controls.js";
 import { indentColumns } from "../readings/code-lines.js";
-import { mountChrome } from "../readings/effect-root.js";
+import { afterDraw, mountChrome } from "../readings/effect-root.js";
 
 /** Source diagnostics as `page_inspection.inspect_artifact` serves them. */
 
@@ -138,6 +139,8 @@ const PageInspectionModel = Schema.Struct({
 });
 
 const PageInspectionMessage = UiSchema.TaggedEnum({
+  // The owner opened the modal the view stands in.
+  Opened: {},
   PressedClose: {},
   PressedRetry: {},
   PressedShow: { observation: ObservationSchema },
@@ -153,6 +156,7 @@ const PageInspectionEvents = UiSchema.TaggedEnum({
 
 const CloseRef = Html.ref("PageInspection.close", "button");
 const ReportRef = Html.ref("PageInspection.report", "pre");
+const SourceRef = Html.ref("PageInspection.source", "div");
 
 const noop = () => Component.noop;
 
@@ -246,11 +250,20 @@ export const SelectReport = Command.make("SelectReport", {}, () =>
   }),
 );
 
+// Reading the source again, which takes away what stood in its place, Retry with it,
+// so a user there waits on Close.
 export const RetrySource = Command.make(
   "RetrySource",
   { args: { revision: Schema.Number } },
   ({ revision }) =>
-    InspectSource.invalidate({ revision }).pipe(Effect.as(Component.noop)),
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const source = Option.getOrNull(yield* refs.lookup(SourceRef));
+      const close = Option.getOrNull(yield* refs.lookup(CloseRef));
+      if (source && close && currentLocationIn(source)) focusDestination(close, "move");
+      yield* InspectSource.invalidate({ revision });
+      return Component.noop;
+    }),
 );
 
 const number = (value) => value.toLocaleString();
@@ -259,7 +272,7 @@ const Counts = (h, values) =>
   h.dl
     .class("lf-facts")
     .children(
-      ...Object.entries(values).map(([label, value]) =>
+      Object.entries(values).map(([label, value]) =>
         h.div.children(h.dt.children(label), h.dd.children(number(value))),
       ),
     );
@@ -278,7 +291,7 @@ const sourcesOf = (css, owner) =>
 
 const SourceRows = (h, css, owner) =>
   h.dl.children(
-    ...sourcesOf(css, owner).flatMap((source) => [
+    sourcesOf(css, owner).flatMap((source) => [
       h.dt.children(h.code.children(`${source.path}:${source.line}`)),
       h.dd.children(
         `${number(source.bytes)} bytes · ${number(source.rules)} rules · ` +
@@ -286,7 +299,7 @@ const SourceRows = (h, css, owner) =>
           `inline · ${number(source.important)} !important`,
         h.br,
         [source.kind, ...source.documents].join(" · "),
-        ...source.syntax_errors.map((finding) => h.p.children(finding.text)),
+        source.syntax_errors.map((finding) => h.p.children(finding.text)),
       ),
     ]),
   );
@@ -308,7 +321,7 @@ const CopyableText = (h, label, value, ref = null) =>
         .attr("tabindex", "0")
         .attr("aria-label", label)
         .children(
-          ...value.split(/(?<=\n)/).map((line) => {
+          value.split(/(?<=\n)/).map((line) => {
             const indent = indentColumns(line, 8);
             return h.span
               .attr("data-lf-pre-line", "")
@@ -323,7 +336,7 @@ const Observations = (h, located, label, rows, describe) => [
   h.dd.children(
     rows.length
       ? h.ul.children(
-          ...rows.map((row) =>
+          rows.map((row) =>
             h.li.children(
               h.code.children(row.at),
               `: ${describe(row)} `,
@@ -351,11 +364,7 @@ const BrowserReading = (h, view, located) => {
     ),
     h.details.children(
       h.summary.class("lf-disclosure-marker").children("Rendering environment"),
-      h.lazy(
-        CopyableText,
-        "rendering environment",
-        JSON.stringify(view.identity, null, 2),
-      ),
+      CopyableText(h, "rendering environment", JSON.stringify(view.identity, null, 2)),
     ),
     view.unavailable ? h.p.children(view.unavailable) : null,
     view.readiness
@@ -401,8 +410,8 @@ const BrowserReading = (h, view, located) => {
       h.summary
         .class("lf-disclosure-marker")
         .children("Browser observations and locations"),
-      h.lazy(
-        CopyableText,
+      CopyableText(
+        h,
         "browser observations and locations",
         JSON.stringify(view, null, 2),
       ),
@@ -457,7 +466,7 @@ const SourceSections = (h, source, failure, retries) => [
         h.details.children(
           h.summary.class("lf-disclosure-marker").children("JavaScript sources"),
           h.dl.children(
-            ...source.javascript.sources.flatMap((script) => [
+            source.javascript.sources.flatMap((script) => [
               h.dt.children(h.code.children(`${script.path}:${script.line}`)),
               h.dd.children(
                 `${script.owner} · ${script.kind} · ${number(script.bytes)} bytes`,
@@ -473,7 +482,7 @@ const SourceSections = (h, source, failure, retries) => [
         .children(
           h.h2.class("lf-label").children("Page-owned widgets"),
           h.dl.children(
-            ...source.page_widgets.flatMap((widget) => [
+            source.page_widgets.flatMap((widget) => [
               h.dt.children(h.code.children(widget.tag)),
               h.dd.children(h.code.children(widget.path)),
             ]),
@@ -484,8 +493,7 @@ const SourceSections = (h, source, failure, retries) => [
 
 // What the report says of the source's reading, and the report the head copies, the
 // owner's capture with the source in it.
-function reading(props, result) {
-  const { revision, view } = props;
+function readingOf({ revision, view }, result) {
   const loading =
     revision !== null && (AsyncResult.isInitial(result) || result.waiting);
   const source = !loading && AsyncResult.isSuccess(result) ? result.value : null;
@@ -507,7 +515,62 @@ function reading(props, result) {
   return { loading, source, failure, report: JSON.stringify(report, null, 2) };
 }
 
-export const PageInspection = Html.component({
+// A draw that changes neither the capture nor the source's reading, as a copy's outcome
+// does, reads the same report, so the report is made once for each reading and the
+// view it stands in is drawn once for it (`SourceView`).
+const readings = new WeakMap();
+function reading(props, result) {
+  const kept = readings.get(result);
+  if (kept?.view === props.view) return kept.reading;
+  const made = readingOf(props, result);
+  readings.set(result, { view: props.view, reading: made });
+  return made;
+}
+
+// What the opening read of the page: the source, the tab and the whole report, or that
+// the source is still being read.
+const SourceView = (
+  h,
+  { loading, source, failure, report },
+  { view, revision, located, moved },
+) =>
+  h.div
+    .ref(SourceRef)
+    .attr("aria-busy", loading ? "true" : "false")
+    .children(
+      ...(loading
+        ? [h.p.attr("role", "status").children("Reading source…")]
+        : [
+            h.p.children(
+              "Source inventory and passive browser observations. Counts " +
+                "describe the page; they do not rate its design.",
+            ),
+            moved
+              ? h.p
+                  .attr("role", "status")
+                  .children(
+                    "This location changed. Close and reopen diagnostics to inspect the current page.",
+                  )
+              : null,
+            ...SourceSections(h, source, failure, revision !== null),
+            h.section
+              .attr("aria-label", "Browser observation")
+              .children(
+                h.h2.class("lf-label").children("This tab at opening"),
+                ...BrowserReading(h, view, located),
+                h.p.children(
+                  "The captured view stays fixed while this dialog is open. " +
+                    "Close and reopen to inspect again.",
+                ),
+              ),
+            h.details.children(
+              h.summary.class("lf-disclosure-marker").children("Structured report"),
+              CopyableText(h, "Structured diagnostics", report, ReportRef),
+            ),
+          ]),
+    );
+
+export const PageInspectionNoDeps = Html.component({
   name: "PageInspection",
   props: PageInspectionProps,
   model: PageInspectionModel,
@@ -521,17 +584,15 @@ export const PageInspection = Html.component({
     },
   },
 }).make({
-  // The dialog opens with the user on Close, the one press every opening offers.
-  init: ($) => $.set({ copied: null }).run(HtmlCommand.focus(CloseRef, noop)),
+  init: () => ({ copied: null }),
   update: {
+    // The dialog opens with the user on Close, the one press every opening offers.
+    Opened: ($) => $.run(HtmlCommand.focus(CloseRef, noop)),
     PressedClose: ($) => $.emit(PageInspectionEvents.RequestedClose()),
-    // The press stands in what the reading replaces, so the user waits on Close.
     PressedRetry: ($) =>
       $.props.revision === null
         ? $.model
-        : $.run(RetrySource.make({ revision: $.props.revision })).run(
-            HtmlCommand.focus(CloseRef, noop),
-          ),
+        : $.run(RetrySource.make({ revision: $.props.revision })),
     PressedShow: ($, { observation }) =>
       $.emit(PageInspectionEvents.RequestedShow({ observation })),
     PressedSelectReport: ($) => $.run(SelectReport.make({})),
@@ -539,8 +600,7 @@ export const PageInspection = Html.component({
     FailedCopyingReport: ($) => $.evolve({ copied: "error" }),
   },
   view: (h, model) => {
-    const { identity, view, revision, located, moved } = h.props;
-    const { loading, source, failure, report } = reading(h.props, h.queries.source);
+    const now = reading(h.props, h.queries.source);
     return h.div.class("lf-inspection-view").children(
       h.div
         .class("lf-dialog-head")
@@ -548,7 +608,7 @@ export const PageInspection = Html.component({
           h.strong.class("lf-dialog-title").children("About this page"),
           h.span
             .class("lf-copy-seat")
-            .onMount(SeatReportCopy({ value: report, disabled: loading })),
+            .onMount(SeatReportCopy({ value: now.report, disabled: now.loading })),
           actionPress(h, "symbol", "", "Close about this page", { action: "close" })
             .ref(CloseRef)
             .on("click", PageInspectionMessage.PressedClose()),
@@ -567,58 +627,21 @@ export const PageInspection = Html.component({
               : null,
           )
         : null,
-      h.div
-        .class("lf-inspection-body")
-        .children(
-          h.section
-            .attr("aria-label", "Page details")
-            .children(
-              h.h2.class("lf-label").children("Page details"),
-              ...identity.flatMap((entry) => [
-                h.lazy(CopyableText, entry.label, entry.copies),
-                entry.title ? h.p.children(entry.title) : null,
-              ]),
-            ),
-          h.div
-            .attr("aria-busy", loading ? "true" : "false")
-            .children(
-              ...(loading
-                ? [h.p.attr("role", "status").children("Reading source…")]
-                : [
-                    h.p.children(
-                      "Source inventory and passive browser observations. Counts " +
-                        "describe the page; they do not rate its design.",
-                    ),
-                    moved
-                      ? h.p
-                          .attr("role", "status")
-                          .children(
-                            "This location changed. Close and reopen diagnostics to inspect the current page.",
-                          )
-                      : null,
-                    ...SourceSections(h, source, failure, revision !== null),
-                    h.section
-                      .attr("aria-label", "Browser observation")
-                      .children(
-                        h.h2.class("lf-label").children("This tab at opening"),
-                        ...BrowserReading(h, view, located),
-                        h.p.children(
-                          "The captured view stays fixed while this dialog is open. " +
-                            "Close and reopen to inspect again.",
-                        ),
-                      ),
-                    h.details.children(
-                      h.summary
-                        .class("lf-disclosure-marker")
-                        .children("Structured report"),
-                      CopyableText(h, "Structured diagnostics", report, ReportRef),
-                    ),
-                  ]),
-            ),
+      h.div.class("lf-inspection-body").children(
+        h.section.attr("aria-label", "Page details").children(
+          h.h2.class("lf-label").children("Page details"),
+          h.props.identity.flatMap((entry) => [
+            h.lazy(CopyableText, entry.label, entry.copies),
+            entry.title ? h.p.children(entry.title) : null,
+          ]),
         ),
+        h.lazy(SourceView, now, h.props),
+      ),
     );
   },
 });
+
+const PageInspection = Component.provide(PageInspectionNoDeps, inspectSource);
 
 // ---------------------------------------------------------------------------
 // The owner
@@ -628,7 +651,6 @@ const dialog = el("dialog", "lf-ui lf-inspection-dialog");
 dialog.setAttribute("aria-label", "About this page");
 chromeForeground.append(dialog);
 
-const Inspection = Component.provide(PageInspection, inspectSource);
 let shown = null;
 let props = null;
 // Where each located observation was found as About opened. The captured node itself,
@@ -712,14 +734,27 @@ export async function openPageInspection(intent) {
   };
   shown?.close();
   openLayer(dialog);
-  shown = mountChrome(Inspection, props, dialog, { onEmit: heard });
-  showNativeLayer(dialog);
+  const opening = mountChrome(PageInspection, props, dialog, { onEmit: heard });
+  shown = opening;
+  // The view's query asks the page's server for the source as the view mounts, a
+  // microtask on, and the modal opens after it: making the page behind a modal inert
+  // can hold a large page's main thread for a while, which the request then spends
+  // in flight rather than waiting for.
+  afterDraw(() => {
+    if (shown !== opening) return;
+    showNativeLayer(dialog);
+    opening.root.send(PageInspectionMessage.Opened());
+  });
 }
 
+// The view goes as the dialog closes, and its request with it.
 function dismiss(returnFocus = true) {
   const returnTo = openerOf(dialog);
   closeLayer(
-    () => closeNativeLayer(dialog),
+    () => {
+      closeNativeLayer(dialog);
+      putAway();
+    },
     () => {
       if (returnFocus) handBack(returnTo);
     },
@@ -729,10 +764,12 @@ dialog.addEventListener("cancel", (event) => {
   event.preventDefault();
   dismiss();
 });
-// The view goes with the dialog, its request with it. A close a reopening overtook
-// leaves the new opening's view.
-dialog.addEventListener("close", () => {
-  if (dialog.open) return;
+function putAway() {
   shown?.close();
   shown = null;
+}
+// A closing from elsewhere puts the view away too. One a reopening overtook leaves the
+// new opening's view.
+dialog.addEventListener("close", () => {
+  if (!dialog.open) putAway();
 });

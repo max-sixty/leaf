@@ -6,11 +6,11 @@
    (dev/leaf_dev/states.py, `page_about`). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Locator } from "@effect/ui/testing";
+import { Locator, Story } from "@effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
 import { Effect, Equal, HtmlCommand } from "/vendor/effect-ui.js";
 import {
-  PageInspection,
+  PageInspectionNoDeps,
   RetrySource,
   SelectReport,
   SeatCopy,
@@ -74,14 +74,22 @@ const copies = (s) => {
 /** @template T @param {object} given @param {(s: any) => T} steps @returns {T} */
 const scene = (given, steps) =>
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(PageInspection, given);
-    // The dialog opens with the user on Close.
-    s.resolve(HtmlCommand.Focus, { found: true });
-    return steps(s);
+    return steps(yield* HtmlScene.make(PageInspectionNoDeps, given));
   }).pipe(Effect.scoped, Effect.runSync);
+
+test("the modal opens with the user on Close", () =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(PageInspectionNoDeps, props());
+    s.keepPending("source").send({ _tag: "Opened" });
+    s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true });
+  }).pipe(Effect.scoped, Effect.runSync));
 
 test("an opening reads its revision's source, its whole copy held until it is read", () => {
   scene(props(), (s) => {
+    assert.deepEqual(
+      s.current.queryInfo().map((/** @type {any} */ { name, args }) => [name, args]),
+      [["source", { revision: 3 }]],
+    );
     assert.deepEqual(statuses(s), ["Reading source…"]);
     s.expect(Locator.attr("aria-busy", "true")).toExist();
     s.expect(texts).toHaveCount(1);
@@ -109,6 +117,10 @@ test("an opening reads its revision's source, its whole copy held until it is re
 
 test("a page whose server reads no source says so, and offers no retry", () => {
   scene(props({ revision: null }), (s) => {
+    assert.deepEqual(
+      s.current.queryInfo().map((/** @type {any} */ { args }) => args),
+      [undefined],
+    );
     assert.match(statuses(s)[0] ?? "", /^Source inspection is unavailable/);
     s.expect(retry).toBeAbsent();
     s.expect(HtmlLocator.role("region", { name: "Browser observation" })).toExist();
@@ -117,7 +129,7 @@ test("a page whose server reads no source says so, and offers no retry", () => {
   });
 });
 
-test("a failed read says why, and Retry reads it again with the user on Close", () => {
+test("a failed read says why, and Retry reads it again", () => {
   scene(props(), (s) => {
     s.expectMount(link);
     s.loadFailed("source", "Source inspection unavailable: refused");
@@ -127,8 +139,10 @@ test("a failed read says why, and Retry reads it again with the user on Close", 
       "Source inspection unavailable: refused",
     );
     copies(s);
-    s.click(retry).expectExact(RetrySource, HtmlCommand.Focus);
-    s.resolve(RetrySource, undefined).resolve(HtmlCommand.Focus, { found: true });
+    // The read again is of the opening's revision, and it moves a user standing in
+    // what it replaces to Close itself.
+    s.click(retry).expectExact(RetrySource.make({ revision: 3 }));
+    s.resolve(RetrySource, undefined);
     s.loaded("source", source);
     s.expect(retry).toBeAbsent();
     assert.deepEqual(statuses(s), []);

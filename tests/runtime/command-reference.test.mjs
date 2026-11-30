@@ -150,17 +150,27 @@ test("the commands shown stand first, the chosen one the results' one Tab stop",
     ]);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("a catalog captured again with the other keys starts the choosing over", () =>
+test("a catalog captured again keeps the choice where it still shows it", () =>
   story((s) => {
-    s.send({ _tag: "Stepped", step: 1, from: null }).resolve(
+    // ↑ from the search chooses the last command.
+    s.send({ _tag: "Stepped", step: -1, from: null }).resolve(
       HtmlCommand.ScrollIntoView,
       { found: true },
     );
     s.send({ _tag: "ToggledQuickShortcuts", checked: false });
-    assert.deepEqual(s.model, {
-      query: "",
-      selectedCommandId: null,
-      metaOverride: null,
-    });
     s.emitted({ _tag: "ToggledQuickShortcuts", checked: false });
+    s.send({ _tag: "PressedEnter", from: null });
+    s.emitted({ _tag: "Picked", id: "page.align" });
+    // A catalog that no longer shows it leaves Enter the first command shown.
+    const kept = entries.filter((one) => one.id !== "page.align");
+    s.props({
+      catalog: {
+        total: 2,
+        entries: kept,
+        sections: [{ ...catalog.sections[0], entries: kept }],
+      },
+      quick: true,
+    });
+    s.send({ _tag: "PressedEnter", from: null });
+    s.emitted({ _tag: "Picked", id: "page.next" });
   }));

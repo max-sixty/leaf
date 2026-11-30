@@ -1020,12 +1020,11 @@ export const CommandReference = Html.component({
         ? $.emit(CommandReferenceEvents.Picked({ id }))
         : $.evolve({ metaOverride: entry.unavailableMessage });
     },
-    // The owner captures the catalog again with the other keys, whose rows the choice
-    // and its words named in the old one, so choosing starts over.
+    // The owner captures the catalog again with the other keys. The choice stands where
+    // the new catalog still shows it, as every reading of it asks among the commands
+    // shown (`projectCommandReference`).
     ToggledQuickShortcuts: ($, { checked }) =>
-      $.evolve({ selectedCommandId: null, metaOverride: null }).emit(
-        CommandReferenceEvents.ToggledQuickShortcuts({ checked }),
-      ),
+      $.emit(CommandReferenceEvents.ToggledQuickShortcuts({ checked })),
   },
   view: (h, model) => {
     const { catalog, quick } = h.props;

@@ -54,7 +54,7 @@ import {
   Scheduler,
 } from "/vendor/effect-ui.js";
 import { focusDestination } from "../dom/focus.js";
-import { scrollIntoView } from "../readings/landing-scroll.js";
+import { scrollIntoView } from "./landing-scroll.js";
 
 const microtasks = new Scheduler.MixedScheduler("sync");
 

@@ -2556,47 +2556,6 @@ export function createFloatingPanel({
     press.keep();
   }
   stage.addEventListener("click", (event) => pressAt(event.target), { capture: true });
-  // If the user switches away from a menu or group while an async clipboard write is
-  // still pending, Effect UI detaches the copy row and tears down its `.on(...)`
-  // listeners. Track events that reached `stage` while connected (so synchronous
-  // `putAwayThen` teardown never double-fires) and handle any detached settlement here.
-  /** @type {WeakSet<Event>} */
-  const copyEventsSeenOnStage = new WeakSet();
-  /** @param {Event} event */
-  const noteCopyEventOnStage = (event) => {
-    copyEventsSeenOnStage.add(event);
-  };
-  stage.addEventListener("wa-copy", noteCopyEventOnStage, { capture: true });
-  stage.addEventListener("wa-error", noteCopyEventOnStage, { capture: true });
-  stage.addEventListener(
-    "click",
-    (event) => {
-      const copy =
-        event.target instanceof Element
-          ? /** @type {HTMLElementTagNameMap["wa-copy-button"] | null} */ (
-              event.target.closest("wa-copy-button.lf-fp-copy-item")
-            )
-          : null;
-      if (!copy || copy.disabled || copy.isCopying) return;
-      const settle = () => {
-        copy.removeEventListener("wa-copy", onCopy);
-        copy.removeEventListener("wa-error", onError);
-      };
-      /** @param {Event} copyEvent */
-      const onCopy = (copyEvent) => {
-        settle();
-        if (!copyEventsSeenOnStage.has(copyEvent)) putAwayThen(() => {});
-      };
-      /** @param {Event} errorEvent */
-      const onError = (errorEvent) => {
-        settle();
-        if (!copyEventsSeenOnStage.has(errorEvent)) handleCopyRefused();
-      };
-      copy.addEventListener("wa-copy", onCopy);
-      copy.addEventListener("wa-error", onError);
-    },
-    { capture: true },
-  );
   stage.addEventListener("click", judgePress);
   /** @param {Node | null} node */
   const inRewrite = (node) =>
@@ -3006,14 +2965,6 @@ export function createFloatingPanel({
       observeFeedback: observeStatusFeedback,
     };
   }
-  function handleCopyRefused() {
-    copyRefused = true;
-    putAwayThen(() => {
-      const inspection = rows().find((row) => row.key === "inspection");
-      if (!inspection?.press) throw new Error("Copy recovery requires page inspection");
-      inspection.press(null);
-    });
-  }
   /** @param {import("./menu-view.js").MenuViewEvents} event */
   function heardMenu(event) {
     switch (event._tag) {
@@ -3040,7 +2991,13 @@ export function createFloatingPanel({
         putAwayThen(() => {});
         return;
       case "CopyRefused":
-        handleCopyRefused();
+        copyRefused = true;
+        putAwayThen(() => {
+          const inspection = rows().find((row) => row.key === "inspection");
+          if (!inspection?.press)
+            throw new Error("Copy recovery requires page inspection");
+          inspection.press(null);
+        });
         return;
       case "PressedThread":
         openRow(event.key);
@@ -3172,7 +3129,7 @@ export function createFloatingPanel({
   // moves what the reader reads only in the thread they are in"). So the standing list
   // draws each row in the section and the place it drew it in, and a thread new to it
   // not at all, and says what joined or changed section in the notice a
-  // thread's held news uses (records/thread/held-news.js, `newsNotice`) until the user
+  // thread's held news uses (records/thread/held-news.js, `NewsNotice`) until the user
   // presses it, which lets the list settle and lands on the first row it names. The
   // notice stands over the list, in the view's head, which grows the panel upward by
   // its line so no row moves, as a feed says "2 new posts" over its top. The user chose

@@ -4067,7 +4067,7 @@ def test_the_menu_compares_with_any_version_older_than_this_one(browser, serve):
 
     # Reopened, the list says which comparison stands.
     menu = panel_menu(page, "versions")
-    expect(menu.get_by_role("button", name="Compare with v1")).to_have_attribute(
+    expect(menu.get_by_role("button", name="Hide changes since v1")).to_have_attribute(
         "aria-pressed", "true"
     )
     expect(menu.get_by_role("button", name="Compare with v2")).to_have_attribute(
@@ -4075,13 +4075,13 @@ def test_the_menu_compares_with_any_version_older_than_this_one(browser, serve):
     )
 
     # Pressing the current base again is the way off, and clears the marks.
-    menu.get_by_role("button", name="Compare with v1").click()
+    menu.get_by_role("button", name="Hide changes since v1").click()
     expect(page.locator(".lf-ins-block")).to_have_count(0)
 
-    # Compare is reachable by keyboard too: the walk stands on it after its version.
+    # Compare is reachable by keyboard too: → steps onto it from its version row.
     menu = panel_menu(page, "versions")
     menu.locator(".lf-fp-version").filter(has_text="v1").locator(".lf-fp-item").focus()
-    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowRight")
     compare = menu.get_by_role("button", name="Compare with v1")
     expect(compare).to_be_focused()
     page.keyboard.press("Enter")

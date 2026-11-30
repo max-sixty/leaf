@@ -620,12 +620,10 @@ class PageEndpoint:
             answer = {**answer, "data": {"version": answer["data"]["version"]}}
         return answer
 
-    def page_comparison(
-        self, revision: int, through_seq: int, shown: int | None
-    ) -> dict:
+    def page_comparison(self, revision: int, through_seq: int) -> dict:
         """What a comparison with one revision folds, at an exact already-observed log
-        boundary, and what the version `shown` was saved after."""
-        return self._state_service().page_comparison(revision, through_seq, shown)
+        boundary."""
+        return self._state_service().page_comparison(revision, through_seq)
 
     def requested_view_revision(self) -> int | None:
         raw = self.query.get("revision", [None])[-1] or self.headers.get(
@@ -1332,12 +1330,7 @@ class PageEndpoint:
                 if revision is None:
                     raise ValueError("view revision is required")
                 sequence = self.requested_view_sequence()
-                shown = self.query.get("shown", [None])[-1]
-                answer = self.page_comparison(
-                    revision,
-                    sequence,
-                    None if shown in (None, "") else _query_int(shown, "shown", 1),
-                )
+                answer = self.page_comparison(revision, sequence)
             except ValueError as error:
                 return self._json({"error": str(error)}, 400)
             return self._json(answer)

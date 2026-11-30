@@ -225,6 +225,7 @@ import { keys } from "../dom/keyboard/scopes.js";
 import { pageCommand, pageDoor, pageRung } from "../dom/keyboard/register.js";
 import {
   advertisesKeys,
+  clampedRow,
   cycledRow,
   parsed,
   spell,
@@ -338,11 +339,9 @@ import { ON_CARD } from "../records/obligations/view-elements.js";
 import { declareSide, holdPagePlace } from "../records/current-target.js";
 import { versionPicker } from "../features/version-picker.js";
 import {
-  changesCounted,
   comparable,
   comparisonBase,
   comparisonChanges,
-  countWhenShown,
   offeredVersion,
   versionsReading,
 } from "../features/version.js";
@@ -1903,8 +1902,9 @@ export function createFloatingPanel({
     },
     versions: {
       title: () => "Versions",
+      launcher: true,
       draw: () => versionsList(),
-      rows: ".lf-fp-version > :is(.lf-fp-item, .lf-fp-compare)",
+      rows: ".lf-fp-version > .lf-fp-item",
       at: ".lf-fp-version[data-lf-at] > .lf-fp-item",
       row: { view: "versions" },
       over: ["menu"],
@@ -2212,7 +2212,13 @@ export function createFloatingPanel({
     if (!view) return;
     const rows = listRows();
     const thread = threadOf(left);
-    const stood = rows.find((node) => place?.row != null && rowKey(node) === place.row);
+    const stood =
+      rows.find((node) => place?.row != null && rowKey(node) === place.row) ??
+      (place?.row != null
+        ? /** @type {HTMLElement | null} */ (
+            view.querySelector(`[data-lf-key="${CSS.escape(place.row)}"]`)
+          )
+        : null);
     const row =
       stood ??
       rows.find(
@@ -3102,21 +3108,13 @@ export function createFloatingPanel({
   // the picker lists, each a press that travels there and says the note its stamp gave
   // it after its name, cut to the row and whole on hover, or whole under the name for a
   // pointer that can't hover (floating-panel.css). A column at the rows' end
-  // holds Compare where the picker offers it and Showing for the version shown, so
-  // the two words line up. Showing stands outside the press, as Compare does, over
-  // the row's end; the press carries it as `aria-current`. Before its word, Compare
-  // says how many changes a comparison with its version would mark, once Versions has
-  // counted them, which it does for the presses that show in the window (features/version.js,
-  // `changesCounted`, `countWhenShown`), so the counts stand one under another
-  // and a press on a count shows those changes. The count's room is held from the
-  // start, so a count coming in moves no words beside it. The press's name says the
-  // count first, as the press shows it, then "Compare with" the version. Versions opens
-  // at the version it offers to compare with (features/version.js, `selection.offered`), else
-  // at the version shown, the row marked `data-lf-at`.
+  // holds Compare (or Hide for the active comparison base) where the picker offers it and
+  // Showing for the version shown, so the two words line up. Showing stands outside the
+  // press, as Compare does, over the row's end; the press carries it as `aria-current`.
+  // Versions opens at the version it offers to compare with (features/version.js,
+  // `selection.offered`), else at the version shown, the row marked `data-lf-at`.
   /** @param {ReturnType<typeof versionsReading>["rows"][number]} entry */
   const showVersion = (entry) => putAwayThen(() => versionPicker.activate(entry));
-  // The room a count holds: three digits, past which a count is cut.
-  const CHANGES_ROOM = "100 changes";
   // Each row of Versions is named by the version it is (`rowKey`), so the row the
   // user stood on comes back as they left it (records/history.js), whichever versions the list
   // has gained since.
@@ -3126,21 +3124,17 @@ export function createFloatingPanel({
   /** @param {ReturnType<typeof versionsReading>["rows"][number]} entry
    * @param {ReturnType<typeof versionsReading>["selection"]} selection */
   function comparePress(entry, selection) {
-    const n = changesCounted(entry.revision);
-    const said = n === null ? "" : n ? counted(n, "change") : "No changes";
+    const active = selection.on && selection.base === entry.revision;
     return html`<button
       type="button"
+      tabindex="-1"
       data-lf-key=${`compare:${versionKey(entry)}`}
       ${offeredAction("word", "lf-fp-compare")}
-      ${countWhenShown(entry.revision)}
-      aria-pressed=${String(selection.on && selection.base === entry.revision)}
-      aria-label=${[said, `Compare with ${entry.name}`].filter(Boolean).join(", ")}
+      aria-pressed=${String(active)}
+      aria-label=${active ? `Hide changes since ${entry.name}` : `Compare with ${entry.name}`}
       @click=${() => putAwayThen(() => versionPicker.compare(entry.version))}
     >
-      <span class="lf-fp-changes" data-lf-room=${CHANGES_ROOM}
-        ><span>${said}</span></span
-      >
-      Compare
+      <span data-lf-room="Compare"><span>${active ? "Hide" : "Compare"}</span></span>
     </button>`;
   }
   function versionsList() {
@@ -3742,9 +3736,9 @@ export function createFloatingPanel({
   // The view standing open.
   /** @returns {HTMLElement | null} */
   const shownView = () => stage.querySelector(".lf-fp-view");
-  // The rows of the open view's list, which the arrows walk and Tab stands at one of. A
-  // version's Compare is a stop of the walk after its version, so the list stays one
-  // stop for Tab; an On card's own controls stay Tab's, inside the card the walk stands on.
+  // The rows of the open view's list, which ↑ and ↓ walk and Tab stands at one of. A
+  // version's Compare sits beside its version for ← and → rather than in the vertical
+  // walk; an On card's own controls stay Tab's, inside the card the walk stands on.
   /** @returns {HTMLElement[]} */
   const listRows = (top = trail.value.at(-1)) => {
     const rows = top && viewOf(top).rows;
@@ -3752,6 +3746,20 @@ export function createFloatingPanel({
     /** @type {NodeListOf<HTMLElement> | null} */
     const found = rows && view ? view.querySelectorAll(rows) : null;
     return found ? [...found] : [];
+  };
+  // Every control that shares the open list's single Tab stop: its rows, plus Versions'
+  // Compare buttons, which ← and → reach from their version row.
+  /** @returns {HTMLElement[]} */
+  const roveTargets = (top = trail.value.at(-1)) => {
+    if (top?.view !== "versions") return listRows(top);
+    const view = shownView();
+    return view
+      ? [
+          .../** @type {NodeListOf<HTMLElement>} */ (
+            view.querySelectorAll(".lf-fp-version > :is(.lf-fp-item, .lf-fp-compare)")
+          ),
+        ]
+      : [];
   };
   const threadRows = () => (showing({ view: "threads" }) ? listRows() : []);
   // What names a list's row: its item's key, or the route a menu row opens. A row that
@@ -3772,9 +3780,11 @@ export function createFloatingPanel({
     if (!view) return null;
     const at = focused();
     const row = at
-      ? listRows(route).find((node) =>
-          renderedUnder(at, node.closest("[data-lf-key]") ?? node),
-        )
+      ? at.matches(".lf-fp-compare") && view.contains(at)
+        ? /** @type {HTMLElement} */ (at)
+        : listRows(route).find((node) =>
+            renderedUnder(at, node.closest("[data-lf-key]") ?? node),
+          )
       : null;
     return {
       row: row ? rowKey(row) : null,
@@ -5453,7 +5463,7 @@ export function createFloatingPanel({
         for (const box of [contents.outlet, contents.view]) fit.observe(box);
       fitted = outlet;
     }
-    const listed = listRows();
+    const listed = roveTargets();
     const declaredAt = top ? viewOf(top).at : undefined;
     // A notice's landing outranks the focused row, so its paint stands the walk on the
     // landing in one write; `showJoined` then moves focus there where it stood in the
@@ -5576,12 +5586,14 @@ export function createFloatingPanel({
     };
   }
   // The tab a press on the leaf opens the On view on, read from what its marks say: the
-  // menu while an error waits unseen in its Errors list, so the dotted leaf opens to the
-  // dotted row; else On Me while anything waits on the user; else Threads while a thread
-  // holds a reply they have not read or a draft they put away; else the menu.
+  // menu while a page mode stands (so the leaf acts as its launcher interrupt without
+  // leaving the mode) or while an error waits unseen in its Errors list, so the dotted
+  // leaf opens to the dotted row; else On Me while anything waits on the user; else
+  // Threads while a thread holds a reply they have not read or a draft they put away;
+  // else the menu.
   /** @param {ReturnType<typeof fieldReading> | null} reading @returns {keyof typeof LEAF_PRESSES} */
   function leafOpens(reading) {
-    if (errorsWaiting(reading)) return "menu";
+    if (stanceHolds() || errorsWaiting(reading)) return "menu";
     if (onUserCount()) return "you";
     return newCount() || keptDrafts() ? "threads" : "menu";
   }
@@ -5749,7 +5761,7 @@ export function createFloatingPanel({
       // A list names its rows' places to a screen reader itself; the walk shows no
       // position over it.
       position: () => null,
-      landed: (row) => rove(listRows(), row),
+      landed: (row) => rove(roveTargets(), row),
     }).map((row) => ({ ...row, when: inList })),
     {
       id: "panel.floating.tabs",
@@ -5759,6 +5771,60 @@ export function createFloatingPanel({
       travels: true,
       when: atTabs,
       runKey: turnTab,
+    },
+    {
+      id: "panel.floating.versions.column",
+      keys: ["ArrowLeft", "ArrowRight"],
+      title: "switch between version and Compare",
+      touch: false,
+      travels: true,
+      when: () =>
+        versionsShown() &&
+        Boolean(
+          focused()?.matches(".lf-fp-version > :is(.lf-fp-item, .lf-fp-compare)") &&
+          standingCompare(),
+        ),
+      runKey: (binding) => {
+        const at = focused();
+        const [back, forward] = rowArrows(shownView() ?? host);
+        const row = standingVersion();
+        if (!at || !row) return;
+        const target =
+          binding === forward && at.matches(".lf-fp-item")
+            ? row.querySelector(":scope > .lf-fp-compare")
+            : binding === back && at.matches(".lf-fp-compare")
+              ? row.querySelector(":scope > .lf-fp-item")
+              : null;
+        if (target instanceof HTMLElement) {
+          focusDestination(target, "move");
+          rove(roveTargets(), target);
+        }
+      },
+    },
+    {
+      id: "panel.floating.versions.compare.rows",
+      keys: ["ArrowUp", "ArrowDown", "Home", "End"],
+      title: "move between versions",
+      touch: false,
+      travels: true,
+      when: () => versionsShown() && Boolean(focused()?.matches(".lf-fp-compare")),
+      runKey: (binding) => {
+        const rows = listRows();
+        const item = standingVersion()?.querySelector(":scope > .lf-fp-item");
+        const next =
+          binding === "Home"
+            ? rows[0]
+            : binding === "End"
+              ? rows.at(-1)
+              : item
+                ? clampedRow(rows, item, binding === "ArrowDown" ? 1 : -1, 0)
+                : rows[0];
+        if (next) {
+          focusDestination(next, "move");
+          scrollIntoView(next, { block: "nearest" });
+          rove(roveTargets(), next);
+        }
+      },
     },
   ]);
   keys(

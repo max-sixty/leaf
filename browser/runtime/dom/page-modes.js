@@ -3,8 +3,8 @@
  *
  * 1. View state (annotations hidden, pinned version, panel folded) persists across
  *    transitions and does not register here.
- * 2. Page modes (persistent: Draw, Design; one-shot: Target picker, Page search, Area
- *    capture) share one active slot: entering a mode exits any incompatible active mode
+ * 2. Page modes (persistent: Draw, Design, Comparison; one-shot: Target picker, Page
+ *    search, Area capture) share one active slot: entering a mode exits any incompatible active mode
  *    first and asks open views and floating bars to yield (`onPageModeEnter`), keeping
  *    every draft and stroke intact. Targeting modes (`target-picker`, `region-capture`)
  *    may nest inside Design mode (`nestIn`) so they keep Design mode's target set and

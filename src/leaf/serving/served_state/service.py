@@ -26,8 +26,6 @@ from leaf.base.files import (
 from leaf.base.rows import compact_activity
 from leaf.log.event_log import read_events
 from leaf.log.projection import page_reading
-from leaf.log.provenance import revision_places, saved_after
-from leaf.records.event_facts import EventFacts
 from leaf.records.revision_publication import Activation
 from leaf.records.revisioning import activate_source, held_activation
 from leaf.records.transaction import PageTransaction
@@ -295,13 +293,9 @@ class PageStateService:
             live = {key: context.presence[key] for key in presence_model.LIVE_FACTS}
         return row, reading, live
 
-    def page_comparison(
-        self, revision: int, through_seq: int, shown: int | None = None
-    ) -> dict:
+    def page_comparison(self, revision: int, through_seq: int) -> dict:
         """The `/api/view` answer: what a comparison with `revision` folds, its
-        document at the log boundary (`document.browser_document`), and, where the tab
-        compares it with the revision `shown`, the user's messages that waited while
-        the version `shown` was saved (`provenance.saved_after`)."""
+        document at the log boundary (`document.browser_document`)."""
         with self.source.state_read() as (context, _reading, _source_error):
             if context.active is None:
                 raise ValueError(missing_revision(self.page_dir))
@@ -315,17 +309,4 @@ class PageStateService:
                 revisions=read.revisions,
                 revision_reader=read.revision,
             )
-            waited = (
-                None
-                if shown is None
-                else saved_after(
-                    EventFacts(self.page_dir, read.events, read.registry),
-                    read.revision,
-                    revision_places(read.events),
-                    read.revisions,
-                    {version["revision"] for version in read.versions},
-                    revision,
-                    shown,
-                )
-            )
-        return {"document": browser_document(page), "saved_after": waited}
+        return {"document": browser_document(page)}

@@ -6819,11 +6819,14 @@ def test_enter_selects_the_match_while_a_change_to_the_page_searches_again(
     status = page.locator(".lf-page-search-status")
     # Run the held slices until the search lands on the first match, then change the
     # page's words and run them until the search starts again.
-    page.evaluate(
+    # The count draws a microtask after the slice that moves it, so each poll reads
+    # what the slice before it drew, and runs one more slice only where that wasn't it.
+    page.wait_for_function(
         """() => {
-          const status = document.querySelector(".lf-page-search-status");
-          while (!/ of /.test(status.textContent) && window.__held.length)
-            window.__held.shift()();
+          if (/ of /.test(document.querySelector(".lf-page-search-status").textContent))
+            return true;
+          window.__held.shift()?.();
+          return false;
         }"""
     )
     expect(status).to_have_text("1 of 1")
@@ -6836,10 +6839,10 @@ def test_enter_selects_the_match_while_a_change_to_the_page_searches_again(
     )
     page.wait_for_function(
         """() => {
-          const status = document.querySelector(".lf-page-search-status");
-          while (status.textContent !== "…" && window.__held.length)
-            window.__held.shift()();
-          return status.textContent === "…";
+          if (document.querySelector(".lf-page-search-status").textContent === "…")
+            return true;
+          window.__held.shift()?.();
+          return false;
         }"""
     )
     page.keyboard.press("Enter")
@@ -6872,11 +6875,14 @@ def test_a_step_back_past_the_first_search_match_stays_while_the_search_runs(
     page.get_by_role("searchbox", name="Search page text").fill("needle")
     status = page.locator(".lf-page-search-status")
     # Run the held slices until the search lands on the first match.
-    page.evaluate(
+    # The count draws a microtask after the slice that moves it, so each poll reads
+    # what the slice before it drew, and runs one more slice only where that wasn't it.
+    page.wait_for_function(
         """() => {
-          const status = document.querySelector(".lf-page-search-status");
-          while (!/ of /.test(status.textContent) && window.__held.length)
-            window.__held.shift()();
+          if (/ of /.test(document.querySelector(".lf-page-search-status").textContent))
+            return true;
+          window.__held.shift()?.();
+          return false;
         }"""
     )
     expect(status).to_have_text("1 of 1")

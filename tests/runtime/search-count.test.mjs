@@ -14,7 +14,11 @@ const said = (props) =>
   Effect.gen(function* () {
     const s = yield* Scene.make(SearchCount, props);
     const count = s.get(Locator.attr("role", "status"));
-    return [Locator.textOf(count), count.attrs?.["aria-label"], count.attrs?.["aria-busy"]];
+    return [
+      Locator.textOf(count),
+      count.attrs?.["aria-label"],
+      count.attrs?.["aria-busy"],
+    ];
   }).pipe(Effect.scoped, Effect.runSync);
 
 test("before a query the count says nothing", () => {

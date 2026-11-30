@@ -16,6 +16,7 @@ const press = (word) => ({ word, keys: [], run: () => {} });
 const CLOSE = press("Close");
 const NEXT_ON_ME = press("Next On Me");
 const NEXT_THREAD = press("Next thread");
+const REOPEN = press("Reopen");
 
 // The page's field at rest under a keyboard: nothing of the user's stands, so the
 // status claims it.
@@ -102,10 +103,26 @@ test("a walk's step takes the page field's words, and leaves a thread's Reply", 
   const goTo = readField(facts({ ...step, thread: true, goTo: "No visible threads" }));
   assert.deepEqual([goTo.says, goTo.end], ["notice", "Reply…"]);
   const resolved = readField(
-    facts({ thread: true, destination: () => leafSays("Reply to reopen…") }),
+    facts({
+      thread: true,
+      destination: () => leafSays("Reply to reopen…"),
+      threadPress: () => REOPEN,
+    }),
   );
   assert.deepEqual(
     [resolved.says, wordsText(resolved.words), resolved.end, resolved.offers],
+    ["turn", "", REOPEN, false],
+  );
+  const resolvedFallback = readField(
+    facts({ thread: true, destination: () => leafSays("Reply to reopen…") }),
+  );
+  assert.deepEqual(
+    [
+      resolvedFallback.says,
+      wordsText(resolvedFallback.words),
+      resolvedFallback.end,
+      resolvedFallback.offers,
+    ],
     ["turn", "", "Reply to reopen…", true],
   );
 });

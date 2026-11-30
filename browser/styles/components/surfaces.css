@@ -635,16 +635,14 @@ summary {
   --lf-msg-user-ink: var(--lf-ok-ink);
   --lf-msg-agent-ink: var(--lf-accent);
 }
-/* An open resolved thread recedes onto the settled ground and softens its ink and party
-   names toward settled ink (--lf-ink-2), keeping WCAG AA contrast in both schemes while
-   distinguishing settled threads from open ones at a glance. Focusing the reply box still
-   wakes the field up to --lf-card (response.css, floating-panel.css). */
+/* An open resolved thread recesses onto the settled surface while preserving
+   user-vs-agent formatting as an orthogonal axis: both message bands step below paper
+   with user staying one notch lighter than agent, party names keep their green/blue
+   hues, and prose steps down to --lf-ink-2. */
 .lf-page-thread[data-lf-resolved] {
   --lf-ground: var(--lf-settled-ground);
-  --lf-msg-user-ground: var(--lf-settled-ground);
+  --lf-msg-user-ground: var(--lf-settled-user-ground);
   --lf-msg-agent-ground: var(--lf-settled-ground);
-  --lf-msg-user-ink: color-mix(in oklab, var(--lf-ok-ink) 55%, var(--lf-ink-2));
-  --lf-msg-agent-ink: color-mix(in oklab, var(--lf-accent) 55%, var(--lf-ink-2));
   --lf-msg-ink: var(--lf-ink-2);
   color: var(--lf-ink-2);
 }

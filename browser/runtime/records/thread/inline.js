@@ -264,36 +264,42 @@ class ThreadSeat {
     // on that went, as its last thread reopened, hands them to that thread.
     const own = added.filter(({ messages }) => messages[0]?.author === "user");
     const start = own.length === 1 ? own[0] : added.length === 1 ? added[0] : null;
-    const started = drawn.find(({ descriptor }) => descriptor === start)?.view.node;
-    restoreFocus?.(
-      started && (() => this.#commands.reply.landSent(started)),
-      ...gathered,
-    );
-    // A thread the user was in that settling folded into the closed disclosure leaves
-    // them on its summary, whether the move kept them on the hidden thread or dropped
-    // them to the body, and the gesture's landing follows them there (`passOn`). One
-    // reopened out of it keeps them, as its card hands their place across its own
-    // render.
-    const now = focused();
-    const foldedThread =
-      fold &&
-      stoodIn &&
-      (fold.node.contains(stoodIn.node) ||
-        [...this.#folding.values()].some(({ node }) => node === stoodIn.node))
-        ? stoodIn
-        : null;
-    if (
-      fold &&
-      foldedThread &&
-      !fold.node.open &&
-      (!now ||
-        now === document.body ||
-        currentLocationIn(foldedThread.node) ||
-        (currentLocationIn(fold.node) && now !== fold.summary))
-    ) {
-      focusDestination(fold.summary, "return");
-      passOn(foldedThread.node, fold.summary);
-    }
+    const started = drawn.find(({ descriptor }) => descriptor === start)?.view;
+    // The landing on the thread the send started measures that thread, so it waits for
+    // the draw of its messages to commit (thread-card.js, `afterCommit`).
+    const land = () => {
+      restoreFocus?.(
+        started && (() => this.#commands.reply.landSent(started.node)),
+        ...gathered,
+      );
+      // A thread the user was in that settling folded into the closed disclosure leaves
+      // them on its summary, whether the move kept them on the hidden thread or dropped
+      // them to the body, and the gesture's landing follows them there (`passOn`). One
+      // reopened out of it keeps them, as its card hands their place across its own
+      // render.
+      const now = focused();
+      const foldedThread =
+        fold &&
+        stoodIn &&
+        (fold.node.contains(stoodIn.node) ||
+          [...this.#folding.values()].some(({ node }) => node === stoodIn.node))
+          ? stoodIn
+          : null;
+      if (
+        fold &&
+        foldedThread &&
+        !fold.node.open &&
+        (!now ||
+          now === document.body ||
+          currentLocationIn(foldedThread.node) ||
+          (currentLocationIn(fold.node) && now !== fold.summary))
+      ) {
+        focusDestination(fold.summary, "return");
+        passOn(foldedThread.node, fold.summary);
+      }
+    };
+    if (started) started.afterCommit(land);
+    else land();
     if (!batch) this.commit();
     return drawn;
   }

@@ -224,8 +224,8 @@ type ViewCommands = {
   read: Pick<ThreadCommands["read"], "observeMessage"> &
     Partial<Pick<ThreadCommands["read"], "observeFeedback" | "observeSummary">>;
   reaction: Omit<MessageCommands["reaction"], "actions">;
-  // The transcript's element, as the view draws it (`Transcript.attach`).
-  placed?: (node: HTMLElement) => void;
+  // Each draw of the transcript, as it commits (`Transcript.afterCommit`).
+  committed?: () => void;
 };
 
 const isObject = (value: unknown): value is object =>
@@ -940,9 +940,11 @@ function transcriptView(
   drawing: Extract<Drawing, { kind: "transcript" }>,
   commands: ViewCommands,
 ) {
-  const { placed } = commands;
+  const { committed } = commands;
   const transcript = h.div.class("lf-thread-transcript");
-  return (placed ? transcript.onMount(PlaceTranscript({ placed })) : transcript).children(
+  return (
+    committed ? transcript.onMount(ReportCommit({ drawing, committed })) : transcript
+  ).children(
     ...drawing.rows.map((row) => {
       if (row.kind === "face") return faceView(h, row, commands, drawing.surface);
       if (row.kind === "summary") return summaryView(h, row, commands);
@@ -1016,22 +1018,20 @@ const mountMessages = (
   heard: (event: ThreadMessagesEventType) => void,
 ) => mountChrome(ThreadMessages, props, container, { onEmit: heard });
 
-// The transcript's own element, which its owner reads where the view draws it.
-const PlaceTranscript = Mount.make(
-  "ThreadMessages.place",
+// Each drawing the transcript draws, reported as its draw commits: a Mount's args reach
+// it as the draw that gives them commits, and each drawing is new.
+const ReportCommit = Mount.make(
+  "ThreadMessages.commit",
   {
     args: {
-      placed: itself((value): value is (node: HTMLElement) => void =>
-        typeof value === "function",
-      ),
+      drawing: itself((value): value is Drawing => isObject(value)),
+      committed: itself((value): value is () => void => typeof value === "function"),
     },
-    beforeCommit: true,
   },
-  (node: HTMLElement, { placed }) =>
-    Effect.sync(() => {
-      placed(node);
-      return Component.noop;
-    }),
+  (_transcript: HTMLElement, _args, changes) =>
+    Stream.runForEach(changes, ({ committed }) => Effect.sync(committed)).pipe(
+      Effect.as(Component.noop),
+    ),
 );
 
 // What a press on one of a reply's reactions sends: the reaction's opposite state there.
@@ -1072,6 +1072,10 @@ export class Transcript {
   #rows: Row[] = [];
   // Each message folding away, by its key: its row as it last drew.
   #folding: Map<string, Extract<Row, { kind: "message" }>> = new Map();
+  // Whether a draw the transcript started has yet to commit, and what its owner reads
+  // of the transcript once it has (`afterCommit`).
+  #drawing = false;
+  #afterCommit: (() => void)[] = [];
   // The face each step is drawn as, by the step's key.
   #facing: Map<string, string> = new Map();
   // The folds the user, the browser's find or the transcript itself opened, by
@@ -1101,7 +1105,7 @@ export class Transcript {
     this.#viewCommands = {
       read: commands.read,
       reaction: messageCommands.reaction,
-      placed: (node) => this.attach(node),
+      committed: () => this.#committed(),
     };
     this.#drew = drew;
   }
@@ -1420,6 +1424,7 @@ export class Transcript {
     this.#facing = facing;
     this.#rows = this.#withFolds(rows);
     this.#drew(this.#props(this.#rows));
+    this.#drawing = true;
     // Which drawing holds each authored message's widgets, once this draw shows them.
     settleDrawn();
   }
@@ -1473,6 +1478,20 @@ export class Transcript {
         handle.retire();
         this.#handles.delete(key);
       }
+  }
+
+  /** Run `then` once the draw the transcript last started has committed, or at once
+   *  where none is pending, so what it reads of the transcript is what that draw left. */
+  afterCommit(then: () => void) {
+    if (this.#drawing) this.#afterCommit.push(then);
+    else then();
+  }
+
+  #committed() {
+    this.#drawing = false;
+    const reads = this.#afterCommit;
+    this.#afterCommit = [];
+    for (const read of reads) read();
   }
 
   retire() {

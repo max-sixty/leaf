@@ -163,7 +163,7 @@ import { authoredTitle } from "../../base/tab-title.js";
 import { NEWS_ROOM, NewsNotice, threadChange } from "./held-news.js";
 import { ReplyContinuity } from "./reply-continuity.js";
 import { Transcript } from "./transcript.js";
-import { afterDraw, mountChrome } from "../../readings/effect-root.js";
+import { mountChrome } from "../../readings/effect-root.js";
 import { NextUnread, ThreadCardView, ThreadSettlement } from "./thread-view.js";
 import { partTrail } from "./placement.js";
 import { addressableLabel } from "../../readings/addressable-names.js";
@@ -697,6 +697,12 @@ export class ThreadView {
     return this.#transcript.node;
   }
 
+  /** Run `then` once the draw of the thread's messages this view last started has
+   *  committed, as what reads the view after a presentation does (inline.js). */
+  afterCommit(then) {
+    this.#transcript.afterCommit(then);
+  }
+
   get #fold() {
     return this.#foldedInto && !this.#foldedInto.open ? this.#foldedInto : null;
   }
@@ -804,6 +810,11 @@ export class ThreadView {
   }
 
   #drawnWith = null;
+  // What a paint reads before the transcript's next commit, for the reads that follow
+  // that commit (`#paint`).
+  #placeRead = false;
+  #place = null;
+  #restoreFocus = null;
   // Counts the paints, so only the latest's reading of its draw runs (`#paint`).
   #paints = 0;
 
@@ -838,21 +849,30 @@ export class ThreadView {
       this.#view = mountChrome(ThreadCardView, this.#props(), this.node, {
         onEmit: (event) => this.#heard(event),
       });
+      // The transcript's element, which the view drew as it mounted.
+      const transcript = this.node.querySelector(
+        ":scope > .lf-thread-view .lf-thread-transcript",
+      );
+      if (transcript) this.#transcript.attach(transcript);
     }
     // Capture the current words only when news starts waiting, before its update
     // removes a receipt. This allocation lives with the held view, not its reading.
     if (!lined && model.news && !prior?.news)
       this.#retainHeaderSlot({ observe: false });
     // The rewrites the user has open, and the messages leaving, change their own room.
-    const bodyPlace = published
-      ? this.#continuity.before([
-          ...this.#transcript.views.flatMap((view) =>
-            view.editing && view.node ? [view.node] : [],
-          ),
-          ...this.#transcript.leaving(model),
-        ])
-      : null;
-    const restoreFocus = placing ? null : holdFocus(this.node);
+    // The room is read before the first published paint since the transcript's last
+    // commit, and kept once that commit lands, whichever paint ends with it; so is the
+    // user's place.
+    if (published && !this.#placeRead) {
+      this.#placeRead = true;
+      this.#place = this.#continuity.before([
+        ...this.#transcript.views.flatMap((view) =>
+          view.editing && view.node ? [view.node] : [],
+        ),
+        ...this.#transcript.leaving(model),
+      ]);
+    }
+    this.#restoreFocus ??= placing ? null : holdFocus(this.node);
     this.#model = model;
     const change = prior && scroller ? threadChange(prior, model) : null;
     const box = scroller?.(this.#transcript.node) ?? null;
@@ -929,12 +949,17 @@ export class ThreadView {
     // keeps no room for its reply, as it read none before the paint; reading the room
     // after the draw would lay the page out once for each such card.
     const standing = this.node.isConnected;
-    afterDraw(() => {
+    this.#transcript.afterCommit(() => {
       if (painted !== this.#paints || !this.#received) return;
+      const place = this.#place;
+      const restoreFocus = this.#restoreFocus;
+      this.#place = null;
+      this.#placeRead = false;
+      this.#restoreFocus = null;
       if (!lined && this.#model.news)
         measure(this.node, () => this.#retainHeaderSlot());
       else this.#releaseHeaderSlot();
-      if (standing) this.#continuity.after(bodyPlace);
+      if (standing) this.#continuity.after(place);
       else this.#continuity.release();
       // A page thread whose render took the user's place puts them in its reply, or on
       // the thread itself.
@@ -986,7 +1011,7 @@ export class ThreadView {
   // this (the header).
   settled() {
     // The answer stands in the transcript once its draw has committed (transcript.js).
-    afterDraw(() => this.#fitAnswer());
+    this.#transcript.afterCommit(() => this.#fitAnswer());
     const { head, line } = this.#outlets;
     if (this.#unreadAsked || (!head?.unread && !line)) return;
     this.#unreadAsked = true;
@@ -1135,7 +1160,7 @@ export class ThreadView {
       this.repaint();
       // New reply stands in the transcript once that draw has committed (transcript.js),
       // and the glide reads its ground.
-      afterDraw(() => {
+      this.#transcript.afterCommit(() => {
         if (
           this.#waiting !== next ||
           waiting ||

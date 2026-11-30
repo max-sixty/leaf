@@ -871,10 +871,10 @@ function summaryView(h, summary, commands) {
 }
 
 function transcriptView(h, drawing, commands) {
-  const { placed } = commands;
+  const { committed } = commands;
   const transcript = h.div.class("lf-thread-transcript");
   return (
-    placed ? transcript.onMount(PlaceTranscript({ placed })) : transcript
+    committed ? transcript.onMount(ReportCommit({ drawing, committed })) : transcript
   ).children(
     ...drawing.rows.map((row) => {
       if (row.kind === "face") return faceView(h, row, commands, drawing.surface);
@@ -946,20 +946,20 @@ let nextTranscript = 0;
 const mountMessages = (container, props, heard) =>
   mountChrome(ThreadMessages, props, container, { onEmit: heard });
 
-// The transcript's own element, which its owner reads where the view draws it.
-const PlaceTranscript = Mount.make(
-  "ThreadMessages.place",
+// Each drawing the transcript draws, reported as its draw commits: a Mount's args reach
+// it as the draw that gives them commits, and each drawing is new.
+const ReportCommit = Mount.make(
+  "ThreadMessages.commit",
   {
     args: {
-      placed: itself((value) => typeof value === "function"),
+      drawing: itself((value) => isObject(value)),
+      committed: itself((value) => typeof value === "function"),
     },
-    beforeCommit: true,
   },
-  (node, { placed }) =>
-    Effect.sync(() => {
-      placed(node);
-      return Component.noop;
-    }),
+  (_transcript, _args, changes) =>
+    Stream.runForEach(changes, ({ committed }) => Effect.sync(committed)).pipe(
+      Effect.as(Component.noop),
+    ),
 );
 
 // What a press on one of a reply's reactions sends: the reaction's opposite state there.
@@ -993,6 +993,10 @@ export class Transcript {
   #rows = [];
   // Each message folding away, by its key: its row as it last drew.
   #folding = new Map();
+  // Whether a draw the transcript started has yet to commit, and what its owner reads
+  // of the transcript once it has (`afterCommit`).
+  #drawing = false;
+  #afterCommit = [];
   // The face each step is drawn as, by the step's key.
   #facing = new Map();
   // The folds the user, the browser's find or the transcript itself opened, by
@@ -1008,7 +1012,7 @@ export class Transcript {
     this.#viewCommands = {
       read: commands.read,
       reaction: messageCommands.reaction,
-      placed: (node) => this.attach(node),
+      committed: () => this.#committed(),
     };
     this.#drew = drew;
   }
@@ -1306,6 +1310,7 @@ export class Transcript {
     this.#facing = facing;
     this.#rows = this.#withFolds(rows);
     this.#drew(this.#props(this.#rows));
+    this.#drawing = true;
     // Which drawing holds each authored message's widgets, once this draw shows them.
     settleDrawn();
   }
@@ -1359,6 +1364,20 @@ export class Transcript {
         handle.retire();
         this.#handles.delete(key);
       }
+  }
+
+  /** Run `then` once the draw the transcript last started has committed, or at once
+   *  where none is pending, so what it reads of the transcript is what that draw left. */
+  afterCommit(then) {
+    if (this.#drawing) this.#afterCommit.push(then);
+    else then();
+  }
+
+  #committed() {
+    this.#drawing = false;
+    const reads = this.#afterCommit;
+    this.#afterCommit = [];
+    for (const read of reads) read();
   }
 
   retire() {

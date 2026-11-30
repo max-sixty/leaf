@@ -640,12 +640,12 @@ test("pending thread gestures fold in the order the user made them, as the log w
   for (const gesture of [reply, rewrite, keep, undo, resolve, unresolve])
     assert.equal(fold({ attention: asks }, gesture).attention, asks, gesture.id);
   // A resolve after a turn closes the thread the turn reopened, and a turn after a
-  // resolve reopens it, a reaction as words do.
+  // resolve reopens it, while a reaction leaves it closed.
   const closed = { author: "user", pending: true };
   const resolved = { resolved: { id: "closed", kind: "resolve", author: "user" } };
   assert.deepEqual(fold({}, rewrite, resolve).resolved, closed);
   assert.equal(fold(resolved, resolve, reply).resolved, null);
-  assert.equal(fold({}, resolve, keep).resolved, null);
+  assert.deepEqual(fold({}, resolve, keep).resolved, closed);
   assert.equal(fold(resolved, unresolve).resolved, null);
   // Taking back the resolve that closed the thread reopens it; taking back anything
   // else leaves it closed.

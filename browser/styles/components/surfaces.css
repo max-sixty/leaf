@@ -438,37 +438,48 @@ summary {
 }
 /* A whole thread a widget seats in its own flow (`data-lf-thread-surface`,
    records/thread/surfaces.js) stands as a card in the margin card's face
-   (annotation-chrome.css, `.lf-margin-preview-card`): its frame, corners and inset,
-   and the margin card's reply field and words (response.css), so a thread looks the
-   same under a diff's line as beside a paragraph. As the margin card takes the box its
-   placement gives and the ground of the page it stands on, a seated card fills the box
-   its outlet gives and stands on the ground its host declares (`--lf-ground`), so any
-   widget can seat it in whatever shape it has (the user's choice); the widget's sheet
-   places the outlet and draws nothing of the card. The card is the thread's one frame,
-   as the margin card is, and its words end as far inside it as they start. Focus
-   within it paints no ground; focus on the thread itself rings the card's edge, on a
-   ring overlay (`.lf-ring-overlay`, above), whose ring comes after every row in tree
-   order and so paints over the positioned ones without a z-index that would also lift
-   it over the page. The frame is a shadow inside the edge rather than a border, since
-   a resolved card gives its room back by folding (records/thread/inline.js), and a border
-   keeps its last pixel until the fold ends. A seat's cards stand a gap apart; between
-   live neighbors may stand the inert pixels of one folding away. The comment box the
-   seat opens under them stands that gap below them too, where the card it becomes
-   will: flush, a card's reply box and the comment box under it read as two fields of
-   one conversation.
+   (annotation-chrome.css, `.lf-margin-preview-card`): its frame, corners, inset and
+   preferred measure (`--lf-thread-card`), and the margin card's reply field and words
+   (response.css), so a thread looks and wraps the same under a diff's line as beside a
+   paragraph. Each seated card (open or resolved) and its inline comment box cap at
+   `--lf-thread-card` rather than stretching to fill a wider outlet, keeping the frame,
+   prose, reply box and controls aligned on wide hosts. The card stands on the ground
+   its host declares (`--lf-ground`), clips its message bands to its rounded corners
+   (`overflow: clip`), and draws its 1px frame as an inset shadow on its `::after`
+   overlay so message grounds never notch the curved corners and a resolved card still
+   folds cleanly to 0px (`records/thread/inline.js`). Focus within it paints no ground;
+   focus on the thread itself rings the card's edge on that same `::after` overlay
+   (`.lf-ring-overlay`), whose ring comes after every row in tree order and so paints
+   over the positioned ones without a z-index that would also lift it over the page.
+   A seat's cards stand a gap apart; between live neighbors may stand the inert pixels
+   of one folding away. The comment box the seat opens under them stands that gap below
+   them too, where the card it becomes will: flush, a card's reply box and the comment
+   box under it read as two fields of one conversation.
    Rejected: an unframed thread that wore a quiet ground and an inset ring while it
    held focus, a frame drawn only on focus with the words running into its ring; a
    widget setting the thread's insets and measure in its own sheet, which drew the
-   thread differently in each widget; a card painted in the page's paper at the
-   margin card's measure, which stood on a diff's white code as a box of another
-   colour with the row's end empty beside it; and a frameless band across the host,
-   which no longer read as the margin card. */
+   thread differently in each widget; a card painted in the page's paper on a diff's
+   white code; and a frameless band across the host, which no longer read as the margin
+   card. */
+[data-lf-thread-surface] > .lf-page-thread,
+[data-lf-thread-surface] > .lf-resolved-threads > .lf-page-thread,
+[data-lf-thread-surface] > .lf-fab-bar {
+  max-inline-size: var(--lf-thread-card);
+}
 [data-lf-thread-surface] > .lf-page-thread,
 [data-lf-thread-surface] > .lf-resolved-threads > .lf-page-thread {
+  overflow: clip;
   padding: var(--lf-thread-frame);
   border-radius: var(--lf-r-l);
-  box-shadow: inset 0 0 0 1px var(--lf-border);
   background: var(--lf-ground);
+}
+[data-lf-thread-surface] > .lf-page-thread::after,
+[data-lf-thread-surface] > .lf-resolved-threads > .lf-page-thread::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px var(--lf-border);
 }
 /* A forced palette drops shadows, so there the frame is an outline on the card's edge. */
 @media (forced-colors: active) {
@@ -478,59 +489,21 @@ summary {
     outline-offset: 0px;
   }
 }
-/* However wide the box its host gives, each message keeps the width it has in a margin
-   card at the card's own width, so a reply wraps where it would beside a passage; its
-   head, and the thread's controls on it, keep the card's whole width. The reply box
-   runs to the card's sides and foot, as a margin card's does (response.css), and its
-   words still wrap where they would in a margin card at the measure, as they will once
-   sent. Past them it keeps the room by which it is wider than that card's reply box,
-   whose words' box is the measure less two borders, the card's and its own, and the
-   card's padding on each side. A step's words keep the messages' width, and a
-   summary's that width less the inset its region keeps at their end rather than room
-   for Send. The comment box the seat opens keeps the row too, its field at the card's
-   padding (response.css, `.lf-fab-bar[data-lf-presentation="inline"]`), and its words
-   end where the message they become will, `--lf-comment-text-end` inside the column:
-   past its own end inset it keeps the room by which its field is wider than the
-   column. */
-[data-lf-thread-surface] {
-  --lf-seat-column: calc(var(--lf-thread-card) - 2 * var(--lf-thread-frame));
-}
-/* A seat's messages paint their ground out to the card's sides and down to its foot,
-   inside its frame's 1px line (`--lf-transcript-start`, below), but not up into its
-   top padding, where the frame's corners curve in further than the line. */
+/* A seat's messages paint their ground out to the card's sides, top and foot, inside
+   its frame's 1px line (`--lf-transcript-start`, below); the card clips them to its
+   rounded corners and paints its 1px frame over them on `::after`. */
 [data-lf-thread-surface] .lf-thread-transcript {
   --lf-transcript-start: calc(
     var(--lf-thread-text-inset) + var(--lf-thread-frame) - 1px
   );
   --lf-transcript-end: calc(var(--lf-thread-frame) - 1px);
+  --lf-transcript-top: calc(var(--lf-thread-frame) - 1px);
   --lf-transcript-foot: calc(var(--lf-thread-frame) - 1px);
-}
-[data-lf-thread-surface] .lf-msg-body {
-  max-inline-size: calc(var(--lf-seat-column) - var(--lf-thread-text-inset));
-}
-[data-lf-thread-surface] .lf-thread-working-words {
-  max-inline-size: calc(
-    var(--lf-seat-column) - var(--lf-thread-text-inset) - var(--lf-msg-text-end, 0px)
-  );
-}
-[data-lf-thread-surface] .lf-summary-text {
-  max-inline-size: calc(var(--lf-seat-column) - 2 * var(--lf-thread-text-inset));
 }
 [data-lf-thread-surface] .lf-thread-reply {
   margin-inline: calc(-1 * var(--lf-thread-pad));
   margin-block: calc(var(--lf-msg-gap) - var(--lf-thread-pad))
     calc(-1 * var(--lf-thread-pad));
-}
-[data-lf-thread-surface] .lf-thread-reply .lf-compose-field > leaf-text {
-  padding-inline-end: max(
-    var(--lf-compose-pad-inline-start),
-    100% - var(--lf-thread-card) + 4px + var(--lf-compose-pad-inline-start)
-  );
-}
-[data-lf-thread-surface] > .lf-fab-bar leaf-text.lf-fab-input {
-  padding-inline-end: calc(
-    var(--lf-comment-text-end) - 1px + max(0px, 100% - var(--lf-seat-column))
-  );
 }
 .lf-page-thread::after {
   border-radius: inherit;

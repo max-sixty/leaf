@@ -94,6 +94,26 @@ def test_new_words_reopen_a_thread_without_settling_a_newer_user_turn(page_dir):
     assert threads["question"]["resolved"]["id"] == closed["id"]
 
 
+def test_a_reaction_leaves_a_closed_thread_closed_and_owing_nothing(page_dir):
+    """The user's reaction in a thread the agent resolved, as a tab that has not yet
+    drawn the resolve can send it, keeps the thread closed, so the request the resolve
+    answered for stays answered."""
+    publish(page_dir)
+    append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "id": "question", "author": "user", "text": "Why?"},
+    )
+    note = thread_model.post_reply(page_dir, {"parent": "question"}, "The lede says.")
+    thread_model.cmd_resolve(page_dir, "question")
+    append_carried_log_record(
+        page_dir,
+        {"kind": "reply", "parent": note["id"], "author": "user", "emoji": "👍"},
+    )
+    threads = event_folds_model.build_threads(events_model.read_events(page_dir), {})
+    assert threads["question"]["resolved"] is not None
+    assert event_folds_model.owed_turns(threads["question"]) == []
+
+
 def test_late_answer_to_a_thread_widget_reopens_without_repeating_its_obligation(
     server, page_dir
 ):

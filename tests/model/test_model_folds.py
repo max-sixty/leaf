@@ -176,7 +176,7 @@ def test_a_message_taken_back_keeps_no_rewrite_of_it():
                     "kind": "reply",
                     **AGENT,
                     "parent": "e3",
-                    "responds": "e3",
+                    "responds": "e2",
                     "text": ".",
                 },
                 {"kind": "undo", "undoes": "e3"},

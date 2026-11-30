@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate as afterTask } from "node:timers/promises";
 import { servedReading, servedThread, servedWorkflow } from "../served.mjs";
 
 const { foldThreads, moved, readThreadRecords } =
@@ -10,7 +11,6 @@ const { authoredSettled, threadName, prepareAuthoredMessage, messageReading } =
 const { loadMarkdown } = await import("/runtime/lib/markdown.js");
 const { createThreadDestinations } =
   await import("/runtime/records/thread/destination.js");
-const { afterDraw } = await import("/runtime/readings/effect-root.js");
 
 test("Thread destinations without a page preview retain canonical targets and shadow-held identity", async () => {
   const owner = document.createElement("div");
@@ -630,7 +630,7 @@ test("a thread commits when drawn, and abandoned renders call nothing", async (t
     const painted = accepted.paint();
     // The callback follows the thread's draw, and the draws that move the widgets of
     // its messages, before asynchronous preparation.
-    await new Promise((committed) => afterDraw(committed));
+    await afterTask();
     await authoredSettled();
     assert.equal(drawn.at(-1).captured, "later navigation");
     assert.match(drawn.at(-1).text, /Drawn answer/);

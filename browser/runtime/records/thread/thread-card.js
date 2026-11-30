@@ -509,17 +509,16 @@ const REPLY_BOX = ".lf-thread-reply-box";
 // changed reference by `Equal.equals`, which would walk the node's fields.
 const node = (held) => held && Equal.byReferenceUnsafe(held);
 
-// A part standing apart while it has props: a root in its box, drawn again with each,
-// and closed once it has none.
-
-function standApart(root, props, mount) {
+// A part standing apart while it has props: a view in its box, drawn with each, and
+// closed once it has none.
+function standApart(view, props, mount) {
   if (!props) {
-    root?.close();
+    view?.close();
     return null;
   }
-  if (!root) return mount(props);
-  root.root.setProps(props);
-  return root;
+  const standing = view ?? mount();
+  void standing.draw(props);
+  return standing;
 }
 
 // The settlement as the view draws it: Reopen on a resolved thread, naming who resolved
@@ -659,7 +658,7 @@ export class ThreadView {
       pressedNewReply: () => this.#showAnswer(),
       drew: (props) => {
         this.#transcriptProps = props;
-        this.#drawView();
+        return this.#drawView();
       },
     });
     this.#transcriptProps = this.#transcript.props;
@@ -700,10 +699,10 @@ export class ThreadView {
     return this.#transcript.node;
   }
 
-  /** Run `then` once the draw of the thread's messages this view last started has
-   *  committed, as what reads the view after a presentation does (inline.js). */
-  afterCommit(then) {
-    this.#transcript.afterCommit(then);
+  /** Resolves once the draw of the thread's messages this view last started has
+   *  committed, as what reads the view after a presentation waits for (inline.js). */
+  committed() {
+    return this.#transcript.committed();
   }
 
   get #fold() {
@@ -850,9 +849,10 @@ export class ThreadView {
         lined,
         scrolls: Boolean(scroller),
       };
-      this.#view = mountChrome(ThreadCardView, this.#props(), this.node, {
+      this.#view = mountChrome(ThreadCardView, this.node, {
         onEmit: (event) => this.#heard(event),
       });
+      void this.#view.draw(this.#props());
       // The transcript's element, which the view drew as it mounted.
       const transcript = this.node.querySelector(
         ":scope > .lf-thread-view .lf-thread-transcript",
@@ -935,7 +935,7 @@ export class ThreadView {
       arrived: Boolean(prior),
       awaited: this.#waiting ? { label: this.#waiting.label } : null,
     });
-    this.#drawView();
+    void this.#drawView();
     this.#drawApart(lined ? settlement : null);
     setChildren(this.#apart.reply, replyApart ? [this.#reply.node] : []);
     // The reply row lands in the view that takes it within the task, ahead of the draw
@@ -955,7 +955,7 @@ export class ThreadView {
     // keeps no room for its reply, as it read none before the paint; reading the room
     // after the draw would lay the page out once for each such card.
     const standing = this.node.isConnected;
-    this.#transcript.afterCommit(() => {
+    void this.#transcript.committed().then(() => {
       if (painted !== this.#paints || !this.#received) return;
       const place = this.#place;
       const restoreFocus = this.#restoreFocus;
@@ -1017,7 +1017,7 @@ export class ThreadView {
   // this (the header).
   settled() {
     // The answer stands in the transcript once its draw has committed (transcript.js).
-    this.#transcript.afterCommit(() => this.#fitAnswer());
+    void this.#transcript.committed().then(() => this.#fitAnswer());
     const { head, line } = this.#outlets;
     if (this.#unreadAsked || (!head?.unread && !line)) return;
     this.#unreadAsked = true;
@@ -1051,8 +1051,9 @@ export class ThreadView {
     };
   }
 
+  // Draws the view again, and gives that draw's promise.
   #drawView() {
-    this.#view?.root.setProps(this.#props());
+    return this.#view?.draw(this.#props()) ?? Promise.resolve(true);
   }
 
   // Each part its container stands apart, while it shows (`ThreadOutlets`, `head`), a
@@ -1064,18 +1065,18 @@ export class ThreadView {
     roots.news = standApart(
       roots.news,
       lined && news ? { news, primary: false, reflows: false, header: null } : null,
-      (props) => mountChrome(NewsNotice, props, this.#apart.news),
+      () => mountChrome(NewsNotice, this.#apart.news),
     );
-    roots.controls = standApart(roots.controls, settlement, (props) =>
-      mountChrome(ThreadSettlement, props, this.#apart.controls),
+    roots.controls = standApart(roots.controls, settlement, () =>
+      mountChrome(ThreadSettlement, this.#apart.controls),
     );
     roots.unread = standApart(
       roots.unread,
       lined && this.#unreadSeat
         ? { left: (threadNamed(key)?.unread.length ?? 0) > 0 }
         : null,
-      (props) =>
-        mountChrome(NextUnread, props, this.#apart.unread, {
+      () =>
+        mountChrome(NextUnread, this.#apart.unread, {
           onEmit: () => void this.#commands.read.firstUnread(this.#model.key),
         }),
     );
@@ -1168,7 +1169,7 @@ export class ThreadView {
       this.repaint();
       // New reply stands in the transcript once that draw has committed (transcript.js),
       // and the glide reads its ground.
-      this.#transcript.afterCommit(() => {
+      void this.#transcript.committed().then(() => {
         if (
           this.#waiting !== next ||
           waiting ||
@@ -1255,7 +1256,7 @@ export class ThreadView {
     this.#newsHeader = header;
     if (!this.#viewProps) return;
     this.#viewProps = { ...this.#viewProps, newsHeader: header };
-    this.#drawView();
+    void this.#drawView();
   }
 
   #releaseHeaderItems() {
@@ -1380,7 +1381,7 @@ export class ThreadView {
       this.#quote = quote;
       if (!this.#viewProps) return;
       this.#viewProps = { ...this.#viewProps, ...this.#quoteProps() };
-      this.#drawView();
+      void this.#drawView();
     });
   }
 

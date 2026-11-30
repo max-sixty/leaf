@@ -8,7 +8,6 @@ import { under, renderedUnder, shadowHost } from "../../lib/shadow-tree.js";
 import { ThreadView, threadReading } from "./thread-card.js";
 import { HOLDS, authoredSettled, messageReading } from "./messages.js";
 import { MessageAlone } from "./transcript.js";
-import { afterDraw } from "../../readings/effect-root.js";
 import { createReplyView } from "./replies.js";
 import { keeps } from "../../lib/keeps.js";
 import { generatedElement } from "../../dom/widget-elements.js";
@@ -139,7 +138,7 @@ export function createPrimaryReader(
               )),
       };
     },
-    () => void update().catch(() => {}),
+    () => update().catch(() => {}),
   );
   let shown = new Map();
   // The thread as a whole where the presentation draws one around its parts, as the
@@ -440,7 +439,7 @@ export function createPrimaryReader(
               // Draws the message again, as its rewrite opens or closes, the thread's
               // notice in its head.
               draw() {
-                alone.present(this.reading, this.news);
+                return alone.present(this.reading, this.news);
               },
               dispose: () => alone.retire(),
             };
@@ -517,6 +516,7 @@ export function createPrimaryReader(
     // of the document read no room for its held news beside its first head, its notice
     // standing at the head's start until a later frame moved it to its place
     // (thread-card.js, `#retainHeaderSlot`).
+    const draws = [];
     for (const { item, view, reading } of drawing) {
       if (view.kind === "thread") {
         if (item.kind === "thread") {
@@ -541,6 +541,7 @@ export function createPrimaryReader(
         }
         view.present(reading);
         view.commit();
+        draws.push(view.committed());
       } else {
         keeps(view.node, "data-lf-thread", item.thread.id);
         keeps(view.node, "data-lf-attempt", item.thread.root.attempt ?? null);
@@ -552,7 +553,7 @@ export function createPrimaryReader(
         if (view.kind === "message") {
           view.reading = messageModel(item.thread, view.messageKey);
           view.news = notice;
-          view.draw();
+          draws.push(view.draw());
         } else if (notice) {
           view.notice.set(notice);
           if (view.notice.node.parentNode !== view.node)
@@ -570,7 +571,7 @@ export function createPrimaryReader(
     // (transcript.js): it becomes the held-news baseline and its presentation can land
     // it before the next frame. Widget preparation is separate readiness; waiting for
     // it cannot postpone what these words already drew.
-    await new Promise((committed) => afterDraw(committed));
+    await Promise.all(draws);
     // The widgets of the messages it drew stand in it, or in the drawing that holds them.
     await authoredSettled();
     drawn();

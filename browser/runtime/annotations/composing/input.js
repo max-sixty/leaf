@@ -104,7 +104,7 @@ import {
 import { html, render, nothing } from "/vendor/lit.js";
 import { Equal } from "/vendor/effect-ui.js";
 import { signal, computed, effect, untracked } from "/vendor/signals-core.js";
-import { afterDraw, mountChrome } from "../../readings/effect-root.js";
+import { mountChrome } from "../../readings/effect-root.js";
 import "./text-field.js";
 import { followBoxGrowth, readBoxPlace } from "../../records/thread/reply-landing.js";
 import {
@@ -112,7 +112,6 @@ import {
   focusDestination,
   focused,
   focusRevision,
-  holdFocus,
 } from "../../dom/focus.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 
@@ -462,7 +461,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
         context: thumbnail.context,
       };
     };
-    // The frame and the rewrite's Send, mounted by the first paint.
+    // The frame and the rewrite's Send, made by the first paint.
     let frame = null;
     let seatedSend = null;
     // The picture `addMedia` attached to a sent message since the last paint, which the
@@ -471,13 +470,13 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     let revealing = null;
     // A frame that fails takes its nodes away, so the editor, words and all, goes back
     // where the seat stands.
-    const mountFrame = (props) =>
-      mountChrome(CompositionFrame, props, seat, {
+    const mountFrame = () =>
+      mountChrome(CompositionFrame, seat, {
         onEmit: heard,
         onFailure: () => seat.parentNode && move(seat.parentNode, ta, seat),
       });
-    const mountSend = (props, into) =>
-      mountChrome(SendSeat, props, into, { onEmit: () => pressed() });
+    const mountSend = (into) =>
+      mountChrome(SendSeat, into, { onEmit: () => pressed() });
     function heard(event) {
       if (event._tag === "RequestedSend") pressed(event.alternate);
       else if (event._tag === "RequestedUncover") uncover();
@@ -485,13 +484,11 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       else if (event._tag === "RequestedUndoStroke") mediaActions?.undoStroke();
       else mediaActions?.removeDrawing();
     }
-    // Once the draw a paint started has committed: a control of the box the user was on
-    // that the draw hid or took away hands them back to the words (`held`, taken before
-    // the paint gave the draw its props), and the keys the draw's controls carry are
-    // painted again.
-    const afterPaint = (held) =>
-      afterDraw(() => {
-        held?.(ta);
+    // Once the draws a paint started have committed, the keys their controls carry are
+    // painted again. A control of the box the user was on that a draw hid or took away
+    // hands them back to the words (readings/effect-root.js, `mountChrome`).
+    const afterPaint = (draws) =>
+      void Promise.all(draws).then(() => {
         paintKeysWithin(seat);
         if (submitIn) paintKeysWithin(submitIn);
       });
@@ -621,22 +618,15 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       };
       // A drawing taken off lets its thumbnail go.
       if (!props.drawing) thumbnail = null;
-      const on = focused();
-      const held =
-        on && on !== ta
-          ? (holdFocus(seat) ?? (sendSeat ? holdFocus(sendSeat) : null))
-          : null;
-      if (frame) frame.root.setProps(props);
-      else frame = mountFrame(props);
+      const draws = [(frame ??= mountFrame()).draw(props, ta)];
       // A picture attached since the last paint comes into view, once these props draw
       // it, unless the user has moved on since they attached it.
-      if (revealing?.mayReveal()) frame.root.send(attachedPicture(revealing.index));
+      if (revealing?.mayReveal())
+        draws.push(frame.send(attachedPicture(revealing.index), ta));
       revealing = null;
-      if (sendSeat) {
-        if (seatedSend) seatedSend.root.setProps(sendProps);
-        else seatedSend = mountSend(sendProps, sendSeat);
-      }
-      afterPaint(held);
+      if (sendSeat)
+        draws.push((seatedSend ??= mountSend(sendSeat)).draw(sendProps, ta));
+      afterPaint(draws);
     };
     // The box paints once in each microtask that asks for it, as a Lit view updates, so
     // the changes a script makes paint once, as they end. A signal the last paint read

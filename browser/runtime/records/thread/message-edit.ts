@@ -131,7 +131,6 @@ import { retainUserIntent } from "../../dom/user-intent.js";
 import { offer, offerAction } from "../../lib/controls.js";
 import { raiseError } from "../../transport/errors.js";
 import { signal } from "/vendor/signals-core.js";
-import { afterDraw } from "../../readings/effect-root.js";
 import type { MessageHandle } from "./messages.js";
 import type { createThreadActions } from "./actions.js";
 import type { WireInput } from "../composition-input.js";
@@ -152,6 +151,8 @@ type EditorCommands = {
   land: () => unknown;
   saved: () => unknown;
   paint: () => void;
+  // Resolves once the draw of the message's view last started has committed.
+  committed: () => Promise<unknown>;
   previous: () => MessageHandle | null;
   reveal: (caretLine: Element) => void;
 };
@@ -378,6 +379,7 @@ export class MessageEditor {
       land,
       saved,
       paint,
+      committed,
       previous,
       reveal,
     }: EditorCommands,
@@ -486,7 +488,7 @@ export class MessageEditor {
       if (this.#walked) return leave(true, { says });
       const message = this.node.closest(".lf-msg");
       leave(true, { landing: null, says });
-      afterDraw(() => {
+      void committed().then(() => {
         if (!toEdit(message)) land();
       });
     };
@@ -499,7 +501,7 @@ export class MessageEditor {
       if (unchanged()) return close();
       const message = this.node.closest(".lf-msg");
       leave(false, { landing: null });
-      afterDraw(() => toEdit(message));
+      void committed().then(() => toEdit(message));
       notice("Edit kept");
     };
     // Making way for another rewrite, as ↑ to an earlier message or opening one

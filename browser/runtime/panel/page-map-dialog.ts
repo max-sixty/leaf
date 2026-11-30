@@ -15,10 +15,12 @@
    Where the user goes as the map opens and as they step from the search into the rows
    is the component's to say, with `HtmlCommand` on its refs, which runs once the draw
    the same message caused has committed. A refresh the entries start while the map
-   stands is the owner's draw, so the owner holds the row the user is on, and their
-   reading place in the list, around it, and lets go once that draw has committed
-   (`afterDraw`). The view draws outside the tracking of the paint that refreshes the
-   map, so what the owner gives it is read there, a thread's heading included, and a
+   stands is the owner's draw, which keeps the row the user is on as every draw of a
+   chrome view does, handing them to the search where the refresh took that row
+   (readings/effect-root.js, `mountChrome`), and the owner holds their reading place in
+   the list around it until that draw has committed. The view draws outside the
+   tracking of the paint that refreshes the map, so what the owner gives it is read
+   there, a thread's heading included, and a
    contributed control's host attributes, command scope and receipts, which the
    contribution owner's writers (features/contribution-controls.js) write as they do on
    the margin's retained controls, are written from each row's Mount, in an effect that
@@ -72,7 +74,6 @@ import {
   focusDestination,
   focused,
   handBack,
-  holdFocus,
   openLayer,
   openerOf,
 } from "../dom/focus.js";
@@ -97,8 +98,7 @@ import {
   trackContributionControl,
 } from "../features/contribution-controls.js";
 import { railStands } from "../readings/content-layout.js";
-import { afterDraw, mountChrome } from "../readings/effect-root.js";
-import type { Renderer } from "@effect/ui";
+import { mountChrome, type ChromeView } from "../readings/effect-root.js";
 import { effect as watch } from "/vendor/signals-core.js";
 
 import { contributionItemKey, KINDS } from "../base/contribution-model.js";
@@ -576,11 +576,8 @@ export function createPageMapDialog({
   // The component, and the nodes its first draw made that the owner reads: the list,
   // which scrolls, and the search, where focus goes when a refresh takes the row the
   // user was on.
-  let view: Renderer.Root<
-    typeof PageMapModel.Type,
-    typeof PageMapMessage.Type,
-    typeof PageMapProps.Type
-  > | null = null;
+  let view: ChromeView<typeof PageMapProps.Type, typeof PageMapMessage.Type> | null =
+    null;
   let list: HTMLElement = dialog;
   let search: HTMLElement = dialog;
   // The Map is a row of the page's controls while it has entries, which a keyboard
@@ -670,7 +667,8 @@ export function createPageMapDialog({
   }
 
   const present = () =>
-    view?.setProps({ groups, headings, hasEntries: entries.length > 0 });
+    view?.draw({ groups, headings, hasEntries: entries.length > 0 }, search) ??
+    Promise.resolve(true);
 
   // The groups and their search text depend on the entries alone, so they are derived
   // when the entries change or the map opens, and a keystroke in the search, the
@@ -705,7 +703,7 @@ export function createPageMapDialog({
           : [],
       ),
     );
-    present();
+    const drawn = present();
     const liveOffers = new Set(
       groups.flatMap(({ entry }) => entry.offers.map((offer) => offer.source())),
     );
@@ -725,6 +723,7 @@ export function createPageMapDialog({
         );
     }
     trackedOffers = liveOffers;
+    return drawn;
   }
 
   function renderPageMapDialog(nextEntries: readonly Entry[]) {
@@ -736,16 +735,10 @@ export function createPageMapDialog({
       return;
     }
     // What the map lists can change with no reading behind it, as a widget's own
-    // contribution does once its work finishes, so the map keeps the row the user is on
-    // across that as a reading does (readings/user-place.js, `holdUserPlace`). A
-    // control the refresh removed hands the user to the search.
+    // contribution does once its work finishes, so the map keeps the user's reading
+    // place across that as a reading does (readings/user-place.js, `holdUserPlace`).
     const keep = holdUserPlace();
-    const restoreFocus = holdFocus(dialog);
-    deriveSheet();
-    afterDraw(() => {
-      restoreFocus?.(search);
-      keep();
-    });
+    void deriveSheet().then(keep);
   }
 
   function openPageMap(
@@ -787,7 +780,7 @@ export function createPageMapDialog({
               )),
         )
       : group?.actions[0];
-    view?.send(
+    void view?.send(
       PageMapMessage.Opened({
         fresh,
         group: group?.key ?? null,
@@ -839,9 +832,8 @@ export function createPageMapDialog({
     });
     root.append(dialog);
     // The dialog stands for the page's life, and its view with it.
-    view = mountChrome(PageMap, { groups, headings, hasEntries: false }, dialog, {
-      onEmit: heard,
-    }).root;
+    view = mountChrome(PageMap, dialog, { onEmit: heard });
+    void view.draw({ groups, headings, hasEntries: false });
     list = dialog.querySelector<HTMLElement>(".lf-page-map-list") ?? dialog;
     search = dialog.querySelector<HTMLElement>(".lf-page-map-search") ?? dialog;
   }

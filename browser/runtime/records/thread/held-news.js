@@ -130,7 +130,6 @@
    exception: it draws its lists at first paint, with "Lists current" as the control.
    A fixed-height box that scrolls the rows is no answer: a scroller shows no edge until
    it is scrolled, so nothing tells the reader a row is cut off. */
-import { afterDraw } from "../../readings/effect-root.js";
 import { counted } from "../../lib/words.js";
 import { growthIsSeen, whenNone } from "../../dom/geometry.js";
 import { offerAction, pressAttributes } from "../../lib/controls.js";
@@ -614,10 +613,14 @@ onCurrentLocation((node, cause) => {
   currentLocation = id;
   if (!arrived || cause === "return") return;
   const keep = node === thread ? () => {} : holdUserPlace();
+  const before = new Map([...holders].map((held) => [held, held.drawn]));
   if (cause === "press") for (const held of holders) held.redraw(id);
   else showHeld(id);
-  // The views those draws release draw a microtask later (transcript.js).
-  afterDraw(keep);
+  // The keep follows the draws of the seats this arrival changed.
+  const draws = [...holders].flatMap((held) =>
+    held.drawn === before.get(held) ? [] : [held.drawn],
+  );
+  void Promise.all(draws).then(keep);
 });
 
 export class HeldNews {
@@ -632,16 +635,17 @@ export class HeldNews {
   #released = new Map();
   #keys = new Map();
   #stopWatching = null;
+  #drawn = Promise.resolve();
 
   // `view(key)` is the seat's ThreadView for a thread; `changed()` draws the seat again
-  // from the reading it holds.
+  // from the reading it holds, and its promise is that draw's.
   constructor(seat, view, changed) {
     this.#seat = seat;
     this.#view = view;
     // A seat taken off the page, as the margin card's when it steps to another thread,
     // draws nothing again: its views would take back controls the live one now holds.
     this.#changed = () => {
-      if (seat.isConnected) changed();
+      if (seat.isConnected) this.#drawn = changed();
     };
     holders.add(this);
   }
@@ -719,6 +723,11 @@ export class HeldNews {
       };
     });
     return Object.freeze({ ...reading, threads: Object.freeze(threads) });
+  }
+
+  // Resolves once the draw the seat's last change asked for has committed.
+  get drawn() {
+    return this.#drawn;
   }
 
   // Shows what the seat holds of the thread `id`.

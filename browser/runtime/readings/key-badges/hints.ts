@@ -58,7 +58,7 @@ import {
   keySequenceModel,
   progressSteps,
 } from "../../dom/keyboard/key-sequence.js";
-import { afterDraw, mountChrome } from "../effect-root.js";
+import { mountChrome } from "../effect-root.js";
 import { saying } from "../../dom/keyboard/control-keys.js";
 import { clamp, overlaps, overlapsAcross } from "../../dom/rect.js";
 import { chipSeats } from "./chip-seats.js";
@@ -739,7 +739,7 @@ export function createHintSession<C extends { code: string }>({
   let seatingDrawn: object | null = null;
   // The member whose chip was last drawn as the one the walk stands on (`show`).
   let drawnCurrent: C | undefined;
-  const seats = chipSeats(layer, HintChip);
+  const seats = chipSeats(layer, (seat) => mountChrome(HintChip, seat));
   // The row that takes the member the walk stands on (`walkRows`), whose key a heard
   // member says.
   let choosing: Command[] = [];
@@ -802,11 +802,8 @@ export function createHintSession<C extends { code: string }>({
     ghost.dataset.lfHintConfirm = candidate.code;
     ghost.style.left = layoutPx(rect.left);
     ghost.style.top = layoutPx(rect.top);
-    const taken = mountChrome(
-      TakenChip,
-      { steps: [...candidate.code], native: !enabled(candidate) },
-      ghost,
-    );
+    const taken = mountChrome(TakenChip, ghost);
+    void taken.draw({ steps: [...candidate.code], native: !enabled(candidate) });
     const putAway = () => {
       taken.close();
       ghost.remove();
@@ -837,7 +834,8 @@ export function createHintSession<C extends { code: string }>({
     const ghost = document.createElement("span");
     ghost.className = "lf-hint-confirm";
     ghost.dataset.lfHintConfirm = steps.join(" ");
-    const taken = mountChrome(TakenChip, { steps: [...steps], native: false }, ghost);
+    const taken = mountChrome(TakenChip, ghost);
+    void taken.draw({ steps: [...steps], native: false });
     const putAway = () => {
       taken.close();
       ghost.remove();
@@ -1098,15 +1096,16 @@ export function createHintSession<C extends { code: string }>({
   // Seats every member's chip where the seating puts it, whatever narrowing or character
   // routes leave showing, and shows those that show (`revealed`), so a walk or a letter
   // that shows another chip finds it seated and drawn. A chip whose seat stood draws its
-  // new face in Effect UI's flush (chip-seats.js), so the chips are measured once that
-  // draw has committed, before the frame paints.
+  // new face in Effect UI's flush (chip-seats.js), so the chips are measured once their
+  // draws have committed, before the frame paints.
   function draw(plans: ReturnType<typeof layout>, barriers: HintBarrier[]) {
     const browsed = hinted()[at];
     // What each member keeps clear of is read before any chip draws, so the reads share
     // the layout the paint began with rather than each forcing one after a chip's write.
     const kept = plans.map((plan) => coverBoxes(identity(plan.candidate)));
+    const draws = plans.map((plan) => seats.draw(plan.face.key, chip(plan, browsed)));
     const drawn = plans.map((plan, index) => ({
-      seat: seats.draw(plan.face.key, chip(plan, browsed)),
+      seat: draws[index]!.seat,
       element: identity(plan.candidate),
       at: { left: plan.left, top: plan.top },
       target: plan.target,
@@ -1116,7 +1115,7 @@ export function createHintSession<C extends { code: string }>({
     }));
     drawnCurrent = browsed;
     const pass = (seatingDrawn = {});
-    afterDraw(() => {
+    void Promise.all(draws.map((one) => one.drawn)).then(() => {
       if (seatingDrawn !== pass) return;
       seatingDrawn = null;
       // The coded map is spread around the fixed chrome.

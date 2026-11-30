@@ -1607,8 +1607,8 @@ export function createResponseSurface({
     const draft = keptDraft(target.anchor);
     const kept = draft ? draftWords(draft) : "";
     const face = { words: kept || COMMENT_HINT, kept: Boolean(kept), key: commentKey };
-    if (restingFace) restingFace.root.setProps(face);
-    else restingFace = mountChrome(RestingFace, face, fabRest);
+    restingFace ??= mountChrome(RestingFace, fabRest);
+    void restingFace.draw(face);
     const arrived = !resting;
     resting = target;
     if (!arrived) return;

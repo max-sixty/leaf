@@ -1,4 +1,4 @@
-/* lf-activity: the page's history as a feed, newest first.
+/* Compiled from lf-activity.ts by build/typescript.mjs; edit that file. */ /* lf-activity: the page's history as a feed, newest first.
  *
  * The server's history reading is the only semantic input: every
  * reading of `readHistory` restates the whole feed. A row says who acted (Me for the
@@ -69,11 +69,15 @@ import { addressableWord } from "/runtime/lib/element-word.js";
 import { loadMarkdown, markdownReady, markdownWords } from "/runtime/lib/markdown.js";
 import { excerptWords } from "/runtime/lib/words.js";
 
+
+
+
+
+
 const NAME = 60;
 
 // Where something happened, as the chrome names it, else its word.
-/** @param {string | null | undefined} id */
-function nameById(id) {
+function nameById(id                           ) {
   const element = id ? elementById(id) : null;
   if (!element) return id || "the page";
   return excerptWords(nameOf(element), NAME) || `the ${addressableWord(element)}`;
@@ -81,9 +85,10 @@ function nameById(id) {
 
 // A comment's place: a passage, a drawing's part, a datum, or a design subject as
 // Threads names it; a whole element by where it is.
-/** @param {import("../../../browser/types/contract.js").CompleteUnion<NonNullable<import("../../../browser/types/contract.js").ServedHistoryRow["anchor"]>> | null | undefined} anchor
- * @param {import("../../../browser/types/contract.js").ServedHistoryRow["about"]} about */
-function placeName(anchor, about) {
+function placeName(
+  anchor                                                                           ,
+  about                           ,
+) {
   // A bare quote is cut inside its marks, so a long one still reads as a quote.
   if (anchor?.quote && !anchor.datum && about !== "design")
     return quoted(excerptWords(anchor.quote, NAME));
@@ -92,34 +97,33 @@ function placeName(anchor, about) {
   return nameById(anchor?.section ?? null);
 }
 
-/** @param {import("../../../browser/types/contract.js").ServedHistoryRow} row */
-const actorOf = (row) =>
+const actorOf = (row                  ) =>
   row.author === "user"
     ? "Me"
     : row.author === "page"
       ? "Page"
       : (row.agent ?? row.author);
 
-/** @param {unknown} words */
-const quoted = (words) => `“${words}”`;
-/** @param {string} words */
-const named = (words) => quoted(excerptWords(words, NAME));
+const quoted = (words         ) => `“${words}”`;
+const named = (words        ) => quoted(excerptWords(words, NAME));
 
 // The thread's name in words (`nameOf`), read from the thread as
 // it stands now, as every way there is.
-/** @param {import("../../../browser/types/contract.js").ServedHistoryRow["thread"]} served */
-const topicOf = (served) => {
+const topicOf = (served                            ) => {
   const thread = served && readThreads().threads.find(({ id }) => id === served.id);
   return thread ? excerptWords(nameOf(thread), 48) : "a thread";
 };
 
 // What a widget gesture did, as the words before its widget and any after it.
-/** @param {import("../../../browser/types/contract.js").ServedGesture} gesture
- * @returns {{what: string, after?: string}} */
-function gesturePhrase(gesture) {
+function gesturePhrase(gesture               )
+
+
+  {
   switch (gesture.form) {
     case "choice":
-      return { what: `chose ${gesture.chosen.map(named).join(", ") || "nothing"} in` };
+      return {
+        what: `chose ${gesture.chosen.map(named).join(", ") || "nothing"} in`,
+      };
     case "move":
       return {
         what: `moved ${named(gesture.unit)}${gesture.to ? ` to ${named(gesture.to)}` : ""} in`,
@@ -146,13 +150,14 @@ function gesturePhrase(gesture) {
 }
 
 // One served row as the words and the way there it is drawn with.
-/** @param {import("../../../browser/types/contract.js").ServedHistoryRow} row
- * @returns {{what: string, after?: string, widget?: string | null, thread?: string | undefined, label?: string}} */
-function describe(row) {
-  const thread = (
-    /** @type {string} */ what,
-    /** @type {string | undefined} */ label = undefined,
-  ) => ({
+function describe(row                  )
+
+
+
+
+
+  {
+  const thread = (what        , label                     = undefined) => ({
     what,
     thread: row.thread?.id,
     label: label ?? quoted(topicOf(row.thread)),
@@ -195,7 +200,7 @@ const ActivityRow = Schema.Struct({
   excerpt: Schema.NullOr(Schema.String),
   undone: Schema.Boolean,
 });
-/** @typedef {typeof ActivityRow.Type} ActivityRowType */
+
 const Rows = Schema.Array(ActivityRow);
 
 const ActivityProps = Schema.Struct({
@@ -211,7 +216,7 @@ const ActivityProps = Schema.Struct({
   initialOpen: Schema.Boolean,
   initialLabel: Schema.optional(Schema.String),
 });
-/** @typedef {typeof ActivityProps.Type} ActivityPropsType */
+
 
 const ActivityModel = Schema.Struct({
   open: Schema.Boolean,
@@ -220,7 +225,7 @@ const ActivityModel = Schema.Struct({
   // not; null until the browser has said, so no presentation is kept before then.
   printing: Schema.NullOr(Schema.Boolean),
 });
-/** @typedef {typeof ActivityModel.Type} ActivityModelType */
+
 
 const ActivityMessage = UiSchema.TaggedEnum({
   ChangedPrinting: { printing: Schema.Boolean },
@@ -233,8 +238,7 @@ const sameRows = Schema.toEquivalence(Rows);
 
 // What the feed draws from its Model and props: its rows, the notice's words, and
 // whether the rows differ from the authoritative reading.
-/** @param {ActivityModelType} model @param {ActivityPropsType} props */
-function reading(model, props) {
+function reading(model               , props               ) {
   const latest =
     props.ready || model.printing ? props.current : (props.initialRows ?? []);
   const rows = model.printing ? latest : (model.shown ?? latest);
@@ -258,15 +262,14 @@ function reading(model, props) {
 const HoldRows = Mount.makeStream(
   "HoldActivityRows",
   { args: { host: ActivityProps.fields.host, current: Rows, shown: Rows } },
-  (/** @type {HTMLElement} */ node, { host }, changes) =>
+  (node             , { host }, changes) =>
     Stream.unwrap(
       Effect.gen(function* () {
-        const wakes = yield* Queue.sliding(1);
-        /** @type {HeldReading<readonly ActivityRowType[]>} */
-        const held = yield* Effect.acquireRelease(
+        const wakes = yield* Queue.sliding           (1);
+        const held                                      = yield* Effect.acquireRelease(
           Effect.sync(
             () =>
-              new HeldReading(
+              new HeldReading                        (
                 host,
                 () => [
                   ...node.querySelectorAll(".lf-activity-list, .lf-activity-empty"),
@@ -291,7 +294,7 @@ const HoldRows = Mount.makeStream(
 const RememberReading = Mount.make(
   "RememberReading",
   { args: { saved: Schema.String } },
-  (/** @type {HTMLElement} */ _node, _args, changes) =>
+  (_node             , _args, changes) =>
     Effect.gen(function* () {
       const keep = yield* KeepInTab;
       yield* Stream.runForEach(changes, ({ saved }) =>
@@ -303,10 +306,9 @@ const RememberReading = Mount.make(
 
 // What a row's target previews: when its row happened, as the age at the row's end
 // previews it to a pointer, since the keyboard reaches the target and not the age.
-/** @this {Element} @param {"pointer" | "focus" | "hold"} route */
-function rowTime(route) {
+function rowTime(               route                              ) {
   const age = this.closest(".lf-activity-line")?.querySelector("lf-age");
-  const said = /** @type {any} */ (age)?.lfPreview?.(route);
+  const said = age?.lfPreview?.(route);
   return said && said.name ? { detail: [said.name] } : null;
 }
 
@@ -348,8 +350,7 @@ export const Activity = Html.component({
     const { rows, news, label } = reading(model, h.props);
     const hidden = !model.open && !printing;
     const live = new Set(targets);
-    /** @param {ActivityRowType} row */
-    const target = (row) => {
+    const target = (row             ) => {
       if (row.thread)
         return h.button
           .attrs(pressAttributes("inline", "lf-activity-target"))
@@ -456,8 +457,9 @@ defineWidget("lf-activity", Activity, {
     // What the tab kept last: a feed drawn again after it left the page opens as the
     // reader left it.
     const stored = keptInTab(element, "reading");
-    /** @type {{open: boolean, shown: ActivityRowType[], label: string} | null} */
-    const kept = stored ? JSON.parse(stored) : null;
+    const kept                                                                = stored
+      ? JSON.parse(stored)
+      : null;
     const history = readHistory();
     const ready = history.phase === "ready";
     // A failed parser import can retry on the next reading, including a return.
@@ -465,8 +467,7 @@ defineWidget("lf-activity", Activity, {
       loadMarkdown().then((loaded) => {
         if (loaded && !signal.aborted) reread();
       });
-    /** @type {ActivityRowType[]} */
-    const current = history.events.map((served) => {
+    const current                = history.events.map((served) => {
       const row = describe(served);
       return {
         ...row,
@@ -486,7 +487,7 @@ defineWidget("lf-activity", Activity, {
     // once ready, and before then the kept rows on screen and the served ones on paper.
     const targets = (ready ? current : [...current, ...(kept?.shown ?? [])])
       .map(({ widget }) => (widget ? `#${encodeURIComponent(widget)}` : null))
-      .filter((fragment) => fragment !== null)
+      .filter((fragment)                     => fragment !== null)
       .filter((fragment) => elementById(fragment));
     return {
       ready,

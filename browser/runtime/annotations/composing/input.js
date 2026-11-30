@@ -474,9 +474,13 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       mountChrome(CompositionFrame, seat, {
         onEmit: heard,
         onFailure: () => seat.parentNode && move(seat.parentNode, ta, seat),
+        keep: { standIns: [ta] },
       });
     const mountSend = (into) =>
-      mountChrome(SendSeat, into, { onEmit: () => pressed() });
+      mountChrome(SendSeat, into, {
+        onEmit: () => pressed(),
+        keep: { standIns: [ta] },
+      });
     function heard(event) {
       if (event._tag === "RequestedSend") pressed(event.alternate);
       else if (event._tag === "RequestedUncover") uncover();
@@ -618,14 +622,13 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       };
       // A drawing taken off lets its thumbnail go.
       if (!props.drawing) thumbnail = null;
-      const draws = [(frame ??= mountFrame()).draw(props, ta)];
+      const draws = [(frame ??= mountFrame()).draw(props)];
       // A picture attached since the last paint comes into view, once these props draw
       // it, unless the user has moved on since they attached it.
       if (revealing?.mayReveal())
-        draws.push(frame.send(attachedPicture(revealing.index), ta));
+        draws.push(frame.send(attachedPicture(revealing.index)));
       revealing = null;
-      if (sendSeat)
-        draws.push((seatedSend ??= mountSend(sendSeat)).draw(sendProps, ta));
+      if (sendSeat) draws.push((seatedSend ??= mountSend(sendSeat)).draw(sendProps));
       afterPaint(draws);
     };
     // The box paints once in each microtask that asks for it, as a Lit view updates, so

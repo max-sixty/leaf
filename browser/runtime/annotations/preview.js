@@ -458,7 +458,7 @@ let home = null;
 // holds, and a reading is new each time it is read.
 let face = null;
 // The face's latest draw, which resolves once it has committed.
-let faceDrawn = Promise.resolve(true);
+let faceDrawn = Promise.resolve();
 let held = whole(null);
 // The reading the face was last given.
 let drawn = null;

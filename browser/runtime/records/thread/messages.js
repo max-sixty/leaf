@@ -598,8 +598,8 @@ function settleAuthored(key) {
 // settles once that draw has committed (`settleDrawn`), since settling reads which
 // drawings are shown.
 const unsettled = new Set();
-// The latest settling, which resolves once the drawings it moved widgets between have
-// drawn again (`authoredSettled`).
+// Every settling so far, which resolves once the drawings each moved widgets between
+// have drawn again (`authoredSettled`).
 let settling = Promise.resolve();
 /** Settle which drawing holds the widgets of each message drawn since the last
  * settling, once `drawn`, the draw its owner just started, has committed. Each owner
@@ -609,8 +609,12 @@ export function settleDrawn(drawn) {
   const keys = [...unsettled];
   unsettled.clear();
   // A drawing that gained or lost widgets asks its owner for a draw, whose commit this
-  // waits for.
-  settling = drawn.then(() => Promise.all(keys.flatMap(settleAuthored))).then(() => {});
+  // waits for. Each settling joins those before it, since a later one with no widgets
+  // to move ends sooner.
+  settling = Promise.all([
+    settling,
+    drawn.then(() => Promise.all(keys.flatMap(settleAuthored))),
+  ]).then(() => {});
 }
 /** Resolves once the widgets of every message drawn so far stand in the drawing that
  * holds them, as a reader that lands the user in what it drew waits for. */

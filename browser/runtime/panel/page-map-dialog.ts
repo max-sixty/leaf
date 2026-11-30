@@ -667,8 +667,8 @@ export function createPageMapDialog({
   }
 
   const present = () =>
-    view?.draw({ groups, headings, hasEntries: entries.length > 0 }, search) ??
-    Promise.resolve(true);
+    view?.draw({ groups, headings, hasEntries: entries.length > 0 }) ??
+    Promise.resolve();
 
   // The groups and their search text depend on the entries alone, so they are derived
   // when the entries change or the map opens, and a keystroke in the search, the
@@ -832,7 +832,10 @@ export function createPageMapDialog({
     });
     root.append(dialog);
     // The dialog stands for the page's life, and its view with it.
-    view = mountChrome(PageMap, dialog, { onEmit: heard });
+    view = mountChrome(PageMap, dialog, {
+      onEmit: heard,
+      keep: { standIns: [() => search] },
+    });
     void view.draw({ groups, headings, hasEntries: false });
     list = dialog.querySelector<HTMLElement>(".lf-page-map-list") ?? dialog;
     search = dialog.querySelector<HTMLElement>(".lf-page-map-search") ?? dialog;

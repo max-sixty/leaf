@@ -489,9 +489,7 @@ const holders = new Set();
  *  what it released before this returns. Returns whether any seat held anything of it. */
 export function showHeld(id) {
   const thread = threadIdNamed(id);
-  let shown = false;
-  for (const held of holders) shown = held.show(thread) || shown;
-  return shown;
+  return [...holders].map((held) => held.show(thread)).some((drawn) => drawn !== null);
 }
 
 // The thread the user is in, and their arrivals at another. A move or a step there shows
@@ -513,12 +511,9 @@ onCurrentLocation((node, cause) => {
   currentLocation = id;
   if (!arrived || cause === "return") return;
   const keep = node === thread ? () => {} : holdUserPlace();
-  const before = new Map([...holders].map((held) => [held, held.drawn]));
-  if (cause === "press") for (const held of holders) held.redraw(id);
-  else showHeld(id);
-  // The keep follows the draws of the seats this arrival changed.
-  const draws = [...holders].flatMap((held) =>
-    held.drawn === before.get(held) ? [] : [held.drawn],
+  // The keep follows the draws this arrival starts.
+  const draws = [...holders].map((held) =>
+    cause === "press" ? held.redraw(id) : held.show(id),
   );
   void Promise.all(draws).then(keep);
 });
@@ -535,7 +530,6 @@ export class HeldNews {
   #released = new Map();
   #keys = new Map();
   #stopWatching = null;
-  #drawn = Promise.resolve();
 
   // `view(key)` is the seat's ThreadView for a thread; `changed()` draws the seat again
   // from the reading it holds, and its promise is that draw's.
@@ -544,9 +538,7 @@ export class HeldNews {
     this.#view = view;
     // A seat taken off the page, as the margin card's when it steps to another thread,
     // draws nothing again: its views would take back controls the live one now holds.
-    this.#changed = () => {
-      if (seat.isConnected) this.#drawn = changed();
-    };
+    this.#changed = () => (seat.isConnected ? changed() : null);
     holders.add(this);
   }
 
@@ -625,29 +617,24 @@ export class HeldNews {
     return Object.freeze({ ...reading, threads: Object.freeze(threads) });
   }
 
-  // Resolves once the draw the seat's last change asked for has committed.
-  get drawn() {
-    return this.#drawn;
-  }
-
-  // Shows what the seat holds of the thread `id`.
+  // Shows what the seat holds of the thread `id`, and gives the draw that shows it,
+  // settled where it starts none, or null where the seat holds nothing of the thread.
   show(id) {
     const key = this.#keys.get(id);
-    if (key === undefined || !this.#holds.has(key)) return false;
-    if (this.#released.has(key)) return true;
+    if (key === undefined || !this.#holds.has(key)) return null;
+    if (this.#released.has(key)) return Promise.resolve();
     this.#released.set(key, Symbol("release"));
     // A thread held while the user acts in it has a newer reading on its way, which
     // draws it as it stands; drawing the one held now would show a state that reading
     // replaces in the same task.
-    if (!gestured(key)) this.#changed();
-    return true;
+    return (gestured(key) ? null : this.#changed()) ?? Promise.resolve();
   }
 
   // Draws the seat again where it holds the thread `id`, so the thread's rule for a
-  // user now in it decides.
+  // user now in it decides, and gives that draw, or null where it starts none.
   redraw(id) {
     const key = this.#keys.get(id);
-    if (key !== undefined && this.#holds.has(key)) this.#changed();
+    return key !== undefined && this.#holds.has(key) ? this.#changed() : null;
   }
 
   // The next reading draws every thread as it stands, as when the user changes what

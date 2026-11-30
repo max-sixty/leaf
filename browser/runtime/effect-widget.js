@@ -1167,6 +1167,7 @@ export function defineWidget(
             key: "data-lf-datum",
             alike: false,
             owns: (item) => drawerOf(item.parentNode) === this,
+            standIns: [this],
           },
           () => {
             if (this.#phase !== live) return;
@@ -1285,7 +1286,7 @@ export function defineWidget(
       // reported goes, and one this draw meets stands again (Failure, above).
       if (!phase.failed && !phase.unread) this.#mended();
       // The latest draw's work says the widget's commands (`#drawn`, given the keeper).
-      this.dispatchEvent(new PendingTaskEvent(phase.keeper.drawn(this)));
+      this.dispatchEvent(new PendingTaskEvent(phase.keeper.drawn()));
     }
 
     // Said on the element, which Leaf reads off the event's path, and which holds

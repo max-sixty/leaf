@@ -55,17 +55,17 @@ test("each chrome view draws as it mounts, updates and emits to its own owner, a
   // Code that reads the view after a draw another owner started waits on the same
   // promise, and on a settled one once no draw is pending.
   assert.equal(one.view.committed(), drawn);
-  assert.equal(await drawn, true);
+  await drawn;
   assert.equal(one.box.querySelector(".count")?.textContent, "4");
-  assert.equal(await one.view.committed(), true);
+  await one.view.committed();
   await one.view.send(CountMessage.Pressed());
   assert.deepEqual(one.heard, [{ _tag: "Pressed", count: 4 }]);
   assert.deepEqual(two.heard, []);
 
-  // Of two draws in one task, the later one's promise says it is the latest.
+  // Two draws in one task commit as one, the later one's props.
   const earlier = one.view.draw({ count: 6 });
-  const later = one.view.draw({ count: 7 });
-  assert.deepEqual(await Promise.all([earlier, later]), [false, true]);
+  await one.view.draw({ count: 7 });
+  await earlier;
   assert.equal(one.box.querySelector(".count")?.textContent, "7");
 
   one.view.close();
@@ -135,7 +135,7 @@ test("a draw keeps the user on their control, or hands them to the stand-in wher
   const box = document.createElement("div");
   const after = document.createElement("button");
   document.body.append(box, after);
-  const view = mountChrome(Rows, box);
+  const view = mountChrome(Rows, box, { keep: { standIns: [after] } });
   view.draw({ names: ["a", "b"] });
   t.after(() => {
     view.close();
@@ -145,17 +145,17 @@ test("a draw keeps the user on their control, or hands them to the stand-in wher
   const row = (name) => box.querySelector(`[data-name="${name}"]`);
   focusDestination(row("b"), "move");
 
-  assert.equal(await view.draw({ names: ["a", "b", "c"] }, after), true);
+  await view.draw({ names: ["a", "b", "c"] });
   assert.equal(document.activeElement, row("b"));
 
-  assert.equal(await view.draw({ names: ["a"] }, after), true);
+  await view.draw({ names: ["a"] });
   assert.equal(document.activeElement, after);
 
   // A view closed before its draw commits holds nothing: the draw never comes.
   focusDestination(row("a"), "move");
-  const closed = view.draw({ names: [] }, after);
+  const closed = view.draw({ names: [] });
   view.close();
-  assert.equal(await closed, false);
+  await closed;
   assert.notEqual(document.activeElement, after);
 });
 

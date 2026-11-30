@@ -140,7 +140,7 @@ html[data-lf-draw-mode] {
      best motion for a box growing as the words do (15 October). */
   :scope {
     --lf-motion-box-resize: 300ms;
-    --lf-motion-hint-confirm: 350ms;
+    --lf-motion-hint-confirm: 160ms;
   }
   /* A floating box's surface (runtime/dom/box-motion.js): a layer behind the box, cut to
      its outline grown by its shadow's reach, holding a ring and a fill inside it cut to

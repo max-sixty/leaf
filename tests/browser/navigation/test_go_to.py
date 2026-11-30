@@ -1395,7 +1395,7 @@ def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, s
     )
 
     # Observe `.lf-hint-confirm` synchronously as it mounts so the test never races the
-    # 350 ms fade on a slow runner.
+    # brief fade on a slow runner.
     def watch_confirm(layer_selector):
         page.evaluate(
             """(sel) => {
@@ -1465,7 +1465,7 @@ def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, s
     assert confirms[0]["code"] == multi["code"]
     assert abs(confirms[0]["cx"] - multi["cx"]) <= 1
     assert abs(confirms[0]["cy"] - multi["cy"]) <= 1
-    assert confirms[0]["duration"] == 350
+    assert confirms[0]["duration"] == 160
     assert [(c["text"], c["state"], c["bg"]) for c in confirms[0]["caps"]] == [
         (ch, "pressed", ok_bg) for ch in multi["code"]
     ]

@@ -2328,11 +2328,12 @@ function fileStat(h, summary) {
 // the flow ahead of the disclosure. Only the header represents the file datum. The
 // body holds independently addressed lines and authored prose, whose comments must
 // not inherit its identity. Every argument is a value `h.lazy` compares, so a file
-// nothing changed in draws nothing.
+// nothing changed in draws nothing. The file's own source comes first, since `h.lazy`
+// tells its calls apart by their first argument.
 function fileEntry(
   h,
-  host,
   source,
+  host,
   index,
   rendering,
   error,
@@ -2532,8 +2533,8 @@ function files(h, props, model, derived, places) {
     const notes = noted.get(entry.path) ?? [];
     return h.lazy(
       fileEntry,
-      props.host,
       entry.source,
+      props.host,
       entry.index,
       entry.rendering,
       entry.error,

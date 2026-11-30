@@ -104,6 +104,32 @@ test("file view renders the file it shows, and the one a reveal selects", () =>
     { singleFile: true },
   ));
 
+/** The element keyed `key` in a drawn view. @param {any} node @param {string} key
+ *  @returns {any} */
+const keyed = (node, key) => {
+  if (node?.elementKey === key) return node;
+  for (const child of node?.children ?? []) {
+    const found = keyed(child, key);
+    if (found) return found;
+  }
+  return undefined;
+};
+
+test("a draw that changes nothing reuses every file's entry", () =>
+  story((s) => {
+    s.send(DiffMessage.DrewFiles());
+    // What an instance keeps between its draws (`View.LazyStore`).
+    const store = { lazy: undefined };
+    const draw = () =>
+      Diff.view(s.model, props, undefined, undefined, undefined, undefined, store);
+    const [first, second] = [draw(), draw()];
+    for (const path of ["a.py", "b.py"]) {
+      const entry = keyed(first, `file:${path}`);
+      assert.ok(entry, path);
+      assert.equal(keyed(second, `file:${path}`), entry, path);
+    }
+  }));
+
 /** Resolve the return of focus the story's last message asked for, after checking
  *  where it goes. Its args hold the element, which `expectExact` would walk, so it is
  *  checked as itself. @param {any} s @param {boolean} toSearch */

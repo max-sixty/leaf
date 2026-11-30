@@ -160,7 +160,7 @@ def test_server_round_trip(server, page_dir):
     arrived = peer.getresponse()
     body = arrived.read()
     assert arrived.status == 200 and arrived.getheader("Location") is None
-    assert arrived.getheader("Content-Security-Policy") == "frame-ancestors 'self'"
+    assert arrived.getheader("Content-Security-Policy") is None
     assert arrived.getheader("X-Content-Type-Options") == "nosniff"
     peer.close()
     status = arrived.status
@@ -181,7 +181,7 @@ def test_server_round_trip(server, page_dir):
     with urllib.request.urlopen(f"{server}/versions/v1.html?t={TOKEN}") as response:
         pinned = response.read()
         assert response.status == 200
-        assert response.headers["Content-Security-Policy"] == "frame-ancestors 'self'"
+        assert response.headers.get("Content-Security-Policy") is None
     assert b"lf-board" in pinned and marker in pinned
     assert not (page_dir / "versions").exists()
     # The vocabulary and the runtime's probes serve; the log and directory paths
@@ -1485,23 +1485,6 @@ hosting.cmd_serve(Path(os.environ["PAGE"]), persistent=True, harness=None)
     assert not stopping.is_alive(), "server stop never returned"
     assert child.wait(timeout=STATED_TIMEOUT) == 0
     assert server_model.running_server(page_dir) is None
-
-
-def test_a_page_admits_frames_only_from_live_leaf_servers_under_its_key(page_dir):
-    """Cookies ignore ports, so every server on the host is sent the key. A page's
-    server names, of those, only the live Leaf servers under its state home, each by
-    exact origin. A record whose server has stopped names no one, since its port
-    may since belong to any process."""
-    pages = cleanup_model.state_home() / "pages"
-    neighbour_page(pages / "live", title="Live", port=59999)
-    neighbour_page(pages / "stopped", title="Stopped", dead=True, port=59998)
-    url = hosting_model.start_server(page_dir, persistent=True, harness=None).url
-    try:
-        with urllib.request.urlopen(url) as answer:
-            policy = answer.headers["Content-Security-Policy"]
-    finally:
-        hosting_model.cmd_stop(page_dir)
-    assert policy == "frame-ancestors 'self' http://127.0.0.1:59999"
 
 
 def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_path):

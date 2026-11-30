@@ -446,7 +446,7 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
         assert (
             f'data-lf-entry="/examples/decision{served}/leaf.js"'.encode() in document
         )
-        assert headers["Content-Security-Policy"] == "frame-ancestors 'self'"
+        assert headers.get("Content-Security-Policy") is None
         assert headers["Leaf-Session"] == "active"
         # The browser may store a visitor's page, as it does a local one, so Back
         # restores it from the back/forward cache once the visitor has acted on it.

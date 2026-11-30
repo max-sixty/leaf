@@ -61,7 +61,6 @@ from leaf.base.schema import (
 from leaf.base.state import kernel_protocol, record_name
 from leaf.log.event_log import initialized
 from leaf.serving.drafts import DRAFTS
-from leaf.source.structure import FRAME_ANCESTORS_CSP
 from leaf_dev import ROOT, docs
 from leaf_dev.arms import run_leaf
 from leaf_dev.commands.site._distribution import prepare
@@ -356,8 +355,7 @@ def publish_live_shells(
     assets = asset_site(out)
     shutil.rmtree(assets, ignore_errors=True)
     assets.mkdir(parents=True)
-    # The Worker routes a page's namespace, and frames the HTML it serves from its own
-    # assets, from here rather than from copies of its own.
+    # The Worker routes a page's namespace from here rather than from copies of its own.
     manifest = {
         "release": release,
         # The Worker keys a visitor's private record by it, so the record outlives a
@@ -366,7 +364,6 @@ def publish_live_shells(
         # The Worker keys a page's drafts store by it, so a release reads and replaces
         # only the stores written at its own drafts shape (`worker/src/storage.ts`).
         "drafts_format": DRAFTS.format,
-        "frame_ancestors": FRAME_ANCESTORS_CSP,
         "routes": {
             "layer": list(BROWSER_DIRS),
             "session": list(SESSION_ROUTE_DIRS),

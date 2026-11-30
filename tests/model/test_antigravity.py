@@ -1,7 +1,7 @@
 """Antigravity harness lifecycle: hook normalization, PreInvocation
 inline/pointer delivery, Stop continuation and cancellation,
 ConversationService live turn & title polling, agentapi nudges with Desktop App
-endpoint recovery, Desktop App sidecar framing headers, and
+endpoint recovery, framed loopback cookie headers, and
 `agy -p --json-schema` structured inference."""
 
 import io
@@ -528,21 +528,16 @@ def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_
         )
 
 
-def test_antigravity_sidecar_framing_headers(page_dir):
-    """When Antigravity Desktop App's sidecar is live, framed requests admit only
-    the exact origins published in `antigravity-app@65.json` (`frame_ancestors`),
-    never `*`, and framed loopback arrivals set a `Partitioned` `SameSite=None;
-    Secure` cookie; top-level and non-sidecar requests keep `frame-ancestors 'self'`
-    and `SameSite=Strict`."""
+def test_framed_loopback_cookie_headers(page_dir):
+    """Framed loopback arrivals (`iframe` / `frame` on `127.0.0.1` or `localhost`)
+    set a `Partitioned` `SameSite=None; Secure` key cookie without requiring a
+    sidecar endpoint record; top-level and non-loopback requests keep
+    `SameSite=Strict`."""
     from starlette.requests import Request
 
-    from leaf.base.server import running_server
     from leaf.serving.http import PageEndpoint
 
-    serving(page_dir, 41234)
-    service = running_server(page_dir)
-    assert service is not None
-    server = SimpleNamespace(server_id=service["server_id"])
+    server = SimpleNamespace(server_id="srv-1")
 
     def make_endpoint(headers: dict[str, str]) -> PageEndpoint:
         raw_headers = [
@@ -567,55 +562,25 @@ def test_antigravity_sidecar_framing_headers(page_dir):
         endpoint.set_cookie = True
         return endpoint
 
-    # Without a live Antigravity Desktop App endpoint, framed requests stay strict.
-    ep_no_app = make_endpoint({"Host": "127.0.0.1:41234", "Sec-Fetch-Dest": "iframe"})
-    assert ep_no_app._frame_ancestors() == "frame-ancestors 'self'"
-    assert "SameSite=Strict" in ep_no_app._delivery_headers()["Set-Cookie"]
-
-    # Register a live Desktop App sidecar endpoint with exact origins plus
-    # rejected wildcard/malformed entries.
-    antigravity_model.ANTIGRAVITY_APP_ENDPOINT.write(
-        state_model.state_home() / "antigravity-app.json",
-        {
-            "address": "127.0.0.1:58802",
-            "token": "tok",
-            "pid": os.getpid(),
-            "frame_ancestors": [
-                "http://127.0.0.1:58912",
-                "vscode-file://vscode-app",
-                "*",
-                "http:",
-                "https:",
-                "file:",
-                "file://",
-                "https://*.evil.test",
-            ],
-        },
-    )
-
     # Top-level document navigation stays strict.
     ep_doc = make_endpoint({"Host": "127.0.0.1:41234", "Sec-Fetch-Dest": "document"})
-    assert ep_doc._frame_ancestors() == "frame-ancestors 'self'"
-    assert "SameSite=Strict" in ep_doc._delivery_headers()["Set-Cookie"]
+    doc_headers = ep_doc._delivery_headers()
+    assert "SameSite=Strict" in doc_headers["Set-Cookie"]
+    assert doc_headers["X-Content-Type-Options"] == "nosniff"
 
-    # Framed loopback arrival gets exact sidecar origins (no `*`) + Partitioned cookie.
-    ep_iframe = make_endpoint({"Host": "127.0.0.1:41234", "Sec-Fetch-Dest": "iframe"})
-    assert (
-        ep_iframe._frame_ancestors()
-        == "frame-ancestors 'self' http://127.0.0.1:58912 vscode-file://vscode-app"
-    )
-    assert (
-        "SameSite=None; Secure; Partitioned"
-        in ep_iframe._delivery_headers()["Set-Cookie"]
-    )
+    # Framed loopback arrivals get a Partitioned cookie without any sidecar file.
+    for host in ("127.0.0.1:41234", "localhost:41234"):
+        for dest in ("iframe", "frame"):
+            ep_framed = make_endpoint({"Host": host, "Sec-Fetch-Dest": dest})
+            framed_headers = ep_framed._delivery_headers()
+            assert (
+                "HttpOnly; SameSite=None; Secure; Partitioned"
+                in framed_headers["Set-Cookie"]
+            )
 
-    # Framed non-loopback arrival admits the exact origins but keeps SameSite=Strict.
+    # Framed non-loopback arrival keeps SameSite=Strict.
     ep_remote = make_endpoint(
         {"Host": "example.tail.ts.net:41234", "Sec-Fetch-Dest": "iframe"}
-    )
-    assert (
-        ep_remote._frame_ancestors()
-        == "frame-ancestors 'self' http://127.0.0.1:58912 vscode-file://vscode-app"
     )
     assert "SameSite=Strict" in ep_remote._delivery_headers()["Set-Cookie"]
 

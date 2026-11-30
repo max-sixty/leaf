@@ -1518,13 +1518,15 @@ def test_the_readiness_wait_names_the_stage_a_page_still_owes(browser, serve):
 def test_a_frame_of_another_live_leaf_page_is_checked_on_its_own(
     browser, serve, live_leaf
 ):
-    """The gate's browser holds no key for another live Leaf page, whose server
-    refuses the gate as a framer, so its frame would fail the page framing it with a
-    fault that page's author can't fix. The gate shows a stand-in there, and a frame
-    of any other server still reports. Only the frame stands in: a request the
-    framing page itself makes to that server, such as a fetch, still reaches it."""
+    """The gate's browser holds no key for another live Leaf page, so its frame
+    would fail the page framing it with a fault that page's author can't fix.
+    The gate shows a stand-in there, and a frame of any other server still
+    reports. Only the frame stands in: a request the framing page itself makes
+    to that server, such as a fetch, still reaches it."""
     framed, _ = live_leaf("framed", "Framed")
-    other = urlsplit(serve(leaf_page("Other", "<h1>Other</h1>"), packages=()))
+    other = urlsplit(
+        serve(leaf_page("Other", "<h1>Other</h1>"), packages=(), token="other-secret")
+    )
     other = f"{other.scheme}://{other.netloc}"
     frames = "".join(
         f'<iframe src="{src}/" title="{title}" '

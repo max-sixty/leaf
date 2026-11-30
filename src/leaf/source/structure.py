@@ -150,15 +150,6 @@ def script_kind(attrs: dict) -> str:
     return "classic" if kind in JAVASCRIPT_TYPES else "data"
 
 
-# Same-origin parents already share the page's DOM and request authority. Permit
-# embedding there; any other origin must not disguise a live decision under its
-# own controls, even when same-site cookies authorize the framed page. A page's
-# running server adds the other live Leaf servers under its key
-# (`http_security.frame_ancestors_csp`); the site manifest carries this policy to
-# the Worker as it stands.
-FRAME_ANCESTORS_CSP = "frame-ancestors 'self'"
-
-
 def _srcset_urls(value: str):
     """Yield URL spans from the browser's comma-and-descriptor image candidate form."""
     cursor = 0

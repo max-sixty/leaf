@@ -64,30 +64,16 @@ ANTIGRAVITY_ENDPOINT = Record(
     since=65,
 )
 
-_ANTIGRAVITY_APP_ENDPOINT_SCHEMA = {
-    **_ANTIGRAVITY_ENDPOINT_SCHEMA,
-    "properties": {
-        **_ANTIGRAVITY_ENDPOINT_SCHEMA["properties"],
-        "frame_ancestors": described(
-            "Exact CSP frame-ancestor origins reported by the Desktop App sidecar "
-            "webview and its host shell (`sidecars/leaf/state.mjs`), admitted in "
-            "`Content-Security-Policy: frame-ancestors` without a wildcard.",
-            {"type": "array", "items": STRING},
-        ),
-    },
-}
-
 ANTIGRAVITY_APP_ENDPOINT = Record(
     "antigravity-app",
     described(
         "The Antigravity Desktop App's live language server endpoint, written by "
         "Leaf's sidecar (`sidecars/leaf/state.mjs`) in the state home's "
         "`antigravity-app.json` (mode 0600), so sandboxed Desktop App MCP tool calls "
-        "inherit the matching language server's address and CSRF token, and running "
-        "page servers admit only the sidecar's exact framing origins.",
-        _ANTIGRAVITY_APP_ENDPOINT_SCHEMA,
+        "inherit the matching language server's address and CSRF token.",
+        _ANTIGRAVITY_ENDPOINT_SCHEMA,
     ),
-    since=65,
+    since=66,
 )
 
 
@@ -134,14 +120,6 @@ class AntigravityHarness(EnvironmentHarness):
             if path.parent.name == "brain":
                 extra["ANTIGRAVITY_APP_DATA_DIR"] = str(path.parent.parent)
         return extra
-
-    @classmethod
-    def frame_ancestors(cls) -> tuple[str, ...]:
-        """Exact framing origins published by the live Desktop App sidecar."""
-        app = antigravity_app_endpoint()
-        if app is None:
-            return ()
-        return tuple(app.get("frame_ancestors") or ())
 
     @classmethod
     def process_pid(cls) -> int | None:

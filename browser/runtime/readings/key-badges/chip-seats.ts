@@ -58,6 +58,17 @@ export function chipSeats<Props>(root: HTMLElement, chip: Chip<Props>) {
     return seat;
   }
 
+  // Shows `seat` where `keys` holds its `key`, and hides it otherwise. Setting the
+  // value the seat already holds is no write (lib/keeps.js), so a seat that stays
+  // hidden or shown is never written.
+  function show(
+    seat: HTMLElement,
+    key: unknown,
+    keys: ReadonlySet<unknown> | undefined,
+  ) {
+    seat.style.visibility = !keys || keys.has(key) ? "" : "hidden";
+  }
+
   function remove(seat: HTMLElement) {
     drawn.get(seat)?.close();
     drawn.delete(seat);
@@ -86,10 +97,7 @@ export function chipSeats<Props>(root: HTMLElement, chip: Chip<Props>) {
     // command can leave reach. Hidden, a seat keeps its box, so the pass that seats it
     // again once the scroll settles reads its chip where it stands.
     keepOnly(keys: ReadonlySet<unknown>) {
-      for (const [key, seat] of seats) {
-        const visibility = keys.has(key) ? "" : "hidden";
-        if (seat.style.visibility !== visibility) seat.style.visibility = visibility;
-      }
+      for (const [key, seat] of seats) show(seat, key, keys);
     },
     // The box `seat`'s chip takes with the seat at `at`, read off where both stand.
     measure(seat: HTMLElement, at: { left: number; top: number }) {
@@ -111,6 +119,8 @@ export function chipSeats<Props>(root: HTMLElement, chip: Chip<Props>) {
     // or the chrome, and puts away every seat not among them. A seat placed `hidden`, as
     // a chip with no room is, stays withheld through the scroll after (`keepOnly`), which
     // hides seats of its own, until a placement shows it (`data-lf-withheld`, chrome.css).
+    // Given the keys of the seats that show (`showing`), it hides every other as
+    // `keepOnly` does, in the one write that settles each seat's visibility.
     place(
       seated: readonly {
         seat: HTMLElement;
@@ -121,6 +131,7 @@ export function chipSeats<Props>(root: HTMLElement, chip: Chip<Props>) {
         held?: boolean;
         hidden?: boolean;
       }[],
+      showing?: ReadonlySet<unknown>,
     ) {
       set.place(
         seated.map(({ seat, target, at, start, box, held = false }) => ({
@@ -141,7 +152,7 @@ export function chipSeats<Props>(root: HTMLElement, chip: Chip<Props>) {
           seats.delete(key);
           remove(seat);
         } else {
-          seat.style.removeProperty("visibility");
+          show(seat, key, showing);
           keeps(seat, "data-lf-withheld", hidden ? "" : null);
         }
       }

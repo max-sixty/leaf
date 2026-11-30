@@ -56,6 +56,13 @@ export function chipSeats(root, chip) {
     return seat;
   }
 
+  // Shows `seat` where `keys` holds its `key`, and hides it otherwise. Setting the
+  // value the seat already holds is no write (lib/keeps.js), so a seat that stays
+  // hidden or shown is never written.
+  function show(seat, key, keys) {
+    seat.style.visibility = !keys || keys.has(key) ? "" : "hidden";
+  }
+
   function remove(seat) {
     drawn.get(seat)?.close();
     drawn.delete(seat);
@@ -84,10 +91,7 @@ export function chipSeats(root, chip) {
     // command can leave reach. Hidden, a seat keeps its box, so the pass that seats it
     // again once the scroll settles reads its chip where it stands.
     keepOnly(keys) {
-      for (const [key, seat] of seats) {
-        const visibility = keys.has(key) ? "" : "hidden";
-        if (seat.style.visibility !== visibility) seat.style.visibility = visibility;
-      }
+      for (const [key, seat] of seats) show(seat, key, keys);
     },
     // The box `seat`'s chip takes with the seat at `at`, read off where both stand.
     measure(seat, at) {
@@ -109,7 +113,9 @@ export function chipSeats(root, chip) {
     // or the chrome, and puts away every seat not among them. A seat placed `hidden`, as
     // a chip with no room is, stays withheld through the scroll after (`keepOnly`), which
     // hides seats of its own, until a placement shows it (`data-lf-withheld`, chrome.css).
-    place(seated) {
+    // Given the keys of the seats that show (`showing`), it hides every other as
+    // `keepOnly` does, in the one write that settles each seat's visibility.
+    place(seated, showing) {
       set.place(
         seated.map(({ seat, target, at, start, box, held = false }) => ({
           node: seat,
@@ -129,7 +135,7 @@ export function chipSeats(root, chip) {
           seats.delete(key);
           remove(seat);
         } else {
-          seat.style.removeProperty("visibility");
+          show(seat, key, showing);
           keeps(seat, "data-lf-withheld", hidden ? "" : null);
         }
       }

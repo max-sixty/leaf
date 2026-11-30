@@ -8,17 +8,19 @@ from browser.test_render_floating_panel import (
     GROWTH,
     ROW_CENTRES,
     SEATS,
-    SEEK_HELD,
     field,
     finish_held,
     floating,
+    has_held_motion,
     held_motion,
     hold_motion,
     risen,
     settled,
 )
+from browser.threads import paste_image
 from interact_support import declare
 from playwright.sync_api import expect
+from render_cases_layout import solid_png
 from render_harness import (
     EDITOR_ROOTS,
     LONG_PAGE,
@@ -773,11 +775,14 @@ def test_a_sample_shows_its_threads_in_its_panel(browser, serve):
     expect(child.locator(panel_view("threads"))).to_have_count(0)
 
 
-def test_lines_removed_below_the_field_s_cap_leave_the_rest_in_place(browser, serve):
-    """A draft past the field's cap scrolls inside it; deleting its last lines until
-    the rest fits stops that scroll, and the lines still shown stay where they stood
-    on the tween's first frame, then travel down as the lines scrolled away come into
-    view, carrying on from where they are drawn when another line goes midway."""
+def test_more_room_over_a_scrolled_draft_carries_its_words_and_backspace_lands_at_once(
+    browser, serve
+):
+    """A draft past the field's cap scrolls inside it. Clicking More room lets the draft
+    stop scrolling, keeping the lines still shown where they stood on the tween's first
+    frame before gliding them into place, and a second layout change mid-tween carries on
+    what remains of that scroll. Removing lines below the cap by Backspace lands in one
+    frame with no tween, so active editing never drifts."""
     page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS)
     page.emulate_media(reduced_motion="no-preference")
     field(page).click()
@@ -787,34 +792,50 @@ def test_lines_removed_below_the_field_s_cap_leave_the_rest_in_place(browser, se
         lines += 1
         page.keyboard.press("Shift+Enter")
         page.keyboard.type(f"Line {lines}")
-    for extra in range(lines + 1, lines + 5):
+    for extra in range(lines + 1, lines + 3):
         page.keyboard.press("Shift+Enter")
         page.keyboard.type(f"Line {extra}")
     settled(page)
-    shown = f"Line {lines - 4}"
+    shown = f"Line {lines}"
     where = """(host, words) => [...window.editorRoots.get(host).querySelectorAll('.cm-line')]
       .find((line) => line.textContent === words).getBoundingClientRect().top"""
     stood = field(page).evaluate(where, shown)
     hold_motion(page)
-    # Back past the line that first made the field scroll, so the rest fits.
-    for _ in range(7):
-        page.keyboard.press("Shift+ArrowUp")
-    page.keyboard.press("Backspace")
+    page.locator(".lf-fp-expand").click()
     held_motion(page)
     assert field(page).evaluate("box => box.scrollHeight <= box.clientHeight")
     assert field(page).evaluate(where, shown) == pytest.approx(stood, abs=1)
-    page.evaluate(SEEK_HELD, 60)
-    midway = field(page).evaluate(where, shown)
-    page.keyboard.press("Shift+ArrowUp")
-    page.keyboard.press("Backspace")
-    # The second deletion's tween, held at its start beside the first's, cancelled.
-    page.wait_for_function(
-        "() => __lfHeld.some(motion => motion.playState !== 'idle'"
-        " && motion.currentTime === 0 && motion.effect?.target?.matches?.('.lf-fp-ground'))"
+    # Advance halfway through the More room tween and paste an image above the field: the
+    # remaining scroll carry continues from where the words were drawn mid-tween.
+    page.evaluate(
+        "() => __lfHeld.filter(motion => motion.playState !== 'idle')"
+        ".forEach(motion => { motion.currentTime = motion.effect.getTiming().duration / 2; })"
     )
-    assert field(page).evaluate(where, shown) == pytest.approx(midway, abs=1)
+    mid = field(page).evaluate(where, shown)
+    assert mid == pytest.approx(stood, abs=1)
+    page.evaluate("() => { __lfHeld.length = 0; }")
+    paste_image(field(page), solid_png(40, 30, (255, 128, 64)))
+    held_motion(page)
+    assert field(page).evaluate(where, shown) == pytest.approx(mid, abs=1)
     finish_held(page)
-    assert field(page).evaluate(where, shown) > stood + 20
+    # Collapse back to the capped height and verify Backspace below cap starts no tween.
+    page.locator(".lf-fp-expand").click()
+    settled(page)
+    field(page).click()
+    page.keyboard.press("ControlOrMeta+End")
+    settled(page)
+    assert field(page).evaluate("box => box.scrollTop > 40")
+    hold_motion(page)
+    for _ in range(7):
+        page.keyboard.press("Shift+ArrowUp")
+    page.keyboard.press("Backspace")
+    page.wait_for_function(
+        "() => document.querySelector('.lf-fp-field leaf-text').scrollHeight"
+        " <= document.querySelector('.lf-fp-field leaf-text').clientHeight"
+    )
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
+    assert not has_held_motion(page)
+    finish_held(page)
 
 
 def test_a_thread_s_keys_answer_in_its_view(browser, serve):

@@ -748,11 +748,10 @@ def from_the_edges(drawn):
 def test_a_side_comment_s_words_and_send_keep_to_its_edges_as_lines_come_and_go(
     browser, serve
 ):
-    """A line the comment box gains at the window's foot shifts it up in the frame the
-    key lands, its words and Send with its edges, as a textarea's would; a line
-    removed carries the words back down with the top edge over the floating boxes'
-    tween while Send rides the foot (dom/box-motion.js, "Whose change it is"). A new line
-    that travelled too would hide the word being typed until the edge reached it."""
+    """At the window's foot, both adding and removing a line shift the comment box's top
+    edge and words in the frame the key lands with no tween (dom/box-motion.js, "Whose
+    change it is"). Where the box stands on its top instead, removing a line keeps the
+    words still and glides only the rising foot and Send."""
     page = open_page(
         browser,
         serve(
@@ -821,20 +820,49 @@ def test_a_side_comment_s_words_and_send_keep_to_its_edges_as_lines_come_and_go(
     assert from_the_edges(grown) == pytest.approx(from_the_edges(stood), abs=1), grown
     page.evaluate(release)
     rendered(page)
+    # At the window's foot, Backspace lowers the top edge and words in one frame too.
+    stood = page.evaluate(SIDE_COMMENT_DRAWN)
+    page.evaluate(hold)
+    page.keyboard.press("Backspace")
+    page.wait_for_function(
+        "top => document.querySelector('.lf-fab-bar .lf-compose-field')"
+        ".getBoundingClientRect().top > top + 0.5",
+        arg=stood["top"],
+    )
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
+    assert not page.evaluate(held_ground)
+    shrunk = page.evaluate(SIDE_COMMENT_DRAWN)
+    assert from_the_edges(shrunk) == pytest.approx(from_the_edges(stood), abs=1), shrunk
+    page.evaluate(release)
+    rendered(page)
+    # Back on its top edge (well clear of the window's foot), Backspace keeps the words
+    # stationary and glides only the rising foot and Send.
+    passage.evaluate(
+        """node => scrollBy({
+          top: node.getBoundingClientRect().top - 120,
+          behavior: 'instant'
+        })"""
+    )
+    scroll_settled(page)
+    rendered(page)
+    page.keyboard.press("Shift+Enter")
+    rendered(page)
     stood = page.evaluate(SIDE_COMMENT_DRAWN)
     page.evaluate(hold)
     page.keyboard.press("Backspace")
     page.wait_for_function(held_ground)
     for at in (0, 60, 150):
-        # A motion a later reading cancelled stays cancelled.
         page.evaluate(
             "at => __lfHeld.filter(motion => motion.playState !== 'idle')"
             ".forEach(motion => { motion.currentTime = at; })",
             at,
         )
         drawn = page.evaluate(SIDE_COMMENT_DRAWN)
-        if at == 0:
-            assert drawn == pytest.approx(stood, abs=1), (stood, drawn)
+        assert drawn["words"] == pytest.approx(stood["words"], abs=1), (
+            at,
+            stood,
+            drawn,
+        )
         assert from_the_edges(drawn) == pytest.approx(from_the_edges(stood), abs=1), (
             at,
             drawn,
@@ -842,8 +870,8 @@ def test_a_side_comment_s_words_and_send_keep_to_its_edges_as_lines_come_and_go(
     page.evaluate(release)
     rendered(page)
     rest = page.evaluate(SIDE_COMMENT_DRAWN)
-    assert from_the_edges(rest) == pytest.approx(from_the_edges(stood), abs=1)
-    assert rest["top"] > stood["top"] + 0.5, (stood, rest)
+    assert rest["words"] == pytest.approx(stood["words"], abs=1)
+    assert rest["foot"] < stood["foot"] - 0.5, (stood, rest)
 
 
 def test_a_ring_the_comment_box_comes_to_wear_mid_tween_waits_for_its_end(

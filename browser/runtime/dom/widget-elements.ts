@@ -43,6 +43,7 @@ import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { onPress, pressRecords } from "./focus.js";
 import { showAction } from "../lib/icon-paths.js";
 import { setChildren } from "./dom-children.js";
+import { el } from "../lib/elements.js";
 import {
   closestAcross,
   isElement,
@@ -427,8 +428,9 @@ export const closeControl = ({
 // field's type, border, height, and floating elevation without claiming to be target-
 // margin entries. The repeated anatomy lets Comment, Suggest, and package reactions
 // change vocabulary without each inventing a button shape. A reaction shows its emoji,
-// and Leaf's own actions their symbol (icon-paths.js, `ACTIONS`). Restating the anatomy
-// a control already wears writes nothing (lib/keeps.js).
+// and Leaf's own actions their symbol (icon-paths.js, `ACTIONS`), followed by the label
+// unless the action is collapsed, whose label is only its accessible name. Restating
+// the anatomy a control already wears writes nothing (lib/keeps.js).
 export function responseAction<T extends HTMLElement>(
   control: T,
   {
@@ -449,31 +451,31 @@ export function responseAction<T extends HTMLElement>(
     throw new TypeError("A response action needs exactly one glyph or action");
   control.classList.toggle("lf-response-action", true);
   keeps(control, "data-lf-behavior", behavior);
-  control.toggleAttribute("data-lf-collapse", collapse);
   if (behavior !== "action" && !control.hasAttribute("aria-expanded"))
     control.setAttribute("aria-expanded", "false");
   if (behavior === "action") control.removeAttribute("aria-expanded");
-  if (!control.hasAttribute("aria-label")) control.setAttribute("aria-label", label);
-  // The control holds its face alone: the symbol or the glyph, a space and the label,
-  // which the theme hides on a collapsed action. Each part stays once made, so a later
-  // call writes only what moved, as Suggest turning to Comment swaps the symbol and the
-  // words.
+  keeps(control, "aria-label", label);
+  // The control holds its face alone.
   const part = (name: string, words: string, spoken = false) => {
     const node =
       [...control.children].find((child) => child.classList.contains(name)) ??
-      document.createElement("span");
-    keeps(node, "class", name);
+      el("span", name);
     keeps(node, "aria-hidden", spoken ? null : "true");
     keepsText(node, words);
     return node;
   };
-  if (action) showAction(control, action);
-  setChildren(control, [
-    action
-      ? control.querySelector(":scope > svg[data-lf-icon]")!
-      : part("lf-response-action-glyph", glyph ?? ""),
-    part("lf-response-action-space", " "),
-    part("lf-response-action-label", label, true),
-  ]);
+  const face = action
+    ? showAction(control, action)
+    : part("lf-response-action-glyph", glyph ?? "");
+  setChildren(
+    control,
+    collapse
+      ? [face]
+      : [
+          face,
+          part("lf-response-action-space", " "),
+          part("lf-response-action-label", label, true),
+        ],
+  );
   return control;
 }

@@ -42,7 +42,9 @@ import { HOLD } from "../lib/widget-events.js";
 import { showNativeLayer } from "./keyboard/layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { onPress, pressRecords } from "./focus.js";
-import { actionTemplate } from "../lib/icons.js";
+import { showAction } from "../lib/icon-paths.js";
+import { setChildren } from "./dom-children.js";
+import { el } from "../lib/elements.js";
 import {
   closestAcross,
   isElement,
@@ -53,8 +55,7 @@ import {
   untilFound,
 } from "../lib/shadow-tree.js";
 
-import { keeps } from "../lib/keeps.js";
-import { html, render } from "/vendor/lit.js";
+import { keeps, keepsText } from "../lib/keeps.js";
 import { signal } from "/vendor/signals-core.js";
 
 // A scroll target can sit inside a collapsed container: a closed <details> or popover,
@@ -417,8 +418,9 @@ export const closeControl = ({ name, className = "" }) =>
 // field's type, border, height, and floating elevation without claiming to be target-
 // margin entries. The repeated anatomy lets Comment, Suggest, and package reactions
 // change vocabulary without each inventing a button shape. A reaction shows its emoji,
-// and Leaf's own actions their symbol (icon-paths.js, `ACTIONS`). Restating the anatomy
-// a control already wears writes nothing (lib/keeps.js).
+// and Leaf's own actions their symbol (icon-paths.js, `ACTIONS`), followed by the label
+// unless the action is collapsed, whose label is only its accessible name. Restating
+// the anatomy a control already wears writes nothing (lib/keeps.js).
 export function responseAction(
   control,
   { glyph = null, action = null, label, behavior = "action", collapse = false },
@@ -427,21 +429,31 @@ export function responseAction(
     throw new TypeError("A response action needs exactly one glyph or action");
   control.classList.toggle("lf-response-action", true);
   keeps(control, "data-lf-behavior", behavior);
-  control.toggleAttribute("data-lf-collapse", collapse);
   if (behavior !== "action" && !control.hasAttribute("aria-expanded"))
     control.setAttribute("aria-expanded", "false");
   if (behavior === "action") control.removeAttribute("aria-expanded");
-  if (!control.hasAttribute("aria-label")) control.setAttribute("aria-label", label);
-  render(
-    html`${
-        action
-          ? actionTemplate(action)
-          : html`<span class="lf-response-action-glyph" aria-hidden="true"
-              >${glyph}</span
-            >`
-      }<span class="lf-response-action-space" aria-hidden="true"> </span
-      ><span class="lf-response-action-label">${label}</span>`,
+  keeps(control, "aria-label", label);
+  // The control holds its face alone.
+  const part = (name, words, spoken = false) => {
+    const node =
+      [...control.children].find((child) => child.classList.contains(name)) ??
+      el("span", name);
+    keeps(node, "aria-hidden", spoken ? null : "true");
+    keepsText(node, words);
+    return node;
+  };
+  const face = action
+    ? showAction(control, action)
+    : part("lf-response-action-glyph", glyph ?? "");
+  setChildren(
     control,
+    collapse
+      ? [face]
+      : [
+          face,
+          part("lf-response-action-space", " "),
+          part("lf-response-action-label", label, true),
+        ],
   );
   return control;
 }

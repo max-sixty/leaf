@@ -14,7 +14,7 @@ from leaf.agents.delivery import deliverable, quoted_input, wake_inputs
 from leaf.agents.presence import claimant_reading, read_work, turn_ending
 from leaf.base.harness import claim_harness
 from leaf.base.leases import wait_is_live
-from leaf.base.state import turn_closed
+from leaf.base.sessions import turn_closed
 from leaf.records.activity import nudge_due
 from leaf.records.transaction import PageTransaction, owned_pages
 

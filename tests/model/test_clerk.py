@@ -7,7 +7,7 @@ import pytest
 from interact_support import DRAFTED, PAGE, append_carried_log_record, edit
 
 from leaf.agents import clerk as clerk_model
-from leaf.base import state as state_model
+from leaf.base import sessions as sessions_model
 from leaf.base.files import require_revision
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
@@ -644,7 +644,7 @@ def test_a_finding_only_the_agent_can_act_on_wakes_the_idle_session(
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
     question = asked()
-    state_model.close_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     answer = json.loads(reply(page, "Pick one?"))
     answer["findings"] = [
         {
@@ -666,7 +666,7 @@ def test_a_finding_only_the_agent_can_act_on_wakes_the_idle_session(
     # A fork that read a turn before the latest one still tells the agent, but nudges
     # nothing: that later turn ended on its own terms, Escape perhaps, and waits for
     # the user's next prompt.
-    state_model.close_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     clerk_model.take_answer("s1", json.dumps(answer), question["basis"])
     assert len(clerk_model.waking("s1")) == 1
     assert nudged == [[owed]]

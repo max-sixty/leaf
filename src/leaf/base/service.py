@@ -17,32 +17,35 @@ import secrets
 from pathlib import Path
 from typing import Protocol
 
+from leaf.base.claims import (
+    CLAIM,
+    claim_path,
+    claims_lock,
+    drop_locator,
+    held_claims,
+    session_claims,
+    standing_claims,
+)
 from leaf.base.files import read_json
 from leaf.base.machine import pid_alive, sandbox_remedy
 from leaf.base.refusals import Refused
 from leaf.base.schema import PREVIEW_FILE
-from leaf.base.state import (
-    CLAIM,
+from leaf.base.sessions import (
     SESSION,
     SESSION_SUFFIX,
-    Record,
     chat_exists,
-    claims_home,
-    claims_lock,
-    described,
-    drop_locator,
     ensure_session,
-    flocked,
-    fsync_parents,
-    held_claims,
-    now_iso,
-    page_key,
-    page_stands,
-    session_claims,
-    session_file,
     session_live,
     session_record,
-    standing_claims,
+)
+from leaf.base.state import (
+    Record,
+    described,
+    flocked,
+    fsync_parents,
+    now_iso,
+    page_stands,
+    session_file,
 )
 
 
@@ -60,11 +63,6 @@ class Claimant(Protocol):
     def lifetime(self) -> dict: ...
 
 
-def claim_path(page_dir: Path) -> Path:
-    """The page's one canonical payload, also written by resident page servers."""
-    return claims_home() / f"{page_key(page_dir)}.json"
-
-
 def publish_claim(page_dir: Path, claim: dict) -> dict[Path, bytes]:
     """Prepare discovery, then commit ownership in the canonical payload: the one
     writer of a claim.
@@ -74,7 +72,7 @@ def publish_claim(page_dir: Path, claim: dict) -> dict[Path, bytes]:
     admits the prepared new locator. Failed preparation leaves ownership intact.
     Resident writers retain the same flat payload path, so their atomic updates
     cannot destroy discovery. The claims lock keeps a retirement from removing
-    what this publishes (`state.retire_claim`). A claim of another shape goes with
+    what this publishes (`claims.retire_claim`). A claim of another shape goes with
     the claim this replaces, since it would otherwise hold the page beside it
     (`page_holder`); its bytes, unread, are returned for a rollback to write back
     (`transaction.PageTransaction.restore_claim`).
@@ -293,9 +291,9 @@ def claim_records(session_id: str | None = None) -> list:
     """Readable claims for pages still on this machine.
 
     Payloads are canonical by page. A named lookup reads only through the
-    locators whose payloads name that session (`state.held_claims`), and opens no
+    locators whose payloads name that session (`claims.held_claims`), and opens no
     unrelated claim file; the unnamed scan reads every payload
-    (`state.standing_claims`). Each retires the claims it finds on pages that are
+    (`claims.standing_claims`). Each retires the claims it finds on pages that are
     gone."""
     paths = held_claims(session_id) if session_id else standing_claims()
     claims = []

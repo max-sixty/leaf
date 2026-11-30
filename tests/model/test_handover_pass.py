@@ -29,7 +29,7 @@ from interact_support import (
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.agents import wake as wake_model
-from leaf.base import state as state_model
+from leaf.base import sessions as sessions_model
 from leaf.base.files import latest_revision
 from leaf.base.findings import Finding
 from leaf.base.harnesses import claude_code as claude_code_model
@@ -72,7 +72,7 @@ ADVICE: dict[str, Any] = {
 def pass_page(claimed, monkeypatch):
     """A claimed page in an open turn, whose readings this test counts, standing for
     `_read`, and which needs no time to stand before a look reads it."""
-    state_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     monkeypatch.setattr(handover_pass_model, "QUIET_S", 0)
     reads = []
     monkeypatch.setattr(
@@ -163,16 +163,16 @@ def test_a_turn_reads_once_however_often_it_saved(pass_page):
     pass_page.passes.look()
     assert pass_page.reads == []
 
-    state_model.close_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     pass_page.passes.look()
     pass_page.passes.look()
     assert len(pass_page.reads) == 1
 
-    state_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     save(pass_page.dir, "three")
     pass_page.passes.look()
     assert len(pass_page.reads) == 1
-    state_model.close_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     pass_page.passes.look()
     assert len(pass_page.reads) == 2
 
@@ -196,7 +196,7 @@ def test_a_save_reaches_a_reading_with_no_tab_open_to_activate_it(pass_page):
     pass_page.passes.look()
     assert (latest_revision(pass_page.dir) or 0) == made and pass_page.reads == []
 
-    state_model.close_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     pass_page.passes.look()
     assert latest_revision(pass_page.dir) == made + 1 and len(pass_page.reads) == 1
 
@@ -229,14 +229,14 @@ def test_a_version_a_reading_has_read_is_not_read_again_by_a_later_server(pass_p
     the agent's own check leaves one, so a version it checked isn't read again."""
     save(pass_page.dir, "read before")
     leave_reading(pass_page.dir, [])
-    state_model.close_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     handover_pass_model.HandoverPass(pass_page.dir).look()
     assert pass_page.reads == []
 
 
 def test_saves_with_no_turn_open_wait_until_the_version_stands(pass_page, monkeypatch):
     """A build left running after the turn ended coalesces in the quiet window."""
-    state_model.close_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     save(pass_page.dir, "from a build")
     monkeypatch.setattr(handover_pass_model, "QUIET_S", 3600)
     pass_page.passes.look()
@@ -248,14 +248,14 @@ def test_saves_with_no_turn_open_wait_until_the_version_stands(pass_page, monkey
 
 def test_a_page_nobody_holds_has_nobody_to_tell(pass_page):
     save(pass_page.dir, "after the session")
-    state_model.end_session("s1")
+    sessions_model.end_session("s1")
     pass_page.passes.look()
     assert pass_page.reads == []
 
 
 def test_a_page_its_agent_closed_has_nobody_to_tell(pass_page):
     save(pass_page.dir, "last words")
-    state_model.close_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     with transaction_model.PageTransaction(pass_page.dir) as page:
         set_status(page, "idle")
     pass_page.passes.look()
@@ -291,9 +291,9 @@ def test_a_reading_its_alarm_ended_is_told_as_a_failure_and_costs_it_once(
 
     monkeypatch.setattr(handover_pass_model, "QUIET_S", 0)
     monkeypatch.setattr(handover_pass_model.subprocess, "run", overran)
-    state_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     save(claimed, "loops")
-    state_model.close_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     handover_pass_model.HandoverPass(claimed).look()
     handover_pass_model.HandoverPass(claimed).look()
     assert len(ran) == 1
@@ -301,9 +301,9 @@ def test_a_reading_its_alarm_ended_is_told_as_a_failure_and_costs_it_once(
     [finding] = event["findings"]
     assert finding["severity"] == "error"
     assert "after 30 minutes" in finding["text"]
-    state_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     save(claimed, "fixed")
-    state_model.close_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     handover_pass_model.HandoverPass(claimed).look()
     assert len(ran) == 2
 
@@ -415,8 +415,8 @@ def test_advice_wakes_nobody_once_what_came_with_it_is_answered(
 
     # A Stop hook closed the turn; its watch makes one pass, its harness process then
     # ends, and the watch nudges for what it leaves.
-    state_model.record_hook_seen("s1")
-    state_model.close_session_turn("s1")
+    sessions_model.record_hook_seen("s1")
+    sessions_model.close_session_turn("s1")
     runs = iter([True])
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness,
@@ -431,7 +431,7 @@ def test_advice_wakes_nobody_once_what_came_with_it_is_answered(
     assert nudged == []
 
     # Escape interrupts the next turn, which Claude Code's record reads as idle.
-    state_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     idle = {
         "state": "idle",
         "since": datetime.now().astimezone().isoformat(),
@@ -455,7 +455,7 @@ def test_advice_holds_no_turn_and_goes_in_with_what_a_hook_hands_over(
     comment = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "is it readable?"}
     )
-    state_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     hooks_model.cmd_hook("claude-code", repeated)
     envelope = inlined(continued(json.loads(capsys.readouterr().out)))
     [batch] = envelope["batches"]

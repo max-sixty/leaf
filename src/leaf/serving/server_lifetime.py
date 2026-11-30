@@ -14,11 +14,12 @@ from typing import NoReturn
 
 from leaf.base.detached import retry_delay, starting_detached
 from leaf.base.leases import end_if_terminated
+from leaf.base.loaded_copy import LoadedCopy
 from leaf.base.refusals import Refused
 from leaf.base.schema import ORPHAN_GRACE_SECS
 from leaf.base.server import read_service
 from leaf.base.service import is_preview, page_claim, page_holder
-from leaf.base.state import PLUGIN_ROOT, LoadedCopy
+from leaf.base.state import PLUGIN_ROOT
 from leaf.records.transaction import PageTransaction
 
 
@@ -70,7 +71,7 @@ def stop_when_service_ends(page_dir: Path) -> None:
     would import each module it loads later from the new copy, beside the old
     modules it holds, and the browser would load the new copy's runtime from it. So
     each pass, while the service is persistent or a live session holds the page,
-    asks which copy should run the server now (`state.LoadedCopy.successor`), and
+    asks which copy should run the server now (`loaded_copy.LoadedCopy.successor`), and
     has the copy it names restart it (`_follow_copy`). It asks again only once it
     names another copy, so a copy that declines, as one that can't serve the page
     does, isn't asked on every pass. A server whose session has ended retires on

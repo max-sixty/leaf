@@ -63,6 +63,7 @@ from leaf.base import files as files_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.refusals import Refused
 from leaf.commands import cli as cli_model
@@ -109,9 +110,9 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
     )
     announcement = codex_start_announcement(started)
     claim = service_model.page_claim(page)
-    before_release = cleanup_model.session_record("codex-thread")
+    before_release = sessions_model.session_record("codex-thread")
     release_codex_command(page, started, finished)
-    after_release = cleanup_model.session_record("codex-thread")
+    after_release = sessions_model.session_record("codex-thread")
     claim_record = service_model.page_claim(page)
     assert claim_record is not None
     assert claim is not None
@@ -258,7 +259,7 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
             answer(comment, "received")
         declare_idle(page)
     finally:
-        cleanup_model.end_session("codex-thread")
+        sessions_model.end_session("codex-thread")
 
     wait_for(
         lambda: codex_adapter_model.adapter_is_live("codex-thread"),
@@ -419,7 +420,7 @@ print(json.dumps(cmd_claim(Path(sys.argv[1]))), flush=True)
             starter.terminate()
             starter.wait(timeout=STATED_TIMEOUT)
         declare_idle(second)
-        cleanup_model.end_session("codex-thread")
+        sessions_model.end_session("codex-thread")
         subprocess.run([*LEAF_COMMAND, "server", "stop", second], check=True)
 
     out, err = adapter.communicate(timeout=STATED_TIMEOUT)
@@ -644,7 +645,7 @@ def test_codex_restart_finishes_an_accepted_batch_without_queueing_again(
         ]
     finally:
         declare_idle(page)
-        cleanup_model.end_session("codex-thread")
+        sessions_model.end_session("codex-thread")
     wait_for(
         lambda: codex_adapter_model.adapter_is_live("codex-thread"),
         lambda live: not live,
@@ -733,7 +734,7 @@ raise SystemExit(adapter.run_adapter(os.environ["CODEX_PATH"]))
             ),
             failure="resumed feedback did not reach the existing adapter",
         )
-        cleanup_model.end_harness_instance("codex-thread")
+        sessions_model.end_harness_instance("codex-thread")
         wait_for(
             lambda: codex_adapter_model.adapter_is_live("codex-thread"),
             lambda live: not live,
@@ -749,7 +750,7 @@ raise SystemExit(adapter.run_adapter(os.environ["CODEX_PATH"]))
             == 1
         )
     finally:
-        cleanup_model.end_session("codex-thread")
+        sessions_model.end_session("codex-thread")
 
 
 def test_a_later_claim_joins_the_running_adapter(
@@ -803,7 +804,7 @@ def test_a_later_claim_joins_the_running_adapter(
         assert started.returncode == 0, f"{out}{err}"
     finally:
         declare_idle(page)
-        cleanup_model.end_session("codex-thread")
+        sessions_model.end_session("codex-thread")
     wait_for(
         lambda: codex_adapter_model.adapter_is_live("codex-thread"),
         lambda live: not live,
@@ -926,7 +927,7 @@ start_server(live, harness=session_harness())
     finally:
         for page in (offline, live):
             declare_idle(page)
-        cleanup_model.end_session("codex-thread")
+        sessions_model.end_session("codex-thread")
 
 
 def test_codex_adapter_exits_when_delivery_retries_outlive_its_claim(
@@ -985,7 +986,7 @@ def test_codex_adapter_exits_when_delivery_retries_outlive_its_claim(
         calls = [json.loads(line) for line in log.read_text().splitlines()]
         assert len(calls) == 2
     finally:
-        cleanup_model.end_session("codex-thread")
+        sessions_model.end_session("codex-thread")
 
 
 def test_a_codex_adapter_whose_start_was_never_committed_exits(
@@ -1022,7 +1023,7 @@ def test_a_codex_adapter_whose_start_was_never_committed_exits(
         caller.close()
     assert adapter.wait(timeout=STATED_TIMEOUT) == 1
     assert not codex_adapter_model.adapter_is_live("codex-thread")
-    cleanup_model.end_session("codex-thread")
+    sessions_model.end_session("codex-thread")
 
 
 def test_a_queued_codex_delivery_leaves_the_turn_ended_stamp_in_place(
@@ -1071,7 +1072,7 @@ def test_a_queued_codex_delivery_leaves_the_turn_ended_stamp_in_place(
             failure="the Codex adapter did not become live and listening",
         )
 
-        cleanup_model.close_session_turn("codex-thread")
+        sessions_model.close_session_turn("codex-thread")
         claim_record_10 = service_model.page_claim(page)
         assert claim_record_10 is not None
         closed = claim_record_10["turn_closed"]
@@ -1095,7 +1096,7 @@ def test_a_queued_codex_delivery_leaves_the_turn_ended_stamp_in_place(
 
         declare_idle(page)
     finally:
-        cleanup_model.end_session("codex-thread")
+        sessions_model.end_session("codex-thread")
 
 
 def test_codex_serializes_later_input_behind_the_offered_delivery(
@@ -1134,11 +1135,11 @@ def test_codex_serializes_later_input_behind_the_offered_delivery(
 
     # A parallel step hook leaves the in-flight queue offer to its owner and
     # cannot capture its still-unacknowledged events into a second record.
-    cleanup_model.record_hook_seen("codex-thread")
-    cleanup_model.prompt_turn("codex-thread", "user-turn")
-    cleanup_model.prompt_turn("codex-thread", "user-turn")
+    sessions_model.record_hook_seen("codex-thread")
+    sessions_model.prompt_turn("codex-thread", "user-turn")
+    sessions_model.prompt_turn("codex-thread", "user-turn")
     prompt, _ = codex_model.offer_hook_delivery(
-        "codex-thread", cleanup_model.session_record("codex-thread")
+        "codex-thread", sessions_model.session_record("codex-thread")
     )
     assert prompt is None
     assert len(codex_records("codex-thread")) == 1
@@ -1256,7 +1257,8 @@ import json, subprocess, sys, time
 from pathlib import Path
 from leaf.pages.hosting import cmd_stop
 from leaf.base.leases import adapter_lease_path
-from leaf.base.state import end_session, write_json
+from leaf.base.sessions import end_session
+from leaf.base.state import write_json
 pages = list(map(Path, sys.argv[1:3]))
 ready, done = map(Path, sys.argv[3:])
 lease = adapter_lease_path("codex-thread")
@@ -1354,7 +1356,8 @@ import sys
 import time
 from pathlib import Path
 from leaf.base.service import page_claim
-from leaf.base.state import end_session, write_json
+from leaf.base.sessions import end_session
+from leaf.base.state import write_json
 from leaf.base.harness import session_harness
 from leaf.pages.hosting import cmd_stop, preparing_delivery
 from leaf_dev.commands.preview import PreviewService

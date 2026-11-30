@@ -27,6 +27,7 @@ from playwright.sync_api import Frame, Page, sync_playwright
 
 from leaf.base import harness as harness_model
 from leaf.base import machine as machine_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import cli as cli_model
@@ -667,8 +668,8 @@ def isolated_session(tmp_path_factory, monkeypatch):
     # worker's process, as the plugin installs them, supplying capability evidence
     # to hook transport and turn activity.
     for session in HOOKED_SESSIONS:
-        cleanup_model.record_hook_seen(session)
-        cleanup_model.mark_module(session, os.getpid())
+        sessions_model.record_hook_seen(session)
+        sessions_model.mark_module(session, os.getpid())
     return cleanup_model.state_home()
 
 

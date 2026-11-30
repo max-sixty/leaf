@@ -108,14 +108,16 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
         draft = {"attempt": "saved-draft-0001", "text": "Keep these words"}
         write_draft(private, {"context": "general", "expect": [], "record": draft})
         # One private revision drops a page input and revises the document. Each
-        # publication activates the source, so the two edits land before the same
-        # one.
-        (private / "page" / "obsolete.txt").unlink()
-        (private / "index.html").write_text(
-            (private / "index.html")
-            .read_text()
-            .replace("<h2>Plan</h2>", "<h2>Revised plan</h2>")
-        )
+        # publication activates the source under the page's lease, and the page's
+        # follower wakes on the first edit, so the two edits land under that lease to
+        # reach the same publication.
+        with PageTransaction(private):
+            (private / "page" / "obsolete.txt").unlink()
+            (private / "index.html").write_text(
+                (private / "index.html")
+                .read_text()
+                .replace("<h2>Plan</h2>", "<h2>Revised plan</h2>")
+            )
         settle(publications, private)
         httpd = LeafHTTPServer(
             ("127.0.0.1", 0),

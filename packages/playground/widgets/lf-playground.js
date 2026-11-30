@@ -1370,6 +1370,9 @@ export const Playground = Html.component({
     // The submission says what pressing it does: send the working values, or withdraw
     // the choice they match. One room holds both words.
     const submitWords = chosen ? UNDO_WORDS : model.submitLabel;
+    // Whether the submission acts now: send the working values, or take back the choice
+    // they match.
+    const choosable = chosen ? Boolean(choose?.undoable) : Boolean(choose?.available);
     const submitRoom = `${model.submitLabel}\n${UNDO_WORDS}`;
     const show = Show({
       host,
@@ -1455,9 +1458,11 @@ export const Playground = Html.component({
           .class("lf-playground-actions")
           .attr("data-lf-scroll", "instruction")
           .children(
+            // The view's own Reset and submission hear their presses, which their
+            // keys make too; the submission is live while it acts.
             actionPress(h, "symbol", "lf-playground-reset", undefined, {
               action: "reset",
-            }),
+            }).on("click", Message.Reset()),
             actionPress(h, "symbol", "lf-playground-reveal", "Show instruction", {
               action: "more",
             }).attrs({
@@ -1468,6 +1473,8 @@ export const Playground = Html.component({
             h.button
               .attrs(pressAttributes("commit", "lf-playground-submit"))
               .attr("data-lf-room", submitRoom)
+              .attr("aria-disabled", choosable ? undefined : "true")
+              .on("click", () => (choosable ? Message.Chose() : undefined))
               .children(h.span.children(submitWords)),
             h.div
               .class("lf-playground-instruction lf-popover")
@@ -1499,29 +1506,33 @@ export const Playground = Html.component({
               : null,
           ),
       );
+    const choice = {
+      id: "playground.choose",
+      contextKeys: ["1"],
+      bindingBadge: null,
+      decision: true,
+      commits: true,
+      title: submitWords,
+    };
+    const reset = { id: "playground.reset", keys: ["Alt+0"], title: "reset controls" };
     const rows = [
-      {
-        id: "playground.choose",
-        contextKeys: ["1"],
-        bindingBadge: null,
-        control: pageSubmit ?? `${ACTIONS} > .lf-playground-submit`,
-        decision: true,
-        commits: true,
-        title: submitWords,
-        when: chosen ? Boolean(choose?.undoable) : Boolean(choose?.available),
-        message: Message.Chose(),
-      },
-      {
-        id: "playground.reset",
-        keys: ["Alt+0"],
-        title: "reset controls",
-        message: Message.Reset(),
-        ...(!pageActions
-          ? { control: `${ACTIONS} > .lf-playground-reset` }
-          : pageReset
-            ? { control: pageReset }
-            : {}),
-      },
+      // A key presses the view's own submission and Reset; a page's own buttons are
+      // Leaf's to press, and with no Reset of the page's the key resets the controls.
+      pageSubmit
+        ? {
+            ...choice,
+            control: pageSubmit,
+            when: choosable,
+            message: Message.Chose(),
+          }
+        : { ...choice, control: `${ACTIONS} > .lf-playground-submit` },
+      !pageActions
+        ? { ...reset, control: `${ACTIONS} > .lf-playground-reset` }
+        : {
+            ...reset,
+            message: Message.Reset(),
+            ...(pageReset ? { control: pageReset } : {}),
+          },
     ];
     return h.form
       .class("lf-playground-split")

@@ -288,9 +288,6 @@ class DraftEditing {
           control: () => this.#control("edit"),
           decision: true,
           title: "Edit",
-          when: () =>
-            !this.#editor && this.#args.submitted === null && this.#args.available,
-          run: () => this.#open(),
         },
         {
           id: "draft.save",
@@ -299,9 +296,6 @@ class DraftEditing {
           control: () => this.#control("save"),
           decision: true,
           title: () => (this.#args.failed ? "Retry" : "Save"),
-          // No editor stands while a save is in flight (`#open`).
-          when: () => Boolean(this.#editor) && this.#args.available,
-          run: () => this.#save(),
         },
         {
           id: "draft.cancel",
@@ -310,8 +304,6 @@ class DraftEditing {
           control: () => this.#control("cancel"),
           decision: true,
           title: "Discard",
-          when: () => Boolean(this.#editor),
-          run: () => this.#close(true),
           keep: () => this.#save(),
         },
       ],
@@ -322,9 +314,10 @@ class DraftEditing {
       lfCopy: () => this.#editor?.value ?? this.#args.saved,
       lfBar: tools,
     });
-    // The keys run the editor this class keeps, so they stand on the element as the
-    // keys of code that builds its own nodes do (module-input.md, "Commands and
-    // keyboard routes"), until the editor's work follows from the component's messages.
+    // The keys press the toolbar's marks, whose presses this class runs on the editor
+    // it keeps (`#listen`), so they stand on the element as the keys of code that
+    // builds its own nodes do (module-input.md, "Commands and keyboard routes"), until
+    // the editor's work follows from the component's messages.
     host.lfCommands = this.#commands;
     this.#sayKeys(host);
     host.dataset.lfCopy = "Markdown";
@@ -386,6 +379,24 @@ class DraftEditing {
         this.#cancelSize = host.getBoundingClientRect().height;
       },
       { capture: true, signal },
+    );
+    // The toolbar's marks are the view's, which draws each one's availability; this
+    // runs a live mark's press, which its key makes too (`#commands`).
+    host.addEventListener(
+      "click",
+      (event) => {
+        const mark =
+          event.target instanceof Element
+            ? event.target.closest("[data-lf-draft-action]")
+            : null;
+        if (!mark || !this.#tools.contains(mark)) return;
+        if (mark.getAttribute("aria-disabled") === "true") return;
+        const key = mark.getAttribute("data-lf-draft-action");
+        if (key === "edit") this.#open();
+        else if (key === "save") this.#save();
+        else if (key === "cancel") this.#close(true);
+      },
+      { signal },
     );
     // A click opens the exact source at its rendered caret. A control or link inside
     // the draft and a completed word selection own their own gestures (`aimedAt`);
@@ -756,6 +767,20 @@ export const Draft = Html.component({
               .ref(Mark.at(key))
               .attr("data-lf-draft-action", key)
               .attr("hidden", (key === "edit" ? editing : !editing) ? "" : undefined)
+              // A mark presses only while its key would: Edit while no editor stands
+              // and no save travels, Save while the draft takes edits, and either
+              // only while it shows. Its key reads this (bindings.js,
+              // `commandAvailable`).
+              .attr(
+                "aria-disabled",
+                (
+                  key === "edit"
+                    ? editing || submitted !== null || !available
+                    : !editing || (key === "save" && !available)
+                )
+                  ? "true"
+                  : undefined,
+              )
               .attr(
                 "aria-expanded",
                 key === "edit" ? (editing ? "true" : "false") : undefined,

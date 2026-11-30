@@ -461,7 +461,7 @@ export const Code = Html.component({
                 hasNotesControl
                   ? actionPress(h, "mark", "lf-code-notes-toggle", notesLabel, {
                       action: notesShown ? "collapse-all" : "expand-all",
-                    })
+                    }).on("click", Message.PressedNotes())
                   : null,
               )
           : null,
@@ -491,7 +491,6 @@ export const Code = Html.component({
                       title: notesShown ? "hide notes" : "show notes",
                       control: ".lf-code-notes-toggle",
                       touch: false,
-                      message: Message.PressedNotes(),
                     },
                   ]
                 : []),

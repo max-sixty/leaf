@@ -75,6 +75,9 @@ test("a staged widget shows each failure in its stage and its next stage replace
       1,
     );
     assert.ok(host.shadowRoot.adoptedStyleSheets.length > 1);
+    assert.equal(host.shadowRoot.adoptedStyleSheets[0], rendererSheet);
+    assert.notEqual(host.shadowRoot.adoptedStyleSheets.at(-1), rendererSheet);
+    assert.equal(host.shadowRoot.querySelectorAll("style[data-lf-gen]").length, 1);
     assert.equal(host.shadowRoot.querySelector(".lf-error"), null);
     assert.equal(view.isConnected, true);
   }

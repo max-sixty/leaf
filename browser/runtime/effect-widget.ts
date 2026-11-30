@@ -248,10 +248,10 @@
      `setProps` return nothing, the per-flush `commit` is the host's own, and Effect
      UI's hooks on a commit, `Renderer.Refs` and an `HtmlCommand` on a ref, reach only
      the component's own Commands and Mounts. So the adapter tells which of its sets
-     draw from what Effect UI compares and waits for them with `afterDraw` (Drawing,
-     above). It hears only the draws it starts, and a draw from the component's own
-     messages is said by the widget's Mount (Declarations), and holds the user's place
-     by no key.
+     draw from what Effect UI compares and waits for them with the keeper that holds
+     the user's place across them (`keepAcross`, Drawing, above). It hears only the
+     draws it starts, and a draw from the component's own messages is said by the
+     widget's Mount (Declarations), and holds the user's place by no key.
      So the component says where the user goes (Focus, typed words and moves, above).
      A keep-alive row that asks to move issues `HtmlCommand.focus` on its own control,
      since a ref reaches only the instance that issues the Command.
@@ -295,10 +295,9 @@ import {
 } from "/vendor/effect-ui.js";
 import { signal, effect as watch, untracked } from "/vendor/signals-core.js";
 import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
-import { holdFocus } from "./dom/focus.js";
 import { AUTHORED } from "./base/ui-marks.js";
 import { move } from "./dom/dom-move.js";
-import { SameNode, adoptNodes, afterDraw, mountRoot } from "./readings/effect-root.js";
+import { SameNode, adoptNodes, keepAcross, mountRoot } from "./readings/effect-root.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
@@ -939,9 +938,8 @@ export function defineWidget<Props extends object, Model, Msg>(
     // The root, once its first draw has returned, and the props it holds.
     mounted?: { readonly root: Renderer.Root<Model, Msg, Props>; props: Props };
     inputs: Partial<Inputs<Props>>;
-    // The latest draw the adapter started whose after-draw work hasn't run, and the
-    // user's place it holds: where they stood at it, else at an earlier such draw.
-    pass?: { readonly restore: ReturnType<typeof holdFocus> } | undefined;
+    // What keeps the user's place across each draw the adapter starts.
+    readonly keeper: ReturnType<typeof keepAcross>;
     unread: boolean;
     failed: boolean;
     announced: boolean;
@@ -1286,6 +1284,20 @@ export function defineWidget<Props extends object, Model, Msg>(
         container,
         unwatch,
         inputs: initialInputs,
+        keeper: keepAcross(
+          this,
+          {
+            key: "data-lf-datum",
+            alike: false,
+            owns: (item) => drawerOf(item.parentNode) === this,
+            standIns: [this],
+          },
+          () => {
+            if (this.#phase !== live) return;
+            if (this.isConnected) this.#drawn(live);
+            else live.announced = false;
+          },
+        ),
         unread: false,
         failed: false,
         announced: false,
@@ -1387,38 +1399,17 @@ export function defineWidget<Props extends object, Model, Msg>(
     }
 
     // The root draws a change in Effect UI's flush, the microtask that `setProps` or
-    // `send` queued, so a task queued now runs after it. A draw started before that
-    // flush draws in it, and one started after it in the next, so the work after the
-    // draws runs once, in the `afterDraw` of the latest. Where those draws take away
-    // the node the user is on, they land on the datum now carrying its key, or the
-    // nearest one still drawn (Focus, typed words and moves, above).
+    // `send` queued, and the work after the draws runs once, after the latest. Where
+    // those draws take away the node the user is on, they land on the datum now carrying
+    // its key, or the nearest one still drawn, and last on the widget's own element,
+    // with a stop lent, as where a removal empties the list (Focus, typed words and
+    // moves, above; readings/effect-root.js, `keepAcross`).
     #redraws(phase: LivePhase) {
       // A draw the adapter starts is the widget's next attempt, so a failure its drawing
       // reported goes, and one this draw meets stands again (Failure, above).
       if (!phase.failed && !phase.unread) this.#mended();
-      const pass = {
-        restore:
-          holdFocus(this, {
-            key: "data-lf-datum",
-            alike: false,
-            owns: (item) => drawerOf(item.parentNode) === this,
-          }) ??
-          phase.pass?.restore ??
-          null,
-      };
-      phase.pass = pass;
-      // The widget's own element, with a stop lent, is the last place a hold tries, as
-      // where a removal empties the list.
-      const drawn = afterDraw(() => {
-        // A later draw's work stands in for this one's.
-        if (phase.pass !== pass) return;
-        phase.pass = undefined;
-        pass.restore?.(this);
-        if (this.#phase !== phase) return;
-        if (this.isConnected) this.#drawn(phase);
-        else phase.announced = false;
-      });
-      this.dispatchEvent(new PendingTaskEvent(drawn));
+      // The latest draw's work says the widget's commands (`#drawn`, given the keeper).
+      this.dispatchEvent(new PendingTaskEvent(phase.keeper.drawn()));
     }
 
     // Said on the element, which Leaf reads off the event's path, and which holds

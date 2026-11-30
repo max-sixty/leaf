@@ -176,20 +176,16 @@ test("a picture attached to a sent message comes into view in the draw that hold
   const box = document.createElement("div");
   document.body.append(box);
   const sent = { ...props, sentMedia: true };
-  const { root, close } = mountChrome(
-    Component.provide(CompositionFrame, host),
-    sent,
-    box,
-    {
-      onEmit: () => {},
-    },
-  );
+  const view = mountChrome(Component.provide(CompositionFrame, host), box, {
+    onEmit: () => {},
+  });
+  view.draw(sent);
   t.after(() => {
-    close();
+    view.close();
     box.remove();
   });
-  root.setProps({ ...sent, media: ["/media/first.png", "/media/second.png"] });
-  root.send(attachedPicture(1));
+  view.draw({ ...sent, media: ["/media/first.png", "/media/second.png"] });
+  view.send(attachedPicture(1));
   await new Promise((resolve) => setTimeout(resolve));
   const pictures = box.querySelectorAll(".lf-composer-media-item");
   assert.equal(pictures.length, 2);

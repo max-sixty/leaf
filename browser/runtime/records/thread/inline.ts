@@ -168,7 +168,8 @@ class ThreadSeat {
               view.newsMoves(change),
           };
         },
-        () => this.present(this.#model),
+        () =>
+          Promise.all(this.present(this.#model).map(({ view }) => view.committed())),
       );
     const prior = this.#shown;
     const shown = this.#held ? this.#held.hold(model) : model;
@@ -292,7 +293,7 @@ class ThreadSeat {
     const start = own.length === 1 ? own[0] : added.length === 1 ? added[0] : null;
     const started = drawn.find(({ descriptor }) => descriptor === start)?.view;
     // The landing on the thread the send started measures that thread, so it waits for
-    // the draw of its messages to commit (thread-card.js, `afterCommit`).
+    // the draw of its messages to commit (thread-card.js, `committed`).
     const land = () => {
       restoreFocus?.(
         started && (() => this.#commands.reply.landSent(started.node)),
@@ -324,7 +325,7 @@ class ThreadSeat {
         passOn(foldedThread.node, fold.summary);
       }
     };
-    if (started) started.afterCommit(land);
+    if (started) void started.committed().then(land);
     else land();
     if (!batch) this.commit();
     return drawn;

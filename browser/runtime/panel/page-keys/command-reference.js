@@ -143,7 +143,7 @@ import {
 import { returnPlace } from "../../records/history.js";
 import { reachScrollers } from "../../dom/reach.js";
 import { registerReadingRegion } from "../../readings/reading-regions.js";
-import { afterDraw, mountChrome } from "../../readings/effect-root.js";
+import { mountChrome,                 } from "../../readings/effect-root.js";
 
 export const commandReferenceDialog = document.createElement("dialog");
 commandReferenceDialog.id = "lf-command-reference";
@@ -1094,11 +1094,11 @@ export const CommandReference = Html.component({
 // The owner
 // ---------------------------------------------------------------------------
 
-let reference                                                                  = null;
+let reference                                = null;
 let catalog                   = EMPTY_CATALOG;
 let commandReferenceReturn                 = null;
 
-const present = () => reference?.root.setProps({ catalog, quick: quickShortcuts() });
+const present = () => reference?.draw({ catalog, quick: quickShortcuts() });
 // The commands the reference shows, as it drew them.
 const shownCommands = () => [
   ...commandReferenceDialog.querySelectorAll             (
@@ -1113,7 +1113,7 @@ function heard(event       ) {
   else {
     setQuickShortcuts(event.checked);
     catalog = captureCommandReferenceCatalog();
-    present();
+    void present();
     repaint();
   }
 }
@@ -1183,7 +1183,7 @@ function showCommandReference(
       off: availableCommandRoutes({ commands: true, quick: false }),
     };
     catalog = captureCommandReferenceCatalog();
-    present();
+    void present();
     const results = commandReferenceDialog.querySelector(
       ".lf-command-reference-results",
     );
@@ -1195,7 +1195,7 @@ function showCommandReference(
       });
   }
   if (open) {
-    reference?.root.send(
+    const opened = reference?.send(
       CommandReferenceMessage.Opened({
         fresh,
         query,
@@ -1206,7 +1206,7 @@ function showCommandReference(
     if (!commandReferenceDialog.open) showNativeLayer(commandReferenceDialog);
     // The results are a real overflow region, so they take a Tab stop of their own,
     // read once the draw has filled them and placed the user.
-    afterDraw(() => {
+    void opened?.then(() => {
       reachScrollers(commandReferenceDialog);
       repaint();
     });
@@ -1253,26 +1253,26 @@ const commandReferenceCommandActive = () =>
 // ↑ or ↓ chooses the command after the one the user stands on, and the walk says where
 // the chosen command stands among the commands shown, once the draw has shown it.
 function moveCommandReferenceSelection(step        ) {
-  reference?.root.send(
-    CommandReferenceMessage.Stepped({ step, from: focusedCommandId() }),
-  );
-  afterDraw(() =>
-    beginWalk(
-      "shortcut-command",
-      "Command",
-      () =>
-        listWalkPosition(
-          shownCommands().map((row) => row.dataset.lfCommand),
-          reference?.root.model()?.selectedCommandId,
-        ),
-      { list: () => [shownCommands()[0], shownCommands().at(-1)] },
-    ),
-  );
+  void reference
+    ?.send(CommandReferenceMessage.Stepped({ step, from: focusedCommandId() }))
+    .then(() =>
+      beginWalk(
+        "shortcut-command",
+        "Command",
+        () =>
+          listWalkPosition(
+            shownCommands().map((row) => row.dataset.lfCommand),
+            shownCommands().find((row) => row.ariaSelected === "true")?.dataset
+              .lfCommand,
+          ),
+        { list: () => [shownCommands()[0], shownCommands().at(-1)] },
+      ),
+    );
 }
 
 function activateSelectedCommand() {
   if (!commandReferenceCommandActive()) return false;
-  reference?.root.send(
+  void reference?.send(
     CommandReferenceMessage.PressedCommand({ id: focusedCommandId() }),
   );
   return true;
@@ -1359,12 +1359,10 @@ export function mountCommandReference({
 
  ) {
   closeInteractions = beforeOpening;
-  reference ??= mountChrome(
-    CommandReference,
-    { catalog, quick: quickShortcuts() },
-    commandReferenceDialog,
-    { onEmit: heard },
-  );
+  reference ??= mountChrome(CommandReference, commandReferenceDialog, {
+    onEmit: heard,
+  });
+  void present();
 }
 const openReference = (returnTo                 = null, query = "") => {
   closeInteractions();

@@ -671,6 +671,8 @@ export class ThreadView {
     answer: NonNullable<ThreadChange["answers"]>;
     before: { extent: number; limit: number };
   } | null = null;
+  // The draw of the paint that last brought such an answer, which draws it.
+  #answerDrawn: Promise<unknown> = Promise.resolve();
   // The answer the box's end last followed into sight, while it answers the user's last
   // turn (`placesEnd`).
   #followed: NonNullable<ThreadChange["answers"]> | null = null;
@@ -759,10 +761,10 @@ export class ThreadView {
     return this.#transcript.node;
   }
 
-  /** Run `then` once the draw of the thread's messages this view last started has
-   *  committed, as what reads the view after a presentation does (inline.js). */
-  afterCommit(then: () => void) {
-    this.#transcript.afterCommit(then);
+  /** Resolves once the draw of the thread's messages this view last started has
+   *  committed, as what reads the view after a presentation waits for (inline.js). */
+  committed() {
+    return this.#transcript.committed();
   }
 
   get #fold() {
@@ -957,6 +959,7 @@ export class ThreadView {
       arrived: Boolean(prior),
       awaited: this.#waiting ? { label: this.#waiting.label } : null,
     });
+    if (change?.answers && box) this.#answerDrawn = this.#transcript.committed();
     this.#reply ??= this.#createReply(model);
     // Beside the first header the notice is a box of its own on that header's line,
     // anchored to the header beside the controls' box at its end (surfaces.css,
@@ -1001,7 +1004,7 @@ export class ThreadView {
     // keeps no room for its reply, as it read none before the paint; reading the room
     // after the draw would lay the page out once for each such card.
     const standing = this.node.isConnected;
-    this.#transcript.afterCommit(() => {
+    void this.#transcript.committed().then(() => {
       if (painted !== this.#paints || !this.#received) return;
       const place = this.#place;
       const restoreFocus = this.#restoreFocus;
@@ -1062,8 +1065,14 @@ export class ThreadView {
   // a new opening landed where it shows first. What the thread reads of them waits for
   // this (the header).
   settled() {
-    // The answer stands in the transcript once its draw has committed (transcript.js).
-    this.#transcript.afterCommit(() => this.#fitAnswer());
+    // The answer stands in the transcript once the draw of the paint that brought it
+    // has committed (transcript.js). A paint that brings a newer answer meanwhile draws
+    // that one later, so the fit waits for its draw in turn.
+    const fit = (drawn: Promise<unknown>): void =>
+      void drawn.then(() =>
+        drawn === this.#answerDrawn ? this.#fitAnswer() : fit(this.#answerDrawn),
+      );
+    fit(this.#answerDrawn);
     const { head, line } = this.#outlets;
     if (this.#unreadAsked || (!head?.unread && !line)) return;
     this.#unreadAsked = true;
@@ -1186,19 +1195,22 @@ export class ThreadView {
     // the next frame, after the transcript is drawn.
     nextRender(() => {
       if (this.#waiting !== next) return;
+      // Whether the reader still stands where the fit read them, read before the draw
+      // that brings New reply: no input comes between that draw and its commit, while
+      // what other code changes as New reply joins, as a message above it growing and
+      // the box anchoring its scroll to it, is the glide's to follow.
+      const glides =
+        !waiting &&
+        atEnd &&
+        turn.isConnected &&
+        !readerScrolls(scroller) &&
+        scrollGoal(scroller) === stood;
       this.repaint();
+      if (!glides) return;
       // New reply stands in the transcript once that draw has committed (transcript.js),
       // and the glide reads its ground.
-      this.#transcript.afterCommit(() => {
-        if (
-          this.#waiting !== next ||
-          waiting ||
-          !atEnd ||
-          !turn.isConnected ||
-          readerScrolls(scroller) ||
-          scrollGoal(scroller) !== stood
-        )
-          return;
+      void this.#transcript.committed().then(() => {
+        if (this.#waiting !== next || !turn.isConnected) return;
         // The user's turn stands wholly in sight, between the box's top edge and New
         // reply's ground, its head first where it is taller than that, read where the
         // box is headed, New reply stuck at its foot, through the box's transforms. The

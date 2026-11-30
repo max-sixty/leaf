@@ -40,7 +40,7 @@ import {
 } from "../../dom/keyboard/key-sequence.js";
 import { keyBadgePlacement } from "./key-badge-placement.js";
 import { chipSeats } from "./chip-seats.js";
-import { afterDraw } from "../effect-root.js";
+import { mountChrome } from "../effect-root.js";
 import { renderedUnder } from "../../lib/shadow-tree.js";
 import { elementFromPointAcross } from "../passages.js";
 import { Html, Schema } from "/vendor/effect-ui.js";
@@ -70,7 +70,7 @@ const BindingChip = Html.component({
     ),
 });
 // A chip rides each scroll with its control and is seated again once the scroll settles.
-const seats = chipSeats(commandHintLayer, BindingChip);
+const seats = chipSeats(commandHintLayer, (seat) => mountChrome(BindingChip, seat));
 
 
 
@@ -395,15 +395,16 @@ export function createCommandHints({
       if (corner) placed.push({ binding, presented, corner });
     }
     const chips                                                       = [];
-    let redrawn = false;
+    // The draws of the chips whose seats stood and now say another digit.
+    const redrawn                  = [];
     for (const { binding, presented, corner } of placed) {
       // During a scroll only existing seats update; new chips wait for placement
       // so they cannot flash at an unmeasured position.
       if (moving && !seats.seated(presented)) continue;
       const spelled = spell(binding);
-      const seat = seats.draw(presented, { binding: spelled });
+      const { seat, drawn } = seats.draw(presented, { binding: spelled });
       const was = drawnBindings.get(seat);
-      redrawn ||= was !== undefined && was !== spelled;
+      if (was !== undefined && was !== spelled) redrawn.push(drawn);
       drawnBindings.set(seat, spelled);
       chips.push({ seat, owner: presented, corner });
     }
@@ -415,10 +416,10 @@ export function createCommandHints({
     // replacing this one's. Measuring at once keeps a keystroke from waiting on the
     // writes of painters after this one, whose layout a later read would force.
     if (moving) seats.keepOnly(new Set(chips.map(({ owner }) => owner)));
-    else if (!redrawn) placement.paint(seats, chips);
+    else if (!redrawn.length) placement.paint(seats, chips);
     else {
       const pass = (placing = {});
-      afterDraw(() => {
+      void Promise.all(redrawn).then(() => {
         if (placing === pass) placement.paint(seats, chips);
       });
     }

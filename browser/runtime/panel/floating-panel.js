@@ -212,7 +212,7 @@ import {
 import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
 import { reveal } from "../dom/widget-elements.js";
-import { afterDraw, mountChrome } from "../readings/effect-root.js";
+import { mountChrome } from "../readings/effect-root.js";
 import { ErrorsList } from "./errors-list.js";
 import { el } from "../lib/elements.js";
 import { offeredAction } from "../lib/controls.js";
@@ -2092,7 +2092,7 @@ export function createFloatingPanel({
    *   seatHeights: Map<string, number>,
    *   menuSeats: { key: string, draw: (gone: boolean) => unknown }[] | null,
    *   menuLines: { summary: number, explain: number } | null,
-   *   views: Map<string, {node: Element, root: {setProps: (props: any) => void}, close: () => void}>,
+   *   views: Map<string, {node: Element, view: import("../readings/effect-root.js").ChromeView<any, any>}>,
    * }} Opening
    */
   /** @returns {Opening} */
@@ -2119,15 +2119,14 @@ export function createFloatingPanel({
   /** @param {string} name @param {any} component @param {unknown} props
    * @param {(event: any) => void} onEmit */
   function drawnView(name, component, props, onEmit) {
-    const kept = opening.views.get(name);
-    if (kept) {
-      kept.root.setProps(props);
-      return kept.node;
+    let kept = opening.views.get(name);
+    if (!kept) {
+      const node = document.createElement("div");
+      kept = { node, view: mountChrome(component, node, { onEmit }) };
+      opening.views.set(name, kept);
     }
-    const node = document.createElement("div");
-    const { root, close } = mountChrome(component, props, node, { onEmit });
-    opening.views.set(name, { node, root, close });
-    return node;
+    void kept.view.draw(props);
+    return kept.node;
   }
 
   // ---------- navigation ----------
@@ -2812,7 +2811,7 @@ export function createFloatingPanel({
     const changed =
       (before ? routeKey(before) : null) !== (after ? routeKey(after) : null);
     if (changed) {
-      for (const view of opening.views.values()) view.close();
+      for (const { view } of opening.views.values()) view.close();
       opening = freshOpening();
     }
     // Taking the panel away from a thread ends the editing session of its reply, as a
@@ -5485,7 +5484,10 @@ export function createFloatingPanel({
       focusHold.restore?.(focusHold.view);
       // A view Effect UI draws (`drawnView`) draws its new props a microtask later, so
       // the hold puts the user back again once that draw commits.
-      if (opening.views.size) afterDraw(() => focusHold.restore?.(focusHold.view));
+      if (opening.views.size)
+        void Promise.all(
+          [...opening.views.values()].map(({ view }) => view.committed()),
+        ).then(() => focusHold.restore?.(focusHold.view));
     }
     drawing.drawn = true;
     regionViews();

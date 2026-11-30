@@ -72,7 +72,8 @@ const undo = createUndo({
 });
 const takes = () => noticeReading();
 
-function discard(id, text, said = "Original words") {
+async function discard(id, text, said = "Original words") {
+  let landed = 0;
   const editor = new editing.MessageEditor(id, {
     wireInput,
     said: () => said,
@@ -80,8 +81,9 @@ function discard(id, text, said = "Original words") {
     send: () => {
       throw new Error("Discard must not send");
     },
-    land: () => {},
+    land: () => (landed += 1),
     paint: () => {},
+    committed: () => Promise.resolve(true),
     previous: () => null,
     reveal: () => {},
   });
@@ -90,15 +92,19 @@ function discard(id, text, said = "Original words") {
   editor.actions.querySelector(".lf-msg-edit-cancel").click();
   editor.dispose();
   assert.equal(loadDraft(rewriteContext(id)), null);
+  // Once the draw that closes the box has committed, the user goes back up its rung,
+  // as no Edit control of a drawn message takes them.
+  await Promise.resolve();
+  assert.equal(landed, 1);
 }
 
 test("⌘Z takes a discard back while it is the newest gesture", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   applicationState.adopt(reading(["older"]));
-  discard("unchanged", "Original words");
+  await discard("unchanged", "Original words");
   assert.notEqual(takes().message, "Edit discarded");
 
-  discard("last", "  The last discarded rewrite\nwith its spacing.  ");
+  await discard("last", "  The last discarded rewrite\nwith its spacing.  ");
   const ctx = rewriteContext("last");
   assert.equal(takes().message, "Edit discarded");
   assert.equal(takes().press?.command, "history.undo");
@@ -127,7 +133,7 @@ test("⌘Z takes a discard back while it is the newest gesture", async (t) => {
   assert.match(String(takes().message), /^Undone: discarded an edit of a message /);
   clearDraft(ctx);
 
-  discard("again", "Taken back with its revision");
+  await discard("again", "Taken back with its revision");
   await undo.undoLast();
   assert.equal(
     loadDraft(rewriteContext("again"))?.text,
@@ -138,13 +144,13 @@ test("⌘Z takes a discard back while it is the newest gesture", async (t) => {
   clearDraft(rewriteContext("again"));
 });
 
-test("a discard made while no undo list is held is ordered once the list arrives", (t) => {
+test("a discard made while no undo list is held is ordered once the list arrives", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   applicationState.identify(1);
   applicationState.adopt(reading(["older"]));
   // The page shows a revision its reading holds no view of, so it holds no list.
   applicationState.identify(2);
-  discard("between", "Discarded between versions");
+  await discard("between", "Discarded between versions");
   applicationState.identify(1);
   assert.equal(takes().press?.command, "history.undo");
   applicationState.adopt(reading(["later", "older"]));

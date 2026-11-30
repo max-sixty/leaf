@@ -15,7 +15,6 @@
  * events.
  */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { holdFocus } from "../dom/focus.js";
 import { fragmentId } from "../base/anchor-coordinate.js";
 import { sameAnchor } from "../base/anchor-coordinate.js";
 import { sectionLabel } from "../readings/addressable-names.js";
@@ -51,7 +50,7 @@ import { offer, pressAttributes } from "../lib/controls.js";
 import { keeps, keepsText } from "../lib/keeps.js";
 import { raiseError } from "../transport/errors.js";
 import { inChrome } from "../base/ui-marks.js";
-import { afterDraw, mountChrome } from "../readings/effect-root.js";
+import { mountChrome } from "../readings/effect-root.js";
 
 
 
@@ -147,8 +146,8 @@ export function createAnchorControls({
 
 
    ();
-  const mountVisualActions = (holder         , targets                         ) =>
-    mountChrome(VisualActions, { targets }, holder, {
+  const mountVisualActions = (holder         ) =>
+    mountChrome(VisualActions, holder, {
       onEmit: ({ anchor }                    ) => commentOnTarget({ anchor }),
     });
   const anchorNotes = createAnchorNoteProjection({ openThread, labelAnchor });
@@ -221,8 +220,8 @@ export function createAnchorControls({
   }
 
   // A group the plan keeps draws its targets in Effect UI's flush, after the shelf has
-  // moved it, so the hold on focus around both puts the user back once that draw has
-  // committed. A new group draws as it mounts.
+  // moved it, so its draw's hold on where the user is (readings/effect-root.js,
+  // `mountChrome`) covers both. A new group draws as it mounts.
   function reconcileVisualActions(groups                              ) {
     const kept = new Set();
     for (const [seat, targets] of groups) {
@@ -230,17 +229,15 @@ export function createAnchorControls({
       if (!first) continue;
       kept.add(seat);
       let group = visualActionGroups.get(seat);
-      const restoreFocus = group && holdFocus(group.holder);
-      if (group) group.view.root.setProps({ targets });
-      else {
+      if (!group) {
         const holder = offer("div", "lf-visual-actions");
         holder.setAttribute("role", "group");
-        group = { holder, view: mountVisualActions(holder, targets) };
+        group = { holder, view: mountVisualActions(holder) };
         visualActionGroups.set(seat, group);
       }
+      void group.view.draw({ targets });
       keeps(group.holder, "aria-label", `Responses to ${first.label}`);
       shelve(seat, group.holder, visualActionTarget);
-      if (restoreFocus) afterDraw(() => restoreFocus());
     }
     for (const [seat, group] of visualActionGroups)
       if (!kept.has(seat)) {

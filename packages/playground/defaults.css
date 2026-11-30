@@ -4,7 +4,7 @@
  * instruction they write, in a rail beside it. A field written in the preview stands
  * there, beside the item it changes. Without an aside, presets precede the full-width
  * preview and the bar follows. Its regions are up to three generated panes
- * (data-lf-reading-role="pane", the kernel's base.css), whose bodies scroll where a
+ * (data-lf-reading-role="pane", browser/elements.css), whose bodies scroll where a
  * workspace Layout fills the window (layouts.css); here the playground only places the
  * panes and draws them.
  *

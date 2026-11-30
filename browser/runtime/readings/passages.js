@@ -74,7 +74,7 @@
    naming a worker, any generated index entry stays chrome, and the passage lives where
    the page speaks it. Two copies of one label carry the same text and, being fenced,
    the same empty context, so neither can be told from the other and a drag across
-   either detaches. (`data-lf-echo` is what such a route declares; dom/control-labels.js
+   either detaches. (`data-lf-echo` is what such a route declares; base/ui-marks.js
    says how.)
 
    Use `inChrome` when the question is whether an element belongs to the runtime's

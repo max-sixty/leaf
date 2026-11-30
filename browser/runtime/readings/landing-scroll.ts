@@ -107,7 +107,8 @@
  * control in a stuck header the user sees whole stays put, and reads the margins and
  * padding the browser's reveal reads.
  */
-import { localScrollBy, scrollAxes } from "../dom/element-frame.js";
+import { localScrollBy } from "../dom/element-frame.js";
+import { scrollAxes } from "../dom/element-axes.js";
 import { deepFocus, onCurrentLocation, onUserInput, ringBox } from "../dom/focus.js";
 import {
   carried,

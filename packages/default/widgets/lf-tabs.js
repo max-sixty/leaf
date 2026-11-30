@@ -190,7 +190,7 @@ const TabsPanel = Schema.Struct({
   asked: Schema.NullOr(TabsAsked),
 });
 
-export const TabsProps = Schema.Struct({
+const TabsProps = Schema.Struct({
   host: HostNode,
   panels: Schema.Array(TabsPanel),
   side: Schema.Boolean,
@@ -208,7 +208,7 @@ export const TabsProps = Schema.Struct({
   initialOpen: Schema.NullOr(Schema.String),
 });
 
-export const TabsModel = Schema.Struct({
+const TabsModel = Schema.Struct({
   // The open panel, and the tab focus was last on, by their panels' ids.
   open: Schema.NullOr(Schema.String),
   focused: Schema.NullOr(Schema.String),

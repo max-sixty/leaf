@@ -92,7 +92,6 @@ import {
   geometryChanged,
   labelAim,
   paintAim,
-  shifted,
 } from "./runtime/readings/target-paint.js";
 import { pointerAt } from "./runtime/base/pointer.js";
 import { createWritingResume } from "./runtime/records/drafts.js";
@@ -337,7 +336,7 @@ async function boot() {
     pointer: pointerAt,
     designMode,
     pointerModeActive: () => drawing.drawModeActive() || regionCapture.active(),
-    targetPaint: { clearAim, geometryChanged, labelAim, paintAim, shifted },
+    targetPaint: { clearAim, geometryChanged, labelAim, paintAim },
     shiftDrawings: drawingPaint.shifted,
     queueLegend: designMode.queueLegend,
     legendScrolled: designMode.legendScrolled,

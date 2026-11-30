@@ -128,11 +128,12 @@ const bindTo = (filter, target) => ({
  */
 const codemirrorAdaptations = [
   // The view's wrapping estimates must refresh when the content width changes.
-  // CodeMirror 6.43.13 overwrites its previous width before comparing the two,
-  // leaving the height oracle at the old measure. An expanding composer can then
-  // exhaust the measurement loop as each newly rendered line corrects that guess.
-  // Compare against the oracle's measured line length, with its five-column
-  // floor, so sub-character resizes accumulate until they warrant a measurement.
+  // CodeMirror compares the width with the previous measure's, so a composer that
+  // widens by less than a character per measure never refreshes them, leaving the
+  // height oracle at an old line length. An expanding composer can then exhaust
+  // the measurement loop as each newly rendered line corrects that guess. Compare
+  // against the oracle's measured line length, with its five-column floor, so
+  // sub-character resizes accumulate until they warrant a measurement.
   //
   // CodeMirror scroll walk: the view finds the boxes that scroll an editor by
   // walking up from it until `body`, and takes the window where it finds none. A
@@ -151,14 +152,14 @@ const codemirrorAdaptations = [
   // page to its end. Ending the walk at the root would give these editors the
   // window, which a drag at the window's foot would scroll, and which the measure
   // would scroll by the height a draft gives up at the page's end.
-  // CodeMirror 6.43.15.
+  // CodeMirror 6.44.2.
   {
     file: /@codemirror\/view\/dist\/index\.js$/,
     edit: (source) =>
       seam(
         seam(
           source,
-          "Math.abs(contentWidth - this.contentDOMWidth) > oracle.charWidth",
+          "Math.abs(contentWidth - oldContentWidth) > oracle.charWidth",
           "Math.abs(Math.max(5, contentWidth / oracle.charWidth) - oracle.lineLength) > 1",
           "CodeMirror wrapping measurement",
         ),

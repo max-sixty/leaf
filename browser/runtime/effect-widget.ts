@@ -110,12 +110,12 @@
    Effects on its own nodes. The component focuses, scrolls, measures or selects a
    node its view drew with Effect UI's `HtmlCommand`, on an `Html.ref` the view
    attached, which runs once the draw its update caused has committed. The element
-   mounts the component as every Effect UI view in Leaf is mounted (host/effect-root.ts),
-   with Leaf's `Html.Host`, so `HtmlCommand.focus` puts the user there as
-   `focusDestination(node, "move")` does, which never scrolls the page, lends a stop to
-   a node that takes none and tells every reader of where the user is, and
-   `HtmlCommand.scrollIntoView` brings the node into view as Leaf's `scrollIntoView`
-   does, within this document. Effect UI's own host does the rest.
+   mounts the component as every Effect UI view in Leaf is mounted
+   (readings/effect-root.ts), with Leaf's `Html.Host`, so `HtmlCommand.focus` puts the
+   user there as `focusDestination(node, "move")` does, which never scrolls the page,
+   lends a stop to a node that takes none and tells every reader of where the user is,
+   and `HtmlCommand.scrollIntoView` brings the node into view as Leaf's
+   `scrollIntoView` does, within this document. Effect UI's own host does the rest.
 
    Declarations. A widget's keys are a scope its view states with `Keys` (below), from
    its Model, its margin entries are a contribution its view states with `Margin`
@@ -296,7 +296,7 @@ import { holdFocus } from "./dom/focus.js";
 import { AUTHORED } from "./base/ui-marks.js";
 import { setChildren } from "./dom/dom-children.js";
 import { move } from "./dom/dom-move.js";
-import { afterDraw, mountRoot } from "./host/effect-root.js";
+import { afterDraw, mountRoot } from "./readings/effect-root.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
@@ -313,7 +313,7 @@ import type { EntryInput, ReadingOptions } from "./features/contribution-control
 export const widgetProps = { state: Schema.optional(Schema.Unknown) };
 
 // What a component's Commands and Mounts may ask for: Leaf's services and the
-// `Html.Host` its mount gives it (host/effect-root.ts).
+// `Html.Host` its mount gives it (readings/effect-root.ts).
 type Provided = LeafServices | Html.Host;
 
 // What `inputs` returns: every prop except `state`, which Leaf sets, for each member
@@ -753,7 +753,8 @@ const OutputsMount = Mount.make(
  *  `Outputs` stands on another. */
 export const Outputs = (values: Values) => OutputsMount({ values });
 
-const AuthoredNode = Schema.instanceOf(Node).annotate({
+// A node an arg holds, compared as itself.
+const SameNode = Schema.instanceOf(Node).annotate({
   toEquivalence: () => (a: Node, b: Node) => a === b,
 });
 
@@ -783,7 +784,7 @@ const placeIn = (places: Map<Node, number>, node: Node) => places.get(node) ?? I
  *  no outlet for a retained node, so this is Leaf's. */
 export const Outlet = Mount.make(
   "Outlet",
-  { args: { nodes: Schema.Array(AuthoredNode) } },
+  { args: { nodes: Schema.Array(SameNode) } },
   (outlet: Element, _args, changes) =>
     Effect.gen(function* () {
       const element = drawerOf(outlet.parentNode);
@@ -826,6 +827,25 @@ export const Outlet = Mount.make(
       );
       return Component.noop;
     }),
+);
+
+/** Holds Leaf's presentation of the page for as long as the element it is mounted on
+ *  is drawn: `h.span.onMount(HoldPresentation({ host }))`, where `host` is the
+ *  widget's element. It says a `pending-task` on `host` as the draw that places it starts,
+ *  before that draw commits, since a Mount that starts at commit waits for the
+ *  Layers the component provides, and settles it once a draw removes the element or
+ *  the root closes. A view issues it while its drawing waits on work it doesn't do
+ *  itself, such as a query still loading. */
+export const HoldPresentation = Mount.make(
+  "HoldPresentation",
+  { args: { host: SameNode }, beforeCommit: true },
+  (_node: Element, { host }) => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    return Effect.sync(() => host.dispatchEvent(new PendingTaskEvent(promise))).pipe(
+      Effect.andThen(Effect.never),
+      Effect.ensuring(Effect.sync(() => resolve())),
+    );
+  },
 );
 
 /** The child nodes the author wrote in `element`, in the order they wrote them: its

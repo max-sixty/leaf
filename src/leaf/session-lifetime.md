@@ -36,7 +36,7 @@ The table lists each fact the fold reads, and when it stops being believed.
 | service lifetime                                                       | `service.json`                                                                                  | `server start`: session or persistent                                                                                                                                                                                                 | `leaf server stop`; a session server also retires when no live claim holds it                                                                                                                                                      |
 | Codex delivery record                                                  | `sessions/<session>.deliveries/`                                                                | the adapter, or an embedded App Server harness                                                                                                                                                                                        | moves under `history/` once every batch is receipted, and goes at the next scan that finds all its pages gone (`codex.py`)                                                                                                         |
 | Codex adapter log                                                      | `sessions/<session>.codex.log`                                                                  | the adapter, begun afresh at each adapter start                                                                                                                                                                                       | removed when the adapter retires owning no page                                                                                                                                                                                    |
-| Antigravity endpoint                                                   | `sessions/<session>.antigravity` and `antigravity-app.json` (`harness.py`)                      | `AntigravityHarness.record_endpoint` and the desktop app sidecar (`sidecars/leaf/state.mjs`), mode 0600                                                                                                                               | when its language server PID exits                                                                                                                                                                                                 |
+| Antigravity endpoint                                                   | `sessions/<session>.antigravity` and `antigravity-app.json` (`harnesses/antigravity.py`)        | `AntigravityHarness.record_endpoint` and the desktop app sidecar (`sidecars/leaf/state.mjs`), mode 0600                                                                                                                               | when its language server PID exits                                                                                                                                                                                                 |
 | Leaf delivery                                                          | `<state-home>/deliveries/<id>.json`                                                             | whatever presents a delivery freezes it first (`delivery.freeze_delivery`)                                                                                                                                                            | removed by the sweep each page server runs as it starts, once every page it names is gone                                                                                                                                          |
 
 ### Activity
@@ -163,8 +163,8 @@ comparing the name. A watcher is one of:
   and no run is going, the extension starts one.
 - **Nudge-on-admission under Antigravity**: Antigravity keeps no background watch
   between turns. Instead, admission wakes an idle conversation directly via
-  `agentapi send-message` (`harness.antigravity_send_message`), and `PreInvocation`
-  delivers the batch before the woken turn's first model step.
+  `agentapi send-message` (`harnesses/antigravity.py`, `antigravity_send_message`),
+  and `PreInvocation` delivers the batch before the woken turn's first model step.
 - **A model wait**: `leaf wait` runs the model starts itself. Every explicit wait prints
   the delivery; a large one comes in parts, and after the last part
   `leaf delivery ack <delivery-id> && leaf wait` advances the cursor and starts the
@@ -239,11 +239,12 @@ while that turn runs and wakes for what an interrupt leaves (`hooks.cmd_watch`).
 no watch holds the lease, the page's server sends for the input an interrupted turn
 left once its presence look reads the turn ended by the harness's record
 (`server_rows.nudge_interrupted`). Claude Code's nudge is a user message through the session's messaging socket
-(`harness.message_claude_code_session`), whose docstring says when the recipient holds
-it; a background job whose worker has retired is resumed with the message as its next
-prompt instead (`harness.resume_claude_code_job`). Antigravity's nudge sends a system
-message through `agentapi send-message` (`harness.antigravity_send_message`) to wake an
-idle conversation between turns, since Antigravity runs no background hook watch;
+(`harnesses/claude_code.py`, `message_claude_code_session`), whose docstring says
+when the recipient holds it; a background job whose worker has retired is resumed
+with the message as its next prompt instead (`resume_claude_code_job`).
+Antigravity's nudge sends a system message through `agentapi send-message`
+(`harnesses/antigravity.py`, `antigravity_send_message`) to wake an idle
+conversation between turns, since Antigravity runs no background hook watch;
 `PreInvocation` then delivers the input before the next model step. The adapter and the
 host declare no nudge and need none: each queues or starts turns itself.
 

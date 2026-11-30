@@ -49,7 +49,9 @@ from leaf.agents.codex_adapter import (
     start_adapter,
 )
 from leaf.base.detached import Handshake, retry_delay
-from leaf.base.harness import CodexHarness, Harness, session_harness
+from leaf.base.harness import session_harness
+from leaf.base.harnesses.base import Harness
+from leaf.base.harnesses.codex import CodexHarness
 from leaf.base.leases import (
     adapter_is_live,
     adapter_lease_path,

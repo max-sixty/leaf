@@ -12,12 +12,12 @@ from click.testing import CliRunner
 from conftest import LEAF_COMMAND
 from interact_support import STATED_TIMEOUT, fetch, neighbour_page, record_claim
 
-from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
 from leaf.base.detached import Handshake
+from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import cli as cli_model
 from leaf_dev.commands import preview
 
@@ -185,7 +185,7 @@ def test_page_list_names_each_page_and_the_session_holding_it(dead_pid):
     held, stopped, unclaimed = pages / "held", pages / "stopped", pages / "unclaimed"
     url = neighbour_page(held, title="Held page", port=59001)
     record_claim(held, id="s1", cwd="/work/held")
-    registry = harness_model.claude_code_sessions()
+    registry = claude_code_model.claude_code_sessions()
     registry.mkdir(parents=True, exist_ok=True)
     cleanup_model.write_json(
         registry / f"{os.getpid()}.json",

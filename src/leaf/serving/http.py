@@ -46,7 +46,7 @@ from leaf.base.files import (
     version_revisions,
 )
 from leaf.base.findings import Rejected
-from leaf.base.harness import antigravity_app_endpoint
+from leaf.base.harness import frame_ancestors
 from leaf.base.locations import path_is_within
 from leaf.base.page_memory import memo, once
 from leaf.base.refusals import Refused
@@ -707,6 +707,14 @@ class PageEndpoint:
         self.keyed = True
         return True
 
+    def _harness_frame_ancestors(self) -> list[str]:
+        """Validated external origins reported by live desktop harness hosts."""
+        return [
+            valid
+            for raw in frame_ancestors()
+            if (valid := _csp_frame_ancestor(raw)) is not None
+        ]
+
     def _frame_ancestors(self) -> str:
         """Who may frame this page's documents (validation.md, "Delivery policy").
 
@@ -730,15 +738,10 @@ class PageEndpoint:
             for candidate, _row, service in live_servers()
             if candidate != page and ":" not in service["host"]
         }
-        # Antigravity Desktop App embeds live Leaf pages inside its auxiliary
-        # sidecar pane; admit only the exact webview and host origins the live
-        # sidecar published in `antigravity-app@65.json`, never a wildcard.
-        if app := antigravity_app_endpoint():
-            origins.update(
-                valid
-                for raw in app.get("frame_ancestors") or ()
-                if (valid := _csp_frame_ancestor(raw)) is not None
-            )
+        # Live desktop harness hosts that embed Leaf pages inside a sidecar pane
+        # report their exact webview and host origins through `frame_ancestors()`;
+        # admit only validated origins, never a wildcard.
+        origins.update(self._harness_frame_ancestors())
         return " ".join([FRAME_ANCESTORS_CSP, *sorted(origins)])
 
     def _delivery_headers(self) -> dict[str, str]:
@@ -758,10 +761,8 @@ class PageEndpoint:
                 headers["Leaf-Runtime"] = serving_runtime().identity
         if self.set_cookie:
             host_header = (self.headers.get("Host") or "").split(":", 1)[0].lower()
-            app = antigravity_app_endpoint()
             framed_sidecar = (
-                app is not None
-                and bool(app.get("frame_ancestors"))
+                bool(self._harness_frame_ancestors())
                 and self.headers.get("Sec-Fetch-Dest") in {"iframe", "frame"}
                 and host_header in {"127.0.0.1", "localhost"}
             )

@@ -20,9 +20,9 @@ from interact_support import (
     write_record,
 )
 
-from leaf.base import harness as harness_model
 from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
+from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
@@ -113,7 +113,7 @@ def test_a_quiet_native_watch_discovers_claim_transfer_and_nested_source_edits(
     """
     record_claim(page_dir, id="native-owner")
     watch = session_model.Watch(
-        harness_model.ClaudeCodeHarness("native-owner", "Claude")
+        claude_code_model.ClaudeCodeHarness("native-owner", "Claude")
     )
     assert watch.acquire()
     try:
@@ -422,7 +422,7 @@ def test_native_watch_follows_a_prepared_claim_until_ownership_commits(
     """Discovery preparation and ownership commit can straddle a watch pass."""
     record_claim(page_dir, id="previous-owner")
     cleanup_model.ensure_session("successor", {"pid": os.getpid()})
-    harness = harness_model.ClaudeCodeHarness("successor", "Claude")
+    harness = claude_code_model.ClaudeCodeHarness("successor", "Claude")
     prepared = service_model.prepare_claim(harness, page_dir)
     partition = service_model.session_claims("successor")
     partition.mkdir(parents=True)
@@ -511,7 +511,8 @@ def test_native_watch_rearms_a_session_partition_created_after_startup(
     record_claim(page_dir, id="explicit-foreign")
     cleanup_model.ensure_session("new-partition", {"pid": os.getpid()})
     watch = session_model.Watch(
-        harness_model.ClaudeCodeHarness("new-partition", "Claude"), pages=(page_dir,)
+        claude_code_model.ClaudeCodeHarness("new-partition", "Claude"),
+        pages=(page_dir,),
     )
     assert watch.acquire()
     try:

@@ -34,12 +34,12 @@ from interact_support import declare as declare_status
 
 from leaf.agents import delivery as delivery_model
 from leaf.agents import presence as presence_model
-from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
 from leaf.base import service as service_model
 from leaf.base import standing as standing_model
 from leaf.base import state as cleanup_model
+from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import cli as cli_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
@@ -80,7 +80,7 @@ def test_a_session_the_next_input_wakes_reads_listening(page_dir, tmp_path):
     record_claim(page_dir, job=str(job), turn_closed=cleanup_model.now_iso())
     assert activity_reading(page_dir)["presence"] == "here"
 
-    sessions = harness_model.claude_code_sessions()
+    sessions = claude_code_model.claude_code_sessions()
     sessions.mkdir(exist_ok=True)
     project = tmp_path / "project"
     (project / ".git").mkdir(parents=True)
@@ -95,7 +95,7 @@ def test_a_session_the_next_input_wakes_reads_listening(page_dir, tmp_path):
     assert activity_reading(page_dir)["presence"] == "away"
 
     cleanup_model.write_json(
-        harness_model.claude_code_config() / "settings.json",
+        claude_code_model.claude_code_config() / "settings.json",
         {"crossSessionInbound": "accept"},
     )
     assert activity_reading(page_dir)["presence"] == "here"
@@ -111,7 +111,9 @@ def test_a_session_the_next_input_wakes_reads_listening(page_dir, tmp_path):
     cleanup_model.write_json(
         project / ".claude" / "settings.local.json", {"crossSessionInbound": "accept"}
     )
-    cleanup_model.write_json(harness_model.claude_code_config() / "settings.json", {})
+    cleanup_model.write_json(
+        claude_code_model.claude_code_config() / "settings.json", {}
+    )
     assert activity_reading(page_dir)["presence"] == "away"
 
 
@@ -228,7 +230,7 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
     hook stamps answer, believed only while something renewed the turn within the
     working grace, so a delivered move no Stop closed cannot read working forever."""
     serving(claimed, 1)
-    registry = harness_model.claude_code_sessions()
+    registry = claude_code_model.claude_code_sessions()
     registry.mkdir(parents=True, exist_ok=True)
 
     live = os.getpid()
@@ -323,7 +325,7 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
 
     # A status the harness has no word on is no reading at all.
     harness_says("compacting")
-    assert harness_model.ClaudeCodeHarness("s1", "Claude").live_turn() is None
+    assert claude_code_model.ClaudeCodeHarness("s1", "Claude").live_turn() is None
 
 
 def test_a_coordinators_workers_keep_its_page_working(claimed, capsys):
@@ -335,7 +337,7 @@ def test_a_coordinators_workers_keep_its_page_working(claimed, capsys):
     record dates its `busy`, so work that starts after that break doesn't bring the
     start back."""
     serving(claimed, 1)
-    registry = harness_model.claude_code_sessions()
+    registry = claude_code_model.claude_code_sessions()
     registry.mkdir(parents=True, exist_ok=True)
 
     def harness_says(status):
@@ -439,7 +441,7 @@ def test_a_turn_claude_code_runs_reads_working_over_unstarted_to_dos(claimed):
     only the stamps, so a long turn reads working past it. Once the turn ends, the
     page awaits the user."""
     serving(claimed, 1)
-    registry = harness_model.claude_code_sessions()
+    registry = claude_code_model.claude_code_sessions()
     registry.mkdir(parents=True, exist_ok=True)
 
     def harness_says(status):

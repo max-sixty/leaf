@@ -44,6 +44,7 @@ from leaf.base import rows as rows_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
+from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as event_model
 from leaf.pages import hosting as hosting_model
@@ -729,7 +730,7 @@ def test_a_server_keeps_its_row_fresh_without_browser_visits(page_dir, spawn):
     cleanup_model.write_session({**session, "turn_closed": cleanup_model.now_iso()})
     await_row(lambda row: row["activity"]["presence"] == "away")
     # The harness's dialog changes outside the page, with no lifecycle rewrite.
-    harness_record = harness_model.claude_code_sessions() / f"{agent.pid}.json"
+    harness_record = claude_code_model.claude_code_sessions() / f"{agent.pid}.json"
     harness_record.parent.mkdir(parents=True, exist_ok=True)
     cleanup_model.write_json(
         harness_record,
@@ -1310,7 +1311,7 @@ def test_stop_does_not_wait_forever_on_a_server_started_after_its_transition(
                 transaction.take_claim(
                     harness_model.session_harness()
                     if same_session
-                    else harness_model.ClaudeCodeHarness("successor", "Claude")
+                    else claude_code_model.ClaudeCodeHarness("successor", "Claude")
                 )
         holder = service_model.page_claim(page_dir)
         assert holder is not None

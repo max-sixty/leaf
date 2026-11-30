@@ -59,6 +59,8 @@ from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
+from leaf.base.harnesses import base as harness_base_model
+from leaf.base.harnesses import codex as codex_harness_model
 from leaf.base.json_block import json_block, read_json_block
 from leaf.base.refusals import Refused
 from leaf.base.service import PREVIEW
@@ -172,7 +174,9 @@ def test_a_hosted_turn_takes_input_that_arrives_while_it_runs(
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "make this editable"}
     )
-    harness = harness_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid())
+    harness = harness_base_model.EmbeddedHarness(
+        "hosted-thread", "Leaf guide", os.getpid()
+    )
     prompt = codex_model.prepare_codex_delivery(page_dir, harness)
     cleanup_model.prompt_turn("hosted-thread", "app-turn")
     codex_model.accept_codex_delivery("hosted-thread", prompt.payload["id"], "app-turn")
@@ -210,7 +214,9 @@ def test_a_hosted_turn_is_not_offered_a_comment_its_agent_already_answered(
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "make this editable"}
     )
-    harness = harness_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid())
+    harness = harness_base_model.EmbeddedHarness(
+        "hosted-thread", "Leaf guide", os.getpid()
+    )
     prompt = codex_model.prepare_codex_delivery(page_dir, harness)
     cleanup_model.prompt_turn("hosted-thread", "app-turn")
     codex_model.accept_codex_delivery("hosted-thread", prompt.payload["id"], "app-turn")
@@ -270,7 +276,9 @@ def test_a_restarted_app_server_takes_its_thread_over_with_the_unread_offer(
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "make this editable"}
     )
-    harness = harness_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid())
+    harness = harness_base_model.EmbeddedHarness(
+        "hosted-thread", "Leaf guide", os.getpid()
+    )
     prompt = codex_model.prepare_codex_delivery(page_dir, harness)
     cleanup_model.prompt_turn("hosted-thread", "app-turn")
     codex_model.accept_codex_delivery("hosted-thread", prompt.payload["id"], "app-turn")
@@ -307,7 +315,9 @@ def test_embedded_codex_delivery_is_durable(page_dir):
         page_dir,
         {"kind": "comment", "author": "user", "text": "make this editable"},
     )
-    harness = harness_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid())
+    harness = harness_base_model.EmbeddedHarness(
+        "hosted-thread", "Leaf guide", os.getpid()
+    )
 
     prompt = codex_model.prepare_codex_delivery(page_dir, harness)
     cleanup_model.prompt_turn("hosted-thread", "app-turn")
@@ -356,7 +366,9 @@ def test_embedded_codex_delivery_is_durable(page_dir):
 
 
 def test_embedded_codex_delivery_keeps_steered_input_in_one_claim_turn(page_dir):
-    harness = harness_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid())
+    harness = harness_base_model.EmbeddedHarness(
+        "hosted-thread", "Leaf guide", os.getpid()
+    )
     first = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "text": "make this editable"},
@@ -410,13 +422,17 @@ def test_a_repeated_embedded_start_offers_the_same_input_afresh(
         page_dir,
         {"kind": "comment", "author": "user", "text": "make this editable"},
     )
-    harness = harness_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid())
+    harness = harness_base_model.EmbeddedHarness(
+        "hosted-thread", "Leaf guide", os.getpid()
+    )
     first = codex_model.prepare_codex_delivery(page_dir, harness)
 
     if ownership_transferred:
         with transaction_model.PageTransaction(page_dir) as page:
             page.take_claim(
-                harness_model.EmbeddedHarness("successor", "Successor", os.getpid())
+                harness_base_model.EmbeddedHarness(
+                    "successor", "Successor", os.getpid()
+                )
             )
             successor = page.active_claim
         with pytest.raises(delivery_model.ReceiptRefused, match="no longer owns"):
@@ -448,7 +464,9 @@ def test_a_start_after_a_failed_one_asks_only_for_the_visitors_retry(page_dir):
         page_dir,
         {"kind": "comment", "author": "user", "text": "first"},
     )
-    harness = harness_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid())
+    harness = harness_base_model.EmbeddedHarness(
+        "hosted-thread", "Leaf guide", os.getpid()
+    )
     first_prompt = codex_model.prepare_codex_delivery(page_dir, harness)
     first_payload = delivery_model.DELIVERY.file(
         delivery_model.delivery_path(first_prompt.payload["id"])
@@ -511,7 +529,7 @@ def test_embedded_codex_delivery_keeps_the_pages_complete_batch_in_log_order(pag
 
     codex_model.prepare_codex_delivery(
         page_dir,
-        harness_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid()),
+        harness_base_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid()),
     )
 
     [(path, _queue)] = codex_model.delivery_records("hosted-thread")
@@ -933,7 +951,7 @@ def test_a_codex_adapter_retiring_with_no_page_leaves_only_records_a_page_needs(
 
 def test_an_adapter_that_cannot_reach_its_queue_releases_its_leases(monkeypatch):
     """A failed start keeps the original error and releases both listening proofs."""
-    harness = harness_model.CodexHarness(session="codex-thread", agent="Codex")
+    harness = codex_harness_model.CodexHarness(session="codex-thread", agent="Codex")
     monkeypatch.setattr(codex_run_model, "session_harness", lambda: harness)
 
     def unsupported(_path):
@@ -1705,7 +1723,7 @@ def test_a_codex_ending_closes_a_page_claimed_before_its_first_tool_hook(
         },
     )
     monkeypatch.setattr(
-        harness_model.CodexHarness, "lifetime", lambda self: {"pid": os.getpid()}
+        codex_harness_model.CodexHarness, "lifetime", lambda self: {"pid": os.getpid()}
     )
     with transaction_model.PageTransaction(page_dir) as page:
         page.take_claim(harness_model.session_harness())
@@ -2570,7 +2588,7 @@ def test_embedded_codex_acceptance_retries_its_unfinished_receipt(
     )
     prepared = codex_model.prepare_codex_delivery(
         page_dir,
-        harness_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid()),
+        harness_base_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid()),
     )
     cleanup_model.prompt_turn("hosted-thread", "provider-turn")
 

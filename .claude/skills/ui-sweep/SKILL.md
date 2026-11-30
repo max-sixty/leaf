@@ -15,7 +15,10 @@ Open the exact candidate before reading its implementation or the author's verdi
 and use the page for its stated task at ordinary browser zoom. Before an input, name
 the subject information the reader needs to choose and correct it. Inspect the
 user-controlled intermediate states, compare that information with its pre-input view,
-and judge whether the interaction's controls and feedback preserve access to it. Vary
+and judge whether the interaction's controls and feedback preserve access to it. For
+motion, also try repeatable inputs (typing and deletion, filtering, rapid key repeats),
+paired forward/reverse transitions, and mid-tween reversals before reading the code,
+since a module's comments can anchor what you expect. Vary
 user-controlled sizes from the smallest useful case to the largest, and positions
 through their useful range, alongside viewport dimensions. Record the initial visual problems in the subject,
 actions, evidence, and supporting information. Give an independent reviewer the task
@@ -113,10 +116,14 @@ For each experiment record initial state → input → expected relationship →
 result, with the evidence that decides the claim: focus, surface and owner identities
 and retained values where they matter, measured geometry for spatial claims, paired
 screenshots for hierarchy, spacing, and paint. For motion, capture the path as well as
-the endpoints (`tests/AGENTS.md`, "Frames, sequences, and instants"). `HOLD_MOTION`
-patches `Element.prototype.animate`, which CSS animations bypass, so sample their
-geometry frame by frame. For a paint-only transition, compare the target's hit-test
-rectangle before, during, and after it.
+the endpoints (`tests/AGENTS.md`, "Frames, sequences, and instants"), using
+`uv run leaf-dev probe --animations` alongside `--frames` or `--record` to log finite
+Web Animations, CSS transitions and animations (shadow roots included), and
+multi-frame smooth scrolls. Judge against `browser/AGENTS.md` ("Motion is brief and
+motion review chosen from `../developing-leaf/references/external-ui-skills.md`.
+`HOLD_MOTION` patches `Element.prototype.animate`, which CSS animations bypass, so
+sample their geometry frame by frame. For a paint-only transition, compare the target's
+hit-test rectangle before, during, and after it.
 
 Judge the whole composition and its details at native scale, region by region: the
 subject, actions, evidence, and supporting information. Check that labels and values

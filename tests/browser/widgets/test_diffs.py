@@ -2459,3 +2459,37 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
     expect(
         fresh.locator('#patch [data-lf-datum=\'["app.py","both",2,2]\']')
     ).to_be_visible()
+
+
+def test_keyboard_fold_turns_its_chevron_without_a_transition(browser, serve):
+    """Toggling a diff file fold from the keyboard skips the chevron's `::before`
+    rotation transition (packages/diff/styles/disclosure.css), while a pointer click
+    still transitions it."""
+    page = open_page(browser, serve(FIRST_PAINT_PAGE))
+    page.emulate_media(reduced_motion="no-preference")
+    page.wait_for_function(
+        "() => document.querySelector('lf-diff.lf-rendered') !== null"
+    )
+    page.evaluate("""() => {
+      window.__lfFoldTransitions = [];
+      const root = document.querySelector('lf-diff').shadowRoot;
+      root.addEventListener('transitionrun', (event) => {
+        if (event.pseudoElement === '::before')
+          window.__lfFoldTransitions.push(event.propertyName);
+      }, { capture: true });
+    }""")
+    summary = page.locator("lf-diff .lf-diff-fold > summary").first
+    summary.focus()
+    # Enter keyboard focus modality so [data-lf-control-focus-visible] marks the fold.
+    page.keyboard.press("Tab")
+    page.keyboard.press("Shift+Tab")
+    expect(summary).to_be_focused()
+    page.keyboard.press("Enter")
+    page.evaluate(
+        "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
+    )
+    assert page.evaluate("() => window.__lfFoldTransitions") == []
+    # Pointer click after leaving keyboard focus transitions the chevron.
+    page.locator("h1").click()
+    summary.click()
+    page.wait_for_function("() => window.__lfFoldTransitions.includes('rotate')")

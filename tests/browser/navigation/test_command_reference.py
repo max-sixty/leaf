@@ -369,8 +369,8 @@ def test_the_reference_keeps_its_top_and_search_still_when_filtering(
             expect(reference).to_be_hidden()
 
 
-def test_the_reference_keeps_local_search_state_on_one_lit_surface(browser, serve):
-    """Filtering and selection update one stable search surface through Lit.
+def test_the_reference_keeps_local_search_state_on_one_surface(browser, serve):
+    """Filtering and selection update one stable search surface.
 
     The input owns its native value and caret while the projected result model owns the
     selected command. Filtering a selection out clears it rather than retaining a hidden

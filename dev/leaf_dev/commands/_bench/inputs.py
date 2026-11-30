@@ -1028,6 +1028,40 @@ def aim_at_about(tab: Tab) -> Goals:
     return {"painted": ("shows", [".lf-inspection-dialog", "Source captured"])}
 
 
+REFERENCE_OPEN = "() => !!document.querySelector('.lf-command-reference[open]')"
+
+
+def aim_at_reference(tab: Tab) -> Goals:
+    """Put away the command reference an earlier sample opened, and leave nothing
+    focused, so `?` opens it from the page with every command the page declares."""
+    put_away_reference(tab)
+    tab.page.evaluate("() => document.activeElement?.blur()")
+    tab.quiet(400)
+    return {"painted": ("shows", [".lf-command-reference-meta", "commands"])}
+
+
+def open_reference(tab: Tab) -> None:
+    tab.page.keyboard.press("?")
+
+
+def enter_reference(tab: Tab) -> Goals:
+    """The command reference open with the caret in its emptied search, every command
+    listed, so each letter typed narrows the whole catalog."""
+    if not tab.page.evaluate(REFERENCE_OPEN):
+        tab.page.evaluate("() => document.activeElement?.blur()")
+        open_reference(tab)
+        until(tab.page, REFERENCE_OPEN, "the command reference never opened")
+    tab.page.keyboard.press("ControlOrMeta+a")
+    tab.page.keyboard.press("Backspace")
+    tab.quiet(600)
+    return {}
+
+
+def put_away_reference(tab: Tab) -> None:
+    if tab.page.evaluate(REFERENCE_OPEN):
+        tab.page.keyboard.press("Escape")
+
+
 def put_away_about(tab: Tab) -> None:
     if tab.page.evaluate(
         "() => !!document.querySelector('.lf-inspection-dialog[open]')"
@@ -1180,6 +1214,18 @@ INPUTS: dict[str, Input] = {
         after=400,
         needs=MARGIN_ROW,
         whole=True,
+    ),
+    "reference": Input(
+        open_reference,
+        4,
+        aim_at_reference,
+        leave=put_away_reference,
+        paints=True,
+        after=400,
+        whole=True,
+    ),
+    "reference-key": Input(
+        type_letter, 16, enter_reference, leave=put_away_reference, each=False, after=60
     ),
     "about": Input(
         press, 4, aim_at_about, leave=put_away_about, paints=True, after=400, whole=True

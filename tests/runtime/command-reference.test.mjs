@@ -1,0 +1,132 @@
+/* What the command reference does with what the user does in it
+   (panel/page-keys/command-reference.js): the search narrows the catalog an opening
+   captured, ↑ and ↓ choose among the commands it shows, and a press runs a command
+   that can run from where the user is or says where one can. What the catalog holds,
+   and what a picked command does, are the owner's, used in a browser
+   (tests/browser/navigation/test_command_reference.py). */
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Locator, Story } from "@effect/ui/testing";
+import { HtmlScene } from "@effect/ui/html/testing";
+import { Effect, Equal, HtmlCommand } from "/vendor/effect-ui.js";
+import {
+  CommandReference,
+  SearchField,
+  ShowTop,
+} from "/runtime/panel/page-keys/command-reference.js";
+
+/** @param {string} id @param {string} title @param {object} [facts] */
+const entry = (id, title, facts = {}) => ({
+  id,
+  rowId: `row-${id}`,
+  sectionId: "section-0",
+  sectionTitle: "On this page",
+  sequenceControl: false,
+  keyLabel: false,
+  steps: [],
+  keySequence: null,
+  description: "",
+  actionable: true,
+  available: true,
+  unavailableMessage: "Available in a thread",
+  bindingForms: [],
+  directWords: `${id} ${title}`.toLowerCase(),
+  familyWords: `${id} ${title}`.toLowerCase(),
+  title,
+  ...facts,
+});
+const entries = [
+  entry("page.next", "Next section"),
+  entry("thread.resolve", "Resolve", { available: false }),
+  entry("page.align", "Align", { description: "Align the page" }),
+].map((one, order) => ({ ...one, order }));
+const catalog = Equal.byReferenceUnsafe({
+  total: entries.length,
+  entries,
+  sections: [
+    {
+      id: "section-0",
+      title: "On this page",
+      words: "on this page",
+      order: 0,
+      entries,
+    },
+  ],
+});
+const props = { catalog, quick: false };
+
+/** @template T @param {(s: any) => T} steps @returns {T} */
+const story = (steps) =>
+  Effect.gen(function* () {
+    return steps(yield* Story.make(CommandReference, props));
+  }).pipe(Effect.scoped, Effect.runSync);
+
+test("an opening starts on its words, with the user in the search", () =>
+  story((s) => {
+    s.send({ _tag: "Opened", fresh: true, query: "al", notice: null, close: false });
+    assert.deepEqual(s.model, {
+      query: "al",
+      selectedCommandId: null,
+      metaOverride: null,
+    });
+    s.expectExact(ShowTop, HtmlCommand.Focus)
+      .resolve(ShowTop, undefined)
+      .resolve(HtmlCommand.Focus, { found: true });
+  }));
+
+test("↓ from the search chooses the first command and says it, leaving the user typing", () =>
+  story((s) => {
+    s.send({ _tag: "Stepped", step: 1, from: null });
+    assert.equal(s.model.selectedCommandId, "page.next");
+    assert.equal(s.model.metaOverride, "Next section · ⏎ activate");
+    // Only the walk's reveal: focus stays in the search.
+    s.expectExact(HtmlCommand.ScrollIntoView).resolve(HtmlCommand.ScrollIntoView, {
+      found: true,
+    });
+    s.send({ _tag: "Stepped", step: 1, from: "thread.resolve" });
+    assert.equal(s.model.selectedCommandId, "page.align");
+    assert.equal(s.model.metaOverride, "Align the page · ⏎ activate");
+    s.expectExact(HtmlCommand.Focus, HtmlCommand.ScrollIntoView)
+      .resolve(HtmlCommand.Focus, { found: true })
+      .resolve(HtmlCommand.ScrollIntoView, { found: true });
+  }));
+
+test("words that filter the chosen command away clear the choice", () =>
+  story((s) => {
+    s.send({ _tag: "Stepped", step: 1, from: null }).resolve(
+      HtmlCommand.ScrollIntoView,
+      { found: true },
+    );
+    s.send({ _tag: "Searched", query: "align" });
+    assert.equal(s.model.selectedCommandId, null);
+    s.send({ _tag: "Searched", query: "" });
+    assert.equal(s.model.selectedCommandId, null);
+  }));
+
+test("a command that can't run from here says where it can; one that can is picked", () =>
+  story((s) => {
+    s.send({ _tag: "PressedCommand", id: "thread.resolve" });
+    assert.equal(s.model.metaOverride, "Available in a thread");
+    s.send({ _tag: "PressedEnter", from: "page.align" });
+    s.emitted({ _tag: "Picked", id: "page.align" });
+  }));
+
+test("the commands shown stand first, the chosen one the results' one Tab stop", () =>
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(CommandReference, props);
+    s.expectMount(SearchField({ selected: null }));
+    const rows = () =>
+      s
+        .all(Locator.attr("role", "option"))
+        .map((/** @type {any} */ row) => [
+          row.attrs["data-lf-command"] ?? "empty",
+          row.attrs.hidden === undefined ? "shown" : "hidden",
+          row.attrs.tabindex ?? null,
+        ]);
+    assert.deepEqual(rows(), [
+      ["page.next", "shown", "0"],
+      ["thread.resolve", "shown", "-1"],
+      ["page.align", "shown", "-1"],
+      ["empty", "hidden", null],
+    ]);
+  }).pipe(Effect.scoped, Effect.runSync));

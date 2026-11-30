@@ -975,6 +975,10 @@ html[data-lf-draw-mode] {
     height: 0;
     pointer-events: none;
   }
+  /* A chip its placement found no room for (chip-seats.js, `place`). */
+  .lf-chip-seat[data-lf-withheld] {
+    visibility: hidden;
+  }
   .lf-chip-seat > .lf-key-badge {
     position: absolute;
     left: 0;
@@ -982,8 +986,12 @@ html[data-lf-draw-mode] {
     display: block;
   }
   /* Obligation binding badges sit on the answer control's upper-left corner: the single digit is
-     a local label for the control it touches. */
+     a local label for the control it touches. The chip is its keys' group, whose keys
+     wear the badge (key-sequence.js, `KeySequence`). */
   .lf-command-binding-badge {
+    position: absolute;
+    left: 0;
+    top: 0;
     transform: translate(-50%, -50%);
   }
   /* The Target picker and Go-to sequence both give visible targets generated, prefix-free

@@ -1,40 +1,35 @@
-/* PresentCopy Mount lifecycle, capture-phase ordering, and dynamic updates on
- * WaCopyButton (transport/copy-control.ts). */
+/* PresentCopy Mount dressing and capture-phase ordering on WaCopyButton
+ * (transport/copy-control.ts). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Html, Schema } from "/vendor/effect-ui.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import { PresentCopy, WaCopyButton } from "/runtime/transport/copy-control.js";
 
-const CopyHarness = Html.component({
-  name: "CopyHarness",
-  props: Schema.Struct({
-    label: Schema.String,
-    success: Schema.String,
-    error: Schema.String,
-    action: Schema.optional(Schema.String),
-    dynamicUrl: Schema.String,
-  }),
-  model: Schema.Struct({}),
-  message: Schema.Never,
-}).make({
-  init: () => ({}),
-  update: {},
-  view: (h) =>
-    WaCopyButton(h).onMount(
-      PresentCopy({
-        className: "lf-msg-control lf-msg-link",
-        label: h.props.label,
-        success: h.props.success,
-        error: h.props.error,
-        action: h.props.action,
-        trigger: false,
-        beforeCopy: () => h.props.dynamicUrl,
-      }),
-    ),
-});
+test("PresentCopy dresses once with action and runs beforeCopy ahead of capture fallbacks", async (t) => {
+  let currentUrl = "https://leaf.page/#m1";
+  const CopyHarness = Html.component({
+    name: "CopyHarness",
+    props: Schema.Struct({}),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) =>
+      WaCopyButton(h).onMount(
+        PresentCopy({
+          className: "lf-msg-control lf-msg-link",
+          label: "Copy link",
+          success: "Link copied",
+          error: "Unable to copy",
+          action: "copy-link",
+          trigger: false,
+          beforeCopy: () => currentUrl,
+        }),
+      ),
+  });
 
-test("PresentCopy dresses once, runs beforeCopy ahead of capture fallbacks, updates across redraws, and detaches on close", async (t) => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = mountChrome(CopyHarness, host);
@@ -43,13 +38,7 @@ test("PresentCopy dresses once, runs beforeCopy ahead of capture fallbacks, upda
     host.remove();
   });
 
-  await root.draw({
-    label: "Copy link",
-    success: "Link copied",
-    error: "Unable to copy",
-    action: "copy-link",
-    dynamicUrl: "https://leaf.page/#m1",
-  });
+  await root.draw({});
 
   const button = /** @type {any} */ (host.querySelector("wa-copy-button"));
   assert.ok(button);
@@ -80,24 +69,7 @@ test("PresentCopy dresses once, runs beforeCopy ahead of capture fallbacks, upda
   icon.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
   assert.equal(seenInDownstreamCapture, "https://leaf.page/#m1");
 
-  // Redrawing updates labels and beforeCopy without re-appending icons.
-  await root.draw({
-    label: "Copy revised link",
-    success: "Revised link copied",
-    error: "Still unable",
-    action: "copy-link",
-    dynamicUrl: "https://leaf.page/#m2",
-  });
-  assert.equal(button.copyLabel, "Copy revised link");
-  assert.equal(button.successLabel, "Revised link copied");
-  assert.equal(button.errorLabel, "Still unable");
-  assert.equal(button.querySelectorAll(":scope > svg").length, 3);
+  currentUrl = "https://leaf.page/#m2";
   icon.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
   assert.equal(seenInDownstreamCapture, "https://leaf.page/#m2");
-
-  // Closing the root detaches the capture listener.
-  root.close();
-  button.value = "after-close";
-  icon.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
-  assert.equal(button.value, "after-close");
 });

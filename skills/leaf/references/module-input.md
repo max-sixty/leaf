@@ -109,7 +109,8 @@ actual binding that invoked it, including when the command reference selects a r
 A row a view draws with `Keys` names its press as data, since the view holds no node
 to close over: `message` is a message of the component's own, which a press sends to
 the instance whose view drew the row, as a click's message reaches it; a `control` may
-be a selector, naming the first element at or under the node `Keys` stands on; and
+be a selector, naming the first element at or under the node `Keys` stands on, which
+stays the control while it stands there and matches; and
 `when` may be the boolean the Model gives. A row declares at most one of `run`,
 `runKey` and `message`, and `Keys` reports one that declares two. A row with none names a press the browser or an outer handler makes, and
 one that names a `control` is pressed by a click on it. `control` is the visible

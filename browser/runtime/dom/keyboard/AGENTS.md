@@ -90,9 +90,9 @@ keep the browser's order. A close request, such as Android's back gesture, takes
 same step, through its row's `keep` where `run` would throw away unsent words
 (`close-requests.js`).
 
-Page modes (Draw, Design, Comparison, Target picker, Page search, Area capture) share one slot,
-and opening a reading or writing surface leaves them, keeping drafts and ink
-(`dom/page-modes.js` says which surfaces yield and which modes nest). A thread the
+Page modes and targeting modes share one slot, and opening a reading or writing surface
+leaves them, keeping drafts and ink (`dom/page-modes.js` lists the modes and says which
+surfaces yield and which modes nest). A thread the
 panel opens as a send's last resort keeps the mode and closes before it. Interrupts
 (Command reference, Page Map, Preview, Reactions, Response options, the leaf's
 launcher menu) stack over what is open and give it back on Escape, and arming Go-to

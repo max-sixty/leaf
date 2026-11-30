@@ -100,7 +100,7 @@
    nobody sees it.
 
    One Effect UI component draws the face (annotations/preview-face.js, `PreviewFace`),
-   mounted into the hint for the page's life (readings/effect-root.ts, `mountRoot`), or
+   mounted into the hint for the page's life (readings/effect-root.ts, `mountChrome`), or
    until it fails to draw (`mountFace`). This module is its owner: it reads each reading
    and gives it to the face as a prop, then measures what the face drew to decide where
    it stands and how much of it the room holds (`fit`), which it gives the face as a prop
@@ -355,9 +355,8 @@
    keeping its top
    corner for a new aim, which held a three-line reading above a point to the one line
    between that corner and the point. */
-import { Cause, Effect, Equal, Exit, Scope } from "/vendor/effect-ui.js";
-import type { Renderer } from "@effect/ui";
-import { afterDraw, mountRoot } from "../readings/effect-root.js";
+import { Equal } from "/vendor/effect-ui.js";
+import { afterDraw, mountChrome } from "../readings/effect-root.js";
 import { countOf, PreviewFace, whole } from "./preview-face.js";
 import type { Fit, PreviewFaceProps } from "./preview-face.js";
 import {
@@ -505,13 +504,15 @@ stage.append(mark, tip);
 // The chrome the preview stands in when no modal dialog does.
 let home: Element | null = null;
 
-// The face's root, which stands for the page's life (`mountPreviews`), and what it draws
-// now, which the owner gives it as each reading shows and as each fit holds it to its
-// room. It draws on Effect UI's flush, a microtask later and before the next frame, so
-// what reads the drawn face waits for that draw (`afterDraw`). Each reading and fit
-// compares as itself, since comparing them by value would walk the elements a reading
-// holds, and a reading is new each time it is read.
-let face: Renderer.Root<object, never, PreviewFaceProps> | null = null;
+// The face's root and what closes it, which stand for the page's life
+// (`mountPreviews`), and what it draws now, which the owner gives it as each reading
+// shows and as each fit holds it to its room. It draws on Effect UI's flush, a microtask
+// later and before the next frame, so what reads the drawn face waits for that draw
+// (`afterDraw`). Each reading and fit compares as itself, since comparing them by value
+// would walk the elements a reading holds, and a reading is new each time it is read.
+let face: ReturnType<
+  typeof mountChrome<PreviewFaceProps, object, never, never>
+> | null = null;
 let held: Fit = whole(null);
 // The reading the face was last given.
 let drawn: Reading | null = null;
@@ -524,33 +525,26 @@ function drawFace(reading: Reading, holding: Fit) {
   };
   drawn = reading;
   if (failed) mountFace(props);
-  else face?.setProps(props);
+  else face?.root.setProps(props);
 }
 // A face that fails to draw, as one a package's word breaks, is reported and puts its
 // preview away, unless another reading has taken that preview's place since, and the
 // next reading mounts a face of its own, so one faulty declaration takes no later
 // preview with it. The reading that failed stands nowhere and isn't drawn again
 // (`standDrawn`). The failed face ends in the hint, unseen.
-let faceScope: Scope.Closeable | null = null;
 let failed: { reading: Reading | null } | null = null;
 function mountFace(props: PreviewFaceProps) {
-  if (faceScope) Effect.runFork(Scope.close(faceScope, Exit.void));
+  face?.close();
   failed = null;
-  faceScope = Scope.makeUnsafe();
-  face = Effect.runSync(
-    mountRoot(PreviewFace, props, tip, {
-      key: "preview",
-      fallback: (failure, h) => {
-        failed = { reading: drawn };
-        const record = shown;
-        queueMicrotask(() => {
-          reportError(Cause.squash(failure.cause));
-          if (shown === record) hide();
-        });
-        return h.div.attr("hidden", "");
-      },
-    }).pipe(Scope.provide(faceScope)),
-  );
+  face = mountChrome(PreviewFace, props, tip, {
+    onFailure: () => {
+      failed = { reading: drawn };
+      const record = shown;
+      queueMicrotask(() => {
+        if (shown === record) hide();
+      });
+    },
+  });
   body = tip.querySelector<HTMLElement>(":scope > .lf-preview-face") ?? tip;
 }
 // Each reading is drawn held as the last was, so words that come back the same draw

@@ -44,10 +44,11 @@
 
    It draws before the caller returns when Leaf sets its `state`, as a plain element
    draws in its setter, so a document-wide renderer that reads its nodes next finds
-   them drawn. Every other update, its first, a signal or a reactive property moving, a
-   return, an input Leaf set, runs on Lit's schedule.
+   them drawn. Every other update, its first, a signal or a reactive property moving, an
+   input Leaf set, runs on Lit's schedule.
    It draws nothing while away; a return requests a Lit update to reconnect its
-   dependencies and draw the current reading, and unchanged template parts keep their
+   dependencies and draw the current reading, before it asks its host, so the `state`
+   the host sets on return draws that one update. Unchanged template parts keep their
    nodes. While `defer()` holds it, it draws nothing; the release draws the newest
    reading at once, changed or not, since the gesture may have rewritten its nodes.
    `setup()` runs once, on the first connection, before the first render.
@@ -186,12 +187,17 @@ export class LeafElement extends SignalWatcher(UpdateBoundary) {
       // A shadow root exists before the host is asked, so the host can dress it.
       if (first && /** @type {typeof LeafElement} */ (this.constructor).shadow)
         Object.assign(this, { renderRoot: this.createRenderRoot() });
+      // A return requests its update before the host is asked, so the `state` the
+      // host sets draws that update rather than one more after it.
+      if (!first) super.connectedCallback();
       const answered = !this.dispatchEvent(
         new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
       );
       this.#hosted ||= answered;
-      if (first) this.#setup();
-      super.connectedCallback();
+      if (first) {
+        this.#setup();
+        super.connectedCallback();
+      }
     });
   }
 

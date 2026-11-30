@@ -3980,8 +3980,9 @@ def test_a_pinned_row_opens_its_card_clear_of_the_passage(browser, serve):
 
 
 def test_a_version_published_under_an_open_menu_reaches_it(browser, serve):
-    """A version published while the Versions list stands open joins it in place, and
-    the user stays on the row they stood on."""
+    """A version published while the Versions list stands open joins it in place, with
+    the rows' one Tab stop between them and none of its own, and the user stays on the
+    row they stood on."""
     url = serve(INLINE_PAGE)
     _publish(serve.page_dir, 2, INLINE_PAGE, "two")
     page = open_page(browser, url, pin=True)
@@ -3997,6 +3998,11 @@ def test_a_version_published_under_an_open_menu_reaches_it(browser, serve):
     assert page.evaluate(
         "() => document.activeElement === window.__lfFocusedVersionRow"
     )
+    stops = rows.evaluate_all(
+        "rows => rows.flatMap((row) => [...row.querySelectorAll('button')])"
+        ".filter((press) => press.tabIndex >= 0).length"
+    )
+    assert stops == 1
 
 
 def test_pending_comparison_moves_with_a_live_revision(browser, serve):

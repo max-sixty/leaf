@@ -2078,6 +2078,8 @@ export function createFloatingPanel({
     views: new Map(),
   });
   let opening = freshOpening();
+  // Whether the paint under way gave a standing drawn view new props (`drawnView`).
+  let redrawn = false;
   // A view Effect UI draws, mounted into a node of its own as its opening first draws it
   // and given its props at each paint after, which stands in the stage where the view's
   // Lit template stood. Each lasts as long as its opening (`transition`). This is how a
@@ -2089,6 +2091,7 @@ export function createFloatingPanel({
     const kept = opening.views.get(name);
     if (kept) {
       kept.root.setProps(props);
+      redrawn = true;
       return kept.node;
     }
     const node = document.createElement("div");
@@ -2873,8 +2876,8 @@ export function createFloatingPanel({
   // knows before pressing that it leads further rather than acting.
   /** @param {unknown} label @param {unknown} end @param {(event: MouseEvent) => unknown} press
    * @param {{urgent?: boolean, disabled?: boolean, role?: string | null, row?: string | null,
-   * key?: string | null, command?: string | null, opens?: boolean, title?: string | null,
-   * current?: boolean}} [options] */
+   * key?: string | null, command?: string | null, opens?: boolean, title?: string | null}}
+   * [options] */
   const menuItem = (
     label,
     end,
@@ -2887,7 +2890,6 @@ export function createFloatingPanel({
       command = null,
       opens = false,
       title = null,
-      current = false,
     } = {},
   ) =>
     html`<button
@@ -2897,7 +2899,6 @@ export function createFloatingPanel({
       data-lf-command=${command ?? nothing}
       .lfPreview=${() => (title ? { detail: [title] } : null)}
       ${offeredAction("row", "lf-fp-item")}
-      aria-current=${current ? "location" : nothing}
       ?disabled=${disabled}
       ?data-lf-urgent=${urgent}
       ?data-lf-opens=${opens}
@@ -3174,7 +3175,7 @@ export function createFloatingPanel({
   }
   // A version the user chose, by its row, its number or the menu's search, shows once
   // the panel is put away.
-  /** @param {ReturnType<typeof versionsReading>["rows"][number]} entry */
+  /** @param {Parameters<typeof versionPicker.activate>[0]} entry */
   const showVersion = (entry) => putAwayThen(() => versionPicker.activate(entry));
   // Each row of Versions is named by the version it is (`rowKey`), so the row the
   // user stood on comes back as they left it (records/history.js), whichever versions the list
@@ -3196,6 +3197,8 @@ export function createFloatingPanel({
           : null,
         rows: rows.map((entry) => ({
           key: versionKey(entry),
+          version: entry.version,
+          active: entry.active,
           name: entry.name,
           note: entry.note,
           current: entry.current,
@@ -3213,10 +3216,8 @@ export function createFloatingPanel({
   }
   /** @param {import("./versions-list.js").VersionsListEvents} event */
   function heardVersions(event) {
-    const entry = versionsReading().rows.find((row) => versionKey(row) === event.key);
-    if (!entry) return;
-    if (event._tag === "RequestedShow") showVersion(entry);
-    else putAwayThen(() => versionPicker.compare(entry.version));
+    if (event._tag === "RequestedShow") showVersion(event);
+    else putAwayThen(() => versionPicker.compare(event.version));
   }
   // The errors the user has met, which the Errors list draws (panel/errors-list.js) from
   // the errors it opened with, each as it stands now, with what a copy adds after each:
@@ -5405,11 +5406,17 @@ export function createFloatingPanel({
 
     // Geometry, native focus and reading regions consume the committed tree.
     for (const copy of copyItems.values()) if (!copy.isConnected) copy.remove();
+    // A view Effect UI draws (`drawnView`) commits its first draw as it mounts and the
+    // props a later paint gives it a microtask later, so where this paint gave a
+    // standing one new props, the hold puts the user back, and the rows take their one
+    // stop, once that draw commits, unless the view has gone by then (`settle`).
+    const settles = redrawn;
+    redrawn = false;
     const restoreHold = () => {
       if (focusHold && focusHold.view === shownView())
         focusHold.restore?.(focusHold.view);
     };
-    restoreHold();
+    if (!settles) restoreHold();
     drawing.drawn = true;
     regionViews();
     const contents = viewContents();
@@ -5438,12 +5445,9 @@ export function createFloatingPanel({
           listed[0],
       );
     };
-    roveRows();
-    // A view Effect UI draws (`drawnView`) commits its new props a microtask later, so
-    // the hold puts the user back, and the rows it drew take their one stop, again once
-    // that draw commits, unless the view has gone by then.
     const painted = opening;
-    if (painted.views.size)
+    if (!settles) roveRows();
+    else
       afterDraw(() => {
         if (opening !== painted) return;
         restoreHold();

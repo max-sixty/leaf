@@ -8,6 +8,8 @@
 
 const LATEST_FAILED = "Latest edit couldn't be shown";
 
+// What showing a version reads of its row.
+
 class VersionPicker {
   #activate = null;
   #compare = null;

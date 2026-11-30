@@ -15,7 +15,8 @@
    reads them (features/version.js, `versionsReading`), each named by the key the
    panel's place record restores it by. It keeps no state of its own, and asks the
    panel to show the version the user pressed (`RequestedShow`), or to compare with
-   it or stop (`RequestedCompare`). Each row is drawn from its own facts (`h.lazy`),
+   it or stop (`RequestedCompare`), each with what the picker reads of the version to
+   do it (features/version-picker.js). Each row is drawn from its own facts (`h.lazy`),
    so a panel paint draws again only a row whose facts changed, and the list and the
    failed save's block are keyed, so one coming or going leaves the other, and the
    user's place in it, standing. */
@@ -26,6 +27,10 @@ import { menuRow } from "./menu-row.js";
 const VersionRow = Schema.Struct({
   // The version's key (floating-panel.js, `versionKey`).
   key: Schema.String,
+  // Its stamp's number, null for a draft, and whether it is the page's active
+  // revision, which showing it reads.
+  version: Schema.NullOr(Schema.Number),
+  active: Schema.Boolean,
   name: Schema.String,
   // What its stamp says it changed.
   note: Schema.NullOr(Schema.String),
@@ -47,17 +52,35 @@ const VersionsListProps = Schema.Struct({
   token: Schema.String,
 });
 
+const Show = {
+  version: Schema.NullOr(Schema.Number),
+  current: Schema.Boolean,
+  active: Schema.Boolean,
+};
+const Compare = { version: Schema.NullOr(Schema.Number) };
+
 const VersionsListMessage = UiSchema.TaggedEnum({
-  PressedShow: { key: Schema.String },
-  PressedCompare: { key: Schema.String },
+  PressedShow: Show,
+  PressedCompare: Compare,
 });
 
 const VersionsListEvents = UiSchema.TaggedEnum({
-  RequestedShow: { key: Schema.String },
-  RequestedCompare: { key: Schema.String },
+  RequestedShow: Show,
+  RequestedCompare: Compare,
 });
 
-const VersionView = (h, key, name, note, current, at, comparable, comparing) =>
+const VersionView = (
+  h,
+  key,
+  version,
+  active,
+  name,
+  note,
+  current,
+  at,
+  comparable,
+  comparing,
+) =>
   h.div
     .key(key)
     .class("lf-fp-version")
@@ -76,9 +99,10 @@ const VersionView = (h, key, name, note, current, at, comparable, comparing) =>
                 .children(note),
             ]
           : name,
-        null,
-        { key, current },
-      ).on("click", VersionsListMessage.PressedShow({ key })),
+      )
+        .attr("data-lf-key", key)
+        .attr("aria-current", current ? "location" : undefined)
+        .on("click", VersionsListMessage.PressedShow({ version, current, active })),
       current
         ? h.span.class("lf-fp-showing").attr("aria-hidden", "true").children("Showing")
         : null,
@@ -92,7 +116,7 @@ const VersionView = (h, key, name, note, current, at, comparable, comparing) =>
               "aria-label",
               comparing ? `Hide changes since ${name}` : `Compare with ${name}`,
             )
-            .on("click", VersionsListMessage.PressedCompare({ key }))
+            .on("click", VersionsListMessage.PressedCompare({ version }))
             .children(
               h.span
                 .attr("data-lf-room", "Compare")
@@ -110,9 +134,9 @@ export const VersionsList = Html.component({
 }).make({
   init: () => ({}),
   update: {
-    PressedShow: ($, { key }) => $.emit(VersionsListEvents.RequestedShow({ key })),
-    PressedCompare: ($, { key }) =>
-      $.emit(VersionsListEvents.RequestedCompare({ key })),
+    PressedShow: ($, show) => $.emit(VersionsListEvents.RequestedShow(show)),
+    PressedCompare: ($, compare) =>
+      $.emit(VersionsListEvents.RequestedCompare(compare)),
   },
   view: (h) => {
     const { failed, rows, token } = h.props;
@@ -137,6 +161,8 @@ export const VersionsList = Html.component({
             h.lazy(
               VersionView,
               row.key,
+              row.version,
+              row.active,
               row.name,
               row.note,
               row.current,

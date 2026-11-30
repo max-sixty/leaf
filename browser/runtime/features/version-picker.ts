@@ -7,8 +7,10 @@
 import type { VersionRow } from "./version.js";
 const LATEST_FAILED = "Latest edit couldn't be shown";
 
+// What showing a version reads of its row.
+type Shown = Readonly<Pick<VersionRow, "version" | "current" | "active">>;
 type VersionCommands = {
-  activate: (entry: Readonly<VersionRow>) => unknown;
+  activate: (entry: Shown) => unknown;
   compare: (version: number | null) => unknown;
   latest: () => unknown;
 };
@@ -23,7 +25,7 @@ class VersionPicker {
     this.#latest = latest;
   }
 
-  activate(entry: Readonly<VersionRow>) {
+  activate(entry: Shown) {
     this.#activate?.(entry);
   }
   compare(version: number | null) {

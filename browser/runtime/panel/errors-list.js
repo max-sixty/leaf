@@ -135,7 +135,7 @@ export const ErrorsList = Html.component({
       rows.length > 1
         ? [
             h.hr.class("lf-fp-rule"),
-            menuRow(h, "Dismiss all", null).on(
+            menuRow(h, "Dismiss all").on(
               "click",
               ErrorsListMessage.PressedDismissAll(),
             ),

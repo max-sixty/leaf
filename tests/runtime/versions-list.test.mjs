@@ -14,6 +14,8 @@ import { VersionsList } from "/runtime/panel/versions-list.js";
 /** @param {number} version @param {object} [facts] */
 const row = (version, facts = {}) => ({
   key: `version:${version}`,
+  version,
+  active: false,
   name: `v${version}`,
   note: null,
   current: false,
@@ -60,9 +62,9 @@ test("Compare offers each comparable version, Hide the one the page compares wit
 test("a press tells the panel which version to show or compare with", () =>
   scene(props, (s) => {
     s.click(HtmlLocator.role("button", { name: "v2 Tightened the summary" }));
-    s.emitted({ _tag: "RequestedShow", key: "version:2" });
+    s.emitted({ _tag: "RequestedShow", version: 2, current: false, active: false });
     s.click(HtmlLocator.role("button", { name: "Compare with v2" }));
-    s.emitted({ _tag: "RequestedCompare", key: "version:2" });
+    s.emitted({ _tag: "RequestedCompare", version: 2 });
   }));
 
 test("a failed save says what its check found, and no versions say the one shown", () =>

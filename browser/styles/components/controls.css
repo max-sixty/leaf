@@ -1647,7 +1647,7 @@ wa-copy-button.lf-icon-action {
 .lf-compose-field > leaf-text {
   --lf-focus-box: .lf-compose-field;
 }
-.lf-comment-box > leaf-composition-field > .lf-compose-field,
+.lf-comment-box leaf-composition-field > .lf-compose-field,
 .lf-response-control,
 .lf-response-face {
   border: 1px solid var(--lf-border);
@@ -1655,7 +1655,7 @@ wa-copy-button.lf-icon-action {
   background: var(--lf-card);
 }
 .lf-comment-box
-  > leaf-composition-field
+  leaf-composition-field
   > .lf-compose-field[data-lf-control-focus-visible],
 .lf-response-control[data-lf-focus-visible],
 .lf-response-face[data-lf-focus-visible] {

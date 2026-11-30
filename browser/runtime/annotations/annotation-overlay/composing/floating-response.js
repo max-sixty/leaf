@@ -287,7 +287,7 @@ export function createFloatingResponsePlacement({
     if (!placement.startsWith("top")) return () => "bottom";
     const shelf = response
       .composition()
-      .frame.querySelector(":scope > .lf-composer-media");
+      .frame.querySelector(":scope > leaf-composition-field > .lf-composer-media");
     const height = shelf instanceof HTMLElement ? shelf.offsetHeight : 0;
     const frame = {
       height: fabBar.offsetHeight,

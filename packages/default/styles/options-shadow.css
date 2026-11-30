@@ -216,16 +216,12 @@
   /* The field takes the group's answer face before and after it becomes an lf-option.
    * Its submit action carries the accessible name; the empty state changes paint, not
    * layout. Its own outline is off, so its cell answers the keyboard for it. */
-  :host(lf-options) .lf-another > leaf-composition-field > .lf-compose-field {
+  :host(lf-options) .lf-another leaf-composition-field > .lf-compose-field {
     --lf-compose-pad-block: 0px;
     --lf-compose-pad-inline-start: 0px;
     position: static;
   }
-  :host(lf-options)
-    .lf-another
-    > leaf-composition-field
-    > .lf-compose-field
-    > leaf-text {
+  :host(lf-options) .lf-another leaf-composition-field > .lf-compose-field > leaf-text {
     --lf-focus-box: .lf-another;
     flex: 1;
     min-width: 0;
@@ -265,7 +261,7 @@
     --lf-option-action-room: calc(
       var(--lf-option-write-badge-inset) + var(--lf-key-badge-size) + var(--lf-sp-2)
     );
-    & > leaf-composition-field > .lf-compose-field {
+    & leaf-composition-field > .lf-compose-field {
       min-height: var(--lf-card-state-height);
     }
     & > .lf-key-badge {
@@ -316,7 +312,8 @@
 :host(lf-options)
   .lf-another[data-lf-form="row"]
   > .lf-key-badge[data-lf-binding-badge]
-  ~ leaf-composition-field
+  ~ *
+  > leaf-composition-field
   > .lf-compose-field
   > leaf-text::before {
   content: "";

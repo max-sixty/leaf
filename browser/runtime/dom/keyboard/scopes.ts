@@ -8,8 +8,9 @@
    The typing scope claims those text-editing keys, so a user reaches a surface's
    letters and walks from its list rather than from its composer.
 
-   Core registers scopes through internal `keys(el, title, rows)`; a package widget
-   declares the same scope as data on its element, `lfCommands`, which this module reads
+   Core registers scopes through internal `keys(el, title, rows)`, or declares them in
+   an Effect UI view it draws with `DeclareKeys`; a package widget declares the same
+   scope as data on its element, `lfCommands`, which this module reads
    when the element says it changed (`lf-commands`, lib/widget-events.js). A module
    loaded on a page with no instance must contribute no scope or reference section. Runtime
    scopes live in `SCOPES`; the command reference gathers their section presentations.
@@ -44,6 +45,7 @@ import {
   followingFocus,
   onCurrentLocation,
 } from "../focus.js";
+import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { computed, effect, untracked } from "/vendor/signals-core.js";
 import {
   ariaShortcuts,
@@ -825,6 +827,41 @@ export function keys(
   const [title, rows, options] = declaration;
   return attachScope(where, declaredScope(title, rows, options)).rows;
 }
+
+/** The keys an Effect UI view declares on a node it draws, given that node: where the
+ *  scope stands, and its title and rows. */
+export type DeclaredKeys = (node: HTMLElement) => {
+  at: Element;
+  title: string | null;
+  rows: readonly Command[];
+};
+// A function compares as itself, so an owner that makes its declaration once declares
+// it once for each node drawn for it.
+export const DeclaredKeysSchema = Schema.declare<DeclaredKeys>(
+  (value): value is DeclaredKeys => typeof value === "function",
+);
+
+// A scope an Effect UI view declares: the Mount stands the declaration its args give
+// while the view draws the node it stands on, and withdraws it as the view takes that
+// node away. The scope stands where the declaration says (`at`), which may be an element
+// that holds the node, such as one that holds another Mount.
+export const DeclareKeys = Mount.make(
+  "DeclareKeys",
+  { args: { declared: DeclaredKeysSchema } },
+  (node: HTMLElement, _args, changes) => {
+    let withdraw = () => {};
+    return Stream.runForEach(changes, ({ declared }) =>
+      Effect.sync(() => {
+        withdraw();
+        const { at, title, rows } = declared(node);
+        const scope = attachScope(at, declaredScope(title, rows, undefined));
+        withdraw = () => {
+          if (detachScope(at, scope)) repaint();
+        };
+      }),
+    ).pipe(Effect.ensuring(Effect.sync(() => withdraw())), Effect.as(Component.noop));
+  },
+);
 
 // A package widget's keys are data on the element they apply in, `lfCommands`: the
 // scope's title, rows and options as `keys` takes them, in one object (`statedScope`).

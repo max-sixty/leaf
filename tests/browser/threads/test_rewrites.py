@@ -499,7 +499,7 @@ def test_a_rewrite_is_the_reply_box_where_the_words_stood(browser, serve, surfac
     )
     unmoved()
     field = message.locator(
-        ".lf-msg-editor > leaf-composition-field > .lf-compose-field"
+        ".lf-msg-editor leaf-composition-field > .lf-compose-field"
     ).bounding_box()
     reply_field = reply_row(page, thread).locator(".lf-compose-field").bounding_box()
     # The panel's and a card's reply box run to the frame's edges, so there the

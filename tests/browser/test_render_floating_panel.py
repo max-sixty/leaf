@@ -1049,7 +1049,7 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     # Off the field, it says the thread's word before Reply, which isn't Resolved yet.
     page.locator(panel_view("thread")).focus()
     expect(lead(page)).not_to_contain_text("Resolved")
-    expect(page.locator(".lf-floating-panel")).not_to_have_attribute(
+    expect(page.locator(".lf-fp-messages > .lf-page-thread")).not_to_have_attribute(
         "data-lf-resolved", ""
     )
     expect(page.locator(".lf-fp-field .lf-compose-placeholder-enters")).to_have_text(
@@ -1060,7 +1060,9 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     assert page.evaluate(SEATS) == seats
     notice.click()
     expect(page.locator(".lf-fp-head .lf-reopen")).to_be_visible()
-    expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-resolved", "")
+    expect(page.locator(".lf-fp-messages > .lf-page-thread")).to_have_attribute(
+        "data-lf-resolved", ""
+    )
     # Who resolved it, which Reopen's name says only to a pointer resting on it.
     expect(lead(page)).to_contain_text(re.compile(r"Resolved by \w+"))
     expect(page.locator(".lf-fp-field .lf-compose-placeholder-enters")).to_have_text(

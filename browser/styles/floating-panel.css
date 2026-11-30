@@ -88,14 +88,6 @@
     --lf-motion-leaf-pose: 400ms;
   }
 
-  .lf-floating-panel[data-lf-resolved],
-  .lf-fp-ground[data-lf-resolved] {
-    --lf-fp-surface: var(--lf-settled-ground);
-  }
-  .lf-floating-panel[data-lf-resolved] .lf-fp-title {
-    color: var(--lf-ink-2);
-  }
-
   /* The surface (runtime/dom/box-motion.js, chrome.css): a layer over the whole window,
      under the box, in the panel's own ring and ground. */
   .lf-fp-ground {

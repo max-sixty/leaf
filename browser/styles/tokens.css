@@ -466,13 +466,6 @@
         calc(b * min(2.1, 1 + 0.014 / hypot(a, b)))
     )
   );
-  /* A recessed settled surface, such as an open resolved thread: one step quieter than
-     paper in either scheme, so a resolved thread reads as put away beside an open one
-     without borrowing green (user) or blue (agent). */
-  --lf-settled-ground: light-dark(
-    var(--lf-field),
-    oklab(from var(--lf-paper) calc(l - 0.027) a b)
-  );
   /* The ink every raised surface casts its shadow in. One per scheme, because the two
      grounds want opposite amounts of it and a shadow written once as rgba(0,0,0,α) can
      only be right about one of them: at .12 over the light paper a menu lifts 10 L*, and

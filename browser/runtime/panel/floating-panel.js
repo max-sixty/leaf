@@ -2080,7 +2080,6 @@ export function createFloatingPanel({
   /**
    * @typedef {{
    *   drawn: boolean,
-   *   resolved: boolean | null,
    *   room: number | null,
    *   rewriting: boolean,
    *   pressed: {
@@ -2099,7 +2098,6 @@ export function createFloatingPanel({
   /** @returns {Opening} */
   const freshOpening = () => ({
     drawn: false,
-    resolved: null,
     room: null,
     rewriting: false,
     pressed: null,
@@ -5400,14 +5398,6 @@ export function createFloatingPanel({
         paint();
       });
   }
-  // Whether the open thread view is drawn as resolved, mirrored onto the panel and its
-  // box-motion ground so both wear the recessed settled surface together (floating-panel.css).
-  /** @param {boolean} resolved */
-  function markResolved(resolved) {
-    const value = resolved ? "" : null;
-    keeps(host, "data-lf-resolved", value);
-    keeps(ground, "data-lf-resolved", value);
-  }
   // Drawing a thread completes only the navigation intent it began with, in the opening
   // and outlet it drew. The thread reads its own news and its own answer.
   /** @param {ReturnType<typeof readThreads>["threads"][number]} thread @param {HTMLElement} view @param {HTMLElement} outlet
@@ -5417,8 +5407,6 @@ export function createFloatingPanel({
     const drawing = opening;
     return () => {
       if (opening !== drawing || outlet !== viewContents()?.outlet) return;
-      opening.resolved = Boolean(thread.resolved);
-      markResolved(opening.resolved);
       if (intent && landing === intent && thread.key === intent.key) {
         landing = null;
         if (intent.end) scrollToEnd(view);
@@ -5447,9 +5435,6 @@ export function createFloatingPanel({
     keeps(host, "data-lf-search", searchModeOf(search) || null);
     keeps(host, "data-lf-rest", folded ? "mark" : "row");
     keeps(host, "data-lf-open", top ? top.view : null);
-    markResolved(
-      top?.thread ? (opening.resolved ?? Boolean(threadOf(top)?.resolved)) : false,
-    );
     // Capture native focus before Lit commits the next view and editor.
     const heldView = shownView();
     const focusHold = heldView

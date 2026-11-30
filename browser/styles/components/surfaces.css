@@ -635,18 +635,18 @@ summary {
   --lf-msg-user-ink: var(--lf-ok-ink);
   --lf-msg-agent-ink: var(--lf-accent);
 }
-/* An open resolved thread recedes onto the settled ground and softens its ink and party
-   names toward settled ink (--lf-ink-2), keeping WCAG AA contrast in both schemes while
-   distinguishing settled threads from open ones at a glance. Focusing the reply box still
-   wakes the field up to --lf-card (response.css, floating-panel.css). */
+/* An open resolved thread drops active emphasis instead of recoloring the chrome: user
+   messages step down from lifted --lf-card onto flat --lf-paper, and party names and
+   message prose quiet into neutral settled ink (--lf-muted / --lf-ink-2), matching
+   resolved rows in Threads while keeping WCAG AA contrast in both schemes. */
 .lf-page-thread[data-lf-resolved] {
-  --lf-ground: var(--lf-settled-ground);
-  --lf-msg-user-ground: var(--lf-settled-ground);
-  --lf-msg-agent-ground: var(--lf-settled-ground);
-  --lf-msg-user-ink: color-mix(in oklab, var(--lf-ok-ink) 55%, var(--lf-ink-2));
-  --lf-msg-agent-ink: color-mix(in oklab, var(--lf-accent) 55%, var(--lf-ink-2));
-  --lf-msg-ink: var(--lf-ink-2);
-  color: var(--lf-ink-2);
+  --lf-ground: var(--lf-paper);
+  --lf-msg-user-ground: var(--lf-paper);
+  --lf-msg-agent-ground: var(--lf-paper);
+  --lf-msg-user-ink: var(--lf-muted);
+  --lf-msg-agent-ink: var(--lf-muted);
+  --lf-msg-ink: var(--lf-muted);
+  color: var(--lf-muted);
 }
 .lf-thread-transcript > :is(.lf-msg:not([data-lf-summarized]), .lf-thread-working) {
   --lf-msg-rest-ground: var(--lf-msg-agent-ground);

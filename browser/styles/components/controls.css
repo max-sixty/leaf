@@ -192,7 +192,11 @@
       linear-gradient(to right, transparent, var(--lf-msg-ground) 6px),
       linear-gradient(to right, transparent, var(--lf-ground) 6px);
     opacity: var(--lf-msg-offered, 0);
+    transition: var(--lf-msg-control-fade, none);
     pointer-events: none;
+    @starting-style {
+      opacity: 0;
+    }
   }
 }
 /* The room stays whole where something stands before it that the words would
@@ -238,7 +242,11 @@
   align-items: center;
   justify-content: center;
   opacity: var(--lf-msg-offered, 0);
+  transition: var(--lf-msg-control-fade, none);
   cursor: pointer;
+  @starting-style {
+    opacity: 0;
+  }
 }
 /* Leaf's controls size at their border. The document's reset says so in chrome.css,
    which a declared shadow tree doesn't read, so a tree says it here. */
@@ -278,6 +286,7 @@ svg[data-lf-icon] {
   :has(.lf-msg-control[aria-expanded="true"])
 ) {
   --lf-msg-offered: 1;
+  --lf-msg-control-fade: opacity var(--lf-motion-disclosure);
 }
 /* Where a thread's own controls (Resolve or Reopen) follow its first message's on that
    message's head line, a rule stands in the gap between them while the message's show:
@@ -301,7 +310,11 @@ svg[data-lf-icon] {
     block-size: 16px;
     background: var(--lf-border);
     opacity: var(--lf-msg-offered, 0);
+    transition: var(--lf-msg-control-fade, none);
     pointer-events: none;
+    @starting-style {
+      opacity: 0;
+    }
   }
 }
 .lf-react-strip {
@@ -382,6 +395,7 @@ svg[data-lf-icon] {
 @media (hover: none) {
   .lf-msg {
     --lf-msg-offered: 1;
+    --lf-msg-control-fade: opacity var(--lf-motion-disclosure);
   }
 }
 .lf-msg-meta {
@@ -1584,11 +1598,6 @@ wa-copy-button.lf-icon-action {
     box-shadow:
       var(--lf-agent-stage-shadow, 0 0 0 0 transparent),
       0 0 0 10px transparent;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  :is(.lf-margin-face, .lf-page-map-action)[data-lf-agent-arrival] {
-    animation: none;
   }
 }
 /* The arrival pulse keeps the action's existing shadow beneath its transient ring. */

@@ -482,7 +482,7 @@
     > .lf-box-ring,
   .lf-margin-preview[data-lf-carried] .lf-margin-preview-ground > .lf-box-ring {
     background: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
-    transition: background-color 0.1s 0.15s;
+    transition: background-color var(--lf-motion-disclosure) 150ms;
   }
   @media (hover: hover) {
     .lf-fab-bar:has(> .lf-surface-grip:hover):not([data-lf-control-focus])
@@ -492,7 +492,7 @@
       .lf-margin-preview-ground
       > .lf-box-ring {
       background: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
-      transition: background-color 0.1s 0.15s;
+      transition: background-color var(--lf-motion-disclosure) 150ms;
     }
   }
   [data-lf-carried],

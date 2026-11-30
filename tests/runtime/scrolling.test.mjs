@@ -29,6 +29,7 @@ import {
 } from "/runtime/dom/scrolling.js";
 
 // The frames a glide asks for run when a test says, at the time it gives.
+document.body.dataset.lfPresented = "";
 /** @type {FrameRequestCallback[]} */
 let asked = [];
 globalThis.requestAnimationFrame = (callback) => asked.push(callback);

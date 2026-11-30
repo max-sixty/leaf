@@ -26,7 +26,15 @@ from browser_sources import browser_source
 from hypothesis import HealthCheck, Phase, example, given, settings
 from hypothesis import strategies as st
 from render_cases_interaction import HOLD_MOTION
-from render_harness import open_page, resized, scroll_settled, write
+from render_harness import (
+    consume_browser_errors,
+    open_page,
+    open_threads,
+    resized,
+    scroll_settled,
+    sending,
+    write,
+)
 
 from leaf.source.render_checks import rendered, wait_for_probe
 from leaf_dev.browser import text_field
@@ -347,3 +355,119 @@ def test_a_line_removed_among_the_words_moves_only_what_layout_moved(
     for key in ("Shift+Home", "Backspace", "Backspace", "ArrowUp", "ArrowUp", "End"):
         page.keyboard.press(key)
     removal(scrolled=True)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+@pytest.mark.parametrize(
+    "case",
+    ["panel-uncapped", "panel-capped", "panel-more-room", "card"],
+)
+def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve):
+    """Sending a reply moves every painted part of the box one way on each axis without
+    clipping an emptied-composer void at the scroller's foot or slicing the top turn under
+    the header when a tall composer collapses. In a capped panel, the card holds its cap
+    so the panel's top stays put while the view expands into the room the emptied field
+    freed."""
+    composer = "card" if case == "card" else "panel"
+    root = (
+        LONG_THREAD_ROOT
+        if composer == "card"
+        else {k: v for k, v in LONG_THREAD_ROOT.items() if k != "anchor"}
+    )
+    events = [root]
+    if case == "panel-capped":
+        events.extend(
+            {
+                "kind": "reply",
+                "author": "agent" if turn % 2 == 0 else "user",
+                **({"agent": "Claude"} if turn % 2 == 0 else {}),
+                "parent": root["id"],
+                "revision": 1,
+                "text": f"Turn {turn}. "
+                + "Forty-eight hours covers the first cohort. " * 6,
+            }
+            for turn in range(9)
+        )
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(LOW_PASSAGE_PAGE, events=events),
+        init_script=MOTION_FRAMES,
+    )
+    page.emulate_media(reduced_motion="no-preference")
+    resized(page, 1440, 900)
+    if composer == "card":
+        page.locator("#open").evaluate("node => node.scrollIntoView({block: 'center'})")
+        scroll_settled(page)
+        field = open_composer(page, "card")
+    else:
+        open_threads(page)
+        page.locator(".lf-fp-thread").first.click()
+        page.locator(".lf-fp-view[data-lf-route=thread]").wait_for()
+        at_rest(page, "panel")
+        field = page.locator(".lf-fp-field leaf-text").first
+        field.click()
+    if case == "panel-more-room":
+        write(field, "Line 1\nLine 2\nLine 3\nLine 4")
+        page.locator(".lf-fp-expand").click()
+        page.locator(".lf-floating-panel[data-lf-expanded]").wait_for()
+        at_rest(page, composer)
+        field.click()
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.type("Short reply from More room.")
+    else:
+        write(field, "First reply line.\nSecond reply line.\nThird reply line.")
+    at_rest(page, composer)
+    count = "() => lfMotionFrames.count()"
+    frames_past = "count => lfMotionFrames.count() >= count"
+    page.evaluate("parts => lfMotionFrames.begin(parts)", COMPOSERS[composer])
+    page.wait_for_function(frames_past, arg=2)
+    marks = [page.evaluate("() => lfMotionFrames.inputs()")]
+    with sending(page, "the reply"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    at_rest(page, composer)
+    page.wait_for_function(frames_past, arg=page.evaluate(count) + 5)
+    frames = page.evaluate("() => lfMotionFrames.end()")
+    before = [frame for frame in frames if frame["inputs"] <= marks[0]]
+    after = [frame for frame in frames if frame["inputs"] > marks[0]]
+    assert before and after, (len(before), len(after))
+    found = jerks(frames, marks)
+    assert not found, "\n".join(found[:8])
+    if case in ("panel-uncapped", "panel-capped"):
+        clipped = [
+            (idx, scroller, cut["bottom"])
+            for idx, frame in enumerate(after)
+            for scroller, cut in frame["cuts"].items()
+            if cut["bottom"] >= SLACK
+        ]
+        assert not clipped, f"scroller clipped its bottom during send: {clipped[:5]}"
+    if case == "panel-capped":
+        stood_top = before[-1]["parts"]["outline top"]
+        moved_top = [
+            (idx, frame["parts"]["outline top"])
+            for idx, frame in enumerate(after)
+            if abs(frame["parts"]["outline top"] - stood_top) > SLACK
+        ]
+        assert not moved_top, (
+            f"capped panel top shifted during send (stood={stood_top}): {moved_top[:5]}"
+        )
+    if case == "panel-more-room":
+        stood_top = before[-1]["parts"]["outline top"]
+        last_top = after[-1]["parts"]["outline top"]
+        assert last_top > stood_top + 5, (
+            f"More room send did not lower the panel top: {stood_top} -> {last_top}"
+        )
+        sliced = [
+            (idx, scroller, cut["firstMsgTop"], cut["viewTop"])
+            for idx, frame in enumerate(after)
+            for scroller, cut in frame["cuts"].items()
+            if cut["firstMsgTop"] is not None
+            and cut["firstMsgTop"] < cut["viewTop"] - SLACK
+        ]
+        assert not sliced, f"first message sliced above view top: {sliced[:5]}"
+    if case == "panel-capped" and engine == "firefox_browser" and page.lf_errors:
+        # Gecko flags the view's send ride as scroll-linked when the capped scroller
+        # scrolls to the new turn in the same frame. The frame checks above verify the
+        # resulting motion.
+        consume_browser_errors(
+            page, "This site appears to use a scroll-linked positioning effect."
+        )

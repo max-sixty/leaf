@@ -297,11 +297,11 @@ def test_a_send_moves_the_panel_s_view_as_one_stream(browser, serve):
 
 
 def test_a_send_into_a_full_thread_view_starts_where_the_view_stood(browser, serve):
-    """A two-line reply sent into a thread whose view is at its cap empties the field,
-    which lowers the box's top, while the view scrolls to the new turn. At the motion's
-    first frame the thread's name and every turn stand where they stood: the turns ride
-    inside the view while the view itself is carried with the box's top, and neither
-    carry counts the other's distance."""
+    """A two-line reply sent into a thread whose panel is at its cap empties the field,
+    holding the box's top steady while the view expands into the room freed below and
+    scrolls to the new turn. At the motion's first frame the thread's name, its sticky
+    anchor button and every turn stand where they stood, and the send's motion is never
+    cancelled and restarted mid-frame."""
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Is the window long enough?")
     for turn in range(8):
@@ -5909,10 +5909,6 @@ def test_an_image_pasted_in_an_open_thread_stands_between_the_thread_and_the_box
     after = foot()
     assert after[1] < before[1], "the fixture must take the band from the view"
     assert after[0] == pytest.approx(before[0], abs=1), (before, after)
-    if by != "key":
-        # A menu's paste reaches the page with no key or press the hold-still watch can
-        # credit, so the band moving the view's head up reads to it as news.
-        consume_browser_errors(page, {"code": "moved-without-input"})
 
 
 def test_a_pasted_image_s_thumbnail_arrives_at_its_picture_s_size(browser, serve):

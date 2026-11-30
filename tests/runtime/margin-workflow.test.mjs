@@ -160,6 +160,8 @@ test("a refused widget move without a projection coordinate does not break the a
 // arrives anew, on the carrier that drew it before too.
 test("a claim's carriers share one arrival while a published workflow holds it", async (t) => {
   const { applicationState } = await import("/runtime/state/semantic-state.js");
+  document.body.dataset.lfPresented = "";
+  t.after(() => delete document.body.dataset.lfPresented);
   document.documentElement.style.setProperty("--lf-motion-agent-arrival", "1000ms");
   let now = 0;
   t.mock.method(performance, "now", () => now);

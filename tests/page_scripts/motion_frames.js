@@ -78,12 +78,34 @@
       bottom: box.bottom - bottom,
     };
   };
+  const boxCut = (element) => {
+    const raw = getComputedStyle(element).getPropertyValue("--lf-box-cut").trim();
+    if (!raw) return [0, 0, 0, 0];
+    const [top = 0, right = top, bottom = top, left = right] = raw
+      .split(/\s+/)
+      .map(parseFloat)
+      .map((value) => (Number.isFinite(value) ? value : 0));
+    return [top, right, bottom, left];
+  };
   function read(box, ring) {
     const parts = {};
+    const cuts = {};
     if (ring && shown(ring)) {
       const rect = outline(ring);
       for (const edge of ["left", "top", "right", "bottom"])
         parts[`outline ${edge}`] = { at: round(rect[edge]) };
+    }
+    for (const scroller of box.querySelectorAll(".lf-fp-view, .lf-thread-transcript")) {
+      if (!shown(scroller)) continue;
+      const [top, , bottom] = boxCut(scroller);
+      const rect = scroller.getBoundingClientRect();
+      const firstMsg = scroller.querySelector(".lf-msg");
+      cuts[name(scroller)] = {
+        top: round(top),
+        bottom: round(bottom),
+        viewTop: round(rect.top),
+        firstMsgTop: firstMsg ? round(firstMsg.getBoundingClientRect().top) : null,
+      };
     }
     for (const node of nodes(box)) {
       if (node.nodeType === Node.TEXT_NODE) {
@@ -109,14 +131,19 @@
         parts[`${key} y`] = { at: round(rect.top) };
       }
     }
-    return Object.fromEntries(Object.entries(parts).map(([key, { at }]) => [key, at]));
+    return {
+      parts: Object.fromEntries(
+        Object.entries(parts).map(([key, { at }]) => [key, at]),
+      ),
+      cuts,
+    };
   }
   window.lfMotionFrames = {
     begin({ box: boxSelector, ring: ringSelector }) {
       window.lfFrames.begin(() => {
         const box = document.querySelector(boxSelector);
         const ring = document.querySelector(ringSelector);
-        return box ? read(box, ring) : {};
+        return box ? read(box, ring) : { parts: {}, cuts: {} };
       });
     },
     // How many frames stand recorded.
@@ -125,6 +152,8 @@
     // a frame belongs to the input whose events it has seen.
     inputs: () => window.lfFrames.inputs(),
     end: () =>
-      window.lfFrames.end().map(({ inputs, read: parts }) => ({ inputs, parts })),
+      window.lfFrames
+        .end()
+        .map(({ inputs, read: { parts, cuts } }) => ({ inputs, parts, cuts })),
   };
 })();

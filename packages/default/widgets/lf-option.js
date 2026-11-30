@@ -1,3 +1,4 @@
+// Compiled from lf-option.ts by build/typescript.mjs; edit that file.
 /* lf-option: one alternative of an `lf-options` group, and the controls Leaf draws
  * inside it. It is a decorating widget's member (lf-options.js, "How it is drawn"): the
  * option's own words are the author's and show through its root's `<slot>`, and its
@@ -23,7 +24,7 @@ import { offerAttributes } from "/runtime/lib/controls.js";
 // The title of the keys a mark and its group answer.
 export const SECTION = "In the options";
 
-/** A key badge the keyboard presenter paints. @template Msg @param {Html.H<Msg>} h */
+/** A key badge the keyboard presenter paints. */
 export const KeyBadge = (h) =>
   h.span
     .attrs(offerAttributes("span", "lf-key-badge"))
@@ -44,30 +45,19 @@ const Face = Schema.Struct({
 });
 
 // The mark's own scope and a pick's, which read the group as it stands when asked.
-/** @param {Element} option */
 export const markOf = (option) =>
-  /** @type {HTMLElement | null} */ (
-    option.shadowRoot?.querySelector(".lf-pick[role=checkbox]") ?? null
-  );
-/** @param {Element} option */
+  option.shadowRoot?.querySelector(".lf-pick[role=checkbox]") ?? null;
 export const badgeOf = (option) =>
   option.shadowRoot?.querySelector(".lf-key-badge") ?? null;
-/** @param {Element} host */
 export const optionsOf = (host) =>
-  /** @type {HTMLElement[]} */ (
-    [...host.children].filter((c) => c.localName === "lf-option")
-  );
-/** @param {Element} host */
+  [...host.children].filter((c) => c.localName === "lf-option");
 export const fieldOf = (host) =>
-  /** @type {HTMLElement | null} */ (
-    host.shadowRoot?.querySelector(".lf-another leaf-text") ?? null
-  );
+  host.shadowRoot?.querySelector(".lf-another leaf-text") ?? null;
 // The thread the group's obligation names, where the user replies to the group. A page
 // obligation owns the ordinary add form below its options instead; an obligation
 // already inside a thread has no second form, so its surrounding thread owns the reply.
 // Read at a press, never as an input: an input reading it would draw every option on
 // the page again whenever any obligation moved, each searching all of them.
-/** @param {Element} host */
 const groupThread = (host) =>
   readObligations(host).all.find((item) => item.thread)?.thread ?? null;
 
@@ -84,9 +74,8 @@ const noPreview = () => false;
 // say-box, a tabbed exhibit — and a scope over the whole subtree would promise local
 // mechanics from any of them. Enter replies in the thread holding the group, which the
 // component asks Leaf to open on its reply box.
-/** @param {Element} option */
 const markKeys = (option) => {
-  const host = /** @type {HTMLElement} */ (option.parentElement);
+  const host = option.parentElement;
   return {
     title: SECTION,
     rows: [
@@ -122,14 +111,14 @@ const OptionFace = Html.component({
   init: () => ({}),
   update: {
     PressedReply: ($) => {
-      const host = /** @type {Element} */ ($.props.option).parentElement;
+      const host = $.props.option.parentElement;
       const thread = host && groupThread(host);
       return thread ? $.run(OpenThread.make({ thread, part: "reply" })) : $;
     },
   },
   view: (h) => {
     const { face } = h.props;
-    const option = /** @type {Element} */ (h.props.option);
+    const option = h.props.option;
     const pressable = face?.mark === "press";
     const mark =
       face && face.mark !== "none"
@@ -176,8 +165,6 @@ const OptionFace = Html.component({
 // "section" says nothing, so the name stands alone, and pointing at it previews the
 // block, as a link into the page does (`placePreview`). It is chrome throughout — a
 // thing to work and nothing else, so paper drops it.
-/** @template Msg @param {Html.H<Msg>} h @param {{target: string, text: string}} ref
- *  @param {Element} option */
 const Reference = (h, { target, text }, option) =>
   h.a
     .attrs(offerAttributes("a", "lf-ref"))

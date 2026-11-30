@@ -1,3 +1,4 @@
+// Compiled from lf-options-addition.ts by build/typescript.mjs; edit that file.
 /* The option the author did not list: its draft, the `add` and `choose` bound to that
  * draft generation, and the option nodes each `add` in force puts in the group.
  *
@@ -25,17 +26,17 @@ import {
 
 const ANOTHER = "Another option";
 
-/** @param {Element} host @param {string} verb */
-const available = (host, verb) =>
-  Boolean(/** @type {any} */ (host).state?.[verb]?.available);
+const available = (host, verb) => Boolean(host.state?.[verb]?.available);
 
 class OptionAddition {
-  /** @type {{picked: readonly string[], chose: readonly string[] | null, added: readonly string[], multiple: boolean}} */
+  host;
   args;
+  record;
+  draft;
+  input;
+  sync;
   #stop;
 
-  /** @param {HTMLElement} host @param {HTMLFormElement} form @param {any} args
-   *  @param {(args: any) => Effect.Effect<string>} record */
   constructor(host, form, args, record) {
     this.host = host;
     this.args = args;
@@ -74,12 +75,11 @@ class OptionAddition {
     );
   }
 
-  /** @param {any} args */
   show(args) {
     const chose =
       args.chose !== null && args.chose.join(" ") !== this.args.chose?.join(" ");
     this.args = args;
-    if (chose) this.remember(args.chose);
+    if (chose && args.chose !== null) this.remember(args.chose);
     this.sync();
   }
 
@@ -102,7 +102,6 @@ class OptionAddition {
    * the door refuses a pick of an option the group lacks. Membership is the authored
    * options and the adds in force of the latest reading, not whatever this tab last
    * painted. */
-  /** @param {unknown} payload @returns {string[]} */
   #draftChoice(payload) {
     if (
       !payload ||
@@ -117,7 +116,6 @@ class OptionAddition {
     );
   }
 
-  /** @param {string} id */
   #authored(id) {
     const option = document.getElementById(id);
     return (
@@ -132,7 +130,6 @@ class OptionAddition {
    * such identity. A refused `add` answers the draft at once: its words go back to the
    * box while the pick behind it is still in the wire, and the door refuses that pick
    * too, since it names no option the group holds. */
-  /** @param {string} text @param {() => boolean} owns */
   async #submit(text, owns) {
     await this.draft.send(owns, (attempt, payload) => {
       const { host } = this;
@@ -176,12 +173,10 @@ export const AddField = Mount.make(
       multiple: Schema.Boolean,
     },
   },
-  (/** @type {HTMLFormElement} */ form, args, changes) =>
+  (form, args, changes) =>
     Effect.gen(function* () {
-      const record = /** @type {any} */ (yield* RecordAction);
-      const host = /** @type {HTMLElement} */ (
-        /** @type {ShadowRoot} */ (form.getRootNode()).host
-      );
+      const record = yield* RecordAction;
+      const host = form.getRootNode().host;
       const addition = new OptionAddition(host, form, args, record);
       yield* Effect.addFinalizer(() => Effect.sync(() => addition.close()));
       yield* Stream.runForEach(changes, (next) =>
@@ -197,14 +192,10 @@ export const AddField = Mount.make(
  * loads they show as typed, and once it has, they are drawn again where its Markdown
  * changes them. Words drawn once stay as they are while their text does, so the
  * reader's selection in them survives another option changing. */
-/** @param {HTMLElement} host @param {readonly {id: string, text: string}[]} added
- *  @param {Map<string, HTMLElement>} drawn @param {Comment} end @param {() => void} redraw
- *  @returns {Map<string, HTMLElement>} */
 export function addedOptions(host, added, drawn, end, redraw) {
   if (added.length && !markdownReady())
     loadMarkdown().then((loaded) => loaded && redraw());
   if (end.parentNode !== host) move(host, end, null);
-  /** @type {Map<string, HTMLElement>} */
   const next = new Map();
   for (const { id, text } of added) {
     let option = drawn.get(id);
@@ -227,7 +218,7 @@ export function addedOptions(host, added, drawn, end, redraw) {
     next.set(id, option);
   }
   for (const [id, option] of drawn) if (!next.has(id)) option.remove();
-  let before = /** @type {Node} */ (end);
+  let before = end;
   for (const option of [...next.values()].reverse()) {
     if (option.nextSibling !== before) move(host, option, before);
     before = option;
@@ -235,5 +226,5 @@ export function addedOptions(host, added, drawn, end, redraw) {
   return next;
 }
 
-/** The words each added option was last drawn with. @type {WeakMap<Element, string>} */
+/** The words each added option was last drawn with. */
 const wordsDrawn = new WeakMap();

@@ -1,3 +1,4 @@
+// Compiled from lf-tally.ts by build/typescript.mjs; edit that file.
 /* lf-tally: how many of a region's obligations are still open, whose turn each is, and the
  * way to the next one waiting on the user.
  *
@@ -92,7 +93,12 @@ defineWidget("lf-tally", Tally, {
     // The drawing's two rooms hold the widest words, one calling the agent "the
     // agent" and one by its name; a longer count widens them once.
     const digits = "0".repeat(Math.max(2, String(held.length).length));
-    const widest = { onUser: digits, onAgent: digits, open: digits, total: digits };
+    const widest = {
+      onUser: digits,
+      onAgent: digits,
+      open: digits,
+      total: digits,
+    };
     return {
       region,
       next: element.hasAttribute("next"),

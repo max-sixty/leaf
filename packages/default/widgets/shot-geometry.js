@@ -1,10 +1,7 @@
+// Compiled from shot-geometry.ts by build/typescript.mjs; edit that file.
 /* Fit the capture plane and its viewport in CSS pixels. The crop is measured in
    the captures' original CSS pixels, regardless of the selected view. */
-/** @typedef {import("./image-difference.js").Rectangle} Rectangle */
-/** @typedef {{available: number, availableHeight?: number | undefined, screenHeight: number, labelHeight: number, sourceWidth?: number | undefined, sourceHeight?: number | undefined, focus?: Rectangle | undefined, full?: boolean, actual?: boolean, view?: string, gap: number}} ShotGeometryInput */
-/** @typedef {NonNullable<ReturnType<typeof fitShotGeometry>>} ShotGeometry */
 
-/** @param {ShotGeometryInput} input */
 export function fitShotGeometry({
   available,
   availableHeight,
@@ -25,7 +22,6 @@ export function fitShotGeometry({
     (sourceWidth && sourceHeight ? { width: sourceWidth, height: sourceHeight } : null);
   if (!dimensions) return null;
   const { width, height } = dimensions;
-  /** @param {number} columns @param {number} rows */
   const fit = (columns, rows, captions = 0, bound = availableHeight) =>
     Math.max(
       0,
@@ -44,7 +40,6 @@ export function fitShotGeometry({
   const room = availableHeight ?? screenHeight;
   const side = fit(2, 1);
   const stack = fit(1, 2, labelHeight, room);
-  /** @type {"side" | "stack"} */
   const layout = side >= stack ? "side" : "stack";
   const pairScale = layout === "side" ? side : stack;
   const fitScale = view === "pair" ? pairScale : fit(1, 1, 0, room);

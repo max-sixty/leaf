@@ -1,3 +1,4 @@
+// Compiled from lf-options-settled.ts by build/typescript.mjs; edit that file.
 /* A settled options group's disclosure row: one line naming the outcome, which opens
  * and closes the group's options in place. It names only the outcome: its disclosure
  * marker already says the alternatives are inside. The user chose this over a
@@ -7,16 +8,15 @@
  * The row wears a button's role and `aria-expanded`, so Leaf answers its keys as it
  * does every disclosure's (module-input.md, "How scopes compose"). It is a span rather
  * than a button so its words stay selectable in WebKit (`selectableAttributes`). */
+
 import { selectableAttributes } from "/runtime/lib/controls.js";
 
-/** @param {any} h
- *  @param {{open: boolean, names: string[], changes: number, toggled: unknown}} row */
 export const SettledRow = (h, { open, names, changes, toggled }) =>
   h.span
     .attrs(selectableAttributes("button", "lf-settled lf-disclosure-marker", "fold"))
     .attr("tabindex", "0")
     .attr("part", open ? "cell settled open" : "cell settled")
-    .attr("aria-expanded", String(open))
+    .attr("aria-expanded", open ? "true" : "false")
     .on("click", toggled)
     .children(
       h.span

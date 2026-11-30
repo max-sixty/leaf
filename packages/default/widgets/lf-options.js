@@ -1,3 +1,4 @@
+// Compiled from lf-options.ts by build/typescript.mjs; edit that file.
 /* lf-options: an obligation the user answers. The theme draws both of its forms and
  * this module makes them answerable — without it the markup still reads as a decision,
  * and nothing here is load-bearing on the look.
@@ -181,11 +182,9 @@ import { SettledRow } from "./lf-options-settled.js";
 // mark is the page speaking and belongs to what the user can point at — not to the
 // option's name, which is what every caller here wants. A settled title's answer to an
 // option with neither is to say "Settled" rather than name an id nobody wrote.
-/** @param {Element} option */
 const label = (option) => option.getAttribute("label")?.trim() || named(option);
 
 // The value an option answers with in the group's `choice`: its `value`, else its id.
-/** @param {Element} option */
 const optionValue = (option) => option.getAttribute("value") || option.id;
 
 // The offer, and how many of the group it takes. A group's prose stays deliberately silent,
@@ -196,42 +195,36 @@ const optionValue = (option) => option.getAttribute("value") || option.id;
 const OPEN = { one: "choose one", any: "choose any" };
 const SELECTED = "selected";
 
-/** @param {unknown} value @returns {readonly string[]} */
 function choiceIds(value) {
   if (!Array.isArray(value))
     throw new Error("An option choice must contain option ids");
-  /** @type {unknown[]} */
   const ids = value;
   if (!ids.every((id) => typeof id === "string"))
     throw new Error("An option choice must contain string ids");
   return ids;
 }
 
-/** @param {any} state @returns {{id: string, text: string}[]} */
 function additions(state) {
   const added = state?.add;
   if (!added) return [];
   if (!("units" in added)) throw new Error("Added options require their unit records");
   return Object.entries(added.units).map(([id, record]) => {
-    const text = /** @type {any} */ (record).detail.text;
+    const text = record.detail.text;
     if (typeof text !== "string")
       throw new Error("An added option must contain Markdown text");
     return { id, text };
   });
 }
 
-/** @param {any} state */
 function isAnswered(state) {
   const answer = state?.answer;
   return answer && "action" in answer ? Boolean(answer.action) : false;
 }
 
-/** @param {any} state @param {string} verb */
 const available = (state, verb) => Boolean(state?.[verb]?.available);
 
-/** @param {any} state */
 const doneAvailable = (state) =>
-  isAnswered(state) ? Boolean(state.answer.undoable) : available(state, "answer");
+  isAnswered(state) ? Boolean(state.answer?.undoable) : available(state, "answer");
 
 /** The options the author wrote, as the group's `inputs` reads them. */
 const Authored = Schema.Struct({
@@ -257,6 +250,12 @@ const OptionsProps = Schema.Struct({
   changes: Schema.Number,
 });
 
+const OptionsModel = Schema.Struct({
+  open: Schema.NullOr(Schema.Boolean),
+  chose: Schema.NullOr(Schema.Array(Schema.String)),
+  numbered: Schema.Array(Schema.String),
+});
+
 const OptionsMessage = UiSchema.TaggedEnum({
   Picked: { id: Schema.String },
   Asked: { value: Schema.String, words: Schema.String },
@@ -268,15 +267,14 @@ const OptionsMessage = UiSchema.TaggedEnum({
 });
 
 /** Every option the group holds, the author's in their order and then the user's in the
- *  order they added them, each with its name and the value it answers with.
- * @param {any} props */
+ *  order they added them, each with its name and the value it answers with. */
 const allOptions = (props) => [
-  ...props.options.map((/** @type {any} */ option) => ({
+  ...props.options.map((option) => ({
     ...option,
     name: option.label || option.id,
   })),
   ...additions(props.state)
-    .filter(({ id }) => !props.options.some((/** @type {any} */ o) => o.id === id))
+    .filter(({ id }) => !props.options.some((o) => o.id === id))
     .map(({ id, text }) => ({
       id,
       label: markdownWords(text),
@@ -289,21 +287,16 @@ const allOptions = (props) => [
 ];
 
 /** The pick in force: the reading's whole choice where it has one, and the markup's
- *  `selected` where a settled group has no choose projection.
- * @param {any} props @returns {string[]} */
+ *  `selected` where a settled group has no choose projection. */
 const pickedIds = (props) => [
   ...choiceIds(
     props.state?.choose?.detail?.value ??
-      props.options
-        .filter((/** @type {any} */ option) => option.selected)
-        .map((/** @type {any} */ option) => option.id),
+      props.options.filter((option) => option.selected).map((option) => option.id),
   ),
 ];
 
 // The group's `choice` output: the one value its pick holds, or none where it holds
 // none or several, and every option it can answer with.
-/** @param {ReturnType<typeof allOptions>} options @param {Set<string>} picked
- *  @param {boolean} choosing */
 const choiceOutput = (options, picked, choosing) => {
   const [only, other] = new Set(
     options.filter((option) => picked.has(option.id)).map((option) => option.value),
@@ -315,7 +308,6 @@ const choiceOutput = (options, picked, choosing) => {
   };
 };
 
-/** @param {any} model @param {any} props */
 const settledOpen = (model, props) => model.open ?? props.remembered;
 
 // Digits name identities, not places in the visible order: the author's choices and
@@ -324,7 +316,6 @@ const settledOpen = (model, props) => model.open ?? props.remembered;
 // never changes another action's digit. The Model keeps the identities numbered so far
 // (`numbered`), and one not yet numbered takes the next digit after them until the
 // slot's mount numbers it.
-/** @param {any} props @param {readonly string[]} options */
 const identitiesOf = (props, options) =>
   props.choosable
     ? [
@@ -338,11 +329,8 @@ const identitiesOf = (props, options) =>
 // the group's children (`GroupLight`), and the readers of each option's mark and key
 // badge, one pair per option, so a draw that changes nothing a row names writes the
 // same rows and states nothing.
-/** @type {WeakMap<Element, Map<string, HTMLElement>>} */
 const optionsBy = new WeakMap();
-/** @type {WeakMap<Element, Map<string, {mark: () => Element | null, badge: () => Element | null}>>} */
 const readersBy = new WeakMap();
-/** @param {Element} host @param {string} id */
 const readersOf = (host, id) => {
   let readers = readersBy.get(host);
   if (!readers) readersBy.set(host, (readers = new Map()));
@@ -369,9 +357,7 @@ const readersOf = (host, id) => {
 };
 // The add field, and the key badges of another option and Done, one reader each per
 // group.
-/** @type {WeakMap<Element, {field: () => Element | null, another: () => Element | null, done: () => Element | null}>} */
 const groupReaders = new WeakMap();
-/** @param {Element} host */
 const groupReadersOf = (host) => {
   let readers = groupReaders.get(host);
   if (!readers)
@@ -386,11 +372,8 @@ const groupReadersOf = (host) => {
     );
   return readers;
 };
-/** @param {Element} host */
 const fieldReader = (host) => groupReadersOf(host).field;
-/** @param {Element} host */
 const anotherBadge = (host) => groupReadersOf(host).another;
-/** @param {Element} host */
 const doneBadge = (host) => groupReadersOf(host).done;
 
 // The key for another option puts the user in the add field, which its own mount builds
@@ -410,14 +393,10 @@ export const ReachAnother = Command.make(
 // The group's keys (`lfCommands`): a numbered command for each option, another option
 // and Done, which the obligation view forwards. Each mark and key badge stands in its
 // option's own root, so its row reads it there when asked.
-/** @param {any} props @param {readonly string[]} identities
- *  @param {readonly {id: string, title: string, recommended: boolean}[]} faces
- *  @returns {import("/runtime/effect-widget.js").DrawnKeys<typeof OptionsMessage.Type>} */
 const groupKeys = (props, identities, faces) => {
   const { state, offered, multiple } = props;
-  const host = /** @type {HTMLElement} */ (props.host);
+  const host = props.host;
   const numbers = new Map(identities.map((identity, index) => [identity, index + 1]));
-  /** @param {string} identity */
   const digit = (identity) => {
     const number = numbers.get(identity) ?? 0;
     return number > 0 && number <= 9 ? [String(number)] : [];
@@ -475,13 +454,11 @@ const groupKeys = (props, identities, faces) => {
   };
 };
 
-/** @param {string[]} next @param {string} says */
 const choose = (next, says) =>
   RecordAction.make({ verb: "choose", detail: { value: next }, says }).pipe(
     Command.asNoop,
   );
 
-/** @param {any} $ @param {boolean} open */
 const openSettled = ($, open) =>
   $.evolve({ open }).run(
     KeepInTab.make({ name: "settled", value: open ? "1" : "0" }).pipe(Command.asNoop),
@@ -492,11 +469,7 @@ export const Options = Html.component({
   props: OptionsProps,
   // `chose` is the user's own last pick in this tab, which the add field's words
   // remember beside them.
-  model: Schema.Struct({
-    open: Schema.NullOr(Schema.Boolean),
-    chose: Schema.NullOr(Schema.Array(Schema.String)),
-    numbered: Schema.Array(Schema.String),
-  }),
+  model: OptionsModel,
   message: OptionsMessage,
 }).make({
   init: ($) => ({
@@ -504,7 +477,7 @@ export const Options = Html.component({
     chose: null,
     numbered: identitiesOf(
       $.props,
-      $.props.options.map((/** @type {any} */ option) => option.id),
+      $.props.options.map((option) => option.id),
     ),
   }),
   update: {
@@ -680,22 +653,21 @@ export const Options = Html.component({
   },
 });
 
-/** @type {WeakMap<HTMLElement, {added: Map<string, HTMLElement>, end: Comment}>} */
 const drawnBy = new WeakMap();
 
 /** What the group states outside its shadow root, kept by its slot's mount. */
 class GroupLight {
-  /** @type {any} */
+  host;
+  send;
   args = null;
   // The options this group's `add`s drew and the marker after them, kept by the host
   // across mounts, since they stand in its light tree after its root closes: a group
   // put back on the page takes up the nodes it drew rather than drawing them again.
   #drawn;
   /** The face each option was last given, as its words, so an option is told only a
-   *  change. @type {WeakMap<Element, string>} */
+   *  change. */
   #faces = new WeakMap();
 
-  /** @param {HTMLElement} host @param {(message: any) => void} send */
   constructor(host, send) {
     this.host = host;
     this.send = send;
@@ -722,14 +694,13 @@ class GroupLight {
     if (this.args) this.show(this.args);
   }
 
-  /** @param {any} args */
   show(args) {
     this.args = args;
     const drawn = this.#drawn;
-    drawn.added = addedOptions(this.host, args.added, drawn.added, drawn.end, () =>
-      this.show(this.args),
-    );
-    const faces = new Map(args.faces.map((/** @type {any} */ f) => [f.id, f.face]));
+    drawn.added = addedOptions(this.host, args.added, drawn.added, drawn.end, () => {
+      if (this.args) this.show(this.args);
+    });
+    const faces = new Map(args.faces.map((f) => [f.id, f.face]));
     const options = optionsOf(this.host);
     optionsBy.set(this.host, new Map(options.map((option) => [option.id, option])));
     for (const option of options) {
@@ -738,7 +709,7 @@ class GroupLight {
       const said = JSON.stringify(face);
       if (this.#faces.get(option) !== said) {
         this.#faces.set(option, said);
-        /** @type {any} */ (option).face = face;
+        option.face = face;
       }
       if (args.collapsed) keeps(option, "hidden", "until-found");
       else if (option.getAttribute("hidden") === "until-found")
@@ -754,9 +725,7 @@ class GroupLight {
   // can't reach, so the row names them as elements; the added ones are drawn here, so
   // the row is told here, once they stand.
   #controls() {
-    const row = /** @type {HTMLElement | null | undefined} */ (
-      this.host.shadowRoot?.querySelector(".lf-settled")
-    );
+    const row = this.host.shadowRoot?.querySelector(".lf-settled");
     if (!row) return;
     const options = optionsOf(this.host);
     const was = row.ariaControlsElements ?? [];
@@ -772,13 +741,13 @@ class GroupLight {
   // on the option, so it is a pick. The digit takes no pointer, and the mark stands
   // under it on a card and reaches over it on a row (options.css), so a press on the
   // digit lands on the mark.
-  #click = (/** @type {MouseEvent} */ event) => {
+  #click = (event) => {
     const target = event.target;
     if (!this.args?.numbered || !(target instanceof Element)) return;
     const option = target.closest("lf-option");
     if (!option || option.parentElement !== this.host) return;
     if (aimedAt(event, option) !== option) return;
-    if (!available(/** @type {any} */ (this.host).state, "choose")) return;
+    if (!available(this.host.state, "choose")) return;
     event.preventDefault();
     this.send(OptionsMessage.Picked({ id: option.id }));
   };
@@ -788,13 +757,12 @@ class GroupLight {
   // the button says. Refused where the group takes no such pick. It matches the
   // options of the latest draw, which `update` picks among, rather than the `choice`
   // output, which follows them once that draw commits.
-  #command = (/** @type {Event} */ event) => {
-    const { command, source } = /** @type {CommandEvent} */ (event);
+  #command = (event) => {
+    const { command, source } = event;
     if (command !== "--choose") return;
     const choice = this.args?.choice;
     const matches = (choice?.options ?? []).filter(
-      (/** @type {{value: string}} */ option) =>
-        source instanceof HTMLButtonElement && option.value === source.value,
+      (option) => source instanceof HTMLButtonElement && option.value === source.value,
     );
     if (
       !(source instanceof HTMLButtonElement) ||
@@ -819,12 +787,10 @@ class GroupLight {
 const ShowChoice = Mount.makeStream(
   "ShowChoice",
   { args: { show: Schema.Unknown } },
-  (/** @type {HTMLSlotElement} */ slot, /** @type {any} */ { show }, changes) =>
+  (slot, { show }, changes) =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
-        const host = /** @type {HTMLElement} */ (
-          /** @type {ShadowRoot} */ (slot.getRootNode()).host
-        );
+        const host = slot.getRootNode().host;
         const light = new GroupLight(host, (message) =>
           Queue.offerUnsafe(queue, message),
         );
@@ -838,7 +804,7 @@ const ShowChoice = Mount.makeStream(
           }),
         );
         yield* Effect.forkScoped(
-          Stream.runForEach(changes, (/** @type {any} */ next) =>
+          Stream.runForEach(changes, (next) =>
             Effect.sync(() => light.show(next.show)),
           ),
         );
@@ -847,7 +813,6 @@ const ShowChoice = Mount.makeStream(
 );
 
 // The block an option names, in the words its reference says.
-/** @param {Element} option @param {Element} host */
 const reference = (option, host) => {
   const target = option.getAttribute("for");
   if (!target) return null;
@@ -866,10 +831,9 @@ defineWidget("lf-options", Options, {
     // rather than a wrong name: an option the user added to a group in a thread message
     // is known only to a drawing of that message, and the copy the message keeps while
     // none shows it has only the authored options.
-    /** @param {unknown} value @param {Element} group */
     answerWords(value, group) {
       const picked = new Set(choiceIds(value));
-      const added = additions(/** @type {any} */ (group).state);
+      const added = additions(group.state);
       const authored = optionsOf(group).filter(
         (option) =>
           picked.has(option.id) && !added.some((record) => record.id === option.id),
@@ -888,7 +852,6 @@ defineWidget("lf-options", Options, {
     // group takes several options, otherwise a pick the user made. Each reads only the
     // user's acts in force, never a selection only the markup holds, so a pick the
     // version writes in answers nothing, as the server reads it.
-    /** @param {any} state @param {Element} group */
     answered(state, group) {
       if (group.hasAttribute("multiple")) return isAnswered(state);
       const choose = state.choose;

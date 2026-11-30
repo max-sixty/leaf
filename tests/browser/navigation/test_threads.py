@@ -1173,7 +1173,7 @@ def test_inline_thread_surface_has_room_without_focus_reflow(browser, serve):
             ':scope .lf-thread-meta-actions > .lf-resolve'
           ).getBoundingClientRect();
           const controls = el.querySelector(
-            ':scope > .lf-thread-content > .lf-thread-controls'
+            ':scope > .lf-thread-view > .lf-thread-content > .lf-thread-controls'
           ).getBoundingClientRect();
           const headNode = el.querySelector(
             ':scope .lf-msg > .lf-msg-head'
@@ -1214,18 +1214,20 @@ def test_inline_thread_surface_has_room_without_focus_reflow(browser, serve):
 
     # The reply box runs to the card's sides and foot, inside its hairline; the
     # thread's controls and messages keep their room inside its padding.
-    reply_row = thread.locator(":scope > .lf-thread-reply").evaluate(
+    reply_row = thread.locator(
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply"
+    ).evaluate(
         """row => { const box = row.getBoundingClientRect();
-          const card = row.parentElement.getBoundingClientRect();
+          const card = row.closest('.lf-page-thread').getBoundingClientRect();
           return [box.left - card.left, card.right - box.right, card.bottom - box.bottom]; }"""
     )
     assert reply_row == [1, 1, 1], reply_row
     clearances = thread.evaluate(
         """el => {
           const root = el.getBoundingClientRect();
-          return [...el.children]
+          return [...el.querySelector(':scope > .lf-thread-view').children]
             .filter(child => child.getClientRects().length && getComputedStyle(child).display !== 'none'
-              && !child.matches('.lf-thread-reply'))
+              && !child.matches('.lf-thread-reply-box'))
             .flatMap(child => {
               const box = child.getBoundingClientRect();
               return [box.left - root.left, root.right - box.right,

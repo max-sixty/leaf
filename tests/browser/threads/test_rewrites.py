@@ -1281,9 +1281,12 @@ def test_opening_a_rewrite_keeps_room_the_thread_holds(browser, serve):
     rendered(page)
     latest = thread.locator(".lf-msg").last
     held = latest.bounding_box()
-    assert thread.locator(":scope > .lf-reply-space").bounding_box()["height"] > 0, (
-        "the thread holds no room, so this proves nothing"
-    )
+    assert (
+        thread.locator(":scope > .lf-thread-view > .lf-reply-space").bounding_box()[
+            "height"
+        ]
+        > 0
+    ), "the thread holds no room, so this proves nothing"
     page.keyboard.press("ArrowUp")
     expect(latest.locator(".lf-msg-editor leaf-text")).to_be_focused()
     rendered(page)

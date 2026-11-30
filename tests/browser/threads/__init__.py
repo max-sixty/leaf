@@ -45,6 +45,13 @@ PANEL_REPLY = '.lf-fp-field leaf-text[name="reply"]'
 PANEL_NEWS = ".lf-fp-head .lf-thread-news"
 
 
+def seated_reply(thread):
+    """The reply row of `thread`, a selector for a thread's node (`:scope` from a
+    locator on it), where the thread draws the row in its own view
+    (records/thread/thread-view.js)."""
+    return f"{thread} > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply"
+
+
 def thread_row(page, key):
     """The thread `key`'s row in the panel's Threads view, opening Threads where it is
     not the view standing open, and unfolding Resolved for a resolved thread folded
@@ -534,7 +541,7 @@ def pressed_send_surface(browser, serve, surface):
         )
         # The box gives way to the thread it starts, and leaves the user on it.
         after = seat.locator(":scope > .lf-page-thread")
-        reply = after.locator(":scope > .lf-thread-reply leaf-text")
+        reply = after.locator(f"{seated_reply(':scope')} leaf-text")
     elif surface == "diff-reply":
         url, root = long_diff_thread(serve)
         page = open_page(browser, url)

@@ -9,9 +9,8 @@
    letters and walks from its list rather than from its composer.
 
    Core registers scopes through internal `keys(el, title, rows)`, or declares them in
-   a view it draws, a Lit template's with `commandsOn` and an Effect UI view's with
-   `DeclareKeys`; a package widget
-   declares the same scope as data on its element, `lfCommands`, which this module reads
+   an Effect UI view it draws with `DeclareKeys`; a package widget declares the same
+   scope as data on its element, `lfCommands`, which this module reads
    when the element says it changed (`lf-commands`, lib/widget-events.js). A module
    loaded on a page with no instance must contribute no scope or reference section. Runtime
    scopes live in `SCOPES`; the command reference gathers their section presentations.
@@ -46,7 +45,6 @@ import {
   followingFocus,
   onCurrentLocation,
 } from "../focus.js";
-import { AsyncDirective, PartType, directive, nothing } from "/vendor/lit.js";
 import {
   Component,
   Effect,
@@ -93,7 +91,6 @@ import { reportFailure } from "../../lib/failure.js";
 
 import type { ScopeOptions, Cell } from "../../base/command-declaration.js";
 import type { Command, CommandRoute, Scope } from "./bindings.js";
-import type { ElementPart, PartInfo } from "lit/directive.js";
 
 // `stated` is the `lfCommands` object the scope was read from, where it was.
 type AttachedScope = Scope & {
@@ -894,67 +891,6 @@ export function keys(
   return attachScope(where, declaredScope(title, rows, options)).rows;
 }
 
-// Template scopes use the same attachment as `keys`. Each render stands its latest
-// declaration — title, rows, callbacks and availability — in place of the last, owing
-// one reading of this element alone, so an unchanged render costs that one element.
-// Removing the directive withdraws only its own attachment, including when Lit keeps
-// the element. Temporary disconnection restores that declaration on reconnection. Rows
-// that read the element they stand on come as a function of it, called on each render,
-// since the template declaring them renders that element.
-export const commandsOn = directive(
-  class extends AsyncDirective {
-    #reconnect = () => {};
-    #disconnect = () => {};
-    constructor(part: PartInfo) {
-      super(part);
-      if (part.type !== PartType.ELEMENT)
-        throw new TypeError("commandsOn belongs in a template's element part");
-    }
-    render(
-      _title: string | null | CommandCapability,
-      _rows?: readonly Command[] | ((element: Element) => readonly Command[]),
-      _options?: ScopeOptions | (() => boolean),
-    ) {
-      return nothing;
-    }
-    update(
-      part: ElementPart,
-      values:
-        | [CommandCapability, undefined?, undefined?]
-        | [
-            string | null,
-            readonly Command[] | ((element: Element) => readonly Command[]),
-            (ScopeOptions | (() => boolean))?,
-          ],
-    ) {
-      const element = part.element;
-      const declaration =
-        values[1] === undefined
-          ? values[0].scope
-          : declaredScope(
-              values[0],
-              typeof values[1] === "function" ? values[1](element) : values[1],
-              values[2],
-            );
-      let scope: AttachedScope | null = null;
-      this.#reconnect = () => {
-        scope = attachScope(element, declaration);
-      };
-      this.#disconnect = () => {
-        if (detachScope(element, scope)) repaint();
-      };
-      if (this.isConnected) this.reconnected();
-      return nothing;
-    }
-    reconnected() {
-      this.#reconnect();
-    }
-    disconnected() {
-      this.#disconnect();
-    }
-  },
-);
-
 /** The keys an Effect UI view declares on a node it draws, given that node: where the
  *  scope stands, and its title and rows. */
 export type DeclaredKeys = (node: HTMLElement) => {
@@ -968,7 +904,7 @@ export const DeclaredKeysSchema = Schema.declare<DeclaredKeys>(
   (value): value is DeclaredKeys => typeof value === "function",
 ).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
 
-// `commandsOn` in an Effect UI view: the Mount stands the declaration its args give
+// A scope an Effect UI view declares: the Mount stands the declaration its args give
 // while the view draws the node it stands on, and withdraws it as the view takes that
 // node away. The scope stands where the declaration says (`at`), which may be an element
 // that holds the node, such as one that holds another Mount.

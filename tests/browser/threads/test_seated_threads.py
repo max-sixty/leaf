@@ -459,13 +459,18 @@ def test_a_diff_thread_reply_grown_by_a_paste_keeps_its_send_above_the_panel(
     url, root = seated_thread(serve, "diff", 12)
     page = open_page(browser, url)
     thread = page.locator(f'.lf-page-thread[data-lf-thread="{root}"]')
-    box = thread.locator(":scope > .lf-thread-reply leaf-text")
+    box = thread.locator(
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+    )
     box.scroll_into_view_if_needed()
     write(box, "First line")
     to_window_foot(page, box, 60)
     paste(page, THIRTY_LINES)
     assert clear_of_the_panel(
-        page, thread.locator(":scope > .lf-thread-reply .lf-compose-submit")
+        page,
+        thread.locator(
+            ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply .lf-compose-submit"
+        ),
     )
 
 
@@ -485,7 +490,9 @@ def test_an_agent_turn_arriving_holds_still_the_page_box_being_typed_in(
     url, root = seated_thread(serve, kind, messages)
     page = open_page(request.getfixturevalue(engine), url)
     thread = page.locator(f'.lf-page-thread[data-lf-thread="{root}"]')
-    box = thread.locator(":scope > .lf-thread-reply leaf-text")
+    box = thread.locator(
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+    )
     box.scroll_into_view_if_needed()
     write(box, "Half a thought")
     to_window_foot(page, box, 50)
@@ -558,7 +565,9 @@ def test_an_edit_above_the_paragraph_read_holds_it_with_the_reply_box_scrolled_a
     page = open_page(request.getfixturevalue(engine), url)
     resized(page, 1440, 900)
     thread = page.locator(f'.lf-page-thread[data-lf-thread="{root}"]')
-    box = thread.locator(":scope > .lf-thread-reply leaf-text")
+    box = thread.locator(
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+    )
     box.scroll_into_view_if_needed()
     write(box, "Half a thought")
     # The edit reveals its caret in the editor's next frame (annotations/editor-view.js), so the
@@ -627,7 +636,9 @@ def test_settling_a_long_diff_thread_by_key_keeps_it_in_view(browser, serve):
     url, root = seated_thread(serve, "diff", 12)
     page = open_page(browser, url)
     thread = page.locator(f'.lf-page-thread[data-lf-thread="{root}"]')
-    box = thread.locator(":scope > .lf-thread-reply leaf-text")
+    box = thread.locator(
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+    )
     box.scroll_into_view_if_needed()
     to_window_foot(page, box, 60)
     box.focus()
@@ -686,7 +697,9 @@ def test_a_turn_arriving_leaves_a_user_who_scrolled_away_from_their_box_reading(
     url, root = seated_thread(serve, kind, messages)
     page = open_page(browser, url)
     thread = page.locator(f'.lf-page-thread[data-lf-thread="{root}"]')
-    box = thread.locator(":scope > .lf-thread-reply leaf-text")
+    box = thread.locator(
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+    )
     box.scroll_into_view_if_needed()
     write(box, "Half a thought")
     rendered(page)
@@ -739,7 +752,9 @@ def test_a_reply_box_whose_thread_leaves_the_diff_takes_the_user_to_its_card(
     page = open_page(browser, url)
     resized(page, 1440, 900)
     inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
-    box = inline.locator(":scope > .lf-thread-reply leaf-text")
+    box = inline.locator(
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+    )
     box.scroll_into_view_if_needed()
     write(box, "Half a thought")
     box.evaluate("box => box.setSelectionRange(4, 4)")
@@ -776,7 +791,9 @@ def test_a_reply_box_whose_thread_leaves_the_diff_takes_the_user_to_its_card(
         card = page.locator(
             f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]'
         )
-        reply = card.locator(":scope > .lf-thread-reply leaf-text")
+        reply = card.locator(
+            ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+        )
     expect(reply).to_be_focused()
     expect(reply).to_have_js_property("value", "Half a thought")
     assert reply.evaluate("box => [box.selectionStart, box.selectionEnd]") == [4, 4]
@@ -806,7 +823,9 @@ def test_a_reply_box_whose_thread_returns_to_the_diff_takes_the_user_back(
     page = open_page(browser, url)
     resized(page, 1440, 900)
     inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
-    box = inline.locator(":scope > .lf-thread-reply leaf-text")
+    box = inline.locator(
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+    )
     box.scroll_into_view_if_needed()
     write(box, "Half a thought")
     page_data_model.cmd_data_set(
@@ -814,7 +833,9 @@ def test_a_reply_box_whose_thread_returns_to_the_diff_takes_the_user_back(
     )
     told(page)
     card = page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]')
-    reply = card.locator(":scope > .lf-thread-reply leaf-text")
+    reply = card.locator(
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+    )
     expect(reply).to_be_focused()
     page.keyboard.type(" more")
     reply.evaluate("box => box.setSelectionRange(4, 4)")
@@ -848,7 +869,9 @@ def test_a_reply_dictated_on_the_diff_keeps_listening_as_its_thread_moves(
     page = open_page(browser, url, init_script=FAKE_RECOGNITION)
     resized(page, 1440, 900)
     inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
-    row = inline.locator(":scope > .lf-thread-reply")
+    row = inline.locator(
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply"
+    )
     row.scroll_into_view_if_needed()
     row.locator("leaf-text").focus()
     row.locator(".lf-compose-dictate").click()
@@ -862,7 +885,9 @@ def test_a_reply_dictated_on_the_diff_keeps_listening_as_its_thread_moves(
     )
     told(page)
     card = page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]')
-    reply = card.locator(":scope > .lf-thread-reply leaf-text")
+    reply = card.locator(
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+    )
     expect(reply).to_be_focused()
     page.evaluate(heard, "Half a thought")
     expect(reply).to_have_js_property("value", "Half a thought")
@@ -888,7 +913,9 @@ def test_a_reply_box_left_by_tab_returns_to_the_diff_with_its_history(
     page = open_page(browser, url)
     resized(page, 1440, 900)
     inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
-    box = inline.locator(":scope > .lf-thread-reply leaf-text")
+    box = inline.locator(
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+    )
     box.scroll_into_view_if_needed()
     write(box, "Half a thought")
     page_data_model.cmd_data_set(
@@ -896,7 +923,9 @@ def test_a_reply_box_left_by_tab_returns_to_the_diff_with_its_history(
     )
     told(page)
     shown = page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]')
-    reply = shown.locator(":scope > .lf-thread-reply leaf-text")
+    reply = shown.locator(
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+    )
     expect(reply).to_be_focused()
     page.keyboard.type(" more")
     preview = page.locator(".lf-margin-preview")
@@ -997,7 +1026,9 @@ def test_resume_writing_a_reply_its_seat_still_draws_leaves_a_way_back(browser, 
     page.evaluate("location.hash = '#title'")
     page.wait_for_function("navigation.transition === null")
     inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
-    box = inline.locator(":scope > .lf-thread-reply leaf-text")
+    box = inline.locator(
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+    )
     box.scroll_into_view_if_needed()
     write(box, "Half a thought")
     end = page.locator("p", has_text="Filler paragraph 39").last
@@ -1076,7 +1107,9 @@ def test_a_thread_resolved_while_its_reply_is_written_keeps_the_user_on_it(
         resized(page, 1440, 900)
         page.locator('.lf-margin-marker[data-lf-kinds="comment"]').click()
     thread = page.locator(f'.lf-page-thread[data-lf-thread="{root}"]')
-    box = thread.locator(":scope > .lf-thread-reply leaf-text")
+    box = thread.locator(
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+    )
     box.scroll_into_view_if_needed()
     write(box, "Half a thought")
     box.evaluate("box => box.setSelectionRange(4, 4)")
@@ -1104,7 +1137,7 @@ def test_a_thread_resolved_while_its_reply_is_written_keeps_the_user_on_it(
         # Reopened, the thread goes back beside its passage, its reply with it.
         card_reply = page.locator(
             f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]'
-            " > .lf-thread-reply leaf-text"
+            " > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
         )
         expect(card_reply).to_have_js_property("value", "Half a thought")
         return
@@ -1562,7 +1595,7 @@ def test_a_box_written_in_a_widget_taken_off_the_page_keeps_its_words_and_the_us
         resized(page, 1440, 900)
         box = page.locator(
             f'lf-diff .lf-page-thread[data-lf-thread="{root}"] '
-            "> .lf-thread-reply leaf-text"
+            "> .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
         )
         box.scroll_into_view_if_needed()
         returned = page.locator(PANEL_REPLY)

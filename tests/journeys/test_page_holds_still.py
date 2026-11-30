@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
-from browser.threads import append_agent_reply
+from browser.threads import append_agent_reply, seated_reply
 from click.testing import CliRunner
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
@@ -460,7 +460,8 @@ def message(built, key):
 
 
 def reply_box(key):
-    return f'.lf-page-thread[data-lf-thread="${key}"] > .lf-thread-reply leaf-text'
+    thread = f'.lf-page-thread[data-lf-thread="${key}"]'
+    return f"{seated_reply(thread)} leaf-text"
 
 
 SEND = '.lf-page-thread[data-lf-thread="$jobs"] .lf-compose-submit'

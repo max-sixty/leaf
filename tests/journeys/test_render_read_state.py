@@ -412,7 +412,9 @@ def test_a_reply_in_a_diff_thread_draws_where_the_user_is_and_waits_elsewhere(
         if event["kind"] == "comment"
     )
     thread = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
-    box = thread.locator(":scope > .lf-thread-reply leaf-text")
+    box = thread.locator(
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+    )
     expect(thread).to_be_visible()
     rendered(page)
     stood = box.bounding_box()["y"]
@@ -439,7 +441,7 @@ def test_a_reply_in_a_diff_thread_draws_where_the_user_is_and_waits_elsewhere(
         serve.page_dir, {"parent": root}, "And the old route can go."
     )
     told(page)
-    news = thread.locator(":scope > .lf-thread-content").get_by_role(
+    news = thread.locator(":scope > .lf-thread-view > .lf-thread-content").get_by_role(
         "button", name="1 new", exact=True
     )
     expect_preview_words(news, "1 new reply")

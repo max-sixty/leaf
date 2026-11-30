@@ -607,7 +607,7 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
             )
 
         consume_browser_errors(page, http_error_console(400), carried_by_card)
-        space = owner.locator(":scope > .lf-reply-space")
+        space = owner.locator(":scope > .lf-thread-view > .lf-reply-space")
         assert space.evaluate("node => node.getBoundingClientRect().height") == 0
         assert shows_whole(draft)
         restored = pose()

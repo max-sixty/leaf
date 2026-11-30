@@ -4,6 +4,10 @@ import { effect } from "/vendor/signals-core.js";
 import { ThreadView } from "/runtime/records/thread/thread-card.js";
 import { commandDeclarationsWithin } from "/runtime/dom/keyboard/scopes.js";
 
+// The card's view draws a microtask after it is presented (thread-view.js), so a task
+// later its draws have committed.
+const drawn = () => new Promise((committed) => setTimeout(committed));
+
 // Every card draws its reply box; this stands in for the box's input wiring, which
 // composing-input.test.mjs covers.
 const wireInput = () =>
@@ -29,7 +33,7 @@ const cardModel = (name = "A thread") => ({
   source: { id: "card-presentation", anchor: null, root: {} },
 });
 
-test("a thread card's output updates its commands without invalidating its presenter", () => {
+test("a thread card's output updates its commands without invalidating its presenter", async () => {
   const model = cardModel();
   const view = new ThreadView({ reply: { wireInput }, reaction: {} }, model);
   let paints = 0;
@@ -38,7 +42,8 @@ test("a thread card's output updates its commands without invalidating its prese
     view.present(model);
   });
   document.body.append(view.node);
-  const button = view.node.querySelector("button");
+  await drawn();
+  const button = view.node.querySelector(".lf-resolve, .lf-reopen");
   button.focus();
   try {
     assert.equal(paints, 1);
@@ -47,12 +52,15 @@ test("a thread card's output updates its commands without invalidating its prese
       resolved: true,
       settlement: { kind: "unresolve", label: "Reopen" },
     });
+    await drawn();
     assert.equal(paints, 1);
-    assert.equal(view.node.querySelector("button"), button);
+    assert.equal(view.node.querySelector(".lf-resolve, .lf-reopen"), button);
     assert.equal(document.activeElement, button);
     assert.equal(button.getAttribute("aria-label"), "Reopen");
+    // The press declares what it now does; the card's notice, hidden while no news
+    // waits, declares its own.
     assert.deepEqual(
-      commandDeclarationsWithin(view.node).flatMap(({ scope }) =>
+      commandDeclarationsWithin(button).flatMap(({ scope }) =>
         scope.rows.map(({ id }) => id),
       ),
       ["thread.reopen"],

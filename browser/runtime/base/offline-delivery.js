@@ -1,5 +1,4 @@
-// Compiled from offline-delivery.ts by build/typescript.mjs; edit that file.
-/* One offline document's resource addresses, allocated before native HTML parsing.
+/* Compiled from offline-delivery.ts by build/typescript.mjs; edit that file. */ /* One offline document's resource addresses, allocated before native HTML parsing.
 
    The export's composed document, CSS resource bodies and runtime address table use
    the same tokens. Each captured body appears once in the file, the page's data
@@ -12,15 +11,19 @@
 window.setTimeout(() => {
   const packageScript = document.querySelector("script[data-lf-export]");
   if (!packageScript) throw new Error("Offline delivery has no resource package");
-  const exported = JSON.parse(packageScript.textContent);
-  const addresses = new Map();
+  const exported
+
+
+
+    = JSON.parse(packageScript.textContent);
+  const addresses                      = new Map();
   const reference = new RegExp(`${exported.prefix}[a-f0-9]{64}`, "g");
-  const rebase = (source) =>
+  const rebase = (source        )         =>
     source.replace(reference, (token) => {
       const resource = exported.resources[token];
       return resource ? address(token, resource) : token;
     });
-  function address(token, resource) {
+  function address(token        , resource          )         {
     const held = addresses.get(token);
     if (held !== undefined) return held;
     const bytes = Uint8Array.fromBase64(resource.base64);

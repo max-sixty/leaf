@@ -1,5 +1,4 @@
-// Compiled from pointed-place.ts by build/typescript.mjs; edit that file.
-/* Where inside its target a comment stands: the row a pointing gesture landed on.
+/* Compiled from pointed-place.ts by build/typescript.mjs; edit that file. */ /* Where inside its target a comment stands: the row a pointing gesture landed on.
 
    A comment's target is its anchor's, whatever size that is; a pointing gesture also
    says where in the target the user was looking. ⌥-clicking the sixth line of a diff
@@ -40,10 +39,19 @@ import { targetSegments } from "./resolved-target.js";
 import { isElement, isText, upFrom, under } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 
+
+
+
+
+
+
+
+
+
 // A sent comment's point by its thread's key: `{ element, passage, row, readFor }`.
-const points = new Map();
+const points = new Map                   ();
 // Points a send has handed over (`commitPoint`), until the pass takes them in.
-const handed = new Map();
+const handed = new Map                                                ();
 
 // Boxes that are not a line of their own: laid out within one, or drawing no box.
 const WITHIN_A_LINE = /^(inline|contents$)/;
@@ -62,7 +70,10 @@ const WITHIN_A_LINE = /^(inline|contents$)/;
 // appearing as a second one pushed below it. First is read off the document, as nothing
 // drawn coming before it in the target, so no reflow, zoom or font moves a comment
 // between the two rows.
-export function pointInto(target, node) {
+export function pointInto(
+  target                            ,
+  node                         ,
+) {
   let at = isElement(node) ? node : (node?.parentElement ?? null);
   if (!target || target instanceof SVGElement || !at || !under(at, target)) return null;
   let line = null;
@@ -81,15 +92,15 @@ export function pointInto(target, node) {
 
 // Whether `line` is the first thing `target` draws: no words and no box the page draws
 // come before it inside the target. Leaf's own chrome seated there is not the page's.
-function opens(target, line) {
-  let at = line;
+function opens(target         , line         ) {
+  let at                 = line;
   for (; at && at !== target; at = upFrom(at))
     for (let before = at.previousSibling; before; before = before.previousSibling)
       if (drawn(before)) return false;
   return true;
 }
 
-const drawn = (node) =>
+const drawn = (node      ) =>
   isText(node)
     ? Boolean(node.data.trim()) && Boolean(node.parentElement?.checkVisibility())
     : isElement(node) &&
@@ -98,7 +109,10 @@ const drawn = (node) =>
       [...node.getClientRects()].some((box) => box.width && box.height);
 
 // A point still present inside `target` with a box to stand by, or null.
-export function livePoint(target, point) {
+export function livePoint(
+  target                            ,
+  point                            ,
+) {
   return target &&
     point?.isConnected &&
     point !== target &&
@@ -109,7 +123,11 @@ export function livePoint(target, point) {
 }
 
 // A send hands its thread's point over: `element`, and `passage`, its words or null.
-export function commitPoint(key, element, passage) {
+export function commitPoint(
+  key        ,
+  element         ,
+  passage                      ,
+) {
   handed.set(key, { element, passage });
 }
 
@@ -121,9 +139,12 @@ export function commitPoint(key, element, passage) {
 // point again; a point whose thread the log does not hold, a refused send's, is
 // forgotten. A pass with none, before the log is read, says nothing about which threads
 // it holds and forgets nothing.
-export function placePoints(threads, known) {
+export function placePoints(
+  threads                                                   ,
+  known                     ,
+) {
   // Which page reading stands is asked only for a point to find again.
-  let text;
+  let text                    ;
   for (const [key, { element, passage }] of handed) {
     if (!known.has(key)) continue;
     handed.delete(key);
@@ -158,7 +179,7 @@ export function placePoints(threads, known) {
 
 // The band of `box` (the target's) level with `point`: across, the target's; down, the
 // row's, kept inside the target.
-export function pointBand(box, point) {
+export function pointBand(box     , point         ) {
   const row = point.getBoundingClientRect();
   const top = clamp(row.top, box.top, box.bottom);
   const bottom = clamp(row.bottom, top, box.bottom);

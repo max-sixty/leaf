@@ -1,5 +1,4 @@
-// Compiled from reading-continuity.ts by build/typescript.mjs; edit that file.
-/* Whether the reader has continuously seen this document's current layout.
+/* Compiled from reading-continuity.ts by build/typescript.mjs; edit that file. */ /* Whether the reader has continuously seen this document's current layout.
 
    A hidden document breaks continuity; keyboard blur does not, since a reader can
    still see a page beside another window. Returning reveals the current reading and
@@ -24,7 +23,7 @@ const changed = () =>
   );
 
 /** Call `interrupted` each time the reading breaks; returns the step that stops. */
-export function onReadingInterrupted(interrupted) {
+export function onReadingInterrupted(interrupted            ) {
   const listener = () => {
     if (!readingIsContinuous()) interrupted();
   };
@@ -40,7 +39,7 @@ document.addEventListener("visibilitychange", () => {
   changed();
 });
 
-export function completeReadingReturn(returned) {
+export function completeReadingReturn(returned               ) {
   if (
     returned === null ||
     returned !== generation ||

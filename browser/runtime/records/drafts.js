@@ -1,5 +1,4 @@
-// Compiled from drafts.ts by build/typescript.mjs; edit that file.
-/* The user's unsent words: one copy of each draft, which the page's server keeps for
+/* Compiled from drafts.ts by build/typescript.mjs; edit that file. */ /* The user's unsent words: one copy of each draft, which the page's server keeps for
    every tab and device, and each box's view of it.
 
    Every unsent composition persists:
@@ -135,7 +134,79 @@ import { passErrorsAt, raiseError } from "../transport/errors.js";
 import { notice } from "../transport/notifications.js";
 import { signal } from "/vendor/signals-core.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /** A draft's text field: a `leaf-text` (annotations/composing/text-field.js) or a textarea. */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // ---------- draft persistence ----------
 // Text the user typed but hasn't sent must survive navigation, reload, version switches
@@ -165,13 +236,13 @@ const DRAFT_NEWS = "lf-drafts";
 // What a draft holds changes only where this document's copy of it or its sending
 // mask (`sentAttempts`) changes, so each of those maps tells the drafts list of every
 // change it records (`listDraft`).
-class ListingMap extends Map {
-  set(ctx, value) {
+class ListingMap    extends Map            {
+  set(ctx        , value   ) {
     super.set(ctx, value);
     listDraft(ctx);
     return this;
   }
-  delete(ctx) {
+  delete(ctx        ) {
     const had = super.delete(ctx);
     listDraft(ctx);
     return had;
@@ -184,31 +255,35 @@ class ListingMap extends Map {
 // whether the server holds `record` itself (`durable`); and the attempts of this
 // document's writes the server hasn't answered, whose arrival in a reading is this
 // document's own words (`ours`).
-const draftCache = new ListingMap();
+const draftCache                        = new ListingMap();
 // The generations the writes of the pages this tab reloaded carry or name, by context
 // (`takeWaitingDrafts`). Any of those writes may still land, but only over a
 // generation in its context's set, or where the server holds none, as any late write
 // can (`drafts.py`). So once this document hears the server take a write of a
 // generation outside the set, the set goes (`heardWrite`).
-const inherited = new Map();
+const inherited = new Map                             ();
 // Whether the words still waiting here go over a generation the server holds rather
 // than join it. They go over this document's writes still unanswered, and over
 // the generations the pages this tab reloaded wrote or wrote over, since the user went
 // on from those pages to this one.
-const superseded = (ctx, copy, attempt) =>
+const superseded = (ctx        , copy           , attempt        ) =>
   copy.ours.has(attempt) || Boolean(inherited.get(ctx)?.has(attempt));
 // Whether a copy goes over the generation the server holds: the one it replaces, its
 // own, or one it supersedes.
-const replaces = (ctx, copy, attempt) =>
+const replaces = (ctx        , copy           , attempt        ) =>
   attempt === copy.stored ||
   attempt === copy.record.attempt ||
   superseded(ctx, copy, attempt);
-export const tellDraft = (ctx, value, payload = undefined) =>
+export const tellDraft = (
+  ctx        ,
+  value               ,
+  payload                           = undefined,
+) =>
   document.dispatchEvent(
     new CustomEvent(DRAFT_NEWS, { detail: { ctx, value, payload } }),
   );
-const rawDraftRecord = (ctx) => draftCache.get(ctx)?.record ?? null;
-const sameDraftRecord = (left, right) =>
+const rawDraftRecord = (ctx        ) => draftCache.get(ctx)?.record ?? null;
+const sameDraftRecord = (left                    , right                    ) =>
   left === right ||
   (left !== null &&
     right !== null &&
@@ -220,7 +295,7 @@ const sameDraftRecord = (left, right) =>
 // Publish a generation the server handed this document after the current call returns,
 // so every mounted view follows the copy without making a composer's synchronous close
 // clear itself recursively.
-const projectDraftRecord = (ctx, record) =>
+const projectDraftRecord = (ctx        , record                    ) =>
   queueMicrotask(() => {
     const current = draftCache.get(ctx)?.record ?? null;
     if (!sameDraftRecord(current, record)) return;
@@ -229,14 +304,16 @@ const projectDraftRecord = (ctx, record) =>
   });
 
 // The server's record as this document keeps it, less the version it carries apart.
-const recordOf = (record) => {
+const recordOf = (
+  record                                          ,
+)                     => {
   if (record === null) return null;
   const { version: _, ...rest } = record;
-  return rest;
+  return rest               ;
 };
 // Two copies of a draft's words as one: the longer, where one holds the other once
 // both are trimmed, else the server's, a blank line, then this document's.
-const bothWords = (theirs = "", mine = "") =>
+const bothWords = (theirs         = "", mine         = "") =>
   theirs.trim().includes(mine.trim())
     ? theirs
     : mine.trim().includes(theirs.trim())
@@ -252,7 +329,12 @@ const bothWords = (theirs = "", mine = "") =>
 // write one. A payload such as the selection composer's, which records when it was
 // last touched, differs between tabs whatever they hold, so letting it decide would
 // have two tabs write over each other without end.
-function adopt(ctx, record, store, version) {
+function adopt(
+  ctx        ,
+  record                    ,
+  store        ,
+  version        ,
+) {
   const copy = draftCache.get(ctx);
   const mine =
     copy &&
@@ -280,7 +362,7 @@ function adopt(ctx, record, store, version) {
   if (next === null) return;
   moving.delete(ctx);
   draftCache.set(ctx, {
-    record: next,
+    record: next               ,
     stored: next.settled ? null : next.attempt,
     store,
     version,
@@ -293,8 +375,8 @@ function adopt(ctx, record, store, version) {
 // The store this document last heard and its version then, from a reading or from a
 // write that was the only change since one. A document served without its drafts has
 // heard none until its first look.
-let heard = { store: null, version: 0 };
-let reading = null;
+let heard                                            = { store: null, version: 0 };
+let reading                       = null;
 // Take a reading of the server's drafts. A draft this document heard of from the same
 // store at the reading's version or later keeps what it has, as the reading may have
 // been taken before a write this document's answer already told it of. A draft whose
@@ -308,7 +390,7 @@ let reading = null;
 // generation they replace (`replaces`), whether the earlier store held them or not.
 // Any other generation it holds takes in those words, which this store never took,
 // and stands over the settlement.
-function hearReading({ store, version, drafts }) {
+function hearReading({ store, version, drafts }               ) {
   if (store !== heard.store || version > heard.version) heard = { store, version };
   for (const ctx of new Set([...draftCache.keys(), ...Object.keys(drafts)])) {
     const incoming = drafts[ctx] ?? null;
@@ -346,7 +428,7 @@ function hearReading({ store, version, drafts }) {
 // moves with every write. Another store, or a later version of this one, is read
 // again, though a store at version 0 holds no drafts to read. A look that reaches the
 // server also sends on the words waiting for it.
-export function hearDrafts({ store, version }) {
+export function hearDrafts({ store, version }            ) {
   writeWaiting();
   if (reading || (store === heard.store && version <= heard.version)) return;
   if (version === 0) return hearReading({ store, version, drafts: {} });
@@ -355,7 +437,7 @@ export function hearDrafts({ store, version }) {
       if (!admitResponse(response))
         throw new Error("drafts belong to another delivery");
       if (!response.ok) throw new Error(`drafts returned HTTP ${response.status}`);
-      hearReading(await response.json());
+      hearReading((await response.json())                 );
     })
     .catch(() => {})
     .finally(() => (reading = null));
@@ -365,9 +447,14 @@ export function hearDrafts({ store, version }) {
 // out wait behind it, the latest in place of any that waited before them, so a
 // keystroke costs this document a map write and the server a request for each answer
 // it gives. An exported page has no server, so its drafts last as long as its tab.
-const writing = new Map();
+const writing = new Map                     ();
 /** @param expect the generations the write may replace, null for none */
-async function postDraft(context, expect, record, keepalive = false) {
+async function postDraft(
+  context        ,
+  expect                   ,
+  record             ,
+  keepalive          = false,
+) {
   const response = await fetch(pageUrl("api/draft"), {
     method: "POST",
     // The runtime it names keeps a tab from before an update from writing a shape a
@@ -383,9 +470,9 @@ async function postDraft(context, expect, record, keepalive = false) {
   if (!admitResponse(response))
     throw new Error("draft answer belongs to another delivery");
   if (!response.ok) throw new Error(`draft write returned HTTP ${response.status}`);
-  return await response.json();
+  return (await response.json())                    ;
 }
-function writeDraft(ctx) {
+function writeDraft(ctx        ) {
   const copy = draftCache.get(ctx);
   if (!copy || copy.durable || writing.has(ctx) || offlineInteractive) return;
   const sent = copy.record;
@@ -449,7 +536,7 @@ addEventListener("beforeunload", (event) => {
 const WAITING_DRAFTS = "lf-drafts-waiting";
 addEventListener("pagehide", () => {
   if (offlineInteractive) return;
-  const waiting = [];
+  const waiting                           = [];
   for (const ctx of new Set([...draftCache.keys(), ...inherited.keys()])) {
     const copy = draftCache.get(ctx);
     const earlier = [...(inherited.get(ctx) ?? [])];
@@ -486,10 +573,18 @@ addEventListener("pagehide", () => {
 function takeWaitingDrafts() {
   const left = tabStore.get(WAITING_DRAFTS);
   tabStore.set(WAITING_DRAFTS, null);
-  const reloaded = performance.getEntriesByType("navigation")[0]?.type === "reload";
+  const reloaded =
+    (
+      performance.getEntriesByType("navigation")[0]
+
+
+    )?.type === "reload";
   if (!left || !reloaded) return;
   try {
-    for (const [ctx, { attempts, copy }] of JSON.parse(left)) {
+    for (const [ctx, { attempts, copy }] of JSON.parse(left)
+
+
+       ) {
       inherited.set(ctx, new Set(attempts));
       if (copy) draftCache.set(ctx, { ...copy, ours: new Set() });
     }
@@ -507,12 +602,19 @@ export const draftsWaiting = () =>
 // another tab or device wrote there meanwhile take them in (`adopt`), and the
 // generation holding both carries them; where those words already hold them, the move
 // ends and they stay where they were too.
-const moving = new Map();
+const moving
+
+
+  = new Map();
 // The server's answer to a write: the draft as it now holds it. A generation this
 // document's words go over (`replaces`) leaves them standing; any other is another
 // tab's or device's, which takes in the words this document has yet to send
 // (`adopt`).
-function heardWrite(ctx, sent, { written, store, version, record }) {
+function heardWrite(
+  ctx        ,
+  sent             ,
+  { written, store, version, record }                  ,
+) {
   if (written && !inherited.get(ctx)?.has(sent.attempt)) inherited.delete(ctx);
   const copy = draftCache.get(ctx);
   // A reading of this store taken since may already have said more than this answer
@@ -549,6 +651,8 @@ function heardWrite(ctx, sent, { written, store, version, record }) {
   if (spoken) projectDraftRecord(ctx, rawDraftRecord(ctx));
 }
 
+
+
 // A message draft is kept under what it is written about, and it stays there until it
 // is sent or put away. The contexts below, named only here, say which subject each
 // draft is about. Threads lists the drafts under Drafts (`draftsReading`;
@@ -564,32 +668,54 @@ function heardWrite(ctx, sent, { written, store, version, record }) {
 //   message's attempt until the log names the thread);
 // - `rewrite`: a rewrite of a message, under that message's id (thread/message-edit.js).
 // Any other draft, such as a widget's edit, is a value rather than a message.
-const PREFIX = {
+const PREFIX                            = {
   comment: "composer:",
   reply: "reply:",
   rewrite: "rewrite:",
 };
-export const commentContext = (key) => PREFIX.comment + key;
-export const replyContext = (key) => PREFIX.reply + key;
-export const rewriteContext = (id) => PREFIX.rewrite + id;
+export const commentContext = (key        ) => PREFIX.comment + key;
+export const replyContext = (key        ) => PREFIX.reply + key;
+export const rewriteContext = (id        ) => PREFIX.rewrite + id;
+
+
+
+
+
+
+
+
+
+
+
 
 // A passage comment's draft, as the selection composer (annotations/composing/selection.js)
 // keeps it. `composerCtx` is the key the draft is kept under, which
 // `createSelectionComposer` explains, and `composerPayload` is the record kept beside the
 // words, touched now. DRAFT_FORMAT identifies the record's complete current shape, which
 // Threads' Drafts also reads for what a passage's draft is about.
-export const composerCtx = (anchor) => commentContext(anchorKey(anchor));
-export const composerPayload = (fields) => ({
+export const composerCtx = (anchor                      ) =>
+  commentContext(anchorKey(anchor));
+export const composerPayload = (
+  fields                                           ,
+)                => ({
   format: DRAFT_FORMAT,
   ...fields,
   touched: Date.now(),
 });
-export function isComposerDraft(payload) {
+export function isComposerDraft(
+  payload                           ,
+)                           {
   return payload != null && "format" in payload && payload.format === DRAFT_FORMAT;
 }
 // The draft a comment the log holds on a passage was written in, as the composer keeps
 // it, which taking the comment back puts its words back in (records/undo.js).
-export const commentDraft = (comment) => ({
+export const commentDraft = (comment
+
+
+
+
+
+ ) => ({
   ctx: composerCtx(comment.anchor),
   payload: composerPayload({
     anchor: comment.anchor,
@@ -601,20 +727,24 @@ export const commentDraft = (comment) => ({
 });
 
 // Which message draft `ctx` is, with the key or id it is under; null for any other.
-function draftSubject(ctx) {
+function draftSubject(
+  ctx        ,
+)                                                                          {
   if (ctx === PAGE_DRAFT) return { part: "page", name: null };
-  for (const [part, prefix] of Object.entries(PREFIX))
+  for (const [part, prefix] of Object.entries(PREFIX)                         )
     if (ctx.startsWith(prefix)) return { part, name: ctx.slice(prefix.length) };
   return null;
 }
 // The drafts a thread holds: its reply box and a rewrite of one of its messages.
-export function threadDraft(ctx) {
+export function threadDraft(
+  ctx        ,
+)                                                     {
   const subject = draftSubject(ctx);
   return subject?.part === "reply" || subject?.part === "rewrite"
     ? { part: subject.part, name: subject.name }
     : null;
 }
-const isReply = (ctx) => threadDraft(ctx)?.part === "reply";
+const isReply = (ctx        ) => threadDraft(ctx)?.part === "reply";
 // What a box that stops showing the user's words says, once: that they are kept, with
 // Resume writing, the press that brings them back, at the panel field's end, where the
 // user looks for a moment's next press and its key (transport/notifications.js, `press`). A
@@ -622,7 +752,7 @@ const isReply = (ctx) => threadDraft(ctx)?.part === "reply";
 export function noticeDraftKept() {
   notice("Draft kept", { press: writingPlace && RESUME_WRITING });
 }
-const RESUME_WRITING = {
+const RESUME_WRITING              = {
   action: "resume-writing",
   command: "writing.resume",
   stands: () => writingPlace !== null,
@@ -634,20 +764,21 @@ const RESUME_WRITING = {
 // facts: what a box shows is about this document, and settlement is a claim over every
 // tab. That is what lets a second tab still show and send the same generation, and what
 // brings the words back here on a refusal with nothing to restore them from.
-const sentAttempts = new ListingMap(); // ctx -> attempt
+const sentAttempts                     = new ListingMap(); // ctx -> attempt
 
-const unsettledDraftRecord = (ctx) => {
+const unsettledDraftRecord = (ctx        ) => {
   const record = rawDraftRecord(ctx);
   return record && !record.settled ? record : null;
 };
-const activeDraftRecord = (ctx) => {
+const activeDraftRecord = (ctx        ) => {
   const record = unsettledDraftRecord(ctx);
   return sentAttempts.get(ctx) === record?.attempt ? null : record;
 };
 // Sending hides a generation's words while its result stands on screen, but does
 // not end its editor's lifetime: refusal still owes those words that same editor.
-export const draftHasContent = (ctx) => Boolean(unsettledDraftRecord(ctx)?.text);
-const keepDraft = (ctx, record) => {
+export const draftHasContent = (ctx        ) =>
+  Boolean(unsettledDraftRecord(ctx)?.text);
+const keepDraft = (ctx        , record             ) => {
   const copy = draftCache.get(ctx);
   const move = moving.get(ctx);
   if (move && copy && move.carrying.has(copy.record)) move.carrying.add(record);
@@ -665,14 +796,19 @@ const keepDraft = (ctx, record) => {
 // action. It settles only the generation it names, and the server takes it only over
 // the generation this document last knew it held, so a view that missed a newer edit
 // elsewhere hears that edit back rather than settling it.
-const settleDraft = (ctx, attempt) => {
+const settleDraft = (ctx        , attempt        ) => {
   const current = rawDraftRecord(ctx);
   if (!current || current.settled || current.attempt !== attempt) return null;
-  const record = { attempt, settled: true };
+  const record               = { attempt, settled: true };
   keepDraft(ctx, record);
   return record;
 };
-export const saveDraft = (ctx, text, payload, held = carriedHeld(ctx)) =>
+export const saveDraft = (
+  ctx        ,
+  text        ,
+  payload               ,
+  held                            = carriedHeld(ctx),
+) =>
   keepDraft(ctx, {
     attempt: randomId(),
     text,
@@ -684,7 +820,7 @@ export const saveDraft = (ctx, text, payload, held = carriedHeld(ctx)) =>
 // whatever moves the draft moves the reply with it (`transferDraft`). A generation in
 // flight has already put its reply in the thread its send opened (`sendMessage`), so an
 // edit made meanwhile starts without it.
-const carriedHeld = (ctx) => {
+const carriedHeld = (ctx        ) => {
   const previous = rawDraftRecord(ctx);
   return previous && !previous.settled && sentAttempts.get(ctx) !== previous.attempt
     ? previous.held
@@ -692,14 +828,14 @@ const carriedHeld = (ctx) => {
 };
 // Set the held reply on the draft's current generation without minting another: the
 // refused attempt stays the one a resend re-evaluates.
-const holdReply = (ctx, held) => {
+const holdReply = (ctx        , held        ) => {
   const current = activeDraftRecord(ctx);
   if (!current) return false;
   const { held: _, ...rest } = current;
   keepDraft(ctx, held ? { ...rest, held } : rest);
   return true;
 };
-export const clearDraft = (ctx) => {
+export const clearDraft = (ctx        ) => {
   const current = rawDraftRecord(ctx);
   if (!current || current.settled) return false;
   return settleDraft(ctx, current.attempt);
@@ -709,7 +845,7 @@ export const clearDraft = (ctx) => {
 // (`moving`), so a destination write it turns away never discards them. Every live
 // destination view reads the same moved draft. The move also moves Resume writing,
 // with the source's caret, and the reply the source holds (`held`).
-function transferDraft(from, to, text) {
+function transferDraft(from        , to        , text        ) {
   const source = activeDraftRecord(from);
   if (!source || from === to) return false;
   const editor =
@@ -723,7 +859,7 @@ function transferDraft(from, to, text) {
   const held =
     [carriedHeld(to), carriedHeld(from)].filter(Boolean).join("\n\n") || null;
   saveDraft(to, text, undefined, held);
-  const place = {
+  const place                                      = {
     context: to,
     selection: selection ?? [0, 0],
     generation: randomId(),
@@ -739,17 +875,23 @@ function transferDraft(from, to, text) {
   return place;
 }
 
+
+
+
+
+
+
 // Who keeps the words a box's Discard or Escape throws away: the page's undo (records/undo.js,
 // `keepDiscard`), set as the application mounts.
-let keepDiscarded = null;
-export const keepDiscardsWith = (keep) => {
+let keepDiscarded                                          = null;
+export const keepDiscardsWith = (keep                                ) => {
   keepDiscarded = keep;
 };
 // Throw away the words `ctx`'s draft holds, as an editor's Discard and Escape do,
 // with the box they stand in (`at`) while it still stands, which says what they were
 // an edit of. A draft holding no words leaves nothing to take back. The editor calls it
 // only where its words differ from what its subject already says.
-export function discardDraft(ctx) {
+export function discardDraft(ctx        ) {
   const record = activeDraftRecord(ctx);
   clearDraft(ctx);
   if (!record?.text) return;
@@ -757,8 +899,14 @@ export function discardDraft(ctx) {
   const at = (editor && editorInput(editor)) ?? null;
   keepDiscarded?.({ ctx, text: record.text, payload: record.payload, at });
 }
-export const loadDraft = (ctx) => activeDraftRecord(ctx);
+export const loadDraft = (ctx        ) => activeDraftRecord(ctx);
 export const draftContexts = () => [...draftCache.keys()];
+
+
+
+
+
+
 
 // ---------- the drafts list ----------
 // Every message draft holding words or a drawing, as this document shows it, in no
@@ -770,24 +918,25 @@ export const draftContexts = () => [...draftCache.keys()];
 // a draft starts or stops holding something or what it is about changes, so a
 // keystroke in a draft already listed costs one comparison and repaints nothing; a
 // view reads the draft's words where it draws them (`loadDraft`).
-const listing = new Map();
-const listed = signal(Object.freeze([]));
+const listing = new Map                     ();
+const listed = signal(Object.freeze([])                          );
 export const draftsReading = () => listed.value;
 // What a listing shows of a draft's payload: where it is, whether it suggests, what it
 // is about and its drawing. Another tab's write arrives as new objects alike in content.
 const LISTED = ["anchor", "suggest", "about", "drawing"];
-const field = (payload, key) => payload?.[key];
+const field = (payload                          , key        ) =>
+  (payload                                       )?.[key];
 // Whether a draft holds the user's work: words, or a comment's drawing, which a
 // selection composer can hold with no words. Leaving asks over it and the drafts list
 // shows it. Words given back test more widely (`giveBackWords`).
-const holdsWork = (record) =>
+const holdsWork = (record                    ) =>
   Boolean(record?.text.trim() || field(record?.payload, "drawing"));
-const listsAlike = (was, now) =>
+const listsAlike = (was                          , now                          ) =>
   LISTED.every((key) => {
     const [a, b] = [field(was, key), field(now, key)];
     return a === b || JSON.stringify(a) === JSON.stringify(b);
   });
-function listDraft(ctx) {
+function listDraft(ctx        ) {
   const subject = draftSubject(ctx);
   if (!subject || subject.part === "page") return;
   const record = activeDraftRecord(ctx);
@@ -801,13 +950,13 @@ function listDraft(ctx) {
 }
 // Where on the page a listed draft is about, as an anchor: a comment's. A reply or
 // rewrite has none of its own; it stands where its thread does.
-export const draftAnchor = (draft) => {
+export const draftAnchor = (draft             )                => {
   if (draft.part !== "comment") return null;
-  const anchor = field(draft.payload, "anchor");
+  const anchor = field(draft.payload, "anchor")                      ;
   return anchor ?? null;
 };
 // What Send makes of a listed draft, the word every view of it ends on.
-export const draftSends = (draft) =>
+export const draftSends = (draft             ) =>
   ({
     comment: field(draft.payload, "suggest") ? "Suggestion" : "Comment",
     reply: "Reply",
@@ -822,7 +971,7 @@ export const draftSends = (draft) =>
 // attempt and remains open. This is the claim both senders below make, and the only
 // thing they share: a send that no longer owns its generation appends nothing, whichever
 // lifecycle it is in.
-function claimDraft(ctx, owns) {
+function claimDraft(ctx        , owns               ) {
   const current = activeDraftRecord(ctx);
   return current && owns() ? current : null;
 }
@@ -835,10 +984,10 @@ function claimDraft(ctx, owns) {
 // withdraws the result and lifts the mask, so the box the user typed in has the words
 // again; the record stood in the store throughout, which is what a tab that went down
 // with the send recovers from.
-const standGesture = (ctx, current) => {
+const standGesture = (ctx        , current             ) => {
   sentAttempts.set(ctx, current.attempt);
   tellDraft(ctx, null);
-  return (sent) => {
+  return (sent         ) => {
     // Lift this generation's mask, not whatever is current for the context: a second
     // send into the box this one emptied has masked its own words by the time this
     // answer arrives, and they are on screen as a gesture of their own.
@@ -858,7 +1007,11 @@ const standGesture = (ctx, current) => {
 // projected outcome before the delivery it returns resolves, so the words are already
 // shown in the document by the time this awaits them. The caller's own control shows
 // the wait.
-export async function sendDraft(ctx, owns, send) {
+export async function sendDraft   (
+  ctx        ,
+  owns               ,
+  send                                                                            ,
+)                    {
   const current = claimDraft(ctx, owns);
   if (!current) return null;
   const flight = send(current.attempt, current.payload);
@@ -885,7 +1038,15 @@ export async function sendDraft(ctx, owns, send) {
 // stands for those words. Only whether they have acted since counts, not where focus
 // stands, since withdrawing the thread the send landed them on hands their focus on.
 // After a later key or press the words wait for Resume writing.
-export function sendMessage(ctx, owns, send, back) {
+export function sendMessage(
+  ctx        ,
+  owns               ,
+  send
+
+
+                                              ,
+  back               ,
+) {
   const current = claimDraft(ctx, owns);
   if (!current) return null;
   const untouched = retainUserIntent({ source: document.documentElement });
@@ -910,7 +1071,7 @@ export function sendMessage(ctx, owns, send, back) {
   // the thread key before and after admission. Continue there, with an empty reply.
   // Refusal returns to the same original editor unless a later edit chose another.
   const previousPlace = writingPlace;
-  const sentPlace =
+  const sentPlace                      =
     previousPlace?.context === ctx
       ? {
           context: isReply(ctx) ? ctx : replyContext(current.attempt),
@@ -937,7 +1098,7 @@ export function sendMessage(ctx, owns, send, back) {
 // The draft each first message still in flight was sent from, by its attempt. The
 // draft, not the attempt, is what lasts: a refusal keeps the attempt only until the
 // user edits the words, and the thread comes back under whichever one is sent.
-const openedFrom = new Map();
+const openedFrom = new Map                ();
 
 // Existing draft subscriptions own current editor identity and lifetime. The store
 // supplies active words and an optional submission payload, or null and no payload
@@ -953,7 +1114,7 @@ const openedFrom = new Map();
 // and the boxes answer them differently: a draft editor opens on recovery at load and
 // stays shut for a keystroke made elsewhere, because news arriving has no gesture behind
 // it and so may move nothing.
-const draftEditors = new Set();
+const draftEditors = new Set             ();
 
 // Resume writing is mechanical page state, owned alongside editor identity. Only a
 // content edit changes its destination; focus, draft mirroring and automatic recovery do
@@ -965,7 +1126,7 @@ const draftEditors = new Set();
 // latest earlier one still holding words; they survive reload with it. Where the user
 // was writing is this browser's (`writingStore`), though the words are every device's.
 const WRITING_PLACE = "lf-writing-place";
-const isPlace = (place) => {
+const isPlace = (place         )                        => {
   if (
     place === null ||
     typeof place !== "object" ||
@@ -987,7 +1148,7 @@ const isPlace = (place) => {
       direction === "none")
   );
 };
-const savedWritingPlaces = () => {
+const savedWritingPlaces = ()                                        => {
   try {
     const value = writingStore.get(WRITING_PLACE);
     if (value === null) return [null, []];
@@ -1004,17 +1165,17 @@ const savedWritingPlaces = () => {
   }
 };
 let [writingPlace, earlierPlaces] = savedWritingPlaces();
-const writingRoutes = new Map();
-const writingRoute = (ctx) =>
+const writingRoutes                                                         = new Map();
+const writingRoute = (ctx        ) =>
   [...writingRoutes].find(([prefix]) => ctx.startsWith(prefix))?.[1];
-const editorInput = (editor) =>
+const editorInput = (editor             ) =>
   typeof editor.input === "function" ? editor.input() : editor.input;
 const storeWritingPlace = () =>
   writingStore.set(
     WRITING_PLACE,
     writingPlace && JSON.stringify({ ...writingPlace, earlier: earlierPlaces }),
   );
-const keepWritingPlace = (place) => {
+const keepWritingPlace = (place                     ) => {
   const previous = writingPlace;
   if (previous && place && previous.context !== place.context)
     earlierPlaces = [
@@ -1029,7 +1190,7 @@ const keepWritingPlace = (place) => {
 // Words put away, discarded or sent, leave nowhere to resume there: Resume writing goes
 // back to the latest place still holding words, or a destination its owner can resume
 // without words, as a drawing's composer.
-export function forgetWritingPlace(ctx) {
+export function forgetWritingPlace(ctx        ) {
   earlierPlaces = earlierPlaces.filter(({ context }) => context !== ctx);
   if (writingPlace?.context !== ctx) return storeWritingPlace();
   writingPlace = null;
@@ -1045,7 +1206,7 @@ export function forgetWritingPlace(ctx) {
 }
 // The end of a draft's words: its length, which the editor clamps to the end of its
 // words, since any attached images follow them.
-const atEnd = (ctx) => {
+const atEnd = (ctx        )        => {
   const end = (activeDraftRecord(ctx)?.text ?? "").length;
   return [end, end];
 };
@@ -1058,7 +1219,12 @@ const atEnd = (ctx) => {
 // holding nothing takes the words'. A new generation, so the log's record of the send
 // settles nothing here (`drafts.py`). They are the user's newest unsent words, so
 // Resume writing goes to their end, wherever the box stands.
-export function giveBackWords(ctx, text, payload, under = null) {
+export function giveBackWords(
+  ctx        ,
+  text        ,
+  payload               ,
+  under                = null,
+) {
   const current = activeDraftRecord(ctx);
   // Any text counts here, whitespace included, so a box the user has begun keeps
   // what they typed and its own payload, such as the passage of a comment begun since.
@@ -1081,7 +1247,7 @@ export function giveBackWords(ctx, text, payload, under = null) {
   keepWritingPlace({ context: ctx, selection: atEnd(ctx), generation: randomId() });
 }
 // The box on screen that shows `ctx`'s words, or null where none does.
-const shownIn = (ctx) =>
+const shownIn = (ctx        ) =>
   [...draftEditors]
     .filter((view) => view.ctx === ctx)
     .map((view) => editorInput(view))
@@ -1108,7 +1274,7 @@ const shownIn = (ctx) =>
 //
 // Resume writing comes back to words a refusal handed back at their end (`atEnd`), as a
 // press on the error over them does (annotations/composing/input.js), so Enter sends them.
-export function keepRefusedWords(attempts) {
+export function keepRefusedWords(attempts                   ) {
   let held = 0;
   for (const attempt of attempts) {
     const from = openedFrom.get(attempt);
@@ -1161,7 +1327,7 @@ const keepWritingCaret = () => {
   if (editor && editor.ctx === writingPlace?.context)
     keepWritingPlace({ ...writingPlace, selection: readCaret(editorInput(editor)) });
 };
-export function rememberWriting(input) {
+export function rememberWriting(input                   ) {
   const editor = [...draftEditors].find((view) => editorInput(view) === input);
   if (editor)
     keepWritingPlace({
@@ -1190,7 +1356,10 @@ document.addEventListener(
 );
 document.addEventListener("pointerup", keepWritingCaret);
 
-export function registerWritingDestination(prefix, reveal) {
+export function registerWritingDestination(
+  prefix        ,
+  reveal                                           ,
+) {
   // Availability can include an empty current editor. hasContent tells fallback
   // selection whether its owner holds work beyond the shared draft's words.
   writingRoutes.set(prefix, reveal);
@@ -1201,18 +1370,18 @@ export function registerWritingDestination(prefix, reveal) {
 // (`showDraft`), rather than in its editor: only a draft whose owner declares a writing
 // route has such a box (`frame`). The walk puts the box away once it has taken the
 // user on to another stop (`closeDraft`), keeping its words, as `c` into a thread does.
-export function standsOnDraft(ctx) {
+export function standsOnDraft(ctx        ) {
   const frame = writingRoute(ctx)?.(ctx)?.frame?.();
   return Boolean(frame) && focused() === frame;
 }
-export const closeDraft = (ctx) => writingRoute(ctx)?.(ctx)?.close?.();
+export const closeDraft = (ctx        ) => writingRoute(ctx)?.(ctx)?.close?.();
 
 // Words nothing on the active document holds a box for, as when a version removes the
 // content an edit was for, join the page's own draft after the words it already holds,
 // and Resume writing moves with them (`transferDraft`): one copy, sent or put away like
 // any page comment. Whatever took the box away, the words now stand where a comment
 // about no particular place is written.
-function moveToPage(ctx) {
+function moveToPage(ctx        ) {
   const words = loadDraft(ctx)?.text ?? "";
   const text = [loadDraft(PAGE_DRAFT)?.text, words].filter(Boolean).join("\n\n");
   const place = transferDraft(ctx, PAGE_DRAFT, text);
@@ -1225,6 +1394,13 @@ function moveToPage(ctx) {
   });
   return true;
 }
+
+
+
+
+
+
+
 
 // `holdsThreadDraft` answers whether the thread or message a thread-held draft is
 // written under still stands; any other draft is held by a route declared for its kind
@@ -1241,8 +1417,28 @@ export function createWritingResume({
   revealInThread,
   arriveEditor,
   holdsThreadDraft,
-}) {
-  const holdsBox = (ctx) =>
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ )
+
+
+
+  {
+  const holdsBox = (ctx        ) =>
     threadDraft(ctx)
       ? holdsThreadDraft(ctx)
       : Boolean(writingRoute(ctx)) ||
@@ -1250,13 +1446,16 @@ export function createWritingResume({
   const resume = () => (writingPlace ? resumeAt(writingPlace) : Promise.resolve());
   // A route that names the caret, as a return to an entry the user left writing does
   // (history.js), puts it there rather than where the words were last written.
-  const resumeDraft = (ctx, route = {}) => {
+  const resumeDraft = (ctx        , route             = {}) => {
     const place = [writingPlace, ...earlierPlaces].find(
       (place) => place?.context === ctx,
     ) ?? { context: ctx, selection: atEnd(ctx), generation: randomId() };
     return resumeAt(route.caret ? { ...place, selection: route.caret } : place, route);
   };
-  const resumeAt = async (place, route = {}) => {
+  const resumeAt = async (
+    place              ,
+    route             = {},
+  )                => {
     // A route a restoration starts runs under its intent (history.js).
     const intent = route.intent ?? retainUserIntent();
     let input;
@@ -1320,7 +1519,10 @@ export function createWritingResume({
   // the caret in the words. It answers whether the user arrived. Opening a draft is no
   // content edit, so it leaves the writing place where it was. Back to such a stop opens
   // the box where the user stands (`travel: false`, history.js).
-  const showDraft = async (ctx, { travel = true, intent: asked } = {}) => {
+  const showDraft = async (
+    ctx        ,
+    { travel = true, intent: asked }             = {},
+  ) => {
     const route = writingRoute(ctx);
     if (!route) return false;
     const intent = asked ?? retainUserIntent();
@@ -1355,11 +1557,11 @@ export function createWritingResume({
 // the box it is written in directly, which takes the caret back after a revision.
 // Replies explicitly declare mirrors and land through their thread owner.
 // A revision carries mechanical editing, never another copy of the draft's words.
-export function captureDraftEditing(at = focused()) {
+export function captureDraftEditing(at                 = focused()) {
   for (const editor of draftEditors) {
     const input = editorInput(editor);
     if (!input || input !== at) continue;
-    const scroll = [input.scrollLeft, input.scrollTop];
+    const scroll                   = [input.scrollLeft, input.scrollTop];
     return {
       context: editor.ctx,
       mirrored: editor.mirrored,
@@ -1379,7 +1581,9 @@ export function captureDraftEditing(at = focused()) {
 // names within the box (carry.js, `nameIn`). A reply's mirror is its thread's, which
 // history names by the thread. The words stay in the drafts store, which brings them
 // back with the box.
-export function draftFocus(at = focused()) {
+export function draftFocus(
+  at                 = focused(),
+)                                                                          {
   const editing = captureDraftEditing(at);
   if (editing && !editing.mirrored)
     return {
@@ -1401,7 +1605,8 @@ export function draftFocus(at = focused()) {
   return null;
 }
 
-export const draftEditingStands = (editing) =>
+
+export const draftEditingStands = (editing                     ) =>
   editing !== null && activeDraftRecord(editing.context)?.attempt === editing.attempt;
 
 // The root editor a revision hands the caret back to, shown first through its owner's
@@ -1409,10 +1614,13 @@ export const draftEditingStands = (editing) =>
 // the user's intent. A root off the page counts when its owner's route places it there,
 // as the page comment card places its box at its first open, and so does one whose
 // owner has no box until that route builds it, as a closed document edit has none.
-export function draftEditingDestination(editing, handoff) {
-  const shown = (view) =>
+export function draftEditingDestination(
+  editing              ,
+  handoff                                  ,
+) {
+  const shown = (view             ) =>
     Boolean(editorInput(view)?.checkVisibility({ visibilityProperty: true }));
-  const placed = (view) => editorInput(view)?.isConnected;
+  const placed = (view             ) => editorInput(view)?.isConnected;
   const roots = [...draftEditors].filter(
     (view) =>
       view.ctx === editing.context && !view.mirrored && (placed(view) || view.resume),
@@ -1425,7 +1633,7 @@ export function draftEditingDestination(editing, handoff) {
   return shown(editor) ? editorInput(editor) : null;
 }
 
-export function restoreDraftEditing(editing, input) {
+export function restoreDraftEditing(editing              , input                ) {
   if (!draftEditingStands(editing)) return false;
   for (const editor of draftEditors) {
     const field = editorInput(editor);
@@ -1447,19 +1655,25 @@ export function restoreDraftEditing(editing, input) {
 }
 
 export function watchDraft(
-  ctx,
-  callback,
+  ctx        ,
+  callback                                                        ,
   {
     input = null,
     mirrored = false,
     resume = null,
     closed = () => false,
     box = () => null,
-  } = {},
+  }
+
+
+
+
+
+    = {},
 ) {
   const editor = input && { ctx, input, mirrored, resume, closed, box };
   if (editor) draftEditors.add(editor);
-  const update = (ev) =>
+  const update = (ev                        ) =>
     ev.detail.ctx === ctx && callback(ev.detail.value, ev.detail.payload);
   document.addEventListener(DRAFT_NEWS, update);
   return () => {
@@ -1470,18 +1684,29 @@ export function watchDraft(
 // A package's draft: the functions above bound to one context, which the package API
 // exports in their place (widget-api.js). Its types offer none of what only Leaf's own
 // boxes pass: a reply the draft holds (`held`), and a mirror's options.
-export const draft = (ctx) => ({
+export const draft = (ctx        ) => ({
   read: () => loadDraft(ctx),
-  save: (text, payload) => saveDraft(ctx, text, payload),
+  save: (text        , payload               ) => saveDraft(ctx, text, payload),
   clear: () => clearDraft(ctx),
   discard: () => discardDraft(ctx),
-  watch: (callback, options) => watchDraft(ctx, callback, options),
-  send: (owns, deliver) => sendDraft(ctx, owns, deliver),
+  watch: (
+    callback                                                        ,
+    options
+
+
+
+     ,
+  ) => watchDraft(ctx, callback, options),
+  send:    (
+    owns               ,
+    deliver                                                                            ,
+  ) => sendDraft(ctx, owns, deliver),
 });
 // News of every draft whose context starts with `prefix`, for a reader of a whole kind
 // of draft rather than one box's.
-export function watchDrafts(prefix, callback) {
-  const update = (ev) => ev.detail.ctx.startsWith(prefix) && callback(ev.detail.ctx);
+export function watchDrafts(prefix        , callback                       ) {
+  const update = (ev                        ) =>
+    ev.detail.ctx.startsWith(prefix) && callback(ev.detail.ctx);
   document.addEventListener(DRAFT_NEWS, update);
   return () => document.removeEventListener(DRAFT_NEWS, update);
 }
@@ -1499,16 +1724,22 @@ export function watchDrafts(prefix, callback) {
 // `blank` answers what the box holds with no draft: nothing for a new message, and the
 // message's own words for a rewrite of it.
 export function mirrorDraft(
-  ta,
-  sync,
-  ctx,
+  ta            ,
+  sync           ,
+  ctx        ,
   {
     retained = false,
     mirrored = false,
     resume = null,
     onChange = () => {},
     blank = () => "",
-  } = {},
+  }
+
+
+
+
+
+    = {},
 ) {
   const off = watchDraft(
     ctx,
@@ -1548,20 +1779,20 @@ export function mirrorDraft(
 // served without the drafts takes them once its first reading has told it what the
 // draft holds (`hearReading`).
 const HELD_WORDS = "lf-held-words";
-function takeHeldWords(event) {
+function takeHeldWords(event        ) {
   const ended = event instanceof CustomEvent ? event.detail : null;
   if (typeof ended === "string" && !shownIn(ended)) noticeDraftKept();
   if (heard.store === null && !offlineInteractive) return;
   const left = tabStore.get(HELD_WORDS);
   if (!left) return;
   tabStore.set(HELD_WORDS, null);
-  let kept;
+  let kept                                      ;
   try {
     kept = JSON.parse(left);
   } catch {
     return;
   }
-  const handed = window.lfStorage.handoff?.draftEditing;
+  const handed = window.lfStorage.handoff?.draftEditing                            ;
   for (const { context, words: typed } of kept) {
     const box = handed?.context === context ? handed : null;
     const current = activeDraftRecord(context);
@@ -1574,7 +1805,7 @@ function takeHeldWords(event) {
     const value = writeAttachedMedia(words, paths);
     saveDraft(context, value, current?.payload);
     tellDraft(context, value, current?.payload);
-    const selection = [start + typed.length, start + typed.length];
+    const selection        = [start + typed.length, start + typed.length];
     keepWritingPlace({ context, selection, generation: randomId() });
     if (box)
       Object.assign(box, {
@@ -1594,6 +1825,6 @@ function takeHeldWords(event) {
 // has none.
 takeWaitingDrafts();
 const served = document.getElementById("lf-drafts")?.textContent;
-if (served) hearReading(JSON.parse(served));
+if (served) hearReading(JSON.parse(served)                 );
 takeHeldWords();
 document.addEventListener(HELD_WORDS, takeHeldWords);

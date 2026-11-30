@@ -1,5 +1,4 @@
-// Compiled from lf-draft.ts by build/typescript.mjs; edit that file.
-/* lf-draft: one Markdown source, read as prose and edited in place.
+/* Compiled from lf-draft.ts by build/typescript.mjs; edit that file. */ /* lf-draft: one Markdown source, read as prose and edited in place.
  *
  * The body record and edit log hold the complete source. The shared declared-format
  * renderer supplies safe Markdown in the light DOM, where comments and revision
@@ -153,6 +152,10 @@ import {
   markdownWords,
 } from "/runtime/lib/markdown.js";
 
+
+
+
+
 // How long typing in the editor rests before the `text` output takes its words, in ms,
 // the pause a file editor waits before it saves.
 const PAUSE = 500;
@@ -194,26 +197,28 @@ const DraftMessage = UiSchema.TaggedEnum({
 });
 
 // The draft's reading as Leaf set it: its saved Markdown and whether it may be edited.
-const readingOf = (state) => {
-  const edit = state?.edit;
+const readingOf = (state         ) => {
+  const edit = (
+    state
+  )?.edit;
   if (typeof edit?.value !== "string")
     throw new Error("A draft reading must contain its Markdown text");
   return { saved: edit.value, available: Boolean(edit.available) };
 };
 
-const hostOf = (node) => {
+const hostOf = (node         ) => {
   const host = node.closest("lf-draft");
   if (!(host instanceof HTMLElement)) throw new Error("draft drawn outside lf-draft");
   return host;
 };
-const bodyOf = (host) => {
-  const body = host.querySelector(":scope > .lf-markdown-body");
+const bodyOf = (host             ) => {
+  const body = host.querySelector             (":scope > .lf-markdown-body");
   if (!body) throw new Error("draft needs its prepared Markdown body");
   return body;
 };
 
 // Carry a rendered caret into source; a padding press has no caret to transfer.
-function caretAt(body, x, y) {
+function caretAt(body             , x        , y        )               {
   const pos = document.caretPositionFromPoint(x, y);
   const source = body.dataset.lfSourceWords;
   if (!pos || source === undefined) return null;
@@ -226,7 +231,7 @@ function caretAt(body, x, y) {
 const PaintBody = Mount.make(
   "PaintBody",
   { args: { text: Schema.String } },
-  (face, _args, changes) =>
+  (face             , _args, changes) =>
     Stream.runForEach(changes, ({ text }) =>
       Effect.sync(() => {
         const host = hostOf(face);
@@ -240,35 +245,51 @@ const PaintBody = Mount.make(
 
 // Leaf's reading, and the Model, whose drawn controls and titles the command rows name.
 
+
+
+
+
+
+
+
+
+
+
 /* The editor and everything that reaches it synchronously, for one draft element while
  * its root stands. It reports to the component what the user does, and reads the Model
  * from its args. */
 class DraftEditing {
-  #host;
-  #room;
-  #tools;
-  #body;
-  #edit;
-  #send;
-  #args;
-  #editor = null;
-  #cancelSize = null;
+           #host             ;
+           #room             ;
+           #tools             ;
+           #body             ;
+           #edit                          ;
+           #send                                             ;
+  #args          ;
+  #editor                = null;
+  #cancelSize                = null;
   #rests = 0;
-  #returnMotion = null;
-  #stopPressAway = null;
-  #stops = [];
-  #commands;
+  #returnMotion                                   = null;
+  #stopPressAway                      = null;
+           #stops                 = [];
+           #commands                                        ;
   // The toolbar shows again, after typing put it away, while the pointer is on it, and
   // takes presses once the pointer has rested there.
-  #arming;
+           #arming                               ;
 
-  constructor(room, args, send) {
+  constructor(
+    room             ,
+    args          ,
+    send                                             ,
+  ) {
     this.#room = room;
     this.#args = args;
     this.#send = send;
     const host = (this.#host = hostOf(room));
     this.#body = bodyOf(host);
-    const tools = room.parentElement?.querySelector(":scope > .lf-draft-tools");
+    const tools = room.parentElement?.querySelector             (
+      ":scope > .lf-draft-tools",
+    );
     if (!tools) throw new Error("draft needs its toolbar");
     this.#tools = tools;
     // The unsent edit. Deleting every character is an unsent edit too, so only a
@@ -361,7 +382,7 @@ class DraftEditing {
     this.#stops.push(() => controller.abort());
     // The pointer coming to the toolbar brings it back after typing put it away, and
     // resting there gives it its presses back.
-    const point = (event) => {
+    const point = (event              ) => {
       if (this.#args.typing) this.#arming.move(event);
     };
     host.addEventListener("pointermove", point, { signal });
@@ -449,13 +470,13 @@ class DraftEditing {
     // Typing lasts while the caret does: a box the user has left shows Save and
     // Discard, so it never reads as saved while it still holds their words.
     this.#stops.push(
-      onCurrentLocation((node) => {
+      onCurrentLocation((node                ) => {
         if (this.#editor && node !== this.#editor) this.#keepTools();
       }),
     );
   }
 
-  show(args) {
+  show(args          ) {
     const drew =
       args.editing !== this.#args.editing || args.failed !== this.#args.failed;
     const busy = args.submitted !== null;
@@ -480,12 +501,14 @@ class DraftEditing {
     delete this.#host.dataset.lfCopy;
   }
 
-  #sayKeys(at) {
+  #sayKeys(at         ) {
     at.dispatchEvent(new CustomEvent("lf-commands", { bubbles: true, composed: true }));
   }
 
-  #control(key) {
-    return this.#tools.querySelector(`[data-lf-draft-action="${key}"]`);
+  #control(key      ) {
+    return this.#tools.querySelector                   (
+      `[data-lf-draft-action="${key}"]`,
+    );
   }
 
   // The toolbar stands and takes presses as it does before any typing. The update
@@ -506,7 +529,7 @@ class DraftEditing {
     return true;
   }
 
-  #open(seed, at, arrive = true) {
+  #open(seed         , at               , arrive = true) {
     this.#returnMotion?.cancel();
     this.#returnMotion = null;
     if (this.#editor) return;
@@ -551,7 +574,7 @@ class DraftEditing {
   }
 
   // Close the editor, throwing its words away where `discard` says so.
-  #close(discard) {
+  #close(discard         ) {
     const editor = this.#editor;
     if (!editor) return;
     const before = this.#cancelSize;
@@ -612,8 +635,8 @@ const EditDraft = Mount.makeStream(
       typing: Schema.Boolean,
     },
   },
-  (room, args, changes) =>
-    Stream.callback((queue) =>
+  (room             , args, changes) =>
+    Stream.callback                          ((queue) =>
       Effect.gen(function* () {
         const editing = new DraftEditing(room, args, (message) =>
           Queue.offerUnsafe(queue, message),
@@ -637,7 +660,7 @@ export const FocusDraft = Command.make(
     }),
 );
 
-const TOOLS = [
+const TOOLS                   = [
   ["edit", "edit"],
   ["save", "save"],
   ["cancel", "discard"],
@@ -780,7 +803,7 @@ defineWidget("lf-draft", Draft, {
   statics: {
     // What the obligation was answered with: the current words, read as the body draws
     // them, as a Markdown file.
-    answerWords(value) {
+    answerWords(value         ) {
       if (typeof value !== "string")
         throw new Error("A draft answer must be Markdown text");
       return markdownWords(value, false).trim() || "Empty";

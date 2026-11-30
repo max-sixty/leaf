@@ -1,5 +1,4 @@
-// Compiled from element-markers.ts by build/typescript.mjs; edit that file.
-/* The marks the runtime writes on words and presses of its own that the library's
+/* Compiled from element-markers.ts by build/typescript.mjs; edit that file. */ /* The marks the runtime writes on words and presses of its own that the library's
  * control constructors don't build (lib/controls.js): a box of words it wrote, and a
  * press that is content of its own. */
 import { keeps } from "../lib/keeps.js";
@@ -9,7 +8,7 @@ import { actionClass } from "../lib/control-faces.js";
 // `wrote` reading leaves them out, and they are a passage cell of their own
 // (base/ui-marks.js). A package marks its own words the same way, with the
 // attributes themselves (module-widgets.md, "Words it writes").
-export const generatedElement = (node) => {
+export const generatedElement =                    (node   )    => {
   keeps(node, "data-lf-gen", "1");
   return node;
 };
@@ -18,7 +17,11 @@ export const generatedElement = (node) => {
 // readings treat as the message's words rather than Leaf's apparatus: it wears its
 // role's face and the press's mark, and none of a generated control's (`lf-ui`,
 // `data-lf-gen`).
-export const offerContentElement = (node, role, cls) => {
+export const offerContentElement =                    (
+  node   ,
+  role                ,
+  cls         ,
+)    => {
   keeps(node, "class", actionClass(role, cls));
   if (node instanceof HTMLButtonElement) keeps(node, "type", "button");
   keeps(

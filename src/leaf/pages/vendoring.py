@@ -243,7 +243,11 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
     serving it (`hosting.check_servable`); a server another start put in place, such
     as a checkout's or a renewal's, keeps running; and a session service whose
     session has ended retires after its grace, as it would have on the old copy.
-    These checks come last, so that little time passes between them and the stop."""
+    These checks come last, so that little time passes between them and the stop,
+    and run with the restart under the page's init lock, so the restart takes turns
+    with a `page init` of the page as renewals do (`_reinit`): one that ran first
+    leaves another server in place, which the follow keeps, and one that comes
+    second restarts the server the follow put there."""
 
     def no_other_server() -> bool:
         # The renewal's own restart stops the server that asked before its last
@@ -258,16 +262,17 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
         from leaf.agents.clerk import queue
 
         queue(held["id"], [str(unready)], wake=True)
-    check_servable(page_dir)
-    running = running_server(page_dir)
-    held = page_claim(page_dir)
-    live = claim_is_active(held)
-    if running is None or running["server_id"] != server_id:
-        return
-    if running["lifetime"] == "session" and not live:
-        return
-    with restarting_server(page_dir, claim_harness(held) if live else None):
-        pass
+    with flocked(page_dir / INIT_LOCK):
+        check_servable(page_dir)
+        running = running_server(page_dir)
+        held = page_claim(page_dir)
+        live = claim_is_active(held)
+        if running is None or running["server_id"] != server_id:
+            return
+        if running["lifetime"] == "session" and not live:
+            return
+        with restarting_server(page_dir, claim_harness(held) if live else None):
+            pass
 
 
 def _reinit(

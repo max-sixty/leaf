@@ -1,5 +1,4 @@
-// Compiled from root-state.ts by build/typescript.mjs; edit that file.
-/* Runtime ownership for attributes and inline styles on the document roots.
+/* Compiled from root-state.ts by build/typescript.mjs; edit that file. */ /* Runtime ownership for attributes and inline styles on the document roots.
 
    Authored revisions may replace html and body attributes in place while the live
    runtime keeps the same elements. A runtime writer registers each value it sets, so
@@ -16,14 +15,16 @@
 
 // Bootstrap dresses sample roots before the module graph. Share those writers and
 // ownership registries with later runtime changes.
-export const setRuntimeRootAttribute = (...args) =>
-  window.lfRootState.setRuntimeRootAttribute(...args);
-export const setRuntimeRootStyle = (...args) =>
+export const setRuntimeRootAttribute                                           = (
+  ...args
+) => window.lfRootState.setRuntimeRootAttribute(...args);
+export const setRuntimeRootStyle                                       = (...args) =>
   window.lfRootState.setRuntimeRootStyle(...args);
-export const removeRuntimeRootStyle = (...args) =>
-  window.lfRootState.removeRuntimeRootStyle(...args);
+export const removeRuntimeRootStyle                                          = (
+  ...args
+) => window.lfRootState.removeRuntimeRootStyle(...args);
 
-export const runtimeRootState = (root) => ({
+export const runtimeRootState = (root             ) => ({
   attributes: window.lfRootState.attributes(root),
   styles: window.lfRootState.styles(root),
 });

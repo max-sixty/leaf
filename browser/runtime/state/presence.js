@@ -1,23 +1,24 @@
-// Compiled from presence.ts by build/typescript.mjs; edit that file.
-// Every timestamp the page renders was written by its server. Keep the browser's one
+/* Compiled from presence.ts by build/typescript.mjs; edit that file. */ // Every timestamp the page renders was written by its server. Keep the browser's one
 // measured offset here, beside the readings that depend on it, so no seat can
 // accidentally render against a second clock.
 import { computed, signal } from "/vendor/signals-core.js";
 import { tick } from "./version-signal.js";
+
+
 
 let clockSkew = 0;
 // A native dependency for the shared clock's temporal readings.
 const pulse = signal(0);
 // The moment a reading answers for while one made at a moment already past is read
 // again (`atClock`), else none.
-let pinned = null;
+let pinned                = null;
 const serverNow = () => pinned ?? Date.now() + clockSkew;
 // The calibrated server time now, as a reading made now answers for it.
 export const clockNow = () => serverNow();
 // `read` again at the moment `at`, as a standing preview reads its target again with the
 // clock it first read (annotations/preview.js), so a presentation whose only change is the clock
 // changes nothing it says: every clock reading inside answers for `at`.
-export function atClock(at, read) {
+export function atClock   (at        , read         )    {
   const was = pinned;
   pinned = at;
   try {
@@ -37,13 +38,15 @@ export const saidNow = () => new Date(serverNow()).toISOString();
 // time it shows by the rule it follows those by, and the shared tick wakes only the
 // paints whose answers changed. The callback receives the calibrated server-now
 // milliseconds used by the comparison.
-export const clockValue = (read) =>
+export const clockValue =    (read                    ) =>
   computed(() => {
     pulse.value;
     return read(serverNow());
   }).value;
 
-export async function tickClock(reportError) {
+export async function tickClock(
+  reportError                                               ,
+) {
   try {
     tick(pulse);
   } catch (error) {
@@ -51,7 +54,7 @@ export async function tickClock(reportError) {
   }
 }
 
-export const observeServerNow = (now) => {
+export const observeServerNow = (now                           ) => {
   if (now) clockSkew = Date.parse(now) - Date.now();
 };
 // How long ago a server timestamp was, rounded to its nearest unit, in the one wording
@@ -59,16 +62,16 @@ export const observeServerNow = (now) => {
 // `lf-age` draws (age.js), and `shortAgo` where a seat has room for the figure alone, so
 // two seats never give one moment two different ages. A timestamp that names no moment
 // has no age.
-const age = (ts, compact) =>
+const age = (ts                           , compact         ) =>
   clockValue((now) => {
     const then = Date.parse(ts ?? "");
     return Number.isNaN(then) ? "" : ageWords(elapsed(then, now), compact);
   });
-export const ago = (ts) => age(ts, false);
-export const shortAgo = (ts) => age(ts, true);
+export const ago = (ts                           ) => age(ts, false);
+export const shortAgo = (ts                           ) => age(ts, true);
 // The figure and unit of an age, none under 45 seconds. The rounded figure picks the
 // unit, so 59 minutes and 40 seconds reads "1h", never "60m".
-const elapsed = (then, now) => {
+const elapsed = (then        , now        )                                   => {
   const secs = Math.max(0, (now - then) / 1000);
   if (secs < 45) return null;
   const minutes = Math.round(secs / 60);
@@ -76,7 +79,7 @@ const elapsed = (then, now) => {
   const hours = Math.round(secs / 3600);
   return hours < 24 ? [hours, "h"] : [Math.round(secs / 86400), "d"];
 };
-const ageWords = (span, compact) =>
+const ageWords = (span                            , compact         ) =>
   span ? `${span[0]}${span[1]}${compact ? "" : " ago"}` : compact ? "now" : "just now";
 
 // A time of day as the reader's platform writes it: its locale's hour cycle, in the
@@ -84,14 +87,14 @@ const ageWords = (span, compact) =>
 // the dates below. A reader checks a time against their own clock, calendar and logs,
 // which already read that way. The instant is the server's, as written, so no skew
 // applies.
-export const timeOfDay = (at) =>
+export const timeOfDay = (at               ) =>
   new Date(at).toLocaleTimeString(undefined, { timeStyle: "short" });
 
 // The clock time behind an age or a time, with its weekday, date and zone, named as
 // briefly as the platform names it: "Sat, Aug 15, 2026, 2:02 PM PT". An age says how
 // long ago, and a reader checking a message against a commit, a meeting or a log line
 // needs when.
-export function clockTime(ts) {
+export function clockTime(ts                           ) {
   const at = new Date(ts ?? NaN);
   if (Number.isNaN(at.getTime())) return "";
   return at.toLocaleString(undefined, {
@@ -106,7 +109,7 @@ export function clockTime(ts) {
 }
 // The reader's calendar day an instant falls on, counted in days, so consecutive days
 // differ by one.
-const dayOf = (at) =>
+const dayOf = (at      ) =>
   Math.round(Date.UTC(at.getFullYear(), at.getMonth(), at.getDate()) / 86400000);
 
 // When a message was said. Within the hour, how long ago ("just now", "12m ago"),
@@ -117,7 +120,9 @@ const dayOf = (at) =>
 // now"), and an age past the hour rounds to hours or days, so replies hours apart
 // both read "1d ago" a day later. Each time names its own day, so one read alone, as
 // below the first message scrolled away, is never taken for today's.
-export function saidAt(ts) {
+export function saidAt(
+  ts                           ,
+)                                       {
   const at = new Date(ts ?? NaN);
   if (Number.isNaN(at.getTime())) return null;
   const recent = clockValue((now) => {
@@ -142,7 +147,7 @@ export function saidAt(ts) {
 // instant its element holds, a `<time>` or an `lf-age`, so every one the page draws
 // declares one function and holds its instant once, in `datetime`, where the platform
 // keeps it.
-export function agePreview() {
+export function agePreview(             )                 {
   const at = clockTime(this.getAttribute("datetime"));
   return at ? { name: at } : null;
 }
@@ -150,11 +155,11 @@ export function agePreview() {
 // How long working may go unheard before it reads as quiet. The server's activity fold
 // owns the number and serves it beside `now`; until a state has arrived nothing is
 // quiet, since there is no served clock to measure the silence against either.
-let workingGrace = null;
-export const observeWorkingGrace = (ms) => {
+let workingGrace                = null;
+export const observeWorkingGrace = (ms        ) => {
   workingGrace = ms;
 };
-export const quietSince = (ts) =>
+export const quietSince = (ts                           ) =>
   clockValue(
     (now) =>
       workingGrace !== null && !!ts && now - new Date(ts).getTime() >= workingGrace,
@@ -167,9 +172,9 @@ export const quietSince = (ts) =>
 // answer can next change without any file moving, or Infinity when none is timed. A
 // neighbour's needs no clock here: its own server republishes its row at its
 // transition, which moves the pages reading the news names (host/live-leaves.js).
-export const activityTransitionAt = (state) => {
+export const activityTransitionAt = (state                    ) => {
   const at = state?.activity.next_transition_at;
   return at ? Date.parse(at) : Infinity;
 };
-export const activityTransitionDue = (state) =>
+export const activityTransitionDue = (state                    ) =>
   serverNow() >= activityTransitionAt(state);

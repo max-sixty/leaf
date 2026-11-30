@@ -1,5 +1,4 @@
-// Compiled from input.ts by build/typescript.mjs; edit that file.
-// One helper wires every durable composition surface: the general box, each per-thread
+/* Compiled from input.ts by build/typescript.mjs; edit that file. */ // One helper wires every durable composition surface: the general box, each per-thread
 // reply, the compact anchored composer, and composition boxes contributed by widgets.
 // `wireInput` gives every such text field one input contract: persist each edit, keep the
 // action button and placeholder current, prevent parallel submissions of one local
@@ -55,18 +54,19 @@
 // passage's comment box alike, and a passed error waits in the leaf's menu.
 //
 // One Effect UI component draws the box's frame, its shelf and its controls
-// (field-frame.js, `CompositionFrame`), mounted for the box's life into a seat that
-// stands where the editor stood, and Send in the group a caller seats it in
-// (`SendSeat`). This module is their owner: it reads the draft, the page and the
+// (field-frame.js, `CompositionFrame`), mounted into a seat that stands where the editor
+// stood, and Send in the group a caller seats it in (`SendSeat`). They stand while the
+// box does: a box that leaves the page lets them go and draws them anew as it comes
+// back, unless its owner keeps it for the page's life (`lasting`), so the box reads
+// their nodes when it is asked for them (`sync.composition`, `sync.button`). This module is their owner: it reads the draft, the page and the
 // caller's options into props in one paint, and decides what each press the components
 // report does. The editor is the box's own node, which the frame adopts and never draws,
 // so no paint replaces its words, caret or history. A paint follows every signal it
 // reads, focus and errors included, and runs once in each microtask that asks for it, as
 // a Lit view's update did, so a script's changes paint once, as they end; the box's own
 // changes ask too (`refresh`). A box out of the document follows nothing and paints as
-// it comes back. The frame, its Send and its microphone stand for the box's life, so
-// this module declares their keys and Send's preview on them once, after the first
-// draw.
+// it comes back. The frame declares the keys of the box and its microphone on the nodes
+// it draws for them (dom/keyboard/scopes.js, `DeclareKeys`), each time it draws them.
 // The placeholder's rich words and the box's press at rest are still drawn with Lit
 // into the editor's slots.
 import { capitalized, counted } from "../../lib/words.js";
@@ -101,6 +101,11 @@ import {
   SendSeat,
 } from "./field-frame.js";
 
+
+
+
+
+
 import { html, render, nothing } from "/vendor/lit.js";
 import { Equal } from "/vendor/effect-ui.js";
 import { signal, computed, effect, untracked } from "/vendor/signals-core.js";
@@ -125,25 +130,50 @@ import { sizeObserver } from "../../lib/frame-pass.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { PRESS } from "../../lib/keys.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
 const INPUT_DRAFT = Symbol("composition draft");
 
 // Another tab's copy of a drawing is a different object holding the same strokes.
-const sameDrawing = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+const sameDrawing = (a                , b                ) =>
+  a === b || JSON.stringify(a) === JSON.stringify(b);
 let thumbnailVersion = 0;
 
 // A wired field's visible value omits generated image Markdown. Readers outside
 // this module ask through this seam for the complete draft; an unwired box keeps
 // its ordinary value.
-export const draftOf = (ta) => ta?.[INPUT_DRAFT]?.value() ?? ta?.value ?? "";
+export const draftOf = (
+  ta
+
+
+               ,
+) => ta?.[INPUT_DRAFT]?.value() ?? ta?.value ?? "";
 // Ask a wired field to paint again, as its own `sync()` does, where what its hint or
 // name reads has changed and the caller holds the field rather than its wiring.
-export const syncInput = (ta) => ta?.[INPUT_DRAFT]?.();
+export const syncInput = (
+  ta                                                              ,
+) => ta?.[INPUT_DRAFT]?.();
 // Whether the user writes in a wired box (the module header).
-export const writesIn = (ta) => Boolean(ta?.[INPUT_DRAFT]?.writing());
+export const writesIn = (
+  ta                                                              ,
+) => Boolean(ta?.[INPUT_DRAFT]?.writing());
 // Whether a wired box takes no words now (`closed`), as the panel's field while a
 // stance stands. It asks `closed` rather than `readOnly`, which an upload in flight
 // also sets on a box that `c` may still move to another passage.
-export const takesNoWords = (ta) => Boolean(ta?.[INPUT_DRAFT]?.closed());
+export const takesNoWords = (
+  ta                                                              ,
+) => Boolean(ta?.[INPUT_DRAFT]?.closed());
 // A box shows the key that enters it: in its placeholder while it is empty, and once its words cover the placeholder, as a draft's
 // do, in its own corner before Send, over the words as Send stands (`.lf-compose-key`,
 // response.css). So a box the user isn't in says how to get back into its words, as a
@@ -157,13 +187,16 @@ export const takesNoWords = (ta) => Boolean(ta?.[INPUT_DRAFT]?.closed());
 // words cover its placeholder and the caret isn't in them. The key is the comment key
 // (annotations/composing/surface.js, `coveredEntry`); a box focus stands on lends it
 // `text.enter`'s instead (below).
-export const coveredBox = (ta) => ta?.[INPUT_DRAFT]?.covered() ?? null;
-// Whether an error stands at a box, which says it there; the panel's dot marks only
-// those that stand nowhere. A box that stops showing the words passes its errors, so a
-// standing one is always on screen.
-export const standsAtItsBox = (error) => {
-  const subject = error.subject;
-  return Boolean(subject?.[INPUT_DRAFT]) && !error.passed;
+export const coveredBox = (
+  ta                                                              ,
+) => ta?.[INPUT_DRAFT]?.covered() ?? null;
+// Whether an error stands at a box, which says it there on the cover its frame draws;
+// the panel's dot marks only those that stand nowhere. A box that stops showing the
+// words passes its errors, so a standing one is always on screen.
+export const standsAtItsBox = (error             ) => {
+  const subject                                                               =
+    error.subject;
+  return Boolean(subject?.[INPUT_DRAFT]?.composition().field) && !error.passed;
 };
 // A box's own press at rest (`enters`, `BoxPress`), at its placeholder's far end, the
 // field's `end` slot (text-field.js), as the entering word and its key are, so it
@@ -171,14 +204,14 @@ export const standsAtItsBox = (error) => {
 // the caret and focus where they are, and the press keeps the notice that offers it
 // (transport/notifications.js, `keepsNotice`). The keyboard's route is the press's own command
 // and a finger's is this, so it takes no tab stop.
-const pressAtRest = (press, keys) =>
+const pressAtRest = (press          , keys                   ) =>
   html`<span
     slot="end"
     ${selectableOffered("button", "lf-compose-press", "inline")}
     data-lf-hint
     tabindex="-1"
     ${keepsNotice()}
-    @mousedown=${(event) => event.preventDefault()}
+    @mousedown=${(event            ) => event.preventDefault()}
     @click=${press.run}
     ><span class="lf-compose-press-word">${press.word}</span>${
       keys.length ? keySequenceTemplate(keySequenceModel(neutralSteps(keys))) : nothing
@@ -188,17 +221,24 @@ const pressAtRest = (press, keys) =>
 // Boot binds one input owner to the app's upload command and contextual-hint
 // reading. Fields keep those capabilities for their lifetime; importing this module
 // never installs or replaces application callbacks.
-export function createCompositionInputs({ uploadMedia, inputHint }) {
+export function createCompositionInputs({
+  uploadMedia,
+  inputHint,
+}
+
+
+ ) {
   // Contextual destinations include geometry the application reads in its repaint.
   // Publish those two values; each field reads them with its other reactive inputs.
-  const hintedBox = signal(null);
+  const hintedBox                         = signal(null);
   const hintLabel = signal("");
   // A box's press stands only while a key of its would make it
   // (dom/keyboard/control-keys.js, `commandKeysNow`), which the dispatcher decides from
   // focus and the keys' liveness rather than from anything a box reads, so this frame
   // reads each offered press again, as it gives every box the comment key's
   // destination, and repaints a box whose press now reads otherwise than it drew.
-  const pressing = new Map();
+  const pressing                                                              =
+    new Map();
   const publishInputHint = () => {
     const hint = inputHint();
     hintedBox.value = hint?.box ?? null;
@@ -212,7 +252,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
   // option, names that action, and one whose action turns on what the box holds, as an
   // emptied rewrite deletes its message, answers both as it stands.
   function wireInput(
-    ta,
+    ta            ,
     {
       hint,
       // A structured visual hint can mark the exact words its owner observes. It
@@ -255,7 +295,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       altLabel = null,
       // `true` to take an attached image; otherwise the sentence the user is told instead.
       // True, or why the box takes no image.
-      allowsMedia = () => true,
+      allowsMedia = (() => true)                       ,
       busy = () => false,
       hasContent = (raw) => Boolean(raw),
       // A box whose draft can carry a drawing: `read` returns it or null, `replace` puts
@@ -272,7 +312,15 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       // where and as the message draws them (`.lf-msg-media`), in the field under its
       // words and each whole, rather than in a new draft's shelf over the field.
       sentMedia = false,
-    },
+      // Nodes of the caller's own that stand in the field beside the words, as the
+      // floating composer's Other responses does, which the frame holds after the editor
+      // in each field it draws.
+      fieldNodes = [],
+      // A box its owner keeps for the page's life, as the floating composer and the
+      // panel's own field are, keeps its views while it stands out of the page; any
+      // other box lets them go as it leaves and draws them again as it comes back.
+      lasting = false,
+    }              ,
   ) {
     // The seat the frame draws in, where the editor stood, which takes no box of its
     // own (response.css).
@@ -298,7 +346,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     const sendBindings = () => (oneLine ? ["Enter", "Mod+Enter"] : submitBindings());
     const sendKey = () => sendBindings().slice(0, 1).map(spell).join("");
     // Where Return sends a box that holds lines, Shift+Return makes one.
-    const lineKeyOf = (sendKeys) =>
+    const lineKeyOf = (sendKeys        ) =>
       sendKeys === spell("Enter") && !oneLine ? spell("Shift+Enter") : "";
     // A rewrite's Send draws in a seat of its own after the group's own controls, as
     // its Discard, which takes no box of its own.
@@ -307,6 +355,8 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       sendSeat.className = "lf-compose-seat";
       submitIn?.append(sendSeat);
     }
+    // The box's own nodes the frame's field holds: the editor, then the caller's.
+    const fieldHolds = [ta, ...fieldNodes];
     let composing = false;
     // Firefox lacks speech recognition; WebKit has it only under its prefix.
     const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
@@ -315,16 +365,17 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     const offersDictation = Boolean(
       Recognition && actionWord() === "send" && !submitIn,
     );
-    let dictation = null;
+    let dictation                                            = null;
     let loadingDictation = false;
     let dictationGeneration = 0;
     let loadingFailure = "";
-    let stopDictationRevision = null;
+    let stopDictationRevision                      = null;
     const dictationPhase = () =>
       loadingDictation ? "starting" : (dictation?.phase ?? "idle");
     // A signal, so a reader of `writesIn` outside the box hears a dictation end.
     const dictating = signal(false);
-    const writing = () => focusInBox.value || dictating.value;
+    // The editor stands beside the seat where the frame failed to draw (`holdOut`).
+    const writing = () => focusedHere.value || focusInBox.value || dictating.value;
     const dictationStatus = () =>
       loadingDictation
         ? "Starting microphone…"
@@ -336,9 +387,9 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       focusDestination(ta, "move", { caret: [end, end] });
     };
     const held = () => busy() || inputError.value !== null;
-    let attachedMedia = [];
+    let attachedMedia           = [];
     const draftValue = () => writeAttachedMedia(ta.value, attachedMedia);
-    const removeMedia = (index) => {
+    const removeMedia = (index        ) => {
       attachedMedia.splice(index, 1);
       draftChanged();
       rememberWriting(ta);
@@ -352,9 +403,9 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     // the box from outside is where its history stands rather than a step in it: a draft
     // loaded whole (`hydrate`), or one the box takes up afresh (`sync.arrive`), so no step
     // reaches across drafts or takes back another tab's change.
-    let shelfSeen = null;
+    let shelfSeen                                                               = null;
     let arrivals = 0;
-    const putDrawing =
+    const putDrawing                                                       =
       drawing &&
       ((drawn) => {
         shelfSeen = { drawing: drawn, media: [...attachedMedia] };
@@ -362,7 +413,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
         const strokes = drawn?.strokes.length ?? 0;
         announce(strokes ? `Drawing, ${counted(strokes, "stroke")}.` : "No drawing.");
       });
-    const putMedia = (media) => {
+    const putMedia = (media                   ) => {
       shelfSeen = { drawing: drawing?.read() ?? null, media };
       attachedMedia = [...media];
       draftChanged();
@@ -399,7 +450,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
         focusDestination(ta, "return");
       },
     };
-    const hydrate = (value) => {
+    const hydrate = (value        ) => {
       cancelDictation();
       const restored = readAttachedMedia(value);
       attachedMedia = restored.paths;
@@ -437,11 +488,16 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     let watchedError = false;
     // The drawing's thumbnail, made once per drawing and target, and how far it has got
     // with the page behind its ink (drawing-context.js, `drawingThumbnail`).
-    let thumbnail = null;
-    const thumbnailOf = (drawn, target) => {
+    let thumbnail
+
+
+
+
+             = null;
+    const thumbnailOf = (drawn         , target                ) => {
       const record = JSON.stringify(drawn);
       if (thumbnail?.record !== record || thumbnail.target !== target) {
-        const made = {
+        const made                                = {
           record,
           target,
           context: "pending",
@@ -463,22 +519,24 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       };
     };
     // The frame and the rewrite's Send, mounted by the first paint.
-    let frame = null;
-    let seatedSend = null;
+    let frame                                       = null;
+    let seatedSend                                      = null;
     // The picture `addMedia` attached to a sent message since the last paint, which the
     // next paint's draw brings into view while the attachment is still the user's latest
     // word (`mayReveal`).
-    let revealing = null;
-    // A frame that fails takes its nodes away, so the editor, words and all, goes back
-    // where the seat stands.
-    const mountFrame = (props) =>
-      mountChrome(CompositionFrame, props, seat, {
-        onEmit: heard,
-        onFailure: () => seat.parentNode && move(seat.parentNode, ta, seat),
-      });
-    const mountSend = (props, into) =>
+    let revealing                                                     = null;
+    // A frame that fails, or goes with a box that leaves the page, takes its nodes
+    // away, so the box's own nodes, the editor with its words among them, go back where
+    // the seat stands, which a frame drawn again takes them from.
+    const holdOut = () => {
+      const parent = seat.parentNode;
+      if (parent) for (const node of fieldHolds) move(parent, node, seat);
+    };
+    const mountFrame = (props            ) =>
+      mountChrome(CompositionFrame, props, seat, { onEmit: heard, onFailure: holdOut });
+    const mountSend = (props           , into         ) =>
       mountChrome(SendSeat, props, into, { onEmit: () => pressed() });
-    function heard(event) {
+    function heard(event                ) {
       if (event._tag === "RequestedSend") pressed(event.alternate);
       else if (event._tag === "RequestedUncover") uncover();
       else if (event._tag === "RequestedRemoveMedia") removeMedia(event.index);
@@ -489,7 +547,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     // that the draw hid or took away hands them back to the words (`held`, taken before
     // the paint gave the draw its props), and the keys the draw's controls carry are
     // painted again.
-    const afterPaint = (held) =>
+    const afterPaint = (held                              ) =>
       afterDraw(() => {
         held?.(ta);
         paintKeysWithin(seat);
@@ -520,7 +578,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       const entering = suffix && typeof offered === "string" ? offered : "";
       // What a press says at rest: its word and the keys that would make it now, or
       // nothing where none would (`enters`).
-      const said = (reading) =>
+      const said = (reading          ) =>
         reading.keys.length ? [reading.word, ...reading.keys].join(" ") : "";
       const pressText = press ? said(press) : "";
       // The press as drawn, whose keys its owner reads at each ask, so the recheck
@@ -584,7 +642,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       const corner = cornerAtRest() || writing();
       const micShown =
         offersDictation && !shut && (phase !== "idle" || (!hasWords && corner));
-      const sendProps = {
+      const sendProps            = {
         label: sendLabel(),
         action: actionWord(),
         className: sendClass,
@@ -598,8 +656,8 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       };
       const drawn = drawing?.read() ?? null;
       const altWord = typeof altLabel === "function" ? altLabel() : altLabel;
-      const props = {
-        editor: ta,
+      const props             = {
+        nodes: fieldHolds,
         send: submitIn ? null : sendProps,
         words: hasWords,
         sentMedia,
@@ -645,7 +703,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     // in the document, and paints as it comes back.
     let connected = false;
     let asked = false;
-    let following = null;
+    let following                      = null;
     const repaint = () => {
       asked = false;
       // A script that asked for the box and then took it out of the document leaves
@@ -687,7 +745,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     // Emptying a box that way would leave an image in a box the runtime then reads as
     // still holding something — the box would say "draft kept" over a comment it just
     // sent, and the picture would ride into the next passage's draft.
-    const sync = () => refresh();
+    const sync            = () => refresh();
     // Closing belongs to each surface's existing owner, rather than a DOM observer
     // guessing whether a hidden field is merely outside the viewport.
     sync.cancelDictation = cancelDictation;
@@ -709,11 +767,28 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     // together, as the store holds it. Writing .value moves a focused caret to its end, so a
     // value the box already holds is left where it is — which is what lets another tab's
     // notification, a reopened composer, and a mirrored panel box all say it unconditionally.
-    sync.load = (value) => {
+    sync.load = (value        ) => {
       if (draftValue() !== value) hydrate(value);
       if (!value) ownWords = false;
       refresh();
     };
+    // The frame's nodes as its latest draw left them, read when asked, since the frame
+    // draws them again as the box comes back, and one that failed to draw has none. The
+    // frame is the seat, which stands where the editor stood.
+    const drawnField = () =>
+      seat.querySelector             (
+        ":scope > leaf-composition-field > .lf-compose-field",
+      );
+    sync.composition = () => ({ field: drawnField(), frame: seat });
+    sync.covered = () => {
+      const field = focused() !== ta && hasContent(draftValue()) ? drawnField() : null;
+      const key = field?.querySelector             (":scope > .lf-compose-key");
+      return field && key ? { frame: field, key } : null;
+    };
+    sync.button = () =>
+      (sendSeat ?? drawnField())?.querySelector                   (
+        "button.lf-compose-submit",
+      ) ?? null;
     ta[INPUT_DRAFT] = sync;
     // The keys the frame answers while the user stands on it rather than in its words, as
     // a walk's stop at a kept comment leaves them (features/anchor-travel.js, `onFrame`):
@@ -726,7 +801,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     // from the box the user is reading; and the words greyed until the caret enters,
     // which reads as a placeholder. The frame declares them from its key (field-frame.js,
     // `DeclareKeys`).
-    const boxKeys = (key) => {
+    const boxKeys               = (key) => {
       const box = key.parentElement ?? key;
       return {
         at: box,
@@ -797,7 +872,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       dictation.start();
     };
     // The microphone's press, which the frame declares on the microphone it draws.
-    const dictateKeys = (mic) => ({
+    const dictateKeys               = (mic) => ({
       at: mic,
       title: "Dictation",
       rows: [
@@ -883,7 +958,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     // thumbnail it ends in belong to the rendering of the gesture that attached them
     // (base/rendering.js, `holdRendering`), so the box moves for the thumbnail as for the
     // user's own change rather than for news (dom/box-motion.js, "Whose change it is").
-    sync.addMedia = async (images) => {
+    sync.addMedia = async (images                 ) => {
       if (images.length) passErrorsAt(ta);
       if (!images.length || sending || uploading || held()) return false;
       cancelDictation();
@@ -1016,9 +1091,9 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     // The box's first paint draws its controls at once, since wiring declares their
     // keys, names its send button and placeholder, and keeps the focus bookkeeping if a
     // caller wires one the user is already in. A box in the document paints as it
-    // starts following; one wired out of it paints once here. It comes last, after what
-    // keeps and sends the user's words, so a frame that fails to draw, which leaves the
-    // editor where it stood, leaves those words kept and sendable.
+    // starts following, and one wired out of it as it arrives, so a box its owner
+    // discards before it ever stands mounts nothing. A lasting box paints at once
+    // wherever it stands, since its owner reads its controls before placing it.
     recordMedia();
     whileConnected(seat, (signal) => {
       coarsePointer.addEventListener("change", refresh, { signal });
@@ -1027,26 +1102,19 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       return () => {
         connected = false;
         repaint();
+        // Every view the box mounted goes with it, unless the box lasts, and the
+        // paint that brings it back mounts them again.
+        if (!lasting) {
+          holdOut();
+          for (const mounted of [frame, seatedSend]) mounted?.close();
+          frame = seatedSend = null;
+        }
         watchError.disconnect();
         watchedError = false;
         passErrorsAt(ta);
       };
     });
-    if (!frame) untracked(paint);
-    const visualField = seat.querySelector(
-      ":scope > leaf-composition-field > div.lf-compose-field",
-    );
-    if (!visualField) throw new Error("Composition frame has no field frame");
-    // The frame is the seat, which stands where the editor stood.
-    sync.composition = () => ({ field: visualField, frame: seat });
-    const boxKey = visualField.querySelector(":scope > .lf-compose-key");
-    if (!boxKey) throw new Error("Composition frame has no box key");
-    sync.covered = () =>
-      focused() !== ta && hasContent(draftValue())
-        ? { frame: visualField, key: boxKey }
-        : null;
-    const sendBtn = (sendSeat ?? visualField).querySelector("button.lf-compose-submit");
-    sync.button = sendBtn;
+    if (!frame && lasting) untracked(paint);
     return sync;
 
     function cancelDictation() {

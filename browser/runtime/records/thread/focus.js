@@ -1,5 +1,4 @@
-// Compiled from focus.ts by build/typescript.mjs; edit that file.
-/* Focus readings shared by thread paint and commands. */
+/* Compiled from focus.ts by build/typescript.mjs; edit that file. */ /* Focus readings shared by thread paint and commands. */
 import {
   drawn,
   focusDestination,
@@ -19,8 +18,19 @@ import { threadKey } from "../../state/thread/model.js";
 import { replyControlDestination, replyIsEditing, replyThreadKey } from "./replies.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 
+
+
+
+
+
+
+
+
+
+
+
 // A drawn thread's root is where the user is on it.
-export function focusThread(thread, cause) {
+export function focusThread(thread         , cause                   ) {
   focusDestination(thread, cause);
 }
 
@@ -45,12 +55,12 @@ export function focusThread(thread, cause) {
 // panel's field shows the move's notice and its press back
 // (records/thread/threads-in-panel.js), which a caret in the reply would cover, and where a
 // second `p` moves it back. Words the user left in the reply stay there for `c`.
-export const openingPart = ({ moved } = {}) => {
+export const openingPart = ({ moved }                     = {})                     => {
   if (moved !== undefined) return replyIsEditing(moved) ? "reply" : "thread";
   return pressLed() && !coarsePointer.matches ? "reply" : "thread";
 };
 
-export const threadReplyInput = (thread) => {
+export const threadReplyInput = (thread                            ) => {
   const input = thread && threadPart(thread, "reply");
   return input && shownBox(input).height ? input : null;
 };
@@ -59,7 +69,12 @@ export const threadReplyInput = (thread) => {
 // thread), or the message `message` names, else the thread where the drawing gives the
 // message no row of its own, as it gives a later reaction or a step of the agent's
 // work (transcript.js).
-export function threadFocusDestination(thread, options = {}) {
+export function threadFocusDestination(
+  thread         ,
+  options
+
+                                                           = {},
+) {
   if (options.part === "message")
     return thread.querySelector(messageWithId(options.message)) ?? thread;
   return (
@@ -77,7 +92,8 @@ export function focusedThreadTarget() {
 // seat on the page — with a control inside one standing in it too. Climbing from the
 // inner focus reaches a seat a widget stages in its shadow tree. A walk asks the same of
 // the node its origin was read from (`threadIn`).
-export const threadIn = (node) => closestAcross(node ?? null, THREAD);
+export const threadIn = (node                         ) =>
+  closestAcross(node ?? null, THREAD);
 export const heldThread = () => threadIn(focused());
 
 // Its logged id.
@@ -92,7 +108,7 @@ const heldThreadId = () => drawnThreadId(heldThread());
 // the press ends, when the current location repaint reads focus again. This is current location as drawn,
 // which lags focus across a press; a command acts on the held thread (`heldThreadId`).
 // The press is focus.js's (`onPress`), which ends it every way it can end.
-let pressed = null;
+let pressed                = null;
 let release = 0;
 function releasePress() {
   if (!pressed || release) return;
@@ -102,7 +118,7 @@ function releasePress() {
     repaint();
   });
 }
-onPress((start) => {
+onPress((start                           ) => {
   if (start.button !== 0) return null;
   pressed = heldThreadId();
   return releasePress;
@@ -115,13 +131,13 @@ export const currentLocationThreadId = () => heldThreadId() ?? pressed;
 // along only while a reply is being written in it (`replyIsEditing`): carrying the
 // caret would otherwise open a card that settlement closed again, over a box the user
 // never began in, as the empty box an opening leaves.
-const mayReplyTo = (id, intent) =>
+const mayReplyTo = (id        , intent            ) =>
   restrictUserIntent(intent, () => {
     const thread = threadNamed(id);
     return Boolean(thread && (!thread.resolved || replyIsEditing(threadKey(thread))));
   });
 // Whether the thread `id` names stands open.
-const standsOpen = (id) => {
+const standsOpen = (id        ) => {
   const thread = threadNamed(id);
   return Boolean(thread && !thread.resolved);
 };
@@ -159,10 +175,13 @@ const standsOpen = (id) => {
 // (`carryingThreadPlace`): a surface closing under the user meanwhile, as the margin card
 // does when its thread goes back to a widget, places no one, and the step decides.
 export async function replyDestination(
-  id,
-  open,
-  intent,
-  { destination = (thread) => threadPart(thread, "reply"), scroll = true } = {},
+  id        ,
+  open            ,
+  intent            ,
+  {
+    destination = (thread) => threadPart(thread, "reply"),
+    scroll = true,
+  }                                                                          = {},
 ) {
   const mayReply = mayReplyTo(id, intent);
   if (!mayReply()) return null;
@@ -182,20 +201,25 @@ export async function replyDestination(
 // placed them already, and a travel taking them to the thread lands them itself
 // (features/anchor-travel.js, `travellingTo`), as when a press on a closed file's marker opens
 // the file and the thread leaves the marker for a seat beside its line.
-async function threadDestination(id, open, may, travellingTo) {
+async function threadDestination(
+  id        ,
+  open            ,
+  may            ,
+  travellingTo                         ,
+) {
   const at = focused();
   if (travellingTo(id) || (at && at !== document.body && drawn(at))) return null;
   const shown = await open(id, { part: "thread", intent: may });
   return shown instanceof Element && focused() === shown && may() ? shown : null;
 }
 
-const carried = new WeakSet();
-let carrying = null;
+const carried = new WeakSet         ();
+let carrying                      = null;
 // A seat can appear later in the pass, after its former margin card closes. The
 // close must defer its landing while the thread and the user's intent still stand;
 // `may` checks for the new seat only when the pass chooses its destination. A reply
 // goes on in any thread still present, a resolved one included.
-export const carryingThreadPlace = (node) => {
+export const carryingThreadPlace = (node                            ) => {
   const place = carrying;
   return Boolean(
     place &&
@@ -203,7 +227,18 @@ export const carryingThreadPlace = (node) => {
     (place.reply ? place.may() : place.intent() && standsOpen(place.id)),
   );
 };
-export function holdThreadPlace(open, { threadAt, seated, travellingTo }) {
+export function holdThreadPlace(
+  open            ,
+  {
+    threadAt,
+    seated,
+    travellingTo,
+  }
+
+
+
+   ,
+) {
   carrying = null;
   const held = holdCurrentLocation();
   const node = held?.node;

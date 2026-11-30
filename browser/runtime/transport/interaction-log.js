@@ -1,5 +1,4 @@
-// Compiled from interaction-log.ts by build/typescript.mjs; edit that file.
-/* One diagnostic record of this tab's browser input. The page event log remains the
+/* Compiled from interaction-log.ts by build/typescript.mjs; edit that file. */ /* One diagnostic record of this tab's browser input. The page event log remains the
    authority for decisions; this stream explains the gestures that led to them.
    Every observation is bounded; oversized content records an omission. Rows carry
    the document's monotonic clock and visibility. A session names
@@ -17,7 +16,8 @@ const url = PAGE_ROOT !== null ? new URL("api/interaction", PAGE_ROOT).href : nu
 const root = PAGE_ROOT !== null ? new URL(PAGE_ROOT).pathname.replace(/\/$/, "") : "";
 const session = randomId();
 
-const queue = [];
+
+const queue                      = [];
 // Bound the tab's diagnostic backlog during an outage. Repeated observations
 // yield first; the remaining sequence gaps make any loss visible to a reader.
 const MAX_PENDING_ENTRIES = 512;
@@ -43,24 +43,24 @@ const nodeIdentity = objectIds();
 let nextSequence = 0;
 let sending = false;
 let inFlightCount = 0;
-let scheduled = null;
+let scheduled                                       = null;
 
 const timestamp = () => new Date().toISOString();
-const pagePath = (pathname) =>
+const pagePath = (pathname        ) =>
   pathname === root || pathname === `${root}/`
     ? "/"
     : pathname.startsWith(`${root}/`)
       ? pathname.slice(root.length)
       : pathname;
 
-function locator(node) {
+function locator(node         ) {
   const id = node.id ? `#${node.id}` : "";
   const name = node.getAttribute("name");
   const named = name ? `[name=${JSON.stringify(name)}]` : "";
   return `${node.localName}${id}${named}`;
 }
 
-function targetValue(target) {
+function targetValue(target                         ) {
   if (target instanceof window.HTMLInputElement) {
     if (target.type === "checkbox" || target.type === "radio")
       return { checked: target.checked, value: target.value };
@@ -77,10 +77,10 @@ function targetValue(target) {
   return {};
 }
 
-function describe(event) {
+function describe(event                                                     ) {
   const path = event.composedPath();
   const elements = path.filter((node) => node instanceof Element).slice(0, 8);
-  const entry = {
+  const entry              = {
     type: event.type,
     target: elements.map(locator),
     nodes: elements.map(nodeIdentity),
@@ -88,7 +88,7 @@ function describe(event) {
   };
   const target = path[0];
   const control = path.find(
-    (node) =>
+    (node)                  =>
       node instanceof Element &&
       node.matches(`button, a, summary, input, select, ${TEXT_BOX}, [role=button]`),
   );
@@ -190,7 +190,7 @@ function describe(event) {
 /** Fields seen as password fields, whatever their type now. */
 const secretFields = new WeakSet();
 
-function schedule(delay = 250) {
+function schedule(delay         = 250) {
   if (scheduled !== null || sending || !queue.length) return;
   scheduled = setTimeout(() => {
     scheduled = null;
@@ -198,7 +198,7 @@ function schedule(delay = 250) {
   }, delay);
 }
 
-function append(row) {
+function append(row                   ) {
   if (queue.length >= MAX_PENDING_ENTRIES) {
     let evict = queue.findIndex(
       (entry, index) => index >= inFlightCount && entry.repetitive,
@@ -213,7 +213,7 @@ function append(row) {
   queue.push(row);
 }
 
-function enqueue(entry) {
+function enqueue(entry             ) {
   if (url === null) return;
   const common = {
     observed_at: timestamp(),
@@ -239,7 +239,7 @@ function enqueue(entry) {
   schedule();
 }
 
-function batch(start, maxBytes) {
+function batch(start        , maxBytes        ) {
   const prefix = `{"session":${JSON.stringify(session)},"entries":[`;
   let bytes = encoder.encode(prefix).length + 2;
   let count = 0;
@@ -258,7 +258,7 @@ function batch(start, maxBytes) {
   };
 }
 
-function post(body, destination, keepalive) {
+function post(body        , destination        , keepalive         ) {
   // Beacon always includes credentials; explicit fetch semantics also work from
   // an opaque sample, whose capability URL is its authority rather than cookies.
   return fetch(destination, {
@@ -301,7 +301,7 @@ async function flush() {
   }
 }
 
-export function recordInteraction(type, detail = {}) {
+export function recordInteraction(type        , detail                          = {}) {
   enqueue({ type, ...detail });
 }
 

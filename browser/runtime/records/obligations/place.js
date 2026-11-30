@@ -1,5 +1,4 @@
-// Compiled from place.ts by build/typescript.mjs; edit that file.
-/* The obligations the page holds or a region of it holds, the mechanical placement of an
+/* Compiled from place.ts by build/typescript.mjs; edit that file. */ /* The obligations the page holds or a region of it holds, the mechanical placement of an
    obligation in the current document, and the one rule for which obligations a region
    holds.
 
@@ -60,12 +59,24 @@ import { readPart } from "../../state/semantic-state.js";
 import { composedParentNode, under } from "../../lib/shadow-tree.js";
 import { kept, keptEach } from "../../state/kept.js";
 
+
+
+
+
+
 const pageObligations = readPart((root) => root.effective.obligations);
 /** The page's reading less its index, holding what one region holds, and whether the
  * region's markup asks the user something. */
 
+
+
+
+
+
 /** The page's obligations, or those `region` holds. */
-export function readObligations(region) {
+export function readObligations(
+  region       ,
+)                                                         {
   const page = pageObligations();
   if (region === undefined) return page;
   const all = heldBy(region, page.all);
@@ -86,10 +97,13 @@ const NOWHERE = Object.freeze({ source: null, context: null, node: null });
 
 // The element a widget's obligation answers at, whose commands answer it, and nothing
 // for any other kind's.
-export const obligationSource = (item) =>
+export const obligationSource = (item                                     ) =>
   item?.source.kind === "widget" ? elementById(item.source.id) : null;
 
-export function obligationPlace(item, items = readObligations().all) {
+export function obligationPlace(
+  item                                     ,
+  items                              = readObligations().all,
+) {
   if (item?.source.kind !== "widget") return NOWHERE;
   const source = obligationSource(item);
   const context = elementById(item.prompt.target);
@@ -103,8 +117,8 @@ export function obligationPlace(item, items = readObligations().all) {
 // The ids of the widget obligations each context holds, read once per inventory
 // (state/kept.js), so placing every obligation of an inventory costs one pass over it rather
 // than one per obligation.
-const contextsOf = keptEach((items) => {
-  const held = new Map();
+const contextsOf = keptEach((items                             ) => {
+  const held = new Map                            ();
   for (const { id, source, prompt } of items) {
     if (source.kind !== "widget") continue;
     const ids = held.get(prompt.target);
@@ -116,23 +130,26 @@ const contextsOf = keptEach((items) => {
 
 // Where a to-do's or an update's subject stands on the page: the element or widget it
 // names, and nowhere for the page as a whole or a thread.
-export const subjectPlace = (subject) =>
+export const subjectPlace = (subject               ) =>
   subject.kind === "page" || subject.kind === "thread" ? null : elementById(subject.id);
 
 // Whether an obligation still asks anything: a withdrawn one stands in no region.
-const live = (item) => item.outcome !== "dropped";
+const live = (item                  ) => item.outcome !== "dropped";
 
 // The obligations each of `regions` holds, in the order `items` lists them, filed in
 // one pass over the list rather than one per region.
-export function obligationsByRegion(regions, items) {
+export function obligationsByRegion(
+  regions                 ,
+  items                             ,
+) {
   const filed = filedAbove(items.filter(live), obligationSource);
   return new Map(regions.map((region) => [region, filed.get(region) ?? []]));
 }
 
 // `items` filed under each node above where each stands (`at`), in their order: each
 // climbs once to the top of the page, shadow trees included.
-function filedAbove(items, at) {
-  const filed = new Map();
+function filedAbove   (items              , at                          ) {
+  const filed = new Map           ();
   for (const item of items)
     for (let node = at(item); node; node = composedParentNode(node)) {
       const held = filed.get(node);
@@ -144,7 +161,7 @@ function filedAbove(items, at) {
 
 // The inventory's live widget obligations, those of the page's markup and those of a
 // message's, read once per inventory.
-const placed = keptEach((all) => {
+const placed = keptEach((all                             ) => {
   const widgets = all.filter((item) => item.source.kind === "widget" && live(item));
   return {
     onPage: widgets.filter((item) => item.thread === null),
@@ -153,15 +170,15 @@ const placed = keptEach((all) => {
 });
 // Each region's list is handed to every reader of the region, so it is frozen, as the
 // page's reading is.
-const filedOnPage = keptEach((all) => {
+const filedOnPage = keptEach((all                             ) => {
   const filed = filedAbove(placed(all).onPage, obligationSource);
   for (const held of filed.values()) Object.freeze(held);
   return filed;
 });
-const NONE = [];
+const NONE                              = [];
 
 // The obligations of `all` that `region` holds, in its order.
-function heldBy(region, all) {
+function heldBy(region      , all                             ) {
   const onPage = filedOnPage(all).get(region) ?? NONE;
   const inMessages = placed(all).inMessages.filter((item) =>
     under(obligationSource(item), region),
@@ -175,7 +192,7 @@ function heldBy(region, all) {
 // messages' (records/widget-descriptors.js), which change with each revision and each message
 // whose markup is captured.
 const captured = readPart((root) => root.document.descriptors);
-const asking = keptEach((widgets) => {
+const asking = keptEach((widgets                                       ) => {
   const declaring = [...widgets.values()].filter(
     ({ declaration }) => declaration.awaits !== undefined,
   );
@@ -191,6 +208,6 @@ const asking = keptEach((widgets) => {
 const askingOnPage = kept(() => filedAbove(asking(captured()).onPage, elementById));
 
 // Whether `region`'s markup holds a widget that asks the user something.
-const asks = (region) =>
+const asks = (region      ) =>
   askingOnPage().has(region) ||
   asking(captured()).inMessages.some((id) => under(elementById(id), region));

@@ -1,5 +1,4 @@
-// Compiled from versions-list.ts by build/typescript.mjs; edit that file.
-/* Versions, a view of the floating panel (panel/floating-panel.js, `VIEWS`). Where the
+/* Compiled from versions-list.ts by build/typescript.mjs; edit that file. */ /* Versions, a view of the floating panel (panel/floating-panel.js, `VIEWS`). Where the
    agent's latest save failed its check, it says first what the check found, which the
    error points here to read (features/version.js, `holdFailedSave`); then the versions
    the picker lists, each a press that travels there and says the note its stamp gave
@@ -52,6 +51,7 @@ const VersionsListProps = Schema.Struct({
   token: Schema.String,
 });
 
+
 const Show = {
   version: Schema.NullOr(Schema.Number),
   current: Schema.Boolean,
@@ -64,22 +64,25 @@ const VersionsListMessage = UiSchema.TaggedEnum({
   PressedCompare: Compare,
 });
 
+
+
 const VersionsListEvents = UiSchema.TaggedEnum({
   RequestedShow: Show,
   RequestedCompare: Compare,
 });
 
+
 const VersionView = (
-  h,
-  key,
-  version,
-  active,
-  name,
-  note,
-  current,
-  at,
-  comparable,
-  comparing,
+  h   ,
+  key        ,
+  version               ,
+  active         ,
+  name        ,
+  note               ,
+  current         ,
+  at         ,
+  comparable         ,
+  comparing         ,
 ) =>
   h.div
     .key(key)

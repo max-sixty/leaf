@@ -1,5 +1,4 @@
-// Compiled from markdown.ts by build/typescript.mjs; edit that file.
-/* Leaf's Markdown dialect: one reading of Markdown to HTML, in a message's reading and
+/* Compiled from markdown.ts by build/typescript.mjs; edit that file. */ /* Leaf's Markdown dialect: one reading of Markdown to HTML, in a message's reading and
    a file's (`renderMarkdown`), the words a rendering shows (`markdownWords`), and the
    source offset under a caret in a rendering (`markdownSourceOffset`). Python reads the
    same dialect (`leaf.source.passages.markdown_dialect`), and the shared case files
@@ -22,6 +21,8 @@
    paints again then. */
 import { alignText } from "./text-alignment.js";
 
+
+
 /** How a host writes the links and pictures a reading admits. `link(href)` gives
  * attributes for a link's opening tag, an `href` among them taking the written one's
  * place. `picture(image)` gives the node to write for an image the reading built: the
@@ -30,16 +31,50 @@ import { alignText } from "./text-alignment.js";
  * in `image.ownerDocument`: one from the live `document` would adopt the image there and
  * fetch its source. Only the markup of what `picture` returns is kept. */
 
-const escapeHtml = (text) =>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const escapeHtml = (text        ) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-const escapedSource = (text) => escapeHtml(text);
-let render = escapedSource;
-let renderInline = escapedSource;
-let renderAuthored = escapedSource;
-let renderFile = async (text) => escapedSource(text);
-let tokenize = null;
-let ready;
+const escapedSource = (text        ) => escapeHtml(text);
+let render                                                                   =
+  escapedSource;
+let renderInline                                                                   =
+  escapedSource;
+let renderAuthored                                                 = escapedSource;
+let renderFile                                    = async (text) => escapedSource(text);
+let tokenize
+
+         = null;
+let ready                           ;
 
 // `message` picks the reading. A message keeps each line break its writer typed, and
 // reads neither a line's leading spaces as code nor a `---` under a line as a heading's
@@ -51,8 +86,11 @@ let ready;
 // rather than its reader, four spaces after a blank line open code, and a line of `=`
 // or `-` underlines a heading. A Markdown body (`paintMarkdown`), such as a draft,
 // reads as a file.
-export const renderMarkdown = (text, links, message = true) =>
-  render(text, links, message);
+export const renderMarkdown = (
+  text        ,
+  links               ,
+  message          = true,
+) => render(text, links, message);
 // An agent's message holding HTML (`html` on its served message) reads as a message
 // that keeps the raw HTML in it, as Python checked it (`leaf.source.passages.message_markup`),
 // so it is for markup its caller has already checked. Every other reading shows a tag
@@ -61,7 +99,8 @@ export const renderMarkdown = (text, links, message = true) =>
 // write to. Rejected: a widget's block running past blank lines to its closing tag,
 // and a `<code>` holding its words as written, since no author knows either rule from
 // Markdown.
-export const renderAuthoredMarkdown = (text, links) => renderAuthored(text, links);
+export const renderAuthoredMarkdown = (text        , links               ) =>
+  renderAuthored(text, links);
 // A Markdown file with the HTML its author wrote, so a README's folds, pictures, styles
 // and centred headers draw. DOMPurify's defaults take out what would run script, which
 // would act as the user on the page, and elements HTML doesn't define, such as Leaf's
@@ -76,12 +115,15 @@ export const renderAuthoredMarkdown = (text, links) => renderAuthored(text, link
 // a page control, or take the tab elsewhere with a form, as a link can. Only a
 // document of its own would stop that, and comments couldn't reach inside one; a list
 // of tags to forbid would stop some of it and leave the rest, as GitHub's did.
-export async function markdownFileFragment(text, links) {
+export async function markdownFileFragment(
+  text        ,
+  links               ,
+)                            {
   const parsed = document.createElement("template");
   parsed.innerHTML = await renderFile(text);
   for (const link of parsed.content.querySelectorAll("a[href]"))
     for (const [name, value] of Object.entries(
-      links.link?.(link.getAttribute("href")) ?? {},
+      links.link?.(link.getAttribute("href")          ) ?? {},
     ))
       link.setAttribute(name, value);
   // An image of an HTML `<picture>` stays its own, since its sources choose among
@@ -101,7 +143,7 @@ export async function markdownFileFragment(text, links) {
 // text: an excerpt, a label, a passage. Until the parser lands they are the source.
 // With `imageAlt`, an image counts as the words its control is named by, its alt text,
 // else Image.
-export function renderedWords(html, imageAlt = false) {
+export function renderedWords(html        , imageAlt          = false) {
   const parsed = document.createElement("template");
   parsed.innerHTML = html;
   return fragmentWords(parsed.content, imageAlt);
@@ -109,7 +151,10 @@ export function renderedWords(html, imageAlt = false) {
 
 // Read a disposable fragment so excerpts and caret coordinates count the same
 // semantic breaks, including a break with no formatting text node after it.
-function fragmentWords(fragment, imageAlt = false) {
+function fragmentWords(
+  fragment                                ,
+  imageAlt          = false,
+) {
   for (const br of fragment.querySelectorAll("br"))
     br.replaceWith(document.createTextNode("\n"));
   if (imageAlt)
@@ -120,12 +165,19 @@ function fragmentWords(fragment, imageAlt = false) {
 // A host's `links` change where a link or picture leads, never its words, so the words
 // take none.
 /** @param message the reading (`renderMarkdown`) */
-export const markdownWords = (text, message = true) =>
+export const markdownWords = (text        , message          = true) =>
   renderedWords(renderMarkdown(text, {}, message));
-export const renderInlineMarkdown = (text, links, message = true) =>
-  renderInline(text, links, message);
+export const renderInlineMarkdown = (
+  text        ,
+  links               ,
+  message          = true,
+) => renderInline(text, links, message);
 // Passage readings recognize the fragment's semantic <br> as visible separation.
-export function inlineMarkdownFragment(text, links, message = true) {
+export function inlineMarkdownFragment(
+  text        ,
+  links               ,
+  message          = true,
+) {
   const parsed = document.createElement("template");
   parsed.innerHTML = renderInlineMarkdown(text, links, message);
   return parsed.content;
@@ -140,7 +192,7 @@ export function inlineMarkdownFragment(text, links, message = true) {
 // as a Markdown file (`renderMarkdown`), as the server's prepaint draws it
 // (`leaf.source.passages.markdown_markup`) and the field editing it in place reads it
 // (annotations/composing/field-editor.js, `read`).
-export function paintMarkdown(element, source, links) {
+export function paintMarkdown(element         , source        , links               ) {
   if (element.getAttribute("data-lf-source-words") === source) return;
   const markup = renderMarkdown(source, links, false);
   if (markdownReady()) element.setAttribute("data-lf-source-words", source);
@@ -152,7 +204,13 @@ const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 // Align within the parser's declared block span, rather than reimplement its block
 // normalization. That normalization can both remove prefixes and expand a tab into
 // spaces. The shared lossless aligner maps either transformation back to source.
-function inlineSourcePositions(source, raw, at, limit, cell) {
+function inlineSourcePositions(
+  source        ,
+  raw        ,
+  at        ,
+  limit        ,
+  cell         ,
+) {
   // A verbatim block ends with its words, past the opening markers. A cell's words are
   // the first on its row past the cell before it, spelled with a `\` before each `|`:
   // the table reads `\|` as a pipe in a cell's words, and a bare `|` as one between
@@ -187,7 +245,7 @@ function inlineSourcePositions(source, raw, at, limit, cell) {
 
 /** Native parser offsets become editor coordinates only through this boundary. An
  * invalid offset must fail here rather than reach a caret as undefined or NaN. */
-function parserItem(values, index) {
+function parserItem   (values              , index        )    {
   const value = values[index];
   if (value === undefined)
     throw new Error(
@@ -196,27 +254,82 @@ function parserItem(values, index) {
   return value;
 }
 
-const isInlineToken = (token) => token.type === "inline";
-/** After source_content, inline tokens carry their original words through the remaining core passes. */
-const isPositionedInline = (token) => token.type === "inline";
-const hasSourceSpan = (token) => token.lfSource?.source !== undefined;
+const isInlineToken = (
+  token             ,
 
-const isBeforeLinkifiedInline = (token) => token.type === "inline";
-const isBeforeJoinedInline = (token) => token.type === "inline";
+
+
+
+) => token.type === "inline";
+/** After source_content, inline tokens carry their original words through the remaining core passes. */
+const isPositionedInline = (
+  token             ,
+
+
+
+
+
+) => token.type === "inline";
+const hasSourceSpan = (
+  token             ,
+)                                                                                  =>
+  token.lfSource?.source !== undefined;
+
+const isBeforeLinkifiedInline = (
+  token             ,
+
+
+
+
+) => token.type === "inline";
+const isBeforeJoinedInline = (
+  token             ,
+
+
+
+
+) => token.type === "inline";
 
 // Native parser tokens, each located in the exact source. Opening inline tokens carry
 // the paired construct's whole span and the span of its words for editor decoration.
 // Native block rules record markers before container prefixes are restored. Their
 // line-relative spans survive newline normalization when mapped onto the source.
 
+
+
+
+
+
+
+
+
 /** Source metadata supplied by the native block producers and the completed placement pass. */
 
-export const isBlockPlacement = (placed, type) => placed.token.type === type;
+
+
+
+
+
+
+
+
+
+
+
+export const isBlockPlacement =                                 (
+  placed             ,
+  type   ,
+)                                                                                   =>
+  placed.token.type === type;
 
 /** @param message the reading (`renderMarkdown`)
  * @param html whether the reading keeps the source's HTML (`markdownFileFragment`)
  *   rather than showing its tags as words */
-export function placedMarkdownTokens(source, message = true, html = false) {
+export function placedMarkdownTokens(
+  source        ,
+  message          = true,
+  html          = false,
+)                {
   const tokens = markdownTokens(source, message, html);
   if (!tokens) return [];
   const starts = [0];
@@ -225,14 +338,14 @@ export function placedMarkdownTokens(source, message = true, html = false) {
     if (source[at] === "\r" || source[at] === "\n") starts.push(at + 1);
   }
   starts.push(source.length);
-  const found = [];
+  const found                = [];
   // The blockquotes and list items open around the token, outermost first. Only their
   // markers can stand on an inline's first line, so an inline reads these rather than
   // every block placed before it.
-  const open = [];
+  const open                         = [];
   let inlineAt = 0;
-  let previous;
-  let row = null;
+  let previous                         ;
+  let row                          = null;
   for (const token of tokens) {
     const before = previous;
     previous = token;
@@ -242,7 +355,7 @@ export function placedMarkdownTokens(source, message = true, html = false) {
     const from = map ? parserItem(starts, map[0]) : 0;
     const to = map ? parserItem(starts, map[1]) : source.length;
     if (!isPositionedInline(token)) {
-      const placed =
+      const placed                     =
         token.map && (token.nesting === 1 || BLOCK_LEAVES.has(token.type))
           ? {
               token,
@@ -288,14 +401,14 @@ export function placedMarkdownTokens(source, message = true, html = false) {
       to,
       before?.type === "td_open" || before?.type === "th_open",
     );
-    const stack = [];
+    const stack                                                  = [];
     for (const child of token.children) {
       if (!hasSourceSpan(child)) continue;
       let [a, b] = child.lfSource.source;
       if (child.nesting === 1) {
         if (child.markup && child.markup !== "linkify" && child.markup !== "autolink")
           a = b - child.markup.length;
-        const placed = {
+        const placed                                              = {
           token: child,
           from: parserItem(positions, a),
           to: parserItem(positions, b),
@@ -355,7 +468,13 @@ export function placedMarkdownTokens(source, message = true, html = false) {
 // rendering: one that keeps the file's HTML (`markdownFileFragment`), or one that shows
 // its tags as words (`paintMarkdown`). Placement parses the source as that rendering
 // did, so the HTML's words, and the Markdown it wraps, stand in the order drawn.
-export function markdownSourceOffset(body, source, node, offset, html) {
+export function markdownSourceOffset(
+  body             ,
+  source        ,
+  node      ,
+  offset        ,
+  html         ,
+) {
   if (!body.contains(node)) return null;
   const range = document.createRange();
   range.selectNodeContents(body);
@@ -382,7 +501,7 @@ export function markdownSourceOffset(body, source, node, offset, html) {
       // character's at a text's start, else the previous one's.
       const drawn = token.type === "html_block" && htmlText(source.slice(begin, to));
       const text = drawn ? drawn.text : source.slice(begin, to);
-      const place = (index) =>
+      const place = (index        ) =>
         begin +
         (!drawn
           ? index
@@ -427,11 +546,11 @@ const HTML_READING =
 // also reads `</br>` as, as a line break. For each character of `text`, `starts` holds
 // where in the span it starts and `ends` where it ends, so a caret between two
 // characters can stand on either one's line, wherever markup puts the other.
-function htmlText(span) {
+function htmlText(span        )                                                     {
   let text = "";
-  const starts = [];
-  const ends = [];
-  const read = (words, start, end) => {
+  const starts           = [];
+  const ends           = [];
+  const read = (words        , start        , end        ) => {
     text += words;
     for (let at = 0; at < words.length; at++) {
       starts.push(start);
@@ -453,7 +572,7 @@ function htmlText(span) {
 }
 
 /** Where the line after the one holding `at` starts. */
-function lineAfter(source, at) {
+function lineAfter(source        , at        ) {
   const ending = /\r\n|\r|\n/g;
   ending.lastIndex = at;
   return ending.exec(source) ? ending.lastIndex : source.length;
@@ -466,7 +585,7 @@ export const markdownReady = () => render !== escapedSource;
 
 const WEB_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 
-function admittedUrl(href) {
+function admittedUrl(href                        ) {
   if (href === null) return null;
   href = String(href);
   if (href.startsWith("#")) return href;
@@ -476,7 +595,7 @@ function admittedUrl(href) {
 }
 
 const probe = document.createElement("template");
-function renderedElement(markup, tag) {
+function renderedElement(markup        , tag        ) {
   probe.innerHTML = markup;
   const element = probe.content.firstElementChild;
   if (!element || element.localName !== tag)
@@ -486,15 +605,16 @@ function renderedElement(markup, tag) {
 
 // Native Markdown tokens are the editor's reading, too. Link admission annotates the
 // opening token before it reaches either renderer, so both draw the same safe label.
-const markdownTokens = (text, message, html) => tokenize?.(text, message, html) ?? null;
+const markdownTokens = (text        , message         , html         ) =>
+  tokenize?.(text, message, html) ?? null;
 
 // Source spans are recorded where the parser consumes them, before its presentation
 // passes join text tokens or recognize bare links. No second Markdown grammar lives
 // here: the same native rules decide the renderer's constructs and the editor's.
-function sourcePositions(markdown) {
+function sourcePositions(markdown            ) {
   const NativeState = markdown.inline.State;
   markdown.inline.State = class extends NativeState {
-    sourcePendingFrom = null;
+    sourcePendingFrom                = null;
     pushPending() {
       const from = this.sourcePendingFrom ?? this.pos - this.pending.length;
       const to = from + this.pending.length;
@@ -503,7 +623,7 @@ function sourcePositions(markdown) {
       this.sourcePendingFrom = null;
       return token;
     }
-    push(...args) {
+    push(...args                                 ) {
       const token = super.push(...args);
       token.lfSource = { ...token.lfSource, sourceAt: this.pos };
       return token;
@@ -511,24 +631,28 @@ function sourcePositions(markdown) {
   };
   const nativeRules = markdown.inline.ruler.getRules.bind(markdown.inline.ruler);
 
-  const wrapped = new WeakMap();
+  const wrapped                                  = new WeakMap();
   markdown.inline.ruler.getRules = (chain) =>
     nativeRules(chain).map((rule) => {
       const known = wrapped.get(rule);
       if (known) return known;
-      const instrumented = (state, silent) => {
+      const instrumented             = (state, silent) => {
         const from = state.pos;
         const pendingFrom = from - state.pending.length;
         if (!silent && !state.pending) state.sourcePendingFrom = from;
         const count = state.tokens.length;
         const ok = rule(state, silent);
         if (!ok || silent) return ok;
-        const emitted = state.tokens
-          .slice(count)
-          .filter((token) => !token.lfSource?.source);
+        const emitted = state.tokens.slice(count).filter(
+          (
+            token,
+
+
+          ) => !token.lfSource?.source,
+        );
         let delimiterAt = from;
         for (const token of emitted) {
-          let span = [from, state.pos];
+          let span                   = [from, state.pos];
           if (token.type === "text" && emitted.every((item) => item.type === "text")) {
             span = [delimiterAt, delimiterAt + token.content.length];
             delimiterAt = span[1];
@@ -578,10 +702,10 @@ function sourcePositions(markdown) {
     });
   // Joining is a parser optimization. Preserve the first source coordinate when it
   // merges several native text tokens into their final survivor.
-  const keepJoined = (before, after) => {
+  const keepJoined = (before                 , after               ) => {
     const alive = new Set(after);
-    let first = null;
-    let spelled = [];
+    let first                          = null;
+    let spelled                             = [];
     for (const { token, source, spellings } of before) {
       spelled.push(...spellings);
       // Emphasis combines two delimiter tokens and erases the spare text token.
@@ -596,7 +720,7 @@ function sourcePositions(markdown) {
       }
     }
   };
-  const snapshot = (tokens) =>
+  const snapshot = (tokens               )                  =>
     tokens.map((token) => ({
       token,
       source: token.lfSource?.source,
@@ -652,7 +776,7 @@ function sourcePositions(markdown) {
         const before = inline.lfSource.beforeLinks;
         let at = 0;
         let textAt = 0;
-        let link = null;
+        let link                   = null;
         for (const token of inline.children) {
           if (token.lfSource?.source || before[at]?.token === token) {
             while (at < before.length && parserItem(before, at).token !== token) at++;
@@ -667,7 +791,7 @@ function sourcePositions(markdown) {
           }
           const original = before[at];
           if (!original?.source) continue;
-          let span;
+          let span                  ;
           if (token.type === "link_open") {
             link =
               original.links.find(
@@ -718,14 +842,15 @@ function sourcePositions(markdown) {
 
 // A render's `links` ride in the parser's per-render `env`, which markdown-it hands
 // every rule, the nested renders of an image's label included.
-const linksOf = (env) => env?.links;
+const linksOf = (env         )                            =>
+  (env                                         )?.links;
 
 // The blocks the parser emits whole, with no opening and closing pair.
 const BLOCK_LEAVES = new Set(["fence", "code_block", "hr", "html_block"]);
 
 // Each code span between a text's closing `$` and the next text's opening one, before
 // text joining, while an escaped `\$` is still a token of its own.
-function inlineFormulas(state) {
+function inlineFormulas(state           ) {
   for (const block of state.tokens) {
     if (!isInlineToken(block)) continue;
     const children = block.children;
@@ -758,7 +883,7 @@ function inlineFormulas(state) {
 
 // The sanitizer of a file's HTML (`markdownFileFragment`), loaded for the first file
 // that holds some (`holdsHtml`).
-let purifier;
+let purifier                                ;
 const sanitizer = () =>
   (purifier ??= import("/vendor/purify.esm.js").then(
     ({ DOMPurify }) => DOMPurify,
@@ -769,14 +894,18 @@ const sanitizer = () =>
     },
   ));
 
-const holdsHtml = (token) =>
+const holdsHtml = (token             )          =>
   token.type === "html_block" ||
   token.type === "html_inline" ||
   Boolean(token.children?.some(holdsHtml));
 
 // The parser for a reading (`renderMarkdown`, `renderAuthoredMarkdown`), which
 // passages.py reads the same (`markdown_dialect`).
-export function makeMarkdown(module, message, html = false) {
+export function makeMarkdown(
+  module                                             ,
+  message         ,
+  html          = false,
+) {
   const markdown = new module.MarkdownIt({
     html,
     breaks: message,
@@ -837,8 +966,8 @@ export function makeMarkdown(module, message, html = false) {
   // Parse unsafe destinations to retain their visible labels. This owner strips the
   // destinations before HTML exists; there is no active unsafe intermediate markup.
   markdown.validateLink = () => true;
-  const admitLinks = (tokens) => {
-    const links = [];
+  const admitLinks = (tokens               )       => {
+    const links                    = [];
     for (const token of tokens) {
       if (token.type === "link_open") {
         const url = admittedUrl(token.attrGet("href"));
@@ -891,24 +1020,26 @@ export function makeMarkdown(module, message, html = false) {
     const picture = linksOf(env)?.picture;
     // The image stands in the parser's inert template document, where its source
     // isn't fetched, and only the markup of what `picture` returns is kept.
-    return picture ? picture(renderedElement(markup, "img")).outerHTML : markup;
+    return picture
+      ? picture(renderedElement(markup, "img")                    ).outerHTML
+      : markup;
   };
   return markdown;
 }
 
-export function loadMarkdown(onError = null) {
+export function loadMarkdown(onError                                    = null) {
   const attempt = (ready ??= import("/vendor/markdown-it.esm.js").then((module) => {
     const markdown = makeMarkdown(module, true);
-    let file;
-    const dialect = (message) =>
+    let file                        ;
+    const dialect = (message                     ) =>
       message ? markdown : (file ??= makeMarkdown(module, false));
     render = (text, links, message) => dialect(message).render(text, { links });
     renderInline = (text, links, message) =>
       dialect(message).renderInline(text, { links });
-    let authored;
+    let authored                        ;
     renderAuthored = (text, links) =>
       (authored ??= makeMarkdown(module, true, true)).render(text, { links });
-    let fileHtml;
+    let fileHtml                        ;
     renderFile = async (text) => {
       const parser = (fileHtml ??= makeMarkdown(module, false, true));
       const env = { links: {} };
@@ -918,7 +1049,7 @@ export function loadMarkdown(onError = null) {
         ? (await sanitizer()).sanitize(markup, { ALLOW_DATA_ATTR: false })
         : markup;
     };
-    const positioned = new Map();
+    const positioned                          = new Map();
     tokenize = (text, message, html) => {
       let parser = positioned.get(`${message} ${html}`);
       if (!parser) {

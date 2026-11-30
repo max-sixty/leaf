@@ -1,5 +1,4 @@
-// Compiled from state-feed.ts by build/typescript.mjs; edit that file.
-/* The page's ear: the state reads, finite freshness reads that say when to ask, the heartbeat
+/* Compiled from state-feed.ts by build/typescript.mjs; edit that file. */ /* The page's ear: the state reads, finite freshness reads that say when to ask, the heartbeat
    that re-applies what the page holds, and the phase the answers leave it in. A
    freshness read also names the reading of the machine's other pages, which it hands to
    their list (live-leaves.js, `hearPages`) and never compares with the page's own; a
@@ -45,6 +44,9 @@ import {
   sessionIsActive,
 } from "../transport/layer-client.js";
 
+
+
+
 // The answer, decoded, with nothing applied yet: `{state, fault}`, with `state` null
 // where nothing answered, and `fault` the live server's words where it answered with
 // an error of its own.
@@ -55,7 +57,10 @@ import {
 // waits on a frame and on whatever a module does during one — and an ear that waited
 // for that would stop hearing. The page would then go silent for a reason none of its
 // news is about, which is a wedge rather than a delay: nothing else would ever ask.
-async function readState() {
+async function readState()
+
+
+   {
   countTraffic("asked");
   try {
     if (offlineInteractive) return { state: await offlineState(), fault: null };
@@ -101,7 +106,7 @@ async function readState() {
     } catch {
       return NOTHING;
     }
-    const state = JSON.parse(text);
+    const state              = JSON.parse(text);
     return { state: completeState(state, held), fault: null };
   } finally {
     // Heard once the read has ended whichever way: the body in hand, or nothing.
@@ -144,14 +149,20 @@ export function createStateFeed({
   invalidateDom,
   receiveState,
   prepareActivation,
-}) {
+}
+
+
+
+
+
+ ) {
   let readAnswered = false;
   // What the page has adopted or has in hand, and so needs no read for.
   const readingInHand = () => stateInHand()?.reading ?? null;
 
   // A read that did not land: the page asks again on the next tick and says why. A fault
   // its producer already reported (a paint, a state application) is reported once.
-  function failed(error) {
+  function failed(error         ) {
     readAnswered = false;
     reportCarried(error, `read failed`);
     applicationState.setReach({ reach: "broken" });
@@ -169,7 +180,7 @@ export function createStateFeed({
 
   // What the page does with an answer that brought no state, and the server's `fault`
   // where it said why.
-  async function readNothing(fault = null) {
+  async function readNothing(fault                = null) {
     readAnswered = false;
     if (runtime.statePhase === "waiting") applicationState.setPhase("offline");
     if (fault !== null) applicationState.setReach({ reach: "faulted", fault });
@@ -210,7 +221,10 @@ export function createStateFeed({
     }
   }
 
-  function startFeed(present, initialRead = beginRead()) {
+  function startFeed(
+    present                               ,
+    initialRead = beginRead(),
+  ) {
     // Upgrade has already opened reading and commenting. Authoritative presentation
     // waits for an actual answer; elapsed time cannot turn an unanswered read offline.
     const readAndPresent = async () => {
@@ -247,7 +261,7 @@ export function createStateFeed({
     // What the trailing read is for: the news a look heard while the slot was held,
     // null when a tick or a failed look asked for no reading in particular, and
     // undefined while nothing waits.
-    let queued;
+    let queued                           ;
     let applyingReads = 0;
     // Give the read slot back, and start the trailing read a tick or freshness answer
     // queued behind the read that held it, unless the answer that read just handed in
@@ -309,7 +323,7 @@ export function createStateFeed({
       }
     };
     /** @param observed the news that asks, if a look heard it */
-    const item = (observed = null) => {
+    const item = (observed                = null) => {
       if (reading) {
         queued = queued === null || observed === null ? null : observed;
         return;
@@ -323,12 +337,12 @@ export function createStateFeed({
     // this document's visible-page lease; hidden documents cancel it and stop asking.
     const pageIsVisible = () => document.visibilityState !== "hidden";
     let feedStarted = false;
-    let listening = null;
-    let freshness = null;
+    let listening                         = null;
+    let freshness                = null;
     // What the page had in hand when the last look heard the news name another
     // reading, or null when the two agreed. The page may hold no reading yet.
-    let crossed = null;
-    let nextLook;
+    let crossed                                 = null;
+    let nextLook                                           ;
     const stopListening = () => {
       clearTimeout(nextLook);
       nextLook = undefined;
@@ -356,7 +370,11 @@ export function createStateFeed({
           if (!admitResponse(response))
             throw new Error("news belongs to another delivery");
           if (!response.ok) throw new Error(`news returned HTTP ${response.status}`);
-          const { reading: observed, pages, drafts } = await response.json();
+          const {
+            reading: observed,
+            pages,
+            drafts,
+          }                   = await response.json();
           if (listening === interval) {
             // The machine's other pages, and the user's drafts, each followed on its own.
             hearPages(pages);

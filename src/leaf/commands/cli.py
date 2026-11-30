@@ -30,7 +30,7 @@ import click
 
 from leaf.base.machine import sandbox_refusal
 from leaf.base.schema import WAIT_BATCH_OUTPUT_INSTRUCTION
-from leaf.base.state import PLUGIN_ROOT, main
+from leaf.base.state import PLUGIN_ROOT
 from leaf.pages.render_gate.browser import VARIABLES as BROWSER_VARIABLES
 from leaf.source.registry.kernel import title_limit
 
@@ -314,23 +314,37 @@ def cli() -> None:
 
 @cli.command(cls=PrintsItself, hidden=True)
 @click.option("--harness", required=True)
-@click.option("--if-claimed", is_flag=True, expose_value=False)
+@click.option("--if-claimed", is_flag=True)
 @click.option("--watch", is_flag=True)
 @click.option("--pages", is_flag=True)
 @click.option("--fork", is_flag=True)
-def hook(harness: str, watch: bool, pages: bool, fork: bool) -> None:
+def hook(harness: str, if_claimed: bool, watch: bool, pages: bool, fork: bool) -> None:
     """Answer a native harness hook from its JSON payload on stdin."""
     if watch + pages + fork > 1:
         raise click.UsageError("--watch, --pages and --fork are mutually exclusive")
     from leaf.commands.hooks import main
 
-    main(harness, watch=watch, pages=pages, fork=fork)
+    main(harness, if_claimed=if_claimed, watch=watch, pages=pages, fork=fork)
 
 
 @cli.command(cls=PrintsItself, hidden=True)
 def session_end() -> None:
     """End the harness instance named by the JSON payload on stdin."""
-    main()
+    from leaf.base.state import end_harness_instance
+    from leaf.commands.hooks import read_payload
+
+    payload = read_payload()
+    if payload.get("hook_event_name") == "SessionEnd":
+        end_harness_instance(payload.get("session_id") or "")
+
+
+@cli.command(cls=PrintsItself, hidden=True)
+@click.option("--harness", required=True)
+def mcp(harness: str) -> None:
+    """Run Leaf's stdio MCP server for `harness`."""
+    from leaf.agents.mcp_tool import main as mcp_main
+
+    mcp_main(harness)
 
 
 @cli.group(hidden=True)

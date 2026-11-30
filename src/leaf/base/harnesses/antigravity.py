@@ -125,6 +125,17 @@ class AntigravityHarness(EnvironmentHarness):
     inference = "antigravity"
 
     @classmethod
+    def mcp_meta_env(cls, meta: dict) -> dict[str, str]:
+        extra: dict[str, str] = {}
+        if conv := meta.get("antigravity.google/conversation_id"):
+            extra["ANTIGRAVITY_CONVERSATION_ID"] = str(conv)
+        if artifacts := meta.get("antigravity.google/artifacts_dir"):
+            path = Path(str(artifacts))
+            if path.parent.name == "brain":
+                extra["ANTIGRAVITY_APP_DATA_DIR"] = str(path.parent.parent)
+        return extra
+
+    @classmethod
     def frame_ancestors(cls) -> tuple[str, ...]:
         """Exact framing origins published by the live Desktop App sidecar."""
         app = antigravity_app_endpoint()

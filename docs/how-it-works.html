@@ -4541,9 +4541,12 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
                   href="https://github.com/max-sixty/leaf/blob/main/src/leaf/base/state.py"
                   ><code>src/leaf/base/state.py</code></a
                 >: the turn a <code>leaf</code> command acts in, the session's whoever
-                ran it, a fork subagent included (<code>acting_turn</code>), and the
-                subagent's tool boundary Leaf's hooks skip
-                (<code>worker_tool_batch</code>).
+                ran it, a fork subagent included (<code>acting_turn</code>);
+                <a
+                  href="https://github.com/max-sixty/leaf/blob/main/src/leaf/commands/hooks.py"
+                  ><code>src/leaf/commands/hooks.py</code></a
+                >
+                skips the subagent's tool boundary (<code>worker_tool_batch</code>).
               </li>
               <li id="source-clerk">
                 <a

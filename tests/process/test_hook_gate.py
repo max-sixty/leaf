@@ -1,13 +1,18 @@
-"""Hooks registered `--if-claimed` (`bin/leaf`): those the launcher answers
-without starting Leaf, in unclaimed sessions and for worker tool batches, and
-the pages follower, which ends with the signal that stopped it."""
+"""Hooks registered `--if-claimed`: those `hooks.main` returns early from in
+unclaimed sessions and for worker tool batches, and the pages follower, which ends
+with the signal that stopped it."""
 
 import json
 import os
 import signal
 import subprocess
 
-from interact_support import ROOT, STATED_TIMEOUT
+from interact_support import (
+    ROOT,
+    STATED_TIMEOUT,
+    append_carried_log_record,
+    record_claim,
+)
 
 from leaf.base import service as service_model
 from leaf.base import state as state_model
@@ -33,7 +38,7 @@ def hook(event: str, session: str, cwd) -> None:
 
 def test_claude_code_runs_the_whole_hook_once_its_session_claims(page_dir, tmp_path):
     """Claude Code runs Leaf's turn and tool hooks in every session the plugin is
-    installed in, and most never use Leaf, so the launcher skips them until the
+    installed in, and most never use Leaf, so `--if-claimed` returns early until the
     session claims. The hook before a `leaf` command opens the turn the skipped
     prompt hook would have, a claim joins it, and the session's Stop hook then
     runs in full and closes it. A `leaf.py` in the session's working directory
@@ -69,11 +74,13 @@ def test_claude_code_runs_the_whole_hook_once_its_session_claims(page_dir, tmp_p
     assert turn_record_2["turn_closed"] is not None
 
 
-def test_worker_batch_skips_uv_even_when_parent_holds_a_page(claimed, tmp_path):
-    """Ignored worker batches need no project sync or managed Leaf imports."""
-    uv = tmp_path / "uv"
-    uv.write_text("#!/bin/sh\nexit 72\n")
-    uv.chmod(0o755)
+def test_worker_batch_is_ignored_even_when_parent_holds_a_page(claimed):
+    """A Claude Code worker PostToolBatch carries nothing even while the parent
+    session holds a claimed page with pending input, whereas the parent's own
+    PostToolBatch receives it."""
+    append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "from user"}
+    )
 
     def run(worker, *, harness="claude-code", event="PostToolBatch"):
         return subprocess.run(
@@ -85,7 +92,6 @@ def test_worker_batch_skips_uv_even_when_parent_holds_a_page(claimed, tmp_path):
                     **({"agent_id": "worker"} if worker else {}),
                 }
             ),
-            env={**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"]},
             capture_output=True,
             text=True,
             timeout=STATED_TIMEOUT,
@@ -95,11 +101,8 @@ def test_worker_batch_skips_uv_even_when_parent_holds_a_page(claimed, tmp_path):
     worker = run(True)
     assert (worker.returncode, worker.stdout, worker.stderr) == (0, "", "")
     parent = run(False)
-    assert parent.returncode == 72, (parent.stdout, parent.stderr)
-    prompt = run(True, event="UserPromptSubmit")
-    assert prompt.returncode == 72, (prompt.stdout, prompt.stderr)
-    codex = run(True, harness="codex")
-    assert codex.returncode == 72, (codex.stdout, codex.stderr)
+    assert parent.returncode == 0, parent.stderr
+    assert "from user" in parent.stdout
 
 
 def test_a_terminated_pages_follower_exits_with_its_signal(claimed, spawn):
@@ -127,23 +130,16 @@ def test_a_terminated_pages_follower_exits_with_its_signal(claimed, spawn):
     )
 
 
-def test_antigravity_if_claimed_gate_returns_valid_json_without_starting_uv(
-    page_dir, tmp_path
-):
+def test_antigravity_if_claimed_hook_returns_valid_json_without_writing_state(page_dir):
     """Antigravity runs `PreInvocation` and `Stop` with `--if-claimed`. In an
-    unclaimed conversation, the stdlib gate skips uv and prints valid Antigravity
-    JSON (`{}` for `PreInvocation`, `{"decision":"allow"}` for `Stop`). Once the
-    conversation claims a page, the gate hands off to uv."""
-    uv = tmp_path / "uv"
-    uv.write_text("#!/bin/sh\nexit 72\n")
-    uv.chmod(0o755)
-    env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"]}
+    unclaimed conversation, the hook returns valid Antigravity JSON (`{}` for
+    `PreInvocation`, `{"decision":"allow"}` for `Stop`) and writes no session files.
+    Once the conversation claims a page, the hook runs in full."""
 
     def run(event: str, session: str):
         return subprocess.run(
             [LAUNCHER, "hook", "--harness", "antigravity", "--if-claimed"],
             input=json.dumps({"hookEventName": event, "conversationId": session}),
-            env=env,
             capture_output=True,
             text=True,
             timeout=STATED_TIMEOUT,
@@ -157,14 +153,14 @@ def test_antigravity_if_claimed_gate_returns_valid_json_without_starting_uv(
     stop = run("Stop", "unclaimed-agy")
     assert (stop.returncode, stop.stderr) == (0, "")
     assert json.loads(stop.stdout) == {"decision": "allow"}
+    assert not state_model.hooks_ran("unclaimed-agy")
+    assert state_model.session_record("unclaimed-agy") is None
 
-    # Once a conversation claims a page (recording its claim under the state home),
-    # the gate passes PreInvocation and Stop through to uv.
     claimed_session = "claimed-agy"
-    from interact_support import record_claim
-
     record_claim(
         page_dir, id=claimed_session, harness="antigravity", agent="Antigravity"
     )
-    assert run("PreInvocation", claimed_session).returncode == 72
-    assert run("Stop", claimed_session).returncode == 72
+    claimed_pre = run("PreInvocation", claimed_session)
+    assert (claimed_pre.returncode, claimed_pre.stderr) == (0, "")
+    assert json.loads(claimed_pre.stdout) == {}
+    assert state_model.hooks_ran(claimed_session)

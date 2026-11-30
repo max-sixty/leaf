@@ -2942,7 +2942,7 @@ def clocked(browser):
 
 def dwelt(page, *timers):
     """Wait until the preview timers `timers` (`PREVIEW_TIMERS` in runtime/annotations/preview.js:
-    `DWELL` by default, `WARM`, `HOLD`) have run one after another and what they
+    `DWELL` by default, `LINGER`, `HOLD`) have run one after another and what they
     decided has drawn, whatever the machine's speed: the repaints that set them, then
     the page's clock run forward by their sum as the page's runtime states them, then
     the repaints they queued. The page's clock is installed (`clocked`, or on its

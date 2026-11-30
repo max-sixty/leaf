@@ -146,6 +146,7 @@ export const goToJumps = el("div", "lf-ui lf-go-to-jumps");
  * @typedef {Object} GoToOptions
  * @property {Pick<ReturnType<typeof import("../floating-panel.js").createFloatingPanel>["doors"], "threads" | "queue" | "agent" | "leaves">} doors
  * @property {(element: Element) => boolean} heldByStance
+ * @property {() => Element | DOMRect | null} [confirmAnchor]
  * @property {() => unknown} openPageMap
  * @property {() => readonly Command[]} directDestinations
  * @property {ReturnType<typeof import("../../features/anchor-travel.js").createAnchorTravel>["scrollToElement"]} scrollToElement
@@ -159,6 +160,7 @@ export const goToJumps = el("div", "lf-ui lf-go-to-jumps");
 export function createGoToSequence({
   doors,
   heldByStance,
+  confirmAnchor,
   openPageMap,
   directDestinations,
   scrollToElement,
@@ -769,6 +771,12 @@ export function createGoToSequence({
     },
   };
   const hints = createHintSession(hintOptions);
+  /** @param {string} binding */
+  const confirmKey = (binding) => {
+    const spelled = spell(binding);
+    if (!hints.confirm(spelled))
+      hints.confirmChord([...sequencePrefix(), spelled], confirmAnchor?.() ?? null);
+  };
 
   /** @param {boolean} on */
   function setGoToSequence(on) {
@@ -844,7 +852,7 @@ export function createGoToSequence({
   /** @type {import("../../dom/keyboard/bindings.js").Scope} */
   const GO_TO_SCOPE = {
     title: "Go to",
-    says: "Go to",
+    says: () => (targetFilter ? `Go to · ${targetFilter.words[1]}` : "Go to"),
     escape: "inner",
     root: () => document,
     reach: "with g armed",
@@ -895,6 +903,7 @@ export function createGoToSequence({
         when: () => atGoToTargets() && Boolean(focusedThreadTarget()),
         runKey: (binding) => {
           const thread = focusedThreadTarget();
+          confirmKey(binding);
           setGoToSequence(false);
           placeThreadEdge(thread, binding === "k" ? "start" : "end");
         },
@@ -906,7 +915,8 @@ export function createGoToSequence({
         keys: PAGE_RETURN_KEYS,
         title: "page",
         when: () => atGoToTargets(),
-        run: () => {
+        runKey: (binding) => {
+          confirmKey(binding);
           setGoToSequence(false);
           letGo();
         },
@@ -976,7 +986,7 @@ export function createGoToSequence({
             touch: false,
             when: () => atGoToTargets() && live(destination),
             runKey: (binding) => {
-              hints.confirm(spell(binding));
+              confirmKey(binding);
               setGoToSequence(false);
               commandRun(destination, binding)?.();
             },
@@ -1001,7 +1011,7 @@ export function createGoToSequence({
         runKey: (binding) => {
           const edge = PAGE_EDGES.find((one) => one.binding === binding);
           if (edge) {
-            hints.confirm(spell(binding));
+            confirmKey(binding);
             goToEdge(edge);
           }
         },

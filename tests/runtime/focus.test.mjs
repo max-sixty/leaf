@@ -636,6 +636,22 @@ test("a hold leaves a still-painted inert layer for its replacement", () => {
   assert.equal(focused(), other);
 });
 
+test("a widget's hold leaves the user on the frame they stand in, over the field they left", () => {
+  const { box, first } = scene();
+  const frame = document.createElement("iframe");
+  box.append(frame);
+  focusDestination(first, "move");
+  frame.focus();
+  // The field the user left is the place last heard of, as where they went on into a
+  // frame in a browser.
+  first.dispatchEvent(
+    new window.FocusEvent("focusout", { bubbles: true, composed: true }),
+  );
+  const restore = holdFocus(box, { key: "data-row", alike: false });
+  assert.equal(restore(box), true);
+  assert.equal(focused(), frame);
+});
+
 test("a keyed hold lands on the row keyed the same, or the nearest that survived", () => {
   scene();
   const list = document.createElement("ul");

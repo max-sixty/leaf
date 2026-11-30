@@ -1151,8 +1151,9 @@ export function createFloatingPanel({
   const status = () => statusReading() ?? CONNECTING;
   // Words drawn in their speakers' faces (base/voice.js), where the agent's sentence alone
   // carries response identity. Its renderer ref registers and retires that exact node
-  // with the shared exposure owner, wherever status stands: the field's placeholder
-  // slot, the menu, or the folded leaf's peek.
+  // with the shared exposure owner. This Lit form stands only while the panel's own Lit
+  // menu draws the status; the field's placeholder and the leaf's preview take the
+  // Effect UI form below (`statusNodes`).
   /** @param {import("../state/activity-words.js").Words} words */
   const statusParts = (words) =>
     [words].flat().map((part) => {
@@ -1178,11 +1179,12 @@ export function createFloatingPanel({
         >${part.text}</span
       >`;
     });
-  // The same words as the leaf's preview draws them, with its face's builder, the
-  // agent's sentence on a node whose exposure reports as the panel's own does.
-  /** @param {import("../state/activity-words.js").Words} words
-   * @returns {import("../base/preview-declaration.js").Draw} */
-  const previewedStatus = (words) => (h) =>
+  // The same words as an Effect UI view draws them, as the leaf's preview and the
+  // field's placeholder do, the agent's sentence on a node whose exposure reports as the
+  // panel's own does.
+  /** @param {import("/vendor/effect-ui.js").Html.H<never>} h
+   * @param {import("../state/activity-words.js").Words} words */
+  const statusNodes = (h, words) =>
     [words].flat().flatMap((part) =>
       typeof part === "string" || !part.source
         ? voicedNodes(h, part)
@@ -1204,8 +1206,8 @@ export function createFloatingPanel({
               .children(part.text),
           ],
     );
-  // Each node of the agent's sentence is observed while the preview draws it, and let
-  // go as it stops.
+  // Each node of the agent's sentence is observed while a view draws it, and let go as
+  // it stops.
   const ObserveFeedback = Mount.make(
     "FloatingPanel.observeFeedback",
     {
@@ -1230,6 +1232,20 @@ export function createFloatingPanel({
       ).pipe(Effect.ensuring(Effect.sync(() => stop?.())), Effect.as(Component.noop));
     },
   );
+  // Each field's drawing of what it says, made again only when what it says changes:
+  // its editor compares the drawing it is given as itself, so a new one at each paint
+  // would draw the words again.
+  /** @type {Map<string, {said: string, draw: import("../base/preview-declaration.js").Draw}>} */
+  const drawings = new Map();
+  /** @param {string} field @param {unknown} said @param {() => import("../base/preview-declaration.js").Draw} draw */
+  const drawnOnce = (field, said, draw) => {
+    const words = JSON.stringify(said);
+    const kept = drawings.get(field);
+    if (kept?.said === words) return kept.draw;
+    const made = draw();
+    drawings.set(field, { said: words, draw: made });
+    return made;
+  };
   // The trail of views open above the row, innermost last; empty at rest. It is a
   // signal, since the panel's keys read it and follow the signals they read
   // (dom/keyboard/scopes.js): a press that opens Threads gives the panel its `/` with no
@@ -1344,6 +1360,9 @@ export function createFloatingPanel({
   /** @param {HeldWords} words */
   const heldText = (words) =>
     words.map((part) => (typeof part === "string" ? part : part.key)).join("");
+  // The held keys as chips among Leaf's words. This Lit form stands only while the
+  // panel's own Lit mode chip and peek draw them; the field's placeholder takes the
+  // Effect UI form (`fieldHint`).
   /** @param {HeldWords} words */
   const heldParts = (words) =>
     words.map((part) =>
@@ -1498,10 +1517,12 @@ export function createFloatingPanel({
   // The thread's word is the one its view draws (`drawn`), held news included, as its
   // Resolve says it. The stance the user is in stands in the mode chip, beside its ✕
   // (`panelTemplate`).
+  // The editor draws it (`Draw`); null, where the field says no turn, draws nothing.
   /** @param {string | null} key @param {Element | null} input
-   * @param {import("../records/thread/thread-card.js").DrawnThread} drawn */
+   * @param {import("../records/thread/thread-card.js").DrawnThread} drawn
+   * @returns {import("../base/preview-declaration.js").Draw | null} */
   function turnLead(key, input, drawn) {
-    if (fieldReading(key, input).says !== "turn") return "";
+    if (fieldReading(key, input).says !== "turn") return null;
     const thread = threadByKey(key);
     const { walk } = statusContextReading();
     const position = !walk
@@ -1515,8 +1536,12 @@ export function createFloatingPanel({
     const away = Boolean(position) && !currentLocationIn(host);
     const settled = drawn.resolvedBy ? leafSays(drawn.resolvedBy) : RESOLVED;
     const word = away ? null : drawn.resolved ? settled : drawn.attention?.word;
-    if (!word) return position && voiced(leafSays(position));
-    return voiced([word, ...(position ? [leafSays(` · ${position}`)] : [])]);
+    const lead = !word
+      ? position && leafSays(position)
+      : [word, ...(position ? [leafSays(` · ${position}`)] : [])];
+    return lead
+      ? drawnOnce(`lead:${key}`, lead, () => (h) => voicedNodes(h, lead))
+      : null;
   }
   // What the focused field says: the word it says at rest, as every comment box does
   // with the caret in, which the user chose over naming where the
@@ -1543,28 +1568,39 @@ export function createFloatingPanel({
     return wordsText(words);
   }
   // The empty words drawn as parts in the editor's light tree, in their speakers'
-  // faces, where the status's exposure registers the agent's sentence (`statusParts`)
+  // faces, where the status's exposure registers the agent's sentence (`statusNodes`)
   // and the field's preview reads which words the field cuts (`pageEditor`), neither of
-  // which reaches the native placeholder inside the editor's closed tree. Null, for no
-  // words, leaves the native placeholder.
+  // which reaches the native placeholder inside the editor's closed tree: held keys as
+  // chips, or the status, with where the user stands drawn apart before it, so the ink
+  // a status that asks wears stays the status's (floating-panel.css). The editor draws
+  // them (`Draw`). Null, for no words, leaves the native placeholder.
   /** @param {string | null} key @param {Element | null} input
-   * @param {import("../records/thread/thread-card.js").DrawnThread | null} [drawn] */
+   * @param {import("../records/thread/thread-card.js").DrawnThread | null} [drawn]
+   * @returns {import("../base/preview-declaration.js").Draw | null} */
   function fieldHint(key, input, drawn = null) {
     const { says, words, lead } = fieldReading(key, input, drawn);
     const held = heldWords.value;
-    if (says === "held" && held) return heldParts(held);
+    const field = `hint:${key ?? ""}`;
+    if (says === "held" && held)
+      return drawnOnce(field, held, () => (h) => {
+        /** @type {(string | import("@effect/ui").View.Content<never>)[]} */
+        const nodes = [];
+        for (const part of held)
+          if (typeof part === "string") nodes.push(...statusNodes(h, leafSays(part)));
+          else nodes.push(h.kbd.class("lf-key-badge lf-held-key").children(part.key));
+        return nodes;
+      });
+    if (!wordsText(words)) return null;
     const parts = [words].flat();
-    // Where the user stands, before the status, is drawn apart from it, so the ink a
-    // status that asks wears stays the status's (floating-panel.css).
-    if (says === "status" && lead.length)
-      return standingParts(lead, parts.slice(lead.length));
-    return wordsText(words) ? standingParts([], parts) : null;
+    const standing = says === "status" ? lead : [];
+    const rest = parts.slice(standing.length);
+    return drawnOnce(field, [standing, rest], () => (h) => [
+      standing.length
+        ? h.span.class("lf-fp-standing").children(...statusNodes(h, standing))
+        : null,
+      ...statusNodes(h, rest),
+    ]);
   }
-  // One template with or without a stance's lead, so a stance coming or going
-  // updates the status's nodes in place rather than rebuilding equal ones.
-  /** @param {readonly (string | import("../base/voice.js").Said)[]} lead @param {import("../base/voice.js").Words} rest */
-  const standingParts = (lead, rest) =>
-    html`${lead.length ? html`<span class="lf-fp-standing">${statusParts(lead)}</span>` : nothing}${statusParts(rest)}`;
   // The page's own editor: the field where no thread is open.
   /** @type {{box: HTMLDivElement, input: ReturnType<typeof textField>, sync: () => void} | null} */
   let general = null;
@@ -5683,7 +5719,12 @@ export function createFloatingPanel({
     return {
       name: "Unfold Leaf",
       keys: fold.length ? [fold] : [],
-      detail: [counts, pagePresented() && previewedStatus(status().explanationParts)],
+      detail: [
+        counts,
+        pagePresented() &&
+          ((/** @type {import("/vendor/effect-ui.js").Html.H<never>} */ h) =>
+            statusNodes(h, status().explanationParts)),
+      ],
     };
   }
   // What stands open above the row, the menu as any view, is a step of the page's Escape,

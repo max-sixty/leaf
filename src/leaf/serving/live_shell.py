@@ -23,7 +23,7 @@ from leaf.base.files import (
 )
 from leaf.base.schema import MEDIA_DIR, SERVED_PATH
 from leaf.log.event_log import read_events
-from leaf.serving.http import page_delivery
+from leaf.serving.http_assets import page_delivery
 from leaf.serving.revision_delivery import (
     DeliveryAddress,
     compose_document,

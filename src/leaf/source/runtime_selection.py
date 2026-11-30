@@ -23,7 +23,7 @@ tab from before a restart under another runtime refuses the answer and reloads r
 than reading a newer server's state with older code (`runtime/transport/layer-client.js`).
 
 An execution's identity (`executing`) covers every byte a page server answers under
-the address it gives the execution's resources (`http.assets_path`): the runtime, the
+the address it gives the execution's resources (`http_assets.assets_path`): the runtime, the
 composed layer and vocabulary, and the files the revision captured, apart from media,
 which answers at the page root. So a cached address never names other bytes. The identity covers nothing of the document itself,
 so the revisions an agent saves as it edits a page's prose share one address, and a

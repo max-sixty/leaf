@@ -73,7 +73,7 @@ from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.records.revisioning import activate_source, held_activation
 from leaf.records.transaction import PageTransaction
 from leaf.serving.drafts import DRAFTS, read_drafts
-from leaf.serving.http import assets_path
+from leaf.serving.http_assets import assets_path
 from leaf.source.data import PUBLICATION
 from leaf.source.file_bindings import BINDINGS, bound_paths, observed
 from leaf.source.page_inputs import source_readings

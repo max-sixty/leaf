@@ -12,7 +12,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { withHeldReading } from "../held-reading.js";
+import { withHeldReading } from "./held-reading.js";
 import { readHistory } from "/runtime/widget-api.js";
 import { ShowHeld } from "/runtime/widget-services.js";
 

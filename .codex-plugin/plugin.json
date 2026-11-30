@@ -27,6 +27,7 @@
         "PLAYWRIGHT_NODEJS_PATH",
         "SSH_CONNECTION"
       ],
+      "startup_timeout_sec": 120,
       "tool_timeout_sec": 300
     }
   },

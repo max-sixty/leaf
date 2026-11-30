@@ -111,6 +111,7 @@ def test_plugin_manifests_declare_mcp_through_bin_leaf():
     codex_mcp = json.loads(MANIFEST.read_text())["mcpServers"]["leaf"]
     assert codex_mcp["command"] == "./bin/leaf"
     assert codex_mcp["args"] == ["mcp", "--harness", "codex"]
+    assert codex_mcp["startup_timeout_sec"] == 120
 
     agy_mcp = json.loads(AGY_MCP_CONFIG.read_text())["mcpServers"]["leaf"]
     assert agy_mcp["command"] == "/bin/sh"

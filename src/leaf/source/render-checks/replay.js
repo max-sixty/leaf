@@ -1,30 +1,59 @@
 import { shallowSigs, validationWidgetStates } from "/runtime/check-api.js";
 import { exceptionText } from "/runtime/lib/exception.js";
+import { PENDING_TASK } from "/runtime/lib/pending-task.js";
 import { at } from "./locate.js";
 
-// The complete renderer must be idempotent. Draw each widget's reading again directly,
-// through its `redraw` (/runtime/lib/leaf-element.js), rather than through its update cycle, which
-// could skip an unchanged value or show a throw as the widget's failure box. Compare
-// both id-bearing structure and body records: text is absent from shallowSigs.
-/** @param {(Element & {redraw?: unknown}) | null | undefined} widget
- * @returns {widget is Element & {redraw: () => void}} */
-const drawsWhole = (widget) => typeof widget?.redraw === "function";
-export function relativeReplays() {
+// The complete renderer must be idempotent. `replayStates` sets each widget's reading
+// again as an equal copy, which Leaf may set (module-widgets.md, "`state`") and which
+// every form of widget draws in full: an Effect UI widget and a Lit one compare a set
+// object by identity, and a plain one draws in its setter. Once the drawing the sets
+// announced is in (`pending-task`, `replayDrawn`), `relativeReplays` compares both
+// id-bearing structure and body records: text is absent from shallowSigs. A setter
+// that throws is reported with the widget's own exception.
+/** @typedef {{widget: Element, read: (widget: Element) => unknown}} Replayed */
+/** @type {{rendered: Replayed[], before: Map<string, string>, bodies: string[], found: object[], drawn: boolean} | null} */
+let replay = null;
+
+export function replayStates() {
   const rendered = validationWidgetStates().flatMap(({ widget, read }) =>
-    drawsWhole(widget) ? [{ widget, read }] : [],
+    widget ? [{ widget, read }] : [],
   );
-  if (!rendered.length) return [];
   const found = [];
   const before = shallowSigs(document.body);
   const bodies = rendered.map((s) => JSON.stringify(s.read(s.widget)));
+  /** @type {PromiseLike<unknown>[]} */
+  const drawing = [];
+  const hear = (/** @type {Event & {complete?: PromiseLike<unknown>}} */ event) => {
+    if (event.complete) drawing.push(event.complete);
+  };
+  document.addEventListener(PENDING_TASK, hear);
   for (const { widget } of rendered) {
+    const element = /** @type {Element & {state?: object}} */ (widget);
     try {
-      widget.redraw();
+      element.state = { ...element.state };
     } catch (error) {
       found.push({ code: "render-threw", at: at(widget), error: exceptionText(error) });
     }
   }
+  document.removeEventListener(PENDING_TASK, hear);
+  /** @type {NonNullable<typeof replay>} */
+  const current = { rendered, before, bodies, found, drawn: false };
+  replay = current;
+  void Promise.allSettled(drawing).then(() => {
+    current.drawn = true;
+  });
+  return null;
+}
+
+/** Whether the drawing the last replay's sets announced is in. */
+export const replayDrawn = () => replay?.drawn ?? false;
+
+export function relativeReplays() {
+  if (!replay) throw new Error("relativeReplays reads a replay replayStates started");
+  const { rendered, before, bodies, found } = replay;
+  replay = null;
   const now = shallowSigs(document.body);
+  const replayed = new Set(rendered.map((s) => s.widget));
   /** @type {Map<string, Set<string>>} */
   const groups = new Map();
   const note = (/** @type {string} */ key, /** @type {string} */ what) => {
@@ -34,9 +63,8 @@ export function relativeReplays() {
   };
   for (const id of new Set([...before.keys(), ...now.keys()])) {
     if (before.get(id) === now.get(id)) continue;
-    /** @type {(Element & {redraw?: unknown}) | null} */
     let widget = document.getElementById(id);
-    while (widget && !drawsWhole(widget)) widget = widget.parentElement;
+    while (widget && !replayed.has(widget)) widget = widget.parentElement;
     note(widget ? at(widget) : `id=${id}`, id);
   }
   rendered.forEach((s, i) => {

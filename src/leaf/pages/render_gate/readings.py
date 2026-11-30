@@ -233,8 +233,10 @@ def _widget_findings(context: _PageContext) -> list[Finding]:
     # reported there and read no further.
     if replayed:
         undeclared_attrs = evaluate_probe(page, "undeclaredAttrs", declarations)
-        # Last: render the complete state again to prove idempotence, against the
-        # same settled projection the read-only probes before it observed.
+        # Last: set the complete state again to prove idempotence, against the same
+        # settled projection the read-only probes before it observed.
+        evaluate_probe(page, "replayStates")
+        wait_for_probe(page, "replayDrawn")
         relative = evaluate_probe(page, "relativeReplays")
     # The replay above can resize what an observer watches. Chrome
     # delivers that notice in the next rendering turn, so closing on the write

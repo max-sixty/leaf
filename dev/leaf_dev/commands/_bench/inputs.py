@@ -47,6 +47,9 @@ THREAD_TEXT = "Bench thread.\n\n" + "\n\n".join(
 # tabs and documents by.
 DOCUMENTS = "#docs #d0[source]"
 BENCH_GLOSS = "#bench-gloss"
+# A suggestion's Accept in the margin. Deciding takes it away, so the first on the page
+# is the first suggestion still undecided.
+ACCEPT = "[data-lf-margin-entry-key=accept]"
 BENCH_DIAL = "#bench-dial"
 FILM_PLAY = "lf-sort-film .sort-play, lf-merge-film .film-play"
 # A row of the margin, which a page whose Page Map lists anything holds.
@@ -338,6 +341,34 @@ def aim_at_option(tab: Tab) -> Goals:
     first runs its actionability checks on the page's main thread."""
     aim_at_press(tab, "lf-option")
     return {"shown": ("delivered", {"kind": "action"})}
+
+
+def aim_at_accept(tab: Tab) -> Goals:
+    """Rest the mouse over the first undecided suggestion's Accept, in view. The press
+    shows its own result as that suggestion's Undo, wherever its margin entries then
+    stand. Each press decides another suggestion, so a page holds one per press."""
+    owner = tab.page.locator(ACCEPT).first.get_attribute("data-lf-margin-entry-owner")
+    aim_at_press(tab, ACCEPT)
+    undo = f'[data-lf-margin-entry-owner="{owner}"][data-lf-margin-entry-key=undo]'
+    return {
+        "painted": ("shows", [undo, ""]),
+        "shown": ("delivered", {"kind": "action"}),
+    }
+
+
+def aim_at_undo(tab: Tab) -> Goals:
+    """Decide the first undecided suggestion as `decide` does, wait for the page to
+    take in the server's reading of it, and rest the mouse over its Undo. The press
+    shows Accept again."""
+    owner = tab.page.locator(ACCEPT).first.get_attribute("data-lf-margin-entry-owner")
+    tab.page.locator(ACCEPT).first.click()
+    ended(tab.page)
+    entry = f'[data-lf-margin-entry-owner="{owner}"][data-lf-margin-entry-key='
+    aim_at_press(tab, f"{entry}undo]")
+    return {
+        "painted": ("shows", [f"{entry}accept]", ""]),
+        "shown": ("delivered", {"kind": "undo"}),
+    }
 
 
 def press(tab: Tab) -> None:
@@ -1238,6 +1269,8 @@ INPUTS: dict[str, Input] = {
         after=100,
         needs=BENCH_GLOSS,
     ),
+    "decide": Input(press, 4, aim_at_accept, paints=True, after=400, needs=ACCEPT),
+    "undo": Input(press, 4, aim_at_undo, paints=True, after=400, needs=ACCEPT),
     "dial": Input(
         press, 4, aim_at_depth, paints=True, after=400, needs=BENCH_DIAL, whole=True
     ),

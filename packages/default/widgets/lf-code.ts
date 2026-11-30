@@ -44,6 +44,7 @@ import {
   authoredChildren,
   declare,
   defineWidget,
+  HoldPresentation,
   Keys,
   Outlet,
   type DrawnRow,
@@ -52,7 +53,6 @@ import { KeepInTab } from "/runtime/widget-services.js";
 import { onUserInput, scrollersOf, tabStore } from "/runtime/portable-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { bodyText } from "/runtime/lib/data-body.js";
-import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { codeLanguage, syntax, tokenLines } from "/runtime/lib/syntax-tokens.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -222,20 +222,6 @@ const colorCode = ColorCode.toLayer(({ source, language }) =>
       ),
     ),
   ),
-);
-
-// Leaf's presentation waits while the marker stands, from before the draw that
-// places it commits.
-export const HoldColoring = Mount.make(
-  "HoldColoring",
-  { args: { host: ElementNode }, beforeCommit: true },
-  (_marker: HTMLElement, { host }) => {
-    const { promise, resolve } = Promise.withResolvers<void>();
-    return Effect.sync(() => host.dispatchEvent(new PendingTaskEvent(promise))).pipe(
-      Effect.andThen(Effect.never),
-      Effect.ensuring(Effect.sync(resolve)),
-    );
-  },
 );
 
 function rowsAt(pre: HTMLElement, key: string | null) {
@@ -453,7 +439,7 @@ export const Code = Html.component({
       initialWrapTitle,
     } = h.props;
     const colored = h.queries.colored;
-    const hold = h.span.attr("hidden", "").onMount(HoldColoring({ host }));
+    const hold = h.span.attr("hidden", "").onMount(HoldPresentation({ host }));
     if (language && AsyncResult.isInitial(colored)) return hold;
 
     // A source colored before draws plain, in the same nodes, while its new

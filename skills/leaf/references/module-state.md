@@ -299,11 +299,21 @@ the text to highlight, or a file's revision beside its path, since a query answe
 args from its cache. Effect UI drops a read that newer args replace and keeps the last
 success while they load, so the Model holds no request number, stale check or copy of
 the result, only what the user did with it, such as a draft and its base. While the
-result is `waiting`, a Mount the view issues says `pending-task`, starting before the
-draw commits, since a Mount that starts at commit waits for the Layers the component
-provides:
+result is `waiting`, the view issues `HoldPresentation` from `/runtime/effect-widget.js`
+on a node it draws, which holds the page's presentation from before that draw commits
+until a draw removes the node:
 
 ```js
+import {
+  AsyncResult,
+  Component,
+  Effect,
+  Html,
+  Query,
+  Schema,
+} from "/vendor/effect-ui.js";
+import { defineWidget, HoldPresentation } from "/runtime/effect-widget.js";
+
 class Highlight extends Query.Service()("lf-snippet/Highlight", {
   args: { source: Schema.String },
   success: Schema.Array(Schema.String),
@@ -311,24 +321,26 @@ class Highlight extends Query.Service()("lf-snippet/Highlight", {
   staleTime: "1 hour",
 }) {}
 
-const HoldDrawing = Mount.make(
-  "HoldDrawing",
-  { args: { host: Schema.Any }, beforeCommit: true },
-  (_node, { host }) => {
-    const { promise, resolve } = Promise.withResolvers();
-    return Effect.sync(() => host.dispatchEvent(new PendingTaskEvent(promise))).pipe(
-      Effect.andThen(Effect.never),
-      Effect.ensuring(Effect.sync(() => resolve())),
-    );
+const Snippet = Html.component({
+  name: "Snippet",
+  props: Schema.Struct({ host: Schema.Any, source: Schema.String }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+  queries: {
+    lines: { query: Highlight, args: ({ props }) => ({ source: props.source }) },
   },
-);
-
-// In the definition, and in the view:
-queries: { lines: { query: Highlight, args: ({ props }) => ({ source: props.source }) } },
-const lines = h.queries.lines;
-const pre = lines.waiting ? h.pre.onMount(HoldDrawing({ host: h.props.host })) : h.pre;
-const shown = AsyncResult.isSuccess(lines) ? lines.value : [h.props.source];
-pre.children(...shown.map((line) => h.span.children(line)));
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) => {
+    const lines = h.queries.lines;
+    const pre = lines.waiting
+      ? h.pre.onMount(HoldPresentation({ host: h.props.host }))
+      : h.pre;
+    const shown = AsyncResult.isSuccess(lines) ? lines.value : [h.props.source];
+    return pre.children(...shown.map((line) => h.span.children(line)));
+  },
+});
 
 const highlighted = Highlight.toLayer(({ source }) =>
   Effect.tryPromise({ try: () => highlight(source), catch: () => "unhighlighted" }),

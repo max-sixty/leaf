@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "@effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
-import { defineWidget } from "/runtime/effect-widget.js";
+import { defineWidget, HoldPresentation } from "/runtime/effect-widget.js";
 import { KeepInTab } from "/runtime/widget-services.js";
 import {
   Code,
   ColorCode,
-  HoldColoring,
   ReadCodeWrap,
   RefreshCodeLayout,
   rowsOf,
@@ -105,7 +104,7 @@ test("an excerpt docks notes at their source numbers, in gaps, and at the foot",
 
 test("a block naming a language holds the page on a hidden marker until its colored lines load", () => {
   const s = Scene.start(Code, { ...props, language: "python" });
-  s.expectMount(HoldColoring({ host }));
+  s.expectMount(HoldPresentation({ host }));
   s.expect(Locator.tag("pre")).toBeAbsent();
   s.loaded("colored", [
     [
@@ -121,7 +120,7 @@ test("a block naming a language holds the page on a hidden marker until its colo
   // A new source draws plain in the same block, holding the page, until its own
   // coloring loads.
   s.props({ ...props, language: "python", source: "x = 2" });
-  s.expectMount(HoldColoring({ host }));
+  s.expectMount(HoldPresentation({ host }));
   s.expect(Locator.attr("data-lf-line", "1")).toHaveText("x = 2");
   s.expect(Locator.attr("data-lf-syn")).toBeAbsent();
   s.loaded("colored", [

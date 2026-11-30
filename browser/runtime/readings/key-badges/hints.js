@@ -489,9 +489,10 @@ export function seatHints(faces, { band, viewport, browsed }) {
 // as they pressed, revealing the view's rows only as its edges reach them, so a row
 // below the edge reads as covered. A motion on the document's timeline may not yet have
 // drawn a frame past its start, as a fade that began at the press stands at opacity 0
-// until then, which a busy host can put off past the frame arming paints. A scroll-driven
-// motion whose scroller can't scroll stays pending until it can, so only the document's
-// timeline counts.
+// until then, which a busy host can put off past the frame arming paints. Only a motion
+// that moves forward on the document's timeline ever passes its start: a scroll-driven
+// one whose scroller can't scroll stays pending until it can, and one held at a rate of
+// zero stands at its start for good.
 const arriving = () =>
   !sameBoxes(coverBoxes(), coverBoxes(null, { rest: true })) ||
   document
@@ -500,15 +501,19 @@ const arriving = () =>
       (played) =>
         played.timeline === document.timeline &&
         played.playState === "running" &&
+        played.playbackRate > 0 &&
         (played.pending || Number(played.currentTime ?? 0) <= 0),
     );
 
 const frame = () => new Promise((drawn) => nextFrame(() => drawn(undefined)));
-const arrived = () => (arriving() ? frame().then(arrived) : undefined);
+// Looks again each frame while the scene is arriving and `wanted` still holds, so a map
+// disarmed meanwhile stops looking.
+const arrived = (wanted) =>
+  wanted() && arriving() ? frame().then(() => arrived(wanted)) : undefined;
 // Settles once the scene arming paints has been drawn (`arm`), the frame a scroll just
 // written draws (dom/arrivals.js, `scrollDrawn`) or else two frames, and has arrived.
-const armingDrawn = () =>
-  Promise.resolve(scrollDrawn() ?? frame().then(frame)).then(arrived);
+const armingDrawn = (wanted) =>
+  Promise.resolve(scrollDrawn() ?? frame().then(frame)).then(() => arrived(wanted));
 
 /* One armed map over a caller's scene.
 
@@ -630,7 +635,7 @@ export function createHintSession({
   function arm(then = () => {}) {
     armed = true;
     hold(read());
-    const drawn = (reading = armingDrawn());
+    const drawn = (reading = armingDrawn(() => armed && reading === drawn));
     return drawn.then(() => {
       if (!armed || reading !== drawn) return;
       reading = null;

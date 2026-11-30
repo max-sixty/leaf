@@ -504,3 +504,41 @@ test("a target the chrome comes to cover leaves the map", async (t) => {
   assert.deepEqual(map.shown(), ["a", "s"]);
   assert.equal(map.current(), "a");
 });
+
+// An animation held at its start: `rate` zero stands there for good, and a forward
+// rate whose frames this world never runs stands there until the map stops looking.
+const heldAtStart = (rate) => ({
+  timeline: document.timeline,
+  playState: "running",
+  pending: false,
+  currentTime: 0,
+  playbackRate: rate,
+});
+
+test("an animation that stands at its start without moving doesn't hold the map back", async (t) => {
+  const map = hintMap(t, ["one", "two"]);
+  const animations = document.getAnimations;
+  t.after(() => (document.getAnimations = animations));
+  document.getAnimations = () => [heldAtStart(0)];
+  await map.session.arm();
+  map.session.paint();
+  assert.deepEqual(map.shown(), ["a", "s"]);
+});
+
+test("a map disarmed while its scene is arriving stops looking", async (t) => {
+  const map = hintMap(t, ["one", "two"]);
+  const animations = document.getAnimations;
+  t.after(() => (document.getAnimations = animations));
+  let looks = 0;
+  document.getAnimations = () => {
+    looks += 1;
+    return [heldAtStart(1)];
+  };
+  map.session.arm();
+  const frame = () => new Promise((resolve) => nextRender(resolve));
+  while (looks === 0) await frame();
+  map.session.disarm();
+  const seen = looks;
+  for (let frames = 0; frames < 4; frames++) await frame();
+  assert.equal(looks, seen);
+});

@@ -89,12 +89,19 @@ test("a new pair shows once its reading, and in Pixels its mask, stands beside i
   );
   // With the pair on screen the one the markup names, nothing moves.
   assert.equal(at(model, before, read), shown);
+
+  // Before any pair has shown, the first frames to load for the pair the markup names
+  // show, and none it has since replaced.
+  const opening = { shown: null, view: "slider" };
+  const first = { ...queries, capture: AsyncResult.success(captureOf(before)) };
+  assert.deepEqual(at(opening, before, first), requestOf(before));
+  assert.equal(at(opening, after, { ...queries, capture: stale }), null);
 });
 
 test("the slider toggles its endpoints without undoing a drag or forgetting its position", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(Shot, props());
-    story.keepPending("shownCapture");
+    story.keepPending("capture");
     // Each message that moves the divider or the view keeps the inspection for the tab.
     const send = (message) => story.send(message).resolve(KeepInTab, Component.noop);
     const press = () => story.send({ _tag: "DividerPressed", onHandle: false });
@@ -117,7 +124,7 @@ test("the slider toggles its endpoints without undoing a drag or forgetting its 
 test("a shot keeps each choice that differs from where it opens, and opens in them again", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(Shot, props());
-    story.keepPending("shownCapture");
+    story.keepPending("capture");
     /** @param {any} s @param {string} name */
     const pending = (s, name) => {
       const found = s.pending.find(({ command }) => command.name === name);
@@ -158,13 +165,13 @@ test("a shot keeps each choice that differs from where it opens, and opens in th
     // The same shot mounted again, as a thread view that opens again mounts it, opens
     // in what the tab kept.
     const again = yield* Story.make(Shot, props(saved));
-    again.keepPending("shownCapture");
+    again.keepPending("capture");
     assert.deepEqual(
       [again.model.view, again.model.scale, again.model.full, again.model.outlines],
       ["pair", "actual", true, true],
     );
     const authored = yield* Story.make(Shot, props({ scale: "actual" }, "pair"));
-    authored.keepPending("shownCapture");
+    authored.keepPending("capture");
     assert.deepEqual([authored.model.view, authored.model.scale], ["pair", "actual"]);
     assert.equal(savedInspection("not json"), null);
     assert.equal(savedInspection(null), null);

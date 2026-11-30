@@ -71,6 +71,7 @@ import {
   Effect,
   Html,
   HtmlCommand,
+  Layer,
   Mount,
   Option,
   Query,
@@ -78,6 +79,7 @@ import {
   Renderer,
   Schema,
   Stream,
+  Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { Keys, widgetProps } from "/runtime/effect-widget.js";
@@ -241,29 +243,17 @@ function inTurn(work, pressed = false) {
   });
 }
 
-// Each capture decodes once, for the frames and every reading of its pixels. A load
-// that fails is forgotten, so a pair that names it again loads it again.
-
-const decoded = new Map();
 function loadImage(source) {
-  let loading = decoded.get(source);
-  if (!loading) {
-    const image = document.createElement("img");
-    image.crossOrigin = "anonymous";
-    loading = new Promise((resolve, reject) => {
-      image.onload = () => resolve(image);
-      image.onerror = reject;
-      if (source)
-        image.src = source.startsWith("/media/") ? scopedMediaUrl(source) : source;
-      else reject(new Error("Missing capture"));
-    });
-    decoded.set(source, loading);
-    loading.catch(() => decoded.delete(source));
-  }
-  return loading;
+  const image = document.createElement("img");
+  image.crossOrigin = "anonymous";
+  return new Promise((resolve, reject) => {
+    image.onload = () => resolve(image);
+    image.onerror = reject;
+    if (source)
+      image.src = source.startsWith("/media/") ? scopedMediaUrl(source) : source;
+    else reject(new Error("Missing capture"));
+  });
 }
-const loadPair = ({ before, after }) =>
-  Promise.all([loadImage(before), loadImage(after)]);
 function inspectCapture(sources, metadata, images) {
   const [before, after] = images;
   const width = before.naturalWidth;
@@ -333,56 +323,74 @@ function maskDataUrl(blob) {
   });
 }
 
-export const shotQueries = [
-  LoadCapture.toLayer(({ sources, metadata }) =>
-    Effect.tryPromise({
-      try: async () => {
-        const images = await loadPair(sources).catch(() => {
-          throw new Error(
-            metadata.focus
-              ? "focus needs two decoded images"
-              : "could not load the capture pair",
-          );
-        });
-        return inspectCapture(sources, metadata, images);
-      },
-      catch: reasonOf,
-    }),
-  ),
-  ReadDifference.toLayer(({ sources }) =>
-    Effect.tryPromise({
-      try: (signal) =>
-        afterPresentation(() =>
+// The queries' fetchers, with the images each capture decodes, once, for its frames
+// and every reading of its pixels. They last as long as the shots built with them, and
+// a load that fails is forgotten, so a pair that names it again loads it again.
+export const shotQueries = Layer.suspend(() => {
+  const decoded = new Map();
+  const loadPair = ({ before, after }) =>
+    Promise.all(
+      [before, after].map((source) => {
+        let loading = decoded.get(source);
+        if (!loading) {
+          loading = loadImage(source);
+          decoded.set(source, loading);
+          loading.catch(() => decoded.delete(source));
+        }
+        return loading;
+      }),
+    );
+  return Layer.mergeAll(
+    LoadCapture.toLayer(({ sources, metadata }) =>
+      Effect.tryPromise({
+        try: async () => {
+          const images = await loadPair(sources).catch(() => {
+            throw new Error(
+              metadata.focus
+                ? "focus needs two decoded images"
+                : "could not load the capture pair",
+            );
+          });
+          return inspectCapture(sources, metadata, images);
+        },
+        catch: reasonOf,
+      }),
+    ),
+    ReadDifference.toLayer(({ sources }) =>
+      Effect.tryPromise({
+        try: (signal) =>
+          afterPresentation(() =>
+            inTurn(async () => {
+              superseded(signal);
+              const reading = await compareImages(...(await loadPair(sources)));
+              return { ...reading, description: describeDifference(reading) };
+            }),
+          ),
+        catch: reasonOf,
+      }),
+    ),
+    DrawMask.toLayer(({ sources }) =>
+      Effect.tryPromise({
+        try: (signal) =>
           inTurn(async () => {
             superseded(signal);
-            const reading = await compareImages(...(await loadPair(sources)));
-            return { ...reading, description: describeDifference(reading) };
-          }),
-        ),
-      catch: reasonOf,
-    }),
-  ),
-  DrawMask.toLayer(({ sources }) =>
-    Effect.tryPromise({
-      try: (signal) =>
-        inTurn(async () => {
-          superseded(signal);
-          const images = await loadPair(sources);
-          const { width, height, data } = compareImagePixels(...images);
-          const canvas = new OffscreenCanvas(width, height);
-          canvas2D(canvas).putImageData(new ImageData(data, width, height), 0, 0);
-          const url = await maskDataUrl(
-            await canvas.convertToBlob({ type: "image/png" }),
-          );
-          const image = document.createElement("img");
-          image.src = url;
-          await image.decode();
-          return { url, paper: paperOf(images[1]) };
-        }, true),
-      catch: reasonOf,
-    }),
-  ),
-];
+            const images = await loadPair(sources);
+            const { width, height, data } = compareImagePixels(...images);
+            const canvas = new OffscreenCanvas(width, height);
+            canvas2D(canvas).putImageData(new ImageData(data, width, height), 0, 0);
+            const url = await maskDataUrl(
+              await canvas.convertToBlob({ type: "image/png" }),
+            );
+            const image = document.createElement("img");
+            image.src = url;
+            await image.decode();
+            return { url, paper: paperOf(images[1]) };
+          }, true),
+        catch: reasonOf,
+      }),
+    ),
+  );
+});
 
 // Leaf's presentation waits while a capture or a mask loads, until a frame after it
 // lands, so the result has had a turn to commit and fit.
@@ -670,8 +678,8 @@ const ShotProps = Schema.Struct({
   reservedHeight: Schema.Number,
 });
 const ShotModel = Schema.Struct({
-  // The pair whose frames, reading and mask are on screen.
-  shown: Request,
+  // The pair whose frames, reading and mask are on screen, once one has loaded.
+  shown: Schema.NullOr(Request),
   room: Schema.NullOr(Room),
   view: View,
   scale: Scale,
@@ -717,6 +725,8 @@ const Trigger = Html.ref("shot-options", "button");
 const ScaleButton = Html.ref("shot-scale", "button");
 
 const valueOf = (result) => Option.getOrNull(AsyncResult.value(result));
+const requestKey = ({ sources, metadata }) =>
+  JSON.stringify([sources.before, sources.after, metadata.pixelRatio, metadata.focus]);
 // A result its query holds for its current args, not one kept while newer args load.
 const fresh = (result) =>
   AsyncResult.isSuccess(result) && !result.waiting ? result.value : null;
@@ -727,11 +737,12 @@ const requestOf = ({ attributes: { sources, metadata } }) => ({
 // The pair the markup now names, while it isn't the one on screen.
 const replacement = (model, props) => {
   const latest = requestOf(props);
-  return sameRequest(model.shown, latest) ? undefined : latest;
+  return model.shown && sameRequest(model.shown, latest) ? undefined : latest;
 };
-// A reading and a mask read the pixels of a pair its frames loaded.
+// A reading and a mask read the pixels of the pair the frames have loaded, and of no
+// pair a newer one replaced.
 const loadedPair = (capture) => {
-  const loaded = valueOf(capture);
+  const loaded = fresh(capture);
   return loaded ? { sources: loaded.sources } : undefined;
 };
 // What the queries refuse, the newest pair's first.
@@ -768,6 +779,7 @@ export function settled(model, props, queries) {
   if (!capture || !replacement(model, props)) return model.shown;
   const next = { sources: capture.sources, metadata: capture.metadata };
   if (
+    !model.shown ||
     sameSources(model.shown.sources, capture.sources) ||
     !fresh(queries.shownReading) ||
     (fresh(queries.reading) && (model.view !== "pixels" || fresh(queries.mask)))
@@ -781,25 +793,30 @@ export const Shot = Html.component({
   props: ShotProps,
   model: ShotModel,
   message: Message,
-  // The view draws the shown pair's queries. While the markup names another pair, a
-  // second set loads it, and each of its results settles whether it shows yet. The
-  // cache answers the shown pair's queries at the new pair's args once it shows, so
-  // nothing on screen flashes as it swaps. Masks are computed only once Pixels shows.
+  // The view draws the shown pair's queries, and never another pair's result kept
+  // while they load (`dropPrevious`). While the markup names another pair, a second set
+  // loads it, and each of its results settles whether it shows yet. The cache answers
+  // the shown pair's queries at the new pair's args once it shows, so nothing on screen
+  // flashes as it swaps. Masks are computed only once Pixels shows, and the shown
+  // pair's then stands across views.
   queries: {
     shownCapture: {
       query: LoadCapture,
-      args: ({ model }) => model.shown,
+      dropPrevious: true,
+      args: ({ model }) => model.shown ?? undefined,
       onChange: refuses,
     },
     shownReading: {
       query: ReadDifference,
+      dropPrevious: true,
       args: ({ queries }) => loadedPair(queries.shownCapture),
       onChange: refuses,
     },
     shownMask: {
       query: DrawMask,
+      dropPrevious: true,
       args: ({ model, queries }) =>
-        model.view === "pixels" ? loadedPair(queries.shownCapture) : undefined,
+        model.pixelsVisited ? loadedPair(queries.shownCapture) : undefined,
       onChange: refuses,
     },
     capture: {
@@ -823,13 +840,20 @@ export const Shot = Html.component({
   init: ({ props }) => {
     const inspection = { ...opening(props), ...props.saved };
     return {
-      shown: requestOf(props),
+      shown: null,
       room: null,
       ...inspection,
       dragged: false,
       pixelsVisited: inspection.view === "pixels",
     };
   },
+  // A pair the markup names again, whose results the cache already holds, settles
+  // without a fetch to say so.
+  subscriptions: ({ props }) => [
+    Subscription.make("named-pair", requestKey(requestOf(props)), () =>
+      Stream.make(Message.EvidenceSettled()),
+    ),
+  ],
   update: {
     EvidenceSettled: ($) => {
       const shown = settled($.model, $.props, $.queries);

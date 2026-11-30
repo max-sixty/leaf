@@ -139,7 +139,7 @@ import { inlineStyle, keeps } from "../lib/keeps.js";
 import { motionPlays, playMotion } from "./motion.js";
 import { motionEasing, motionTime } from "../lib/motion-timing.js";
 import { TEXT_FIELD } from "./control-selectors.js";
-import { VISIBLE_FOCUS_MARKS, onUserInput } from "./focus.js";
+import { VISIBLE_FOCUS_MARKS, flushFocusPaint, onUserInput } from "./focus.js";
 import { afterSettling } from "../base/rendering.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { contentRides, laidOutHeight } from "./scrolling.js";
@@ -740,6 +740,9 @@ export function boxMotion({
   ) {
     // A box no placement stands has nothing to move from.
     if (placement && !held()) return forget();
+    // A send hands focus back with `cause: "return"`, whose marks otherwise wait for
+    // `nextRender` — after a send's scroll or placement reads rings and field geometry.
+    if (theirs() === "send" || drawnFrom) flushFocusPaint();
     timing = { duration, easing };
     rebase();
     const wasDrawn = drawnFrom !== null;

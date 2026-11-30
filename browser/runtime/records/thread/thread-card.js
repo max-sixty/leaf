@@ -500,6 +500,10 @@ const apartBox = () => {
 // The thread's content region, in its view, where no head line stands in the thread.
 const CONTENT = ":scope > .lf-thread-view > .lf-thread-content";
 
+// A node the view's props hold, which compares as itself: Effect UI compares a prop that
+// changed reference by `Equal.equals`, which would walk the node's fields.
+const node = (held) => held && Equal.byReferenceUnsafe(held);
+
 // A part standing apart while it has props: a root in its box, drawn again with each,
 // and closed once it has none.
 
@@ -800,7 +804,7 @@ export class ThreadView {
     if (!this.#view) {
       this.#viewProps = {
         ...this.#emptyView(),
-        line: inLine,
+        line: node(inLine),
         scrolls: Boolean(scroller),
       };
       this.#view = mountChrome(ThreadCardView, this.#props(), this.node, {
@@ -865,12 +869,12 @@ export class ThreadView {
     // (`#followQuote`).
     this.#quoteEffect ??= effect(() => this.#followQuote());
     this.#viewProps = {
-      line: inLine,
+      line: node(inLine),
       scrolls: Boolean(scroller),
       ...this.#quoteProps(),
       news: lined ? null : (model.news ?? null),
       settlement: lined ? null : settlement,
-      reply: replyApart ? null : this.#reply.node,
+      reply: replyApart ? null : node(this.#reply.node),
       gap: this.#continuity.place,
     };
     this.#transcript.present(model, {

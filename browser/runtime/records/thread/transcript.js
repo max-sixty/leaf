@@ -414,20 +414,21 @@ const PresentCopy = Mount.make(
     Effect.sync(() => {
       copyControl(
         `lf-msg-control ${link === null ? "lf-msg-copy" : "lf-msg-link"}`,
-        link === null
-          ? {
-              role: "symbol",
-              label: "Copy as Markdown",
-              success: "Message copied as Markdown",
-              error: "Message not copied · select its words to copy",
-            }
-          : {
-              role: "symbol",
-              action: "copy-link",
-              label: "Copy link to message",
-              success: "Link copied",
-              error: "Unable to copy link",
-            },
+        {
+          role: "symbol",
+          ...(link === null
+            ? {
+                label: "Copy as Markdown",
+                success: "Message copied as Markdown",
+                error: "Message not copied · select its words to copy",
+              }
+            : {
+                action: "copy-link",
+                label: "Copy link to message",
+                success: "Link copied",
+                error: "Unable to copy link",
+              }),
+        },
         copy,
       );
       if (link !== null)

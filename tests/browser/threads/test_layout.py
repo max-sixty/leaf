@@ -1163,7 +1163,7 @@ def test_a_thread_card_opens_on_its_latest_message_and_fades_where_words_run_on(
     def jump(to):
         return page.locator(
             f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]'
-            f' > .lf-thread-jump[data-lf-jump="{to}"]'
+            f' > .lf-thread-view > .lf-thread-jump[data-lf-jump="{to}"]'
         )
 
     def jumps(above, below):

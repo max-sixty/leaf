@@ -528,9 +528,9 @@ const frameOf = (node: Node | null) => {
 // tree-local facts over (`crossed`).
 //
 // The same rules asked of one element are `contextAt`: the element's ancestors folded
-// through `enter` from the top. A walk starts from it at its root, and the reading
-// watcher asks it where a change landed (`readsIn`), so what the reading skips and what
-// it ignores changing are one rule, run in two directions.
+// through `enter` from the top. A walk starts from it at its root, and `elementReading`
+// and `readingElements` ask it whether the page reads an element (`readsIn`), so what
+// they keep or find is what a walk reads.
 const NO_CONTEXT: ReadingContext = Object.freeze({
   chrome: false,
   silenced: false,
@@ -1862,15 +1862,12 @@ const readingDocument = (node: Node): Element | null => {
   const at = closestAcross(node, DOCUMENTS);
   return !at ? pageDocument() : at.matches(MESSAGE_BODY) ? at : null;
 };
-// Whether text standing directly under `over` is in the reading of the document `scope`,
-// with chrome counted from where that document's own walk frames it (`frameOf`): from
-// the top for the page, from the body for a message. Anything but an element — a
-// declared shadow root, the document, a node since detached — is answered yes, since
-// over-forgetting costs a walk and under-forgetting costs a mark on words the page no
-// longer says.
-const readsIn = (scope: Element): ((over: Node | null) => boolean) => {
+// Whether text standing directly under `element` is in the reading of the document
+// `scope`, with chrome counted from where that document's own walk frames it
+// (`frameOf`): from the top for the page, from the body for a message.
+const readsIn = (scope: Element): ((element: Element) => boolean) => {
   const frame = frameOf(scope);
-  return (over) => !isElement(over) || READINGS.says(contextAt(over, frame));
+  return (element) => READINGS.says(contextAt(element, frame));
 };
 // Whether a record moves what a walk reads where it lands, whatever chrome that is
 // (`hear`).

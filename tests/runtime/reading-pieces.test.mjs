@@ -160,17 +160,12 @@ const elements = (root = document.body) =>
       ? [element, ...elements(element.shadowRoot)]
       : [element],
   );
-// What the outline says of each element outside silent chrome, the chain of what stands
-// over it included. The chrome's own elements are read again only when a change the
-// reading hears reaches them, as a reader of one asks where the nearest element the
-// walk reached stands (records/thread/placement.js, `partOver`).
+// What the outline says of every element, the chain of what stands over it included.
 const outlineOf = () => {
   const { outline, at, over, above } = documentOutline(document.body);
   const chain = (state) =>
     state ? [state.container, state.heading, ...chain(state.up)] : [];
-  const read = elements().filter(
-    (element) => !element.closest(".lf-ui, [data-lf-said]")?.matches(".lf-ui"),
-  );
+  const read = elements();
   return {
     outline: [...outline],
     at: outline.map((heading) => at.get(heading)),

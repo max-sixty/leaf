@@ -426,6 +426,7 @@ export const Code = Html.component({
           .ref(Source)
           .class("lf-code-source")
           .attrs({
+            "data-lf-scroll": "",
             "data-lf-reader-wrap": wrap === null ? undefined : wrap ? "wrap" : "scroll",
             "data-lf-code-folded": notesShown ? undefined : "",
             tabindex: "0",

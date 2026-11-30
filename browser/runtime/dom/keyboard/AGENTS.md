@@ -83,13 +83,20 @@ prevented the key (`panel/page-keys/controller.js`).
 
 Escape closes one step of the current interaction and lands the user on that step's
 parent. Both depend on what is open now, never on the route that opened it, so a
-surface opened by pointer or Tab closes the same way as one opened by its key; only a
-stance and a view of the floating panel are also ordered by which came last. The focused control's own step comes
+surface opened by pointer or Tab closes the same way as one opened by its key. The focused control's own step comes
 first, then steps inside the focused surface, then the surface itself, then steps
 outside it; `STACK` and `RUNG_LADDER` order siblings, and native modals and popovers
 keep the browser's order. A close request, such as Android's back gesture, takes the
 same step, through its row's `keep` where `run` would throw away unsent words
 (`close-requests.js`).
+
+Page modes (Draw, Design, Comparison, Target picker, Page search, Area capture) share one slot,
+and opening a reading or writing surface leaves them, keeping drafts and ink
+(`dom/page-modes.js` says which surfaces yield and which modes nest). A thread the
+panel opens as a send's last resort keeps the mode and closes before it. Interrupts
+(Command reference, Page Map, Preview, Reactions, Response options, the leaf's
+launcher menu) stack over what is open and give it back on Escape, and arming Go-to
+disturbs nothing.
 
 - The document is the base. In a live sample, one more Escape returns focus to the
   containing page.
@@ -103,10 +110,9 @@ same step, through its row's `keep` where `run` would throw away unsent words
   Escape, and one put away stays away until the user aims again, whatever a widget
   declares meanwhile.
 - Draw, Design, and Comparison (Changes) are page modes; surfaces opened inside them
-  close first, and a stance entered over a view of the floating panel ends before the
-  view closes, so Escape takes whichever of the two came last.
+  close before the mode exits.
 - A surface's own state, such as Threads' search, clears before the surface closes.
-  Page-side selections, targets, margin clusters and the page composer coexist beside a view the
+  Page-side selections, targets and margin clusters coexist beside a view the
   floating panel opens, and focus decides which answers first.
 - A composer, reply box or find box returns to its container: an element comment's
   composer to its element, a reply box to its thread, a find box to its panel. A layer

@@ -63,6 +63,7 @@ import {
   pageRung,
   pageScope,
 } from "../../dom/keyboard/register.js";
+import { enterPageMode, leavePageMode } from "../../dom/page-modes.js";
 import { saying } from "../../dom/keyboard/control-keys.js";
 import {
   DRAWING_COORDINATE_LIMIT,
@@ -156,9 +157,6 @@ export function createDrawingController({
   draftKey,
   openAnchoredDrawing,
   replaceDrawing,
-  setDesignMode,
-  closeTargetPicker,
-  closeReactionMode,
   announce,
   paintDrawings,
   shiftDrawingPaint,
@@ -183,11 +181,8 @@ export function createDrawingController({
 
   function setDrawMode(on, { spoken = true } = {}) {
     on = Boolean(on);
-    if (on) {
-      setDesignMode(false, { spoken: false });
-      closeTargetPicker();
-      closeReactionMode();
-    }
+    if (on) enterPageMode("draw", () => setDrawMode(false, { spoken: false }));
+    else leavePageMode("draw");
     drawModeOn = on;
     session = null;
     if (!on) stroke = null;
@@ -636,6 +631,7 @@ export function createDrawingController({
       stopWatching();
     }
     mounted = false;
+    leavePageMode("draw");
     drawModeOn = false;
     stroke = null;
     session = null;

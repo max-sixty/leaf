@@ -146,6 +146,7 @@ import { focusPlace } from "../readings/user-place.js";
 import { SourcePairs, patchTree, patchRetains } from "../dom/dom-children.js";
 import { handingBackPlace, savedReadingSettled } from "../dom/keyboard/bindings.js";
 import { paintKeys, pruneScopedElements } from "../dom/keyboard/scopes.js";
+import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { repaint } from "../dom/repaint.js";
 import { queryAllUnder } from "../dom/shadow.js";
 import { gesture, notice } from "../transport/notifications.js";
@@ -1441,6 +1442,7 @@ function setDiff(on, base = null, pendingBase = null) {
     if (!on) {
       diffRequest++; // a stop outranks a comparison still on its way
       releaseDiffHold("cancel");
+      if (pendingBase === null) leavePageMode("comparison");
       // The card leaves with the marks it reads.
       cardOpen = null;
       diffWordsOf.clear();
@@ -1461,6 +1463,9 @@ function setDiff(on, base = null, pendingBase = null) {
 // comparison faster than one arrives, and a marking pass that could interleave with the
 // next one's would leave two bases' marks in place under a picker naming one of them.
 export async function showComparison(base) {
+  // Claim the shared page-mode slot before starting the comparison so any other mode
+  // (Draw, Design, Select) exits and open views yield (`dom/page-modes.js`).
+  enterPageMode("comparison", () => endComparison({ spoken: false }));
   // Selection is immediate even though its result needs two documents. Clear the prior
   // marks, move the menu's checked state to the requested base, and expose the wait as
   // busy. A fast walk then never leaves the last completed base highlighted under focus
@@ -1477,6 +1482,7 @@ export async function showComparison(base) {
   } catch {
     if (wanted()) {
       diffPendingBase.value = null;
+      leavePageMode("comparison");
       paintKeys();
       raiseError(`Couldn't load ${base.name}`);
     }
@@ -1540,10 +1546,11 @@ export async function changesSince(base, wanted) {
 // A press that ends a comparison says so, as `g H` does when it hides annotations, so a
 // screen reader hears the marks go rather than keeping the comparison's count; the page
 // field's standing words go with it, so it shows where they don't.
-export const endComparison = () => {
+export const endComparison = ({ spoken = true } = {}) => {
   if (selectedBase() === null) return;
   setDiff(false);
-  notice("Changes hidden", { about: "comparison", stands: () => !comparisonBase() });
+  if (spoken)
+    notice("Changes hidden", { about: "comparison", stands: () => !comparisonBase() });
 };
 // A press names one stamped version, so pressing the current one again is the way off
 // it: Compare is a toggle where it is lit and a switch of base where it isn't. Versions

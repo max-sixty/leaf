@@ -31,7 +31,7 @@ from render_harness import (
 from leaf.log import event_log as events_model
 from leaf.records import revisioning as revisioning_model
 from leaf.source.render_checks import rendered
-from leaf_dev.browser import PANEL_THREAD, scroll_settled
+from leaf_dev.browser import scroll_settled
 
 PAGE = leaf_page(
     "Since",
@@ -271,14 +271,14 @@ def test_versions_controls_comparison_mode_navigation_and_latest_target(browser,
     assert page.url == live
 
 
-def test_a_change_s_place_names_the_comparison_where_the_field_does_not(browser, serve):
+def test_a_change_s_place_and_mode_transitions_with_other_surfaces(browser, serve):
     """The page's field says "2 changes since v1" while a comparison stands, so a
-    change's place there is its place alone. A thread open in the panel says no such
-    words before its reply, so the walk's position there names the comparison's
-    changes."""
+    change's place there is its place alone. As a page mode (`dom/page-modes.js`),
+    entering another mode (Draw) or opening a reading/writing surface (Threads) cleanly
+    exits Changes mode."""
     url = live_url(serve(PAGE))
     d = serve.page_dir
-    asked = append_command(
+    append_command(
         d,
         {
             "kind": "comment",
@@ -299,15 +299,19 @@ def test_a_change_s_place_names_the_comparison_where_the_field_does_not(browser,
     expect(panel_field(page)).to_have_attribute(
         "placeholder", re.compile(r"^2 changes since v1 · 1 of 2\b")
     )
+    # Switching to Draw mode exits Changes mode cleanly.
+    page.keyboard.press("w")
+    expect(page.locator(".lf-fp-mode")).to_have_text("Draw")
+    expect(page.locator("main .lf-ins-block")).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-fp-mode")).to_have_text("")
+    # Opening a reading/writing surface (Threads) exits Changes mode cleanly.
+    compare_with(page, 1)
+    expect(page.locator("main .lf-ins-block")).to_have_count(2)
     page.keyboard.press("g")
     page.keyboard.press("Shift+T")
-    page.locator(f'.lf-fp-thread[data-lf-key="{asked["id"]}"]').click()
-    view = page.locator(PANEL_THREAD)
-    expect(view).to_be_visible()
-    view.focus()
-    page.keyboard.press("h")
-    lead = page.locator(".lf-fp-field .lf-compose-placeholder-lead")
-    expect(lead).to_contain_text(re.compile(r"\bChange \d of 2 since v1"))
+    expect(page.locator('.lf-fp-view[data-lf-route="threads"]')).to_be_visible()
+    expect(page.locator("main .lf-ins-block")).to_have_count(0)
 
 
 def test_coming_back_says_how_much_changed_and_g_V_v_marks_it(browser, serve):

@@ -36,6 +36,7 @@
    the same exact-message arrival. Ordinary `u` remains
    paired with `d` in whichever reading region the user is in. */
 import { nextRender, sizeObserver } from "../../lib/frame-pass.js";
+import { leavePageModes } from "../../dom/page-modes.js";
 import { signal } from "/vendor/signals-core.js";
 import { layoutWindow, presented, seenRect, watchRoom } from "../../dom/geometry.js";
 import { intersect, hasArea } from "../../dom/rect.js";
@@ -212,7 +213,10 @@ export function createReadTracking({
     touch: false,
     travels: true,
     when: () => actionableUnread().length > 0,
-    run: () => void firstUnread(),
+    run: () => {
+      leavePageModes();
+      void firstUnread();
+    },
   } satisfies Command;
 
   function scan(sampleBand?: SampleVisibility | null) {

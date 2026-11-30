@@ -1,8 +1,9 @@
 // Compiled from region-capture.ts by build/typescript.mjs; edit that file.
-/* Area capture is a bounded page interaction; the selector and rasterizer load on demand.
- * Its page scope and early pointer/touch claim suspend page input without changing
- * Draw or Design mode. The passive overlay leaves current target hit tests intact. Captures
- * enter the same anchored draft and media admission path as other attached images.
+/* Area capture is a bounded targeting mode; the selector and rasterizer load on demand.
+ * Its own pointer/touch listeners claim page input, while the shared page-mode slot
+ * (`dom/page-modes.js`) keeps it exclusive with other modes. The passive overlay leaves
+ * current target hit tests intact. Captures enter the same anchored draft and media
+ * admission path as other attached images.
  */
 import { describeFailure } from "../../lib/exception.js";
 import {
@@ -10,6 +11,7 @@ import {
   pageScope,
   allButCommandReference,
 } from "../../dom/keyboard/register.js";
+import { enterPageMode, leavePageMode } from "../../dom/page-modes.js";
 import { paintKeys } from "../../dom/keyboard/scopes.js";
 import { anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { offlineInteractive } from "../../state/context.js";
@@ -25,8 +27,6 @@ export function createRegionCapture({
   parent,
   visibleTargets,
   openComposerWithMedia,
-  closeTargetPicker,
-  closeReactionMode,
 }) {
   let opening = false;
   let selector = null;
@@ -100,13 +100,6 @@ export function createRegionCapture({
       selector.cancel({ restore: false });
   });
 
-  // A different command starts a new interaction. Let it take over before it runs,
-  // while the universal command reference can inspect this interaction and return.
-  document.addEventListener("lf-command-invoked", ({ detail: { id } }) => {
-    if (!id.startsWith("capture.region.") && !id.startsWith("command.reference."))
-      selector?.cancel();
-  });
-
   pageCommand({
     id: "capture.region.open",
     keys: [],
@@ -116,15 +109,22 @@ export function createRegionCapture({
     retainCurrentLocation: true,
     when: () => anchoringIsReady() && !offlineInteractive && !opening,
     run: async () => {
+      let cancelled = false;
+      const cancel = () => {
+        cancelled = true;
+        selector?.cancel({ restore: false });
+      };
+      // Claim the page-mode slot before retaining intent so closing any open panel view
+      // or standing down a background composer does not supersede this capture's intent.
+      // Nest inside Design mode so capture keeps Design mode's target set and design intent.
+      enterPageMode("region-capture", cancel, { nestIn: "design" });
       const intent = retainUserIntent();
       opening = true;
       paintKeys();
       let removeScope;
       try {
         const { createRegionSelector } = await import("./region-selector.js");
-        if (!intent()) return;
-        closeTargetPicker();
-        closeReactionMode();
+        if (cancelled || !intent()) return;
         selector = createRegionSelector({
           parent,
           visibleTargets,
@@ -149,6 +149,7 @@ export function createRegionCapture({
         selector?.cancel();
         raiseError(`Could not open area capture — ${describeFailure(error)}`);
       } finally {
+        leavePageMode("region-capture");
         document.removeEventListener("touchstart", claimTouch, true);
         selector = null;
         opening = false;

@@ -92,6 +92,11 @@ test("an entry's face shows its icon or glyph and its badges, and writes only wh
   control.append(own);
   presentContributionEntry(control, { key: "q", icon: "comment", label: "Thread" });
   assert.deepEqual(face(), { icon: "comment", glyph: null, dot: false, count: null });
+  // Another icon keeps its <svg>, which a press may have started on.
+  const svg = control.querySelector("svg");
+  presentContributionEntry(control, { key: "q", icon: "change", label: "Thread" });
+  assert.deepEqual(face(), { icon: "change", glyph: null, dot: false, count: null });
+  assert.equal(control.querySelector("svg"), svg);
   const thread = { key: "q", glyph: "🤔", label: "Thread", count: 3 };
   presentContributionEntry(control, thread, { unread: true });
   assert.deepEqual(face(), { icon: null, glyph: "🤔", dot: true, count: "3" });

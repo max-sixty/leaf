@@ -4,7 +4,7 @@
    containment, so a producer updates one registration whichever surface shows it. */
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { untracked } from "/vendor/signals-core.js";
-import { iconElement } from "../lib/icon-paths.js";
+import { iconElement, iconMarkup } from "../lib/icon-paths.js";
 import { el } from "../lib/elements.js";
 import { move } from "../dom/dom-move.js";
 import { progressFace, workflowWord } from "../records/thread/workflow.js";
@@ -509,7 +509,12 @@ function paintFace(control: HTMLElement, record: Entry, unread: boolean) {
   const { icon, glyph } = record;
   let mark = face.mark;
   if (icon) {
-    if (mark?.getAttribute("data-lf-icon") !== icon) mark = iconElement(icon);
+    // Another icon keeps its <svg>, which a press may have started on, as Lit's did.
+    if (!mark?.hasAttribute("data-lf-icon")) mark = iconElement(icon);
+    else if (mark.getAttribute("data-lf-icon") !== icon) {
+      mark.innerHTML = iconMarkup(icon);
+      mark.setAttribute("data-lf-icon", icon);
+    }
   } else {
     if (!mark?.classList.contains("lf-margin-entry-glyph")) {
       mark = el("span", "lf-margin-entry-glyph");

@@ -2195,6 +2195,8 @@ function MomentList(h, all, index, scope, current, quoted) {
       ...all.map((one) => {
         const at =
           one.scope && index ? timeOf(index, one.time, one.stream) : "Unavailable";
+        // The spaces between the row's parts keep its words apart in the text its
+        // `aria-label` must contain, as Label in Name asks.
         const row = h.button
           .key(String(one.index))
           .attrs(pressAttributes("row", "lf-trace-bookmark"))
@@ -2210,7 +2212,9 @@ function MomentList(h, all, index, scope, current, quoted) {
               .children(
                 h.span.class("lf-trace-moment-number").children(String(one.number)),
               ),
+            " ",
             h.span.class("lf-trace-moment-label lf-row-main").children(one.label ?? ""),
+            " ",
             h.span.class("lf-trace-moment-time lf-row-end").children(at),
           );
         return quoted ? row : row.onMount(Keys({ scope: momentKeys(one) }));

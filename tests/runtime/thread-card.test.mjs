@@ -9,7 +9,7 @@ import { commandDeclarationsWithin } from "/runtime/dom/keyboard/scopes.js";
 const wireInput = () =>
   Object.assign(() => {}, {
     value: () => "",
-    button: null,
+    button: () => null,
     load() {},
     cancelDictation() {},
   });

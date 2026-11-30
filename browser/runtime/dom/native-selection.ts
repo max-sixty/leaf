@@ -170,9 +170,11 @@ export const selectionEnds = (selection: Selection) => {
 // lies outside every placed node, and stays its editor's to keep (`connectedMoveCallback`).
 export function holdSelection(placed: Iterable<Node>): (() => void) | null {
   // The selection's ends stand in the document, so only a connected node can hold one.
-  // Reading the selection lays the page out in Chromium, so a placement of nodes not yet
-  // in the document, as a renderer's first paint makes, does not read it: a first paint
-  // per widget would otherwise lay out the whole page once per widget.
+  // Where the page holds no selection, Chromium recalculates style and lays the page out
+  // for any read of it, `rangeCount` included (and for `isCollapsed` whatever it holds),
+  // so a placement of nodes not yet in the document, as a renderer's first paint makes,
+  // does not read it: a first paint per widget would otherwise lay out the whole page
+  // once per widget.
   const moving = new Set([...placed].filter((node) => node.isConnected));
   if (!moving.size) return null;
   const selection = getSelection();

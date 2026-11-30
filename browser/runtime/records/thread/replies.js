@@ -387,7 +387,13 @@ function wireReply(key, row, input, commands, options) {
     context: draftCtx,
     key,
     row,
-    controls: { input, send: sync.button },
+    controls: {
+      input,
+      // The Send the box's frame draws now, which it draws again as the box comes back.
+      get send() {
+        return sync.button();
+      },
+    },
     send: null,
     binding: null,
     changed: () => made.binding?.onChange(),

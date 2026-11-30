@@ -174,6 +174,7 @@ import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { inChrome } from "../../base/ui-marks.js";
 import type { Anchor, ComposerOptions } from "./selection.js";
 import type { EventMap } from "../../../types/contract.js";
+import type { InputSync } from "../../records/composition-input.js";
 import type { createThreadDestinations } from "../../records/thread/destination.js";
 import type { createPassageSelection } from "./capture.js";
 import type { createCurrentTarget } from "./current-target.js";
@@ -199,7 +200,7 @@ export type ResponseState = {
   resolved: ReturnType<typeof resolveAnchor>;
   captured: boolean;
   pointIn: (target: Element | null) => Element | null;
-  composition: () => { field: HTMLElement; frame: HTMLElement };
+  composition: InputSync["composition"];
 };
 
 type ThreadDestinations = ReturnType<typeof createThreadDestinations>;

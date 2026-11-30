@@ -18,10 +18,13 @@ from leaf.base.state import flocked, state_home
 from leaf_dev import ROOT
 from leaf_dev.leaf_assets import pinned_assets
 
+BROWSERS = ("chromium", "webkit", "firefox")
+PLAYWRIGHT = ("uv", "run", "--frozen", "playwright")
 
-def run(*command: str) -> None:
+
+def run(*command: str, check: bool = True) -> int:
     click.echo(f"$ {shlex.join(command)}")
-    subprocess.run(command, cwd=ROOT, check=True)
+    return subprocess.run(command, cwd=ROOT, check=check).returncode
 
 
 @click.command()
@@ -36,18 +39,23 @@ def setup() -> None:
     try:
         with flocked(lock):
             click.echo(f"✓ {pinned_assets()}")
-            run(
-                "uv",
-                "run",
-                "--frozen",
-                "playwright",
-                "install",
-                "--with-deps",
-                "chromium",
-                "webkit",
-                "firefox",
+            # Installing system packages refreshes every apt package list first,
+            # which needs sudo and the network, so setup installs the browsers'
+            # packages only where one is missing. The dry run asks apt without
+            # either, and finds nothing missing outside Linux.
+            missing = run(
+                *PLAYWRIGHT, "install-deps", "--dry-run", *BROWSERS, check=False
             )
-            run("uv", "run", "--frozen", "playwright", "install", "chrome")
+            run(
+                *PLAYWRIGHT,
+                "install",
+                *(("--with-deps",) if missing else ()),
+                *BROWSERS,
+            )
+            # Where CI is set, Playwright reinstalls Chrome on every run, refreshing
+            # apt's package lists to do it. Otherwise it installs Chrome only where
+            # the host has none.
+            run("env", "CI=", *PLAYWRIGHT, "install", "chrome")
             if sys.platform == "linux":
                 # Playwright installs browser libraries, but not the complete
                 # DejaVu faces the suite's fixed fontconfig requires.

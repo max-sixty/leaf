@@ -18,7 +18,7 @@ import { servedThread } from "../served.mjs";
 const wireInput = () =>
   Object.assign(() => {}, {
     value: () => "",
-    button: null,
+    button: () => null,
     load() {},
     cancelDictation() {},
   });

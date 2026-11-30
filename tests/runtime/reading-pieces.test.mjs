@@ -12,6 +12,7 @@ import test from "node:test";
 
 import { registry } from "/runtime/state/registry.js";
 import {
+  catchUpWords,
   documentOutline,
   elementReading,
   fencePassageParts,
@@ -996,4 +997,33 @@ test("hearing a paragraph put in the frame costs the same however many parts are
   };
   const [small, large] = [steps(100), steps(1000)];
   assert.equal(large, small, `${small} steps beside 100 parts, ${large} beside 1000`);
+});
+
+// A message is one piece: a change anywhere in it forgets its reading, in its chrome
+// too, and while the card holding it is out of the chrome.
+test("a message's reading follows a change anywhere in it", () => {
+  freshVocabulary(true);
+  document.body.innerHTML =
+    '<main><p>Page</p></main><div class="lf-chrome"><div id="card" data-lf-runtime>' +
+    '<div class="lf-msg-body"><h2>Message</h2><div class="lf-ui"><lf-staged id="a">' +
+    '</lf-staged></div><lf-staged id="b"></lf-staged></div></div></div>';
+  const card = by("card");
+  const message = card.querySelector(".lf-msg-body");
+  const heading = (text) =>
+    Object.assign(document.createElement("h3"), { textContent: text });
+  shadowStage(by("a"), [heading("In chrome")]);
+  const stage = shadowStage(by("b"), [heading("Before")]);
+  const names = () => documentOutline(message).outline.map((h) => h.textContent);
+  assert.deepEqual(names(), ["Message", "In chrome", "Before"]);
+  by("a").remove();
+  assert.deepEqual(names(), ["Message", "Before"], "a stage taken out of its chrome");
+  card.remove();
+  stage.replaceChildren(heading("After"));
+  catchUpWords();
+  document.querySelector(".lf-chrome").append(card);
+  assert.deepEqual(
+    names(),
+    ["Message", "After"],
+    "a stage redrawn while its card was out",
+  );
 });

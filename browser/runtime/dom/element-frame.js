@@ -7,12 +7,14 @@
 import { scrollRange } from "../lib/scroll-range.js";
 import { shownBox } from "./geometry.js";
 import { elementBorderFrame, scrollAxes } from "./element-axes.js";
+import { chromeRoot } from "../base/chrome.js";
 export { scrollAxes } from "./element-axes.js";
 
 // Resolve the browser's computed two-component <position> in the free space left
 // around replaced content. Only percentage units acquire a signed pixel basis here;
 // the browser still parses and evaluates CSS math, including min/max/clamp. A cover
-// fit can leave negative space, which a CSS containing block cannot represent.
+// fit can leave negative space, which a CSS containing block cannot represent. The
+// probe measures in the chrome root, where no reading of the page hears it come and go.
 const nativePositions = new WeakMap();
 let positionProbe;
 function nativePosition(source, position, horizontal, vertical) {
@@ -42,7 +44,6 @@ function nativePosition(source, position, horizontal, vertical) {
   if (!positionProbe) {
     const measure = document.createElement("div");
     measure.className = "lf-ui";
-    measure.dataset.lfRuntime = "";
     measure.inert = true;
     measure.style.cssText =
       "all:initial;position:fixed;visibility:hidden;contain:strict;width:0;height:0;left:0;top:0;pointer-events:none";
@@ -54,7 +55,7 @@ function nativePosition(source, position, horizontal, vertical) {
   const { measure, point } = positionProbe;
   point.style.left = pixels(position.slice(0, split), horizontal);
   point.style.top = pixels(position.slice(split + 1), vertical);
-  document.body.append(measure);
+  chromeRoot.append(measure);
   const resolved = getComputedStyle(point);
   const offset = {
     x: Number.parseFloat(resolved.left),

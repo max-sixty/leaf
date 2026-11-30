@@ -988,7 +988,8 @@ def test_a_phone_comment_field_keeps_its_passage_clear(iphone, serve):
       const sizes = {};
       const walk = (root) => {
         for (const node of root.querySelectorAll('*')) {
-          if (node.matches('input, textarea, leaf-text, select') && node.id !== 'own-field') {
+          if (node.matches('input:not([type=checkbox], [type=radio]), textarea, leaf-text, select')
+              && node.id !== 'own-field') {
             const host = node.getRootNode().host;
             const name = (host ?? node).localName + '.' + ((host ?? node).className || '');
             sizes[name] = Math.min(

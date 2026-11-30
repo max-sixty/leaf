@@ -773,11 +773,15 @@ id. A module keeps any other state in its own store under the element's id. Dela
 revision only for a gesture in progress that has no value to carry, such as an open
 composer or menu (`features/version.js`).
 
-State a module keeps for one press, or for one view while it stays open, lives in one
-record that starts when the press or view does and is dropped when it ends, rather than
-in variables the module resets by hand. A module keeps its record against the press
-through `dom/focus.js` `pressRecords`. A field added to the record ends with the others,
-where a separate variable needs a reset at every place the press or view can end.
+State a module keeps for one press, one open view or one connection lives in one
+record that starts when the press, view or connection starts and is dropped when it
+ends, rather than in variables the module resets by hand. A module keeps its record
+against the press through `dom/focus.js` `pressRecords`. Where that state passes
+through phases, the module keeps one record per phase. Each resource a phase opens, such
+as a watch or a scope, is a field of the record whose end releases it: the phase's own,
+or the live root's when it outlasts the phase. Ending a record then releases every field
+it holds, where a separate variable needs a reset at every place the press, view or
+connection can end.
 
 ### One answer for each question
 
@@ -1057,7 +1061,7 @@ leaves the view no harder to work on, and follows this rule:
   significant slowdown. Loading Effect UI itself, which a page pays once whichever
   widget brings it, counts against the move rather than the port. Where no page the
   bench generates holds the widget, the port adds one to `COLLECTIONS`
-  (`dev/leaf_dev/commands/bench.py`).
+  (`dev/leaf_dev/commands/_bench/pages.py`).
 - **A widget that decorates the author's children draws in a light-DOM part before
   them**, as `defineWidget` does by default, and takes a shadow root only where it
   draws on both sides of them or around them and nothing that stays within one tree,

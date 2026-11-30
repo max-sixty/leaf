@@ -649,7 +649,7 @@ export function expansionForLine(file, coordinate) {
   const checkGap = (hunkIndex, oldStart, oldEnd, newStart, newEnd, first, last) => {
     const size = Math.min(oldEnd - oldStart + 1, newEnd - newStart + 1);
     if (size <= 0) return null;
-    let offset = 0;
+    let offset;
     if (coordinate.side === "both") {
       if (
         coordinate.oldLine == null ||
@@ -1694,7 +1694,7 @@ const Connect = Mount.makeStream(
           // Threads on lines inside collapsed gaps start in `"fallback"` (not admitted
           // into `targets` until their row exists), so scan the page's threads for this
           // diff and expand any open hydrated file's gap that hides one.
-          for (const thread of collection.threads) {
+          for (const thread of collection?.threads ?? []) {
             if (thread.anchor?.section !== host.id) continue;
             const datum = thread.anchor.datum;
             const found = datum ? fileOf(datum) : null;

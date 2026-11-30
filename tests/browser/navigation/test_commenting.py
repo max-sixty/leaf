@@ -86,7 +86,7 @@ def test_reactionless_other_responses_can_turn_the_compact_field_into_a_suggesti
     expect(box).to_be_focused()
     expect(box).to_have_attribute("placeholder", re.compile(r"^Comment… .*⏎$"))
     send = page.locator(
-        ".lf-composer > leaf-composition-field > .lf-compose-field > .lf-compose-submit"
+        ".lf-composer leaf-composition-field > .lf-compose-field > .lf-compose-submit"
     )
     expect(send.locator('svg[data-lf-icon="send"]')).to_have_count(1)
     field_box = box.bounding_box()

@@ -1849,7 +1849,7 @@
   /* A rewrite in a thread's view stands where the message stood (response.css,
      `.lf-msg-editor`), at the height of the field below it, frame included, its frame
      reaching back over the words' inset as far as the quote's rule. */
-  .lf-fp-messages .lf-msg-editor > leaf-composition-field > .lf-compose-field {
+  .lf-fp-messages .lf-msg-editor leaf-composition-field > .lf-compose-field {
     --lf-response-height: var(--lf-line);
   }
 

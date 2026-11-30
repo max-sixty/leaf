@@ -69,12 +69,11 @@ def test_a_session_keeps_its_files_only_while_something_can_read_them(page_dir):
     assert files("never-used-leaf") == []
 
     record_claim(page_dir, id="released")
-    leases_model.mark_hooks("released")
+    cleanup_model.record_hook_seen("released")
     lease_path = leases_model.waiter_lease_path(None, "released")
     assert lease_path is not None
     held = leases_model.take_wait_lease(lease_path)
     record_claim(page_dir, id="holder")
-    leases_model.mark_hooks("holder")
     cleanup_model.end_harness_instance("released")
     assert files("released") == ["wait"]
     leases_model.release_lease(held)
@@ -86,6 +85,18 @@ def test_a_session_keeps_its_files_only_while_something_can_read_them(page_dir):
     claim_record = service_model.page_claim(page_dir)
     assert claim_record is not None
     assert claim_record["turn_closed"] is not None
+
+    record_claim(page_dir, id="rooted")
+    cleanup_model.record_hook_seen("rooted", PLUGIN_ROOT)
+    cleanup_model.mark_module("rooted", os.getpid())
+    assert cleanup_model.first_hook_for_tool("rooted", "tool-1")
+    cleanup_model.end_harness_instance("rooted")
+    assert files("rooted") == ["delivery.lock", "lifecycle", "runtime"]
+    assert not cleanup_model.hooks_ran("rooted")
+    assert cleanup_model.hooks_root("rooted") == PLUGIN_ROOT.resolve()
+    assert cleanup_model.session_runtime("rooted") == {
+        "root": str(PLUGIN_ROOT.resolve())
+    }
 
 
 def test_desktop_codex_unloading_keeps_the_chat_page_owned(page_dir, native_codex_chat):

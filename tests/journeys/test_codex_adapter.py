@@ -1134,7 +1134,7 @@ def test_codex_serializes_later_input_behind_the_offered_delivery(
 
     # A parallel step hook leaves the in-flight queue offer to its owner and
     # cannot capture its still-unacknowledged events into a second record.
-    leases_model.mark_hooks("codex-thread")
+    cleanup_model.record_hook_seen("codex-thread")
     cleanup_model.prompt_turn("codex-thread", "user-turn")
     cleanup_model.prompt_turn("codex-thread", "user-turn")
     prompt, _ = codex_model.offer_hook_delivery(

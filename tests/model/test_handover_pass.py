@@ -28,7 +28,7 @@ from interact_support import (
 
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
-from leaf.base import leases as leases_model
+from leaf.agents import wake as wake_model
 from leaf.base import state as state_model
 from leaf.base.files import latest_revision
 from leaf.base.findings import Finding
@@ -43,7 +43,6 @@ from leaf.records.authored_checks.source import check_source
 from leaf.records.render_reading import read_reading
 from leaf.records.revisioning import activate_source
 from leaf.serving import handover_pass as handover_pass_model
-from leaf.serving import server_rows as server_rows_model
 from leaf.serving.served_state.context import read_page
 from leaf.source.revision_artifact import read_artifact
 
@@ -416,7 +415,7 @@ def test_advice_wakes_nobody_once_what_came_with_it_is_answered(
 
     # A Stop hook closed the turn; its watch makes one pass, its harness process then
     # ends, and the watch nudges for what it leaves.
-    leases_model.mark_hooks("s1")
+    state_model.record_hook_seen("s1")
     state_model.close_session_turn("s1")
     runs = iter([True])
     monkeypatch.setattr(
@@ -441,7 +440,7 @@ def test_advice_wakes_nobody_once_what_came_with_it_is_answered(
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness, "live_turn", lambda harness: dict(idle)
     )
-    server_rows_model.nudge_interrupted(claimed)
+    wake_model.wake_pending_page(claimed, only_interrupted=True)
     assert nudged == []
 
 

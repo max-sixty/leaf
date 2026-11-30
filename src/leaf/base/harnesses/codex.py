@@ -35,13 +35,13 @@ class CodexHarness(EnvironmentHarness):
     default_agent = "Codex"
     session_variables = ("LEAF_SESSION_ID", "CODEX_THREAD_ID")
     identity_variables = session_variables
+    delivery_receipt = "record"
     # Codex 0.160.0 spills hook context above 2,500 approximate tokens, counted as
     # ceil(UTF-8 bytes / 4), Stop continuations included, and the preview it
     # shows instead is incomplete JSON.
     # https://github.com/openai/codex/blob/rust-v0.160.0/codex-rs/hooks/src/output_spill.rs
     # https://github.com/openai/codex/blob/rust-v0.160.0/codex-rs/utils/string/src/truncate.rs
     hook_context_bytes = 10_000
-    adapter = True
     inference = "app-server"
 
     @classmethod
@@ -83,10 +83,8 @@ class CodexHarness(EnvironmentHarness):
         )
 
     def watcher_live(self, *, listening: bool) -> bool:
-        """A wait lease says only that some process can read page events. The
-        adapter's second lease is the narrower fact this watcher rests on: that
-        the process can durably hand those events to a turn after this one
-        ends."""
+        """The detached adapter holds both the wait lease and its own adapter
+        lease."""
         return listening and adapter_is_live(self.session)
 
     def input_unpicked(self, page_dir: Path, *, listening: bool) -> str:

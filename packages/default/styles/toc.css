@@ -429,7 +429,7 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
       background: color-mix(in srgb, var(--lf-paper) 92%, transparent);
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.24s ease-out;
+      transition: opacity var(--lf-motion-fold) ease-out;
     }
     lf-toc .lf-toc-labels::before {
       content: "";

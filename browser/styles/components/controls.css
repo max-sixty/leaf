@@ -721,10 +721,8 @@ wa-input[data-lf-voice="leaf"]::part(input)::placeholder {
   ):dir(rtl)::before {
   rotate: -90deg;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .lf-disclosure-marker::before {
-    transition: rotate var(--lf-motion-disclosure) var(--lf-motion-ease);
-  }
+.lf-disclosure-marker::before {
+  transition: rotate var(--lf-motion-disclosure) var(--lf-motion-ease);
 }
 /* The faces of Leaf's control roles, one face each. A widget builds a control by its
  * role (`offerAction`), and control-faces.js (`ACTION_FACES`) lists the roles, is the one

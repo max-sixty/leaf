@@ -2705,6 +2705,150 @@ def test_a_hover_tint_waits_for_a_pointer_that_hovers():
     assert not found, "a hover tint a tap would leave standing:\n" + "\n".join(found)
 
 
+def _split_top_level(value: str, sep: str) -> list[str]:
+    """Split a CSS value on `sep` outside parentheses."""
+    parts: list[str] = []
+    depth = 0
+    start = 0
+    for index, char in enumerate(value):
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth = max(0, depth - 1)
+        elif depth == 0 and (
+            (sep == " " and char.isspace()) or (sep != " " and char == sep)
+        ):
+            piece = value[start:index].strip()
+            if piece:
+                parts.append(piece)
+            start = index + 1
+    tail = value[start:].strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def test_reduced_motion_lives_in_state_css_alone():
+    """`browser/state.css` is the single CSS owner of reduced motion (browser/AGENTS.md,
+    "Motion is brief and keeps the user oriented"): it collapses durations to `0.01ms` so
+    `animationend` cleanup still fires without adding `animation: none`. Other sheets keep
+    `@media (prefers-reduced-motion)` only where `state.css`'s `*, *::before, *::after`
+    cannot reach (closed shadow `::part()` or native `::details-content` folding)."""
+    time_zero = re.compile(r"\banimation(?:-name)?\b")
+    found: list[str] = []
+    for sheet in shipped_sheets():
+        rel = sheet.relative_to(ROOT).as_posix()
+        for conditions, _enclosing, selector, declarations in _style_rules(sheet):
+            reduced = [c for c in conditions if "prefers-reduced-motion" in c]
+            if not reduced:
+                continue
+            if any("reduce" in c for c in reduced):
+                for name, value in declarations:
+                    if time_zero.fullmatch(name) and (
+                        value == "none" or value.startswith("none ") or " none" in value
+                    ):
+                        found.append(
+                            f"{rel}: {selector} sets `{name}: {value}` under reduced motion"
+                            " (suppresses animationend; let state.css collapse duration to 0.01ms)"
+                        )
+            if rel == "browser/state.css":
+                continue
+            # Platform boundaries outside `*, *::before, *::after`: closed shadow parts and
+            # native `<details>` `interpolate-size` / `::details-content` folding.
+            if "::part(" in selector or any(
+                "block-size: calc-size(auto, size)" in c for c in conditions
+            ):
+                continue
+            found.append(
+                f"{rel}: {selector} duplicates `@media (prefers-reduced-motion)`"
+                " (already covered by browser/state.css)"
+            )
+    assert not found, "\n".join(found)
+
+
+def test_css_transitions_and_animations_name_motion_tokens():
+    """Every finite CSS transition or animation duration in shipped sheets names a
+    `--lf-motion-*` token (or explicit `0s`/`none`), never a bare millisecond literal
+    (browser/AGENTS.md, "Motion is brief and keeps the user oriented"). Delays (the second
+    time in a shorthand, such as an anti-flicker grace period) and continuous `infinite`
+    animations are exempt."""
+    css_time = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:ms|s)$")
+    zero_time = re.compile(r"^[+-]?0(?:\.0+)?(?:ms|s)$")
+    found: list[str] = []
+    for sheet in shipped_sheets():
+        rel = sheet.relative_to(ROOT).as_posix()
+        if rel == "browser/state.css":
+            continue
+        for _conditions, _enclosing, selector, declarations in _style_rules(sheet):
+            for name, value in declarations:
+                if name not in (
+                    "transition",
+                    "transition-duration",
+                    "animation",
+                    "animation-duration",
+                ):
+                    continue
+                for item in _split_top_level(value, ","):
+                    tokens = _split_top_level(item, " ")
+                    if not tokens or tokens == ["none"] or tokens == ["initial"]:
+                        continue
+                    if name == "animation" and "infinite" in tokens:
+                        continue
+                    if name in ("transition-duration", "animation-duration"):
+                        tok = tokens[0]
+                        if (
+                            css_time.fullmatch(tok)
+                            and not zero_time.fullmatch(tok)
+                            and "var(--lf-" not in item
+                        ):
+                            found.append(f"{rel}: {selector} -> {name}: {item}")
+                        continue
+                    # In shorthand `transition` / `animation`, the first time-like token
+                    # is the duration; a non-easing `var(--lf-...)` preceding a literal
+                    # time carries the duration while the literal is the delay.
+                    seen_var = False
+                    for tok in tokens:
+                        if "var(--lf-" in tok and "ease" not in tok:
+                            seen_var = True
+                            continue
+                        if css_time.fullmatch(tok):
+                            if not seen_var and not zero_time.fullmatch(tok):
+                                found.append(f"{rel}: {selector} -> {name}: {item}")
+                            break
+    assert not found, "untokenized CSS motion durations:\n" + "\n".join(found)
+
+
+def test_runtime_motion_gates_go_through_motion_plays():
+    """`browser/runtime/dom/motion.ts` is the sole runtime reader of
+    `prefers-reduced-motion`, and runtime gates check `motionPlays()` rather than
+    `reducedMotion()` directly so pre-presentation first paint stays still
+    (browser/AGENTS.md, "Motion is brief and keeps the user oriented")."""
+    runtime = ROOT / "browser" / "runtime"
+    found: list[str] = []
+    for path in sorted(runtime.rglob("*")):
+        if path.suffix not in (".ts", ".js"):
+            continue
+        # Skip generated `.js` siblings of `.ts` sources.
+        if path.suffix == ".js" and path.with_suffix(".ts").exists():
+            continue
+        rel = path.relative_to(ROOT).as_posix()
+        if rel == "browser/runtime/dom/motion.ts":
+            continue
+        text = path.read_text()
+        if "prefers-reduced-motion" in text:
+            found.append(
+                f"{rel} queries prefers-reduced-motion directly (use dom/motion.js)"
+            )
+        # `user-view.js` reports the user's raw preference boolean to the server.
+        if rel != "browser/runtime/panel/user-view.js" and re.search(
+            r"\breducedMotion\s*\(", text
+        ):
+            found.append(
+                f"{rel} calls reducedMotion() directly (gate on motionPlays() instead)"
+            )
+    assert not found, "\n".join(found)
+
+
 def test_every_token_a_sheet_reads_is_set_somewhere():
     """A `var(--name)` with no fallback that Leaf's own sheets reach reads a property something
     sets: a sheet's declaration or `@property`, or a module or delivery writing it by

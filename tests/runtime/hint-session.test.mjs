@@ -17,7 +17,11 @@ import { createHintSession, codedHints } from "/runtime/readings/key-badges/hint
 import { declareCover } from "/runtime/dom/geometry.js";
 import { setQuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
 import { commandScope, keys } from "/runtime/dom/keyboard/scopes.js";
-import { liveEl } from "/runtime/transport/notifications.js";
+import {
+  gestureReading,
+  liveEl,
+  noticeReading,
+} from "/runtime/transport/notifications.js";
 import { mountRepaint } from "/runtime/dom/repaint.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
@@ -189,12 +193,16 @@ test("a letter narrows the map, one that names nothing changes nothing, and the 
 
   map.session.type("f");
   assert.equal(map.heard(), "No hint df. The current hints are unchanged.");
+  assert.equal(noticeReading().visible, true);
+  assert.equal(noticeReading().message, "No hint df");
+  assert.equal(gestureReading().moment, "error");
   await map.paint();
   assert.deepEqual(map.shown(), ["da", "ds"]);
   assert.deepEqual(map.taken, []);
 
-  // A complete code acts at once, with no terminator or timeout.
+  // A complete code acts at once, retiring the miss notice, with no terminator or timeout.
   map.session.type("s");
+  assert.equal(noticeReading().visible, false);
   assert.deepEqual(map.taken, ["four"]);
 });
 
@@ -646,10 +654,33 @@ test("taking or confirming a visible chip leaves a pressed afterimage until it f
   // `confirm` flashes a visible chip by code, and arming again cancels it at once.
   await map.session.arm();
   await map.paint();
-  map.session.confirm("a");
+  assert.equal(map.session.confirm("a"), true);
+  assert.equal(map.session.confirm("missing"), false);
   assert.equal(map.layer.querySelector(".lf-hint-confirm")?.dataset.lfHintConfirm, "a");
   const active = played.at(-1);
   await map.session.arm();
   assert.equal(active.cancelled, true);
+  assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
+
+  // `confirmChord` confirms a chip-less chord above its anchor using the same afterimage.
+  const anchor = document.createElement("span");
+  anchor.getBoundingClientRect = () => new DOMRect(400, 600, 60, 24);
+  document.body.append(anchor);
+  t.after(() => anchor.remove());
+  assert.equal(map.session.confirmChord(["g", "H"], anchor), true);
+  const chord = map.layer.querySelector(".lf-hint-confirm");
+  assert.equal(chord?.dataset.lfHintConfirm, "g H");
+  assert.deepEqual(
+    [...chord.querySelectorAll("kbd")].map((cap) => [
+      cap.textContent,
+      cap.dataset.lfSequenceStepState,
+    ]),
+    [
+      ["g", "pressed"],
+      ["H", "pressed"],
+    ],
+  );
+  played.at(-1).finish();
+  await Promise.resolve();
   assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
 });

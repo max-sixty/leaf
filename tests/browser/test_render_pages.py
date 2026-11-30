@@ -676,7 +676,7 @@ def test_a_failed_resolution_restores_a_focused_inline_reply(browser, serve):
     notice = thread.locator(".lf-thread-news")
     expect(notice).to_have_text("1 new")
     expect_preview_words(notice, "Resolved")
-    expect(thread).to_have_attribute("data-lf-resolved", "false")
+    expect(thread).not_to_have_attribute("data-lf-resolved", "")
     notice.click()
     expect(thread.get_by_role("button", name="Reopen")).to_be_visible()
     expect(reply).to_have_js_property("value", "keep this inline reply")

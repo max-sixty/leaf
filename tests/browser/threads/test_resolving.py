@@ -296,7 +296,7 @@ def panel_surface(browser, serve, gesture):
     return Surface(
         page,
         lambda: open_panel_thread(page, root).focus(),
-        press_r(page),
+        lambda: page.keyboard.press("Shift+r" if gesture == "reopen" else "r"),
         aside,
         away,
         returned,
@@ -407,9 +407,10 @@ def reader_surface(browser, serve, gesture):
         expect(workspace).not_to_be_in_viewport()
 
     def returned():
-        expect(thread).to_have_attribute(
-            "data-lf-resolved", "false" if gesture == "resolve" else "true"
-        )
+        if gesture == "resolve":
+            expect(thread).not_to_have_attribute("data-lf-resolved", "")
+        else:
+            expect(thread).to_have_attribute("data-lf-resolved", "")
         expect_focus_in(page, thread)
         expect(page.locator(PANEL_THREAD)).to_have_count(0)
 
@@ -880,7 +881,7 @@ def test_a_reply_in_a_seat_s_resolved_thread_reopens_it(browser, serve):
     expect(box).to_be_focused()
     with sending(page, "the reply"):
         page.keyboard.press("Enter")
-    expect(thread).to_have_attribute("data-lf-resolved", "false")
+    expect(thread).not_to_have_attribute("data-lf-resolved", "")
     expect(folded).to_have_count(0)
     expect(thread.locator(".lf-msg", has_text="Per attempt, then.")).to_be_visible()
     assert events_model.read_events(serve.page_dir)[-1]["kind"] == "reply"

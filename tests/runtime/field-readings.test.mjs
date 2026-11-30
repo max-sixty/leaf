@@ -31,7 +31,7 @@ const facts = (over = {}) => ({
   step: null,
   still: false,
   standing: () => [],
-  destination: () => leafSays("Comment…"),
+  destination: () => leafSays(over.thread ? "Reply…" : "Comment…"),
   status: () => [leafSays("Running the browser suite")],
   close: () => null,
   pagePress: () => null,
@@ -101,6 +101,13 @@ test("a walk's step takes the page field's words, and leaves a thread's Reply", 
   );
   const goTo = readField(facts({ ...step, thread: true, goTo: "No visible threads" }));
   assert.deepEqual([goTo.says, goTo.end], ["notice", "Reply…"]);
+  const resolved = readField(
+    facts({ thread: true, destination: () => leafSays("Reply to reopen…") }),
+  );
+  assert.deepEqual(
+    [resolved.says, wordsText(resolved.words), resolved.end, resolved.offers],
+    ["turn", "", "Reply to reopen…", true],
+  );
 });
 
 test("to a finger a thread's field says at rest what it says once tapped", () => {

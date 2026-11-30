@@ -600,6 +600,7 @@ const lastTurn = (model                 ) =>
 
 
 
+
 // A box a thread draws a part in where its container stands the part apart: it lays
 // out as what it holds (surfaces.css) and, as the thread's own box is, is Leaf's.
 const apartBox = () => {
@@ -941,7 +942,7 @@ export class ThreadView {
     const news = model.news ? notice.node : nothing;
     // Its id names the surface too (`drawnThreadId`).
     keeps(this.node, "data-lf-thread", model.id);
-    keeps(this.node, "data-lf-resolved", model.resolved);
+    keeps(this.node, "data-lf-resolved", model.resolved ? "" : null);
     keeps(this.node, "data-lf-attempt", model.attempt || null);
     // A card is itself where a send or a walk stands the user, so it carries the
     // thread's name, cut short: an untitled thread's name is its first message, which
@@ -1581,7 +1582,7 @@ export class ThreadView {
   // (events.md), as the floating panel's field does.
   #createReply(model                 ) {
     const commands = this.#commands.reply;
-    const { hint, hintParts, hintLead, ...options } =
+    const { hint, hintParts, hintLead, enters, ...options } =
       this.#outlets.reply?.options ?? {};
     // The box's empty words say the thread as this view draws it, held news included,
     // so they change with its settlement and notice, when the user shows the news, and
@@ -1614,6 +1615,7 @@ export class ThreadView {
           : () => (drawn().resolved ? REOPEN_HINT : REPLY_HINT),
         ...(hintParts && { hintParts: () => hintParts(drawn()) }),
         ...(hintLead && { hintLead: () => hintLead(drawn()) }),
+        ...(enters && { enters: () => enters(drawn()) }),
         // A container says what the box reads and how a send lands there, as a margin
         // card moves with the send it presents (`ThreadOutlets`, `reply`).
         ...options,

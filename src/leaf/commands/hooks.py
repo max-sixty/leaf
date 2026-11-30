@@ -1,25 +1,26 @@
 """The agent-harness hooks Leaf registers, and the part of each that reads no page.
 
-Every hook marks that it ran for its session (`leases.mark_hooks`), evidence
-that its harness supports hook delivery (`Harness.hooks_carry`), and the Leaf it
-runs (`leases.mark_root`). The skill the agent read stays in its conversation as
-the harness keeps it: when an update or a merge changes the skill under a running
-session, Leaf tells the agent nothing, and the harness's own means, such as Claude
-Code's `/reload-skills`, pick the change up. The maintainer chose that over a
-notice each hook queued once the skill it ships differed from the previous
-hook's: the skill changes often, so the notice fired on most updates, and it
-needed a change for each way a copy of Leaf can change. An
-explicit `leaf wait` always prints the envelope; it does not depend on another
-hook running after it. SessionEnd retires the harness instance without reading pages;
-persisted desktop chats retain their generation across instance unloads.
+Every hook marks that it ran for its session and records the Leaf it runs in
+`state.SESSION_RUNTIME` (`state.record_hook_seen`), evidence that its harness
+supports hook delivery (`Harness.hooks_carry`). The skill the agent read stays
+in its conversation as the harness keeps it: when an update or a merge changes
+the skill under a running session, Leaf tells the agent nothing, and the
+harness's own means, such as Claude Code's `/reload-skills`, pick the change up.
+The maintainer chose that over a notice each hook queued once the skill it ships
+differed from the previous hook's: the skill changes often, so the notice fired
+on most updates, and it needed a change for each way a copy of Leaf can change.
+An explicit `leaf wait` always prints the envelope; it does not depend on
+another hook running after it. SessionEnd retires the harness instance without
+reading pages; persisted desktop chats retain their generation across instance
+unloads.
 
 Codex's startup hook captures its validated native source even when the first
 input is a dispatched tool message rather than a user prompt. Its synchronous
-prompt hook records the provider turn even before the session claims a page. Its native transcript also records turns resumed without input,
-which run no prompt hook. Hooks reconcile that provider evidence before checking
-their turn identity (`Harness.reconcile_turn`), then offer input between steps
-or before Stop (`offer_at_step`) and leave receipt to the agent's explicit
-confirmation of complete input.
+prompt hook records the provider turn even before the session claims a page. Its
+native transcript also records turns resumed without input, which run no prompt
+hook. Hooks reconcile that provider evidence before checking their turn identity
+(`Harness.reconcile_turn`), then hand page input, remedies and Stop continuation
+to the one hook-delivery pipeline (`hook_transport.carry_turn`).
 An accepted TurnStart opens the same lifecycle as UserPromptSubmit without
 reading or receiving page input. Pi calls it after its SDK reserves the run;
 accepted message finalization or a live turn boundary confirms the receipt.
@@ -39,7 +40,7 @@ on, so they always run. Claude Code's PreToolUse runs before each `leaf`
 command, and in such a session opens the turn the skipped prompt hook would have,
 so a claim that command makes joins it; of its runs for one tool call, one per
 registration the command matches, only the first does the turn's work
-(`leases.first_hook_for_tool`). Hooks that do run with no retained claim avoid page
+(`state.first_hook_for_tool`). Hooks that do run with no retained claim avoid page
 reading, and import the harness
 declarations only once the payload names a session. Page-owning prompt and Stop
 hooks reach `hook_transport`; Codex's tool and Stop hooks reach its delivery
@@ -79,15 +80,11 @@ import sys
 import tempfile
 import time
 from contextlib import redirect_stdout
-from typing import TYPE_CHECKING, NoReturn
+from typing import NoReturn
 
 from leaf.base.leases import (
     end_if_terminated,
-    first_hook_for_tool,
     lane_path,
-    mark_hooks,
-    mark_module,
-    mark_root,
     release_lease,
     release_on_termination,
     take_lane,
@@ -100,23 +97,22 @@ from leaf.base.state import (
     CopyReplaced,
     advance_turn,
     close_session_turn,
+    first_hook_for_tool,
     flocked,
     held_claims,
     installed_protocol,
     kernel_protocol,
+    mark_module,
     prompt_turn,
+    record_hook_seen,
     session_lock_path,
     session_record,
-    status_check_due,
     still_named,
     turn_closed,
     worker_tool_batch,
 )
 from leaf.log.interaction_log import record_follower
 from leaf.records.transaction import owned_pages
-
-if TYPE_CHECKING:
-    from leaf.base.harnesses.base import Harness
 
 
 def cmd_hook(harness: str, payload: dict, *, _normalized: bool = False) -> None:
@@ -147,13 +143,11 @@ def _cmd_hook(harness: str, payload: dict) -> None:
     sid = payload.get("session_id") or ""
     if worker_tool_batch(harness, payload):
         return
-    if sid:
-        # Capability evidence for hook transport and open-turn activity. An
-        # explicit wait carries its own input even if later hooks fail.
-        mark_hooks(sid)
     if not sid:
         return
-    mark_root(sid, PLUGIN_ROOT)
+    # Capability evidence for hook transport and open-turn activity, plus the
+    # Leaf root this hook runs (`state.SESSION_RUNTIME`).
+    record_hook_seen(sid, PLUGIN_ROOT)
     hooked = hook_harness(harness, sid)
     event = payload.get("hook_event_name")
     assert isinstance(event, str)
@@ -165,7 +159,7 @@ def _cmd_hook(harness: str, payload: dict) -> None:
             # so the turn a claim joins opens here, before the command.
             prompt_turn(sid, payload.get("turn_id"))
             return
-        if not hooked.commits_hook_context:
+        if hooked.delivery_receipt == "transcript":
             from leaf.agents.delivery import confirm_entered
 
             confirm_entered(hooked, payload)
@@ -214,84 +208,30 @@ def _cmd_hook(harness: str, payload: dict) -> None:
         return
     if (
         event in {"UserPromptSubmit", "PostToolBatch", "Stop"}
-        and not hooked.commits_hook_context
+        and hooked.delivery_receipt == "transcript"
     ):
         from leaf.agents.delivery import confirm_entered
 
         confirm_entered(hooked, payload)
-    prompt, expected = (
-        offer_at_step(hooked, event, payload, expected)
-        if hooked.adapter
-        else (None, expected)
-    )
-    if prompt:
-        print(json.dumps(hooked.hook_context(event, prompt)))
-        return
-    if event == "PostToolUse":
-        return
     if not unserved and not owned_pages(sid):
         if event == "Stop":
             close_session_turn(sid, turn_id, expected=expected)
         return
-    # Prompt and Stop debt and delivery reading belongs to the hook transport.
+    # Prompt, tool-boundary, and Stop delivery and debt belong to `hook_transport`.
     from leaf.commands.hook_transport import carry_turn
 
-    if carry_turn(
+    ended, expected = carry_turn(
         hooked, event, sid, payload, expected, started=started, unserved=unserved
-    ):
+    )
+    if ended:
         close_session_turn(sid, turn_id, expected=expected)
-        if hooked.input_wakes() and not hooked.watches_between_turns():
-            from leaf.commands.session import nudge_pending
+        if not hooked.watches_between_turns() and hooked.input_wakes():
+            from leaf.agents.wake import wake_session
 
-            nudge_pending(sid)
+            wake_session(sid)
         # A Stop that ends the turn printed nothing, so its output can tell the user.
         if notice := hooked.unloaded_module():
             print(json.dumps(notice), flush=True)
-
-
-def offer_at_step(
-    harness: "Harness", event: str, payload: dict, expected: dict | None
-) -> tuple[str | None, dict | None]:
-    """Offer the session's pending page input through hook `event` ahead of the hook
-    transport (`hook_transport.carry_turn`), for a harness whose adapter's delivery
-    record holds it (`Harness.adapter`). Returns what the hook puts in the turn's
-    context, which ends the hook, and the lifecycle the hook goes on with otherwise:
-    `expected`, or the renewal an offer made under it.
-
-    Both the tool hook and Stop offer an envelope through Codex's one transport
-    reservation (`codex.offer_hook_delivery`), since empty-input resume can reach
-    Stop without running another tool. Stop offers only where the turn would
-    continue for it (`hook_transport.stop_continues`). The tool hook offers input the
-    cursor has not
-    passed, and input the cursor passed that no pickup names, which a Codex
-    session's receipts never leave, and Stop also an update the session holds no
-    usable reference for (`delivery.deliverable`). The tool hook also carries the
-    reminder of a status line left standing (`hook_transport.status_reminders`)."""
-    sid = harness.session
-    if event not in {"PostToolUse", "Stop"} or not payload.get("turn_id"):
-        return None, expected
-    if not owned_pages(sid):
-        return None, expected
-    if event == "Stop":
-        from leaf.commands.hook_transport import read_plans, stop_continues
-
-        plans = read_plans(sid)
-        if not stop_continues(
-            plans,
-            [plan.batch for plan in plans if plan.batch],
-            repeated=bool(payload.get("stop_hook_active")),
-            reminds=harness.watches_between_turns(),
-        ):
-            return None, expected
-    from leaf.agents.codex import offer_hook_delivery
-
-    prompt, expected = offer_hook_delivery(sid, expected, received=event == "Stop")
-    if event == "PostToolUse" and status_check_due(sid):
-        from leaf.commands.hook_transport import read_plans, status_reminders
-
-        renewals = status_reminders(sid, read_plans(sid))
-        prompt = "\n".join(filter(None, [prompt, *renewals])) or None
-    return prompt, expected
 
 
 def reload_skill(session_id: str) -> str | None:

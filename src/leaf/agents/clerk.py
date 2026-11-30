@@ -191,7 +191,7 @@ A line queued with `wake` tells the session of work it now owes, such as a findi
 Leaf changed nothing for. Until a hook has
 printed it, the watch between turns wakes the session for it once the turn has closed
 (`waking`, `session.watch_between_turns`), and a session no watch follows is nudged
-(`delivery.nudge_unwatched`). The turn that ends a stretch of work is the one most
+(`wake.wake_page`). The turn that ends a stretch of work is the one most
 likely to leave a page stale, and its next step is otherwise the user's return, by
 when they have read the page. A record Leaf wrote and a fix it made need nothing of
 the agent, so their lines wait for its next step.
@@ -759,7 +759,7 @@ def apply_answer(
     Returns what it wrote, changed and told, and why it wrote no records if it
     didn't. Each page's diagnostics note what the fork named there and what came of
     it, with `run`."""
-    from leaf.agents.delivery import nudge_unwatched
+    from leaf.agents.wake import wake_page
     from leaf.base.leases import page_locked
     from leaf.records.transaction import PageTransaction, owned_pages
 
@@ -837,7 +837,7 @@ def apply_answer(
                 # turn the fork read, which ended on its answer, so a later turn the
                 # user stopped with Escape waits for their next prompt.
                 if owed and current and not nudged:
-                    nudge_unwatched(page)
+                    wake_page(page)
                     nudged = True
         except FileNotFoundError:
             continue

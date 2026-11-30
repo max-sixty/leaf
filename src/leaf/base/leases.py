@@ -11,7 +11,6 @@ replaced the shared path while it was opening it, and a holder that can be
 superseded asks the same of its own descriptor.
 """
 
-import contextlib
 import fcntl
 import functools
 import os
@@ -23,14 +22,8 @@ from typing import BinaryIO
 
 from leaf.base.schema import WAITER_LOCK
 from leaf.base.state import (
-    HOOKS_SUFFIX,
-    MODULE_SUFFIX,
-    ROOT_SUFFIX,
-    TOOLS_SUFFIX,
-    flocked,
     flocked_descriptor,
     kernel_protocol,
-    replace_bytes,
     session_file,
     still_named,
 )
@@ -241,74 +234,6 @@ def adapter_lease_path(session_id: str) -> Path:
     return session_file(session_id, "adapter")
 
 
-def mark_hooks(session_id: str) -> None:
-    """Record that the harness ran a Leaf hook for this session. The mark stands for
-    the session's life, and its SessionEnd hook removes it."""
-    session_file(session_id, HOOKS_SUFFIX).touch()
-
-
-def mark_root(session_id: str, root: Path) -> None:
-    """Record `root`, the Leaf this hook runs, as the Leaf the session's hooks last
-    ran (`state.hooks_root`).
-
-    Unlike the hooks mark, this one outlives the harness instance while a claim
-    names the session (`state._retire`), so a resumed process's page servers find
-    the Leaf the session ran before that process's first hook. An unchanged mark
-    costs one read; updates replace the file atomically so concurrent readers never
-    observe an empty path."""
-    resolved = str(root.resolve())
-    path = session_file(session_id, ROOT_SUFFIX)
-    with contextlib.suppress(FileNotFoundError):
-        if path.read_text() == resolved:
-            return
-    replace_bytes([(path, resolved.encode(), False)])
-
-
-def mark_module(session_id: str, pid: int) -> None:
-    """Record `pid` as the harness process in which the session's Leaf module last
-    ran, or whose user Leaf told it didn't (`Harness.unloaded_module`)."""
-    session_file(session_id, MODULE_SUFFIX).write_text(str(pid))
-
-
-def module_process(session_id: str) -> int | None:
-    """The process `mark_module` last recorded for the session, if any."""
-    try:
-        return int(session_file(session_id, MODULE_SUFFIX).read_text())
-    except (FileNotFoundError, ValueError):
-        return None
-
-
-def first_hook_for_tool(session_id: str, tool_use_id: str | None) -> bool:
-    """Whether this is the first of the session's hooks to run before the tool call
-    `tool_use_id`, which it records if so; a hook that names no call is first.
-
-    Claude Code runs a PreToolUse registration once for each of its `if` rules a
-    command matches, all at once, and a command it cannot read matches all of
-    them (`hooks/hooks.json`, measured at 2.1.310). It starts the call only once
-    every one has exited, so the first does the hook's work for the others. The
-    calls named last are kept, enough for a batch of calls whose hooks
-    interleave. The hook marks that it ran (`mark_hooks`) before asking, which
-    creates the session's directory."""
-    if not tool_use_id:
-        return True
-    with flocked(session_file(session_id, TOOLS_SUFFIX)) as held:
-        held.seek(0)
-        seen = held.read().decode().split()
-        if tool_use_id in seen:
-            return False
-        held.truncate(0)
-        held.write("\n".join([*seen[-15:], tool_use_id]).encode())
-    return True
-
-
-def hooks_ran(session_id: str) -> bool:
-    """Whether the harness has run a Leaf hook for this session. A harness whose hooks
-    can carry input carries it only where they run: a session launched without the
-    plugin's hooks, with hooks disabled, or whose hooks read another state home
-    never marks this one."""
-    return session_file(session_id, HOOKS_SUFFIX).exists()
-
-
 def adapter_is_live(session_id: str) -> bool:
     """Whether this session's adapter is running right now."""
     return lock_is_held(adapter_lease_path(session_id))
@@ -337,7 +262,7 @@ def wait_is_live(page_dir: Path | None, session_id: str | None) -> bool:
     (`take_wait_lease`). One an older Leaf runs, such as a session's plugin
     loaded before an update, can neither read nor write a page this Leaf
     initialized, so it carries no input, and admission nudges the session past it
-    as though no watch ran (`delivery.nudge_unwatched`)."""
+    as though no watch ran (`wake.wake_page`)."""
     return lease_speaks_here(waiter_lease_path(page_dir, session_id))
 
 

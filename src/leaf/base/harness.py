@@ -10,7 +10,8 @@ harness names or importing a concrete harness module.
 This module and `harnesses/` stand in `base`, since the event log, admission and
 claims read a harness, so a method on `Harness` calls only modules below it.
 Behaviour that needs a module above `base` lives above that module instead, and
-reads a fact the harness declares (`inference`, `adapter`).
+reads a fact the harness declares (`inference`, `delivery_receipt`,
+`watches_between_turns`).
 """
 
 from __future__ import annotations

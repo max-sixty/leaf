@@ -36,7 +36,7 @@ from process.website_server import (  # noqa: F401
 )
 
 from leaf.base.files import revision_path
-from leaf.base.state import session_record
+from leaf.base.sessions import session_record
 from leaf.log.event_log import read_events
 from leaf.source.render_checks import HANDOVER_DEADLINE_MS, OUTSTANDING
 from leaf_dev import ROOT, startup, website

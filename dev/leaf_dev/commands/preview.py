@@ -744,8 +744,7 @@ def discard_preview(page: Path) -> None:
     service a `--user` preview left behind when it was killed outright is stopped
     first, since its record goes with the page.
     """
-    from leaf.base.service import claim_path
-    from leaf.base.state import CLAIM
+    from leaf.base.claims import CLAIM, claim_path
     from leaf.pages.hosting import cmd_stop
 
     if page.exists():

@@ -16,10 +16,12 @@ from interact_support import (
     serving,
 )
 
+from leaf.base import claims as claims_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import base as harness_base_model
 from leaf.commands import hooks as hooks_model
@@ -56,7 +58,7 @@ def test_a_session_keeps_its_files_only_while_something_can_read_them(page_dir):
     def files(session):
         """The session's files, each by its suffix, a record's under the name its
         readers give it (`state.record_name`)."""
-        key = cleanup_model.session_file(session, cleanup_model.SESSION_SUFFIX).stem
+        key = cleanup_model.session_file(session, sessions_model.SESSION_SUFFIX).stem
         return sorted(
             cleanup_model.record_name(path.name).removeprefix(f"{key}.")
             for path in cleanup_model.session_file(session, "").parent.glob(
@@ -64,36 +66,36 @@ def test_a_session_keeps_its_files_only_while_something_can_read_them(page_dir):
             )
         )
 
-    cleanup_model.end_harness_instance("never-used-leaf")
+    sessions_model.end_harness_instance("never-used-leaf")
     assert files("never-used-leaf") == []
 
     record_claim(page_dir, id="released")
-    cleanup_model.record_hook_seen("released")
+    sessions_model.record_hook_seen("released")
     lease_path = leases_model.waiter_lease_path(None, "released")
     assert lease_path is not None
     held = leases_model.take_wait_lease(lease_path)
     record_claim(page_dir, id="holder")
-    cleanup_model.end_harness_instance("released")
+    sessions_model.end_harness_instance("released")
     assert files("released") == ["wait"]
     leases_model.release_lease(held)
-    cleanup_model.end_harness_instance("released")
+    sessions_model.end_harness_instance("released")
     assert files("released") == []
 
-    cleanup_model.end_harness_instance("holder")
+    sessions_model.end_harness_instance("holder")
     assert files("holder") == ["delivery.lock", "lifecycle"]
     claim_record = service_model.page_claim(page_dir)
     assert claim_record is not None
     assert claim_record["turn_closed"] is not None
 
     record_claim(page_dir, id="rooted")
-    cleanup_model.record_hook_seen("rooted", PLUGIN_ROOT)
-    cleanup_model.mark_module("rooted", os.getpid())
-    assert cleanup_model.first_hook_for_tool("rooted", "tool-1")
-    cleanup_model.end_harness_instance("rooted")
+    sessions_model.record_hook_seen("rooted", PLUGIN_ROOT)
+    sessions_model.mark_module("rooted", os.getpid())
+    assert sessions_model.first_hook_for_tool("rooted", "tool-1")
+    sessions_model.end_harness_instance("rooted")
     assert files("rooted") == ["delivery.lock", "lifecycle", "runtime"]
-    assert not cleanup_model.hooks_ran("rooted")
-    assert cleanup_model.hooks_root("rooted") == PLUGIN_ROOT.resolve()
-    assert cleanup_model.session_runtime("rooted") == {
+    assert not sessions_model.hooks_ran("rooted")
+    assert sessions_model.hooks_root("rooted") == PLUGIN_ROOT.resolve()
+    assert sessions_model.session_runtime("rooted") == {
         "root": str(PLUGIN_ROOT.resolve())
     }
 
@@ -104,17 +106,17 @@ def test_desktop_codex_unloading_keeps_the_chat_page_owned(page_dir, native_code
     claim = record_claim(
         page_dir, harness="codex", chat=True, ts=cleanup_model.now_iso()
     )
-    before = cleanup_model.session_record("s1")
-    cleanup_model.end_harness_instance("s1")
+    before = sessions_model.session_record("s1")
+    sessions_model.end_harness_instance("s1")
     assert service_model.claim_is_active(service_model.page_claim(page_dir))
     claim_record_2 = service_model.page_claim(page_dir)
     assert claim_record_2 is not None
     assert claim_record_2["acquisition"] == claim["acquisition"]
-    turn_record = cleanup_model.session_record("s1")
+    turn_record = sessions_model.session_record("s1")
     assert turn_record is not None
     assert before is not None
     assert turn_record["generation"] == before["generation"]
-    turn_record_2 = cleanup_model.session_record("s1")
+    turn_record_2 = sessions_model.session_record("s1")
     assert turn_record_2 is not None
     assert turn_record_2["turn_closed"] is not None
 
@@ -130,7 +132,7 @@ def test_a_hosted_thread_codex_unloads_keeps_its_page(page_dir):
         )
     before = service_model.page_claim(page_dir)
 
-    cleanup_model.end_harness_instance("hosted-thread")
+    sessions_model.end_harness_instance("hosted-thread")
 
     after = service_model.page_claim(page_dir)
     assert service_model.claim_is_active(after)
@@ -147,7 +149,7 @@ def test_a_hosted_claim_from_a_passed_generation_still_names_its_harness(page_di
         page.take_claim(
             harness_base_model.EmbeddedHarness("hosted-thread", "Agent", os.getpid())
         )
-    cleanup_model.ensure_session("hosted-thread", {"app_server": os.getppid()})
+    sessions_model.ensure_session("hosted-thread", {"app_server": os.getppid()})
 
     claim = service_model.page_claim(page_dir)
     harness = harness_model.claim_harness(claim)
@@ -169,7 +171,7 @@ def test_a_prompt_takes_back_a_page_whose_server_outlived_its_session(claimed, c
     no owner of the page's input. The resumed session's prompt claims the page
     again and keeps that server rather than binding another."""
     serving(claimed, 41000, "session")
-    cleanup_model.end_harness_instance("s1")
+    sessions_model.end_harness_instance("s1")
     assert server_model.running_server(claimed)
     assert not service_model.claim_is_active(service_model.page_claim(claimed))
     capsys.readouterr()
@@ -186,7 +188,7 @@ def test_session_end_cannot_release_a_page_claimed_by_its_successor(page_dir):
     record_claim(page_dir, id="predecessor")
     record_claim(page_dir, id="successor")
     session_model.cmd_waiting(page_dir)
-    cleanup_model.end_harness_instance("predecessor")
+    sessions_model.end_harness_instance("predecessor")
     claim_record_3 = service_model.page_claim(page_dir)
     assert claim_record_3 is not None
     assert claim_record_3["id"] == "successor"
@@ -213,7 +215,7 @@ def test_session_lifecycle_is_shared_without_rewriting_page_claims(
     vendoring_model.cmd_init(sibling)
     transaction_model.claim_page(sibling)
     before = {
-        page: service_model.CLAIM.file(service_model.claim_path(page)).read_bytes()
+        page: claims_model.CLAIM.file(claims_model.claim_path(page)).read_bytes()
         for page in (claimed, sibling)
     }
     claims = [service_model.page_claim(page) for page in before]
@@ -230,10 +232,10 @@ def test_session_lifecycle_is_shared_without_rewriting_page_claims(
     claims = [service_model.page_claim(page) for page in before]
     assert all(claim is not None and claim["turn_closed"] for claim in claims)
     assert {
-        page: service_model.CLAIM.file(service_model.claim_path(page)).read_bytes()
+        page: claims_model.CLAIM.file(claims_model.claim_path(page)).read_bytes()
         for page in before
     } == before
-    cleanup_model.end_session("s1")
+    sessions_model.end_session("s1")
     assert not any(
         service_model.claim_is_active(service_model.page_claim(page)) for page in before
     )
@@ -252,7 +254,7 @@ def test_session_lifecycle_is_shared_without_rewriting_page_claims(
     assert claim_record_4["turn"] == "resumed-turn"
     assert not service_model.claim_is_active(service_model.page_claim(claimed))
     assert (
-        service_model.CLAIM.file(service_model.claim_path(claimed)).read_bytes()
+        claims_model.CLAIM.file(claims_model.claim_path(claimed)).read_bytes()
         == before[claimed]
     )
     capsys.readouterr()
@@ -311,7 +313,7 @@ def test_claim_rollback_tracks_acquisition_independently_of_turn(claimed):
     harness = harness_model.session_harness()
     with transaction_model.PageTransaction(claimed) as page:
         expected = page.take_claim(harness)
-        cleanup_model.prompt_turn("s1", "provider")
+        sessions_model.prompt_turn("s1", "provider")
         page.restore_claim(expected)
         assert previous is not None
         assert page.claim["acquisition"] == previous["acquisition"]
@@ -322,9 +324,9 @@ def test_claim_rollback_tracks_acquisition_independently_of_turn(claimed):
         assert page.claim["acquisition"] == successor.claim["acquisition"]
         # A Leaf of another claim shape replaced the claim, which this Leaf reads
         # none of and leaves as it was.
-        path = service_model.claim_path(claimed)
+        path = claims_model.claim_path(claimed)
         other = path.with_name(f"{path.stem}@999{path.suffix}")
-        service_model.CLAIM.remove(path)
+        claims_model.CLAIM.remove(path)
         cleanup_model.write_json(other, {**successor.claim, "format": "leaf-claim/999"})
         held = other.read_bytes()
         page.restore_claim(successor)
@@ -333,14 +335,14 @@ def test_claim_rollback_tracks_acquisition_independently_of_turn(claimed):
 
 
 def test_a_provider_start_cannot_replace_a_newer_prompt(claimed):
-    cleanup_model.prompt_turn("s1", "old")
-    cleanup_model.close_session_turn("s1", "old")
-    old = cleanup_model.session_record("s1")
-    cleanup_model.prompt_turn("s1", "new")
-    new = cleanup_model.session_record("s1")
-    assert cleanup_model.start_session_turn("s1", "late-start", old) is None
-    assert cleanup_model.session_record("s1") == new
-    adopted = cleanup_model.start_session_turn("s1", "legitimate-start", new)
+    sessions_model.prompt_turn("s1", "old")
+    sessions_model.close_session_turn("s1", "old")
+    old = sessions_model.session_record("s1")
+    sessions_model.prompt_turn("s1", "new")
+    new = sessions_model.session_record("s1")
+    assert sessions_model.start_session_turn("s1", "late-start", old) is None
+    assert sessions_model.session_record("s1") == new
+    adopted = sessions_model.start_session_turn("s1", "legitimate-start", new)
     assert adopted is not None
     assert adopted["turn"] == "legitimate-start"
 
@@ -349,14 +351,14 @@ def test_no_page_stop_cannot_close_a_prompt_that_arrives_during_discovery(monkey
     newer = []
 
     def pages(_sid):
-        newer.append(cleanup_model.prompt_turn("never-claimed"))
+        newer.append(sessions_model.prompt_turn("never-claimed"))
         return []
 
     monkeypatch.setattr(hooks_model, "owned_pages", pages)
     hooks_model.cmd_hook(
         "claude-code", {"hook_event_name": "Stop", "session_id": "never-claimed"}
     )
-    assert cleanup_model.session_record("never-claimed") == newer[0]
+    assert sessions_model.session_record("never-claimed") == newer[0]
 
 
 @pytest.mark.parametrize("resumed", [False, True])
@@ -364,9 +366,9 @@ def test_first_claim_enriches_prompt_provenance_without_replacing_it(
     page_dir, monkeypatch, resumed
 ):
     if resumed:
-        old = cleanup_model.ensure_session("before-claim", {"pid": os.getpid() + 1})
-        cleanup_model.end_session("before-claim")
-    before = cleanup_model.prompt_turn("before-claim", "provider")
+        old = sessions_model.ensure_session("before-claim", {"pid": os.getpid() + 1})
+        sessions_model.end_session("before-claim")
+    before = sessions_model.prompt_turn("before-claim", "provider")
     assert before is not None
     assert before["lifetime"] == {}
     if resumed:
@@ -375,7 +377,7 @@ def test_first_claim_enriches_prompt_provenance_without_replacing_it(
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "before-claim")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     assert transaction_model.claim_page(page_dir)
-    after = cleanup_model.session_record("before-claim")
+    after = sessions_model.session_record("before-claim")
     assert after is not None
     assert (after["generation"], after["turn"], after["provider"]) == (
         before["generation"],
@@ -386,9 +388,9 @@ def test_first_claim_enriches_prompt_provenance_without_replacing_it(
 
 
 def test_closed_provider_prompt_never_reopens_its_identity(claimed, capsys):
-    cleanup_model.prompt_turn("s1", "completed")
-    cleanup_model.close_session_turn("s1", "completed")
-    ended = cleanup_model.session_record("s1")
+    sessions_model.prompt_turn("s1", "completed")
+    sessions_model.close_session_turn("s1", "completed")
+    ended = sessions_model.session_record("s1")
     hooks_model.cmd_hook(
         "codex",
         {
@@ -397,15 +399,15 @@ def test_closed_provider_prompt_never_reopens_its_identity(claimed, capsys):
             "turn_id": "completed",
         },
     )
-    assert cleanup_model.session_record("s1") == ended
+    assert sessions_model.session_record("s1") == ended
     assert capsys.readouterr().out == ""
 
 
 def test_an_unnamed_prompt_after_the_session_ended_opens_a_turn(claimed):
     """A session resumed after its end, under a harness that names no turn, has a
     turn of Leaf's from its first prompt, which pickups and starts name."""
-    cleanup_model.prompt_turn("s1")
-    cleanup_model.end_session("s1")
-    assert not cleanup_model.session_live(cleanup_model.session_record("s1"))
-    resumed = cleanup_model.prompt_turn("s1")
-    assert cleanup_model.session_live(resumed) and cleanup_model.turn_open(resumed)
+    sessions_model.prompt_turn("s1")
+    sessions_model.end_session("s1")
+    assert not sessions_model.session_live(sessions_model.session_record("s1"))
+    resumed = sessions_model.prompt_turn("s1")
+    assert sessions_model.session_live(resumed) and sessions_model.turn_open(resumed)

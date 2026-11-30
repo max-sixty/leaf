@@ -17,7 +17,7 @@ from interact_support import append_carried_log_record as append_event
 
 from leaf.agents.app_server import AppServerRequestRejected
 from leaf.agents.thread import post_reply
-from leaf.base.state import session_record
+from leaf.base.sessions import session_record
 from leaf.commands.session import set_status
 from leaf.log.event_log import read_events
 from leaf_website import server as website_server
@@ -665,7 +665,7 @@ def test_an_old_website_completion_does_not_close_the_new_leaf_turn(page_dir):
 
 
 def test_hosted_completion_cannot_borrow_a_reused_session_generation(page_dir):
-    from leaf.base.state import end_session, prompt_turn
+    from leaf.base.sessions import end_session, prompt_turn
 
     append_event(
         page_dir, {"kind": "comment", "author": "user", "text": "An old request"}

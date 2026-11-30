@@ -21,6 +21,7 @@ from interact_support import (
 
 from leaf.base import files as files_model
 from leaf.base import leases as leases_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 
 
@@ -160,7 +161,7 @@ def test_a_user_move_no_watcher_will_pick_up_messages_its_claude_code_session(
         ):
             if prompt:
                 time.sleep(1)
-                cleanup_model.prompt_turn("s1")
+                sessions_model.prompt_turn("s1")
             if status is not None:
                 time.sleep(0.01)
                 cleanup_model.write_json(
@@ -313,7 +314,7 @@ def test_the_newest_watch_takes_the_session_over(claimed, monkeypatch, capsys):
     earlier one may run a Leaf that cannot read a page the session now holds,
     while the new one runs the Leaf the harness runs now. A `leaf wait` the
     model left running gives way to it too."""
-    cleanup_model.record_hook_seen("s1")
+    sessions_model.record_hook_seen("s1")
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
     stop = {"hook_event_name": "Stop", "session_id": "s1"}
@@ -405,7 +406,7 @@ def test_a_harness_claim_supersedes_a_bare_shell_wait(page_dir, sessionless, spa
         "CLAUDE_CODE_SESSION_ID": "harness-owner",
         "CLAUDE_PID": str(os.getpid()),
     }
-    cleanup_model.record_hook_seen("harness-owner")  # its harness runs Leaf's hooks
+    sessions_model.record_hook_seen("harness-owner")  # its harness runs Leaf's hooks
     subprocess.run(
         [*LEAF_COMMAND, "page", "claim", str(page_dir)], env=harness_env, check=True
     )

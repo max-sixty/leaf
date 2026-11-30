@@ -24,6 +24,8 @@ from leaf.agents import wake as wake_model
 from leaf.agents.inference import antigravity as antigravity_inference
 from leaf.agents.inference import base as inference_base
 from leaf.agents.inference import dispatch as inference_dispatch
+from leaf.base import loaded_copy as loaded_copy_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as state_model
 from leaf.base.harnesses import antigravity as antigravity_model
 from leaf.commands import hooks as hooks_model
@@ -43,7 +45,7 @@ def agy_claimed(page_dir, monkeypatch):
 
 
 def _session_record(sid: str) -> dict:
-    rec = state_model.session_record(sid)
+    rec = sessions_model.session_record(sid)
     assert rec is not None
     return rec
 
@@ -63,7 +65,7 @@ def test_pre_invocation_and_stop_full_turn_lifecycle(agy_claimed, capsys, monkey
     continuing."""
     page_dir, sid = agy_claimed
     # Close any initial turn.
-    state_model.close_session_turn(sid)
+    sessions_model.close_session_turn(sid)
 
     # 1. Idle PreInvocation(0) with pending comment -> opens turn and injects inline.
     comment = append_carried_log_record(
@@ -83,7 +85,7 @@ def test_pre_invocation_and_stop_full_turn_lifecycle(agy_claimed, capsys, monkey
     msg = steps[0]["systemMessage"]["systemMessage"]
     assert comment["id"] in msg
     assert "Please check section 2." in msg
-    rec = state_model.session_record(sid)
+    rec = sessions_model.session_record(sid)
     assert rec is not None and rec["turn_closed"] is None
     first_turn = rec["turn"]
 
@@ -144,7 +146,7 @@ def test_pre_invocation_uses_pointer_above_48kb_cap(agy_claimed, capsys):
     """A delivery exceeding Antigravity's 48 KiB step cap falls back to a pointer
     referencing the frozen delivery file rather than being silently truncated."""
     page_dir, sid = agy_claimed
-    state_model.close_session_turn(sid)
+    sessions_model.close_session_turn(sid)
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "x" * 52_000}
     )
@@ -176,7 +178,7 @@ def test_stop_allow_nudges_pending_input_after_closing_turn(
     )
     monkeypatch.setattr(wake_model, "wake_session", lambda s: nudged.append(s))
     # Open turn, then mark page idle so Stop allows closing.
-    state_model.open_session_turn(sid)
+    sessions_model.open_session_turn(sid)
     session_model.cmd_idle(page_dir)
     out = _run_hook(
         {
@@ -402,7 +404,7 @@ def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
     t1_open = "2026-11-29T10:00:00+00:00"
     t1_start = {"turn": "t1", "ts": "2026-11-29T10:00:05+00:00"}
     t1_end = "2026-11-29T10:00:10+00:00"
-    state_model.write_session(
+    sessions_model.write_session(
         {
             "id": sid,
             "generation": "g1",
@@ -431,7 +433,7 @@ def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
     # Turn T2 opens without any reader having polled an idle gap in between:
     # `since` moves to T2's turn_opened, so T1's old start lapses cleanly.
     t2_open = "2026-11-29T10:10:00+00:00"
-    state_model.write_session(
+    sessions_model.write_session(
         {
             "id": sid,
             "generation": "g1",
@@ -678,7 +680,7 @@ def test_antigravity_in_place_install_provenance_and_loaded_copy(
 
     # 3. `LoadedCopy` detects atomic directory replacement in place.
     monkeypatch.setattr(state_model, "PLUGIN_ROOT", plugin)
-    copy = state_model.LoadedCopy()
+    copy = loaded_copy_model.LoadedCopy()
     try:
         assert copy.replaced() is False
         assert copy.successor(None) is None
@@ -705,7 +707,7 @@ def test_antigravity_in_place_install_provenance_and_loaded_copy(
     )
     (claude_copy / ".venv").mkdir(parents=True)
     monkeypatch.setattr(state_model, "PLUGIN_ROOT", claude_copy)
-    cc_copy = state_model.LoadedCopy()
+    cc_copy = loaded_copy_model.LoadedCopy()
     try:
         shutil.rmtree(claude_copy / ".venv")
         assert cc_copy.replaced() is False

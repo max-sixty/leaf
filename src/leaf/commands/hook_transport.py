@@ -57,7 +57,7 @@ A pointer's input stays unconfirmed until its reader runs `leaf delivery ack`, s
 later tool boundary of the same turn would freeze it again and point at it under a
 new id, and the model would read the same input two or more times. A tool boundary
 carries only new input, so the hook notes each page it points at since the turn
-last opened (`state.SESSION_RUNTIME`), and a later boundary hands nothing from that page until
+last opened (`sessions.SESSION_RUNTIME`), and a later boundary hands nothing from that page until
 the pointer's input is confirmed; the page's later input follows at the boundary
 after the ack. Stop and a prompt that opens the turn again hand unconfirmed input
 over again, as they do input Escape dropped.
@@ -109,7 +109,7 @@ moved on (`status_reminders`). A restatement renews the line even where its
 words stay, so while the agent runs tools a working status is never much more
 than two intervals old. Checking on a clock rather than at each boundary keeps
 Codex's tool hook, which runs after every call, from reading its pages each time
-(`state.take_status_check`). Only a working status, at a tool boundary, is
+(`sessions.take_status_check`). Only a working status, at a tool boundary, is
 reminded: a turn waiting
 on the user or between turns runs none, and a closed or listening page shows no
 line to renew. Whether the work has moved on is the agent's judgement; the hook only
@@ -154,15 +154,15 @@ from leaf.base.harness import claim_harness
 from leaf.base.harnesses.base import HOOK_TIMEOUT_S, Harness
 from leaf.base.schema import ANSWER_INSTRUCTION
 from leaf.base.service import is_preview
-from leaf.base.state import (
+from leaf.base.sessions import (
     STATUS_RENEWAL,
-    flocked,
     note_pointed,
     pointed_pages,
     session_lock_path,
     session_record,
     take_status_check,
 )
+from leaf.base.state import flocked
 from leaf.records.transaction import PageTransaction, owned_pages
 
 

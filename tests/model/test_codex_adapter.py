@@ -58,6 +58,7 @@ from leaf.base import files as files_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.harnesses import codex as codex_harness_model
@@ -178,7 +179,7 @@ def test_a_hosted_turn_takes_input_that_arrives_while_it_runs(
         "hosted-thread", "Leaf guide", os.getpid()
     )
     prompt = codex_model.prepare_codex_delivery(page_dir, harness)
-    cleanup_model.prompt_turn("hosted-thread", "app-turn")
+    sessions_model.prompt_turn("hosted-thread", "app-turn")
     codex_model.accept_codex_delivery("hosted-thread", prompt.payload["id"], "app-turn")
     later = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "and keep the colours"}
@@ -218,7 +219,7 @@ def test_a_hosted_turn_is_not_offered_a_comment_its_agent_already_answered(
         "hosted-thread", "Leaf guide", os.getpid()
     )
     prompt = codex_model.prepare_codex_delivery(page_dir, harness)
-    cleanup_model.prompt_turn("hosted-thread", "app-turn")
+    sessions_model.prompt_turn("hosted-thread", "app-turn")
     codex_model.accept_codex_delivery("hosted-thread", prompt.payload["id"], "app-turn")
     error = append_carried_log_record(
         page_dir, {"kind": "error", "author": "page", "text": "a widget threw"}
@@ -249,7 +250,7 @@ def test_a_hosted_turn_is_not_offered_a_comment_its_agent_already_answered(
     )
     hooks_model.cmd_hook("codex", tool_hook)
     capsys.readouterr()
-    cleanup_model.close_session_turn("hosted-thread")
+    sessions_model.close_session_turn("hosted-thread")
     newest = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "and the header"}
     )
@@ -280,7 +281,7 @@ def test_a_restarted_app_server_takes_its_thread_over_with_the_unread_offer(
         "hosted-thread", "Leaf guide", os.getpid()
     )
     prompt = codex_model.prepare_codex_delivery(page_dir, harness)
-    cleanup_model.prompt_turn("hosted-thread", "app-turn")
+    sessions_model.prompt_turn("hosted-thread", "app-turn")
     codex_model.accept_codex_delivery("hosted-thread", prompt.payload["id"], "app-turn")
     unread = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "and keep the colours"}
@@ -294,11 +295,11 @@ def test_a_restarted_app_server_takes_its_thread_over_with_the_unread_offer(
         },
     )
     capsys.readouterr()
-    cleanup_model.close_session_turn("hosted-thread")
-    with cleanup_model.flocked(cleanup_model.session_lock_path("hosted-thread")):
-        record = cleanup_model.session_record("hosted-thread")
+    sessions_model.close_session_turn("hosted-thread")
+    with cleanup_model.flocked(sessions_model.session_lock_path("hosted-thread")):
+        record = sessions_model.session_record("hosted-thread")
         assert record is not None
-        cleanup_model.write_session({**record, "lifetime": {"app_server": dead_pid}})
+        sessions_model.write_session({**record, "lifetime": {"app_server": dead_pid}})
     newest = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "now the footer"}
     )
@@ -320,7 +321,7 @@ def test_embedded_codex_delivery_is_durable(page_dir):
     )
 
     prompt = codex_model.prepare_codex_delivery(page_dir, harness)
-    cleanup_model.prompt_turn("hosted-thread", "app-turn")
+    sessions_model.prompt_turn("hosted-thread", "app-turn")
     [accepted] = codex_model.accept_codex_delivery(
         "hosted-thread", prompt.payload["id"], "app-turn"
     )
@@ -374,7 +375,7 @@ def test_embedded_codex_delivery_keeps_steered_input_in_one_claim_turn(page_dir)
         {"kind": "comment", "author": "user", "text": "make this editable"},
     )
     prepared = codex_model.prepare_codex_delivery(page_dir, harness)
-    cleanup_model.prompt_turn("hosted-thread", "app-turn")
+    sessions_model.prompt_turn("hosted-thread", "app-turn")
     codex_model.accept_codex_delivery(
         "hosted-thread", prepared.payload["id"], "app-turn"
     )
@@ -801,11 +802,11 @@ def test_a_codex_receipt_holds_while_the_claim_still_names_its_session(
         batch = delivery_model.batch_data(page_dir, transaction, [event])
     delivery_model.freeze_delivery([batch], delivery_id="aaaaaaaaaaaaaaaa")
     if leaving == "restart":
-        cleanup_model.ensure_session("codex-thread", {"pid": os.getppid()})
+        sessions_model.ensure_session("codex-thread", {"pid": os.getppid()})
     elif leaving == "transfer":
         record_claim(page_dir, id="successor", harness="codex", agent="Codex")
     else:
-        cleanup_model.end_session("codex-thread")
+        sessions_model.end_session("codex-thread")
     with transaction_model.PageTransaction(page_dir) as page:
         assert page.active_claim is None or leaving == "transfer"
 
@@ -882,8 +883,8 @@ def test_a_codex_adapter_retiring_with_no_page_leaves_only_records_a_page_needs(
     for the next holder."""
     # The suite's hook marks (`isolated_session`) are not records this test makes.
     for session in HOOKED_SESSIONS:
-        cleanup_model.SESSION_RUNTIME.remove(
-            cleanup_model.session_file(session, cleanup_model.RUNTIME_SUFFIX)
+        sessions_model.SESSION_RUNTIME.remove(
+            cleanup_model.session_file(session, sessions_model.RUNTIME_SUFFIX)
         )
     for name in CLAUDE_IDENTITY:
         monkeypatch.delenv(name, raising=False)
@@ -1040,7 +1041,7 @@ def test_codex_tool_hook_delivers_into_the_running_turn_once(
     cannot recapture its unreceipted events or emit it twice.
     """
     codex_loop(page_dir)
-    cleanup_model.prompt_turn("codex-thread", "user-turn")
+    sessions_model.prompt_turn("codex-thread", "user-turn")
     hooks_model.cmd_hook(
         "codex",
         {
@@ -1109,7 +1110,7 @@ def test_codex_tool_hook_delivers_into_the_running_turn_once(
         "codex-thread",
         "user-turn",
     )
-    cleanup_model.close_session_turn("codex-thread", "user-turn")
+    sessions_model.close_session_turn("codex-thread", "user-turn")
     assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     assert not queued
 
@@ -1124,10 +1125,10 @@ def test_a_codex_stop_hands_late_input_into_the_turn_its_adapter_would_follow(
     hands the comment over too
     (`test_codex_tool_hook_delivers_into_the_running_turn_once`)."""
     codex_loop(page_dir)
-    cleanup_model.prompt_turn("codex-thread", "user-turn")
+    sessions_model.prompt_turn("codex-thread", "user-turn")
     waiter = _watched(page_dir)
     adapter = adapter_lease("codex-thread")
-    cleanup_model.record_hook_seen("codex-thread")
+    sessions_model.record_hook_seen("codex-thread")
     queued = []
     monkeypatch.setattr(
         codex_adapter_model, "queue_delivery", lambda *args: queued.append(args)
@@ -1155,7 +1156,7 @@ def test_a_codex_stop_hands_late_input_into_the_turn_its_adapter_would_follow(
         assert [event["id"] for event in envelope["batches"][0]["events"]] == [
             comment["id"]
         ]
-        turn_record_2 = cleanup_model.session_record("codex-thread")
+        turn_record_2 = sessions_model.session_record("codex-thread")
         assert turn_record_2 is not None
         assert not turn_record_2["turn_closed"]
         assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
@@ -1182,7 +1183,7 @@ def test_codex_hook_keeps_oversized_input_whole_for_its_reader(
 ):
     """Codex's native preview must never replace a complete delivery in context."""
     codex_loop(page_dir)
-    cleanup_model.prompt_turn("codex-thread", "user-turn")
+    sessions_model.prompt_turn("codex-thread", "user-turn")
     text = "Long input\n" + "漢" * 4000
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": text}
@@ -1217,7 +1218,7 @@ def test_codex_hooks_leave_collected_input_after_ownership_transfers(
 ):
     """A collecting delivery stays inactive after its task loses its last page."""
     codex_loop(page_dir)
-    cleanup_model.prompt_turn("codex-thread", "active")
+    sessions_model.prompt_turn("codex-thread", "active")
     event = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Keep the decision"}
     )
@@ -1234,7 +1235,7 @@ def test_codex_hooks_leave_collected_input_after_ownership_transfers(
     )
     assert not capsys.readouterr().out
     assert codex_records("codex-thread")[0][1]["state"] == "collecting"
-    turn_record_3 = cleanup_model.session_record("codex-thread")
+    turn_record_3 = sessions_model.session_record("codex-thread")
     assert turn_record_3 is not None
     assert bool(turn_record_3["turn_closed"]) == (delivery_hook == "Stop")
 
@@ -1244,7 +1245,7 @@ def test_codex_hook_pointer_read_cannot_move_its_offer_to_a_newer_turn(
 ):
     """Receipt proves the reserved turn, rather than whichever turn reads later."""
     codex_loop(page_dir)
-    cleanup_model.prompt_turn("codex-thread", "offered")
+    sessions_model.prompt_turn("codex-thread", "offered")
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Keep the decision"}
     )
@@ -1254,7 +1255,7 @@ def test_codex_hook_pointer_read_cannot_move_its_offer_to_a_newer_turn(
     )
     capsys.readouterr()
     [(path, _)] = codex_records("codex-thread")
-    cleanup_model.prompt_turn("codex-thread", "newer")
+    sessions_model.prompt_turn("codex-thread", "newer")
     delivery_model.cmd_delivery_read(path.stem)
     with pytest.raises(delivery_model.ReceiptRefused, match="receiving turn"):
         delivery_ack_model.cmd_delivery_ack(path.stem)
@@ -1305,7 +1306,7 @@ def test_codex_resume_without_input_delivers_in_its_first_hook(
     )
     capsys.readouterr()
     if prior_step:
-        cleanup_model.record_hook_seen("codex-thread")
+        sessions_model.record_hook_seen("codex-thread")
     with source.open("a") as stream:
         stream.write(
             json.dumps({"type": "response_item", "payload": {"output": "x" * 150_000}})
@@ -1322,7 +1323,7 @@ def test_codex_resume_without_input_delivers_in_its_first_hook(
     )
     capsys.readouterr()
     append("task_started", "resumed", partial=True)
-    before = cleanup_model.session_record("codex-thread")
+    before = sessions_model.session_record("codex-thread")
     assert codex_transcript_model.sync_transcript_turn("codex-thread") == before
     with source.open("a") as stream:
         stream.write("\n")
@@ -1344,7 +1345,7 @@ def test_codex_resume_without_input_delivers_in_its_first_hook(
     )
     if prior_step:
         assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-        turn_record_4 = cleanup_model.session_record("codex-thread")
+        turn_record_4 = sessions_model.session_record("codex-thread")
         assert turn_record_4 is not None
         assert turn_record_4["turn"] == "resumed"
     hooks_model.cmd_hook(
@@ -1371,7 +1372,7 @@ def test_codex_resume_without_input_delivers_in_its_first_hook(
         assert offer == {"decision": "block", "reason": context}
     else:
         assert offer["hookSpecificOutput"]["additionalContext"] == context
-    turn_record_5 = cleanup_model.session_record("codex-thread")
+    turn_record_5 = sessions_model.session_record("codex-thread")
     assert turn_record_5 is not None
     assert turn_record_5["turn_closed"] is None
     assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
@@ -1402,9 +1403,9 @@ def test_codex_resume_without_input_delivers_in_its_first_hook(
             "turn_id": "resumed",
         },
     )
-    assert cleanup_model.session_record("codex-thread") == closed
+    assert sessions_model.session_record("codex-thread") == closed
     # A newer prompt can precede its native transcript append.
-    newest = cleanup_model.prompt_turn("codex-thread", "newest")
+    newest = sessions_model.prompt_turn("codex-thread", "newest")
     codex_transcript_model.transcript_turns.cache_clear()
     assert codex_transcript_model.sync_transcript_turn("codex-thread") == newest
     foreign = tmp_path / "other.jsonl"
@@ -1425,11 +1426,11 @@ def test_codex_tool_hook_reads_a_quiet_page_without_the_page_model(
     no new input the hook reads the claim, the log and the delivery records without
     importing the page model and its validators, which cost about 70 ms of CPU a
     call (measured on macOS). Input to deliver may import them, as may the status
-    check each renewal interval (`state.take_status_check`), which this
+    check each renewal interval (`sessions.take_status_check`), which this
     session made a moment ago."""
     codex_loop(page_dir)
-    cleanup_model.prompt_turn("codex-thread", "user-turn")
-    assert cleanup_model.take_status_check("codex-thread")
+    sessions_model.prompt_turn("codex-thread", "user-turn")
+    assert sessions_model.take_status_check("codex-thread")
     program = """
 from leaf.commands.hooks import cmd_hook
 
@@ -1457,7 +1458,7 @@ def test_codex_tool_hook_offers_only_what_the_cursor_has_not_passed(
     passed, is the queue's: the running turn's tool hook offers the newer comment
     alone, never the queued one again beside it."""
     codex_loop(page_dir)
-    cleanup_model.prompt_turn("codex-thread", "user-turn")
+    sessions_model.prompt_turn("codex-thread", "user-turn")
     queued = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "First, queued"}
     )
@@ -1495,7 +1496,7 @@ def test_codex_tool_hook_reminds_the_task_of_a_status_line_left_standing(
     (`hook_transport.status_reminders`) when the task's working line has stood a
     renewal interval."""
     codex_loop(page_dir)
-    cleanup_model.prompt_turn("codex-thread", "user-turn")
+    sessions_model.prompt_turn("codex-thread", "user-turn")
     stood = datetime.now().astimezone() - timedelta(minutes=3)
     declare_work(
         page_dir,
@@ -1588,7 +1589,7 @@ def _comment_before_the_first_tool_step(
 
     `observed` is how Leaf learned the turn started: its prompt hook, or, where no
     hook has run yet since an earlier instance ended, as when the desktop app has
-    unloaded an idle chat (`state.end_harness_instance`), Codex's transcript, which
+    unloaded an idle chat (`sessions.end_harness_instance`), Codex's transcript, which
     that earlier instance's hooks named."""
     codex_loop(page_dir)
     source = tmp_path / "rollout.jsonl"
@@ -1623,8 +1624,8 @@ def _comment_before_the_first_tool_step(
         prompt("earlier-turn")
         append("task_complete", "earlier-turn")
         codex_transcript_model.sync_transcript_turn("codex-thread")
-        cleanup_model.SESSION_RUNTIME.remove(
-            cleanup_model.session_file("codex-thread", cleanup_model.RUNTIME_SUFFIX)
+        sessions_model.SESSION_RUNTIME.remove(
+            cleanup_model.session_file("codex-thread", sessions_model.RUNTIME_SUFFIX)
         )
         append("task_started", "user-turn")
     comment = append_carried_log_record(
@@ -1637,7 +1638,7 @@ def _comment_before_the_first_tool_step(
         codex_adapter_model, "queue_delivery", lambda *args: queued.append(args)
     )
     assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    turn_record_6 = cleanup_model.session_record("codex-thread")
+    turn_record_6 = sessions_model.session_record("codex-thread")
     assert turn_record_6 is not None
     assert turn_record_6["turn"] == "user-turn"
     assert not queued
@@ -1772,16 +1773,16 @@ def test_a_codex_ending_closes_a_page_claimed_before_its_first_tool_hook(
 def test_a_late_codex_tool_hook_cannot_replace_a_newer_turn(page_dir, codex_loop):
     """An old async callback neither captures input nor reopens its ended turn."""
     codex_loop(page_dir)
-    cleanup_model.prompt_turn("codex-thread", "old-turn")
-    old = cleanup_model.session_record("codex-thread")
-    cleanup_model.close_session_turn("codex-thread", "old-turn")
-    cleanup_model.close_session_turn("codex-thread", "old-turn")
-    cleanup_model.prompt_turn("codex-thread", "new-turn")
+    sessions_model.prompt_turn("codex-thread", "old-turn")
+    old = sessions_model.session_record("codex-thread")
+    sessions_model.close_session_turn("codex-thread", "old-turn")
+    sessions_model.close_session_turn("codex-thread", "old-turn")
+    sessions_model.prompt_turn("codex-thread", "new-turn")
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "For the new turn"}
     )
     assert codex_model.offer_hook_delivery("codex-thread", old) == (None, old)
-    cleanup_model.close_session_turn("codex-thread", "old-turn")
+    sessions_model.close_session_turn("codex-thread", "old-turn")
     claim_record_7 = service_model.page_claim(page_dir)
     assert claim_record_7 is not None
     assert claim_record_7["turn"] == "new-turn"
@@ -1800,8 +1801,8 @@ def test_a_codex_tool_step_wins_a_queue_offer_based_on_stale_activity(
     a fresh hook step renews the claim and offers the pointer in that interval.
     """
     codex_loop(page_dir)
-    cleanup_model.prompt_turn("codex-thread", "user-turn")
-    cleanup_model.record_hook_seen("codex-thread")
+    sessions_model.prompt_turn("codex-thread", "user-turn")
+    sessions_model.record_hook_seen("codex-thread")
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Before you finish"}
     )
@@ -1809,7 +1810,7 @@ def test_a_codex_tool_step_wins_a_queue_offer_based_on_stale_activity(
 
     def stale_activity(session_id):
         prompt, _ = codex_model.offer_hook_delivery(
-            session_id, cleanup_model.session_record(session_id)
+            session_id, sessions_model.session_record(session_id)
         )
         prompts.append(prompt)
 
@@ -1843,8 +1844,8 @@ def test_a_codex_hook_read_survives_page_loss_after_offer(
     shutil.copytree(page_dir, sibling)
     codex_loop(page_dir)
     codex_loop(sibling)
-    cleanup_model.prompt_turn("codex-thread", "user-turn")
-    cleanup_model.record_hook_seen("codex-thread")
+    sessions_model.prompt_turn("codex-thread", "user-turn")
+    sessions_model.record_hook_seen("codex-thread")
     comment = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Retain this input"}
     )
@@ -1859,7 +1860,7 @@ def test_a_codex_hook_read_survives_page_loss_after_offer(
     )
     acknowledge_through(sibling, settled["seq"])
     codex_model.offer_hook_delivery(
-        "codex-thread", cleanup_model.session_record("codex-thread")
+        "codex-thread", sessions_model.session_record("codex-thread")
     )
     [(path, record)] = codex_records("codex-thread")
     assert len(record["batches"]) == 2
@@ -1897,13 +1898,13 @@ def test_an_unread_codex_hook_pointer_falls_back_to_the_idle_queue(
 ):
     """A hook finishing too late never loses input or falsely records pickup."""
     codex_loop(page_dir)
-    cleanup_model.prompt_turn("codex-thread", "user-turn")
-    cleanup_model.record_hook_seen("codex-thread")
+    sessions_model.prompt_turn("codex-thread", "user-turn")
+    sessions_model.record_hook_seen("codex-thread")
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "One more question"}
     )
     prompt, _ = codex_model.offer_hook_delivery(
-        "codex-thread", cleanup_model.session_record("codex-thread")
+        "codex-thread", sessions_model.session_record("codex-thread")
     )
     [(path, _)] = codex_records("codex-thread")
     lease = adapter_lease("codex-thread")
@@ -1963,15 +1964,15 @@ def test_desktop_wake_follows_queue_acceptance_without_resending(
     page_dir, codex_loop, monkeypatch, capsys, wake
 ):
     codex_loop(page_dir)
-    cleanup_model.prompt_turn("codex-thread", "user-turn")
+    sessions_model.prompt_turn("codex-thread", "user-turn")
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Wake the chat"}
     )
     codex_model.offer_hook_delivery(
-        "codex-thread", cleanup_model.session_record("codex-thread")
+        "codex-thread", sessions_model.session_record("codex-thread")
     )
     [(path, _)] = codex_records("codex-thread")
-    cleanup_model.close_session_turn("codex-thread", "user-turn")
+    sessions_model.close_session_turn("codex-thread", "user-turn")
     queued, opened = [], []
     monkeypatch.setattr(
         codex_adapter_model, "queue_delivery", lambda *args: queued.append(args)
@@ -2075,14 +2076,14 @@ def idle_desktop_chat(page_dir, codex_loop, monkeypatch, tmp_path):
     `leaf_delivery` tool output entering `turn`. It also gathers what the
     two older routes would have done: messages `queued` and deep links `opened`."""
     codex_loop(page_dir)
-    cleanup_model.prompt_turn("codex-thread", "user-turn")
+    sessions_model.prompt_turn("codex-thread", "user-turn")
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Wake the chat"}
     )
     codex_model.offer_hook_delivery(
-        "codex-thread", cleanup_model.session_record("codex-thread")
+        "codex-thread", sessions_model.session_record("codex-thread")
     )
-    cleanup_model.close_session_turn("codex-thread", "user-turn")
+    sessions_model.close_session_turn("codex-thread", "user-turn")
     source = tmp_path / "rollout.jsonl"
     ordinals = itertools.count()
 
@@ -2124,9 +2125,9 @@ def idle_desktop_chat(page_dir, codex_loop, monkeypatch, tmp_path):
     transcript("session_meta", id="codex-thread")
     transcript("event_msg", type="task_started", turn_id="user-turn")
     transcript("event_msg", type="task_complete", turn_id="user-turn")
-    session = cleanup_model.session_record("codex-thread")
+    session = sessions_model.session_record("codex-thread")
     assert session is not None
-    cleanup_model.write_session({**session, "transcript_path": str(source)})
+    sessions_model.write_session({**session, "transcript_path": str(source)})
     chat = SimpleNamespace(
         queued=[], opened=[], transcript=transcript, tool_output=tool_output
     )
@@ -2202,8 +2203,8 @@ def test_an_open_desktop_chat_takes_input_with_no_message_in_the_users_name(
         ),
     ]
     assert desktop_pickups(page_dir) == [("opened", "desktop-turn", None)]
-    assert cleanup_model.turn_open(
-        cleanup_model.session_record("codex-thread"), "desktop-turn"
+    assert sessions_model.turn_open(
+        sessions_model.session_record("codex-thread"), "desktop-turn"
     )
     assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
 
@@ -2424,15 +2425,15 @@ def _queued_with_lost_acceptance(page_dir, monkeypatch) -> tuple[Path, dict, lis
     recording that the queue accepted it, as an adapter that dies or a state write
     that fails in that gap leaves it; with the delivery's record and the pointers
     queued so far."""
-    cleanup_model.prompt_turn("codex-thread", "user-turn")
+    sessions_model.prompt_turn("codex-thread", "user-turn")
     comment = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Name the release"}
     )
     codex_model.offer_hook_delivery(
-        "codex-thread", cleanup_model.session_record("codex-thread")
+        "codex-thread", sessions_model.session_record("codex-thread")
     )
     [(path, _)] = codex_records("codex-thread")
-    cleanup_model.close_session_turn("codex-thread", "user-turn")
+    sessions_model.close_session_turn("codex-thread", "user-turn")
     queued = []
     monkeypatch.setattr(
         codex_adapter_model, "queue_delivery", lambda *args: queued.append(args)
@@ -2453,11 +2454,11 @@ def _queued_with_lost_acceptance(page_dir, monkeypatch) -> tuple[Path, dict, lis
 def _ack_in(turn: str, delivery_id: str, capsys) -> list[dict]:
     """Acknowledge a delivery in a turn of its own, as a queued turn opening on its
     pointer does, and return the notes the ack printed."""
-    cleanup_model.prompt_turn("codex-thread", turn)
+    sessions_model.prompt_turn("codex-thread", turn)
     capsys.readouterr()
     delivery_ack_model.cmd_delivery_ack(delivery_id)
     notes = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
-    cleanup_model.close_session_turn("codex-thread", turn)
+    sessions_model.close_session_turn("codex-thread", turn)
     return notes
 
 
@@ -2516,18 +2517,18 @@ def test_codex_acceptance_survives_interruption_before_page_receipt(
 ):
     """Every transport commits acceptance before page IO, and recovery receipts it once."""
     codex_loop(page_dir)
-    cleanup_model.prompt_turn("codex-thread", "user-turn")
+    sessions_model.prompt_turn("codex-thread", "user-turn")
     comment = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Do not lose this"}
     )
     if transport == "hook":
-        cleanup_model.record_hook_seen("codex-thread")
+        sessions_model.record_hook_seen("codex-thread")
     codex_model.offer_hook_delivery(
-        "codex-thread", cleanup_model.session_record("codex-thread")
+        "codex-thread", sessions_model.session_record("codex-thread")
     )
     [(path, _)] = codex_records("codex-thread")
     if transport == "queue":
-        cleanup_model.close_session_turn("codex-thread", "user-turn")
+        sessions_model.close_session_turn("codex-thread", "user-turn")
     queued = []
     monkeypatch.setattr(
         codex_adapter_model, "queue_delivery", lambda *args: queued.append(args)
@@ -2592,7 +2593,7 @@ def test_embedded_codex_acceptance_retries_its_unfinished_receipt(
         page_dir,
         harness_base_model.EmbeddedHarness("hosted-thread", "Leaf guide", os.getpid()),
     )
-    cleanup_model.prompt_turn("hosted-thread", "provider-turn")
+    sessions_model.prompt_turn("hosted-thread", "provider-turn")
 
     def failed_pickup(*args, **kwargs):
         raise OSError("receipt storage unavailable")
@@ -2611,7 +2612,7 @@ def test_embedded_codex_acceptance_retries_its_unfinished_receipt(
     assert record["state"] == "opened"
     assert record["pending"] == [0]
     assert acknowledged_through(page_dir) == 0
-    cleanup_model.close_session_turn("hosted-thread", "provider-turn")
+    sessions_model.close_session_turn("hosted-thread", "provider-turn")
     for _ in range(2):
         codex_model.open_app_server_delivery(
             page_dir,
@@ -2697,7 +2698,7 @@ def test_a_codex_stop_cannot_adopt_a_prompt_renewed_during_its_policy(
     page_dir, codex_loop, monkeypatch, capsys, pending
 ):
     codex_loop(page_dir)
-    cleanup_model.prompt_turn("codex-thread", "provider")
+    sessions_model.prompt_turn("codex-thread", "provider")
     waiter = _watched(page_dir)
     adapter = adapter_lease("codex-thread")
     if pending:
@@ -2709,7 +2710,7 @@ def test_a_codex_stop_cannot_adopt_a_prompt_renewed_during_its_policy(
     newer = []
 
     def supersede(plans, handing, **policy_input):
-        newer.append(cleanup_model.prompt_turn("codex-thread", "provider"))
+        newer.append(sessions_model.prompt_turn("codex-thread", "provider"))
         return policy(plans, handing, **policy_input)
 
     monkeypatch.setattr(hook_transport_model, "stop_continues", supersede)
@@ -2723,7 +2724,7 @@ def test_a_codex_stop_cannot_adopt_a_prompt_renewed_during_its_policy(
             },
         )
         assert capsys.readouterr().out == ""
-        assert cleanup_model.session_record("codex-thread") == newer[0]
+        assert sessions_model.session_record("codex-thread") == newer[0]
         assert not codex_records("codex-thread")
         assert acknowledged_through(page_dir) == 0
     finally:
@@ -2738,20 +2739,20 @@ def test_a_codex_stop_keeps_the_revision_returned_by_its_offer(
     That Stop still belongs to the offer's exact revision, never the newest one.
     """
     codex_loop(page_dir)
-    cleanup_model.prompt_turn("codex-thread", "provider")
+    sessions_model.prompt_turn("codex-thread", "provider")
     waiter = _watched(page_dir)
     append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "text": "An old unanswered move"},
     )
     receive_through(page_dir, last_deliverable_seq(page_dir))
-    cleanup_model.prompt_turn("codex-thread", "provider")
+    sessions_model.prompt_turn("codex-thread", "provider")
     offering = codex_model.offer_hook_delivery
     newer = []
 
     def renew_after_offer(*args, **kwargs):
         result = offering(*args, **kwargs)
-        newer.append(cleanup_model.prompt_turn("codex-thread", "provider"))
+        newer.append(sessions_model.prompt_turn("codex-thread", "provider"))
         return result
 
     monkeypatch.setattr(codex_model, "offer_hook_delivery", renew_after_offer)
@@ -2765,7 +2766,7 @@ def test_a_codex_stop_keeps_the_revision_returned_by_its_offer(
             },
         )
         assert capsys.readouterr().out == ""
-        assert cleanup_model.session_record("codex-thread") == newer[0]
+        assert sessions_model.session_record("codex-thread") == newer[0]
         assert not codex_records("codex-thread")
     finally:
         leases_model.release_lease(waiter)
@@ -2778,7 +2779,7 @@ def test_a_codex_stop_without_turn_id_closes_the_turn_even_with_pending_input(
     Stop with no turn_id cannot offer pending batches, so it closes the turn
     rather than leaving the page reading the agent as still working."""
     codex_loop(page_dir)
-    cleanup_model.prompt_turn("codex-thread", "provider")
+    sessions_model.prompt_turn("codex-thread", "provider")
     waiter = _watched(page_dir)
     adapter = adapter_lease("codex-thread")
     append_carried_log_record(
@@ -2790,7 +2791,7 @@ def test_a_codex_stop_without_turn_id_closes_the_turn_even_with_pending_input(
             "codex", {"hook_event_name": "Stop", "session_id": "codex-thread"}
         )
         assert capsys.readouterr().out == ""
-        closed = cleanup_model.session_record("codex-thread")
+        closed = sessions_model.session_record("codex-thread")
         assert closed is not None
         assert closed["turn_closed"] is not None
     finally:

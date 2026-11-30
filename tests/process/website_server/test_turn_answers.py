@@ -26,7 +26,7 @@ from leaf.agents import codex as codex_model
 from leaf.agents.codex import confirm_codex_pointer, delivery_owed_updates
 from leaf.agents.delivery import current_responses, read_delivery
 from leaf.base.json_block import read_json_block
-from leaf.base.state import session_record
+from leaf.base.sessions import session_record
 from leaf.commands import hooks as hooks_model
 from leaf.commands.session import set_status
 from leaf.log.event_log import read_events

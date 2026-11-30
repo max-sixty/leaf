@@ -10,7 +10,7 @@ from interact_support import (
 )
 from model.test_native_watch import DIAGNOSTIC_QUIET_WINDOW_S, _subscriber
 
-from leaf.base import state as cleanup_model
+from leaf.base import sessions as sessions_model
 from leaf.serving.user_views import USER_VIEWS
 
 
@@ -31,7 +31,7 @@ def test_a_page_subscription_hears_every_input_its_reading_reads(
     from leaf.source.file_bindings import bind_file
 
     record_claim(page_dir, id="reading-owner")
-    cleanup_model.ensure_session("reading-owner", {"pid": os.getpid()})
+    sessions_model.ensure_session("reading-owner", {"pid": os.getpid()})
     bound = tmp_path / "notes.txt"
     bound.write_text("hello\n")
     bind_file(page_dir, "notes", bound)

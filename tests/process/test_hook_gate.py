@@ -15,7 +15,7 @@ from interact_support import (
 )
 
 from leaf.base import service as service_model
-from leaf.base import state as state_model
+from leaf.base import sessions as sessions_model
 
 LAUNCHER = str(ROOT / "bin" / "leaf")
 REGISTRATIONS = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]
@@ -50,10 +50,10 @@ def test_claude_code_runs_the_whole_hook_once_its_session_claims(page_dir, tmp_p
     hook("UserPromptSubmit", session, task)
     hook("PostToolBatch", session, task)
     hook("Stop", session, task)
-    assert state_model.session_record(session) is None
+    assert sessions_model.session_record(session) is None
 
     hook("PreToolUse", session, task)
-    turn_record = state_model.session_record(session)
+    turn_record = sessions_model.session_record(session)
     assert turn_record is not None
     assert turn_record["turn_closed"] is None
     claimed = subprocess.run(
@@ -69,7 +69,7 @@ def test_claude_code_runs_the_whole_hook_once_its_session_claims(page_dir, tmp_p
     assert claim["turn_closed"] is None
 
     hook("Stop", session, task)
-    turn_record_2 = state_model.session_record(session)
+    turn_record_2 = sessions_model.session_record(session)
     assert turn_record_2 is not None
     assert turn_record_2["turn_closed"] is not None
 
@@ -153,8 +153,8 @@ def test_antigravity_if_claimed_hook_returns_valid_json_without_writing_state(pa
     stop = run("Stop", "unclaimed-agy")
     assert (stop.returncode, stop.stderr) == (0, "")
     assert json.loads(stop.stdout) == {"decision": "allow"}
-    assert not state_model.hooks_ran("unclaimed-agy")
-    assert state_model.session_record("unclaimed-agy") is None
+    assert not sessions_model.hooks_ran("unclaimed-agy")
+    assert sessions_model.session_record("unclaimed-agy") is None
 
     claimed_session = "claimed-agy"
     record_claim(
@@ -163,4 +163,4 @@ def test_antigravity_if_claimed_hook_returns_valid_json_without_writing_state(pa
     claimed_pre = run("PreInvocation", claimed_session)
     assert (claimed_pre.returncode, claimed_pre.stderr) == (0, "")
     assert json.loads(claimed_pre.stdout) == {}
-    assert state_model.hooks_ran(claimed_session)
+    assert sessions_model.hooks_ran(claimed_session)

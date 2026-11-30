@@ -21,7 +21,7 @@ from leaf.base.files import (
 from leaf.base.findings import Finding, Rejected, element_at, note
 from leaf.base.harness import message_identity
 from leaf.base.leases import contract_writer
-from leaf.base.state import acting_turn
+from leaf.base.sessions import acting_turn
 from leaf.log.event_log import read_events
 from leaf.log.events import (
     active_summaries,

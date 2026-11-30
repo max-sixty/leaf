@@ -32,7 +32,7 @@ from leaf.agents.delivery import freeze_delivery, receive_held
 from leaf.agents.inference import base as inference_base
 from leaf.agents.thread import post_reply
 from leaf.base.harness import detached_environment, session_harness
-from leaf.base.state import session_record
+from leaf.base.sessions import session_record
 from leaf.commands.hook_transport import read_plans
 from leaf.commands.session import cmd_waiting
 from leaf.commands.tasks import cmd_start

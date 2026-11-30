@@ -28,6 +28,7 @@ from leaf.agents.inference import base as inference_base
 from leaf.agents.inference import claude_code as claude_code_inference
 from leaf.agents.inference import codex as codex_inference
 from leaf.agents.thread import fit_title
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.json_block import json_block
@@ -669,7 +670,7 @@ def test_a_title_request_that_outlives_its_session_writes_no_title(claimed):
         return {"title": "Intro"}
 
     thread_titles.name_admitted_thread(generate, claimed, comment["id"], "s1")
-    cleanup_model.end_harness_instance("s1")
+    sessions_model.end_harness_instance("s1")
     answered.set()
     for worker in threading.enumerate():
         if worker.name == "leaf-thread-title":

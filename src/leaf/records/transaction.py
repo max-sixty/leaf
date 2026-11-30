@@ -25,12 +25,12 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
+from leaf.base.claims import CLAIM, claim_path, claims_lock, remove_claim
 from leaf.base.files import unfinished_publications
 from leaf.base.refusals import Refused
 from leaf.base.service import (
     claim_is_active,
     claim_names_session,
-    claim_path,
     claim_reading,
     claim_records,
     claimant_matches,
@@ -41,15 +41,8 @@ from leaf.base.service import (
     publish_claim,
     same_claim,
 )
-from leaf.base.state import (
-    CLAIM,
-    EVENTS_FILE,
-    claims_lock,
-    flocked,
-    remove_claim,
-    replace_bytes,
-    session_lock_path,
-)
+from leaf.base.sessions import session_lock_path
+from leaf.base.state import EVENTS_FILE, flocked, replace_bytes
 from leaf.log.event_log import (
     append_event_unlocked,
     end_last_line,

@@ -67,6 +67,7 @@ from leaf.base import files as files_model
 from leaf.base import leases as leases_model
 from leaf.base import page_memory as page_memory_model
 from leaf.base import schema as schema_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.refusals import Refused
 from leaf.commands import agent_state as agent_state_model
@@ -2159,7 +2160,7 @@ def test_response_address_survives_its_delivery_turn_closing(page_dir):
             session=claim["id"],
             turn=claim["turn"],
         )
-        cleanup_model.close_session_turn(claim["id"], claim["turn"])
+        sessions_model.close_session_turn(claim["id"], claim["turn"])
 
     result = CliRunner().invoke(
         cli_model.cli,

@@ -25,11 +25,11 @@ The table lists each fact the fold reads, and when it stops being believed.
 | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | page declaration: `waiting` or `idle`                                  | the newest `status` event (`activity.declaration`)                                              | `leaf page open` and `leaf page close`; the website harness as it ends a turn, and as it starts one on an idle page                                                                                                                   | the next declaration; for `idle`, also a start after it, which reopens the page                                                                                                                                                    |
 | the item in hand: an update or to-do, its line, the turn that wrote it | a `start` event, or an ephemeral reply's start (`todos.start_reading`)                          | `leaf task start`, or `leaf thread reply --ephemeral` on an owed update                                                                                                                                                               | the item ending; a later `status` event; as a belief, when its turn is seen to end unless the harness says work goes on in the background, a quarter of an hour without renewal, or when the lifetime ends                         |
-| turn id, `turn_opened`, `turn_closed`                                  | the session lifecycle record (`state.py`)                                                       | a prompt, an App Server client, Codex's transcript (`codex_transcript.py`) or an explicit reader acknowledgement opens or renews the turn, under the harness's id where it names one; the Stop hook or an App Server client closes it | the next opening of another id; a closed id never reopens                                                                                                                                                                          |
+| turn id, `turn_opened`, `turn_closed`                                  | the session lifecycle record (`sessions.py`)                                                    | a prompt, an App Server client, Codex's transcript (`codex_transcript.py`) or an explicit reader acknowledgement opens or renews the turn, under the harness's id where it names one; the Stop hook or an App Server client closes it | the next opening of another id; a closed id never reopens                                                                                                                                                                          |
 | the harness's word on the session, dated                               | the harness's own record, read live (`Harness.live_turn`)                                       | the harness                                                                                                                                                                                                                           | read live; absent where the harness publishes nothing                                                                                                                                                                              |
 | the turn ending this page last nudged its session after                | `messaged_ending` in the claim                                                                  | `PageTransaction.note_messaged`, once a nudge lands or a watch wakes the session                                                                                                                                                      | a later ending differs from it                                                                                                                                                                                                     |
 | wait lease                                                             | `waiter.lock`, or `sessions/<session>.wait` for a harness session                               | `leaf wait`, or a harness's watch between turns; the kernel lock proves it live, never the file (`leases.py`)                                                                                                                         | process exit, a crash included, or a later watch superseding it; and by a Leaf at a later page protocol than the one the file names, which that watch can't read (`leases.wait_is_live`)                                           |
-| the harness's hook & runtime observations                              | `sessions/<session>.runtime` (`state.SESSION_RUNTIME`)                                          | every Leaf hook (`state.record_hook_seen`), `PreToolUse`, `cmd_pages`, tool-boundary checks                                                                                                                                           | per-instance fields cleared at SessionEnd; `root` kept while a claim stands; whole file retired once no claim names the session                                                                                                    |
+| the harness's hook & runtime observations                              | `sessions/<session>.runtime` (`sessions.SESSION_RUNTIME`)                                       | every Leaf hook (`sessions.record_hook_seen`), `PreToolUse`, `cmd_pages`, tool-boundary checks                                                                                                                                        | per-instance fields cleared at SessionEnd; `root` kept while a claim stands; whole file retired once no claim names the session                                                                                                    |
 | acknowledgement cursor                                                 | the greatest `through` among `receipt` events (`transaction.acknowledged`)                      | `delivery.receive_batch` or `delivery.receive_passed`, called by whatever confirms a delivery reached its consumer                                                                                                                    | never; it only advances within its log                                                                                                                                                                                             |
 | pickup transition                                                      | a `pickup` event                                                                                | `queued`: Codex's adapter, when Codex accepts a batch it can't observe; `opened`, with session and turn: whatever puts the batch into a turn                                                                                          | never; each transition is idempotent                                                                                                                                                                                               |
 | page claim: acquisition, session generation, display name, harness     | `<state-home>/claims/<page-key>.json`, located from the session's partition (`page-storage.md`) | `server start` from an agent harness, or its prompt hook serving the page again                                                                                                                                                       | its generation ended or was replaced, or the harness lifetime is gone: the process, the background job's record, the Claude desktop app's record of that session, or the desktop Codex chat's transcript (`service.session_lives`) |
@@ -131,14 +131,14 @@ or session ending lapses (`todos.py`).
 ### Turns and generations
 
 A turn's stamps and generation belong to the session's one lifecycle record, so no
-opening or ending rewrites a claim (`state.py`). That module alone reads the stamps
+opening or ending rewrites a claim (`sessions.py`). That module alone reads the stamps
 as a phase: no turn yet, open, closed, or ended, which closes the turn too. Every
-other reader, of the record or of a claim's view of it, asks `state.turn_open`,
-`state.turn_closed` or `state.session_live`, and every opening refuses a turn id the
-record holds closed. `state.end_harness_instance` says
+other reader, of the record or of a claim's view of it, asks `sessions.turn_open`,
+`sessions.turn_closed` or `sessions.session_live`, and every opening refuses a turn id the
+record holds closed. `sessions.end_harness_instance` says
 which generations SessionEnd ends and which, such as a desktop Codex chat's or a
 background job's, outlive the harness instance. A command acts in its session's turn
-whoever ran it, a subagent the session spawned included (`state.acting_turn`).
+whoever ran it, a subagent the session spawned included (`sessions.acting_turn`).
 
 Where nothing answers for the declaration, activity reports the agent `gone`. A page
 with a persistent service spends most of its life unheld, and picks up again when a
@@ -190,7 +190,7 @@ Each harness registers its hooks in `hooks/hooks.json`, `hooks/codex.json`, `hoo
 or `hooks.json` (Antigravity), passing its name to `leaf hook --harness`, and the hook
 takes the session from its payload (`harness.hook_harness`). `hooks.py` owns what each
 hook does before it reads a page. SessionEnd runs `leaf session-end`, which calls
-`state.end_harness_instance`. `hook_transport.py` owns what the prompt,
+`sessions.end_harness_instance`. `hook_transport.py` owns what the prompt,
 tool-boundary and Stop hooks hand into a turn:
 
 - Stop continues a turn for a page of the session's that has no running watcher and
@@ -281,7 +281,7 @@ place, so the session's next hook runs the update. A path names no version there
 Leaf identifies a copy by its path and commit, or without `.git`, by its path and
 install timestamp (`layer.payload_provenance`).
 
-Each hook records the root of the Leaf it runs (`state.record_hook_seen`). At the
+Each hook records the root of the Leaf it runs (`sessions.record_hook_seen`). At the
 session's next hook, a page at an older protocol is renewed (`layer-registry.md`,
 "Page protocol"). The skill the agent read is the harness's to renew: Leaf tells
 the agent nothing when an update or a merge changes it (`commands/hooks.py`).
@@ -313,9 +313,9 @@ pages stay held for the newer one until an agent's session takes each over the s
 way.
 
 A page server or Codex's adapter outlives the hooks that start it, and asks on each
-pass whether another copy should run it (`state.LoadedCopy.successor`): either a
+pass whether another copy should run it (`loaded_copy.LoadedCopy.successor`): either a
 copy the session's hooks later ran, or a new copy placed at its own path
-(`state.LoadedCopy.replaced`). A server running a checkout or a developer preview
+(`loaded_copy.LoadedCopy.replaced`). A server running a checkout or a developer preview
 (`service.is_preview`) stays on the copy that started it and ignores later hook
 paths. When another copy is chosen, the running server or adapter hands over to it.
 A watch between turns asks only `replaced`, since under Claude Code each turn's
@@ -345,11 +345,11 @@ first pass reads the input that arrived meanwhile.
 
 Every file a session keeps in the state home's `sessions/` carries its name
 (`state.session_file`), and its end removes those nothing will read again
-(`state.end_session`). While a claim still names the session, its lifecycle and
+(`sessions.end_session`). While a claim still names the session, its lifecycle and
 session lock stay, since the page shows that session's turn from the lifecycle, and
-so does the record of the Leaf its hooks last ran (`state.SESSION_RUNTIME`), which a
+so does the record of the Leaf its hooks last ran (`sessions.SESSION_RUNTIME`), which a
 resumed process's page servers read before its first hook. A
-session holding no claim on a page that still stands (`state.held_claims`) loses every
+session holding no claim on a page that still stands (`claims.held_claims`) loses every
 file no other process holds a lock on, so a lease still held, such as a watch's, stays
 with its holder. A session that never used Leaf ends without writing a file, and one
 whose harness died without a SessionEnd keeps its files.
@@ -383,7 +383,7 @@ Desktop Codex unloads an idle instance without ending the chat, so an existing c
 keeps its server and adapter across inactivity and unload, and loses them only on
 archive, deletion or transfer. Its startup hook captures the chat's native
 transcript (`codex_transcript.py`), without which a new desktop start owns nothing
-(`state.chat_exists`).
+(`sessions.chat_exists`).
 
 The adapter follows the session's page ownership, not the pages' declarations, and
 retires once ownership ends (`codex_run.py`).

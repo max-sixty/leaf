@@ -8,7 +8,7 @@ A turn Codex resumes without a user prompt reaches that authority from Codex's
 native transcript (`codex_transcript.py`).
 
 The prompt hook records the provider turn. Once the session has claimed a page
-(`state.held_claims`), its PostToolUse hook identifies an unknown session-scoped turn
+(`claims.held_claims`), its PostToolUse hook identifies an unknown session-scoped turn
 once, or renews only the provider turn already observed running, and offers one
 immutable envelope between steps (`codex.offer_hook_delivery`).
 The observation's revision advances on a prompt, an ending or a tool step, and the
@@ -25,12 +25,8 @@ prompt protects its generation and turn.
 
 from pathlib import Path
 
-from leaf.base.state import (
-    session_file,
-    session_lock_path,
-    session_record,
-    turn_open,
-)
+from leaf.base.sessions import session_lock_path, session_record, turn_open
+from leaf.base.state import session_file
 
 
 def delivery_dir(session_id: str) -> Path:

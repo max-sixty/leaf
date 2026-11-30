@@ -16,7 +16,7 @@ from interact_support import STATED_TIMEOUT
 
 from leaf.agents import app_server as app_server_model
 from leaf.agents import codex as codex_model
-from leaf.base import state as cleanup_model
+from leaf.base import sessions as sessions_model
 
 
 def test_a_request_waits_for_its_answer_however_long_it_takes():
@@ -153,27 +153,27 @@ def test_a_backlog_of_notifications_leaves_keepalive_pongs_readable(app_server):
 
 
 def test_provider_start_cannot_reopen_a_completed_named_turn(claimed):
-    cleanup_model.prompt_turn("s1", "completed")
-    cleanup_model.close_session_turn("s1", "completed")
-    expected = cleanup_model.session_record("s1")
-    assert cleanup_model.start_session_turn("s1", "completed", expected) is None
-    assert cleanup_model.session_record("s1") == expected
+    sessions_model.prompt_turn("s1", "completed")
+    sessions_model.close_session_turn("s1", "completed")
+    expected = sessions_model.session_record("s1")
+    assert sessions_model.start_session_turn("s1", "completed", expected) is None
+    assert sessions_model.session_record("s1") == expected
 
 
 def test_provider_start_accepts_its_own_synchronous_prompt(claimed):
-    expected = cleanup_model.session_record("s1")
-    published = cleanup_model.prompt_turn("s1", "returned-turn")
+    expected = sessions_model.session_record("s1")
+    published = sessions_model.prompt_turn("s1", "returned-turn")
     assert (
-        cleanup_model.start_session_turn("s1", "returned-turn", expected) == published
+        sessions_model.start_session_turn("s1", "returned-turn", expected) == published
     )
-    assert cleanup_model.session_record("s1") == published
-    cleanup_model.prompt_turn("s1", "competing-turn")
-    competing = cleanup_model.session_record("s1")
-    assert cleanup_model.start_session_turn("s1", "returned-turn", expected) is None
-    assert cleanup_model.session_record("s1") == competing
-    cleanup_model.end_session("s1")
-    cleanup_model.prompt_turn("s1", "returned-turn")
-    assert cleanup_model.start_session_turn("s1", "returned-turn", expected) is None
+    assert sessions_model.session_record("s1") == published
+    sessions_model.prompt_turn("s1", "competing-turn")
+    competing = sessions_model.session_record("s1")
+    assert sessions_model.start_session_turn("s1", "returned-turn", expected) is None
+    assert sessions_model.session_record("s1") == competing
+    sessions_model.end_session("s1")
+    sessions_model.prompt_turn("s1", "returned-turn")
+    assert sessions_model.start_session_turn("s1", "returned-turn", expected) is None
 
 
 def test_a_delivery_start_a_newer_session_epoch_overtakes_is_uncertain(claimed):
@@ -187,9 +187,9 @@ def test_a_delivery_start_a_newer_session_epoch_overtakes_is_uncertain(claimed):
     def send(method, params, *, overtaken):
         assert (method, params["clientUserMessageId"]) == ("turn/start", payload["id"])
         if overtaken:
-            cleanup_model.end_session("s1")
-            cleanup_model.prompt_turn("s1", "same-turn")
-            winner.append(cleanup_model.session_record("s1"))
+            sessions_model.end_session("s1")
+            sessions_model.prompt_turn("s1", "same-turn")
+            winner.append(sessions_model.session_record("s1"))
         return {"turn": {"id": "same-turn"}}
 
     admitted = codex_model.start_app_server_delivery(
@@ -202,4 +202,4 @@ def test_a_delivery_start_a_newer_session_epoch_overtakes_is_uncertain(claimed):
         codex_model.start_app_server_delivery(
             lambda method, params: send(method, params, overtaken=True), "s1", payload
         )
-    assert cleanup_model.session_record("s1") == winner[0]
+    assert sessions_model.session_record("s1") == winner[0]

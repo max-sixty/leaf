@@ -104,8 +104,8 @@ import {
   afterPresentation,
   boundFile,
   focusDestination,
+  keptInTab,
   onCurrentLocation,
-  tabStore,
 } from "/runtime/widget-api.js";
 import { Announce, KeepInTab, ReadFile, SaveFile } from "/runtime/widget-services.js";
 import {
@@ -170,7 +170,6 @@ const Adoption = Schema.Struct({
 const Props = Schema.Struct({
   host: Schema.instanceOf(HTMLElement),
   bindings: Schema.NonEmptyArray(Schema.String),
-  hostId: Schema.String,
   labels: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
   writable: Schema.Boolean,
   initialDrafts: Schema.Record(Schema.String, Draft),
@@ -225,7 +224,6 @@ const dirty = (file) => file.base !== null && file.text !== file.base.text;
 const unsettled = (file) => dirty(file) || file.latest !== null || file.sent !== null;
 const fileFor = ({ open, closed }, binding) =>
   open.binding === binding ? open : closed[binding];
-const saveKey = (hostId, binding) => `file:${hostId}:${binding}`;
 const label = (props, file) =>
   props.labels[file.binding] ?? file.base?.label ?? file.binding;
 const published = (file) => (file.base ? file.text : null);
@@ -282,9 +280,9 @@ function withFile(model, file) {
     : { ...model, closed: { ...model.closed, [file.binding]: file } };
 }
 
-const keep = (props, file) =>
+const keep = (file) =>
   KeepInTab.make({
-    key: saveKey(props.hostId, file.binding),
+    name: file.binding,
     value:
       file.base && unsettled(file)
         ? JSON.stringify({ base: file.base, text: file.text, sent: file.sent })
@@ -377,7 +375,7 @@ function begin(
   const returnFocus = () => focusOnStatus(props.host, returnFrom);
   const commands =
     saving && against
-      ? [keep(props, next), saveFile(binding, against.revision, file.text, returnFocus)]
+      ? [keep(next), saveFile(binding, against.revision, file.text, returnFocus)]
       : [readFile(binding, returnFocus)];
   if (saving ? !file.slow : !file.base)
     commands.push(WaitForFile.make({ binding, id: request.id }));
@@ -425,7 +423,7 @@ function ended($, file, next, returnFocus, adoption) {
     comparing: Boolean(next.latest && next.comparing),
   };
   const commands = [Command.interrupt(WaitForFile, { binding: file.binding })];
-  if (unsettled(file) || unsettled(settled)) commands.push(keep(props, settled));
+  if (unsettled(file) || unsettled(settled)) commands.push(keep(settled));
   if (open && next.slow && !slow && !settled.failure && !settled.latest)
     commands.push(announce("Changes saved."));
   // Each failed request is news. A disk version already announced is still the
@@ -605,7 +603,7 @@ export const FileEditor = Html.component({
       return $.set({
         ...model,
         typing: model.open.binding === binding || model.typing,
-      }).run(keep($.props, next));
+      }).run(keep(next));
     },
     Rested: ($, { binding, generation }) => {
       const { open } = $.model;
@@ -817,7 +815,7 @@ export const FileEditor = Html.component({
         ? begin(model, taken, $.props, "read")
         : { model, commands: [] };
       return $.set(next.model).run(
-        keep($.props, taken),
+        keep(taken),
         CloseChoices.make({ restore: false }),
         SayPreview.make(),
         ...next.commands,
@@ -1190,7 +1188,6 @@ defineWidget("lf-file-editor", FileEditor, {
     const writable = boundFile(first).writable;
     return {
       host,
-      hostId: host.id,
       bindings,
       writable,
       labels: Object.fromEntries(
@@ -1199,7 +1196,7 @@ defineWidget("lf-file-editor", FileEditor, {
       initialDrafts: Object.fromEntries(
         writable
           ? bindings.flatMap((binding) =>
-              Option.match(decodeDraft(tabStore.get(saveKey(host.id, binding))), {
+              Option.match(decodeDraft(keptInTab(host, binding)), {
                 onNone: () => [],
                 onSome: (draft) => [[binding, draft]],
               }),

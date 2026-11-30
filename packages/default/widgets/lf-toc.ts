@@ -5,8 +5,8 @@
  * the widget, such as a tab's panel, or else the `main` holding it, or for contents
  * beside the page's main, that main. Scope follows document ownership, not visibility:
  * a closed disclosure still contributes headings a native fragment link can reveal. It
- * lists the h2–h6 headings outside Leaf's chrome (`.lf-chrome`) down to `max-level`, the
- * first h1 as the start row, and each row's destination (`destinationFor`), and reads
+ * lists the h2–h6 headings outside Leaf's chrome (`.lf-chrome`) down to `max-level`, a
+ * start row named for the document, and each row's destination (`destinationFor`), and reads
  * them again as a revision settles the page's interface (`lf-page-interface`) and as a
  * destination's id changes. Rows are keyed by their heading, so a revision that keeps a
  * heading, or replaces it with one of the same authored id or in the same identified
@@ -91,12 +91,13 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   comparisonChanges,
+  keptInTab,
   landingInsets,
   named,
+  nameOf,
   readObligations,
   readThreads,
   scrollerFor,
-  tabStore,
   titledElement,
 } from "/runtime/widget-api.js";
 import { defineWidget } from "/runtime/effect-widget.js";
@@ -127,9 +128,11 @@ const NO_MARKS: Marks = { threads: 0, onMe: 0, changes: 0 };
 // The outline
 // ---------------------------------------------------------------------------
 
+const VIEW_MEMBER = "[data-lf-views] > *";
+
 /** The document the outline of the contents `host` covers. */
 const outlineDocument = (host: HTMLElement) =>
-  host.closest("[data-lf-views] > *, main") ??
+  host.closest(`${VIEW_MEMBER}, main`) ??
   host.closest("body")?.querySelector(":scope > main") ??
   null;
 
@@ -210,6 +213,10 @@ export function readOutline(host: HTMLElement, label: (heading: Element) => stri
     .filter((item) => item.label);
   if (!headings.length) return { main, sections: [] as Section[] };
   const title = [...main.querySelectorAll("h1")].find((h1) => !chrome(h1)) ?? null;
+  // The start row names the document: its title, else the name a view declares, as a
+  // part's `label`, since a page of parts keeps its one title outside every part.
+  const name =
+    (title && label(title)) || (main.matches(VIEW_MEMBER) ? nameOf(main) : "");
   const href = (destination: Element) => `#${destination.id}`;
   const startDestination = title
     ? destinationFor(host, main, title, 0)
@@ -219,7 +226,7 @@ export function readOutline(host: HTMLElement, label: (heading: Element) => stri
   const sections: Section[] = [
     {
       key: "start",
-      label: (title ? label(title) : "") || "Top",
+      label: name || "Top",
       href: href(startDestination),
       depth: 0,
       heading: title,
@@ -808,7 +815,6 @@ const Heading = Schema.NullOr(Schema.instanceOf(Element));
 const Destination = Schema.instanceOf(Element);
 
 const TocProps = Schema.Struct({
-  id: Schema.String,
   main: Main,
   // The author's `open`, and the reader's choice this tab kept, null where it kept none.
   open: Schema.Boolean,
@@ -840,8 +846,6 @@ const TocMessage = UiSchema.TaggedEnum({
   Fitted: { offMap: Schema.Array(Schema.Number) },
   Folded: { open: Schema.Boolean },
 });
-
-const openKey = (id: string) => `toc-open:${id}`;
 
 // The summary's box coming and going, heard as the form hides it, so the outline stands
 // open, and shows it again. As it hides, the disclosure's own state is the reader's
@@ -968,7 +972,7 @@ const Toc = Html.component({
     Folded: ($, { open }) =>
       $.run(
         KeepInTab.make({
-          key: openKey($.props.id),
+          name: "open",
           value: open === $.props.open ? null : open ? "open" : "closed",
         }),
       ),
@@ -1123,9 +1127,8 @@ defineWidget("lf-toc", Toc, {
             changes: comparisonChanges(main),
           })
         : new Map();
-    const kept = tabStore.get(openKey(element.id));
+    const kept = keptInTab(element, "open");
     return {
-      id: element.id,
       main,
       open: element.hasAttribute("open"),
       savedOpen: kept === null ? null : kept === "open",

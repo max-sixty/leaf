@@ -379,7 +379,7 @@ them itself.
 
 An Effect UI view draws a change in its flush, a microtask after the call that asked for
 it and before the next frame, and outside the signal tracking of whatever asked
-(`host/effect-root.ts`). So nothing reads the document straight after asking for a
+(`readings/effect-root.ts`). So nothing reads the document straight after asking for a
 draw: the component's own effects on what it drew are Commands and Mounts it returns
 (`../AGENTS.md`, "Renderers"), and an owner that holds the user's place across a draw it starts with
 `setProps` lets go in `afterDraw`. And a view's owner reads state through `readPart`

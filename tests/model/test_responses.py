@@ -38,6 +38,7 @@ from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.base import files as files_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.refusals import Refused
@@ -602,7 +603,7 @@ def test_delegated_response_survives_its_coordinators_end_without_a_competing_cl
         },
     )
     reference = response_reference(page_dir, comment)
-    cleanup_model.end_session("coordinator")
+    sessions_model.end_session("coordinator")
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "worker-1")
     monkeypatch.setenv("LEAF_AGENT", "Indexer")
     result = CliRunner().invoke(
@@ -644,7 +645,7 @@ def test_superseded_response_stays_refused_after_successor_ends(claimed):
         page.take_claim(
             harness_base_model.EmbeddedHarness("successor", "Successor", os.getpid())
         )
-    cleanup_model.end_session("successor")
+    sessions_model.end_session("successor")
     before = events_model.read_events(claimed)
     result = CliRunner().invoke(
         cli_model.cli,
@@ -669,7 +670,7 @@ def test_delegated_author_write_survives_same_owner_process_restart(claimed):
     reference = response_reference(claimed, comment)
     original = service_model.page_claim(claimed)
     assert original is not None
-    cleanup_model.ensure_session(original["id"], {"pid": os.getppid()})
+    sessions_model.ensure_session(original["id"], {"pid": os.getppid()})
     with transaction_model.PageTransaction(claimed) as page:
         assert original is not None
         page.take_claim(

@@ -10,7 +10,7 @@
    token whose body has not changed: a server restarted under another runtime serves
    state this code may not read, and refuses what it sends. A foreign answer is always
    refused. A file under a revision's assets path is no such answer: the path is named
-   by the file's bytes (`http.py`, `assets_path`), so the browser keeps the file for a
+   by the file's bytes (`http_assets.py`, `assets_path`), so the browser keeps the file for a
    year, across leaf.page deploys that leave those bytes alone, with the headers of the
    release it cached it from. Only leaf.page's
    edge names a release (`worker/src/index.ts`), so another release means the edge has

@@ -17,8 +17,10 @@ from interact_support import (
 )
 from model.test_hook_registration import _registered_hook_command
 
+from leaf.base import claims as claims_model
 from leaf.base import files as files_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 
 
@@ -85,15 +87,15 @@ def test_the_registered_session_end_releases_shared_claims(page_dir, tmp_path):
     releasing this session's claims and markers while leaving malformed claims,
     missing pages, and foreign claims untouched."""
     record_claim(page_dir, id="ended-session")
-    cleanup_model.record_hook_seen("ended-session")
-    claims = service_model.claim_path(page_dir).parent
-    service_model.CLAIM.file(claims / "malformed.json").write_text("{")
-    service_model.CLAIM.file(claims / "wrong-shape.json").write_text("[]")
+    sessions_model.record_hook_seen("ended-session")
+    claims = claims_model.claim_path(page_dir).parent
+    claims_model.CLAIM.file(claims / "malformed.json").write_text("{")
+    claims_model.CLAIM.file(claims / "wrong-shape.json").write_text("[]")
     missing_page = tmp_path / "missing-page"
-    missing_claim = service_model.CLAIM.stored(
+    missing_claim = claims_model.CLAIM.stored(
         {"id": "ended-session", "page": str(missing_page)}
     )
-    missing_path = service_model.CLAIM.file(service_model.claim_path(missing_page))
+    missing_path = claims_model.CLAIM.file(claims_model.claim_path(missing_page))
     cleanup_model.write_json(missing_path, missing_claim)
     foreign = page_dir.parent / "foreign-page"
     foreign.mkdir()
@@ -114,7 +116,7 @@ def test_the_registered_session_end_releases_shared_claims(page_dir, tmp_path):
     )
     assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
     assert not service_model.claim_is_active(service_model.page_claim(page_dir))
-    assert not cleanup_model.hooks_ran("ended-session")
+    assert not sessions_model.hooks_ran("ended-session")
     assert service_model.page_claim(foreign) == foreign_claim
     assert files_model.read_json(missing_path) == missing_claim
     assert not missing_page.exists()

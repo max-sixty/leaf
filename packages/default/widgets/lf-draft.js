@@ -176,7 +176,7 @@ const DraftModel = Schema.Struct({
   typing: Schema.Boolean,
   pointed: Schema.Boolean,
 });
-export const DraftMessage = UiSchema.TaggedEnum({
+const DraftMessage = UiSchema.TaggedEnum({
   // The words the editor opened on.
   OpenedEditor: { text: Schema.String },
   // Whether the user was in the draft as its editor closed.

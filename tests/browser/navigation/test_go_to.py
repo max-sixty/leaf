@@ -1372,3 +1372,139 @@ def test_a_revision_under_an_armed_go_to_keeps_its_letters_and_walk(browser, ser
         re.compile(r"\blf-current\b")
     )
     expect(page.locator(".lf-live")).to_contain_text("Destination 4")
+
+
+def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, serve):
+    """Completing a Go-to hint, a named destination wearing a chip, or a Target picker
+    hint runs the action at once while leaving a brief pressed-state afterimage where
+    the chip stood; reduced motion skips the afterimage."""
+    links = "".join(
+        f'<p id="p{n}"><a id="l{n}" href="#p{n}">Destination {n}</a></p>'
+        for n in range(1, 22)
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Hint confirm",
+                f'<h1>Hint confirm</h1>{links}<div style="height: 1600px"></div>',
+            )
+        ),
+    )
+
+    # Observe `.lf-hint-confirm` synchronously as it mounts so the test never races the
+    # 350 ms fade on a slow runner.
+    def watch_confirm(layer_selector):
+        page.evaluate(
+            """(sel) => {
+              const layer = document.querySelector(sel);
+              window.__lfConfirms = [];
+              window.__lfConfirmObs?.disconnect();
+              window.__lfConfirmObs = new MutationObserver((records) => {
+                for (const record of records) {
+                  for (const node of record.addedNodes) {
+                    if (!(node instanceof HTMLElement) || !node.classList.contains('lf-hint-confirm'))
+                      continue;
+                    const rect = node.getBoundingClientRect();
+                    const caps = [...node.querySelectorAll('kbd')].map((cap) => ({
+                      text: cap.textContent,
+                      state: cap.getAttribute('data-lf-sequence-step-state'),
+                      bg: getComputedStyle(cap).backgroundColor,
+                    }));
+                    const anim = node.getAnimations()[0];
+                    window.__lfConfirms.push({
+                      code: node.dataset.lfHintConfirm,
+                      cx: (rect.left + rect.right) / 2,
+                      cy: (rect.top + rect.bottom) / 2,
+                      caps,
+                      duration: anim?.effect?.getTiming?.().duration ?? null,
+                    });
+                  }
+                }
+              });
+              window.__lfConfirmObs.observe(layer, { childList: true });
+            }""",
+            layer_selector,
+        )
+
+    # Multi-letter Go-to hint: both keycaps confirm in pressed `--lf-ok` at the chip's
+    # exact viewport seat, then clean up after fading.
+    watch_confirm(".lf-go-to-hints")
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+    multi = page.locator(f"{CHIPS}:visible").evaluate_all(
+        """(chips) => {
+          const two = chips.find((chip) => chip.dataset.lfHintCode.length === 2);
+          if (!two) return null;
+          const rect = two.getBoundingClientRect();
+          return {
+            code: two.dataset.lfHintCode,
+            cx: (rect.left + rect.right) / 2,
+            cy: (rect.top + rect.bottom) / 2,
+          };
+        }"""
+    )
+    assert multi, "expected a two-letter Go-to code"
+    ok_bg = page.evaluate(
+        """() => {
+          const probe = document.createElement('span');
+          probe.style.backgroundColor = 'var(--lf-ok)';
+          document.body.append(probe);
+          const bg = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          return bg;
+        }"""
+    )
+    page.keyboard.type(multi["code"])
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    confirms = page.evaluate("() => window.__lfConfirms")
+    assert len(confirms) == 1, confirms
+    assert confirms[0]["code"] == multi["code"]
+    assert abs(confirms[0]["cx"] - multi["cx"]) <= 1
+    assert abs(confirms[0]["cy"] - multi["cy"]) <= 1
+    assert confirms[0]["duration"] == 350
+    assert [(c["text"], c["state"], c["bg"]) for c in confirms[0]["caps"]] == [
+        (ch, "pressed", ok_bg) for ch in multi["code"]
+    ]
+    expect(page.locator(".lf-go-to-hints .lf-hint-confirm")).to_have_count(0)
+
+    # A page-edge jump wearing its own chip (`G`) confirms through `hints.confirm`.
+    watch_confirm(".lf-go-to-hints")
+    page.keyboard.press("g")
+    edge_chip = page.locator(
+        f'{CHIPS}[data-lf-go-to-kind="Page edge"][data-lf-hint-code="G"]'
+    )
+    expect(edge_chip).to_be_visible()
+    page.keyboard.press("Shift+G")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    edge_confirms = page.evaluate("() => window.__lfConfirms")
+    assert len(edge_confirms) == 1 and edge_confirms[0]["code"] == "G"
+    expect(page.locator(".lf-go-to-hints .lf-hint-confirm")).to_have_count(0)
+
+    # Target picker shares `createHintSession`, so taking a target confirms its chip too.
+    page.evaluate(
+        "() => document.scrollingElement.scrollTo({top: 0, behavior: 'instant'})"
+    )
+    scroll_settled(page)
+    watch_confirm(".lf-target-picker-hints .lf-key-chips")
+    page.keyboard.press("s")
+    expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
+    first_pick = page.locator(".lf-target-picker-hint:visible").first.get_attribute(
+        "data-lf-hint-code"
+    )
+    assert first_pick
+    page.keyboard.type(first_pick)
+    pick_confirms = page.evaluate("() => window.__lfConfirms")
+    assert len(pick_confirms) == 1 and pick_confirms[0]["code"] == first_pick
+    expect(page.locator(".lf-target-picker-hints .lf-hint-confirm")).to_have_count(0)
+    page.keyboard.press("Escape")
+
+    # Reduced motion skips the afterimage entirely.
+    page.emulate_media(reduced_motion="reduce")
+    watch_confirm(".lf-go-to-hints")
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+    code = address_code(page, "Link", "l1")
+    page.keyboard.type(code)
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    assert page.evaluate("() => window.__lfConfirms") == []

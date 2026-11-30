@@ -43,8 +43,9 @@
      `success` or `missing`. Focus stays where the user is, unless `focus` takes it to the datum,
      as a followed link takes it to its destination.
    - `Announce` is `lf-announce`: words a listener should hear now.
-   - `KeepInTab` writes a string or clears the key with null through `tabStore.set`.
-     The widget's inputs read it with `tabStore.get`.
+   - `KeepInTab` keeps `value` for this tab under `name`, a name of the element's own
+     (state/tab-store.js, `widgetKey`), or clears it with null. The widget's inputs read
+     it back with `keptInTab(element, name)`.
    - `OpenThread` opens the thread `thread` names, by its id or its `key`, where Leaf
      opens it, as a margin mark does: inline, in the page's primary reader or in
      Threads. `part` puts the user on the thread (`"thread"`) or in its reply box
@@ -91,7 +92,7 @@
      (file-api.js, `saveFile`). */
 import { Command, Effect, Schema } from "/vendor/effect-ui.js";
 import { mounted, type MountedApplication } from "./host/mounted.js";
-import { tabStore } from "./state/tab-store.js";
+import { tabStore, widgetKey } from "./state/tab-store.js";
 import { ANNOUNCE, sendGesture } from "./lib/widget-events.js";
 import { exceptionError } from "./lib/exception.js";
 
@@ -165,7 +166,7 @@ export class Announce extends Command.Service<Announce>()("leaf/Announce", {
 }) {}
 
 export class KeepInTab extends Command.Service<KeepInTab>()("leaf/KeepInTab", {
-  args: { key: Schema.String, value: Schema.NullOr(Schema.String) },
+  args: { name: Schema.String, value: Schema.NullOr(Schema.String) },
 }) {}
 
 export class OpenThread extends Command.Service<OpenThread>()("leaf/OpenThread", {
@@ -354,9 +355,10 @@ export const leafServices =
           window.dispatchEvent(new CustomEvent(ANNOUNCE, { detail: words }));
         }),
       ),
-      Effect.provideService(KeepInTab, ({ key, value }) =>
+      Effect.provideService(KeepInTab, ({ name, value }) =>
         Effect.sync(() => {
-          tabStore.set(key, value);
+          const key = widgetKey(element, name);
+          if (key !== null) tabStore.set(key, value);
         }),
       ),
       Effect.provideService(OpenThread, ({ thread, part }) =>

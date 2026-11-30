@@ -34,9 +34,11 @@ from interact_support import declare as declare_status
 
 from leaf.agents import delivery as delivery_model
 from leaf.agents import presence as presence_model
+from leaf.base import claims as claims_model
 from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import standing as standing_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import claude_code as claude_code_model
@@ -59,11 +61,11 @@ def test_a_claimant_inside_a_turn_is_listening_between_two_waits(claimed):
     session_model.cmd_waiting(claimed)
     claim = service_model.page_claim(claimed)
     assert claim is not None
-    cleanup_model.open_session_turn(claim["id"])
+    sessions_model.open_session_turn(claim["id"])
     assert page_state(claimed)["listening"] is False
     assert activity_reading(claimed)["presence"] == "here"
 
-    cleanup_model.close_session_turn(claim["id"])
+    sessions_model.close_session_turn(claim["id"])
     assert activity_reading(claimed)["presence"] == "away"
 
 
@@ -160,7 +162,7 @@ def test_direct_delivery_progress_does_not_become_page_activity(claimed, capsys)
     session_model.cmd_waiting(claimed)
     assert activity_reading(claimed)["state"] == "running"
 
-    cleanup_model.close_session_turn(claim["id"])
+    sessions_model.close_session_turn(claim["id"])
     ended = activity_reading(claimed)
     assert ended["presence"] == "away"
     assert (ended["obligations"][0]["state"], ended["obligations"][0]["reason"]) == (
@@ -456,7 +458,7 @@ def test_a_turn_claude_code_runs_reads_working_over_unstarted_to_dos(claimed):
         )
 
     session_model.cmd_waiting(claimed)
-    cleanup_model.open_session_turn("s1")
+    sessions_model.open_session_turn("s1")
     harness_says("busy")
     opened = CliRunner().invoke(
         cli_model.cli, ["task", "create", str(claimed), "page", "--title", "Fit S"]
@@ -476,7 +478,7 @@ def test_a_turn_claude_code_runs_reads_working_over_unstarted_to_dos(claimed):
                 [todo["line"] for todo in running["todos"]],
             ) == ("running", "", "working", [None])
 
-        cleanup_model.close_session_turn("s1")
+        sessions_model.close_session_turn("s1")
         harness_says("idle")
         awaiting = _activity_at(claimed)
         assert (awaiting["presence"], awaiting["state"]) == ("here", "waiting")
@@ -908,7 +910,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
                 ).isoformat(timespec="seconds"),
             )
         else:
-            service_model.CLAIM.remove(service_model.claim_path(d))
+            claims_model.CLAIM.remove(claims_model.claim_path(d))
         declare_status(
             d,
             "waiting" if state == "working" else state,
@@ -1140,7 +1142,7 @@ def test_an_ended_pickup_keeps_the_invitation_the_agent_declared(page_dir):
     try:
         with transaction_model.PageTransaction(page_dir) as transaction:
             delivery_model.record_pickup(transaction, [comment])
-            cleanup_model.close_session_turn(claim["id"])
+            sessions_model.close_session_turn(claim["id"])
         result = CliRunner().invoke(cli_model.cli, ["page", "open", str(page_dir)])
         assert result.exit_code == 0, result.output
         state = page_state(page_dir)
@@ -1170,7 +1172,7 @@ def test_an_update_its_turn_left_blocks_an_undeclared_page_on_the_user(claimed):
         delivery_model.record_pickup(
             transaction, [comment], session=claim["id"], turn=claim["turn"]
         )
-    cleanup_model.close_session_turn(claim["id"])
+    sessions_model.close_session_turn(claim["id"])
     ended = service_model.page_claim(claimed)
     assert ended is not None and ended["turn_closed"]
 
@@ -1222,7 +1224,7 @@ def test_newer_page_work_takes_the_activity_from_an_older_thread_start(page_dir)
 def test_a_claim_closed_before_its_first_turn_still_names_what_it_owes():
     """A session record can close before it names a turn, as when a close reaches a
     session Leaf has only seen through its transcript. The served reading's phase is
-    `state.turn_closed`'s, so the answers such a claim owes are left owed, and
+    `sessions.turn_closed`'s, so the answers such a claim owes are left owed, and
     named, as after any other closed turn."""
     obligation = {
         "seq": 1,

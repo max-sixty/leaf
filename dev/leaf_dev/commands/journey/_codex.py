@@ -66,7 +66,7 @@ import psutil
 from leaf.agents.app_server import private_app_server
 from leaf.base.leases import adapter_is_live
 from leaf.base.server import running_server
-from leaf.base.state import hooks_ran
+from leaf.base.sessions import hooks_ran
 from leaf.commands.agent_state import cmd_page_state
 from leaf.log.event_log import read_events
 from leaf.log.events import logged_fragment
@@ -357,7 +357,7 @@ def steps(codex: Codex, user: User, page: Path, executable: str) -> None:
         "the task left by its last client did not close",
     )
     # The instance's SessionEnd retires the evidence that Leaf's hooks run in it
-    # (`state.end_harness_instance`).
+    # (`sessions.end_harness_instance`).
     require(
         not hooks_ran(codex.session),
         "the task left by its last client did not end its instance",

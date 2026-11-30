@@ -2,7 +2,7 @@
 context, recorded through the transport that offered it.
 
 The acknowledgement proves the consumer is running even if its prompt hook failed,
-so it opens the session's turn (`state.open_session_turn`) before it records
+so it opens the session's turn (`sessions.open_session_turn`) before it records
 anything. Where the session's input travels through a delivery record its hooks
 offer from (`Harness.delivery_receipt == "record"`), a pointer is confirmed on
 that record, which keeps the exact turn a hook offered it to
@@ -24,7 +24,7 @@ from leaf.agents.delivery import (
 from leaf.base.findings import note
 from leaf.base.harness import session_harness
 from leaf.base.refusals import Refused
-from leaf.base.state import open_session_turn
+from leaf.base.sessions import open_session_turn
 
 
 def receive_delivery(delivery_id: str) -> list[Path]:

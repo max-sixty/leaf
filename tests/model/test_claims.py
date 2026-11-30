@@ -30,10 +30,12 @@ from interact_support import (
 )
 
 from leaf.agents import presence as presence_model
+from leaf.base import claims as claims_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import machine as machine_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.harnesses import codex as codex_model
@@ -191,7 +193,7 @@ def test_a_claim_records_where_the_session_is_working(page_dir, tmp_path, monkey
     }
     assert "context" not in started
     assert all("context" not in event for event in read_events(page_dir))
-    cleanup_model.end_session("s1")
+    sessions_model.end_session("s1")
     assert presence_model.presence(page_dir, [])["session_cwd"] == str(work)
     assert presence_model.presence(page_dir, [])["session_alive"] is False
     assert context in read_interactions(page_dir, types=("event",))
@@ -389,8 +391,8 @@ def test_wait_lease_is_exact_and_excludes_another_wait(
     """The held lease, not a timestamp or pid, is the wait's liveness."""
     # The suite's hook marks (`isolated_session`) are not records this test makes.
     for session in HOOKED_SESSIONS:
-        cleanup_model.SESSION_RUNTIME.remove(
-            cleanup_model.session_file(session, cleanup_model.RUNTIME_SUFFIX)
+        sessions_model.SESSION_RUNTIME.remove(
+            cleanup_model.session_file(session, sessions_model.RUNTIME_SUFFIX)
         )
     for name in identity_names:
         monkeypatch.delenv(name, raising=False)
@@ -756,7 +758,7 @@ def test_a_claim_naming_a_harness_this_leaf_doesnt_know_still_names_its_session(
     through."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s8")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    cleanup_model.record_hook_seen("s8")  # its harness runs Leaf's hooks
+    sessions_model.record_hook_seen("s8")  # its harness runs Leaf's hooks
     stale = tmp_path / "held-preview"
     assert (
         CliRunner().invoke(cli_model.cli, ["page", "init", str(stale)]).exit_code == 0
@@ -766,8 +768,8 @@ def test_a_claim_naming_a_harness_this_leaf_doesnt_know_still_names_its_session(
     assert claim is not None
 
     cleanup_model.write_json(
-        service_model.CLAIM.file(service_model.claim_path(stale)),
-        service_model.CLAIM.stored(
+        claims_model.CLAIM.file(claims_model.claim_path(stale)),
+        claims_model.CLAIM.stored(
             {**claim, "harness": "some-harness-a-later-leaf-named"}
         ),
     )
@@ -794,7 +796,7 @@ def test_a_claim_is_active_while_the_lifetime_it_names_holds(
     page.mkdir()
     record_claim(page, id="guarded")
     assert service_model.claim_is_active(service_model.page_claim(page))
-    cleanup_model.end_session("guarded")
+    sessions_model.end_session("guarded")
     assert not service_model.claim_is_active(service_model.page_claim(page))
     record_claim(page, id="guarded", pid=dead_pid)
     assert not service_model.claim_is_active(service_model.page_claim(page))

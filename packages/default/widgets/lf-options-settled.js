@@ -9,9 +9,6 @@
  * than a button so its words stay selectable in WebKit (`selectableAttributes`). */
 import { selectableAttributes } from "/runtime/lib/controls.js";
 
-/** Where this tab keeps whether the group `id` stands open. @param {string} id */
-export const settledKey = (id) => `lf-settled:${id}`;
-
 /** @param {any} h
  *  @param {{open: boolean, names: string[], changes: number, toggled: unknown}} row */
 export const SettledRow = (h, { open, names, changes, toggled }) =>

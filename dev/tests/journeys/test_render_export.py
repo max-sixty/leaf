@@ -35,7 +35,7 @@ from leaf.base import files as files_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
-from leaf.base import state as cleanup_model
+from leaf.base import sessions as sessions_model
 from leaf.base.findings import Finding
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import cli as cli_model
@@ -661,7 +661,7 @@ def test_a_user_preview_restarts_under_its_original_codex_claim(
         with theme.open("a", encoding="utf-8") as stream:
             stream.write("\nh1 { color: teal; }\n")
         assert claim is not None
-        cleanup_model.end_session(claim["id"])
+        sessions_model.end_session(claim["id"])
     wait_for(
         lambda: server_model.running_server(directory),
         lambda running: not running,

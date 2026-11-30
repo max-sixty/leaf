@@ -364,7 +364,7 @@ export function createMarginProjection({
   };
   // A pass that folds a row presents the clusters again on a microtask of its own,
   // once, however many rows it folded. A row the reading presents unfolded and an
-  // immediate pass then folds is still presented twice in one task (#7500).
+  // immediate pass then folds is still presented twice in one task.
   let refoldQueued = false;
   const refreshAfterFold = () => {
     if (refoldQueued) return;

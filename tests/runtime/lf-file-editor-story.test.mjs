@@ -18,7 +18,6 @@ test("a lost receipt is settled by a read before sending later typing", () =>
     const host = Equal.byReferenceUnsafe(document.createElement("lf-file-editor"));
     const story = yield* Story.make(FileEditor, {
       host,
-      hostId: "editor",
       bindings: [binding],
       labels: { [binding]: base.label },
       writable: true,
@@ -60,7 +59,7 @@ test("a lost receipt is settled by a read before sending later typing", () =>
     );
     story.resolve(SaveFile, { ...written, revision: "later", text: later });
     story
-      .expectExact(KeepInTab.make({ key: "file:editor:notes", value: null }))
+      .expectExact(KeepInTab.make({ name: binding, value: null }))
       .resolve(KeepInTab, Component.noop)
       .expectNone();
     assert.equal(story.model.open.sent, null);

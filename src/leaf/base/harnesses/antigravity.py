@@ -17,6 +17,7 @@ from leaf.base.harnesses.base import (
 from leaf.base.machine import ancestry, pid_alive
 from leaf.base.page_memory import Slot
 from leaf.base.refusals import Refused
+from leaf.base.sessions import session_record
 from leaf.base.state import (
     STRING,
     Record,
@@ -25,7 +26,6 @@ from leaf.base.state import (
     hold_mode,
     object_schema,
     session_file,
-    session_record,
     state_home,
 )
 

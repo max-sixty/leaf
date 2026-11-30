@@ -324,7 +324,10 @@ def test_sticky_headers_stack_so_a_diff_in_a_tab_pins_under_the_strip(
         const row = [...diff.shadowRoot.querySelectorAll('[data-line]')][150];
         row.scrollIntoView({block: 'start', behavior: 'instant'});
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        const landed = {strip: box(strip).bottom, head: box(head).bottom, row: box(row).top};
+        // The header's stated height, `--lf-diff-head-h` as its block size resolves it.
+        const stated = parseFloat(getComputedStyle(head).blockSize);
+        const landed = {strip: box(strip).bottom, head: box(head).bottom, row: box(row).top,
+            stated};
         // Half a row under the diff's header.
         document.scrollingElement.scrollTop += box(row).top - box(head).bottom
             + box(row).height / 2;
@@ -340,7 +343,9 @@ def test_sticky_headers_stack_so_a_diff_in_a_tab_pins_under_the_strip(
     )
     assert read["head"]["top"] == pytest.approx(read["strip"]["bottom"], abs=0.5), read
     landed = read["landed"]
-    assert landed["head"] == pytest.approx(landed["strip"] + 35, abs=0.5), landed
+    assert landed["head"] == pytest.approx(
+        landed["strip"] + landed["stated"], abs=0.5
+    ), landed
     assert landed["row"] > landed["head"], landed
     assert read["row"]["top"] < read["head"]["bottom"] < read["row"]["bottom"], read
     assert read["shown"] == pytest.approx(read["head"]["bottom"], abs=0.5), read

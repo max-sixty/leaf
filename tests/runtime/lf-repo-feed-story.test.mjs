@@ -63,7 +63,7 @@ test("browsing the captured feed reads no GitHub connection and starts no thread
     s.send({ _tag: "ReachedMore" }).expectNone();
     assert.equal(s.model.limit, 24);
     s.send({ _tag: "ChoseFilter", field: "topic", value: "data" })
-      .expectExact(KeepInTab.make({ key: "repo-feed:topic", value: "data" }))
+      .expectExact(KeepInTab.make({ name: "topic", value: "data" }))
       .resolve(KeepInTab, undefined);
     assert.equal(s.model.limit, 12);
     s.send({ _tag: "RequestedReveal", key: "14" }).expectNone();

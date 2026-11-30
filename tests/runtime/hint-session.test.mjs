@@ -100,7 +100,16 @@ function hintMap(t, names) {
         top: candidate.rect.top,
       })),
     template: (model) =>
-      html`<span class=${model.className} data-code=${model.code}>${model.code}</span>`,
+      html`<span class=${model.className} data-code=${model.code}
+        ><span class="lf-binding-sequence"
+          >${[...model.code].map(
+            (key) =>
+              html`<kbd class="lf-key-badge" data-lf-sequence-step-state="neutral"
+                >${key}</kbd
+              >`,
+          )}</span
+        ></span
+      >`,
     take: (candidate) => taken.push(candidate.name),
     words: {
       describe: (candidate) => `Link, ${candidate.name}`,
@@ -127,6 +136,7 @@ function hintMap(t, names) {
     for (const release of covers) release();
   });
   return {
+    layer,
     session,
     taken,
     links,
@@ -541,4 +551,76 @@ test("a map disarmed while its scene is arriving stops looking", async (t) => {
   const seen = looks;
   for (let frames = 0; frames < 4; frames++) await frame();
   assert.equal(looks, seen);
+});
+
+test("taking or confirming a visible chip leaves a pressed afterimage until it finishes or re-arms", async (t) => {
+  const map = hintMap(t, ["one", "two", "three", "four"]);
+  document.body.dataset.lfPresented = "";
+  map.layer.style.setProperty("--lf-motion-hint-confirm", "350ms");
+  const originalAnimate = HTMLElement.prototype.animate;
+  /** @type {{ el: HTMLElement, duration: number, finish: () => void, cancelled: boolean }[]} */
+  const played = [];
+  HTMLElement.prototype.animate = function (_keyframes, options) {
+    let resolveFinished;
+    const finished = new Promise((resolve) => (resolveFinished = resolve));
+    const entry = {
+      el: this,
+      duration: typeof options === "object" ? Number(options.duration) : 0,
+      cancelled: false,
+      finish: () => resolveFinished(),
+    };
+    played.push(entry);
+    return /** @type {Animation} */ ({
+      finished,
+      cancel() {
+        entry.cancelled = true;
+      },
+      finish() {
+        resolveFinished();
+      },
+    });
+  };
+  t.after(() => {
+    delete document.body.dataset.lfPresented;
+    HTMLElement.prototype.animate = originalAnimate;
+  });
+
+  await map.session.arm();
+  map.session.paint();
+  map.session.type("d");
+  map.session.paint();
+  map.session.type("s");
+  assert.deepEqual(map.taken, ["four"]);
+
+  // Disarming clears live chips while the afterimage finishes playing.
+  map.session.disarm();
+  assert.deepEqual(map.shown(), []);
+  const ghost = map.layer.querySelector(".lf-hint-confirm");
+  assert.equal(ghost?.dataset.lfHintConfirm, "ds");
+  assert.deepEqual(
+    [...ghost.querySelectorAll("kbd")].map((cap) => [
+      cap.textContent,
+      cap.dataset.lfSequenceStepState,
+    ]),
+    [
+      ["d", "pressed"],
+      ["s", "pressed"],
+    ],
+  );
+  assert.equal(played.at(-1)?.duration, 350);
+
+  // Finishing removes the afterimage cleanly.
+  played.at(-1).finish();
+  await Promise.resolve();
+  assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
+
+  // `confirm` flashes a visible chip by code, and arming again cancels it at once.
+  await map.session.arm();
+  map.session.paint();
+  map.session.confirm("a");
+  assert.equal(map.layer.querySelector(".lf-hint-confirm")?.dataset.lfHintConfirm, "a");
+  const active = played.at(-1);
+  await map.session.arm();
+  assert.equal(active.cancelled, true);
+  assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
 });

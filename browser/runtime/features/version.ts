@@ -1568,8 +1568,8 @@ function setDiff(
 // comparison faster than one arrives, and a marking pass that could interleave with the
 // next one's would leave two bases' marks in place under a picker naming one of them.
 export async function showComparison(base: ComparisonBase) {
-  // Claim the shared page-mode slot before starting the comparison so any other mode
-  // (Draw, Design, Select) exits and open views yield (`dom/page-modes.js`).
+  // Claim the shared page-mode slot before starting the comparison so any other page
+  // mode exits and open views yield (`dom/page-modes.js`).
   enterPageMode("comparison", () => endComparison({ spoken: false }));
   // Selection is immediate even though its result needs two documents. Clear the prior
   // marks, move the menu's checked state to the requested base, and expose the wait as

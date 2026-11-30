@@ -5,7 +5,15 @@
    empty box in its place with the failure reported, so the page goes on without it. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 
@@ -62,6 +70,49 @@ test("each chrome view draws as it mounts, updates and emits to its own owner, a
 
   one.view.close();
   assert.equal(one.box.querySelector(".count"), null);
+});
+
+// A Mount that writes the word its args give into its element.
+const Writes = Mount.make(
+  "Test.writes",
+  { args: { word: Schema.String } },
+  (element, _args, changes) =>
+    Stream.runForEach(changes, ({ word }) =>
+      Effect.sync(() => {
+        element.textContent = word;
+      }),
+    ).pipe(Effect.as(Component.noop)),
+);
+const Written = Html.component({
+  name: "Written",
+  props: Schema.Struct({ words: Schema.Array(Schema.String) }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) =>
+    h.div.children(
+      ...h.props.words.map((word, index) =>
+        h.p.key(String(index)).onMount(Writes({ word })),
+      ),
+    ),
+});
+
+test("a draw's promise settles once its Mounts have written what it gave them", async (t) => {
+  const box = document.createElement("div");
+  const view = mountChrome(Written, box);
+  view.draw({ words: ["first"] });
+  t.after(view.close);
+  await view.committed();
+  const words = () => [...box.querySelectorAll("p")].map((p) => p.textContent);
+  // A Mount given new args, and one a new row starts, as a thread's message words are
+  // written (records/thread/transcript.ts, `Words`), have written by then, so what
+  // reads the draw reads their words.
+  await view.draw({ words: ["second"] });
+  assert.deepEqual(words(), ["second"]);
+  await view.draw({ words: ["third", "fourth"] });
+  assert.deepEqual(words(), ["third", "fourth"]);
 });
 
 const Rows = Html.component({

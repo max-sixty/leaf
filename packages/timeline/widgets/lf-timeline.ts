@@ -128,9 +128,7 @@ export function readTimeline(host: Element): TimelineReading {
       const at = time(event.getAttribute("at")) ?? 0;
       let end = time(event.getAttribute("end"));
       if (end !== null && end < at) {
-        problems.push(
-          `lf-event #${event.id} ends (${end}) before it starts (${at})`,
-        );
+        problems.push(`lf-event #${event.id} ends (${end}) before it starts (${at})`);
         end = null;
       }
       held.push(events.length);
@@ -184,8 +182,7 @@ export function readTimeline(host: Element): TimelineReading {
   const order = events
     .map((_, index) => index)
     .toSorted(
-      (a, b) =>
-        events[a]!.at - events[b]!.at || events[a]!.lane - events[b]!.lane,
+      (a, b) => events[a]!.at - events[b]!.at || events[a]!.lane - events[b]!.lane,
     );
   for (const index of order) {
     const event = events[index]!;
@@ -213,11 +210,7 @@ export function readTimeline(host: Element): TimelineReading {
  * clear of its mark to show every word would leave its stroke at a time the event
  * isn't, or no stroke at all; the step list below the chart gives every label
  * whole. */
-export function timelineLayout(
-  reading: TimelineReading,
-  width: number,
-  font: string,
-) {
+export function timelineLayout(reading: TimelineReading, width: number, font: string) {
   const span = Math.max(1, width - 2 * EDGE);
   const placed = new Map<string, { place: "start" | "flip"; row: number }>();
   const rows = reading.lanes.map((lane) => {
@@ -258,9 +251,7 @@ function stateAt(event: TimelineEvent, now: number) {
   if (event.at > now) return { state: "future", done: 0 };
   if (event.at === now) return { state: "current", done: 0 };
   const done =
-    event.end === null
-      ? 1
-      : Math.min(1, (now - event.at) / (event.end - event.at));
+    event.end === null ? 1 : Math.min(1, (now - event.at) / (event.end - event.at));
   return { state: done < 1 ? "running" : "past", done };
 }
 
@@ -306,9 +297,7 @@ const TimelineProps = Schema.Struct({
 });
 const TimelineModel = Schema.Struct({
   current: Schema.Number,
-  ruler: Schema.NullOr(
-    Schema.Struct({ width: Schema.Number, font: Schema.String }),
-  ),
+  ruler: Schema.NullOr(Schema.Struct({ width: Schema.Number, font: Schema.String })),
 });
 // Previous, Next, Home and End are the presses whose step is said aloud; a row or a
 // mark is pressed where the reader already sees the step, and Leaf following a
@@ -549,9 +538,7 @@ export const Timeline = Html.component({
     // one, since the chart above names it in full; listeners hear the full name. The
     // author declares the short form because letters taken from labels collide, as
     // Job A's and Job B's would.
-    const columns = reading.runs.length
-      ? reading.runs.map((_, run) => run)
-      : [null];
+    const columns = reading.runs.length ? reading.runs.map((_, run) => run) : [null];
     /** A step's lane name. A short form is hidden from listeners, who hear the label
      * as its quiet word. */
     const laneName = (lane: TimelineLane) =>
@@ -642,13 +629,9 @@ export const Timeline = Html.component({
                       .class("lf-timeline-event")
                       .attr("data-lf-event", event.id)
                       .attr("data-lf-state", state)
-                      .on(
-                        "click",
-                        TimelineMessage.PickedStep({ step: event.step }),
-                        {
-                          preventDefault: "always",
-                        },
-                      )
+                      .on("click", TimelineMessage.PickedStep({ step: event.step }), {
+                        preventDefault: "always",
+                      })
                       .children(
                         h.span
                           .class("lf-timeline-label", "lf-on-axis")
@@ -660,10 +643,7 @@ export const Timeline = Html.component({
                           .children(event.label),
                         h.span
                           .class("lf-timeline-mark", "lf-on-axis")
-                          .attr(
-                            "data-lf-kind",
-                            event.end === null ? "instant" : "span",
-                          )
+                          .attr("data-lf-kind", event.end === null ? "instant" : "span")
                           .style({
                             "--lf-axis-at": along(event.at),
                             "--lf-timeline-span": along(
@@ -698,10 +678,7 @@ export const Timeline = Html.component({
                       h.span
                         .class("lf-timeline-steps-run", "lf-label")
                         .style({ gridColumn: String(column + 2) })
-                        .prop(
-                          "lfPreview",
-                          run.abbr ? spelledOut(run.label) : undefined,
-                        )
+                        .prop("lfPreview", run.abbr ? spelledOut(run.label) : undefined)
                         .children(run.abbr ?? run.label),
                     ),
                   )
@@ -709,9 +686,7 @@ export const Timeline = Html.component({
             ...reading.steps.map((step, index) =>
               h.li.key(String(step.time)).children(
                 h.span
-                  .attrs(
-                    selectableAttributes("button", "lf-timeline-step", "row"),
-                  )
+                  .attrs(selectableAttributes("button", "lf-timeline-step", "row"))
                   .attr("data-lf-said", "")
                   .attr("tabindex", "0")
                   .attr("aria-current", index === current ? "step" : undefined)
@@ -727,22 +702,16 @@ export const Timeline = Html.component({
                     ...columns.map((run, column) => {
                       const events = step.events
                         .map((at) => reading.events[at]!)
-                        .filter(
-                          (event) => reading.lanes[event.lane]?.run === run,
-                        );
+                        .filter((event) => reading.lanes[event.lane]?.run === run);
                       return events.length
                         ? h.span
                             .class("lf-timeline-step-cell", "lf-row-main")
                             .style(
-                              run === null
-                                ? {}
-                                : { gridColumn: String(column + 2) },
+                              run === null ? {} : { gridColumn: String(column + 2) },
                             )
                             .attr(
                               "data-lf-quiet",
-                              run === null
-                                ? undefined
-                                : reading.runs[run]?.label,
+                              run === null ? undefined : reading.runs[run]?.label,
                             )
                             .children(
                               ...events.map((event) =>

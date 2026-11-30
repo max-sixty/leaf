@@ -1,5 +1,4 @@
-// Compiled from lf-options-addition.ts by build/typescript.mjs; edit that file.
-/* The option the author did not list: its draft, the `add` and `choose` bound to that
+/* Compiled from lf-options-addition.ts by build/typescript.mjs; edit that file. */ /* The option the author did not list: its draft, the `add` and `choose` bound to that
  * draft generation, and the option nodes each `add` in force puts in the group.
  *
  * The field is an editor Leaf hosts (`wireInput`, `draft`), which builds its own nodes
@@ -26,18 +25,42 @@ import {
 
 const ANOTHER = "Another option";
 
-const available = (host, verb) => Boolean(host.state?.[verb]?.available);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const available = (host         , verb        ) =>
+  Boolean(
+    (host                                                                   ).state?.[
+      verb
+    ]?.available,
+  );
 
 class OptionAddition {
-  host;
-  args;
-  record;
-  draft;
-  input;
-  sync;
-  #stop;
+  host             ;
+  args              ;
+  record                ;
+  draft                          ;
+  input                                    ;
+  sync                              ;
+  #stop            ;
 
-  constructor(host, form, args, record) {
+  constructor(
+    host             ,
+    form                 ,
+    args              ,
+    record                ,
+  ) {
     this.host = host;
     this.args = args;
     this.record = record;
@@ -75,7 +98,7 @@ class OptionAddition {
     );
   }
 
-  show(args) {
+  show(args              ) {
     const chose =
       args.chose !== null && args.chose.join(" ") !== this.args.chose?.join(" ");
     this.args = args;
@@ -91,7 +114,7 @@ class OptionAddition {
   // a reload picks what the user had picked. The user's own pick is remembered as they
   // make it (`chose`); a pick another tab makes arrives as the state's, which the
   // words keep only once they are written again.
-  remember(picked = this.args.picked) {
+  remember(picked                    = this.args.picked) {
     const { input } = this;
     if (!input.value && this.draft.read() === null) return;
     this.draft.save(input.value, { value: [...picked] });
@@ -102,13 +125,13 @@ class OptionAddition {
    * the door refuses a pick of an option the group lacks. Membership is the authored
    * options and the adds in force of the latest reading, not whatever this tab last
    * painted. */
-  #draftChoice(payload) {
+  #draftChoice(payload         )           {
     if (
       !payload ||
       typeof payload !== "object" ||
       !("value" in payload) ||
       !Array.isArray(payload.value) ||
-      !payload.value.every((id) => typeof id === "string")
+      !payload.value.every((id)               => typeof id === "string")
     )
       return [...this.args.picked];
     return payload.value.filter(
@@ -116,7 +139,7 @@ class OptionAddition {
     );
   }
 
-  #authored(id) {
+  #authored(id        ) {
     const option = document.getElementById(id);
     return (
       option !== null &&
@@ -130,7 +153,7 @@ class OptionAddition {
    * such identity. A refused `add` answers the draft at once: its words go back to the
    * box while the pick behind it is still in the wire, and the door refuses that pick
    * too, since it names no option the group holds. */
-  async #submit(text, owns) {
+  async #submit(text        , owns               ) {
     await this.draft.send(owns, (attempt, payload) => {
       const { host } = this;
       if (!available(host, "add") || !available(host, "choose")) return null;
@@ -173,10 +196,10 @@ export const AddField = Mount.make(
       multiple: Schema.Boolean,
     },
   },
-  (form, args, changes) =>
+  (form                 , args, changes) =>
     Effect.gen(function* () {
-      const record = yield* RecordAction;
-      const host = form.getRootNode().host;
+      const record = (yield* RecordAction)                             ;
+      const host = (form.getRootNode()              ).host               ;
       const addition = new OptionAddition(host, form, args, record);
       yield* Effect.addFinalizer(() => Effect.sync(() => addition.close()));
       yield* Stream.runForEach(changes, (next) =>
@@ -192,11 +215,17 @@ export const AddField = Mount.make(
  * loads they show as typed, and once it has, they are drawn again where its Markdown
  * changes them. Words drawn once stay as they are while their text does, so the
  * reader's selection in them survives another option changing. */
-export function addedOptions(host, added, drawn, end, redraw) {
+export function addedOptions(
+  host             ,
+  added                                         ,
+  drawn                          ,
+  end         ,
+  redraw            ,
+)                           {
   if (added.length && !markdownReady())
     loadMarkdown().then((loaded) => loaded && redraw());
   if (end.parentNode !== host) move(host, end, null);
-  const next = new Map();
+  const next = new Map                     ();
   for (const { id, text } of added) {
     let option = drawn.get(id);
     if (!option) {
@@ -218,7 +247,7 @@ export function addedOptions(host, added, drawn, end, redraw) {
     next.set(id, option);
   }
   for (const [id, option] of drawn) if (!next.has(id)) option.remove();
-  let before = end;
+  let before       = end;
   for (const option of [...next.values()].reverse()) {
     if (option.nextSibling !== before) move(host, option, before);
     before = option;
@@ -227,4 +256,4 @@ export function addedOptions(host, added, drawn, end, redraw) {
 }
 
 /** The words each added option was last drawn with. */
-const wordsDrawn = new WeakMap();
+const wordsDrawn = new WeakMap                 ();

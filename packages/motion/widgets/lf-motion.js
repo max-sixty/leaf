@@ -1,5 +1,4 @@
-// Compiled from lf-motion.ts by build/typescript.mjs; edit that file.
-/* lf-motion: one transport for page-authored illustrations and compared video
+/* Compiled from lf-motion.ts by build/typescript.mjs; edit that file. */ /* lf-motion: one transport for page-authored illustrations and compared video
  * recordings, drawn by an Effect UI component (runtime/effect-widget.js) into the
  * element's shadow root, with a slot that shows the authored previews in place.
  *
@@ -44,6 +43,7 @@
  * throws shows the failure box under the transport, with the study still standing, and
  * stops the clock: the box stays until a frame draws. */
 import {
+
   Effect,
   Html,
   HtmlSubscription,
@@ -75,6 +75,7 @@ const MotionProps = Schema.Struct({
   renderFrame: Schema.optional(Schema.Any),
 });
 
+
 const MotionModel = Schema.Struct({
   time: Schema.Number,
   rate: Schema.Number,
@@ -86,6 +87,7 @@ const MotionModel = Schema.Struct({
   // Why the last frame failed to draw, which the failure box says.
   broken: Schema.NullOr(Schema.String),
 });
+
 
 export const MotionMessage = UiSchema.TaggedEnum({
   ClickedPlay: {},
@@ -101,17 +103,27 @@ export const MotionMessage = UiSchema.TaggedEnum({
   ChangedMotion: { reduced: Schema.Boolean },
 });
 
-const playable = (model, props) =>
-  model.videos || typeof props.renderFrame === "function";
 
-const clamp = (time, duration) => Math.max(0, Math.min(duration, time));
+const playable = (
+  model                              ,
+  props                                    ,
+) => model.videos || typeof props.renderFrame === "function";
+
+const clamp = (time        , duration        ) => Math.max(0, Math.min(duration, time));
 
 // The study's Play command, named by the word its button says now. A row with no run
 // names the press its control makes (dom/keyboard/bindings.js).
-const motionKeys = (word) => ({
+const motionKeys = (word        ) => ({
   title: "In a motion study",
   rows: [{ id: "motion.play", title: word, control: ".lf-motion-play" }],
 });
+
+
+
+
+
+
+
 
 // What the slot shows, after each commit: the author's frame at the clock's time, and
 // the recordings, which it seeks while the clock stands, plays while it runs and reads
@@ -126,12 +138,12 @@ const DriveStudy = Mount.makeStream(
       draw: Schema.Any,
     },
   },
-  (slot, _args, changes) =>
-    Stream.callback((queue) =>
+  (slot                 , _args, changes) =>
+    Stream.callback               ((queue) =>
       Effect.gen(function* () {
-        const send = (message) => Queue.offerUnsafe(queue, message);
-        const host = slot.getRootNode().host;
-        const videos = () =>
+        const send = (message               ) => Queue.offerUnsafe(queue, message);
+        const host = (slot.getRootNode()              ).host;
+        const videos = ()                     =>
           slot
             .assignedElements({ flatten: true })
             .flatMap((element) =>
@@ -140,10 +152,10 @@ const DriveStudy = Mount.makeStream(
                 : [...element.querySelectorAll("video")],
             )
             .filter((video) => video.closest("lf-motion") === host);
-        let last;
-        let frame = null;
+        let last                       ;
+        let frame                = null;
         let failed = false;
-        let found;
+        let found                     ;
 
         const report = () => {
           const any = videos().length > 0;
@@ -153,7 +165,7 @@ const DriveStudy = Mount.makeStream(
         // Every video is sought once any is off the time: a seek lands on the media's
         // own precision (Chromium truncates to whole microseconds), so a video left
         // unsought could stand a microsecond from the ones moved to the same time.
-        const seek = (time) => {
+        const seek = (time        ) => {
           const seeks = videos().map((video) => ({
             video,
             at: Math.min(time / 1000, video.duration || Infinity),
@@ -161,7 +173,7 @@ const DriveStudy = Mount.makeStream(
           if (seeks.every(({ video, at }) => video.currentTime === at)) return;
           for (const { video, at } of seeks) video.currentTime = at;
         };
-        const read = (list) => ({
+        const read = (list                    ) => ({
           time: Math.max(...list.map((video) => video.currentTime * 1000)),
           ended: list.every((video) => video.ended),
         });
@@ -176,7 +188,7 @@ const DriveStudy = Mount.makeStream(
           if (list.length) send(MotionMessage.ReadVideos(read(list)));
         };
         // The author's frame at `time`; whether it drew.
-        const draw = (render, time) => {
+        const draw = (render         , time        ) => {
           if (typeof render !== "function") return true;
           try {
             render(time);
@@ -192,7 +204,7 @@ const DriveStudy = Mount.makeStream(
         };
         const play = () => {
           for (const video of videos())
-            video.play().catch((error) => {
+            video.play().catch((error       ) => {
               // A pause or seek may interrupt the browser's pending play request.
               if (error.name === "AbortError") return;
               reportFailure(host, new Error(`Playback failed: ${error.message}`));
@@ -201,7 +213,7 @@ const DriveStudy = Mount.makeStream(
           frame = requestAnimationFrame(tick);
         };
 
-        const apply = (args) => {
+        const apply = (args           ) => {
           const before = last;
           last = args;
           const moved = args.time !== before?.time;
@@ -227,7 +239,12 @@ const DriveStudy = Mount.makeStream(
           if (started && drew) play();
         };
 
-        const listen = (target, type, listener, options = {}) =>
+        const listen = (
+          target             ,
+          type        ,
+          listener            ,
+          options                          = {},
+        ) =>
           Effect.acquireRelease(
             Effect.sync(() => target.addEventListener(type, listener, options)),
             () =>
@@ -263,8 +280,10 @@ const DriveStudy = Mount.makeStream(
     ),
 );
 
+
+
 /** `next`, with the Model it leaves kept in the tab whenever the clock comes to rest. */
-const keep = ($, next) => {
+const keep = ($        , next                           ) => {
   const { time, rate, playing } = next.model;
   const was = $.model;
   if (playing || (time === was.time && rate === was.rate && !was.playing)) return next;
@@ -274,7 +293,7 @@ const keep = ($, next) => {
 };
 
 /** The step `message` takes, `$` where it changes nothing. */
-const handle = ($, message) => {
+const handle = ($        , message               ) => {
   const { model, props } = $;
   const { duration } = props;
   return MotionMessage.match(message, {

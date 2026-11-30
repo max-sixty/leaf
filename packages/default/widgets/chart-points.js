@@ -1,5 +1,4 @@
-// Compiled from chart-points.ts by build/typescript.mjs; edit that file.
-/* The points of a chart a reader reads one at a time: where each datum stands as Plot
+/* Compiled from chart-points.ts by build/typescript.mjs; edit that file. */ /* The points of a chart a reader reads one at a time: where each datum stands as Plot
  * drew it, which one a pointer or a finger aims at, the next one a key steps to, and
  * what each says.
  *
@@ -65,6 +64,8 @@
  * checkout traffic (%)" read awkwardly after its number, and the author had to label
  * each axis by what it counts for the line to read at all. */
 
+
+
 // The scales a datum stands at rather than measures on.
 const PLACES = new Set(["band", "point", "ordinal", "utc", "time"]);
 const CATEGORIES = new Set(["ordinal", "categorical"]);
@@ -73,22 +74,123 @@ const CATEGORIES = new Set(["ordinal", "categorical"]);
 const RADIUS = 40;
 const SQUASH = 0.01;
 
-const placed = (scale) => Boolean(scale?.type && PLACES.has(scale.type));
 
-function* marksIn(Plot, marks) {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const placed = (scale                   ) =>
+  Boolean(scale?.type && PLACES.has(scale.type));
+
+function* marksIn(Plot            , marks         )                      {
   if (Array.isArray(marks)) for (const mark of marks) yield* marksIn(Plot, mark);
-  else if (marks instanceof Plot.Mark) yield marks;
+  else if (marks instanceof Plot.Mark) yield marks            ;
 }
 
 // How much each axis counts in the distance to a mark's points: the axis its author's
 // tip names (`pointerX`, `pointerY`, or both for `true`), or the axis its points stand
 // at where it names none.
-function weights(Plot, mark, tip) {
+function weights(Plot            , mark          , tip         )                   {
   const pointer =
     typeof tip === "string"
       ? tip
       : tip
-        ? tip.pointer
+        ? (tip                        ).pointer
         : mark instanceof Plot.BarX
           ? "y"
           : mark instanceof Plot.Dot
@@ -103,7 +205,10 @@ function weights(Plot, mark, tip) {
 
 // Where a mark stands a datum on an axis it has no channel for: Plot's frame anchor
 // (`applyFrameAnchor`), which its marks and its pointer read too.
-function frameAnchored(anchor = "middle", dimensions) {
+function frameAnchored(
+  anchor                     = "middle",
+  dimensions            ,
+)                   {
   const { marginLeft, marginRight, marginTop, marginBottom, width, height } =
     dimensions;
   return [
@@ -123,7 +228,7 @@ function frameAnchored(anchor = "middle", dimensions) {
 /** The marks that read the points of `marks` that say their values, to draw beside
  * them, so the reading `done` returns holds their points once `Plot.plot` returns.
  * Plot draws no tip for them. */
-export function readPoints({ Plot, tipSources, tipRows }, marks) {
+export function readPoints({ Plot, tipSources, tipRows }            , marks         ) {
   const all = [...marksIn(Plot, marks)];
   const asked = all.filter((mark) => mark.tip);
   const drawsData = [
@@ -139,19 +244,19 @@ export function readPoints({ Plot, tipSources, tipRows }, marks) {
     ? asked
     : all.filter((mark) => drawsData.some((kind) => mark instanceof kind));
   const number = Plot.formatNumber();
-  const points = [];
-  const frames = [];
-  const series = new Map();
+  const points          = [];
+  const frames          = [];
+  const series = new Map                 ();
   // The readings standing at each place, and once a second point stands there, each
   // by what it says, so a place many points share costs one reading of each.
-  const standing = new Map();
-  let chart = null;
+  const standing = new Map                                                     ();
+  let chart                = null;
   // What each mark that fills a box for each datum drew in each facet it drew, by the
   // facet's number, for the shape that is a datum's bar or cell (`shapeOf`). The
   // number is Plot's own (`index.fi`), which its types don't declare, so a mark drawn
   // twice under one number, as every facet would be without it, names no shape there.
   const boxes = [Plot.BarX, Plot.BarY, Plot.Cell, Plot.Rect];
-  const rendered = tipped.map(() => new Map());
+  const rendered                                      = tipped.map(() => new Map());
   tipped.forEach((mark, order) => {
     if (!boxes.some((kind) => mark instanceof kind)) return;
     const render = mark.render;
@@ -170,7 +275,7 @@ export function readPoints({ Plot, tipSources, tipRows }, marks) {
     const given = mark.tip;
     mark.tip = null;
     const [kx, ky] = weights(Plot, mark, given);
-    const options =
+    const options                             =
       typeof given === "string"
         ? { pointer: given }
         : given === true || !given
@@ -180,11 +285,22 @@ export function readPoints({ Plot, tipSources, tipRows }, marks) {
     const derived = Plot.initializer(
       { ...options, x: null, y: null },
       (_data, _facets, _channels, _scales, _dimensions, context) =>
-        context
+        (
+          context
 
-          .getMarkState(mark),
+
+
+
+        ).getMarkState(mark),
     );
-    const { render: _pointer, channels, ...tipOptions } = Plot.pointer(derived);
+    const {
+      render: _pointer,
+      channels,
+      ...tipOptions
+    } = Plot.pointer(derived)
+
+
+     ;
     // A datum with no `px` or `py` is drawn all the same, so it stays in the reading,
     // for the keys to reach; only the pointer passes it by, as Plot's does.
     const { px, py } = channels ?? {};
@@ -196,15 +312,21 @@ export function readPoints({ Plot, tipSources, tipRows }, marks) {
         ...(py && { py: { ...py, filter: null } }),
       },
       title: null,
-      render: read,
+      render: read       ,
     });
-    const tip = reader;
+    const tip = reader                       ;
     tip.facet = mark.facet;
     tip.facetAnchor = mark.facetAnchor;
     const authored = { ...tip.format };
     return reader;
 
-    function read(index, scales, values, dimensions) {
+    function read(
+
+      index                                                                         ,
+      scales        ,
+      values        ,
+      dimensions            ,
+    ) {
       if (!index) return null;
       chart ??= scales;
       const { x, y, fx, fy } = scales;
@@ -217,10 +339,10 @@ export function readPoints({ Plot, tipSources, tipRows }, marks) {
       const py = along(values.y1, values.y2, values.y, cy);
       const [dx, dy] = [Number(mark.dx) || 0, Number(mark.dy) || 0];
       const { px: PX, py: PY } = values;
-      const frame = { tx, ty, kx, ky, reach, frame: dimensions, points: [] };
+      const frame        = { tx, ty, kx, ky, reach, frame: dimensions, points: [] };
       frames.push(frame);
       const { channels } = values;
-      const drawn = {
+      const drawn        = {
         values,
         scales,
         fx: index.fx,
@@ -234,7 +356,7 @@ export function readPoints({ Plot, tipSources, tipRows }, marks) {
           this,
           "title" in values ? { title: channels.title } : channels,
           scales,
-        ),
+        )           ,
         format: this.format,
         authored,
         rows: tipRows,
@@ -250,7 +372,7 @@ export function readPoints({ Plot, tipSources, tipRows }, marks) {
           ax: PX ? (PX[i] ?? NaN) : local.px + dx,
           ay: PY ? (PY[i] ?? NaN) : local.py + dy,
         };
-        const point = {
+        const point        = {
           ...at,
           ...local,
           ...aim,
@@ -283,10 +405,10 @@ export function readPoints({ Plot, tipSources, tipRows }, marks) {
   });
   return {
     marks: readers,
-    done() {
+    done()          {
       const axis = placed(chart?.y) && !placed(chart?.x) ? "y" : "x";
       const local = axis === "x" ? "px" : "py";
-      const order = (a, b) => a[local] - b[local];
+      const order = (a       , b       ) => a[local] - b[local];
       const runs = [...series.values()].filter((run) => run.length);
       runs.forEach((run, s) => {
         run.sort(order);
@@ -297,15 +419,20 @@ export function readPoints({ Plot, tipSources, tipRows }, marks) {
   };
 }
 
-const along = (V1, V2, V = V1, middle) =>
+const along = (
+  V1                               ,
+  V2                               ,
+  V                                = V1,
+  middle        ,
+) =>
   V1 && V2
-    ? (i) => ((V1[i] ?? NaN) + (V2[i] ?? NaN)) / 2
+    ? (i        ) => ((V1[i] ?? NaN) + (V2[i] ?? NaN)) / 2
     : V
-      ? (i) => V[i] ?? NaN
+      ? (i        ) => V[i] ?? NaN
       : () => middle;
 
 // The series a mark's datum is drawn in: its z, or the category its colour names.
-function seriesOf({ channels }, scales) {
+function seriesOf({ channels }        , scales        ) {
   if (channels.z) return channels.z.value;
   for (const key of ["fill", "stroke"]) {
     const channel = channels[key];
@@ -316,12 +443,12 @@ function seriesOf({ channels }, scales) {
 }
 
 // What a point says, kept on it once read.
-const saying = (point) => (point.said ??= JSON.stringify(sayPoint(point)));
+const saying = (point       ) => (point.said ??= JSON.stringify(sayPoint(point)));
 
 /** The point nearest `x`, `y`, in the drawing's coordinates, by Plot's pointer's rule,
  * or null where none stands near enough. */
-export function nearest({ frames }, x, y) {
-  let best = null;
+export function nearest({ frames }         , x        , y        ) {
+  let best               = null;
   let bestReach = Infinity;
   for (const { tx, ty, kx, ky, reach, frame, points } of frames) {
     // The aim in its facet's frame as Plot's pointer measures it, and how much each
@@ -329,7 +456,7 @@ export function nearest({ frames }, x, y) {
     const [xf, yf] = [x - tx, y - ty];
     const kpx = xf < frame.marginLeft || xf > frame.width - frame.marginRight ? 1 : kx;
     const kpy = yf < frame.marginTop || yf > frame.height - frame.marginBottom ? 1 : ky;
-    let near = null;
+    let near               = null;
     let within = reach;
     for (const point of points) {
       const ox = kpx * (point.ax - xf);
@@ -358,7 +485,7 @@ export function nearest({ frames }, x, y) {
  * redraw's own data is the same data. */
 
 /** A value as its datum's token writes it. */
-function written(value) {
+function written(value         ) {
   const said =
     value instanceof Date
       ? Number.isNaN(value.getTime())
@@ -376,7 +503,7 @@ function written(value) {
 }
 
 /** The datum's entries after its mark: its facets, then each channel's value. */
-function* entries({ i, drawn }) {
+function* entries({ i, drawn }       ) {
   if (drawn.fx != null) yield `fx=${written(drawn.fx)}`;
   if (drawn.fy != null) yield `fy=${written(drawn.fy)}`;
   const { channels } = drawn.values;
@@ -395,7 +522,10 @@ function* entries({ i, drawn }) {
  * it drew, reusing them, has the facet's shapes read again. The first ask of a facet
  * reads its shapes, one pass, and each ask after it is one lookup while the shape it
  * finds still holds its datum. */
-export function shapeOf({ rendered }, { order, i, drawn }) {
+export function shapeOf(
+  { rendered }         ,
+  { order, i, drawn }       ,
+)                 {
   const facet = rendered[order]?.get(drawn.fi);
   const root = facet?.node;
   if (!facet || !root?.parentNode) return null;
@@ -407,11 +537,11 @@ export function shapeOf({ rendered }, { order, i, drawn }) {
   return shape && root.contains(shape) ? shape : null;
 }
 
-const boundTo = (shape) => shape.__data__;
+const boundTo = (shape         ) => (shape                          ).__data__;
 
 /** Each datum's shape under a mark's drawing, or null for a datum two shapes hold. */
-function shapesIn(root) {
-  const shapes = new Map();
+function shapesIn(root         ) {
+  const shapes = new Map                        ();
   for (const shape of root.querySelectorAll("rect, path")) {
     const datum = boundTo(shape);
     if (typeof datum === "number") shapes.set(datum, shapes.has(datum) ? null : shape);
@@ -420,14 +550,14 @@ function shapesIn(root) {
 }
 
 /** The token naming a point's datum, kept on it once read. */
-export const datumOf = (point) =>
+export const datumOf = (point       ) =>
   (point.datum ??= [String(point.order), ...entries(point)].join(";"));
 
 /** The point of `reading` holding the datum `datum` names, if it draws it. The first
  * ask of a drawing names each of its points (`datumOf`), one pass, so each ask after it
  * is one lookup however the points stand. Of two points with one name, the first
  * drawn holds it. */
-export function datumPoint(reading, datum) {
+export function datumPoint(reading         , datum        ) {
   if (!reading.named) {
     reading.named = new Map();
     for (const point of reading.points) {
@@ -440,7 +570,7 @@ export function datumPoint(reading, datum) {
 
 /** A datum's token in words, each value after its channel's name, for a datum the
  * chart no longer draws: "x 2026-05-11, y 26". */
-export const datumWords = (datum) =>
+export const datumWords = (datum        ) =>
   datum
     .split(";")
     .slice(1)
@@ -452,7 +582,7 @@ export const datumWords = (datum) =>
 
 // A value as its token wrote it, back in its own characters. A token an agent wrote
 // by hand may hold a `%` that writes nothing, and reads as it stands.
-function unwritten(value) {
+function unwritten(value        ) {
   try {
     return decodeURIComponent(value);
   } catch {
@@ -462,11 +592,11 @@ function unwritten(value) {
 
 // Where `at` falls along `run`, sorted along `local`: the index of its first point
 // there or beyond.
-function seek(run, local, at) {
+function seek(run         , local             , at        ) {
   let lo = 0;
   for (let hi = run.length; lo < hi;) {
     const mid = (lo + hi) >>> 1;
-    if (run[mid][local] < at) lo = mid + 1;
+    if ((run[mid]         )[local] < at) lo = mid + 1;
     else hi = mid;
   }
   return lo;
@@ -474,7 +604,7 @@ function seek(run, local, at) {
 
 /** The point in the target series nearest `from` along the chart's axis, in its
  * own facet, so a key crossing facets keeps its place. */
-export function cross(reading, from, series) {
+export function cross(reading         , from       , series        ) {
   const run = reading.series[series];
   if (!run) return from;
   const local = reading.axis === "x" ? "px" : "py";
@@ -487,19 +617,19 @@ export function cross(reading, from, series) {
 
 /** What a point says: its name, where it stands, and its detail, what it measures
  * there, a line each. */
-export function sayPoint({ i, drawn }) {
+export function sayPoint({ i, drawn }       )                                     {
   const { scales, sources, format, authored } = drawn;
-  const axisOf = (key) => /^([xy])[12]?$/.exec(key)?.[1];
+  const axisOf = (key        ) => /^([xy])[12]?$/.exec(key)?.[1];
   // The scale a channel's value stands on: its axis's, its facet's or its own.
-  const scaleOf = (key) => {
+  const scaleOf = (key        ) => {
     const channel = sources[key];
     const name = axisOf(key) ?? (channel === true ? key : channel?.scale);
     return name ? scales[name] : undefined;
   };
-  const say = (value, scale) => {
+  const say = (value         , scale        ) => {
     const temporal = scale?.type === "utc" || scale?.type === "time";
     if (value instanceof Date || (temporal && value != null))
-      return sayDate(new Date(value), scale?.type !== "time");
+      return sayDate(new Date(value                          ), scale?.type !== "time");
     // A number a category names, such as a year on a band, reads as written.
     if (typeof value === "number" && !placed(scale)) return drawn.number(value) ?? "";
     return value == null ? "" : String(value);
@@ -507,7 +637,7 @@ export function sayPoint({ i, drawn }) {
   // The words for each channel the tip says: those of the author's tip `format`, which
   // Plot made a function of, an axis's two ends taking the axis's; else the reader's
   // words above, a time as a reader says it rather than as Plot's ISO date.
-  const words = {};
+  const words         = {};
   for (const key of Object.keys(sources)) {
     const given = authored[key] ?? authored[key.replace(/^([xy])[12]$/, "$1")];
     const own = format[key];
@@ -515,11 +645,11 @@ export function sayPoint({ i, drawn }) {
       (typeof given === "string" || typeof given === "function") &&
       typeof own === "function"
         ? own
-        : (value) => say(value, scaleOf(key));
+        : (value         ) => say(value, scaleOf(key));
   }
   const title = sources.title;
   if (title && title !== true) {
-    const said = words.title;
+    const said = words.title                                          ;
     const [first = "", ...rest] = String(said(title.value[i], i) ?? "").split("\n");
     return { name: first, detail: rest };
   }
@@ -527,7 +657,7 @@ export function sayPoint({ i, drawn }) {
   const [first, second] = across ? ["y", "x"] : ["x", "y"];
   // A row measures where it says a number on a scale it doesn't stand at; the axis a
   // point stands along, its facets and its series name where it stands, and come first.
-  const measures = ({ key }) => {
+  const measures = ({ key }     ) => {
     const axis = axisOf(key);
     const scale = scaleOf(key);
     if (key === "fx" || key === "fy" || axis === first || placed(scale)) return false;
@@ -543,7 +673,7 @@ export function sayPoint({ i, drawn }) {
   };
   // Where it stands first, its facets, the axis it stands along and the rest, then
   // what it measures, each kind in Plot's order.
-  const rank = (row) =>
+  const rank = (row     ) =>
     (measures(row) ? 4 : 0) +
     (row.key === "fx" || row.key === "fy"
       ? 0
@@ -553,7 +683,7 @@ export function sayPoint({ i, drawn }) {
           ? 2
           : 3);
   // Plot's tip says each label once, as its drawing does.
-  const labelled = new Set();
+  const labelled = new Set        ();
   const lines = [
     ...drawn.rows.call(
       { format: words },
@@ -581,7 +711,7 @@ export function sayPoint({ i, drawn }) {
 // A time as a reader says it, at the precision the datum has: the day, and the time of
 // day where it has one, to the second or the millisecond where it is that fine, in the
 // zone its scale reads it in.
-function sayDate(date, utc) {
+function sayDate(date      , utc         ) {
   const [hours, minutes, seconds] = utc
     ? [date.getUTCHours(), date.getUTCMinutes(), date.getUTCSeconds()]
     : [date.getHours(), date.getMinutes(), date.getSeconds()];

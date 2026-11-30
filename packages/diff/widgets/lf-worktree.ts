@@ -28,23 +28,11 @@ const Worktree = Html.component({
   init: () => ({}),
   update: {},
   view: (h) => {
-    const {
-      label,
-      path,
-      identity,
-      status,
-      files,
-      binary,
-      additions,
-      deletions,
-    } = h.props;
+    const { label, path, identity, status, files, binary, additions, deletions } =
+      h.props;
     // Counts already say a row changed; only Clean/Unavailable need another word.
     const word =
-      status === "clean"
-        ? "Clean"
-        : status === "unavailable"
-          ? "Unavailable"
-          : null;
+      status === "clean" ? "Clean" : status === "unavailable" ? "Unavailable" : null;
     return h.details
       .class("lf-worktree-disclosure")
       .attr("open", h.props.open ? "" : undefined)
@@ -69,15 +57,9 @@ const Worktree = Html.component({
                 ...(status === "unavailable"
                   ? []
                   : [
-                      h.span.children(
-                        `${files} ${files === 1 ? "file" : "files"}`,
-                      ),
-                      h.span
-                        .class("lf-worktree-additions")
-                        .children(`+${additions}`),
-                      h.span
-                        .class("lf-worktree-deletions")
-                        .children(`−${deletions}`),
+                      h.span.children(`${files} ${files === 1 ? "file" : "files"}`),
+                      h.span.class("lf-worktree-additions").children(`+${additions}`),
+                      h.span.class("lf-worktree-deletions").children(`−${deletions}`),
                       binary
                         ? h.span
                             .class("lf-worktree-binary")

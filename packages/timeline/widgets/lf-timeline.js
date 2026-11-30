@@ -1,5 +1,4 @@
-// Compiled from lf-timeline.ts by build/typescript.mjs; edit that file.
-/* Step through an authored sequence of events, drawn by an Effect UI component
+/* Compiled from lf-timeline.ts by build/typescript.mjs; edit that file. */ /* Step through an authored sequence of events, drawn by an Effect UI component
  * (runtime/effect-widget.js) from the authored lanes, which stay where the author put
  * them, hidden by the stylesheet while the drawing shows them in their place.
  *
@@ -37,7 +36,13 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Keys, declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  Keys,
+  declare,
+  defineWidget,
+  widgetProps,
+
+} from "/runtime/effect-widget.js";
 import { Announce, KeepInTab } from "/runtime/widget-services.js";
 import { keptInTab } from "/runtime/portable-api.js";
 import {
@@ -90,7 +95,13 @@ const TimelineReading = Schema.Struct({
   problems: Schema.Array(Schema.String),
 });
 
-const time = (value) => (value == null || value === "" ? null : Number(value));
+
+
+
+
+
+const time = (value               ) =>
+  value == null || value === "" ? null : Number(value);
 
 /** Authored runs, lanes and events become the timeline's one ordered reading. Every
  * run shares the one axis, scaled to the longest, and the one playhead, so a moment
@@ -101,17 +112,17 @@ const time = (value) => (value == null || value === "" ? null : Number(value));
  * shared axis: one widget shares the axis and the playhead by construction, where
  * linked widgets would need code to agree on an axis as each appeared or changed,
  * and would each keep a playhead of their own. */
-export function readTimeline(host) {
-  const problems = [];
-  const runs = [];
-  const lanes = [];
-  const events = [];
+export function readTimeline(host         )                  {
+  const problems           = [];
+  const runs                = [];
+  const lanes                 = [];
+  const events                                                     = [];
   // Grid row 1 holds the ruler; a run's name takes the row above its lanes.
   let row = 1;
-  const readLane = (lane, run) => {
+  const readLane = (lane         , run               ) => {
     const index = lanes.length;
     const label = lane.getAttribute("label") ?? "";
-    const held = [];
+    const held           = [];
     for (const event of lane.children) {
       if (event.localName !== "lf-event") continue;
       const at = time(event.getAttribute("at")) ?? 0;
@@ -139,7 +150,7 @@ export function readTimeline(host) {
       events: held,
     });
   };
-  let bare = null;
+  let bare                 = null;
   for (const child of host.children) {
     if (child.localName === "lf-lane") {
       readLane(child, null);
@@ -167,12 +178,14 @@ export function readTimeline(host) {
     );
     start = null;
   }
-  const steps = [];
+  const steps                                       = [];
   const order = events
     .map((_, index) => index)
-    .toSorted((a, b) => events[a].at - events[b].at || events[a].lane - events[b].lane);
+    .toSorted(
+      (a, b) => events[a] .at - events[b] .at || events[a] .lane - events[b] .lane,
+    );
   for (const index of order) {
-    const event = events[index];
+    const event = events[index] ;
     const previous = steps.at(-1);
     if (previous?.time === event.at) previous.events.push(index);
     else steps.push({ time: event.at, events: [index] });
@@ -197,16 +210,17 @@ export function readTimeline(host) {
  * clear of its mark to show every word would leave its stroke at a time the event
  * isn't, or no stroke at all; the step list below the chart gives every label
  * whole. */
-export function timelineLayout(reading, width, font) {
+export function timelineLayout(reading                 , width        , font        ) {
   const span = Math.max(1, width - 2 * EDGE);
-  const placed = new Map();
+  const placed = new Map                                                  ();
   const rows = reading.lanes.map((lane) => {
     const labels = lane.events.map((index) => {
-      const event = reading.events[index];
+      const event = reading.events[index] ;
       const anchor = EDGE + (event.at / reading.duration) * span;
       const wanted = textWidth(event.label, font) + LABEL_CHROME;
       const ahead = width - anchor;
-      const place = wanted <= ahead || ahead >= anchor ? "start" : "flip";
+      const place                   =
+        wanted <= ahead || ahead >= anchor ? "start" : "flip";
       const size = Math.min(wanted, place === "start" ? ahead : anchor);
       const left = place === "start" ? anchor : anchor - size;
       return { id: event.id, left, size, place };
@@ -219,7 +233,7 @@ export function timelineLayout(reading, width, font) {
     for (const label of labels)
       placed.set(label.id, {
         place: label.place,
-        row: rowOf.get(label.id),
+        row: rowOf.get(label.id) ,
       });
     return 1 + Math.max(0, ...rowOf.values());
   });
@@ -233,7 +247,7 @@ export function timelineLayout(reading, width, font) {
   return { rows, placed, axis };
 }
 
-function stateAt(event, now) {
+function stateAt(event               , now        ) {
   if (event.at > now) return { state: "future", done: 0 };
   if (event.at === now) return { state: "current", done: 0 };
   const done =
@@ -242,32 +256,33 @@ function stateAt(event, now) {
 }
 
 /** A step's index, kept within the steps there are. */
-const clamp = (step, reading) => Math.max(0, Math.min(reading.steps.length - 1, step));
+const clamp = (step        , reading                 ) =>
+  Math.max(0, Math.min(reading.steps.length - 1, step));
 
 /** What listeners hear of a step's events, and what names an event as a part. */
-const describe = (reading, event) =>
+const describe = (reading                 , event               ) =>
   `${reading.lanes[event.lane]?.name}: ${event.label}`;
 
 /** What a short form stands for, as its preview (`lfPreview`) reads it to a pointer
  * resting on the short form or a finger holding it. The user chose this over a key
  * beside each label in the chart, the alternative that shows before anyone points. */
-const spelledOut = (label) => () => ({ name: label });
+const spelledOut = (label        ) => () => ({ name: label });
 
 /** A step row's preview (`lfPreview`). Its quiet words name what the timeline shows
  * elsewhere, each cell's run in the head above its column and a lane's full name in
  * the chart, so a pointer or a finger on the row previews nothing but the short form
  * it rests on. Focus, which reaches the row and none of its short forms, previews what
  * each lane's short form in the row stands for. No key reaches a row. */
-const stepPreview = (reading, step) => {
+const stepPreview = (reading                 , step              ) => {
   const forms = [
     ...new Set(
       step.events.flatMap((index) => {
-        const lane = reading.lanes[reading.events[index].lane];
+        const lane = reading.lanes[reading.events[index] .lane];
         return lane?.abbr ? [`${lane.abbr} = ${lane.label}`] : [];
       }),
     ),
   ];
-  return (route) =>
+  return (route        ) =>
     route === "focus" && forms.length
       ? { name: forms[0], detail: forms.slice(1) }
       : false;
@@ -294,13 +309,14 @@ export const TimelineMessage = UiSchema.TaggedEnum({
   MeasuredRuler: { width: Schema.Number, font: Schema.String },
 });
 
+
 /** Reports the ruler's width and the labels' font as the ruler connects and whenever
  * they change. Labels follow it in the same frame, so a timeline first shown in a
  * closed tab places them before it paints. Chromium lays the page out for paper
  * before it prints but runs no size observer there; it does report the print media
  * change, at the paper's width. */
-const MeasureRuler = Mount.makeStream("MeasureRuler", {}, (node) =>
-  Stream.callback((queue) =>
+const MeasureRuler = Mount.makeStream("MeasureRuler", {}, (node             ) =>
+  Stream.callback                 ((queue) =>
     Effect.acquireRelease(
       Effect.sync(() => {
         const measure = () => {
@@ -338,14 +354,17 @@ const MeasureRuler = Mount.makeStream("MeasureRuler", {}, (node) =>
  * send the step their press goes to. Leaf asks where a key from a row of the step list
  * leaves the user (`lands`) synchronously after the press, before the press's step is
  * drawn, so a row names the step its press goes to from the drawn one. */
-const timelineKeys = (reading, current) => {
+const timelineKeys = (
+  reading                 ,
+  current        ,
+)                             => {
   const last = reading.steps.length - 1;
   /** A key pressed on a row of the step list carries the user to the step's row. */
-  const landsOn = (step) => (from) =>
+  const landsOn = (step        ) => (from                ) =>
     from?.classList.contains("lf-timeline-step")
-      ? (from.closest(".lf-timeline-steps")?.querySelectorAll(".lf-timeline-step")[
-          step
-        ] ?? null)
+      ? (from
+          .closest(".lf-timeline-steps")
+          ?.querySelectorAll             (".lf-timeline-step")[step] ?? null)
       : null;
   return {
     title: "On a timeline",
@@ -397,12 +416,12 @@ const DeclareTimeline = Mount.makeStream(
       ruler: TimelineModel.fields.ruler,
     },
   },
-  (node, { reading }, changes) =>
-    Stream.callback((queue) =>
+  (node             , { reading }, changes) =>
+    Stream.callback                 ((queue) =>
       Effect.gen(function* () {
         const byId = new Map(reading.events.map((event) => [event.id, event]));
-        const eventOf = (id) => byId.get(id.slice("event:".length));
-        const lfParts = {
+        const eventOf = (id        ) => byId.get(id.slice("event:".length));
+        const lfParts                                  = {
           read: () =>
             reading.events.flatMap((event) => {
               const element = node.querySelector(
@@ -421,11 +440,11 @@ const DeclareTimeline = Mount.makeStream(
                 },
               ];
             }),
-          label: (id) => {
+          label: (id        ) => {
             const event = eventOf(id);
             return event ? describe(reading, event) : null;
           },
-          reveal: (id) => {
+          reveal: (id        ) => {
             const event = eventOf(id);
             if (event)
               Queue.offerUnsafe(
@@ -434,7 +453,7 @@ const DeclareTimeline = Mount.makeStream(
               );
           },
         };
-        const host = node.closest("lf-timeline");
+        const host = node.closest             ("lf-timeline") ;
         for (const problem of reading.problems)
           host.dispatchEvent(
             new ErrorEvent("error", {
@@ -483,7 +502,7 @@ export const Timeline = Html.component({
     );
     if (message._tag !== "PressedStepControl") return step;
     const events = selected.events
-      .map((index) => describe(reading, reading.events[index]))
+      .map((index) => describe(reading, reading.events[index] ))
       .join("; ");
     return step.run(
       Announce.make({
@@ -495,14 +514,18 @@ export const Timeline = Html.component({
     const { reading, label } = h.props;
     const current = clamp(model.current, reading);
     const now = reading.steps[current]?.time ?? 0;
-    const along = (ms) => String(ms / reading.duration);
+    const along = (ms        ) => String(ms / reading.duration);
     const layout = model.ruler
       ? timelineLayout(reading, model.ruler.width, model.ruler.font)
       : null;
     const position = reading.steps.length
       ? `Step ${current + 1} of ${reading.steps.length} · ${elapsed(now, reading.start)}`
       : "No events";
-    const stepButton = (action, step, available) =>
+    const stepButton = (
+      action                     ,
+      step        ,
+      available         ,
+    ) =>
       actionPress(h, "symbol", `lf-timeline-${action}`, undefined, { action })
         .attr("aria-disabled", available ? undefined : "true")
         .on("click", TimelineMessage.PressedStepControl({ step }));
@@ -518,7 +541,7 @@ export const Timeline = Html.component({
     const columns = reading.runs.length ? reading.runs.map((_, run) => run) : [null];
     /** A step's lane name. A short form is hidden from listeners, who hear the label
      * as its quiet word. */
-    const laneName = (lane) =>
+    const laneName = (lane              ) =>
       h.span
         .class("lf-timeline-step-lane")
         .attr("data-lf-quiet", lane.abbr ? lane.label : undefined)
@@ -532,7 +555,7 @@ export const Timeline = Html.component({
           ": ",
         );
     /** A tick or gridline of the time axis, as time-axis.js marks it. */
-    const axisMark = (mark) =>
+    const axisMark = (mark                                               ) =>
       h.span
         .key(mark.key)
         .class(mark.class)
@@ -598,7 +621,7 @@ export const Timeline = Html.component({
                 })
                 .children(
                   ...lane.events.map((at) => {
-                    const event = reading.events[at];
+                    const event = reading.events[at] ;
                     const placed = layout?.placed.get(event.id);
                     const { state, done } = stateAt(event, now);
                     return h.div
@@ -678,7 +701,7 @@ export const Timeline = Html.component({
                       .children(elapsed(step.time, reading.start)),
                     ...columns.map((run, column) => {
                       const events = step.events
-                        .map((at) => reading.events[at])
+                        .map((at) => reading.events[at] )
                         .filter((event) => reading.lanes[event.lane]?.run === run);
                       return events.length
                         ? h.span
@@ -695,7 +718,7 @@ export const Timeline = Html.component({
                                 h.span
                                   .class("lf-timeline-step-event")
                                   .children(
-                                    laneName(reading.lanes[event.lane]),
+                                    laneName(reading.lanes[event.lane] ),
                                     event.label,
                                   ),
                               ),

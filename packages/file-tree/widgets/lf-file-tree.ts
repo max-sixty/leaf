@@ -316,10 +316,7 @@ const DrawTrees = Mount.makeStream(
                 const search = stage.querySelector("input");
                 if (search) focusDestination(search, "return");
               }
-              if (
-                place?.getAttribute("role") === "treeitem" &&
-                stage.contains(place)
-              ) {
+              if (place?.getAttribute("role") === "treeitem" && stage.contains(place)) {
                 place.lfCommands = fileActions;
                 commandsChanged(place);
                 if (cause !== "press") scrollIntoView(place, { block: "nearest" });

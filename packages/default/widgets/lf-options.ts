@@ -196,7 +196,8 @@ import { SettledRow } from "./lf-options-settled.js";
 // mark is the page speaking and belongs to what the user can point at — not to the
 // option's name, which is what every caller here wants. A settled title's answer to an
 // option with neither is to say "Settled" rather than name an id nobody wrote.
-const label = (option: Element) => option.getAttribute("label")?.trim() || named(option);
+const label = (option: Element) =>
+  option.getAttribute("label")?.trim() || named(option);
 
 // The value an option answers with in the group's `choice`: its `value`, else its id.
 const optionValue = (option: Element) => option.getAttribute("value") || option.id;

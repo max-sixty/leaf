@@ -23,11 +23,7 @@
  * wide and the agent called "the agent", so the words change without moving the control
  * beside them or what follows. A longer count or agent name widens the room once. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  agentName,
-  elementById,
-  readObligations,
-} from "/runtime/widget-api.js";
+import { agentName, elementById, readObligations } from "/runtime/widget-api.js";
 import { NextOnMe } from "/runtime/widget-services.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
@@ -68,14 +64,8 @@ export const Tally = Html.component({
           .class("lf-tally-count lf-chip")
           .attr("data-lf-tone", done ? "ok" : undefined)
           .children(
-            h.span
-              .class("lf-tally-room")
-              .attr("aria-hidden", "true")
-              .children(generic),
-            h.span
-              .class("lf-tally-room")
-              .attr("aria-hidden", "true")
-              .children(named),
+            h.span.class("lf-tally-room").attr("aria-hidden", "true").children(generic),
+            h.span.class("lf-tally-room").attr("aria-hidden", "true").children(named),
             h.span.class("lf-tally-words").children(words),
           ),
         next
@@ -93,8 +83,7 @@ export const Tally = Html.component({
 defineWidget("lf-tally", Tally, {
   shadow: true,
   inputs: (element) => {
-    const region =
-      elementById(element.getAttribute("for"), element) ?? undefined;
+    const region = elementById(element.getAttribute("for"), element) ?? undefined;
     // The page's reading is read with no region yet too, so the reading that brings
     // the region draws the tally again.
     const ready = readObligations().phase === "ready" && Boolean(region);

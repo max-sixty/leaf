@@ -629,10 +629,7 @@ export function sayPoint({ i, drawn }: Point): { name: string; detail: string[] 
   const say = (value: unknown, scale?: Scale) => {
     const temporal = scale?.type === "utc" || scale?.type === "time";
     if (value instanceof Date || (temporal && value != null))
-      return sayDate(
-        new Date(value as string | number | Date),
-        scale?.type !== "time",
-      );
+      return sayDate(new Date(value as string | number | Date), scale?.type !== "time");
     // A number a category names, such as a year on a band, reads as written.
     if (typeof value === "number" && !placed(scale)) return drawn.number(value) ?? "";
     return value == null ? "" : String(value);

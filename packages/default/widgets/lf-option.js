@@ -1,5 +1,4 @@
-// Compiled from lf-option.ts by build/typescript.mjs; edit that file.
-/* lf-option: one alternative of an `lf-options` group, and the controls Leaf draws
+/* Compiled from lf-option.ts by build/typescript.mjs; edit that file. */ /* lf-option: one alternative of an `lf-options` group, and the controls Leaf draws
  * inside it. It is a decorating widget's member (lf-options.js, "How it is drawn"): the
  * option's own words are the author's and show through its root's `<slot>`, and its
  * root holds the key badge, the mark and the § reference around them, since a mark
@@ -17,7 +16,12 @@ import {
   readObligations,
   rowWalk,
 } from "/runtime/widget-api.js";
-import { Keys, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  Keys,
+  defineWidget,
+  widgetProps,
+
+} from "/runtime/effect-widget.js";
 import { OpenThread } from "/runtime/widget-services.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 
@@ -25,7 +29,7 @@ import { offerAttributes } from "/runtime/lib/controls.js";
 export const SECTION = "In the options";
 
 /** A key badge the keyboard presenter paints. */
-export const KeyBadge = (h) =>
+export const KeyBadge =      (h             ) =>
   h.span
     .attrs(offerAttributes("span", "lf-key-badge"))
     .attr("aria-hidden", "true")
@@ -44,38 +48,40 @@ const Face = Schema.Struct({
   settled: Schema.Boolean,
 });
 
+
 // The mark's own scope and a pick's, which read the group as it stands when asked.
-export const markOf = (option) =>
-  option.shadowRoot?.querySelector(".lf-pick[role=checkbox]") ?? null;
-export const badgeOf = (option) =>
+export const markOf = (option         )                     =>
+  option.shadowRoot?.querySelector             (".lf-pick[role=checkbox]") ?? null;
+export const badgeOf = (option         )                 =>
   option.shadowRoot?.querySelector(".lf-key-badge") ?? null;
-export const optionsOf = (host) =>
-  [...host.children].filter((c) => c.localName === "lf-option");
-export const fieldOf = (host) =>
-  host.shadowRoot?.querySelector(".lf-another leaf-text") ?? null;
+export const optionsOf = (host         )                =>
+  [...host.children].filter((c)                   => c.localName === "lf-option");
+export const fieldOf = (host         )                     =>
+  host.shadowRoot?.querySelector             (".lf-another leaf-text") ?? null;
 // The thread the group's obligation names, where the user replies to the group. A page
 // obligation owns the ordinary add form below its options instead; an obligation
 // already inside a thread has no second form, so its surrounding thread owns the reply.
 // Read at a press, never as an input: an input reading it would draw every option on
 // the page again whenever any obligation moved, each searching all of them.
-const groupThread = (host) =>
+const groupThread = (host         )                =>
   readObligations(host).all.find((item) => item.thread)?.thread ?? null;
 
 const OptionMessage = UiSchema.TaggedEnum({ PressedReply: {} });
+
 
 // Pointing at the mark reads nothing: its round or square corner says whether the group
 // takes one option or any, the option's words stand beside it, and the digit drawn on
 // its option while focus is in the group says its key. Its name stays a listener's,
 // rather than a preview of "choose one", the word its shape stands for.
-const noPreview = () => false;
+const noPreview = () => false         ;
 
 // From a mark, arrows walk the options and Space presses it. Declared on the mark rather
 // than the group, because the group holds the option's own argument too — a link, a
 // say-box, a tabbed exhibit — and a scope over the whole subtree would promise local
 // mechanics from any of them. Enter replies in the thread holding the group, which the
 // component asks Leaf to open on its reply box.
-const markKeys = (option) => {
-  const host = option.parentElement;
+const markKeys = (option         )                           => {
+  const host = option.parentElement               ;
   return {
     title: SECTION,
     rows: [
@@ -111,14 +117,14 @@ const OptionFace = Html.component({
   init: () => ({}),
   update: {
     PressedReply: ($) => {
-      const host = $.props.option.parentElement;
+      const host = ($.props.option           ).parentElement;
       const thread = host && groupThread(host);
       return thread ? $.run(OpenThread.make({ thread, part: "reply" })) : $;
     },
   },
   view: (h) => {
     const { face } = h.props;
-    const option = h.props.option;
+    const option = h.props.option           ;
     const pressable = face?.mark === "press";
     const mark =
       face && face.mark !== "none"
@@ -165,7 +171,11 @@ const OptionFace = Html.component({
 // "section" says nothing, so the name stands alone, and pointing at it previews the
 // block, as a link into the page does (`placePreview`). It is chrome throughout — a
 // thing to work and nothing else, so paper drops it.
-const Reference = (h, { target, text }, option) =>
+const Reference =      (
+  h             ,
+  { target, text }                                  ,
+  option         ,
+) =>
   h.a
     .attrs(offerAttributes("a", "lf-ref"))
     .attr("part", "ref")

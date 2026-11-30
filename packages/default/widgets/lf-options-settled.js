@@ -1,5 +1,4 @@
-// Compiled from lf-options-settled.ts by build/typescript.mjs; edit that file.
-/* A settled options group's disclosure row: one line naming the outcome, which opens
+/* Compiled from lf-options-settled.ts by build/typescript.mjs; edit that file. */ /* A settled options group's disclosure row: one line naming the outcome, which opens
  * and closes the group's options in place. It names only the outcome: its disclosure
  * marker already says the alternatives are inside. The user chose this over a
  * right-aligned count of the options. While the version diff is on, a Δ count says how
@@ -11,7 +10,15 @@
 
 import { selectableAttributes } from "/runtime/lib/controls.js";
 
-export const SettledRow = (h, { open, names, changes, toggled }) =>
+export const SettledRow =      (
+  h             ,
+  {
+    open,
+    names,
+    changes,
+    toggled,
+  }                                                                            ,
+) =>
   h.span
     .attrs(selectableAttributes("button", "lf-settled lf-disclosure-marker", "fold"))
     .attr("tabindex", "0")

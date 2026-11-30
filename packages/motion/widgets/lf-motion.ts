@@ -109,8 +109,7 @@ const playable = (
   props: { readonly renderFrame?: unknown },
 ) => model.videos || typeof props.renderFrame === "function";
 
-const clamp = (time: number, duration: number) =>
-  Math.max(0, Math.min(duration, time));
+const clamp = (time: number, duration: number) => Math.max(0, Math.min(duration, time));
 
 // The study's Play command, named by the word its button says now. A row with no run
 // names the press its control makes (dom/keyboard/bindings.js).
@@ -142,8 +141,7 @@ const DriveStudy = Mount.makeStream(
   (slot: HTMLSlotElement, _args, changes) =>
     Stream.callback<MotionMessage>((queue) =>
       Effect.gen(function* () {
-        const send = (message: MotionMessage) =>
-          Queue.offerUnsafe(queue, message);
+        const send = (message: MotionMessage) => Queue.offerUnsafe(queue, message);
         const host = (slot.getRootNode() as ShadowRoot).host;
         const videos = (): HTMLVideoElement[] =>
           slot
@@ -209,10 +207,7 @@ const DriveStudy = Mount.makeStream(
             video.play().catch((error: Error) => {
               // A pause or seek may interrupt the browser's pending play request.
               if (error.name === "AbortError") return;
-              reportFailure(
-                host,
-                new Error(`Playback failed: ${error.message}`),
-              );
+              reportFailure(host, new Error(`Playback failed: ${error.message}`));
               send(MotionMessage.FailedPlayback());
             });
           frame = requestAnimationFrame(tick);
@@ -224,8 +219,7 @@ const DriveStudy = Mount.makeStream(
           const moved = args.time !== before?.time;
           const started = args.playing && !before?.playing;
           for (const video of videos())
-            if (video.playbackRate !== args.rate)
-              video.playbackRate = args.rate;
+            if (video.playbackRate !== args.rate) video.playbackRate = args.rate;
           if (!args.playing && before?.playing) {
             stop();
             // Paused where the recordings stand rather than at the last frame read.
@@ -254,9 +248,7 @@ const DriveStudy = Mount.makeStream(
           Effect.acquireRelease(
             Effect.sync(() => target.addEventListener(type, listener, options)),
             () =>
-              Effect.sync(() =>
-                target.removeEventListener(type, listener, options),
-              ),
+              Effect.sync(() => target.removeEventListener(type, listener, options)),
           );
         const interrupt = () => {
           if (last?.playing) send(MotionMessage.Interrupted());
@@ -294,8 +286,7 @@ type Update = Component.Update<MotionModel, MotionMessage, never, MotionProps>;
 const keep = ($: Update, next: ReturnType<typeof handle>) => {
   const { time, rate, playing } = next.model;
   const was = $.model;
-  if (playing || (time === was.time && rate === was.rate && !was.playing))
-    return next;
+  if (playing || (time === was.time && rate === was.rate && !was.playing)) return next;
   return next.run(
     KeepInTab.make({ name: "clock", value: JSON.stringify({ time, rate }) }),
   );
@@ -377,15 +368,10 @@ export const Motion = Html.component({
               action: model.playing ? "pause" : "play",
             })
               .attr("part", "play")
-              .attr(
-                "aria-disabled",
-                playable(model, h.props) ? undefined : "true",
-              )
+              .attr("aria-disabled", playable(model, h.props) ? undefined : "true")
               .on("click", MotionMessage.ClickedPlay()),
             h.input
-              .attrs(
-                offerAttributes("input", "lf-motion-time", { type: "range" }),
-              )
+              .attrs(offerAttributes("input", "lf-motion-time", { type: "range" }))
               .attr("part", "time")
               .attr("type", "range")
               .attr("name", "time")
@@ -447,8 +433,7 @@ export const Motion = Html.component({
       HtmlSubscription.onAnimationFrame((delta) =>
         MotionMessage.TickedFrame({ delta }),
       ),
-    model.playing &&
-      HtmlSubscription.onWindow("blur", MotionMessage.Interrupted()),
+    model.playing && HtmlSubscription.onWindow("blur", MotionMessage.Interrupted()),
     model.playing &&
       HtmlSubscription.onVisibility((visible) =>
         visible ? undefined : MotionMessage.Interrupted(),

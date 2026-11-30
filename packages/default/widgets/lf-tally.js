@@ -1,5 +1,4 @@
-// Compiled from lf-tally.ts by build/typescript.mjs; edit that file.
-/* lf-tally: how many of a region's obligations are still open, whose turn each is, and the
+/* Compiled from lf-tally.ts by build/typescript.mjs; edit that file. */ /* lf-tally: how many of a region's obligations are still open, whose turn each is, and the
  * way to the next one waiting on the user.
  *
  * The region is the element `for` names, and which obligations it holds is

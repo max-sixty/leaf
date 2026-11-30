@@ -1,5 +1,4 @@
-// Compiled from image-difference.ts by build/typescript.mjs; edit that file.
-/* Pixel highlights and experimental region outlines for a before/after pair.
+/* Compiled from image-difference.ts by build/typescript.mjs; edit that file. */ /* Pixel highlights and experimental region outlines for a before/after pair.
  *
  * Pixel highlights mark each pixel that differs, more opaque the farther its channels
  * moved (`changedPixels` states the rule), with no threshold and anti-aliased pixels
@@ -96,6 +95,38 @@
 
 import { canvas2D } from "/runtime/lib/canvas.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 const SLIGHT = 48;
 const STEP = 4;
 const LINE = 40;
@@ -113,7 +144,10 @@ const MOVED_REACH = 32;
  * `a` and `b` are ImageData, or `width`, `height`, and RGBA bytes in a `data` array of
  * their own, which each pixel is read from as one 32-bit word. Returns a promise
  * so loading the clustering library can wait until a pair needs it. */
-export async function differingRegions(a, b) {
+export async function differingRegions(
+  a            ,
+  b            ,
+)                      {
   const width = Math.max(a.width, b.width);
   const height = Math.max(a.height, b.height);
   const columns = Math.ceil(width / CELL);
@@ -150,7 +184,13 @@ export async function differingRegions(a, b) {
   // can hold only the ground beside it, as where the other image's border crosses a rule:
   // that is the border's change, not the rule's. The ground is the colour around the
   // frame, just outside the edge pixels that bound it.
-  const drawnChange = (block, image, pixels, otherImage, otherPixels) => {
+  const drawnChange = (
+    block       ,
+    image            ,
+    pixels          ,
+    otherImage            ,
+    otherPixels          ,
+  ) => {
     for (const [cell, box] of block.cells) {
       if (!struck[cell]) continue;
       block.ground ??= around(block, image, pixels) ?? null;
@@ -167,16 +207,29 @@ export async function differingRegions(a, b) {
     }
     return false;
   };
-  const touched = (block, image, pixels, otherImage, otherPixels) => {
+  const touched = (
+    block       ,
+    image            ,
+    pixels          ,
+    otherImage            ,
+    otherPixels          ,
+  ) => {
     if (block.frame) return drawnChange(block, image, pixels, otherImage, otherPixels);
     for (const cell of block.cells.keys()) if (struck[cell]) return true;
     return false;
   };
-  const reading = (blocks, image, pixels, others, otherImage, otherPixels) =>
+  const reading = (
+    blocks         ,
+    image            ,
+    pixels          ,
+    others         ,
+    otherImage            ,
+    otherPixels          ,
+  )                 =>
     blocks.map((block) => {
       if (!touched(block, image, pixels, otherImage, otherPixels))
         return { block, state: "same" };
-      let found = null;
+      let found               = null;
       let nearest = Infinity;
       for (const candidate of others) {
         // Content arrives only where the other image changed, so a block that stayed
@@ -208,7 +261,7 @@ export async function differingRegions(a, b) {
         r * columns + Math.floor(block.x / CELL),
         r * columns + Math.ceil((block.x + block.width) / CELL),
       );
-  const bare = [];
+  const bare              = [];
   for (let cell = 0; cell < struck.length; cell += 1)
     if (struck[cell] && !owned[cell]) {
       const x = (cell % columns) * CELL;
@@ -220,27 +273,28 @@ export async function differingRegions(a, b) {
         height: Math.min(CELL, height - y),
       });
     }
-  const images = [
+  const images                       = [
     ["before", a],
     ["after", b],
   ];
-  const unowned = merged(bare, (p, q) => near(p, q, 2 * CELL)).flatMap((box) =>
-    images.flatMap(([side, image]) => {
-      const right = Math.min(box.x + box.width, image.width);
-      const bottom = Math.min(box.y + box.height, image.height);
-      return right > box.x && bottom > box.y
-        ? [
-            {
-              x: box.x,
-              y: box.y,
-              width: right - box.x,
-              height: bottom - box.y,
-              side,
-              kind: "changed",
-            },
-          ]
-        : [];
-    }),
+  const unowned           = merged(bare, (p, q) => near(p, q, 2 * CELL)).flatMap(
+    (box) =>
+      images.flatMap(([side, image])           => {
+        const right = Math.min(box.x + box.width, image.width);
+        const bottom = Math.min(box.y + box.height, image.height);
+        return right > box.x && bottom > box.y
+          ? [
+              {
+                x: box.x,
+                y: box.y,
+                width: right - box.x,
+                height: bottom - box.y,
+                side,
+                kind: "changed",
+              },
+            ]
+          : [];
+      }),
   );
   const regions = [
     ...outlines(before, readBefore, struck, "before", unowned, DBSCAN),
@@ -260,8 +314,15 @@ export async function differingRegions(a, b) {
 
 /* One image's outlines from its blocks and their readings, joined with the changes on
  * its side that lie in no block (`bare`), so content inside added ground is one area. */
-function outlines(blocks, states, struck, side, bare, DBSCAN) {
-  const marks = [];
+function outlines(
+  blocks         ,
+  states                ,
+  struck            ,
+  side      ,
+  bare          ,
+  DBSCAN            ,
+) {
+  const marks                                = [];
   for (const reading of states) {
     const { block, state } = reading;
     if (state === "same") continue;
@@ -280,13 +341,13 @@ function outlines(blocks, states, struck, side, bare, DBSCAN) {
       marks.some((inner) => contains(mark, inner)) &&
       states.every(({ block, state }) => state === "changed" || !contains(mark, block)),
   );
-  const inWhole = (mark) => whole.some((outer) => contains(outer, mark));
-  const holds = (mark) =>
+  const inWhole = (mark           ) => whole.some((outer) => contains(outer, mark));
+  const holds = (mark                           ) =>
     !whole.includes(mark) &&
     (mark.kind === "changed" ? blocks : marks).some(
       (inner) => inner !== mark.block && contains(mark, inner),
     );
-  const shown = marks.filter((mark) => !holds(mark) && !inWhole(mark));
+  const shown           = marks.filter((mark) => !holds(mark) && !inWhole(mark));
   for (const mark of marks) {
     if (!holds(mark) || inWhole(mark) || mark.kind !== "changed") continue;
     const loose = [...mark.block.cells]
@@ -311,7 +372,7 @@ function outlines(blocks, states, struck, side, bare, DBSCAN) {
 
 /* The blocks of one image: each with its box, its squares (numbered in the pair's
  * `columns`), each square's own box of edge pixels, and whether it is a frame. */
-function blocksOf(image, pixels, columns) {
+function blocksOf(image            , pixels          , columns        )          {
   const { width, height } = image;
   // Whether each pixel is unlike the one below it, and the one to its right.
   const belowDiffers = new Uint8Array(width * height);
@@ -410,7 +471,7 @@ function blocksOf(image, pixels, columns) {
     }
   const parent = new DataView(new ArrayBuffer(count * 4));
   for (let cell = 0; cell < count; cell++) parent.setInt32(cell * 4, cell, true);
-  const root = (cell) => {
+  const root = (cell        ) => {
     let owner = parent.getInt32(cell * 4, true);
     while (owner !== cell) {
       const ancestor = parent.getInt32(owner * 4, true);
@@ -420,7 +481,7 @@ function blocksOf(image, pixels, columns) {
     }
     return cell;
   };
-  const join = (one, other) => {
+  const join = (one        , other        ) => {
     const from = root(one),
       to = root(other);
     if (from !== to) parent.setInt32(to * 4, from, true);
@@ -450,7 +511,15 @@ function blocksOf(image, pixels, columns) {
   // than SPACING times the shorter one's height: the space between words, or between the
   // lines of a paragraph, scales with the text, whatever the capture's pixel density.
 
-  const pieces = new Map();
+
+
+
+
+
+
+
+
+  const pieces = new Map               ();
   for (let cell = 0; cell < count; cell += 1) {
     const k = cell * 4;
     if (boxes.getInt32(k * 4, true) < 0) continue;
@@ -493,7 +562,17 @@ function blocksOf(image, pixels, columns) {
         join(p.id, q.id);
     }
   }
-  const groups = new Map();
+  const groups = new Map
+
+
+
+
+
+
+
+
+
+   ();
   for (let cell = 0; cell < count; cell += 1) {
     const k = cell * 4;
     if (boxes.getInt32(k * 4, true) < 0) continue;
@@ -535,7 +614,14 @@ function blocksOf(image, pixels, columns) {
 }
 
 // Whether `block` of `image` holds what `other` does at `candidate`, no pixel SLIGHT apart.
-function alike(image, pixels, block, otherImage, otherPixels, candidate) {
+function alike(
+  image            ,
+  pixels          ,
+  block           ,
+  otherImage            ,
+  otherPixels          ,
+  candidate           ,
+) {
   for (let j = 0; j < block.height; j += 1) {
     const p = (block.y + j) * image.width + block.x;
     const q = (candidate.y + j) * otherImage.width + candidate.x;
@@ -548,19 +634,19 @@ function alike(image, pixels, block, otherImage, otherPixels, candidate) {
   return true;
 }
 
-const box = ({ x, y, width, height }) => ({ x, y, width, height });
-const contains = (outer, inner) =>
+const box = ({ x, y, width, height }           ) => ({ x, y, width, height });
+const contains = (outer           , inner           ) =>
   outer !== inner &&
   outer.x <= inner.x &&
   outer.y <= inner.y &&
   outer.x + outer.width >= inner.x + inner.width &&
   outer.y + outer.height >= inner.y + inner.height;
-const near = (p, q, reach) =>
+const near = (p           , q           , reach        ) =>
   p.x - reach < q.x + q.width &&
   q.x - reach < p.x + p.width &&
   p.y - reach < q.y + q.height &&
   q.y - reach < p.y + p.height;
-const union = (p, q) => {
+const union = (p           , q           ) => {
   const x = Math.min(p.x, q.x);
   const y = Math.min(p.y, q.y);
   return {
@@ -573,10 +659,13 @@ const union = (p, q) => {
 
 // `items` with every two that `joins` accepts replaced by their union, until it accepts
 // no two. A union keeps the fields of the item it grows from.
-function merged(items, joins) {
+function merged                     (
+  items              ,
+  joins                         ,
+)      {
   const list = new Set(items.map((item) => ({ ...item })));
   for (const item of list) {
-    let grew;
+    let grew         ;
     do {
       grew = false;
       for (const other of list) {
@@ -592,7 +681,7 @@ function merged(items, joins) {
 }
 
 // Movement keeps its correspondence; changed fragments cluster by original gaps.
-function join(marks, DBSCAN) {
+function join(marks          , DBSCAN            ) {
   const moves = merged(
     marks.filter((mark) => mark.kind === "moved"),
     (p, q) => p.d.join() === q.d.join() && near(p, q, MOVED_REACH),
@@ -605,7 +694,7 @@ function join(marks, DBSCAN) {
   const scale = sizes[Math.floor(sizes.length / 2)];
   if (scale === undefined) throw new Error("Changed fragments have no median size");
   const radius = scale * Math.min(2, Math.sqrt(changed.length) / 2);
-  const gap = (p, q) =>
+  const gap = (p           , q           ) =>
     near(p, q, 8)
       ? 0
       : Math.max(
@@ -633,11 +722,15 @@ function join(marks, DBSCAN) {
 
 // The commonest colour on the ring of pixels just outside `block`'s box: the ground the
 // block stands on.
-function around({ x, y, width, height }, image, pixels) {
-  const counts = new Map();
-  let best;
+function around(
+  { x, y, width, height }           ,
+  image            ,
+  pixels          ,
+) {
+  const counts = new Map                ();
+  let best                    ;
   let population = 0;
-  const count = (column, row) => {
+  const count = (column        , row        ) => {
     if (column < 0 || row < 0 || column >= image.width || row >= image.height) return;
     const p = pixels.getUint32((row * image.width + column) * 4, true);
     const n = (counts.get(p) ?? 0) + 1;
@@ -658,7 +751,7 @@ function around({ x, y, width, height }, image, pixels) {
   return best;
 }
 
-function words(image) {
+function words(image            ) {
   return new DataView(
     image.data.buffer,
     image.data.byteOffset,
@@ -667,7 +760,7 @@ function words(image) {
 }
 
 // The farthest any channel of two RGBA words lies apart.
-function distance(p, q) {
+function distance(p        , q        ) {
   return Math.max(
     Math.abs((p & 255) - (q & 255)),
     Math.abs(((p >>> 8) & 255) - ((q >>> 8) & 255)),
@@ -682,7 +775,14 @@ const STRONG = 2;
 /* How the pixel at `x`, `y` changed between `a` and `b`, read as `one` and `other`:
  * 0 not at all, SLIGHT_CHANGE by less than SLIGHT levels, or STRONG, which a pixel
  * only one image has also is. */
-function pixelChange(a, one, b, other, x, y) {
+function pixelChange(
+  a            ,
+  one          ,
+  b            ,
+  other          ,
+  x        ,
+  y        ,
+) {
   const p =
     x < a.width && y < a.height
       ? one.getUint32((y * a.width + x) * 4, true)
@@ -705,7 +805,7 @@ const FAR = 2 * SLIGHT;
  * that distance from none to opaque at FAR levels. Pixels inside only one image's
  * extent are opaque changes, even if the image's edge is transparent. The reader
  * supplies the highlight colour. */
-export function changedPixels(a, b) {
+export function changedPixels(a            , b            ) {
   const width = Math.max(a.width, b.width);
   const height = Math.max(a.height, b.height);
   const data = new Uint8ClampedArray(width * height * 4);
@@ -730,7 +830,7 @@ export function changedPixels(a, b) {
 
 /* Which of four readings a difference is: "identical", "throughout", "slight" (it
  * changed, but nowhere far enough to point at), or "areas", the one with regions. */
-function differenceKind({ changed, throughout, regions }) {
+function differenceKind({ changed, throughout, regions }            ) {
   if (!changed) return "identical";
   if (throughout) return "throughout";
   return regions.length ? "areas" : "slight";
@@ -739,7 +839,7 @@ function differenceKind({ changed, throughout, regions }) {
 /* The reading in a few words: "identical", "changed throughout", "only slight
  * changes", or how many areas changed and moved. An area that changed in place counts
  * once, though both frames outline it; one that moved counts once for its pair. */
-export function describeDifference(reading) {
+export function describeDifference(reading            ) {
   const kind = differenceKind(reading);
   if (kind !== "areas")
     return {
@@ -748,7 +848,7 @@ export function describeDifference(reading) {
       slight: "only slight changes",
     }[kind];
   const { changed: changedCount, moved: movedCount } = countAreas(reading.regions);
-  const areas = (n) => `${n} ${n === 1 ? "area" : "areas"}`;
+  const areas = (n        ) => `${n} ${n === 1 ? "area" : "areas"}`;
   if (!changedCount) return `${areas(movedCount)} moved`;
   return `${areas(changedCount).replace(" ", " changed ")}${movedCount ? `, ${movedCount} moved` : ""}`;
 }
@@ -757,7 +857,7 @@ export function describeDifference(reading) {
  * where the two outlines overlap, is one change seen twice and counts once. Each frame
  * leaves out its own moves inside a change, so a move can be drawn in one frame alone;
  * the frame that draws more moves gives their count. */
-function countAreas(regions) {
+function countAreas(regions                 ) {
   const changes = regions.filter((region) => region.kind === "changed");
   const before = changes.filter((region) => region.side === "before");
   const after = changes.filter((region) => region.side === "after");
@@ -777,17 +877,17 @@ function countAreas(regions) {
 /* `differingRegions`' promise for two decoded canvas image sources with numeric
  * width and height; HTML images use their natural dimensions. Sources must keep
  * the canvas origin-clean; cross-origin images need a successful CORS response. */
-export function compareImages(a, b) {
+export function compareImages(a            , b            ) {
   return differingRegions(pixels(a), pixels(b));
 }
 
 /* `changedPixels` for two decoded images, read as `compareImages` reads them. */
-export function compareImagePixels(a, b) {
+export function compareImagePixels(a            , b            ) {
   return changedPixels(pixels(a), pixels(b));
 }
 
 // A canvas of that size to read an image's pixels back from.
-const readingContext = (width, height) =>
+const readingContext = (width        , height        ) =>
   canvas2D(new OffscreenCanvas(width, height), { willReadFrequently: true });
 
 // The side of a thumbnail `paperOf` counts, enough that a screenshot's background
@@ -798,19 +898,21 @@ const PAPER_SAMPLE = 48;
  * screenshot's page background, for the Pixels view to fade the image toward. Null where
  * most of the image is transparent, since it then lies on whatever stands behind it.
  * A thumbnail costs little enough to read in the task that chooses the view. */
-export function paperOf(image) {
+export function paperOf(
+  image                  ,
+)                                                     {
   const context = readingContext(PAPER_SAMPLE, PAPER_SAMPLE);
   context.drawImage(image, 0, 0, PAPER_SAMPLE, PAPER_SAMPLE);
   const { data } = context.getImageData(0, 0, PAPER_SAMPLE, PAPER_SAMPLE);
-  const counts = new Map();
+  const counts = new Map                ();
   let paper = -1;
   let most = 0;
   for (let at = 0; at < data.length; at += 4) {
-    const r = data[at];
-    const g = data[at + 1];
-    const b = data[at + 2];
+    const r = data[at]          ;
+    const g = data[at + 1]          ;
+    const b = data[at + 2]          ;
     // A nearly transparent pixel's channels say nothing, so all of them share one count.
-    const key = data[at + 3] < 128 ? -1 : (r << 16) | (g << 8) | b;
+    const key = (data[at + 3]          ) < 128 ? -1 : (r << 16) | (g << 8) | b;
     const count = (counts.get(key) ?? 0) + 1;
     counts.set(key, count);
     if (count > most) {
@@ -826,7 +928,7 @@ export function paperOf(image) {
   };
 }
 
-function pixels(image) {
+function pixels(image            ) {
   const width = "naturalWidth" in image ? image.naturalWidth : image.width;
   const height = "naturalHeight" in image ? image.naturalHeight : image.height;
   const context = readingContext(width, height);

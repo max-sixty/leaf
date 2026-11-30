@@ -1,10 +1,14 @@
-// Compiled from playback.ts by build/typescript.mjs; edit that file.
-/* Review pace changes wall time, never the recording clock or capture order.
+/* Compiled from playback.ts by build/typescript.mjs; edit that file. */ /* Review pace changes wall time, never the recording clock or capture order.
  * Explicit important intervals run at 0.35x; quiet intervals run at 3x.
  * Integrating at every boundary prevents a slow frame from jumping over an
  * important interval. Recorded pace uses no intervals and stays at 1x. */
 
-export function advancePlayback(time, elapsed, intervals = null) {
+
+export function advancePlayback(
+  time        ,
+  elapsed        ,
+  intervals                    = null,
+) {
   if (!intervals) return time + elapsed;
   while (elapsed > 0) {
     const active = intervals.find(([start, end]) => time >= start && time < end);
@@ -20,8 +24,8 @@ export function advancePlayback(time, elapsed, intervals = null) {
   return time;
 }
 
-export function mergeIntervals(intervals) {
-  const merged = [];
+export function mergeIntervals(intervals            ) {
+  const merged             = [];
   for (const [start, end] of intervals.toSorted((a, b) => a[0] - b[0])) {
     const previous = merged.at(-1);
     if (previous && start <= previous[1]) previous[1] = Math.max(previous[1], end);

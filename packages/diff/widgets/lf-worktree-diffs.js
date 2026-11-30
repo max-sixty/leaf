@@ -1,5 +1,4 @@
-// Compiled from lf-worktree-diffs.ts by build/typescript.mjs; edit that file.
-/* The collection's totals, drawn by an Effect UI component (runtime/effect-widget.js) from
+/* Compiled from lf-worktree-diffs.ts by build/typescript.mjs; edit that file. */ /* The collection's totals, drawn by an Effect UI component (runtime/effect-widget.js) from
  * the members' supplied scalars, never their rendered labels or patch text, and read
  * again as a revision's members connect. Unavailable snapshots stay apart from the
  * known totals. */
@@ -67,7 +66,7 @@ defineWidget("lf-worktree-diffs", WorktreeDiffs, {
     const known = members.filter(
       (member) => member.getAttribute("status") !== "unavailable",
     );
-    const sum = (attribute) =>
+    const sum = (attribute        ) =>
       known.reduce(
         (total, member) => total + Number(member.getAttribute(attribute) ?? 0),
         0,

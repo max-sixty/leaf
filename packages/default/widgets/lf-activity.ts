@@ -66,11 +66,7 @@ import { KeepInTab, OpenThread } from "/runtime/widget-services.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
-import {
-  loadMarkdown,
-  markdownReady,
-  markdownWords,
-} from "/runtime/lib/markdown.js";
+import { loadMarkdown, markdownReady, markdownWords } from "/runtime/lib/markdown.js";
 import { excerptWords } from "/runtime/lib/words.js";
 import type {
   CompleteUnion,
@@ -84,18 +80,13 @@ const NAME = 60;
 function nameById(id: string | null | undefined) {
   const element = id ? elementById(id) : null;
   if (!element) return id || "the page";
-  return (
-    excerptWords(nameOf(element), NAME) || `the ${addressableWord(element)}`
-  );
+  return excerptWords(nameOf(element), NAME) || `the ${addressableWord(element)}`;
 }
 
 // A comment's place: a passage, a drawing's part, a datum, or a design subject as
 // Threads names it; a whole element by where it is.
 function placeName(
-  anchor:
-    | CompleteUnion<NonNullable<ServedHistoryRow["anchor"]>>
-    | null
-    | undefined,
+  anchor: CompleteUnion<NonNullable<ServedHistoryRow["anchor"]>> | null | undefined,
   about: ServedHistoryRow["about"],
 ) {
   // A bare quote is cut inside its marks, so a long one still reads as a quote.
@@ -119,8 +110,7 @@ const named = (words: string) => quoted(excerptWords(words, NAME));
 // The thread's name in words (`nameOf`), read from the thread as
 // it stands now, as every way there is.
 const topicOf = (served: ServedHistoryRow["thread"]) => {
-  const thread =
-    served && readThreads().threads.find(({ id }) => id === served.id);
+  const thread = served && readThreads().threads.find(({ id }) => id === served.id);
   return thread ? excerptWords(nameOf(thread), 48) : "a thread";
 };
 
@@ -175,10 +165,7 @@ function describe(row: ServedHistoryRow): {
   switch (row.kind) {
     case "comment":
       if (row.emoji)
-        return thread(
-          `reacted ${row.emoji} on`,
-          placeName(row.anchor, row.about),
-        );
+        return thread(`reacted ${row.emoji} on`, placeName(row.anchor, row.about));
       if (row.holds) return thread("paused", nameById(row.holds));
       return thread(
         row.drawing && !row.excerpt ? "drew on" : "commented on",
@@ -279,30 +266,24 @@ const HoldRows = Mount.makeStream(
     Stream.unwrap(
       Effect.gen(function* () {
         const wakes = yield* Queue.sliding<undefined>(1);
-        const held: HeldReading<readonly ActivityRow[]> =
-          yield* Effect.acquireRelease(
-            Effect.sync(
-              () =>
-                new HeldReading<readonly ActivityRow[]>(
-                  host,
-                  () => [
-                    ...node.querySelectorAll(
-                      ".lf-activity-list, .lf-activity-empty",
-                    ),
-                  ],
-                  () => Queue.offerUnsafe(wakes, undefined),
-                ),
-            ),
-            (reading) => Effect.sync(reading.dispose),
-          );
+        const held: HeldReading<readonly ActivityRow[]> = yield* Effect.acquireRelease(
+          Effect.sync(
+            () =>
+              new HeldReading<readonly ActivityRow[]>(
+                host,
+                () => [
+                  ...node.querySelectorAll(".lf-activity-list, .lf-activity-empty"),
+                ],
+                () => Queue.offerUnsafe(wakes, undefined),
+              ),
+          ),
+          (reading) => Effect.sync(reading.dispose),
+        );
         return Stream.zipLatestWith(
           changes,
           Stream.fromQueue(wakes).pipe(Stream.prepend([undefined])),
           ({ current, shown }) => held.hold(current, shown) === current,
-        ).pipe(
-          Stream.filter(Boolean),
-          Stream.as(ActivityMessage.ShowCurrent()),
-        );
+        ).pipe(Stream.filter(Boolean), Stream.as(ActivityMessage.ShowCurrent()));
       }),
     ),
 );
@@ -476,8 +457,9 @@ defineWidget("lf-activity", Activity, {
     // What the tab kept last: a feed drawn again after it left the page opens as the
     // reader left it.
     const stored = keptInTab(element, "reading");
-    const kept: { open: boolean; shown: ActivityRow[]; label: string } | null =
-      stored ? JSON.parse(stored) : null;
+    const kept: { open: boolean; shown: ActivityRow[]; label: string } | null = stored
+      ? JSON.parse(stored)
+      : null;
     const history = readHistory();
     const ready = history.phase === "ready";
     // A failed parser import can retry on the next reading, including a return.

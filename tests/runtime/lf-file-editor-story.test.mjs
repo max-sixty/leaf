@@ -64,3 +64,67 @@ test("a lost receipt is settled by a read before sending later typing", () =>
       .expectNone();
     assert.equal(story.model.open.sent, null);
   }).pipe(Effect.scoped, Effect.runSync));
+
+test("returning focus after Retry tracks status button focus purely in the Model", () =>
+  Effect.gen(function* () {
+    const host = Equal.byReferenceUnsafe(document.createElement("lf-file-editor"));
+    const story = yield* Story.make(FileEditor, {
+      host,
+      bindings: [binding],
+      labels: { [binding]: base.label },
+      writable: true,
+      initialDrafts: {},
+    });
+    story.resolve(ReadFile, base);
+
+    // Fail a save so Retry stands visible.
+    story
+      .send(Msg.Typed({ binding, text: "Edited\n" }))
+      .resolve(KeepInTab, Component.noop)
+      .send(Msg.Rested({ binding, generation: 1 }))
+      .resolve(KeepInTab, Component.noop)
+      .keepPending(WaitForFile)
+      .fail(SaveFile, new Error("Offline."));
+    story
+      .resolve(KeepInTab, Component.noop)
+      .resolve(Announce, Component.noop)
+      .resolve(SayPreview, Component.noop);
+
+    // Focus Retry, press it, then blur before the read succeeds: Retry hides without
+    // stealing focus back to the editor.
+    story
+      .send(Msg.FocusedStatus({ control: "retry" }))
+      .send(Msg.RetryPressed())
+      .keepPending(ReadFile)
+      .send(Msg.BlurredStatus({ control: "retry" }))
+      .resolve(ReadFile, base);
+    story
+      .resolve(KeepInTab, Component.noop)
+      .resolve(KeepInTab, Component.noop)
+      .resolve(SayPreview, Component.noop);
+    assert.equal(story.model.returned, null);
+    assert.equal(story.model.statusFocus, null);
+
+    // Fail the follow-up save, keep focus on Retry until the next read succeeds:
+    // returned advances and tracked focus clears.
+    story.keepPending(WaitForFile).fail(SaveFile, new Error("Offline again."));
+    story
+      .resolve(KeepInTab, Component.noop)
+      .resolve(Announce, Component.noop)
+      .resolve(SayPreview, Component.noop);
+    story
+      .send(Msg.FocusedStatus({ control: "retry" }))
+      .send(Msg.RetryPressed())
+      .resolve(ReadFile, base);
+    story
+      .resolve(KeepInTab, Component.noop)
+      .resolve(KeepInTab, Component.noop)
+      .resolve(SayPreview, Component.noop);
+    assert.notEqual(story.model.returned, null);
+    assert.equal(story.model.statusFocus, null);
+    story
+      .keepPending(WaitForFile)
+      .resolve(SaveFile, { ...base, revision: "saved", text: "Edited\n" })
+      .resolve(KeepInTab, Component.noop)
+      .expectNone();
+  }).pipe(Effect.scoped, Effect.runSync));

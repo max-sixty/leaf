@@ -32,6 +32,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import type { Html } from "/vendor/effect-ui.js";
+import { afterCommit } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { textWidth as measure } from "/runtime/lib/text-width.js";
@@ -43,7 +44,7 @@ import {
   AXIS_LABEL_GAP as LABEL_GAP,
   AXIS_TICK_SPACING as TICK_SPACING,
 } from "/runtime/lib/time-axis.js";
-import type { Declared } from "../../../browser/runtime/base/preview-declaration.js";
+type Declared = ReturnType<NonNullable<Element["lfPreview"]>>;
 
 export type Tip = { readonly name: string; readonly detail: readonly string[] };
 type Bar = {
@@ -787,13 +788,8 @@ export function Timeline<Msg>(h: Html.H<Msg>, props: TimelineProps) {
 
 // Gestures -------------------------------------------------------------------------
 
-/** What a Mount that reads nodes outside its own waits for, as `Keys` does in
- *  effect-widget.ts: Effect UI starts a Mount once its first draw has committed, but
- *  hands it a later draw's args while it is still patching the nodes. The timeline's
- *  scroll waits for it, since the track's width follows the zoom the draw writes. */
-export const afterCommit = Effect.callback<void>((resume) => {
-  queueMicrotask(() => resume(Effect.void));
-});
+// Re-exported for sibling trace modules that import `afterCommit` from here.
+export { afterCommit };
 
 const Itself = Schema.Unknown.pipe(
   Schema.overrideToEquivalence(Equivalence.strictEqual),

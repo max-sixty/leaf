@@ -144,6 +144,7 @@ import { nextRender } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsOnEach } from "/runtime/lib/keeps.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { plainPress } from "/runtime/lib/keys.js";
+import { WaRadio, WaRadioGroup } from "/runtime/lib/wa-controls.js";
 
 const Depth = Schema.Literals(["skim", "read", "all"]);
 type Depth = typeof Depth.Type;
@@ -906,12 +907,6 @@ const DialPage = Mount.makeStream(
     ),
 );
 
-const WAGroup = Html.customElement({
-  tag: "wa-radio-group",
-  properties: { value: Depth },
-});
-const WARadio = Html.customElement({ tag: "wa-radio" });
-
 const plainClick = ({ button, alt, ctrl, meta, shift }: Html.PointerPayload) =>
   button === 0 && !alt && !ctrl && !meta && !shift;
 const reaim = (press: Html.PointerPayload) =>
@@ -1054,7 +1049,7 @@ const Dial = Html.component({
         }),
       )
       .children(
-        WAGroup(h)
+        WaRadioGroup(h)
           .attrs(offerAttributes("wa-radio-group", "lf-dial-depths lf-label-hidden"))
           .attr("label", "How much to show")
           .attr("name", h.props.groupName)
@@ -1065,7 +1060,7 @@ const Dial = Html.component({
           .on("click", reaim)
           .children(
             DEPTHS.map((name) =>
-              WARadio(h)
+              WaRadio(h)
                 .key(name)
                 .attrs(
                   offerAttributes("wa-radio", actionClass("word", "lf-dial-depth"), {

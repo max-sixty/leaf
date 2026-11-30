@@ -20,7 +20,7 @@ from playwright.sync_api import Page
 from leaf.source.data import PUBLICATION, source_file
 from leaf.source.render_checks import OUTSTANDING, wait_until_ready
 from leaf_dev.arms import environment
-from leaf_dev.browser import PANEL_THREAD, go_to_threads
+from leaf_dev.browser import PANEL_THREAD, go_to_threads, open_menu
 from leaf_dev.commands._bench.pages import WORD, document_text
 from leaf_dev.serving import ServedPage
 
@@ -1018,6 +1018,23 @@ def put_away_map(tab: Tab) -> None:
         tab.page.keyboard.press("Escape")
 
 
+def aim_at_about(tab: Tab) -> Goals:
+    """Put away the About this page an earlier sample opened, open the leaf's menu and
+    rest the pointer on its About row, so the reading times the press: what About
+    reads of the tab, and the source the page's server reads, drawn."""
+    put_away_about(tab)
+    open_menu(tab.page)
+    aim_at_press(tab, '.lf-fp-item[data-lf-row="inspection"]')
+    return {"painted": ("shows", [".lf-inspection-dialog", "Source captured"])}
+
+
+def put_away_about(tab: Tab) -> None:
+    if tab.page.evaluate(
+        "() => !!document.querySelector('.lf-inspection-dialog[open]')"
+    ):
+        tab.page.keyboard.press("Escape")
+
+
 # Every input, in the order a pass takes them. Those that open the panel's views or
 # add threads and to-dos to the page come after those on the page's own content, and
 # a selection after any revision, which the runtime holds back while the user's
@@ -1163,6 +1180,9 @@ INPUTS: dict[str, Input] = {
         after=400,
         needs=MARGIN_ROW,
         whole=True,
+    ),
+    "about": Input(
+        press, 4, aim_at_about, leave=put_away_about, paints=True, after=400, whole=True
     ),
     "draft": Input(
         type_letter, 20, open_draft, leave=drop_draft, each=False, after=60, needs="h1"

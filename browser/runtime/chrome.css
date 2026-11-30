@@ -1315,8 +1315,8 @@ html[data-lf-draw-mode] {
   .lf-preview[data-lf-face="excerpt"] {
     max-width: min(26rem, var(--lf-preview-span));
   }
-  /* A preview whose element draws what it shows stands unseen, so it still ends and
-     describes as any other (annotations/preview.js, `unseen`). */
+  /* A preview read inside a widget that draws its previews itself stands unseen, so it
+     still ends and describes as any other (annotations/preview.js, `draws-preview`). */
   .lf-preview[data-lf-face="unseen"] {
     visibility: hidden;
   }

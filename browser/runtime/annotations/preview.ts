@@ -29,7 +29,7 @@
      for each new presentation of the document while the preview stands, so the words
      follow the page, a thread's turn or a link's place, redrawn in place with no fade
      and left as they are where they come back the same: `{name, keys, detail, list,
-     at, about, excerpt, unseen}`, every field optional (module-previews.md). On a control its
+     at, about, excerpt}`, every field optional (module-previews.md). On a control its
      lines stand under the control's own name and keys, and its name replaces the
      accessible name where that says more than the face should; `keys` are presses the
      control's own chips leave out, as a grip's activation keys or the keys of a Go-to
@@ -39,8 +39,7 @@
      inside it, as a chart's point, which the preview stands above; `about` is what it
      is about, which it leaves in view as it does the box it stands by, as a margin
      entry's passage or a time's message; `excerpt` asks
-     for the face's room for a block of the page; `unseen` keeps the face from sight
-     for an element that draws what it shows itself; and `list` is items under the lines,
+     for the face's room for a block of the page; and `list` is items under the lines,
      `{items, more}`, as the threads standing at one place, of which the face shows as
      many as the room it is held to holds, and under them the words `more(count)` gives
      for the rest, as "and 26 more threads" (`fit`), where another preview's last line
@@ -94,10 +93,11 @@
    words Leaf itself says keep their italic (base/voice.js), as they do on every seat. A
    preview that quotes a block of the page, as a link's place does, takes the face's
    excerpt room (`data-lf-face="excerpt"`): the same type, colours and spacing, wider.
-   An element that draws its preview itself, as the dial hangs each depth's page under
-   its button, declares it `unseen` (`data-lf-face="unseen"`): the face stands and ends
-   as any other, Escape's first step and a screen reader's words on focus, and nobody
-   sees it.
+   A widget that draws its previews itself, as the dial hangs each depth's page under
+   its button, says so in its tag's declaration (`draws-preview`), and every preview
+   read inside it wears the face unseen (`data-lf-face="unseen"`): the face stands and
+   ends as any other, Escape's first step and a screen reader's words on focus, and
+   nobody sees it.
 
    One preview stands at a time, in one element: a hint popover (`popover="hint"`), in
    the top layer, so it stands over an open popover around its target, and a hint
@@ -177,7 +177,10 @@
 
    - A pointer resting on a target for `DWELL` shows its preview, fading in, and each
      target it reaches next waits its own `DWELL`, a neighbour in a row of controls
-     included. A target inside the element the standing preview declares it stands by
+     included. In a widget that draws its previews itself (`draws-preview`) the rest is
+     `SETTLE`, so the widget's drawing answers the pointer as promptly as a chart's
+     ring does, and a pointer only crossing the widget still shows nothing. A target
+     inside the element the standing preview declares it stands by
      (`at`), as each of the dial's depths stands its preview by the dial, reads at
      once and redraws the preview where it stands, so the reading changes under a face
      that holds still. What an element draws for the pointer at once, as a chart's
@@ -273,8 +276,12 @@
    see beside a key they hadn't reached for. Each target waits its own dwell, the next
    along a row included, as the user asked: showing the next at once after one had
    shown, as the platforms' tooltips do, named every control in a thread card's header
-   the pointer crossed on its way to the one it wanted. Leaving for nothing keeps the
-   preview `LINGER`, 200 ms, long enough to cross onto it.
+   the pointer crossed on its way to the one it wanted. A widget's own drawing waits
+   `SETTLE`, 80 ms, a hover-intent rest, since the user asked that what is part of an
+   element, as the dial's sheets are, answer the pointer at once, and a rest that short
+   still shows nothing to a pointer crossing the dial on its way elsewhere. The widget
+   declares it on its tag, which this module reads without running the widget.
+   Leaving for nothing keeps the preview `LINGER`, 200 ms, long enough to cross onto it.
    A finger's is the platform's long press, since a press let go sooner is a
    tap, which presses: Android's, as the user set it, and 500 ms where WebKit says
    nothing, UIKit's default for a long press. A preview says its words whole, wrapping
@@ -322,9 +329,12 @@
    could do, where the window's edge serves; placing it afresh at each new aim inside
    its element, which flipped a chart's preview between above and below its points
    four times in one sweep along a chart at the window's top; reading each target's
-   declaration as the pointer arrives, to show an `unseen` one at once, which ran every
-   widget's `lfPreview` for a pointer only passing over and replaced the reading a
-   chart's focus held, so the pointer crossing a focused chart took its ring away; and
+   declaration as the pointer arrives, to show at once one its widget draws, which ran
+   every widget's `lfPreview` for a pointer only passing over and replaced the reading a
+   chart's focus held, so the pointer crossing a focused chart took its ring away; the
+   dial drawing its sheets from the pointer's own events, beside this module's preview,
+   which left a second way to open and close them that Escape and a key typed into a
+   field during the dwell didn't reach, and showed them to a pointer only crossing; and
    keeping its top
    corner for a new aim, which held a three-line reading above a point to the one line
    between that corner and the point. */
@@ -343,6 +353,7 @@ import { userCaret } from "../dom/native-selection.js";
 import { pageScope } from "../dom/keyboard/register.js";
 import { notice } from "../transport/notifications.js";
 import { offlineInteractive } from "../state/context.js";
+import { declarationFor } from "../state/registry.js";
 import { watchPresentation, whenDocumentPresented } from "../state/semantic-state.js";
 import { plainPress } from "../lib/keys.js";
 import { labelWords } from "../lib/words.js";
@@ -401,7 +412,6 @@ type Reading = {
   at: Element | Box | null;
   about: Element | null;
   excerpt: boolean;
-  unseen: boolean;
   restates: boolean;
   declared: Preview | null;
 };
@@ -439,6 +449,7 @@ type Hold = {
 };
 
 const DWELL = 500;
+const SETTLE = 80;
 const LINGER = 200;
 const HOLD = 500;
 // Whether the engine says nothing as a touch press grows long: WebKit, which alone
@@ -446,7 +457,7 @@ const HOLD = 500;
 const holdsUntold = () => "GestureEvent" in window;
 // The timers above, for a reader outside the page that runs the page's clock past one
 // (check-api.js).
-export const PREVIEW_TIMERS = Object.freeze({ DWELL, LINGER, HOLD });
+export const PREVIEW_TIMERS = Object.freeze({ DWELL, SETTLE, LINGER, HOLD });
 
 // The one element every preview draws in.
 const tip = document.createElement("div");
@@ -937,7 +948,6 @@ function lines(
     at: declared?.at ?? null,
     about: declared?.about ?? null,
     excerpt: Boolean(declared?.excerpt),
-    unseen: Boolean(declared?.unseen),
     list,
     restates: false,
     declared,
@@ -1017,6 +1027,17 @@ function candidate(path: Iterable<EventTarget>): Element | null {
 }
 function* climb(node: Element) {
   for (let at = node as Element | null; at; at = renderedParent(at)) yield at;
+}
+// Whether `target` stands in a widget that draws its previews itself, as the nearest
+// widget's declaration around it says (`draws-preview`), read without running the
+// widget, so a pointer only passing over runs none of its code.
+function drawsPreview(target: Target) {
+  if (!isElement(target)) return false;
+  for (const at of climb(target)) {
+    const declared = declarationFor(at);
+    if (declared) return Boolean(declared["draws-preview"]);
+  }
+  return false;
 }
 // What previews from `node` outward on `route`, and where it stands.
 function readOutward(
@@ -1220,7 +1241,7 @@ function show(
   keeps(
     tip,
     "data-lf-face",
-    reading.unseen ? "unseen" : reading.excerpt ? "excerpt" : null,
+    drawsPreview(target) ? "unseen" : reading.excerpt ? "excerpt" : null,
   );
   keeps(tip, "data-lf-list", reading.list ? "" : null);
   // A hold whose place the next reading takes leaves its holder as `hide` would.
@@ -1999,12 +2020,15 @@ function point(
   } else {
     if (left) hide();
     dwelling = target;
-    dwell = setTimeout(() => {
-      dwelling = null;
-      if (pointing !== target) return;
-      rested = target;
-      show(target, "pointer", pointingRead, pointingAt);
-    }, DWELL);
+    dwell = setTimeout(
+      () => {
+        dwelling = null;
+        if (pointing !== target) return;
+        rested = target;
+        show(target, "pointer", pointingRead, pointingAt);
+      },
+      drawsPreview(target) ? SETTLE : DWELL,
+    );
   }
 }
 

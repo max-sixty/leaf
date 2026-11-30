@@ -94,7 +94,9 @@
  * minutes on each ⋯.
  *
  * The sheets are the dial's preview, drawn by the dial while Leaf keeps its own preview
- * face unseen (`unseen`, module-previews.md). Leaf's preview stands clear of the
+ * face unseen: the tag declares `draws-preview` (module-previews.md), which also has a
+ * resting pointer hang them after a short rest rather than a tooltip's dwell, since
+ * they are part of the dial, as the maintainer asked. Leaf's preview stands clear of the
  * controls on the page, so where a link sat under the dial a chart in it stood beside
  * the dial, away from the buttons it compares; hanging each sheet under its own button
  * is an exception to one preview face the maintainer chose. Leaf still opens and ends
@@ -792,7 +794,7 @@ const DialPage = Mount.makeStream(
             return { left: box.left - from, width: box.width };
           });
           send(Message.PreviewRead({ preview: { serial, depth, columns } }));
-          return { name: PREVIEWS[depth], unseen: true, at: host, serial };
+          return { name: PREVIEWS[depth], at: host, serial };
         };
         for (const radio of radios) {
           const depth = checkedDepth(radio.getAttribute("value"));

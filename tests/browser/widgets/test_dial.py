@@ -16,7 +16,7 @@ from render_harness import (
     resized,
 )
 
-from leaf.source.render_checks import one_frame
+from leaf.source.render_checks import one_frame, rendered
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -245,6 +245,35 @@ def test_pointing_at_a_depth_hangs_each_depth_s_page_under_its_button(
     page.keyboard.press("Escape")
     expect(panel).not_to_have_attribute("data-lf-open", "")
     expect(page.get_by_role("radio", name=re.compile("^Everything"))).to_be_focused()
+
+
+def test_the_sheets_hang_after_a_short_rest_and_a_pass_hangs_none(browser, serve):
+    """The sheets are part of the dial (`draws-preview`), so a pointer resting on a
+    depth hangs them after `SETTLE`, short of the `DWELL` a tooltip waits, and a pointer
+    only crossing the dial hangs none, however long the page's clock then runs
+    (annotations/preview.js)."""
+    page = open_page(clocked(browser), serve(DIAL_PAGE))
+    timers = page.evaluate("async () => (await window.__lfCheckApi()).PREVIEW_TIMERS")
+    assert timers["SETTLE"] < timers["DWELL"]
+    tip = page.locator(PREVIEW)
+    panel = page.locator(".lf-dial-hang-panel")
+    depths = page.locator("lf-dial .lf-dial-depth")
+    first, read, last = (depths.nth(i).bounding_box() for i in range(3))
+    y = read["y"] + read["height"] / 2
+    page.mouse.move(first["x"] - 40, y)
+    rendered(page)
+    page.clock.pause_at(page.evaluate("Date.now()") + 1)
+    page.mouse.move(last["x"] + last["width"] + 40, y, steps=12)
+    page.clock.run_for(timers["DWELL"])
+    assert not tip.evaluate("tip => tip.matches(':popover-open')")
+
+    page.mouse.move(read["x"] + read["width"] / 2, y)
+    assert not tip.evaluate("tip => tip.matches(':popover-open')")
+    page.clock.run_for(timers["SETTLE"])
+    assert tip.evaluate("tip => tip.matches(':popover-open')")
+    expect(tip).to_have_attribute("data-lf-face", "unseen")
+    page.clock.resume()
+    expect(panel).to_have_attribute("data-lf-open", "")
 
 
 def test_pointing_at_read_after_turning_to_skim_outlines_the_gaps(browser, serve):

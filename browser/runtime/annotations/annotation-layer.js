@@ -1,5 +1,4 @@
-// Compiled from annotation-layer.ts by build/typescript.mjs; edit that file.
-/* Whether the annotation layer shows.
+/* Compiled from annotation-layer.ts by build/typescript.mjs; edit that file. */ /* Whether the annotation layer shows.
 
    The annotation layer is everything Leaf draws over the page's content: the margin rows
    shown as pins, whatever they hold, the durable marks on commented passages, an open
@@ -38,18 +37,19 @@ import { notice } from "../transport/notifications.js";
 
 import { ANNOTATIONS_KEY } from "../state/restore-state.js";
 
+
 const hidden = signal(false);
-const watchers = new Set();
+const watchers                                 = new Set();
 
 export const annotationsHidden = () => hidden.value;
 
-export function watchAnnotations(watcher) {
+export function watchAnnotations(watcher                           ) {
   watchers.add(watcher);
 }
 
 // Go-to's row for the layer, which Go-to also declares to the page (leaf.js,
 // `directDestinations`), so the leaf's menu and a finger reach it as `g H` does.
-export const ANNOTATIONS_TOGGLE = {
+export const ANNOTATIONS_TOGGLE          = {
   id: "annotations.toggle",
   keys: ["Shift+h"],
   title: () => (hidden.value ? "show annotations" : "hide annotations"),
@@ -75,7 +75,7 @@ export const ANNOTATIONS_TOGGLE = {
   },
 };
 
-function setAnnotationsHidden(on) {
+function setAnnotationsHidden(on         ) {
   if (on === hidden.value) return;
   hidden.value = on;
   chromeRoot.toggleAttribute("data-lf-annotations-hidden", on);

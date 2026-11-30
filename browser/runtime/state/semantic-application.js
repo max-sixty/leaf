@@ -1,5 +1,4 @@
-// Compiled from semantic-application.ts by build/typescript.mjs; edit that file.
-/** One semantic root for accepted state, authored values, and ordered local attempts.
+/* Compiled from semantic-application.ts by build/typescript.mjs; edit that file. */ /** One semantic root for accepted state, authored values, and ordered local attempts.
  *
  * DOM capture transfers typed initial values; transport transfers complete admitted
  * readings. The existing pure folds derive every published projection synchronously.
@@ -39,6 +38,46 @@ import {
 import { PENDING } from "./thread/identity.js";
 import { kept, keptEach } from "./kept.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /* The lifecycle of one unresolved gesture, from the turn that makes it to the
  * publication that retires it.
  *
@@ -60,7 +99,7 @@ import { kept, keptEach } from "./kept.js";
  * `accepted:presented` and waits there for `release`, which its owner calls once
  * those regions have committed. A signal a state has no edge for leaves it where it
  * is, and `present` moves only actions. */
-const LIFECYCLE = {
+const LIFECYCLE                                                              = {
   sending: {
     accept: "accepted",
     refuse: "refused",
@@ -81,14 +120,18 @@ const LIFECYCLE = {
 
 // Still waiting for its POST's answer: the delivery queue's and the traffic ledger's
 // reading of the ledger.
-const SENDING = new Set(["sending", "sending:logged", "sending:presented"]);
+const SENDING                    = new Set([
+  "sending",
+  "sending:logged",
+  "sending:presented",
+]);
 // Drawn from the gesture, because no adopted reading holds its receipt.
-const DRAWN_LOCALLY = new Set(["sending", "accepted"]);
+const DRAWN_LOCALLY                    = new Set(["sending", "accepted"]);
 // The states `release` retires.
-const RELEASABLE = new Set(["accepted:presented", "refused"]);
+const RELEASABLE                    = new Set(["accepted:presented", "refused"]);
 // Gestures still waiting for a document pass: either locally drawn before their
 // receipt is logged, or logged in an adopted reading the page has not presented.
-const UNPRESENTED = new Set([
+const UNPRESENTED                    = new Set([
   "sending",
   "accepted",
   "sending:logged",
@@ -98,9 +141,30 @@ const UNPRESENTED = new Set([
 /** One unresolved gesture. `admitted` is the log's event for it, known from the
  * POST's answer or from a reading, whichever came first. */
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // The log's id for a gesture this tab sent: its ledger entry's while it stands, its
 // receipt's, the logged event carrying its attempt, once released.
-function admittedId(attempt, unresolved, events) {
+function admittedId(
+  attempt                           ,
+  unresolved                                   ,
+  events                             ,
+) {
   if (!attempt) return null;
   return (
     unresolved.find((entry) => entry.event.attempt === attempt)?.admitted?.id ??
@@ -110,7 +174,11 @@ function admittedId(attempt, unresolved, events) {
 }
 
 // `entry` after `signal`, or null once it leaves the ledger.
-function advance(entry, signal, admitted = null) {
+function advance(
+  entry             ,
+  signal        ,
+  admitted               = null,
+)                     {
   const action = entry.event.kind === "action";
   if (signal === "present" && !action) return entry;
   const state = LIFECYCLE[entry.state][signal];
@@ -119,16 +187,30 @@ function advance(entry, signal, admitted = null) {
   return { ...entry, state, admitted: entry.admitted ?? admitted };
 }
 
+
+
+
+
 /** The state the server serves (`served_state/state.schema.json`), whose type the
  * build generates. The server answers `active` and `browser` null only before a page's
  * first revision, when it serves no document a runtime could run in
  * (`http_routes.handle_get`), so every answer this runtime reads has both. The names below
  * select from it. */
 
+
+
+
+
 /** A server view with its basis, the transport identity, left off. */
+
 
 /** The selections `readObligations` publishes from a view's one list of obligation
  * records. */
+
+
+
+
+
 
 /** One row of On Me, On <agent> or Done, as `served_state.queues` serves it or this
  * tab places it: `owner` names the list. A row names its record by `id`, and `also`
@@ -136,22 +218,76 @@ function advance(entry, signal, admitted = null) {
  * obligation record before publication (`CurrentQueueItem`), which says where the item
  * stands: whether the agent has it in hand, and how a done one ended. */
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // An admitted entry as the folds read it, kept by the served entry (`state/kept.js`), so a
 // widget's fold can tell the entries in force on it unchanged by identity.
-const admittedEntry = keptEach((wire) => ({
-  coordinate: stateCoordinate(...wire.coordinate),
-  e: wire.event,
-  restated: wire.restated,
-  absorbed: wire.absorbed,
-  stands: wire.stands,
-  scope: wire.scope,
-  spec: wire.spec,
-  unit: wire.coordinate[1],
-  value: wire.value,
-}));
+const admittedEntry = keptEach(
+  (wire                                                       ) => ({
+    coordinate: stateCoordinate(...wire.coordinate),
+    e: wire.event,
+    restated: wire.restated,
+    absorbed: wire.absorbed,
+    stands: wire.stands,
+    scope: wire.scope,
+    spec: wire.spec,
+    unit: wire.coordinate[1],
+    value: wire.value,
+  }),
+);
 // The server classifies a view's page and thread entries alike under that revision's
 // registry, so every entry is one the view's widgets can draw.
-function normalizedProjection(projections) {
+function normalizedProjection(
+  projections                                                             ,
+) {
   const entries = [];
   const actionIds = [];
   const reportIds = [];
@@ -170,9 +306,13 @@ function normalizedProjection(projections) {
 // classify it at, an undo at its target's, or null where they classify none: what the
 // page's applied stamp counts (`records/projection/presentation.js`), and what `foldProjection`
 // keeps classified as terminal where the view draws nothing for it.
-function logCoverage(pageProjection, threadProjection, events) {
+function logCoverage(
+  pageProjection                                                ,
+  threadProjection                                              ,
+  events                  ,
+)             {
   if (!pageProjection || !threadProjection) return [];
-  const coordinates = new Map();
+  const coordinates                                 = new Map();
   for (const projection of [pageProjection, threadProjection])
     for (const entry of projection.entries)
       coordinates.set(entry.event.id, entry.coordinate);
@@ -190,15 +330,18 @@ function logCoverage(pageProjection, threadProjection, events) {
 }
 
 const NO_OBLIGATIONS = {
-  all: [],
-  user: [],
-  unanswered: [],
+  all: []                      ,
+  user: []                      ,
+  unanswered: []                      ,
 };
-const NO_WITHDRAWALS = [];
+const NO_WITHDRAWALS                    = [];
 
 // The widget an action concerns, or an undo of one: the only gestures that carry the
 // widget's word on whether its obligation is answered (`awaits`).
-const gestureWidget = ({ event, projection }) =>
+const gestureWidget = ({
+  event,
+  projection,
+}                                           )                =>
   event.kind === "action"
     ? event.widget
     : projection?.kind === "undo"
@@ -208,15 +351,17 @@ const gestureWidget = ({ event, projection }) =>
 // What this tab's gestures the log has yet to read say of each widget's obligation: the
 // word the newest of them carries, by widget. Kept by the gestures, so a publication
 // that moves none makes no new map.
-const gestureAnswers = kept((local) => {
-  const said = new Map();
-  for (const entry of local) {
-    const widget = gestureWidget(entry);
-    if (widget !== null && typeof entry.event.answered === "boolean")
-      said.set(widget, entry.event.answered);
-  }
-  return said;
-});
+const gestureAnswers = kept(
+  (local                        )                               => {
+    const said                       = new Map();
+    for (const entry of local) {
+      const widget = gestureWidget(entry);
+      if (widget !== null && typeof entry.event.answered === "boolean")
+        said.set(widget, entry.event.answered);
+    }
+    return said;
+  },
+);
 
 /* The admitted inventory owns membership. Whether a widget's obligation is answered is
  * the widget's own word, which its gesture carries (`awaits`), so a gesture this tab
@@ -229,24 +374,34 @@ const gestureAnswers = kept((local) => {
 // record, its widget's state, the verb it awaits, that widget's withdrawals and its
 // gestures' word, so a publication that moves one widget makes that widget's record
 // again and no other.
-const widgetObligation = keptEach((served, widget, verb, withdrawals, said) => {
-  // An undo of the answer carries the widget's word for the state after it, so the
-  // word, not the served record, says whether the answer still stands.
-  const item = said === undefined ? served : saidAnswered(served, said);
-  const { value, present } = obligationValue(widget, verb, item.answered);
-  const pendingValue =
-    widget.entries.some(({ e }) => e.action === verb && !Number.isInteger(e.seq)) ||
-    withdrawals.some(({ e }) => e.action === verb || e.id === item.answer?.event?.id);
-  const answer = present
-    ? { value, event: pendingValue ? null : (item.answer?.event ?? null) }
-    : null;
-  return { ...item, answer };
-});
+const widgetObligation = keptEach(
+  (
+    served                                                           ,
+    widget              ,
+    verb        ,
+    withdrawals                            ,
+    said                     ,
+  )                   => {
+    // An undo of the answer carries the widget's word for the state after it, so the
+    // word, not the served record, says whether the answer still stands.
+    const item = said === undefined ? served : saidAnswered(served, said);
+    const { value, present } = obligationValue(widget, verb, item.answered);
+    const pendingValue =
+      (widget.entries                  ).some(
+        ({ e }) => e.action === verb && !Number.isInteger(e.seq),
+      ) ||
+      withdrawals.some(({ e }) => e.action === verb || e.id === item.answer?.event?.id);
+    const answer = present
+      ? { value, event: pendingValue ? null : (item.answer?.event ?? null) }
+      : null;
+    return { ...item, answer };
+  },
+);
 
 // A served widget record as the widget's gesture leaves it: answered, or open on the
 // user again where the server had it answered. One the server withdrew stays withdrawn,
 // and an open one keeps its next actor, which only the log decides.
-const saidAnswered = (item, said) => {
+const saidAnswered =                             (item   , said         )    => {
   if (item.state === "done" && item.outcome !== "done") return item;
   if (said)
     return {
@@ -272,17 +427,17 @@ const saidAnswered = (item, said) => {
 /** @param said what this tab's gestures say of each widget's obligation
  *   (`gestureAnswers`) */
 function normalizedObligations(
-  obligations,
-  widgets,
-  descriptors,
-  pendingWithdrawals,
-  said,
-) {
+  obligations                                     ,
+  widgets                                     ,
+  descriptors                                 ,
+  pendingWithdrawals                                                         ,
+  said                              ,
+)                  {
   const withdrawing = Map.groupBy(
     pendingWithdrawals.values(),
     (withdrawal) => withdrawal.e.widget,
   );
-  const all = (obligations ?? []).map((item) => {
+  const all = (obligations ?? []).map((item)                   => {
     if (!hasObligationSource(item, "widget")) return item;
     const sourceId = item.source.id;
     const widget = widgets.get(sourceId);
@@ -302,29 +457,33 @@ function normalizedObligations(
   };
 }
 
-const NO_QUEUES = { on_user: [], on_agent: [], done: [] };
+const NO_QUEUES             = { on_user: [], on_agent: [], done: [] };
 
 // Each obligation by its id, indexed as the reading arrives, so a reader asking for one
 // does no walk of its own.
-const obligationIndex = kept((all) => new Map(all.map((item) => [item.id, item])));
+const obligationIndex = kept(
+  (all                             ) => new Map(all.map((item) => [item.id, item])),
+);
 // The thread each name names and the threads about each element, indexed as the
 // threads arrive, so a reader asking any of them does no walk of its
 // own. The names index holds a thread's place in the list rather than the record, so
 // a record has one home and sharing the index against the last reading compares
 // numbers.
-const threadIndex = kept((threads) => {
-  const placeOf = new Map(threads.map((thread, index) => [thread, index]));
-  return {
-    named: new Map(
-      [...threadNames(threads)].map(([name, thread]) => [name, placeOf.get(thread)]),
-    ),
-    bySection: threadsBySection(threads),
-  };
-});
+const threadIndex = kept(
+  (threads                                                         ) => {
+    const placeOf = new Map(threads.map((thread, index) => [thread, index]));
+    return {
+      named: new Map(
+        [...threadNames(threads)].map(([name, thread]) => [name, placeOf.get(thread) ]),
+      ),
+      bySection: threadsBySection(threads),
+    };
+  },
+);
 // The strongest workflow serving each record, the first in the published order, which
 // a record's row reads.
-const servingIndex = kept((workflows) => {
-  const serving = new Map();
+const servingIndex = kept((workflows                     ) => {
+  const serving                        = new Map();
   for (const workflow of workflows)
     if (workflow.obligation !== null && !serving.has(workflow.obligation))
       serving.set(workflow.obligation, workflow);
@@ -333,36 +492,55 @@ const servingIndex = kept((workflows) => {
 
 // A pending undo with the id the log gave its target, kept by both, so the folds can
 // tell it unchanged by identity.
-const pendingUndo = keptEach((projection, targetId) => ({ ...projection, targetId }));
+const pendingUndo = keptEach(
+  (
+    projection                                              ,
+    targetId               ,
+  ) => ({ ...projection, targetId }),
+);
 
 // The steps of `derive` that read the whole page, each a function of the arguments it
 // is kept by and nothing else (`createSemanticApplication`).
-const shownView = (served) =>
+const shownView = (served                        )                  =>
   served ? (({ basis: _basis, ...rest }) => rest)(served) : null;
-const admittedProjection = (pageProjection, threadProjection) =>
-  normalizedProjection([pageProjection, threadProjection]);
-const classifiedIdsOf = (admitted) => new Set(admitted.entries.map(({ e }) => e.id));
-const projectionOf = (admitted, coverage, ...pendingEntries) =>
-  foldProjection({ ...admitted, coverage, pendingEntries });
-const threadsOf = (threads, ...gestures) => foldThreads(threads ?? [], gestures);
+const admittedProjection = (
+  pageProjection                                                ,
+  threadProjection                                              ,
+) => normalizedProjection([pageProjection, threadProjection]);
+const classifiedIdsOf = (admitted                                         ) =>
+  new Set(admitted.entries.map(({ e }) => e.id));
+const projectionOf = (
+  admitted                                         ,
+  coverage                                ,
+  ...pendingEntries
+) => foldProjection({ ...admitted, coverage, pendingEntries });
+const threadsOf = (
+  threads                               ,
+  ...gestures
+) => foldThreads(threads ?? [], gestures);
 
 /** Attribute-set owners depend on the members their total render paints, as well
  * as on the selected ids. Capture supplies authored parentage; the complete
  * position fold supplies current parentage for declared descendants. Flat creates
  * supply additional members to their creator without becoming widget owners. */
-function currentWidgetRelations(descriptors, widgets, desired) {
+function currentWidgetRelations(
+  descriptors                                 ,
+  widgets                                     ,
+  desired                                              ,
+) {
   const parents = new Map(
     [...descriptors].map(([id, descriptor]) => [id, descriptor.parent?.id]),
   );
-  const owners = new Map();
-  const memberships = new Map();
+  const owners                           = new Map();
+  const memberships                                        = new Map();
   // An owner's members under one attribute, which the first pass gave every owner.
-  const members = (owner, attr) => memberships.get(owner)[attr];
+  const members = (owner        , attr        ) =>
+    (memberships.get(owner)                            )[attr]            ;
   for (const [id, widget] of widgets) {
     for (const [verb, spec] of widget.specs) {
       const record = spec.record;
       if (record?.kind === "attribute") {
-        const named = owners.get(record.attr) ?? new Set();
+        const named = owners.get(record.attr) ?? new Set        ();
         named.add(id);
         owners.set(record.attr, named);
         const slots = memberships.get(id) ?? {};
@@ -405,19 +583,25 @@ function currentWidgetRelations(descriptors, widgets, desired) {
  * for every update the server listed open in its thread, and the resend a refused one
  * leaves. Nothing here selects a list again. */
 // Each served item's row, kept by the item and the record it carries (`state/kept.js`).
-const recordRow = keptEach((item, obligation) => ({
+const recordRow = keptEach((item           , obligation                  ) => ({
   ...item,
   obligation,
 }));
 // A row with the strongest workflow serving its record, the first in the published
 // order.
-const servedRow = keptEach((item, workflow) => ({
+const servedRow = keptEach(                  (item   , workflow                 ) => ({
   ...item,
   workflow,
 }));
 
 /** @param record each of `items` by its id */
-function localQueues(served, workflows, items, local, record) {
+function localQueues(
+  served            ,
+  workflows                     ,
+  items                 ,
+  local                             ,
+  record                                       ,
+) {
   const inventoryAt = new Map(items.all.map((item, at) => [item.id, at]));
   // The threads holding a send this tab has in flight.
   const sentIn = new Set(
@@ -429,7 +613,7 @@ function localQueues(served, workflows, items, local, record) {
         : [],
     ),
   );
-  const obligationOf = (item) => {
+  const obligationOf = (item           ) => {
     const current = record.get(item.id);
     if (!current) throw new Error(`Queue item ${item.id} names no obligation`);
     return current;
@@ -437,7 +621,7 @@ function localQueues(served, workflows, items, local, record) {
   // Whether an item the server listed as open still stands open in this tab: a
   // record still on the list's side, unless it is an update in a thread this tab has
   // sent to since, whose own record stands for it.
-  const standsOpen = (item) => {
+  const standsOpen = (item           ) => {
     const current = obligationOf(item);
     return (
       current.next_actor === item.owner &&
@@ -449,21 +633,22 @@ function localQueues(served, workflows, items, local, record) {
     );
   };
   // Whether an item the server listed as done stands open again in this tab.
-  const reopened = (item) =>
+  const reopened = (item           ) =>
     obligationOf(item).state !== "done" && obligationOf(item).next_actor === item.owner;
   // Whether an item the server listed as open has ended in this tab.
-  const endedHere = (item) => obligationOf(item).state === "done";
+  const endedHere = (item           ) => obligationOf(item).state === "done";
   // A row carries this tab's record of its obligation.
-  const current = (item) => recordRow(item, obligationOf(item));
-  const reopenedFor = (owner) =>
+  const current = (item           )                   =>
+    recordRow(item, obligationOf(item));
+  const reopenedFor = (owner                  ) =>
     served.done.filter((item) => item.owner === owner && reopened(item));
   // A record this tab published, as the row the server would list it under.
-  const localRow = (item) => {
-    const source = item.source;
+  const localRow = (item                  )                   => {
+    const source = item.source                                              ;
     return current({
       kind: "update",
       id: item.id,
-      owner: item.next_actor,
+      owner: item.next_actor                    ,
       subject: source.subject,
       thread: item.thread,
       also: [],
@@ -476,7 +661,8 @@ function localQueues(served, workflows, items, local, record) {
       ...local.filter((item) => item.next_actor === "user").map(localRow),
     ].toSorted(
       (a, b) =>
-        onUserRank(a) - onUserRank(b) || inventoryAt.get(a.id) - inventoryAt.get(b.id),
+        onUserRank(a) - onUserRank(b) ||
+        inventoryAt.get(a.id)  - inventoryAt.get(b.id) ,
     ),
     on_agent: [
       ...served.on_agent
@@ -501,16 +687,16 @@ function localQueues(served, workflows, items, local, record) {
  * is owed, one per thread for the newest, as the server's reply to the newest answers
  * every message before it; and the resend each refused message or widget move leaves.
  * Each local workflow names the record it serves. */
-function localUpdates(workflows) {
-  const newest = new Map();
+function localUpdates(workflows                     ) {
+  const newest                               = new Map();
   for (const workflow of workflows)
     if (workflow.local && workflow.state !== "blocked")
       newest.set(workflow.thread, workflow);
-  const records = [];
-  const named = workflows.map((workflow) => {
+  const records                     = [];
+  const named = workflows.map((workflow)           => {
     if (!workflow.local) return workflow;
     const refused = workflow.state === "blocked";
-    const owner = refused ? workflow : newest.get(workflow.thread);
+    const owner = refused ? workflow : newest.get(workflow.thread) ;
     const id = `update:${owner.id}`;
     if (owner === workflow)
       records.push({
@@ -539,7 +725,26 @@ function localUpdates(workflows) {
 
 // The order the server lists On Me in: obligations, then updates to send again;
 // records of a kind among themselves in the order the view's inventory holds them.
-const onUserRank = (item) => (item.kind === "update" ? 1 : 0);
+const onUserRank = (item           ) => (item.kind === "update" ? 1 : 0);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // Every widget's share of the root's action entries and threads, grouped once per
 // publication rather than filtered from the whole projection by each widget. The
@@ -549,10 +754,10 @@ const onUserRank = (item) => (item.kind === "update" ? 1 : 0);
 // history to its thread markup, and widget ids are unique across both, so filtering
 // again by the event's authored revision would discard carried decisions from an
 // earlier revision.
-function widgetIndex(root) {
+function widgetIndex(root              )              {
   const projection = root.effective.projection;
-  const byWidget = new Map();
-  const group = (widget) => {
+  const byWidget                           = new Map();
+  const group = (widget        ) => {
     let entries = byWidget.get(widget);
     if (!entries) byWidget.set(widget, (entries = { desired: [], undo: [] }));
     return entries;
@@ -562,7 +767,7 @@ function widgetIndex(root) {
   for (const { event } of root.effective.view?.undo ?? [])
     if (event.kind === "action" && !projection.pendingWithdrawals.has(event.id))
       group(event.widget).undo.push(event);
-  const heldBy = new Map();
+  const heldBy                      = new Map();
   for (const thread of root.effective.thread.collection.threads)
     if (
       !thread.resolved &&
@@ -574,10 +779,10 @@ function widgetIndex(root) {
   return { byWidget, heldBy };
 }
 
-const NO_ENTRIES = { desired: [], undo: [] };
+const NO_ENTRIES                = { desired: [], undo: [] };
 
 // The parts of the root any widget's reading draws from (`widgetInputs`).
-const widgetParts = (root, index) => ({
+const widgetParts = (root              , index             ) => ({
   descriptors: root.document.descriptors,
   states: root.document.registry.$states,
   widgets: root.effective.widgets,
@@ -588,7 +793,10 @@ const widgetParts = (root, index) => ({
 });
 
 // Everything one widget's reading draws from those parts, each by identity.
-function widgetInputs(parts, { id, tag }) {
+function widgetInputs(
+  parts                                ,
+  { id, tag }                  ,
+) {
   return {
     registered: parts.descriptors.get(id),
     states: parts.states[tag],
@@ -601,7 +809,10 @@ function widgetInputs(parts, { id, tag }) {
   };
 }
 
-function widgetReading(inputs, descriptor) {
+function widgetReading(
+  inputs                                 ,
+  descriptor                  ,
+) {
   const currentDescriptor =
     JSON.stringify(inputs.registered) === JSON.stringify(descriptor);
   // A live revision connects and prepares replacement nodes before their complete
@@ -646,7 +857,16 @@ function widgetReading(inputs, descriptor) {
   };
 }
 
-export function createSemanticApplication({ presentation } = {}) {
+
+
+
+
+
+
+
+export function createSemanticApplication({
+  presentation,
+}                                           = {}) {
   // The fold, and each step of it that reads the whole page, run again only where an
   // argument it is given changed (`state/kept.js`). A step left alone hands back what it made
   // last time, which the publisher has shared before and so need not compare again
@@ -669,29 +889,29 @@ export function createSemanticApplication({ presentation } = {}) {
       registry: { $states: {} },
       authored: new Map(),
       descriptors: new Map(),
-    },
-    authoritative: null,
-    unresolved: [],
+    }                    ,
+    authoritative: null                             ,
+    unresolved: []                 ,
     // The entries that left the ledger once a reading logged them. Each stays until the
     // first reading adopted after a document pass drew its receipt (`drawn`), so its
     // thread stays gestured through that pass, a failed one and its retry included, as
     // it was while the ledger held it.
-    settled: [],
+    settled: []                 ,
     // Content versions this tab has marked read and the log has not yet answered for.
     // Marking read is bookkeeping, not a gesture, so it has no place in the ordered
     // `unresolved` ledger; each leaves once the answer carrying it is applied.
-    markingRead: [],
+    markingRead: []                    ,
     phase: "waiting",
     // How the server answered the page's latest read: not yet (`waiting`), with a
     // reading the page adopted (`reached`), with nothing (`unreachable`, or `refused`
     // where it refused this tab's key), with an error of its own (`faulted`, whose
     // words `fault` keeps), or with one the page could not apply (`broken`). It is
     // what the page's status says about the server, and no semantic epoch.
-    reach: { reach: "waiting" },
+    reach: { reach: "waiting" }         ,
     hostAvailable: true,
     data: {
-      version: null,
-      sources: {},
+      version: null                 ,
+      sources: {}                                 ,
     },
     effective: derive(
       {
@@ -719,20 +939,20 @@ export function createSemanticApplication({ presentation } = {}) {
   // The attempts of `settled` and of the ledger whose receipts a document pass has drawn
   // (`present`). A settled entry among them leaves `settled` with the next adoption,
   // since a publication of its own would repaint the threads to show nothing new.
-  const drawn = new Set();
+  const drawn              = new Set();
   let publicationDepth = 0;
-  let activePresentation = null;
+  let activePresentation                                         = null;
 
   if (presentation) presentation.seal(presentation.begin());
 
   function derive(
-    document,
-    state,
-    unresolved,
-    settled,
-    markingRead,
-    phase,
-    hostAvailable,
+    document                  ,
+    state                           ,
+    unresolved               ,
+    settled               ,
+    markingRead                  ,
+    phase        ,
+    hostAvailable         ,
   ) {
     const events = state?.events ?? [];
     const local = unresolved.filter((entry) => DRAWN_LOCALLY.has(entry.state));
@@ -756,12 +976,12 @@ export function createSemanticApplication({ presentation } = {}) {
     // the id the log gave it, or as a pending action by the rule above, and withdraws
     // it under the id it draws under, so a target the log has answered but no reading
     // holds yet goes by its pending id.
-    const drawsAction = (e) => {
+    const drawsAction = (e                      ) => {
       const descriptor = document.descriptors.get(e.widget);
       const state = descriptor && stampedState(document.registry, descriptor.tag, e);
       return Boolean(state && sameStateDefinition(e.meaning.state, state.definition));
     };
-    const localProjections = local.flatMap((entry) => {
+    const localProjections = local.flatMap((entry)                      => {
       const projection = entry.projection;
       if (!projection) return [];
       if (projection.kind !== "undo")
@@ -782,7 +1002,7 @@ export function createSemanticApplication({ presentation } = {}) {
     // of them the page still holds, so their inventory waits for that reading.
     const ready = phase === "ready";
     // The ledger's thread gestures, in the order the user made them.
-    const gestures = local.flatMap(({ event, thread, namedParent }) =>
+    const gestures = local.flatMap(({ event, thread, namedParent })                  =>
       thread
         ? [thread]
         : event.kind === "resolve" || event.kind === "unresolve"
@@ -816,7 +1036,7 @@ export function createSemanticApplication({ presentation } = {}) {
     // action in the thread whose markup froze its widget; a page widget's action stands
     // in none.
     const named = threadNames(folded);
-    const threadOfEntry = ({ event, thread: drawn, namedParent }) => {
+    const threadOfEntry = ({ event, thread: drawn, namedParent }             ) => {
       const drawnIn = drawn && named.get(drawn.id)?.id;
       if (drawnIn) return drawnIn;
       switch (event.kind) {
@@ -850,7 +1070,7 @@ export function createSemanticApplication({ presentation } = {}) {
     // closes changes in the reading that logs the answer, and the gesture concerns it
     // from that reading on.
     const logged = state?.browser.thread_memberships ?? {};
-    const threadsOfEntry = (entry) => {
+    const threadsOfEntry = (entry             )                    => {
       const filed = entry.admitted ? logged[entry.admitted.id] : undefined;
       if (filed) return filed;
       const { event } = entry;
@@ -864,7 +1084,7 @@ export function createSemanticApplication({ presentation } = {}) {
       return thread ? [thread] : [];
     };
     // A refused send or move is the user's to retry from the thread it stood in.
-    const recovery = new Map();
+    const recovery                      = new Map();
     for (const entry of refused) {
       if (!isTurnEvent(entry.event) && entry.event.kind !== "action") continue;
       const thread = threadOfEntry(entry);
@@ -874,7 +1094,7 @@ export function createSemanticApplication({ presentation } = {}) {
     // record it serves once `localUpdates` publishes it. A widget move owes no answer
     // until the server has read it, so only a refused one publishes a record: the
     // resend it leaves.
-    const localWorkflow = (entry, rejected) => {
+    const localWorkflow = (entry             , rejected         )                  => {
       const turn = isTurnEvent(entry.event) ? entry.thread : null;
       const thread = threadOfEntry(entry);
       const subject =
@@ -884,7 +1104,10 @@ export function createSemanticApplication({ presentation } = {}) {
             ? { kind: "widget", id: entry.event.widget }
             : null;
       if (!subject) return null;
-      const common = {
+      const common
+
+
+        = {
         id: `${rejected ? "rejected" : "pending"}:${entry.event.attempt}`,
         seq: entry.order,
         input: turn?.id ?? entry.localId,
@@ -948,7 +1171,7 @@ export function createSemanticApplication({ presentation } = {}) {
           : [],
       ),
     );
-    const obligated = folded.map((thread) => {
+    const obligated = folded.map((thread)         => {
       const retry = recovery.get(thread.id);
       if (retry && !(thread.attention && servedUsers.has(thread.attention)))
         return { ...thread, attention: `update:${retry}` };
@@ -963,7 +1186,7 @@ export function createSemanticApplication({ presentation } = {}) {
     // The records this tab's sends publish join the served inventory once it is read.
     const localRecords = ready ? sends.records : [];
     const all = [...servedItems.all, ...localRecords];
-    const items = {
+    const items                  = {
       all,
       user: [
         ...servedItems.user,
@@ -990,10 +1213,12 @@ export function createSemanticApplication({ presentation } = {}) {
       obligationsById,
     );
     const serving = servingIndex(workflows);
-    const contextual = (items) =>
+    const contextual =                                                    (
+      items     ,
+    ) =>
       items.map((item) => {
         const workflow = serving.get(item.id) ?? null;
-        return servedRow(item, workflow);
+        return servedRow(item, workflow)                                     ;
       });
     const queues = {
       phase,
@@ -1034,9 +1259,9 @@ export function createSemanticApplication({ presentation } = {}) {
     };
   }
 
-  function publish(changes) {
+  function publish(changes                         ) {
     const prior = publisher.peek();
-    const next = { ...prior, ...changes };
+    const next = { ...prior, ...changes }                  ;
     // The folds read the server's reading as the root holds it, so each record the new
     // answer left alone is the very object they read last time, and the readings kept
     // by the records they read (`readThreadRecords`) keep it too.
@@ -1082,7 +1307,7 @@ export function createSemanticApplication({ presentation } = {}) {
   }
 
   // An answer taken, read through, or activated before the one already adopted.
-  const overtaken = (state) => {
+  const overtaken = (state                    ) => {
     const prior = publisher.peek().authoritative;
     return Boolean(
       prior &&
@@ -1094,7 +1319,10 @@ export function createSemanticApplication({ presentation } = {}) {
 
   // An answer this document can take on with `revision` showing: not overtaken, and
   // holding a view of the revision that would be current.
-  const adoptable = (state, candidate) => {
+  const adoptable = (
+    state                    ,
+    candidate                                  ,
+  ) => {
     const prior = publisher.peek();
     if (overtaken(state)) return false;
     const revision =
@@ -1115,10 +1343,10 @@ export function createSemanticApplication({ presentation } = {}) {
   const unresolvedPart = publisher.select((root) => root.unresolved);
   const eventsPart = publisher.select((root) => root.authoritative?.events ?? []);
   const widgetsPart = publisher.select((root) => root.effective.widgets);
-  const entry = (attempt) =>
+  const entry = (attempt        ) =>
     unresolvedPart.read().find((item) => item.event.attempt === attempt);
-  const ledgerAndLog = () => [unresolvedPart.read(), eventsPart.read()];
-  const update = (attempt, change) =>
+  const ledgerAndLog = () => [unresolvedPart.read(), eventsPart.read()]         ;
+  const update = (attempt        , change                                     ) =>
     publish({
       unresolved: publisher
         .peek()
@@ -1129,8 +1357,8 @@ export function createSemanticApplication({ presentation } = {}) {
   // The ledger after `signal` reaches each attempt `admitted` names, with the log's
   // event for it (or null), the entries that left, with that event, and whether any
   // entry moved. The caller publishes it.
-  const transition = (signal, admitted) => {
-    const left = [];
+  const transition = (signal        , admitted                           ) => {
+    const left                = [];
     let moved = false;
     const unresolved = publisher.peek().unresolved.flatMap((item) => {
       if (!admitted.has(item.event.attempt)) return [item];
@@ -1143,10 +1371,10 @@ export function createSemanticApplication({ presentation } = {}) {
     return { unresolved, left, moved };
   };
   // Each receipt among `events`, by the attempt it carries.
-  const byAttempt = (events) =>
+  const byAttempt = (events                  )                            =>
     new Map(
       events.flatMap((receipt) =>
-        receipt.attempt ? [[receipt.attempt, receipt]] : [],
+        receipt.attempt ? [[receipt.attempt, receipt]         ] : [],
       ),
     );
 
@@ -1156,7 +1384,7 @@ export function createSemanticApplication({ presentation } = {}) {
     // Version comparison receives a server projection already interpreted through the
     // requested revision's registry. Keep that admitted spec on the wire; the current
     // document contract must not reinterpret historical events.
-    projectDocument(projection) {
+    projectDocument(projection                                      ) {
       return foldProjection({
         ...normalizedProjection([projection]),
         pendingEntries: [],
@@ -1169,12 +1397,12 @@ export function createSemanticApplication({ presentation } = {}) {
     // A widget's reading, recomputed only when one of the parts it draws moves. A
     // publication that moves none of the parts any widget draws reads no widget, and
     // one about another widget costs each widget a comparison.
-    selectWidget(descriptor) {
-      let inputs = null;
-      let reading;
+    selectWidget(descriptor                  ) {
+      let inputs                                         = null;
+      let reading                                  ;
       return publisher.select((from) => {
         const next = widgetInputs(from, descriptor);
-        const keys = Object.keys(next);
+        const keys = Object.keys(next)                         ;
         const prior = inputs;
         if (prior && keys.every((key) => next[key] === prior[key])) return reading;
         inputs = next;
@@ -1182,20 +1410,20 @@ export function createSemanticApplication({ presentation } = {}) {
       }, parts);
     },
     entry,
-    identify(revision, stamp = null, live = false) {
+    identify(revision               , stamp                = null, live = false) {
       return publish({
         document: { ...publisher.peek().document, revision, stamp, live },
       });
     },
-    setHostAvailable(hostAvailable) {
+    setHostAvailable(hostAvailable         ) {
       return publish({ hostAvailable });
     },
-    markRead(items) {
+    markRead(items                  ) {
       return publish({
         markingRead: [...publisher.peek().markingRead, ...items],
       });
     },
-    settleMarkRead(items) {
+    settleMarkRead(items                  ) {
       const remaining = publisher
         .peek()
         .markingRead.filter(
@@ -1206,15 +1434,15 @@ export function createSemanticApplication({ presentation } = {}) {
         );
       return publish({ markingRead: remaining });
     },
-    captureDocument(document) {
+    captureDocument(document                  ) {
       if (publisher.peek().authoritative)
         throw new Error("an admitted document changes only through adopt");
       return publish({ document });
     },
-    setPhase(phase) {
+    setPhase(phase        ) {
       return publish({ phase });
     },
-    setReach(reach) {
+    setReach(reach       ) {
       const now = publisher.peek();
       if (now.reach.reach === reach.reach && now.reach.fault === reach.fault)
         return now;
@@ -1223,7 +1451,7 @@ export function createSemanticApplication({ presentation } = {}) {
     // Source revisions are digests with no order, so a reading's data is ordered by
     // the moment the server took it: an answer taken before the one already accepted
     // is older, whichever order the two arrive in.
-    acceptData(data, taken) {
+    acceptData(data                     , taken        ) {
       if (taken < dataTaken) return false;
       dataTaken = taken;
       if (data.version === publisher.peek().data.version) return false;
@@ -1236,7 +1464,10 @@ export function createSemanticApplication({ presentation } = {}) {
     // touched. One definition read from two places, because two would be one edit away
     // from a document patched to a revision the answer it was patched for declines to
     // speak for.
-    canAdopt(state, document = null) {
+    canAdopt(
+      state                    ,
+      document                                   = null,
+    ) {
       return adoptable(state, document);
     },
     // Whether an answer is older than the one adopted, whichever revision it would
@@ -1249,7 +1480,7 @@ export function createSemanticApplication({ presentation } = {}) {
     // state holding no view of the revision the document now shows — an empty
     // projection, indistinguishable for many widgets from their authored condition,
     // so the second publication changes nothing and never reaches them.
-    adopt(state, document = null) {
+    adopt(state                    , document                          = null) {
       const prior = publisher.peek();
       if (!adoptable(state, document)) return false;
       const authoritative = state;
@@ -1275,10 +1506,10 @@ export function createSemanticApplication({ presentation } = {}) {
       return true;
     },
     enqueue(
-      event,
-      timestamp,
-      plainText = event.text ?? event.emoji ?? "",
-      launching = false,
+      event         ,
+      timestamp        ,
+      plainText         = event.text ?? event.emoji ?? "",
+      launching          = false,
     ) {
       if (entry(event.attempt)) return null;
       const before = publisher.peek();
@@ -1315,7 +1546,7 @@ export function createSemanticApplication({ presentation } = {}) {
             : event.detail[spec.unit]
           : null;
       const localOrder = ++order;
-      const projection =
+      const projection                           =
         event.kind === "undo" &&
         target &&
         isProjectionEntry(target) &&
@@ -1369,12 +1600,15 @@ export function createSemanticApplication({ presentation } = {}) {
     // carries the word to the log (`awaits`). An undo speaks for the widget of the
     // action it takes back, found where this tab holds it: drawn, still sending, or in
     // the log. A gesture that concerns no widget that asks carries nothing.
-    answer(attempt, read) {
+    answer(
+      attempt        ,
+      read                                                             ,
+    ) {
       const root = publisher.peek();
       const held = entry(attempt);
       if (!held) return;
       const { event } = held;
-      const actedOn = () => {
+      const actedOn = ()                                                   => {
         if (event.kind === "action") return { widget: event.widget, origin: null };
         if (event.kind !== "undo") return null;
         if (held.projection?.kind === "undo") {
@@ -1401,7 +1635,7 @@ export function createSemanticApplication({ presentation } = {}) {
       );
     },
     // The POST accepted `attempt` as the log's `accepted`.
-    accept(attempt, accepted) {
+    accept(attempt        , accepted       ) {
       if (!entry(attempt)) return;
       const { unresolved, left } = transition("accept", new Map([[attempt, accepted]]));
       // A reading logged it first; it stays gestured unless a pass has drawn that.
@@ -1415,12 +1649,12 @@ export function createSemanticApplication({ presentation } = {}) {
     // with it: every gesture naming it by its pending id (`namesEvent`), such as an undo
     // of it, a reply to its message or a rewrite written over it, and so on down, since
     // a rewrite over that rewrite names only the one between. Returns those attempts.
-    refuse(attempt) {
+    refuse(attempt        ) {
       const refused = entry(attempt);
       if (!refused) return [];
       const ledger = publisher.peek().unresolved;
       const gone = [refused.localId];
-      const dependents = [];
+      const dependents           = [];
       for (let grew = true; grew;) {
         grew = false;
         for (const item of ledger)
@@ -1444,7 +1678,7 @@ export function createSemanticApplication({ presentation } = {}) {
     },
     // A document pass drawing these logged events has run, which moves only the actions
     // whose receipts are among them, and publishes only where one moved.
-    present(events) {
+    present(events                  ) {
       const { unresolved, settled } = publisher.peek();
       const attempts = byAttempt(events);
       for (const item of [...settled, ...unresolved])
@@ -1459,7 +1693,7 @@ export function createSemanticApplication({ presentation } = {}) {
     releasable: () =>
       unresolvedPart.read().filter((item) => RELEASABLE.has(item.state)),
     // Retire those of `attempts` still in a releasable state.
-    release(attempts) {
+    release(attempts             ) {
       return publish({
         unresolved: publisher
           .peek()
@@ -1475,7 +1709,7 @@ export function createSemanticApplication({ presentation } = {}) {
     // renamed `parent` is kept as `namedParent`, which still finds the thread the reply
     // was drawn in. Returns false for a gesture that cannot be sent: an undo still naming
     // a gesture the log never took, since it would take back nothing the log knows.
-    nameEvents(attempt) {
+    nameEvents(attempt        ) {
       const item = entry(attempt);
       if (!item) return true;
       const event = nameAdmitted(item.event, (pending) =>

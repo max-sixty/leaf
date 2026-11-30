@@ -1,5 +1,4 @@
-// Compiled from passages.ts by build/typescript.mjs; edit that file.
-/* The page's one DOM reading and quote resolver.
+/* Compiled from passages.ts by build/typescript.mjs; edit that file. */ /* The page's one DOM reading and quote resolver.
 
    Passages use one representation: ordered segments `{node, start, end}` over composed
    text. `textNodesUnder` produces the segments, and quote capture, quote resolution,
@@ -174,8 +173,59 @@ import { excerptWords } from "../lib/words.js";
 import { union } from "../dom/rect.js";
 import { DATA_BODY } from "./syntax.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // Opaque widgets and their original direct children: each is a passage cell of its own.
 const passageFences = new WeakSet();
+
+
 
 // ---------- passages ----------
 // A passage is a list of {node, start, end} segments, and everything that reads the page's
@@ -216,20 +266,24 @@ const passageFences = new WeakSet();
 // settlement does, and a paint that reads a passage's words repaints for a decision
 // rather than for every widget's state. `settledKey` names it, so the page reading is
 // forgotten exactly when it changes (`catchUpReading`).
-let settledReading = null;
-let settledDecisions;
-let settled = null;
+let settledReading                             = null;
+let settledDecisions                                      ;
+let settled                     = null;
 let settledKey = "[]";
 function settlements() {
   if (settledDecisions !== registry.$decisions || !settledReading) {
     const decisions = (settledDecisions = registry.$decisions);
     settledReading = readPart((root) => {
-      const holders = new Map();
+      const holders                                                           =
+        new Map();
       for (const [id, { state }] of root.effective.widgets) {
         const tag = root.document.authored.get(id)?.tag;
         const decision = tag === undefined ? undefined : decisions?.[tag];
         // A decision verb's state is an action value, which carries the detail.
-        const outcome = decision && state[decision.verb]?.detail?.outcome;
+        const outcome =
+          decision &&
+          (state[decision.verb]                                                 )
+            ?.detail?.outcome;
         const retires = outcome ? decision.retires[outcome] : null;
         if (tag !== undefined && retires?.length)
           holders.set(id, { tag, retires: [...retires] });
@@ -247,7 +301,7 @@ function settlements() {
 // A slot its holder's decision took off the page: a child of the holder, in its light
 // tree or its shadow root, whose tag the outcome in force retires. Only this
 // document's holders are settled; a parsed revision's elements share their ids.
-function retiredSlot(el) {
+function retiredSlot(el         ) {
   const holder = upFrom(el);
   if (!holder?.id || el.ownerDocument !== document) return false;
   // Untracked, as `drainReading` reads it: the piece this slot stands in is forgotten
@@ -263,7 +317,7 @@ function retiredSlot(el) {
 // outcome is passed in from the application reading; the owner's data-lf-state is only
 // corresponding paint and is never read back. The shared state.css tier hides marked
 // slots in the document and declared shadow stages, above package display defaults.
-export function renderRetired(el, outcome) {
+export function renderRetired(el         , outcome               ) {
   const outcomes = decisionFor(el.localName)?.retires;
   if (!outcomes) return;
   for (const [candidate, tags] of Object.entries(outcomes))
@@ -288,10 +342,10 @@ export function renderRetired(el, outcome) {
 // surviving half would count as apparatus too: one accepted slot would empty it,
 // detaching the anchor a user put on it and taking the mark out from under a thread
 // still open, where the same suggestion on the page keeps both.
-export function settledAway(el) {
+export function settledAway(el         ) {
   // A reader outside the walk follows the settlements it answers from.
   settlements();
-  let at = el;
+  let at                 = el;
   for (; at; at = upFrom(at)) if (retiredSlot(at)) return true;
   const nodes = [...el.childNodes];
   return (
@@ -308,14 +362,14 @@ export const MESSAGE_BODY = ".lf-msg-body";
 // Every heading, which names the part of the page under it, and a heading's rank, 1 for
 // an `h1`.
 export const HEADING = "h1, h2, h3, h4, h5, h6";
-export const headingRank = (heading) => Number(heading.localName.slice(1));
+export const headingRank = (heading         ) => Number(heading.localName.slice(1));
 // What a heading in it heads, as a page's title in its header heads the page (`headed`).
 const HEADERS = "header, hgroup";
 export const DATUM = "[data-lf-projection][data-lf-datum]";
 // A part of the page's reading, kept apart from the rest (`Piece`): a datum whose words
 // are parted from those around it, and which heads nothing outside it.
 const PART = `${DATUM}:not(${HEADING}, ${HEADERS})`;
-const isPart = (element) => element.matches(PART) && !phrasing(element);
+const isPart = (element         ) => element.matches(PART) && !phrasing(element);
 // The Leaf surface a node stands in, wherever it is seated: the chrome root, or a
 // surface of the runtime's own that its owner seats inside page content — the response
 // bar in a widget's outlet, a thread a widget places beside its lines. Each such surface
@@ -325,7 +379,7 @@ const isPart = (element) => element.matches(PART) && !phrasing(element);
 // there; the mark is no name of the package interface. A press mode that comments on or
 // chooses the page leaves these working.
 export const LEAF_SURFACE = ".lf-chrome, [data-lf-runtime]";
-export const leafSurface = (node) =>
+export const leafSurface = (node                                ) =>
   isNode(node) ? closestAcross(node, LEAF_SURFACE) : null;
 // The two together, which is what an affordance acting on where the pointer or the caret
 // is actually needs: the page's own words, as against the layer over them and as against
@@ -335,7 +389,7 @@ export const leafSurface = (node) =>
 // raising the page's 💬 and writing an anchor onto a thread's own id, into an
 // append-only log, naming a section no version holds. `leaf thread create --section`
 // refuses exactly that from the file side.
-export const pageWords = (node) => inPage(node) && !inUi(node);
+export const pageWords = (node             ) => inPage(node) && !inUi(node);
 // The two readings, each one predicate over a text node and named for the question it
 // answers. Anchoring reads what the user can point at: not the runtime's own words —
 // `inUi`, which a declared label answers for itself — and nothing behind a wall no label
@@ -358,7 +412,7 @@ export const pageWords = (node) => inPage(node) && !inUi(node);
 // nothing at all — naming neither the widget that staged the text nor what was wrong
 // with it. A refusal whose message is a property name reaches its author as the runtime
 // being broken, which is the one thing it isn't.
-const bareTextRefusal = (n) => {
+const bareTextRefusal = (n      ) => {
   const host = shadowHost(n.getRootNode());
   const at = host
     ? `<${host.localName}${host.id ? ` id="${host.id}"` : ""}>`
@@ -370,7 +424,7 @@ const bareTextRefusal = (n) => {
       `words an element to sit in.`,
   );
 };
-export const elementOver = (n) => {
+export const elementOver = (n      )          => {
   if (n.parentElement) return n.parentElement;
   if (isText(n)) throw bareTextRefusal(n);
   throw new Error("A passage node has no element over it");
@@ -389,7 +443,7 @@ export const elementOver = (n) => {
 // upgraded keeps running without those words, and without the root: a mark or a
 // projection painted into it is never cleared, and an id inside it stops resolving,
 // since every sweep of declared roots (`declaredRoot`) has dropped it.
-function refusesBareText(root) {
+function refusesBareText(root            ) {
   const bare = [...root.childNodes].filter(isText).find((node) => node.data.trim());
   if (!bare) return false;
   refuseShadowRoot(root);
@@ -411,12 +465,12 @@ function refusesBareText(root) {
 // host reads by its light children, so the stages inside that root are never asked.
 // One pass over the stages, each root's answer kept, so startup stays linear in them.
 export function refuseBareText() {
-  const admitted = new Map();
-  const reached = (host) => {
+  const admitted = new Map               ();
+  const reached = (host         ) => {
     const over = host.getRootNode();
     return over === document ? document.body.contains(host) : admits(over);
   };
-  const admits = (tree) => {
+  const admits = (tree      )          => {
     let answer = admitted.get(tree);
     if (answer === undefined) {
       const host = shadowHost(tree);
@@ -425,7 +479,7 @@ export function refuseBareText() {
         declaredRoot(host) === tree &&
         reached(host) &&
         !leafSurface(host) &&
-        !refusesBareText(tree);
+        !refusesBareText(tree              );
       admitted.set(tree, answer);
     }
     return answer;
@@ -457,7 +511,7 @@ export function refuseBareText() {
 // `paintedSource`) and reads no message: reading every block on the live page, a
 // conversation's paragraphs among them, it would take a reader's comments for the page's
 // words.
-const frameOf = (node) => {
+const frameOf = (node             ) => {
   for (let a = isElement(node) ? node : upFrom(node); a; a = upFrom(a))
     if (a.localName.startsWith("lf-") || a.matches(MESSAGE_BODY)) return a;
   return null;
@@ -482,7 +536,7 @@ const frameOf = (node) => {
 // through `enter` from the top. A walk starts from it at its root, and `elementReading`
 // and `readingElements` ask it whether the page reads an element (`readsIn`), so what
 // they keep or find is what a walk reads.
-const NO_CONTEXT = Object.freeze({
+const NO_CONTEXT                 = Object.freeze({
   chrome: false,
   silenced: false,
   generated: false,
@@ -512,13 +566,13 @@ const BLOCK_TAGS = new Set(TEXT_BLOCK.split(","));
 const BLOCKS = `${TEXT_BLOCK}, ${DATUM}`;
 // `uiInside`'s rule at one element: true where it starts chrome, false where a declared
 // label starts the page's words again inside chrome, null where it starts neither.
-const chromeMark = (el) => (el.matches(UI_MARKS) ? !el.matches(SAID) : null);
+const chromeMark = (el         ) => (el.matches(UI_MARKS) ? !el.matches(SAID) : null);
 // What no label can speak through: script and style text, a slot the user's
 // decision retired, a native field's default value, the no-script fallback, and
 // a widget's source once its rendered view takes over. The source is still authored.
 const SILENT_TAGS = new Set(["script", "style", "textarea", "noscript"]);
 const RENDERED = "lf-rendered";
-const silences = (el) =>
+const silences = (el         ) =>
   SILENT_TAGS.has(el.localName) ||
   (el.localName === "pre" &&
     el.parentElement?.classList.contains(RENDERED) &&
@@ -527,23 +581,24 @@ const silences = (el) =>
 // Whether a passage holds words of a native editing host's value, which the user may
 // change, so automatic control capture never quotes them. A user's actual Range there
 // remains readable.
-export const holdsEditedValue = (segments) =>
+export const holdsEditedValue = (segments                    ) =>
   segments.some(({ node }) => isEditing(elementOver(node)));
 // A cell candidate: an opaque widget or one of its original direct children, which
 // always fence, or a generated element, which fences once a word of the page's reading
 // is its own (`indexed`). A module may rearrange its children and rewrite the words it
 // generates, so a cell keeps a selection's quote and context off what the module
 // draws next to it.
-const opaque = (el) => passageFences.has(el);
+const opaque = (el         ) => passageFences.has(el);
 // Editing values and readonly islands inside them are separate passage cells.
 // Capture and resolution both stop context at those native ownership boundaries.
-const editingBoundary = (el) => isEditing(el) !== isEditing(el.parentElement);
-const isEditing = (el) => el !== null && isHTML(el) && el.isContentEditable;
+const editingBoundary = (el         ) => isEditing(el) !== isEditing(el.parentElement);
+const isEditing = (el                ) =>
+  el !== null && isHTML(el) && el.isContentEditable;
 // Whether an element stands within a line of words: HTML's phrasing content
 // (`$passages.phrasing`), or a widget declared to stand among the words around it
 // (`inline`). Every other element, a widget included, starts a block of its own,
 // its words parted from those around it (`enter`).
-export const phrasing = (element) =>
+export const phrasing = (element         ) =>
   PHRASING.has(element.localName) || Boolean(registry[element.localName]?.inline);
 // One element's rules applied to the context over it. `inFrame` is false only for a
 // point query's ancestors above the reading's frame, where chrome and the generated
@@ -557,7 +612,11 @@ export const phrasing = (element) =>
 // whatever tree their words are drawn in. Two read in one meet at an edge, a place a
 // word may end (`scan`): only the page's CSS says whether `<span>one</span><span>two</span>`
 // shows one word or two, so a quote finds it either way.
-function enter(ctx, el, inFrame = true) {
+function enter(
+  ctx                ,
+  el         ,
+  inFrame          = true,
+)                 {
   const marked = el.hasAttributes() && el.matches(MARKS);
   const textBlock = BLOCK_TAGS.has(el.localName);
   const block = textBlock || el.matches(DATUM);
@@ -588,7 +647,7 @@ function enter(ctx, el, inFrame = true) {
 // The tree-local facts start over inside a declared shadow root, as `closest` does.
 // Silence is not one of them: a slot the user's decision took off the page takes the
 // trees of the widgets inside it along, as a settled group's label in its own root.
-const crossed = (ctx) => ({
+const crossed = (ctx                )                 => ({
   ...ctx,
   chrome: false,
   generated: false,
@@ -597,7 +656,7 @@ const crossed = (ctx) => ({
 // Every fact at one element, climbing rather than carrying: its ancestors, host by host,
 // folded through `enter` from the top, the tree-local facts starting over at each shadow
 // root. Chrome and the generated marks count from `frame` down.
-function contextAt(el, frame) {
+function contextAt(el                , frame                )                 {
   const over = [];
   for (let a = el; a; a = upFrom(a)) over.push(a);
   let ctx = NO_CONTEXT;
@@ -611,7 +670,7 @@ function contextAt(el, frame) {
 }
 // A whole text node as a segment of the context it stands in. Its block is `blockAt`'s
 // answer, carried.
-const segmentIn = (node, ctx, breakBefore) => ({
+const segmentIn = (node      , ctx                , breakBefore         )          => ({
   node,
   start: 0,
   end: node.data.length,
@@ -634,18 +693,19 @@ const READINGS = {
   wrote: (ctx) => !ctx.generated,
   named: (ctx) => !ctx.generated && !ctx.popover,
   unsilenced: (ctx) => !ctx.chrome,
-};
+}                                                           ;
 // The `wrote` reading asked of one node: whether it is authored, within the frame `root`
 // stands in. Revision installs ask it of every node they place, so it climbs natively
 // with the selector `enter`'s generated test is the element form of.
-export const authored = (root) => {
+export const authored = (root      ) => {
   const frame = frameOf(root);
-  return (n) => !generatedOver(isElement(n) ? n : elementOver(n), frame);
+  return (n      ) => !generatedOver(isElement(n) ? n : elementOver(n), frame);
 };
 // The generated element `el` stands in, within `frame`: the nearest one marked
 // generated (`GENERATED`), unless an outlet holding the author's nodes stands nearer
 // (`AUTHORED`), which keeps the author's words what they are.
-export const generatedOver = (el, frame) => markedOver(el, GENERATED, OWN, frame);
+export const generatedOver = (el         , frame                            ) =>
+  markedOver(el, GENERATED, OWN, frame);
 // The composed tree, not the light one: a widget that renders the page's words into an
 // open shadow root (`shadow`) shows the user what its shadow tree holds, and a
 // host's own children stop rendering the moment it has one. A TreeWalker sees none of
@@ -677,26 +737,28 @@ export const generatedOver = (el, frame) => markedOver(el, GENERATED, OWN, frame
 // says what the whole says there. `entered` is the context an element root opens, where
 // the walk that reached the root is what knows it, as a stretch's does (`collect`).
 function walk(
-  root,
-  onText,
-  skip = null,
-  onBreak = null,
-  onElement = null,
-  frame = frameOf(root),
-  entered = null,
+  root      ,
+  onText                                           ,
+  skip                                                              = null,
+  onBreak                                                      = null,
+  onElement
+
+           = null,
+  frame                 = frameOf(root),
+  entered                        = null,
 ) {
-  const passed = new Map();
-  const contextOver = (node) => {
+  const passed = new Map                         ();
+  const contextOver = (node      ) => {
     const over = elementOver(node);
     return passed.get(over) ?? contextAt(over, frame);
   };
-  const visitElement = (child, ctx) => {
+  const visitElement = (child         , ctx                ) => {
     if (!skip?.(child, ctx)) enterElement(child, enter(ctx, child));
   };
   // An element entered with the context it opens. A root handed in is entered exactly
   // as a descendant is, so a slot reads what is assigned to it, not its fallback, and a
   // host its declared tree.
-  const enterElement = (child, inner) => {
+  const enterElement = (child         , inner                ) => {
     if (child.localName === "br") {
       onBreak?.(inner, child);
     } else if (isHTML(child, "slot") && shadowHost(child.getRootNode())) {
@@ -705,7 +767,7 @@ function walk(
       passed.set(child, inner);
       onElement?.(child, inner, true);
       // In its light context, but read among the words where the slot draws it.
-      const drawn = (node) => ({ ...contextOver(node), words: inner.words });
+      const drawn = (node      ) => ({ ...contextOver(node), words: inner.words });
       for (const assigned of child.assignedNodes({ flatten: true }))
         isText(assigned)
           ? onText(assigned, drawn(assigned))
@@ -721,7 +783,7 @@ function walk(
       } else visit(child, inner);
     }
   };
-  const visit = (node, ctx, host = null) => {
+  const visit = (node      , ctx                , host                 = null) => {
     const element = host ?? (isElement(node) ? node : null);
     if (element) onElement?.(element, ctx, true);
     for (let child = node.firstChild; child; child = child.nextSibling) {
@@ -751,7 +813,7 @@ function walk(
 // where they need not be in `renderedOrder`. A boundary point inside such a root, where
 // Firefox puts a selection of words only that root shows, comes before all its host's
 // children (`alongClimb`), so a range with both ends in it covers none of them.
-export const readingParent = (node) => {
+export const readingParent = (node      )              => {
   const slot = isElement(node) || isText(node) ? node.assignedSlot : null;
   const host = slot && shadowHost(slot.getRootNode());
   return host && declaredRoot(host) ? slot : composedParentNode(node);
@@ -760,8 +822,8 @@ export const readingParent = (node) => {
 // assigned elements where it stands in a shadow tree, a slot forwarded into it among
 // them, which `walk` passes through to what it is assigned, a host's declared tree in
 // place of its children, and an element's own (`eachRenderedElement`).
-export const readingChildren = (element) => {
-  const children = [];
+export const readingChildren = (element         )            => {
+  const children            = [];
   eachRenderedElement(element, (child) => void children.push(child), declaredRoot);
   return children;
 };
@@ -789,12 +851,12 @@ const BREAKS_KEPT = ["preserve", "break-spaces", "preserve-breaks"];
 // rather than what the block holds; and where a word still follows, the segment it ended
 // in says so (`cut`), found by reading on to that one word.
 export function textNodesUnder(
-  root,
-  reading = "says",
-  boundary = null,
-  format = "prose",
-  only = {},
-) {
+  root      ,
+  reading          = "says",
+  boundary                                                        = null,
+  format                    = "prose",
+  only                                                                             = {},
+)            {
   const keeps = READINGS[reading];
   const draws = only.drawn ? drawnHere() : null;
   let ended = false;
@@ -803,9 +865,9 @@ export function textNodesUnder(
   let wanted = only.upTo ?? Infinity;
   let breaks = format === "lines" ? (only.lines ?? Infinity) : Infinity;
   let met = false;
-  const segments = [];
+  const segments            = [];
   // A word after `from` in `text`, which says a bound met there cut the reading short.
-  const wordAfter = (text, from) => {
+  const wordAfter = (text        , from        ) => {
     const word = /\S/gu;
     word.lastIndex = from;
     return word.test(text);
@@ -827,7 +889,7 @@ export function textNodesUnder(
     );
   };
   const styles = new Map();
-  const style = (element) => {
+  const style = (element         ) => {
     let value = styles.get(element);
     if (!value) styles.set(element, (value = getComputedStyle(element)));
     return value;
@@ -923,13 +985,16 @@ export function textNodesUnder(
 // where it is a root declared in `root`'s tree (`declaredIn`), so an id no tree holds,
 // as an obligation's widget in a thread no one has opened, costs the stages rather than
 // a walk of the page on each paint that places it.
-export const elementById = (id, root = document) => {
+export const elementById = (
+  id                           ,
+  root                            = document,
+) => {
   pageVersion.read();
   if (id == null || root === null) return null;
   const page = root === root.ownerDocument?.body;
-  const accepts = (node) =>
+  const accepts = (node                            ) =>
     node && (!page || (!leafSurface(node) && authoredScope(node) === root));
-  const tree = root.getRootNode();
+  const tree = root.getRootNode()                                         ;
   const first = "getElementById" in tree ? tree.getElementById(id) : undefined;
   const found =
     root === document ||
@@ -951,15 +1016,16 @@ export const elementById = (id, root = document) => {
 // LEAF_SURFACE. Geometry separately reads `layoutBox`, the semantic main's Layout.
 // `doc` may be a parsed revision whose body holds its authored source.
 export const pageDocument = (doc = document) => doc.body;
-export const inPage = (node) => under(node, pageDocument()) && !leafSurface(node);
+export const inPage = (node                         ) =>
+  under(node, pageDocument()) && !leafSurface(node);
 // Whether focus, standing at `at`, names the page: only on something in it. The body is
 // in the page, yet it is where a click on words and a let-go leave focus, which leaves
 // the answer to the place the user last acted in. A Leaf surface stands where its owner
 // seated it: a comment editor in a widget's outlet stands in the widget, so it is in the
 // page; the field Copy appends to the body stands on the body, and the chrome after it on
 // `html`, so neither is.
-export const focusInPage = (at) => {
-  let seat = at;
+export const focusInPage = (at                ) => {
+  let seat              = at;
   for (let surface = leafSurface(seat); surface; surface = leafSurface(seat))
     seat = composedParentNode(surface);
   return seat !== document.body && inPage(seat);
@@ -967,13 +1033,13 @@ export const focusInPage = (at) => {
 // The box the page's Layout arranges: `main`, or the shown child of a `main` that carries
 // no Layout itself (layouts.css, `--lf-layout-box`). The margin, the rail and the
 // Layout's regions read this box; the authored content is still `pageDocument`.
-const isLayoutBox = (box) =>
+const isLayoutBox = (box         ) =>
   getComputedStyle(box).getPropertyValue("--lf-layout-box").trim() === "1";
-const isLayoutShell = (box) =>
+const isLayoutShell = (box         ) =>
   getComputedStyle(box).getPropertyValue("--lf-layout-shell").trim() === "1";
 // Read off `main`'s children rather than by `:scope >`, which walks every element under
 // `main` to find one of its children, several times for each keystroke.
-const partsOf = (main) =>
+const partsOf = (main         ) =>
   [...main.children].find((child) => child.matches('[data-lf-views="parts"]')) ?? null;
 export const layoutBox = () => {
   const main = document.querySelector("body > main");
@@ -995,7 +1061,7 @@ export const layoutParts = () => {
 
 // A package may name no node, as `readWork` given a query that missed: its scope is the
 // page.
-export const authoredScope = (node) =>
+export const authoredScope = (node             ) =>
   closestAcross(node, MESSAGE_BODY) ?? pageDocument(node?.ownerDocument ?? document);
 
 // elementFromPoint retargets to the host for a point over a shadow tree, so it names the
@@ -1004,7 +1070,7 @@ export const authoredScope = (node) =>
 // tree can outrank its host. Only a declared root is entered: another library's tree is
 // its control's insides, whose ids (Web Awesome Copy's `#copy-button`) the page never
 // authored, so the hit stays at the control.
-export const elementFromPointAcross = (x, y) => {
+export const elementFromPointAcross = (x        , y        ) => {
   let el = document.elementFromPoint(x, y);
   for (let root; el && (root = declaredRoot(el));) {
     const inner = root.elementFromPoint(x, y);
@@ -1023,13 +1089,14 @@ export const elementFromPointAcross = (x, y) => {
 // and still the document's: a widget staged inside another's tree is a nesting the
 // registry's `owners` contract does not model, and answering it here would be
 // inventing that contract in a sweep.
-export const pageQueryAll = (selector) => queryAllUnder(document, selector);
+export const pageQueryAll =                              (selector        )      =>
+  queryAllUnder(document, selector)       ;
 
 // A native Range compares one DOM tree. Its light-DOM endpoints can sit inside a declared
 // root's slots, where retargeting every shadow word to its host also selects the host's
 // unrelated header. Compare boundary points in the reading's order instead, the order
 // `segmentsIn` searches.
-const beforePoint = (node, container, offset) => {
+const beforePoint = (node      , container      , offset        ) => {
   if (node === container) return false;
   if (container.nodeType === Node.TEXT_NODE || offset === 0)
     return readingOrder(node, container) < 0;
@@ -1043,12 +1110,16 @@ const beforePoint = (node, container, offset) => {
 // segments, and the frame its marks, in `readingOrder`, so a test of whether one falls
 // after a point in that order has this form, and a binary search answers it in about
 // twenty comparisons on a page of two million segments.
-function firstPassing(items, test, from = 0) {
+function firstPassing   (
+  items              ,
+  test                      ,
+  from         = 0,
+) {
   let lo = from;
   let hi = items.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (test(items[mid])) hi = mid;
+    if (test(items[mid]     )) hi = mid;
     else lo = mid + 1;
   }
   return lo;
@@ -1068,20 +1139,20 @@ function firstPassing(items, test, from = 0) {
 // however many parts the page holds. A walk from the range's
 // own root reads whatever that root holds: select-all beside a `shadow` widget
 // composes a range over <html>, and the reading has no position for its <title>.
-export function segmentsIn(range) {
+export function segmentsIn(range               ) {
   catchUpReading();
   const { startContainer, startOffset, endContainer, endOffset } = range;
-  const fromStart = (node) => !beforePoint(node, startContainer, startOffset);
-  const fromEnd = (node) => !beforePoint(node, endContainer, endOffset);
-  const spanOf = (segments) => {
+  const fromStart = (node      ) => !beforePoint(node, startContainer, startOffset);
+  const fromEnd = (node      ) => !beforePoint(node, endContainer, endOffset);
+  const spanOf = (segments                    )                   => {
     const first = firstPassing(segments, ({ node }) => fromStart(node));
     const stop = firstPassing(segments, ({ node }) => fromEnd(node), first);
     return [first, segments[stop]?.node === endContainer ? stop + 1 : stop];
   };
-  const clipped = (segments) => segments.slice(...spanOf(segments));
+  const clipped = (segments                    ) => segments.slice(...spanOf(segments));
   const head = inPage(startContainer) ? readingPart(startContainer) : null;
   const tail = inPage(endContainer) ? readingPart(endContainer) : null;
-  let segments;
+  let segments           ;
   if (head && head === tail) segments = clipped(partCollected(head).segments);
   else {
     const { segments: own, marks } = flatCollected();
@@ -1117,7 +1188,7 @@ export function segmentsIn(range) {
 // whitespace is elastic to findQuote, so nothing downstream depends on this.
 // The block a node reads as part of, and null where it belongs to no block of its own —
 // which is a different answer from "its parent", and the two callers want different ones.
-export const blockAt = (node) => {
+export const blockAt = (node             ) => {
   const block = closestAcross(node, BLOCKS);
   if (block) return block;
   // A parsed Markdown island stands where one direct source text node stood.
@@ -1128,11 +1199,12 @@ export const blockAt = (node) => {
 };
 // The unit a segment's words are read as part of: its block as the walk carried it,
 // else the element holding the text (the walk refuses text with none).
-export const segmentBlock = (segment) => segment.block ?? segment.node.parentElement;
+export const segmentBlock = (segment         ) =>
+  segment.block ?? segment.node.parentElement;
 // Whether the reading reads a space between two runs of words: a line break between
 // them, or their being read in different elements (`enter`, `words`). passages.py reads
 // the same.
-const spacedFrom = (segment, previous) =>
+const spacedFrom = (segment         , previous         ) =>
   Boolean(segment.breakBefore) || segment.words !== previous.words;
 // Whether the words the reading shows have a space between two runs: where it reads one
 // (`spacedFrom`), and at an edge where two elements outside any text block meet, as a
@@ -1142,13 +1214,17 @@ const spacedFrom = (segment, previous) =>
 // (`$passages.why-closing-and-opening`). An edge inside a text block shows as nothing,
 // as `set<em>up</em>` reads "setup". A quote of either spelling resolves the same
 // (`scan`), and passages.py shows the same (`_write`).
-const shownApart = (segment, previous) =>
+const shownApart = (segment         , previous         ) =>
   spacedFrom(segment, previous) ||
   ((segment.textBlock ?? segment.node.parentElement) !==
     (previous.textBlock ?? previous.node.parentElement) &&
     !CLOSING.has(segment.node.data[segment.start] ?? "") &&
     !OPENING.has(previous.node.data[previous.end - 1] ?? ""));
 const COLLAPSIBLE = new RegExp(`^(?:${COLLAPSE.source})$`, "u");
+
+
+
+
 
 // The normalized reading and, when requested, one DOM span for each character in it.
 // A block boundary or explicit line break contributes the same collapsed space as
@@ -1162,11 +1238,25 @@ const COLLAPSIBLE = new RegExp(`^(?:${COLLAPSE.source})$`, "u");
 // start owes a space as it would with words behind it. Where none stand behind, that space
 // is at the reading's start, which a reader of a span drops.
 
-function readSegments(segments, mapCharacters, visit, after) {
+
+
+
+
+
+
+
+
+
+function readSegments(
+  segments                    ,
+  mapCharacters         ,
+  visit        ,
+  after          ,
+) {
   let text = "";
-  const units = [];
-  let pendingSpace = null;
-  const push = (character, start, end) => {
+  const units             = [];
+  let pendingSpace                                              = null;
+  const push = (character        , start           , end           ) => {
     if (COLLAPSIBLE.test(character)) {
       if (text || after)
         pendingSpace = pendingSpace
@@ -1199,16 +1289,19 @@ function readSegments(segments, mapCharacters, visit, after) {
   }
   return mapCharacters ? { text, units } : text;
 }
-export const quoteFrom = (segments, visit) => readSegments(segments, false, visit);
-export const readingFrom = (segments) => readSegments(segments, true);
+export const quoteFrom = (segments                    , visit        ) =>
+  readSegments(segments, false, visit);
+export const readingFrom = (segments                    ) =>
+  readSegments(segments, true);
 // Cutting one to length is the caller's business and always by code point: half a surrogate
 // pair is a character no UTF-8 file can hold, and a quote is written to one.
-const cut = (text, from, to) => [...text].slice(from, to).join("");
+const cut = (text        , from        , to        ) =>
+  [...text].slice(from, to).join("");
 
 // Copyable words use the same segments as prose, with the walk's computed line
 // boundaries and whitespace. They need no DOM-coordinate map; quote readings above
 // keep their own normalization unchanged.
-function linesFrom(segments) {
+function linesFrom(segments                    ) {
   let text = "";
   let separator = "";
   for (const segment of segments) {
@@ -1245,7 +1338,10 @@ function linesFrom(segments) {
 // `drawn` keeps only the words the page draws now, for a reader that shows them
 // somewhere else, as a link's preview does, and `until` stops at an element
 // (`textNodesUnder`).
-export const says = (el, options = {}) => {
+export const says = (
+  el      ,
+  options                                                                          = {},
+) => {
   // A widget's reactive reading of words follows the settlements, as `settledAway` does;
   // the walk below reads them untracked.
   settlements();
@@ -1256,7 +1352,16 @@ export const says = (el, options = {}) => {
  * more than that: read no further than `upTo` characters other than whitespace and, in
  * the lines format, `lines` line breaks (`textNodesUnder`). `cut` is whether a bound ended
  * it with words still to follow, so the reader can say the place runs on. */
-export function excerpt(el, options) {
+export function excerpt(
+  el      ,
+  options
+
+
+
+
+
+   ,
+)                                 {
   const segments = textNodesUnder(el, "says", null, options.format, options);
   return {
     text: options.format === "lines" ? linesFrom(segments) : quoteFrom(segments),
@@ -1275,8 +1380,8 @@ export function excerpt(el, options) {
 // unchosen tab's panel as nothing rather than whole; a Range's text keeps everything.
 // Each element is asked once a reading.
 const drawnHere = () => {
-  const asked = new Map();
-  return (node) => {
+  const asked = new Map                  ();
+  return (node      ) => {
     const holder = isElement(node) ? node : renderedParent(node);
     if (!holder) return false;
     let drawn = asked.get(holder);
@@ -1296,8 +1401,8 @@ const drawnHere = () => {
  * `visibility: visible`. What a `content-visibility: auto` box skips off screen is drawn
  * once scrolled to, by the same rules, so it is asked as it is, which styles what is
  * asked; what `hidden` skips is answered without styling it (lib/shadow-tree.js, `skipper`). */
-export function drawsWithin(element, visibility = true) {
-  for (let box = element; box; box = renderedParent(box)) {
+export function drawsWithin(element         , visibility          = true) {
+  for (let box = element                  ; box; box = renderedParent(box)) {
     if (box.checkVisibility())
       return (
         getComputedStyle(box).contentVisibility !== "hidden" &&
@@ -1316,14 +1421,14 @@ export function drawsWithin(element, visibility = true) {
 // would hand back the widget's own declared labels along with the words — a picked
 // row's mark is the page speaking, so it is in the reading a user points at and out of
 // the row's name.
-export const named = (el) => quoteFrom(textNodesUnder(el, "named"));
+export const named = (el      ) => quoteFrom(textNodesUnder(el, "named"));
 
 // A passage as one Range: what selects it, and what tells two passages' bounds apart.
 // Both ends of a Range stand in one tree, so a passage that runs into a shadow tree, as
 // the words of a declared stage stand at their host's place in the page's string, makes
 // a range that collapses onto its end (DOM, "set the start or end"). What a passage's
 // words are drawn in is its segments' own lines (`segmentLines`).
-export function rangeOf(segments) {
+export function rangeOf(segments                    ) {
   const first = segments[0];
   const last = segments.at(-1);
   if (!first || !last)
@@ -1341,7 +1446,11 @@ export function rangeOf(segments) {
 // something else, as a typeset formula draws its LaTeX as MathML (formulas.js); words
 // drawn so have no box of their own, so their range stands at the host's edges, and
 // holds the drawing that shows them.
-export function segmentBounds({ node, start, end }) {
+export function segmentBounds({
+  node,
+  start,
+  end,
+}         )                               {
   const host = node.parentElement;
   const parent = host?.parentNode;
   if (!host?.shadowRoot || !parent || node.assignedSlot || declaredRoot(host))
@@ -1354,7 +1463,7 @@ export function segmentBounds({ node, start, end }) {
 // or a shadow tree. What clips a passage's lines, stands a mark over them or tells
 // whether a point is on them reads each piece against its own block, since a passage
 // runs across blocks and into shadow trees.
-export const segmentPieces = (segments) =>
+export const segmentPieces = (segments                    ) =>
   segments.map((segment) => ({
     segment,
     block: segmentBlock(segment),
@@ -1363,10 +1472,10 @@ export const segmentPieces = (segments) =>
 // Whether a character's box stands on a line after `line`, as lines follow one another
 // along the block axis of the writing mode they are set in: down the page, or across
 // it from the right or from the left.
-const lineBelow = (box, line) => box.top >= line.bottom;
-const lineLeft = (box, line) => box.right <= line.left;
-const lineRight = (box, line) => box.left >= line.right;
-const LINE_AFTER = {
+const lineBelow = (box         , line         ) => box.top >= line.bottom;
+const lineLeft = (box         , line         ) => box.right <= line.left;
+const lineRight = (box         , line         ) => box.left >= line.right;
+const LINE_AFTER                                   = {
   "vertical-rl": lineLeft,
   "sideways-rl": lineLeft,
   "vertical-lr": lineRight,
@@ -1382,14 +1491,14 @@ const LINE_AFTER = {
 // a character stands on a line after it, found in each segment by halving it a
 // character's box at a time; it stops at a shadow root's edge, since a range is one
 // tree's.
-export function passageStart(segments) {
+export function passageStart(segments                    )            {
   const drawn = segments.findIndex((segment) =>
     [...rangeOf([segment]).getClientRects()].some((box) => box.width || box.height),
   );
   const at = Math.max(0, drawn);
   const first = segments[at];
   if (!first) return [];
-  const character = (segment, offset) =>
+  const character = (segment         , offset        ) =>
     rangeOf([{ ...segment, start: offset, end: offset + 1 }]).getBoundingClientRect();
   const mode = first.node.parentElement
     ? getComputedStyle(first.node.parentElement).writingMode
@@ -1397,9 +1506,9 @@ export function passageStart(segments) {
   const below = LINE_AFTER[mode] ?? lineBelow;
   const line = character(first, first.start);
   // A character the page draws no box for, as a hidden one, stands on no later line.
-  const after = (box) => Boolean(box.width || box.height) && below(box, line);
+  const after = (box         ) => Boolean(box.width || box.height) && below(box, line);
   const root = first.node.getRootNode();
-  const start = [];
+  const start            = [];
   for (const segment of segments.slice(at)) {
     const opening = segment === first;
     if (!opening && segment.node.getRootNode() !== root) break;
@@ -1417,11 +1526,11 @@ export function passageStart(segments) {
   return start;
 }
 // The lines a passage's words are drawn in, all its pieces' in order.
-export const segmentLines = (segments) =>
+export const segmentLines = (segments                    ) =>
   segmentPieces(segments).flatMap((piece) => piece.lines);
 // The box around them, as `Range.getBoundingClientRect` gives one tree's range: around
 // the lines with an area, else the first.
-export function segmentsBox(segments) {
+export function segmentsBox(segments                    ) {
   const lines = segmentLines(segments);
   const drawn = lines.filter((line) => line.width || line.height);
   const box = union(drawn.length ? drawn : lines.slice(0, 1));
@@ -1462,12 +1571,12 @@ const EDGE = "\u0000"; // no document holds one, so it can't collide with page t
 // of the form "which node and offset is raw[i]" goes through `segmentAt`.
 //
 // The last segment starting at or before `i`, or -1 before the first.
-function segmentAt({ segments }, i) {
+function segmentAt({ segments }             , i        ) {
   return firstPassing(segments, (segment) => segment.rawStart > i) - 1;
 }
 // Where raw[i] came from, as `{node, offset, segment}`, or null for an EDGE or a position
 // outside the reading.
-export function pointAt(reading, i) {
+export function pointAt(reading             , i        )               {
   const segment = reading.segments[segmentAt(reading, i)];
   if (!segment) return null;
   const offset = i - segment.rawStart;
@@ -1477,7 +1586,7 @@ export function pointAt(reading, i) {
 }
 // The characters of raw[lo..hi) as segments, so a neighbourhood can be read back with the
 // same function that wrote it down. Edges hold no character and are simply absent.
-function spanOf(reading, lo, hi) {
+function spanOf(reading             , lo        , hi        )            {
   const { segments } = reading;
   const out = [];
   let seg;
@@ -1540,8 +1649,15 @@ function spanOf(reading, lo, hi) {
 // copies of a word the user selected mostly differ in the letter beside them, so telling
 // 17,000 of them apart costs about as many comparisons rather than reading every word
 // around them.
-const holds = (reading, at, want, letters, before, copy) => {
-  const read = (lo, hi) => {
+const holds = (
+  reading             ,
+  at        ,
+  want        ,
+  letters        ,
+  before         ,
+  copy       ,
+) => {
+  const read = (lo        , hi        ) => {
     if (copy)
       copy.near = copy.near
         ? [Math.min(copy.near[0], lo), Math.max(copy.near[1], hi)]
@@ -1570,7 +1686,12 @@ const holds = (reading, at, want, letters, before, copy) => {
 // The raw span from raw place `at` out to the first letter, read away from it, that is
 // not `letters`' letter there, read the same way: before it for the words ahead of a
 // copy, from it for those after. Null where raw spells all of them.
-function lettersDiffer(raw, at, letters, before) {
+function lettersDiffer(
+  raw        ,
+  at        ,
+  letters        ,
+  before         ,
+)                          {
   let i = before ? at : at - 1;
   for (let k = 0; k < letters.length; k++) {
     if (before) while (--i >= 0 && kindOf(raw.charCodeAt(i)) !== 0);
@@ -1583,12 +1704,12 @@ function lettersDiffer(raw, at, letters, before) {
 }
 // The fence a neighbourhood of `at` stops at: the last at or before it, else the reading's
 // start, or the first at or after it, else its end. Fences stand in reading order.
-function fenceEdge({ fences, raw }, at, before) {
+function fenceEdge({ fences, raw }             , at        , before         ) {
   let low = 0;
   let high = fences.length;
   while (low < high) {
     const middle = (low + high) >> 1;
-    if (fences[middle] < at) low = middle + 1;
+    if ((fences[middle]          ) < at) low = middle + 1;
     else high = middle;
   }
   if (!before) return fences[low] ?? raw.length;
@@ -1601,7 +1722,12 @@ function fenceEdge({ fences, raw }, at, before) {
 //
 // Counted in code points, the unit `cut` slices the window this returns by, so a
 // neighbourhood holding an emoji holds as many characters as it was asked for.
-export function neighbourhood(reading, at, want, before) {
+export function neighbourhood(
+  reading             ,
+  at        ,
+  want        ,
+  before         ,
+) {
   const edge = fenceEdge(reading, at, before);
   for (let raw = want * 2; ; raw *= 2) {
     const lo = before ? Math.max(edge, at - raw) : at;
@@ -1612,13 +1738,13 @@ export function neighbourhood(reading, at, want, before) {
 }
 // The words of raw[lo..hi) as `quoteFrom` reads its span: the whole reading's words
 // between the two places, less the space ahead of the first.
-function wordsBetween(reading, lo, hi) {
+function wordsBetween(reading             , lo        , hi        ) {
   let words = "";
   for (let k = Math.floor(lo / PIECE); k * PIECE < hi; k++) {
     const { text, places } = wordsPiece(reading, k);
     const start = k * PIECE;
-    const from = places[Math.max(lo, start) - start];
-    const to = places[Math.min(hi, start + PIECE) - start];
+    const from = places[Math.max(lo, start) - start]          ;
+    const to = places[Math.min(hi, start + PIECE) - start]          ;
     words += text.slice(from, to);
   }
   return words.startsWith(" ") ? words.slice(1) : words;
@@ -1626,10 +1752,13 @@ function wordsBetween(reading, lo, hi) {
 // The reading's words are kept in pieces of this much raw text, each read the first time
 // something asks for words in it, so a question about a few places reads only around them.
 const PIECE = 4096;
-const readPieces = new WeakMap();
+const readPieces
+
+
+  = new WeakMap();
 // Piece `k`: the words the whole reading has for raw[k·PIECE..(k+1)·PIECE), read from a
 // little before it, and where each raw place in it falls among them, as `visit` hears it.
-function wordsPiece(reading, k) {
+function wordsPiece(reading             , k        ) {
   const { segments, raw } = reading;
   let pieces = readPieces.get(segments);
   if (!pieces) readPieces.set(segments, (pieces = new Map()));
@@ -1649,10 +1778,10 @@ function wordsPiece(reading, k) {
   // piece's start, where the words after the pair begin.
   const end = isPair(raw, hi - 1) ? hi + 1 : hi;
   const places = new Int32Array(hi - lo + 1).fill(-1);
-  let node;
+  let node                  ;
   let base = 0;
-  const visit = (at, offset, length) => {
-    if (at !== node) base = reading.positions.get((node = at));
+  const visit = (at      , offset        , length        ) => {
+    if (at !== node) base = reading.positions.get((node = at))          ;
     const place = base + offset - lo;
     if (place >= 0 && place < places.length) places[place] = length;
   };
@@ -1662,7 +1791,7 @@ function wordsPiece(reading, k) {
   // piece's end — falls where the next character does.
   let next = text.length;
   for (let i = hi - lo; i >= 0; i--) {
-    const place = places[i];
+    const place = places[i]          ;
     places[i] = next = place < 0 ? next : place;
   }
   const piece = { text, places };
@@ -1670,7 +1799,7 @@ function wordsPiece(reading, k) {
   return piece;
 }
 // Whether raw[i] and raw[i + 1] are the two halves of one character.
-const isPair = (raw, i) =>
+const isPair = (raw        , i        ) =>
   i >= 0 &&
   /[\uD800-\uDBFF]/.test(raw.charAt(i)) &&
   /[\uDC00-\uDFFF]/.test(raw.charAt(i + 1));
@@ -1730,15 +1859,15 @@ const WATCH_READING = {
   attributeOldValue: true,
   attributeFilter: READING_MARKERS,
 };
-let readingVocabulary;
-let readingSettled;
+let readingVocabulary                    ;
+let readingSettled                    ;
 // The settlements the reading was made under.
-let readingHolders = null;
+let readingHolders                     = null;
 // The holders whose settlement differs between `before` and `after`, or null where one
 // isn't the element of its tag the document's id names, as one in a declared stage or a
 // message body, or one whose id another element also bears.
-function movedHolders(before, after) {
-  const moved = [];
+function movedHolders(before             , after             )                   {
+  const moved            = [];
   for (const id of new Set([...before.keys(), ...after.keys()])) {
     const [was, now] = [before.get(id), after.get(id)];
     if (JSON.stringify(was) === JSON.stringify(now)) continue;
@@ -1748,29 +1877,29 @@ function movedHolders(before, after) {
   }
   return moved;
 }
-let watcher = null;
+let watcher                          = null;
 // The document whose reading a node stands in: a message's body, which is a document of
 // its own (`authoredScope`), or the page's. A node in a Leaf surface outside any message
 // is in none, since no document reads its words.
 const DOCUMENTS = `${MESSAGE_BODY}, ${LEAF_SURFACE}`;
-const readingDocument = (node) => {
+const readingDocument = (node      )                 => {
   const at = closestAcross(node, DOCUMENTS);
   return !at ? pageDocument() : at.matches(MESSAGE_BODY) ? at : null;
 };
 // Whether text standing directly under `element` is in the reading of the document
 // `scope`, with chrome counted from where that document's own walk frames it
 // (`frameOf`): from the top for the page, from the body for a message.
-const readsIn = (scope) => {
+const readsIn = (scope         )                                  => {
   const frame = frameOf(scope);
   return (element) => READINGS.says(contextAt(element, frame));
 };
 // Whether a record moves what a walk reads where it lands, whatever chrome that is
 // (`hear`).
-const movesWalk = (record) =>
+const movesWalk = (record                ) =>
   record.type !== "attributes" || namesSettlement(record) || markerMoves(record);
 // A settlement is found by its holder's id (`retiredSlot`), so an id one names, coming or
 // going, moves what the holder's slots say.
-const namesSettlement = (record) => {
+const namesSettlement = (record                ) => {
   const { target } = record;
   if (record.attributeName !== "id" || !isElement(target)) return false;
   const settled = settlements();
@@ -1782,7 +1911,7 @@ const namesSettlement = (record) => {
 // target stands: a marker moved on `target` itself, so its own markers are what is
 // changing and only its place and its labels answer, including a label it has just
 // stopped being.
-const markerMoves = (record) => {
+const markerMoves = (record                ) => {
   const { target } = record;
   if (!isElement(target) || renames(record)) return false;
   if (record.attributeName === "class") {
@@ -1802,6 +1931,10 @@ const markerMoves = (record) => {
   return record.attributeName !== "name" || target.localName === "slot";
 };
 
+
+
+
+
 // Each document's reading, kept until something it is built out of moves: the page's
 // outline (`documentOutline`) and the readings of elements in its frame (`pageText`), or
 // a message's outline.
@@ -1810,13 +1943,13 @@ const markerMoves = (record) => {
 // or a settlement, forgets them all, and each moves the version a reading kept by the
 // document reads (`readsDocument`), so an answer holding the document's nodes goes with
 // the reading it was derived from.
-let documents = new WeakMap();
-function documentReading(scope) {
+let documents = new WeakMap                          ();
+function documentReading(scope         ) {
   let kept = documents.get(scope);
   if (!kept) documents.set(scope, (kept = { outline: null, within: new WeakMap() }));
   return kept;
 }
-const forget = (scope) => {
+const forget = (scope                ) => {
   if (!scope) return;
   documents.delete(scope);
   pieceVersions.get(scope)?.move();
@@ -1826,8 +1959,8 @@ const forget = (scope) => {
 // its scope, moved as the piece is forgotten, and every piece's as the reading is
 // (`resets`), so a reading derived from an element is kept while the piece it stands
 // in stands (`readsElement`).
-const pieceVersions = new WeakMap();
-function pieceVersion(slot) {
+const pieceVersions = new WeakMap                  ();
+function pieceVersion(slot         ) {
   let counted = pieceVersions.get(slot);
   if (!counted) pieceVersions.set(slot, (counted = version(drainReading)));
   return counted;
@@ -1839,8 +1972,39 @@ const resets = version(drainReading);
 // through the outline the walk had come, whether a line break the walk met before it was
 // still waiting for the next word (`pending`), and the context it entered the piece in.
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // The frame's words as one walk of the page reads them: its own, with each stretch's put
 // back where it stands (`flatCollected`), and the parts it leaves out marked there.
+
+
+
+
+
+
+
 
 // The page's reading is kept in pieces (`Piece`), each until a change lands in it, so a
 // change re-reads only the piece it lands in. A part is a datum, the outermost on the
@@ -1869,15 +2033,15 @@ const resets = version(drainReading);
 // by (`readsElement`), so it stands while only other pieces change. The page's own
 // version moves with any piece, since the words an element in the frame holds can be
 // any part's.
-let frame = null;
-let parts = new Map();
-let stretches = new Map();
+let frame               = null;
+let parts = new Map                ();
+let stretches = new Map                ();
 // Kept until the frame or any stretch changes, as the parts' roots in reading order are
 // (`readingParts`).
-let flat = null;
-let partRoots = null;
-const isStretch = (element) => upgrades(element.localName);
-const freshPiece = () => ({
+let flat              = null;
+let partRoots                            = null;
+const isStretch = (element         ) => upgrades(element.localName);
+const freshPiece = ()        => ({
   collected: null,
   reading: null,
   within: new WeakMap(),
@@ -1886,12 +2050,12 @@ const freshPiece = () => ({
   matched: new Map(),
 });
 const framePiece = () => (frame ??= freshPiece());
-function partPiece(root) {
+function partPiece(root         ) {
   let piece = parts.get(root);
   if (!piece) parts.set(root, (piece = freshPiece()));
   return piece;
 }
-function stretchPiece(root) {
+function stretchPiece(root         ) {
   let piece = stretches.get(root);
   if (!piece) stretches.set(root, (piece = freshPiece()));
   return piece;
@@ -1899,21 +2063,21 @@ function stretchPiece(root) {
 // The part a node stands in: the outermost part over it, or itself, climbing as the walk
 // comes down (`readingParent`), so words a slot shows stand in the part the slot does.
 // Null for a node in the frame.
-export function readingPart(node) {
-  let part = null;
-  for (let at = node; at; at = readingParent(at))
+export function readingPart(node      )                 {
+  let part                 = null;
+  for (let at = node               ; at; at = readingParent(at))
     if (isElement(at) && isPart(at)) part = at;
   return part;
 }
 // The stretch a node outside every part stands in: the nearest over it, or itself, as
 // the walk comes down; null for a node the frame's own walk reads. `stretchOver` is the
 // one whose walk reads a stretch's root, the nearest strictly over it.
-function readingStretch(node) {
+function readingStretch(node             )                 {
   for (let at = node; at; at = readingParent(at))
     if (isElement(at) && isStretch(at)) return at;
   return null;
 }
-const stretchOver = (node) => readingStretch(readingParent(node));
+const stretchOver = (node      ) => readingStretch(readingParent(node));
 // Forgets the piece `node` stands in. With `under`, as for a change to the markers the
 // walk reads at `node`, the parts and stretches under it go as well, since each one's
 // context comes down through it and a part under a new part is one no longer: `node`
@@ -1921,7 +2085,7 @@ const stretchOver = (node) => readingStretch(readingParent(node));
 // whose walk reads `node` goes too where `node` is a part's or a stretch's root, since
 // that walk reads where each stands and whether it is one.
 /** @returns the part */
-function forgetPiece(node, under, beneath) {
+function forgetPiece(node      , under         , beneath           )                 {
   const part = readingPart(node);
   const stretch = part ? null : readingStretch(node);
   if (part) forgetPart(part);
@@ -1930,13 +2094,13 @@ function forgetPiece(node, under, beneath) {
   if (under && (part ?? stretch) === node) forgetStretch(stretchOver(node));
   return part;
 }
-function forgetPart(part) {
+function forgetPart(part         ) {
   parts.delete(part);
   pieceVersions.get(part)?.move();
 }
 // Forgets the stretch rooted at `root`, or the frame's own walk for null, and with
 // either the frame's words.
-function forgetStretch(root) {
+function forgetStretch(root                ) {
   if (root) stretches.delete(root);
   else frame = null;
   flat = null;
@@ -1949,10 +2113,10 @@ function forgetStretch(root) {
 // from that host's host where the host holds a slot in turn, as slots pass on what they
 // show. Each is found from its node down, so a batch costs the nodes it changed and what
 // they hold, however many pieces are kept.
-function forgetPartsBeneath(nodes) {
+function forgetPartsBeneath(nodes                   ) {
   // The tags a module draws, which find the stretches.
   const drawn = Object.keys(registry.$modules ?? {}).join(", ") || ":not(*)";
-  const under = (node) => {
+  const under = (node      ) => {
     if (isElement(node)) {
       forgetPart(node);
       if (stretches.has(node)) forgetStretch(node);
@@ -1963,7 +2127,7 @@ function forgetPartsBeneath(nodes) {
         if (stretches.has(root)) forgetStretch(root);
     }
   };
-  const tops = new Set();
+  const tops = new Set      ();
   for (let at of nodes) {
     for (let host; (host = shadowHost(at.getRootNode())) && holdsSlot(at);) at = host;
     tops.add(at);
@@ -1975,7 +2139,7 @@ function forgetPartsBeneath(nodes) {
 // an element, everything under it; and for anything that changes which slot shows which
 // of a host's children, everything under that host: its children, a slot put into or
 // taken out of its tree, a node's `slot` and a slot's `name`.
-function touch(record, beneath) {
+function touch(record                , beneath           ) {
   const { target } = record;
   if (record.type === "characterData") return void forgetPiece(target, false, beneath);
   if (record.type === "childList") {
@@ -2002,13 +2166,13 @@ function touch(record, beneath) {
         : null;
   forgetPiece(assigns ?? target, true, beneath);
 }
-const holdsSlot = (node) =>
+const holdsSlot = (node      ) =>
   isElement(node) && (node.localName === "slot" || node.querySelector("slot") !== null);
 // Each element that held a slot of a declared tree when a walk passed it, which may be
 // emptied by the time a record of its leaving is read (`collect`).
-let overSlots = new WeakSet();
+let overSlots = new WeakSet         ();
 // Whether a record changes an element's id or an attribute a part is named by.
-const renames = (record) =>
+const renames = (record                ) =>
   record.attributeName === "id" ||
   NAMING_ATTRIBUTES.includes(record.attributeName ?? "");
 // Which reading of the page stands, moved as the page's watcher catches up
@@ -2027,7 +2191,7 @@ const pageVersion = version(catchUpReading);
  * element's words or children stands while its piece does (`readsElement`). Work that
  * spans tasks, as a search does, compares it to hear that the page changed under it. It
  * holds nothing of the reading itself. */
-export function pageReadingVersion() {
+export function pageReadingVersion()         {
   catchUpReading();
   return pageVersion.read();
 }
@@ -2035,19 +2199,19 @@ export function pageReadingVersion() {
 // where the page's is among them, or an id moved where `elementById` looks, whoever keeps
 // a record of the page's words hears what changed (`hearPageWords`). The page's records
 // are each read for that; another document's stop being read once it has moved.
-function hear(records) {
+function hear(records                           ) {
   // Every reader catches up first, so most hear nothing.
   if (!records.length) return;
-  const moved = new Set();
+  const moved = new Set         ();
   const page = pageDocument();
   const keeping = hearers.size > 0 || index.pieces.size > 0;
-  const written = new Set();
-  const ids = new Set();
-  const renamed = new Set();
-  const beneath = new Set();
+  const written = new Set      ();
+  const ids = new Set        ();
+  const renamed = new Set         ();
+  const beneath = new Set      ();
   // The ids an element and what it holds bear, where an id is looked for
   // (`elementById`).
-  const idsUnder = (node) => {
+  const idsUnder = (node      ) => {
     if (!isElement(node)) return;
     if (node.id) ids.add(node.id);
     for (const named of queryAllUnder(node, "[id]")) ids.add(named.id);
@@ -2103,9 +2267,9 @@ function hear(records) {
 // A change no record reports, to what the walk reads at `node` and under it: the reading
 // of the document it stands in is forgotten, and where that is the page's, so are the
 // pieces it touches (`forgetPiece`), and its hearers hear it.
-function changedAt(...nodes) {
+function changedAt(...nodes           ) {
   const page = pageDocument();
-  const beneath = new Set();
+  const beneath = new Set      ();
   let paged = false;
   for (const node of nodes) {
     const scope = readingDocument(node);
@@ -2125,6 +2289,11 @@ function watchReading() {
   return watcher;
 }
 
+
+
+
+
+
 // What keeps a record of where things stand in the page's words, as anchor placement
 // keeps where each anchor stands (annotations/anchor-placement.js), hears that the page's reading
 // changed, as it happens (`hearPageWords`, `hear`), and reads what changed off the two readings
@@ -2141,13 +2310,13 @@ function watchReading() {
 // host's light children no slot shows, and an id among them is still found. A reader
 // that must not read older than the DOM takes the changes not yet heard first
 // (`catchUpWords`).
-const hearers = new Set();
-const NOTHING_CHANGED = Object.freeze({
-  written: new Set(),
-  ids: new Set(),
-  renamed: new Set(),
+const hearers                                     = new Set();
+const NOTHING_CHANGED              = Object.freeze({
+  written: new Set      (),
+  ids: new Set        (),
+  renamed: new Set         (),
 });
-function tellHearers(change) {
+function tellHearers(change             ) {
   for (const piece of index.pieces.values())
     for (const node of change.written) piece.rewritten.add(node);
   for (const hear of hearers) hear(change);
@@ -2157,7 +2326,7 @@ function tellHearers(change) {
 export function catchUpWords() {
   hear(watchReading().takeRecords());
 }
-export function hearPageWords(hear) {
+export function hearPageWords(hear                               ) {
   watchReading();
   hearers.add(hear);
   return () => void hearers.delete(hear);
@@ -2172,8 +2341,8 @@ export function hearPageWords(hear) {
 // marks onto the host, so a page that has presented is presented again once the fill
 // has moved them, and its marks resolve in the stage; before then, its first
 // presentation reads them there.
-const watchedRoots = new WeakSet();
-export function watchPassageRoot(root) {
+const watchedRoots = new WeakSet            ();
+export function watchPassageRoot(root            ) {
   if (watchedRoots.has(root)) return;
   watchedRoots.add(root);
   watchReading().observe(root, WATCH_READING);
@@ -2186,7 +2355,10 @@ export function watchPassageRoot(root) {
 // taken before a widget was fenced reads its words as ordinary page prose, and a quote
 // from the paragraph above could run straight into them. The marking and the forgetting
 // are one door for that reason.
-export function fencePassageParts(root, children = root.children) {
+export function fencePassageParts(
+  root         ,
+  children                    = root.children,
+) {
   passageFences.add(root);
   for (const child of children) passageFences.add(child);
   changedAt(root);
@@ -2225,7 +2397,7 @@ export function fencePassageParts(root, children = root.children) {
 // element's with the piece it stands in. `within` is an element the page reading
 // reaches, as a datum is: under a shadow root the page doesn't read, its reading would
 // hold words the page skips, whose changes no watcher reports.
-export function pageText(within = null) {
+export function pageText(within                 = null) {
   catchUpReading();
   if (!within) {
     const words = flatCollected();
@@ -2255,9 +2427,9 @@ export function pageText(within = null) {
 }
 // The element each kept reading is the reading of, which keys its quote index (`index`):
 // a part's root, another element read alone, or the page's body for the frame.
-const readingPieces = new WeakMap();
+const readingPieces = new WeakMap                      ();
 // The reading of the piece a node stands in: its part's, or the frame's.
-export const readingHolding = (node) =>
+export const readingHolding = (node      ) =>
   pageText(inPage(node) ? readingPart(node) : null);
 // The words from datum `first` through `last`, a later datum its widget drew from the
 // same value, read as one passage cell: a passage across a widget's data, as a drag
@@ -2268,7 +2440,7 @@ export const readingHolding = (node) =>
 // all: the run is read only to find again a passage a selection over the same words
 // made. It reads the parts it covers and the frame's words
 // between them (`segmentsIn`), and is read afresh each time it is asked.
-export function runReading(first, last) {
+export function runReading(first         , last         )              {
   const segments = segmentsIn(
     new StaticRange({
       startContainer: first,
@@ -2286,7 +2458,7 @@ export function runReading(first, last) {
 // page's rules for words (`textNodesUnder`) as one passage cell: the reading a passage
 // in the message is told apart from its other copies in (`passageIn`, `findQuote`). It
 // is read afresh each time it is asked.
-export function messageReading(body) {
+export function messageReading(body         )              {
   const segments = textNodesUnder(body);
   return indexed(
     segments,
@@ -2303,7 +2475,12 @@ export function messageReading(body) {
 // last the passage's last, whatever cosmetic spaces the selection held. Anchor capture
 // asks it of the page's reading (anchor-resolution.js, `anchorForPassage`), and a
 // selection in a message of the message's (`passageIn`).
-export function passageContext(reading, segments, units, find) {
+export function passageContext(
+  reading             ,
+  segments                    ,
+  units                     ,
+  find                                                                       ,
+)                                                      {
   const [start, stop] = spanIn(reading, segments);
   const from = units[0]?.start;
   const to = units.at(-1)?.end;
@@ -2334,18 +2511,19 @@ export function passageContext(reading, segments, units, find) {
 // (`passageContext`), and where the quote starts (`at`); null where none does, so the
 // passage is found again by the quote rules alone (`findQuote`), never by an offset
 // among copies.
-export function passageIn(reading, from, to) {
+export function passageIn(reading             , from        , to        ) {
   const segments = spanOf(reading, from, to);
   const { text: quote, units } = readingFrom(segments);
   if (!quote) return null;
-  const find = (context) => findQuote(reading, quote, context);
+  const find = (context                                      ) =>
+    findQuote(reading, quote, context);
   const { detached, ...context } = passageContext(reading, segments, units, find);
   return detached ? null : { quote, ...context, at: spanIn(reading, find(context))[0] };
 }
 // The roots of the page's parts, in reading order.
 export function readingParts() {
   catchUpReading();
-  const partsIn = ({ marks }) =>
+  const partsIn = ({ marks }           )            =>
     marks.flatMap((mark) =>
       mark.stretch ? partsIn(stretchCollected(mark)) : [mark.root],
     );
@@ -2401,7 +2579,7 @@ function catchUpReading() {
  * answered before asking where the element stands: it was kept only while its document
  * read the element, and anything that moves the element out of that, its removal or
  * chrome arriving over it, is a change that forgets the piece it stood in. */
-export function readsElement(element) {
+export function readsElement(element         ) {
   drainReading();
   resets.read();
   const scope =
@@ -2420,7 +2598,7 @@ export function readsElement(element) {
  * of the page (`pageReadingVersion`) moves with those too. A document the watcher
  * doesn't hear, such as a message body no longer in this document, detached or in
  * another, is read afresh each time. */
-export function readsDocument(scope) {
+export function readsDocument(scope         ) {
   drainReading();
   resets.read();
   if (!scope.isConnected || scope.ownerDocument !== document) return unkept();
@@ -2434,15 +2612,15 @@ export function readsDocument(scope) {
 const wordsRead = Object.fromEntries(
   Object.keys(READINGS).map((reading) => [
     reading,
-    keptEach((element) => {
+    keptEach((element         ) => {
       readsElement(element);
-      return quoteFrom(textNodesUnder(element, reading));
+      return quoteFrom(textNodesUnder(element, reading           ));
     }),
   ]),
-);
+)                                                 ;
 // Leaf's own surfaces, which no document reads, are read afresh without a kept reading
 // to make and drop on every pass.
-export const elementReading = (element, reading = "says") =>
+export const elementReading = (element         , reading          = "says") =>
   inChrome(element)
     ? quoteFrom(textNodesUnder(element, reading))
     : wordsRead[reading](element);
@@ -2455,16 +2633,20 @@ export const elementReading = (element, reading = "says") =>
 // walk had come, and a line break waiting there for a word waits past a stretch for the
 // frame's reading to carry (`flatCollected`). A stretch's walk starts in `entered`, the
 // context the walk holding it reached it in (`Mark`), which the page reads.
-function collect(root, marksPieces, entered = null) {
-  const segments = [];
-  const chains = []; // the cell candidates over each segment, nearest first
-  const marks = [];
+function collect(
+  root         ,
+  marksPieces         ,
+  entered                        = null,
+)            {
+  const segments            = [];
+  const chains                       = []; // the cell candidates over each segment, nearest first
+  const marks         = [];
   const keeps = READINGS.says;
   let breakBefore = false;
   const outline = outlineFold();
   // Whether each element the walk is inside holds a slot of a declared tree, which it
   // hands to the one over it as the walk leaves it (`overSlots`).
-  const over = [];
+  const over            = [];
   const start =
     entered ?? (inPage(root) ? { ...contextAt(root, null), popover: false } : null);
   if (start)
@@ -2531,7 +2713,7 @@ function collect(root, marksPieces, entered = null) {
 }
 // Whether two contexts open the same walk of `says` below them, which a popover's mark
 // leaves alone.
-const sameContext = (a, b) => {
+const sameContext = (a                , b                ) => {
   if (
     a.chrome !== b.chrome ||
     a.silenced !== b.silenced ||
@@ -2549,8 +2731,9 @@ const sameContext = (a, b) => {
     if (x.el !== y.el || x.editing !== y.editing) return false;
   return x === y;
 };
-const partCollected = (root) => (partPiece(root).collected ??= collect(root, false));
-const stretchCollected = ({ root, entered }) =>
+const partCollected = (root         ) =>
+  (partPiece(root).collected ??= collect(root, false));
+const stretchCollected = ({ root, entered }      ) =>
   (stretchPiece(root).collected ??= collect(root, true, entered));
 // The frame's own walk: the page less its parts and its stretches.
 const frameCollected = () => (framePiece().collected ??= collect(pageDocument(), true));
@@ -2560,20 +2743,20 @@ const frameCollected = () => (framePiece().collected ??= collect(pageDocument(),
 // reading's own, since a reading writes where its segments stand (`indexed`) and the
 // next is told apart from it by comparing the two (`changedSpan`); a frame holding no
 // stretch is its own walk's.
-function flatCollected() {
+function flatCollected()       {
   if (flat) return flat;
   const top = frameCollected();
   if (!top.marks.some(({ stretch }) => stretch))
     return (flat = { ...top, reading: null, runs: null });
-  const segments = [];
-  const chains = [];
-  const marks = [];
+  const segments            = [];
+  const chains                       = [];
+  const marks             = [];
   let waiting = false;
-  const put = (piece) => {
+  const put = (piece           ) => {
     let k = 0;
-    const take = (until) => {
+    const take = (until        ) => {
       for (; k < until; k++) {
-        const segment = piece.segments[k];
+        const segment = piece.segments[k]           ;
         segments.push({ ...segment, breakBefore: segment.breakBefore || waiting });
         chains.push(piece.chains[k] ?? null);
         waiting = false;
@@ -2597,7 +2780,11 @@ function flatCollected() {
 // Words in reading order as one string with a way back to the nodes they came from: a
 // space or an edge between each two (`spacedFrom`), and a fence wherever the passage cell
 // they stand in changes, and where a part the frame leaves out stands (`marks`).
-function indexed(segments, chains, marks = []) {
+function indexed(
+  segments                    ,
+  chains                               ,
+  marks                      = [],
+)              {
   // Generated page-words are their own passage cells: the generated element a word of
   // the reading stands in, since its module may rewrite them (`opaque`).
   const dynamicWords = new Set();
@@ -2609,18 +2796,18 @@ function indexed(segments, chains, marks = []) {
   // diff's lines in no cell at all, which reads as ordinary page prose and lets a quote
   // run from the paragraph above straight into the first changed line. One move further
   // up finds the host, which is the opaque root it always was.
-  const cellOf = (chain) => {
+  const cellOf = (chain                              ) => {
     for (let at = chain; at; at = at.up)
       if (opaque(at.el) || at.editing || dynamicWords.has(at.el)) return at.el;
     return null;
   };
 
-  const texts = [];
-  const indexed = [];
+  const texts           = [];
+  const indexed                   = [];
   const positions = new WeakMap(); // text node -> its offset-zero position in raw
-  const fences = new Set();
+  const fences = new Set        ();
   let length = 0;
-  let previousCell = null;
+  let previousCell                 = null;
   const parted = new Set(marks.map(({ at }) => at));
   for (const [k, seg] of segments.entries()) {
     const cell = cellOf(chains[k]);
@@ -2630,7 +2817,7 @@ function indexed(segments, chains, marks = []) {
       if ((cell !== previousCell && (cell || previousCell)) || parted.has(k))
         fences.add(length);
       // A space where the reading reads one (`readSegments`), else an edge.
-      const previous = segments[k - 1];
+      const previous = segments[k - 1]           ;
       const spaced = spacedFrom(seg, previous);
       texts.push(spaced ? " " : EDGE);
       length += 1;
@@ -2638,7 +2825,7 @@ function indexed(segments, chains, marks = []) {
     // The walk's segment takes its place in `raw` itself, so a reading holds one object
     // for each of its text nodes rather than two: Chromium's heap held 5 MB less for
     // each 4.6 MB text document opened.
-    const placed = seg;
+    const placed = seg                  ;
     placed.rawStart = length;
     indexed.push(placed);
     positions.set(seg.node, length - seg.start);
@@ -2666,15 +2853,15 @@ function indexed(segments, chains, marks = []) {
 // (`above`), as a reader takes a flow of h2s to stand under the h1 over them.
 // records/thread/placement.js reads names and parts from it (`partOver`, `partTrail`).
 const outlineFold = () => {
-  const outline = [];
-  const at = new Map();
-  const over = new Map();
-  const above = new Map();
+  const outline            = [];
+  const at = new Map                 ();
+  const over = new Map                      ();
+  const above = new Map                         ();
   // Each container's headings still open to a later one of a lower rank, highest first.
-  const ranks = new Map();
-  const open = [];
+  const ranks = new Map                           ();
+  const open                                      = [];
   return {
-    enter(element, ctx, entering) {
+    enter(element         , ctx                , entering         ) {
       if (!entering) {
         open.pop();
         return;
@@ -2686,14 +2873,17 @@ const outlineFold = () => {
         const container = headed(element);
         const holder = open.findLastIndex((frame) => frame.element === container);
         for (let depth = holder; depth >= 0 && depth < open.length; depth++) {
-          const frame = open[depth];
+          const frame = open[depth]                                     ;
           frame.state =
             depth === holder
               ? { ...frame.state, heading: element }
               : { ...frame.state, up: open[depth - 1]?.state ?? null };
         }
         const higher = ranks.get(container) ?? [];
-        while (higher.length && headingRank(higher.at(-1)) >= headingRank(element))
+        while (
+          higher.length &&
+          headingRank(higher.at(-1)           ) >= headingRank(element)
+        )
           higher.pop();
         above.set(element, higher.at(-1) ?? null);
         higher.push(element);
@@ -2702,7 +2892,7 @@ const outlineFold = () => {
       const up = open.at(-1)?.state ?? null;
       open.push({ element, state: { container: element, heading: null, up } });
     },
-    read: () => ({ outline: Object.freeze(outline), at, over, above }),
+    read: ()                => ({ outline: Object.freeze(outline), at, over, above }),
     // How many headings the walk has recorded so far.
     count: () => outline.length,
   };
@@ -2710,7 +2900,7 @@ const outlineFold = () => {
 /** The outline of the document `scope` (`authoredScope`): the page's, put together from
  * the walks that read its pieces (`wholeOutline`), or a message's, walked as the page's
  * is; each kept as long as its document's reading stands. */
-export function documentOutline(scope) {
+export function documentOutline(scope         )                 {
   if (scope === pageDocument(scope.ownerDocument)) {
     catchUpReading();
     return (documentReading(pageDocument()).outline ??= wholeOutline());
@@ -2720,7 +2910,7 @@ export function documentOutline(scope) {
   const kept = documentReading(scope);
   return (kept.outline ??= outlineReading(scope));
 }
-function outlineReading(root) {
+function outlineReading(root         )                 {
   const outline = outlineFold();
   walk(root, () => {}, null, null, outline.enter);
   return outline.read();
@@ -2733,12 +2923,12 @@ function outlineReading(root) {
 // it. A piece's headings head nothing outside it, since no part or stretch is a heading
 // or a header (`PART`, `isStretch`), and none outside it stands in a container inside
 // it, so each walk records what one walk of the page would.
-function wholeOutline() {
+function wholeOutline()                 {
   const top = frameCollected();
-  const outline = [];
+  const outline            = [];
   // The outline each stretch's walk recorded, as this outline was put together from them.
-  const walked = new Map();
-  const put = ({ outline: own, marks }) => {
+  const walked = new Map                        ();
+  const put = ({ outline: own, marks }           ) => {
     let from = 0;
     for (const mark of marks) {
       const { root, heading, stretch } = mark;
@@ -2759,17 +2949,17 @@ function wholeOutline() {
   // The outline of the walk that reads an element outside every part, the frame's or a
   // stretch's, and that stretch; none under a stretch no walk reaches, which one walk of
   // the page never enters either.
-  const holding = (element) => {
+  const holding = (element         ) => {
     const root = stretchOver(element);
     return { root, own: root ? walked.get(root) : top.outline };
   };
   // What stood over an element outside every part as one walk of the page reached it.
-  const overOut = (element) => {
+  const overOut = (element         )                          => {
     const { root, own } = holding(element);
     const state = own?.over.get(element);
     return root ? joined(state, root, overOut(root) ?? null) : state;
   };
-  const overIn = (element) => {
+  const overIn = (element         )                          => {
     const part = readingPart(element);
     if (!part || part === element) return overOut(element);
     return joined(
@@ -2778,7 +2968,7 @@ function wholeOutline() {
       overOut(part) ?? null,
     );
   };
-  const aboveIn = (heading) => {
+  const aboveIn = (heading         ) => {
     const part = readingPart(heading);
     if (part) return partCollected(part).outline.above;
     return holding(heading).own?.above ?? NOTHING_ABOVE;
@@ -2795,10 +2985,14 @@ function wholeOutline() {
     },
   };
 }
-const NOTHING_ABOVE = new Map();
+const NOTHING_ABOVE                                       = new Map();
 // A record a part's or a stretch's own walk made, which started at its root with nothing
 // over it, standing under what stood over the root in the walk that reached it (`top`).
-const joined = (state, root, top) =>
+const joined = (
+  state                         ,
+  root         ,
+  top             ,
+)                          =>
   state && {
     ...state,
     up: state.container === root ? top : (joined(state.up, root, top) ?? null),
@@ -2806,11 +3000,11 @@ const joined = (state, root, top) =>
 // Whether a part holds a heading of the page's outline: not where no heading stands in it,
 // in a declared shadow tree under it, or among what a slot in either shows, as in most
 // parts of data, which then need no walk for the outline; otherwise as its walk recorded.
-function partHeaded(root) {
+function partHeaded(root         ) {
   const piece = partPiece(root);
-  const heading = (element) =>
+  const heading = (element         ) =>
     element.matches(HEADING) || element.querySelector(HEADING);
-  const holds = (scope) =>
+  const holds = (scope                      ) =>
     scope.querySelector(HEADING) !== null ||
     [...scope.querySelectorAll("slot")].some((slot) =>
       slot.assignedElements({ flatten: true }).some(heading),
@@ -2822,7 +3016,7 @@ function partHeaded(root) {
 // The trees a part's words stand in, found natively rather than walked: the part's own
 // and each declared shadow tree under it. What a slot in either shows belongs to the part
 // too, wherever that node sits in the light tree.
-const partScopes = (root) => [
+const partScopes = (root         )                           => [
   root,
   ...liveStages().filter(
     (stage) => declaredRoot(stage.host) === stage && readingUnder(stage.host, root),
@@ -2838,12 +3032,12 @@ const partScopes = (root) => [
  * arrive or leave wherever the reading reads. An element's tag never changes, while a
  * marker it bears, such as its `id` or `class`, can change without the watcher hearing
  * it. */
-export function readingElements(tags) {
+export function readingElements(tags                   )            {
   catchUpReading();
   const names = new Set(tags);
   const key = tags.join(",");
   const reads = readsIn(pageDocument());
-  const elementsOf = (piece, { outline, marks }) => {
+  const elementsOf = (piece       , { outline, marks }           )            => {
     const left = new Map(marks.map((mark) => [mark.root, mark]));
     let own = piece.matched.get(key);
     if (!own)
@@ -2864,14 +3058,18 @@ export function readingElements(tags) {
   };
   return elementsOf(framePiece(), frameCollected());
 }
-function partElements(root, names, key) {
+function partElements(
+  root         ,
+  names                     ,
+  key        ,
+)            {
   const piece = partPiece(root);
   const kept = piece.matched.get(key);
   if (kept) return kept;
   const scopes = partScopes(root);
   const query = [...names, "slot"].join(", ");
-  const found = new Set();
-  const search = (scope) => {
+  const found = new Set         ();
+  const search = (scope                      ) => {
     if (isElement(scope) && names.has(scope.localName)) found.add(scope);
     for (const element of scope.querySelectorAll(query)) {
       if (names.has(element.localName)) found.add(element);
@@ -2890,7 +3088,7 @@ function partElements(root, names, key) {
 }
 // Whether the walk down from `root` reaches `node` (`readingChildren`): not where a light
 // child of a host stands whose declared tree the walk reads in their place.
-const walkedTo = (node, root) => {
+const walkedTo = (node      , root         ) => {
   for (let at = node; at !== root;) {
     const up = readingParent(at);
     if (!up) return true;
@@ -2906,11 +3104,11 @@ const walkedTo = (node, root) => {
 // outline came down from (`readingParent`): a slot for a heading assigned to one, so a
 // heading a widget's tree draws in its slot heads what is drawn after it there, and a
 // declared root's host for a heading at the top of that root.
-const holder = (node) => {
+const holder = (node         )                 => {
   const at = readingParent(node);
   return shadowHost(at) ?? (isElement(at) ? at : null);
 };
-export const headed = (heading) => {
+export const headed = (heading         ) => {
   let at = holder(heading);
   while (at?.matches(HEADERS)) at = holder(at);
   return at;
@@ -2920,7 +3118,7 @@ export const headed = (heading) => {
 // what the user sees reads no part they can't see. A datum splits its parent's words, so
 // a block can hold a run on each side of one. Kept on the piece each run came from, so
 // it moves exactly when its words do.
-export function pageRuns(reads) {
+export function pageRuns(reads                            )             {
   catchUpReading();
   const words = flatCollected();
   const own = (words.runs ??= runsOf(words.segments, words.marks));
@@ -2928,14 +3126,14 @@ export function pageRuns(reads) {
     !("root" in run) ? [run] : reads(run.root) ? partRuns(run.root) : [],
   );
 }
-function partRuns(root) {
+function partRuns(root         )             {
   const piece = partPiece(root);
   piece.runs ??= runsOf(partCollected(root).segments, []);
-  return piece.runs;
+  return piece.runs              ;
 }
-function runsOf(segments, marks) {
-  const runs = [];
-  let run = null;
+function runsOf(segments                    , marks                     ) {
+  const runs                          = [];
+  let run                  = null;
   let m = 0;
   segments.forEach((segment, at) => {
     for (let mark = marks[m]; mark && mark.at <= at; mark = marks[++m]) {
@@ -2955,10 +3153,13 @@ function runsOf(segments, marks) {
 // capture writing an anchor's neighbours and the snap widening a drag both ask it. No
 // segments is the document's own start: a selection that covers no quotable character has
 // a position and no extent.
-export function spanIn(reading, segments) {
+export function spanIn(
+  reading             ,
+  segments                    ,
+)                   {
   const first = segments[0];
   const last = segments.at(-1);
-  const position = (node) => {
+  const position = (node      ) => {
     const offset = reading.positions.get(node);
     if (offset === undefined)
       throw new RangeError("A passage must belong to the page reading it is placed in");
@@ -2967,9 +3168,10 @@ export function spanIn(reading, segments) {
   const start = first ? position(first.node) + first.start : 0;
   return [start, last ? position(last.node) + last.end : start];
 }
-const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escape = (s        ) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // Whether no fence stands strictly inside raw[from..to).
-const withinCell = (text, from, to) => fenceEdge(text, from + 1, false) >= to;
+const withinCell = (text             , from        , to        ) =>
+  fenceEdge(text, from + 1, false) >= to;
 
 // Where a quote's words stand. Its spelling is its letters, its words run together, and
 // the page is spelled alike: each character but whitespace and edges. A copy of the
@@ -2982,15 +3184,16 @@ const withinCell = (text, from, to) => fenceEdge(text, from + 1, false) >= to;
 // What a code unit is to a quote: 0 a letter, 1 an edge, 2 whitespace by the rule a
 // quote is split into words by. Each code unit is put to the rule once.
 const unitKinds = new Uint8Array(0x10000).fill(3);
-function kindOf(code) {
+function kindOf(code        ) {
   let kind = unitKinds[code];
   if (kind === 3) {
     const unit = String.fromCharCode(code);
     unitKinds[code] = kind = unit === EDGE ? 1 : COLLAPSIBLE.test(unit) ? 2 : 0;
   }
-  return kind;
+  return kind          ;
 }
-const gapAt = (raw, i) => kindOf(raw.charCodeAt(i)) !== 0;
+const gapAt = (raw        , i        ) => kindOf(raw.charCodeAt(i)) !== 0;
+
 
 // A run of a reading's letters, raw's characters but its gaps (`kindOf`), each word run
 // into the next, and where each STEP-th of them stands in raw (`marks`), so a place
@@ -3007,8 +3210,8 @@ const STEP = 32;
 const GAPS = new RegExp(`[${EDGE}${COLLAPSE_CHARS}]+`, "g");
 // A quote's or a reading's spelling: its letters, its words run together. Two quotes
 // spelled alike can stand on the same words.
-export const spellingOf = (text) => text.replace(GAPS, "");
-function spell(raw, lo, end) {
+export const spellingOf = (text        ) => text.replace(GAPS, "");
+function spell(raw        , lo        , end        )          {
   const spelling = spellingOf(
     lo === 0 && end === raw.length ? raw : raw.slice(lo, end),
   );
@@ -3021,21 +3224,21 @@ function spell(raw, lo, end) {
   }
   return { spelling, marks };
 }
-const spellings = new WeakMap();
-function spelledReading(reading) {
+const spellings = new WeakMap                      ();
+function spelledReading(reading             ) {
   let spelled = spellings.get(reading);
   if (!spelled)
     spellings.set(reading, (spelled = spell(reading.raw, 0, reading.raw.length)));
   return spelled;
 }
 // Where letter `s` of a run spelled from `raw` stands in raw.
-function rawAt(raw, { marks }, s) {
-  let i = marks[Math.floor(s / STEP)];
+function rawAt(raw        , { marks }         , s        ) {
+  let i = marks[Math.floor(s / STEP)]          ;
   for (let k = s % STEP; k > 0; k--) while (kindOf(raw.charCodeAt(++i)) !== 0);
   return i;
 }
 // The raw place just past `count` letters at or after `at`, or raw's end.
-function lettersFrom(raw, at, count) {
+function lettersFrom(raw        , at        , count        ) {
   let i = at;
   for (let seen = 0; i < raw.length && seen < count; i++) if (!gapAt(raw, i)) seen += 1;
   return i;
@@ -3044,7 +3247,12 @@ function lettersFrom(raw, at, count) {
 // reading, where the reading parts them as the quote does: whatever parts each letter
 // from the one before (nothing, an edge or whitespace) is held to the quote's space or
 // none there. Null where it parts them otherwise.
-function copyAt(reading, spelled, entry, s) {
+function copyAt(
+  reading             ,
+  spelled         ,
+  entry            ,
+  s        ,
+)              {
   const { raw } = reading;
   let i = rawAt(raw, spelled, s);
   const from = i;
@@ -3063,12 +3271,18 @@ function copyAt(reading, spelled, entry, s) {
 // run, the strings' total length and the places found, however many of the strings
 // share a start or how many lengths they come in.
 
+
+
+
+
+
+
 // A state's transitions are keyed in one map by the state and the code unit together.
-const edgeKey = (state, code) => state * 0x10000 + code;
-function automatonOf(strings) {
-  const edges = new Map();
+const edgeKey = (state        , code        ) => state * 0x10000 + code;
+function automatonOf   (strings                                )               {
+  const edges = new Map                ();
   const [fail, link, parent, code, depth] = [[0], [0], [0], [0], [0]];
-  const ends = [null];
+  const ends                 = [null];
   for (const [string, entry] of strings) {
     let state = 0;
     for (let t = 0; t < string.length; t++) {
@@ -3082,7 +3296,7 @@ function automatonOf(strings) {
         ends.push(null);
         parent.push(state);
         code.push(unit);
-        depth.push(depth[state] + 1);
+        depth.push((depth[state]          ) + 1);
       }
       state = next;
     }
@@ -3090,12 +3304,12 @@ function automatonOf(strings) {
   }
   // Each state's suffix links from those of the states above it, shallowest first.
   const states = [...fail.keys()].slice(1);
-  states.sort((a, b) => depth[a] - depth[b]);
+  states.sort((a, b) => (depth[a]          ) - (depth[b]          ));
   for (const state of states) {
-    const unit = code[state];
+    const unit = code[state]          ;
     let suffix = 0;
-    for (let at = parent[state]; at !== 0;) {
-      at = fail[at];
+    for (let at = parent[state]          ; at !== 0;) {
+      at = fail[at]          ;
       const next = edges.get(edgeKey(at, unit));
       if (next !== undefined) {
         suffix = next;
@@ -3103,13 +3317,18 @@ function automatonOf(strings) {
       }
     }
     fail[state] = suffix;
-    link[state] = ends[suffix] ? suffix : link[suffix];
+    link[state] = ends[suffix] ? suffix : (link[suffix]          );
   }
   return { edges, fail, link, ends, depth };
 }
 // Every place in a run of code units where one of an automaton's strings starts: its
 // entry, and the place of its first code unit.
-function runAutomaton({ edges, fail, link, ends, depth }, length, codeAt, take) {
+function runAutomaton   (
+  { edges, fail, link, ends, depth }              ,
+  length        ,
+  codeAt                       ,
+  take                                   ,
+) {
   let state = 0;
   for (let t = 0; t < length; t++) {
     const unit = codeAt(t);
@@ -3120,10 +3339,10 @@ function runAutomaton({ edges, fail, link, ends, depth }, length, codeAt, take) 
         break;
       }
       if (state === 0) break;
-      state = fail[state];
+      state = fail[state]          ;
     }
     for (let at = ends[state] ? state : link[state]; at; at = link[at])
-      for (const entry of ends[at] ?? []) take(entry, t + 1 - depth[at]);
+      for (const entry of ends[at] ?? []) take(entry, t + 1 - (depth[at]          ));
   }
 }
 // Every place each of `strings` starts in `text`, copies that overlap included, with the
@@ -3133,7 +3352,12 @@ function runAutomaton({ edges, fail, link, ends, depth }, length, codeAt, take) 
 // found by one pass of an automaton over them all (`automaton`, built where none is
 // handed in), so finding many strings costs the text and the strings, not their product.
 const FEW = 32;
-function eachPlace(text, strings, take, automaton = () => automatonOf(strings)) {
+function eachPlace   (
+  text        ,
+  strings                                   ,
+  take                                   ,
+  automaton                     = () => automatonOf(strings),
+) {
   if (strings.length > FEW) {
     runAutomaton(automaton(), text.length, (t) => text.charCodeAt(t), take);
     return;
@@ -3143,19 +3367,34 @@ function eachPlace(text, strings, take, automaton = () => automatonOf(strings)) 
       for (let at = text.indexOf(string); at >= 0; at = text.indexOf(string, at + 1))
         take(entry, at);
 }
-export function findEach(text, strings) {
-  const found = new Map();
+export function findEach(
+  text        ,
+  strings                  ,
+)                        {
+  const found = new Map                  ();
   for (const string of strings) found.set(string, []);
   eachPlace(
     text,
-    [...found.keys()].filter(Boolean).map((string) => [string, string]),
+    [...found.keys()].filter(Boolean).map((string) => [string, string]         ),
     (string, start) => found.get(string)?.push(start),
   );
   return found;
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
 // A quote's spelling, and which of its letters a space stands before.
-function quoteEntry(quote) {
+function quoteEntry(quote        )                    {
   const words = quote.split(COLLAPSE).filter(Boolean);
   if (!words.length) return null;
   const spelling = words.join("");
@@ -3164,9 +3403,11 @@ function quoteEntry(quote) {
   for (const word of words.slice(0, -1)) spaced[(at += word.length)] = 1;
   return { quote, spelling, spaced, copies: [], changedAt: 0 };
 }
-const spellingsOf = (entries) => [...entries].map((entry) => [entry.spelling, entry]);
-const quotesAutomaton = (entries) => automatonOf(spellingsOf(entries));
-const widestOf = (entries) => {
+const spellingsOf = (entries                      ) =>
+  [...entries].map((entry) => [entry.spelling, entry]         );
+const quotesAutomaton = (entries                      )                        =>
+  automatonOf(spellingsOf(entries));
+const widestOf = (entries                      ) => {
   let widest = 0;
   for (const { spelling } of entries) widest = Math.max(widest, spelling.length);
   return widest;
@@ -3176,7 +3417,14 @@ const widestOf = (entries) => {
 // whole reading is searched in its kept letters, a span of it in letters spelled from
 // the span on to as many letters past it as the widest quote holds.
 /** @param automaton the automaton over `entries` */
-function scan(reading, entries, lo, hi, take, automaton) {
+function scan(
+  reading             ,
+  entries                       ,
+  lo        ,
+  hi        ,
+  take                                         ,
+  automaton                              ,
+) {
   const { raw } = reading;
   const spelled =
     lo === 0 && hi >= raw.length
@@ -3199,11 +3447,14 @@ function scan(reading, entries, lo, hi, take, automaton) {
 // fences between its words, or to the order its trees are read in shows here by the
 // reading's own rules, since it is the readings that are compared. Null where nothing
 // differs.
-function changedSpan(was, now) {
+function changedSpan(
+  was             ,
+  now             ,
+)                                                    {
   const [a, b] = [was.raw, now.raw];
   const shift = b.length - a.length;
   const shorter = Math.min(a.length, b.length);
-  const same = (x, y, by) =>
+  const same = (x                , y                , by        ) =>
     x.node === y.node &&
     x.start === y.start &&
     x.end === y.end &&
@@ -3230,7 +3481,7 @@ function changedSpan(was, now) {
     const y = now.fences[k];
     if (x === undefined && y === undefined) break;
     if (x === y) {
-      if (x >= from) break;
+      if ((x          ) >= from) break;
       continue;
     }
     from = Math.min(from, x ?? from, y ?? from);
@@ -3243,8 +3494,8 @@ function changedSpan(was, now) {
   )
     back++;
   for (let k = 1; k <= was.segments.length && k <= now.segments.length; k++) {
-    const x = was.segments[was.segments.length - k];
-    const y = now.segments[now.segments.length - k];
+    const x = was.segments[was.segments.length - k]                  ;
+    const y = now.segments[now.segments.length - k]                  ;
     const xEnd = x.rawStart + x.end - x.start;
     if (a.length - xEnd >= back) break;
     if (!same(x, y, shift)) {
@@ -3269,11 +3520,18 @@ function changedSpan(was, now) {
   return span.was === from && span.now === from ? null : span;
 }
 // The place `count` of the page's letters before `at`, or its start.
-function lettersBefore(raw, at, count) {
+function lettersBefore(raw        , at        , count        ) {
   let i = at;
   for (let seen = 0; i > 0 && seen < count;) if (!gapAt(raw, --i)) seen += 1;
   return i;
 }
+
+
+
+
+
+
+
 
 // The quotes anchor placement keeps (`trackQuotes`), each with every copy it has in each
 // kept reading a search asks for it: the frame's, where a quote in prose stands, and a
@@ -3286,17 +3544,17 @@ function lettersBefore(raw, at, count) {
 // reader asks for the quotes changed since it last asked (`quotesChanged`). A change to
 // one piece carries the copies of the readings it holds alone.
 const index = {
-  quotes: new Set(),
+  quotes: new Set        (),
   // By the element each reading is of (`readingPieces`).
-  pieces: new Map(),
+  pieces: new Map                     (),
   version: 0,
 };
 // Each of `quotes`' copies in a piece: those a pass of its own found in this reading
 // already (`askedOf`), and the rest by one search of its letters for all of them (`scan`).
-function addQuotes(piece, quotes) {
+function addQuotes(piece            , quotes                  ) {
   const { reading, entries } = piece;
   const asked = askedOf.get(reading);
-  const fresh = [];
+  const fresh               = [];
   for (const quote of quotes) {
     const known = asked?.has(quote);
     const found = known ? asked?.get(quote) : quoteEntry(quote);
@@ -3313,7 +3571,7 @@ function addQuotes(piece, quotes) {
 // The reading the element keyed `key` has now, read again where it changed: the frame's
 // for the page's body, else the element's own words; null where the page reads it no
 // longer.
-function pieceReading(key) {
+function pieceReading(key         ) {
   if (key === pageDocument()) return pageText();
   return inPage(key) ? pageText(key) : null;
 }
@@ -3326,7 +3584,7 @@ function pieceReading(key) {
 // ranges moved, and with the node, its place inside or outside a section. Each quote
 // whose copies moved has changed, and so has one with a change in the words a resolution
 // read beside a copy of it. A piece that is gone loses every copy.
-function carry(piece, now) {
+function carry(piece            , now             ) {
   const was = piece.reading;
   const rewritten = [...piece.rewritten];
   piece.reading = now;
@@ -3338,16 +3596,16 @@ function carry(piece, now) {
   let back = parted ? was.raw.length - parted.was : Infinity;
   for (const node of rewritten) {
     const at = isText(node) ? now.positions.get(node) : undefined;
-    if (at === undefined || !was.positions.has(node)) continue;
+    if (at === undefined || !was.positions.has(node        )) continue;
     from = Math.min(from, at);
-    back = Math.min(back, now.raw.length - at - node.data.length);
+    back = Math.min(back, now.raw.length - at - (node        ).data.length);
   }
   if (from === Infinity) return;
   const span = { was: was.raw.length - back, now: now.raw.length - back };
   const shift = span.now - span.was;
-  const moved = new Set();
+  const moved = new Set            ();
   for (const entry of piece.entries.values()) {
-    const copies = [];
+    const copies         = [];
     let changed = false;
     for (const copy of entry.copies) {
       const { near } = copy;
@@ -3390,7 +3648,7 @@ function carry(piece, now) {
 }
 // Keep the index for these quotes, each quote anchor placement's threads name: a quote it
 // names no longer is let go.
-export function trackQuotes(quotes) {
+export function trackQuotes(quotes                  ) {
   index.quotes = new Set(quotes);
   for (const piece of index.pieces.values())
     for (const quote of piece.entries.keys())
@@ -3399,7 +3657,7 @@ export function trackQuotes(quotes) {
 // Each indexed reading brought to the one its element has now; one the page reads no
 // longer is carried to no copies and let go, and its quotes are returned.
 function bringPieces() {
-  const lost = [];
+  const lost           = [];
   for (const [key, piece] of index.pieces) {
     const now = pieceReading(key);
     if (now) carry(piece, now);
@@ -3414,7 +3672,7 @@ function bringPieces() {
 }
 // The quotes whose copies changed after the index's version `since`, the index brought
 // to the page as it reads now, and the version it stands at.
-export function quotesChanged(since) {
+export function quotesChanged(since        ) {
   catchUpReading();
   const lost = bringPieces();
   const { version } = index;
@@ -3430,8 +3688,8 @@ export function quotesChanged(since) {
 // before anchor placement keeps it, or one asked of a reading since read again, is
 // found by a pass of its own, kept with the reading, since a capture asks it at each
 // width of context; the index takes it from there when it comes to keep the quote.
-const askedOf = new WeakMap();
-function copiesOf(text, quote) {
+const askedOf = new WeakMap                                             ();
+function copiesOf(text             , quote        ) {
   const key = readingPieces.get(text);
   if (key && index.quotes.has(quote) && pieceReading(key) === text) {
     let piece = index.pieces.get(key);
@@ -3468,10 +3726,14 @@ function copiesOf(text, quote) {
 // a stored quote may name: each one past the last, and none a fence parts
 // (`findQuote`). Every copy in the words of an element under `within` stands under it,
 // unless a slot of the element's own tree shows it words from outside it.
-function candidatesOf(text, entry, within) {
+function candidatesOf(
+  text             ,
+  entry            ,
+  within                            ,
+) {
   const key = readingPieces.get(text);
   const all = !within || (key !== undefined && under(key, within) && !holdsSlot(key));
-  const candidates = [];
+  const candidates         = [];
   let end = -1;
   for (const copy of entry.copies) {
     const inside =
@@ -3486,12 +3748,20 @@ function candidatesOf(text, entry, within) {
 }
 // How many copies of a quote the reading shows under `within`, as `findQuote` counts
 // the ones it chooses among.
-export function quoteCopies(text, quote, within) {
+export function quoteCopies(text             , quote        , within                 ) {
   const entry = copiesOf(text, quote);
   return entry ? candidatesOf(text, entry, within).length : 0;
 }
-const chosen = new WeakMap();
-export function findQuote(text, quote, anchor, within) {
+const chosen
+
+
+  = new WeakMap();
+export function findQuote(
+  text             ,
+  quote        ,
+  anchor                                      ,
+  within                 ,
+) {
   const [pre, post] = [anchor.prefix, anchor.suffix];
   // The copies first, every time: asking them is what brings a quote the index has
   // come to keep into it (`copiesOf`), so a change to it is heard.
@@ -3530,8 +3800,10 @@ export function findQuote(text, quote, anchor, within) {
   );
   for (const hit of candidates.length > 1 ? candidates : []) {
     if (
-      (pre !== undefined && !holds(text, hit.from, pre, preLetters, true, hit)) ||
-      (post !== undefined && !holds(text, hit.to, post, postLetters, false, hit))
+      (pre !== undefined &&
+        !holds(text, hit.from, pre, preLetters          , true, hit)) ||
+      (post !== undefined &&
+        !holds(text, hit.to, post, postLetters          , false, hit))
     )
       continue;
     exact.push(hit);
@@ -3569,12 +3841,12 @@ export function findQuote(text, quote, anchor, within) {
 function searchableWords() {
   const styles = new Map();
   const reachable = new Map();
-  const style = (el) => {
+  const style = (el         ) => {
     let value = styles.get(el);
     if (!value) styles.set(el, (value = getComputedStyle(el)));
     return value;
   };
-  const canReveal = (el) => {
+  const canReveal = (el                )          => {
     if (!el) return true;
     const kept = reachable.get(el);
     if (kept !== undefined) return kept;
@@ -3588,8 +3860,8 @@ function searchableWords() {
     return result;
   };
   // Whether an `auto` box is skipping what it holds: none of its children is drawn.
-  const skipping = new Map();
-  const skips = (box) => {
+  const skipping = new Map                  ();
+  const skips = (box         ) => {
     let value = skipping.get(box);
     if (value === undefined)
       skipping.set(
@@ -3602,8 +3874,8 @@ function searchableWords() {
   // The element a word under `parent` is asked of: the off-screen `auto` box that skips
   // it (`skipper`), where that box is `visibility: visible` and no `hidden` element
   // stands over the word, which leaves nothing to ask (null); else `parent` itself.
-  const askedFor = new Map();
-  const asking = (parent) => {
+  const askedFor = new Map                         ();
+  const asking = (parent         ) => {
     let asked = askedFor.get(parent);
     if (asked === undefined) {
       const box = skipper(parent);
@@ -3617,7 +3889,7 @@ function searchableWords() {
     }
     return asked;
   };
-  return ({ node }) => {
+  return ({ node }         ) => {
     const parent = renderedParent(node);
     const asked = parent && asking(parent);
     return !!asked && style(asked).visibility === "visible" && canReveal(asked);
@@ -3631,7 +3903,7 @@ function searchableWords() {
 // no match crossing an opaque passage fence — so choosing a result produces exactly the
 // kind of segments capture and resolution use. Each is found as it is asked for, and a
 // match the page doesn't show is a step that finds nothing (null).
-function* findText(text, query) {
+function* findText(text             , query        )                              {
   const words = query.split(COLLAPSE).filter(Boolean);
   if (!words.length) return;
   // A gap is whitespace and edges in any order, as one character class: a nested
@@ -3671,11 +3943,11 @@ function* findText(text, query) {
 // reader can stop before each part too. The matches are of the page as it read when the
 // search began, and its reader asks again once the page has changed
 // (`pageReadingVersion`).
-export function* pageMatches(query) {
+export function* pageMatches(query        )                              {
   const framed = pageText();
   const { marks } = flatCollected();
-  const startOf = (mark) => framed.segments[mark.at]?.rawStart ?? Infinity;
-  function* inPart(mark) {
+  const startOf = (mark          ) => framed.segments[mark.at]?.rawStart ?? Infinity;
+  function* inPart(mark          ) {
     yield null;
     yield* findText(pageText(mark.root), query);
   }
@@ -3701,12 +3973,12 @@ export const AROUND = 28;
 // Oversized tokens use the existing bounded excerpt; stored anchors retain their exact
 // character windows. Search and Design descriptions share this presentation reading.
 export function contextAround(
-  text,
-  segments,
-  { before = AROUND, after = AROUND } = {},
+  text             ,
+  segments                    ,
+  { before = AROUND, after = AROUND }                                      = {},
 ) {
   const [start, end] = spanIn(text, segments);
-  function side(at, length, backwards) {
+  function side(at        , length        , backwards         ) {
     if (!length) return "";
     const budget = length * 2 + 1;
     const neighbourhoodPoints = [...neighbourhood(text, at, budget, backwards)];

@@ -1,5 +1,4 @@
-// Compiled from shadow-stage.ts by build/typescript.mjs; edit that file.
-/* A widget's shadow stage, independent of Leaf's page runtime. Retained nodes stay
+/* Compiled from shadow-stage.ts by build/typescript.mjs; edit that file. */ /* A widget's shadow stage, independent of Leaf's page runtime. Retained nodes stay
    connected; authored light children are removed after the renderer has read them.
    WebKit unloads shadow iframes on replaceChildren(), so children leave individually.
    Native layer openings are observed in every stage, where toggle events stay local.
@@ -13,18 +12,18 @@ import { watchArrivalsIn } from "./arrivals.js";
 import { stagesFailure } from "../lib/failure.js";
 import { watchLayers } from "./keyboard/layer-stack.js";
 
-let integration = null;
-export const installStageIntegration = (adopt) => {
+let integration                                      = null;
+export const installStageIntegration = (adopt                            ) => {
   integration = adopt;
 };
-export function adoptShadowStage(root) {
+export function adoptShadowStage(root            ) {
   watchArrivalsIn(root);
   watchLayers(root);
   integration?.(root);
   return root;
 }
 
-export function shadowStage(host, nodes) {
+export function shadowStage(host         , nodes                ) {
   const root = host.shadowRoot ?? stageFor(host);
   watchArrivalsIn(root);
   watchLayers(root);
@@ -40,7 +39,7 @@ export function shadowStage(host, nodes) {
 // there, and the widget's next stage replaces it. Page layout can't see into the stage,
 // so `data-lf-failed` says on the host that the stage holds a failure, as a light child
 // `.lf-error` says it for every other widget.
-function stageFor(host) {
+function stageFor(host         ) {
   stagesFailure(host, (box) => {
     shadowStage(host, [box]);
     host.setAttribute("data-lf-failed", "");

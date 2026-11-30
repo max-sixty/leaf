@@ -1,5 +1,4 @@
-// Compiled from element-integration.ts by build/typescript.mjs; edit that file.
-/* Leaf's side of the protocol a widget has with its host. Every custom element whose
+/* Compiled from element-integration.ts by build/typescript.mjs; edit that file. */ /* Leaf's side of the protocol a widget has with its host. Every custom element whose
    tag declares `verbs` or `inputs` is driven the same way, from outside
    (`hostDeclaredElements`), whether its class is a plain `HTMLElement` or a
    `LeafElement` (lib/leaf-element.js), so its module needs none of Leaf's helpers.
@@ -127,30 +126,35 @@ import { adoptShadowStage } from "../dom/shadow-stage.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
 import { tick } from "../state/version-signal.js";
 
+
+
+
+
 let regions = 0;
 // What `state` holds on an element that only reads data, once its inputs are set.
 const NO_VERBS = Object.freeze({});
 // A recorded property's value as the attribute its record names would read it
 // ("Recorded properties").
-const text = (value) => (value == null ? "" : String(value));
+const text = (value         ) => (value == null ? "" : String(value));
 // The text of the value `reading` gives a verb whose record is a value.
-const valueOf = (reading, verb) => {
+const valueOf = (reading                      , verb        ) => {
   const state = reading?.state[verb];
   return text(state && "value" in state ? state.value : null);
 };
 // An arrival offers an element again whenever its children change (dom/arrivals.js).
 // Each hosted element maps to its synchronous `lf-connect` entry point.
-const hosted = new WeakMap();
+const hosted                               = new WeakMap();
 // The elements that said `lf-connect`.
-const asked = new WeakSet();
+const asked = new WeakSet         ();
 // The request that has each widget's `state` set again (`stateAgain`), and the
 // signal it moves.
-const againBy = new WeakMap();
+const againBy                                                               =
+  new WeakMap();
 
 // The `state`s a publication owes, each by its element. Every reading's own effect
 // claims its region and adds to them as the publication notifies it; writing `owed`
 // there queues the one effect below behind all of those, still inside the publication.
-const owing = new Map();
+const owing                           = new Map();
 const owed = signal(0);
 effect(() => {
   owed.value;
@@ -162,7 +166,7 @@ effect(() => {
   });
 });
 
-function host(element) {
+function host(element         ) {
   if (hosted.has(element)) return;
   const descriptor = widgetDescriptor(element);
   const verbs = Object.keys(descriptor?.declaration.verbs ?? {});
@@ -189,12 +193,23 @@ function host(element) {
   // Queued `owing` passes and async callbacks compare `connection` by identity so
   // work from a retired connection cannot act after departure or on a later arrival.
 
-  let connection = null;
+
+
+
+
+
+
+
+
+
+
+
+  let connection                    = null;
   // Stays across arrivals so a recorded property whose value stands keeps what the
   // user changed it to while the element was away.
-  let shown = null;
+  let shown                       = null;
   let written = false;
-  let box = null;
+  let box                     = null;
   const claim = (current = connection) => {
     if (current)
       current.ticket ??= current.region.present((reason) => {
@@ -217,7 +232,7 @@ function host(element) {
   element.addEventListener(PENDING_TASK, (event) => {
     if (event.composedPath()[0] !== element) return;
     takeDrawing(event);
-    announceDrawing(element, event.complete);
+    announceDrawing(element, (event                    ).complete);
     // A draw the element started by itself claims its region, unless a claim already
     // stands open for a pass still to settle. Away, it waits for the return's pass.
     if (connection && !connection.ticket) {
@@ -231,7 +246,7 @@ function host(element) {
   });
   // One set the element is owed, made whether or not another threw. Report the pass's
   // first failure immediately so a retired or superseded `owing` pass cannot drop it.
-  const attempt = (failures, owed) => {
+  const attempt = (failures           , owed            ) => {
     try {
       owed();
     } catch (error) {
@@ -240,7 +255,7 @@ function host(element) {
     }
   };
   // The data body and each bound input, which the element's own effect follows.
-  const setInputs = (failures) => {
+  const setInputs = (failures           ) => {
     // What a setter reads is the element's own to follow, never the pass's.
     if (!written)
       attempt(failures, () => {
@@ -265,14 +280,18 @@ function host(element) {
   // Whether a pass owes `state`: a reading that moved, a fresh or requested connection,
   // or, on an element with no verbs that said `lf-connect`, the empty state that says
   // its inputs are set.
-  const owesState = (current, reading) =>
+  const owesState = (current            , reading                      ) =>
     reading
       ? current.needsState || reading !== shown
       : current.needsState && asked.has(element) && !records;
   // `state` comes first, so a recorded property's setter reads the state it belongs to,
   // and each set has its own attempt, so one that throws keeps no other from the
   // element. A pass any of them threw in is owed again whole.
-  const setState = (current, reading, failures) => {
+  const setState = (
+    current            ,
+    reading                      ,
+    failures           ,
+  ) => {
     const state = reading ? widgetState(reading) : NO_VERBS;
     const before = failures.length;
     current.needsState = false;
@@ -294,7 +313,7 @@ function host(element) {
   // is its answer to that set. The element may dispatch no `change` for the set, so
   // Leaf tells the property's readers (data.js) as the set returns.
   let setting = false;
-  const setProperty = (property, value) => {
+  const setProperty = (property        , value        ) => {
     setting = true;
     try {
       Reflect.set(element, property, value);
@@ -321,7 +340,12 @@ function host(element) {
     });
   // What a pass's sets came to, said to whoever hears it: the claim, the fail-soft box,
   // and the readers of a visual's layout.
-  const settle = (current, drawing, failures, held) => {
+  const settle = (
+    current            ,
+    drawing                           ,
+    failures           ,
+    held                        ,
+  ) => {
     if (visual && connection === current && element.isConnected) layoutChanged(element);
     if (failures.length) {
       drawing?.reject(failures[0]);
@@ -342,12 +366,12 @@ function host(element) {
   };
   // The pass's claim stands until the pass settles it, so a drawing the element
   // announces before a deferred `state` set waits for that set's drawing too.
-  const take = (current) => {
+  const take = (current            ) => {
     const drawing = current.ticket;
     current.ticket = null;
     return drawing;
   };
-  const draw = (current, reconnecting = false) => {
+  const draw = (current            , reconnecting = false) => {
     askedAgain.value;
     if (connection !== current) return;
     if (reconnecting) current.needsState = true;
@@ -364,7 +388,7 @@ function host(element) {
       take(current)?.resolve(Promise.all([drawingOf(element), ...held]));
       return;
     }
-    const failures = [];
+    const failures            = [];
     setInputs(failures);
     if (connection !== current) return;
     const finish = () => {
@@ -402,8 +426,8 @@ function host(element) {
           ? attachWidgetPresentation(descriptor.id, "render")
           : attachApplicationPresentation(name);
         const leaveData = data.connect(name);
-        let stop = null;
-        const current = {
+        let stop                      = null;
+        const current             = {
           region,
           ticket: null,
           firstPass: true,
@@ -430,7 +454,7 @@ function host(element) {
 
 // An element that asks is driven before its `lf-connect` returns, and hears, by the
 // event's cancellation, that Leaf will set its `state`.
-const dressed = new WeakSet();
+const dressed = new WeakSet            ();
 document.addEventListener(CONNECT, (event) => {
   const [element] = event.composedPath();
   if (!(element instanceof Element)) return;
@@ -456,12 +480,13 @@ document.addEventListener(CONNECT, (event) => {
  * turning ready does (reports.js). Leaf makes the set before any microtask runs, in
  * its place among the sets a publication owes, and on an element that is away, as it
  * returns. */
-export const stateAgain = (element) => againBy.get(element)?.ask;
+export const stateAgain = (element         ) => againBy.get(element)?.ask;
 
 /** Read, in a reader that follows signals, what moves as `stateAgain`'s request is made
  * on `element` while it stands, so that reader reads again then too, as a draw told
  * to wait does (reports.js). */
-export const followStateAgain = (element) => void againBy.get(element)?.asked.value;
+export const followStateAgain = (element         ) =>
+  void againBy.get(element)?.asked.value;
 
 /** Drive each element whose tag declares `verbs` or `inputs` from outside while it
  * stands. An element is driven only once its class is defined: a property set on an

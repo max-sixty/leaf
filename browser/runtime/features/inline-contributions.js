@@ -1,5 +1,4 @@
-// Compiled from inline-contributions.ts by build/typescript.mjs; edit that file.
-/* Contributed controls inside Thread messages' markup.
+/* Compiled from inline-contributions.ts by build/typescript.mjs; edit that file. */ /* Contributed controls inside Thread messages' markup.
 
    They belong to the Thread's local flow whichever annotation presentation the
    page selects. The shared control owner retains each native entry when its dynamic
@@ -22,11 +21,18 @@ import { el } from "../lib/elements.js";
 import { keeps } from "../lib/keeps.js";
 import { inChrome } from "../base/ui-marks.js";
 
-export function createInlineContributions({ targetPath }) {
-  const hosts = new Map();
+
+
+
+export function createInlineContributions({
+  targetPath,
+}
+
+ ) {
+  const hosts = new Map               ();
 
   function present() {
-    const grouped = new Map();
+    const grouped = new Map                   ();
     for (const offered of contributionEntries()) {
       const target = offered.target();
       if (
@@ -69,7 +75,7 @@ export function createInlineContributions({ targetPath }) {
         "aria-label",
         `Actions for ${spokenSubject(addressableWord(target))}`,
       );
-      const controls = (side) =>
+      const controls = (side                    ) =>
         offers
           .filter((offered) => offered.reading.side === side)
           .sort((left, right) => compareContributions(left.model, right.model))

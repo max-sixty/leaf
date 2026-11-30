@@ -1,5 +1,4 @@
-// Compiled from shadow-tree.ts by build/typescript.mjs; edit that file.
-/* Composed ancestry, read from the tree the browser builds and nothing else. Focus and
+/* Compiled from shadow-tree.ts by build/typescript.mjs; edit that file. */ /* Composed ancestry, read from the tree the browser builds and nothing else. Focus and
    shadow rendering share this walk, including slots and roots from another window, and
    with it the one reading of whether a node is an open native layer or stands in one:
    the runtime's dom/keyboard/layer-stack.js keeps the order layers opened in, and imports
@@ -13,18 +12,24 @@
 // element, an `<a>` or `<area>` whose `host` is its URL's. The kind is its node type
 // rather than `instanceof ShadowRoot`, whose class belongs to one window: an iframe's
 // runtime climbs its parent document's elements out to the frame's place in the page.
-export const isShadowRoot = (node) =>
+export const isShadowRoot = (node                         )                     =>
   node != null && node.nodeType === node.DOCUMENT_FRAGMENT_NODE && "host" in node;
 /** Native event origins can be nodes from another window; Window and other targets are not tree nodes. */
-export const isNode = (node) =>
+export const isNode = (node         )               =>
   typeof node === "object" &&
   node !== null &&
   "nodeType" in node &&
   typeof node.nodeType === "number";
-export const isElement = (node) => isNode(node) && node.nodeType === node.ELEMENT_NODE;
-export const isText = (node) => node != null && node.nodeType === node.TEXT_NODE;
+export const isElement = (node         )                  =>
+  isNode(node) && node.nodeType === node.ELEMENT_NODE;
+export const isText = (node                         )               =>
+  node != null && node.nodeType === node.TEXT_NODE;
 
-export function isHTML(node, tag) {
+
+
+
+
+export function isHTML(node         , tag         ) {
   return (
     isElement(node) &&
     node.namespaceURI === "http://www.w3.org/1999/xhtml" &&
@@ -33,42 +38,53 @@ export function isHTML(node, tag) {
 }
 // An SVG element, of the named tag where one is given, in any window.
 
-export function isSVG(node, tag) {
+
+
+
+
+export function isSVG(node         , tag         ) {
   return (
     isElement(node) &&
     node.namespaceURI === "http://www.w3.org/2000/svg" &&
     (tag === undefined || node.localName === tag)
   );
 }
-const isSlottable = (node) => isElement(node) || isText(node);
-export const shadowHost = (root) => (isShadowRoot(root) ? root.host : null);
+const isSlottable = (node                         )                         =>
+  isElement(node) || isText(node);
+export const shadowHost = (root                         ) =>
+  isShadowRoot(root) ? root.host : null;
 // The parent, crossing a shadow root's boundary on the way up: the ordinary parent within
 // a tree, and the host where a tree runs out. It is the one walk every reading that
 // climbs out of a widget takes. Every question the runtime asks about where a node sits —
 // which section, which block, which passage cell, whether it is chrome — is asked of the
 // page, and a climb that stops at a shadow root answers about the widget's own markup
 // instead.
-export const upFrom = (node) => node?.parentElement ?? shadowHost(node?.getRootNode());
+export const upFrom = (node                         )                 =>
+  node?.parentElement ?? shadowHost(node?.getRootNode());
 // The element a node stands in: the node itself where it is an element, else the
 // element holding it, which for a text a shadow root holds straight under it, as an
 // age's words or a widget template's top-level text, is the root's host (`upFrom`).
 // A text's `parentElement` is null there.
-export const holdingElement = (node) => (isElement(node) ? node : upFrom(node));
+export const holdingElement = (node      )                 =>
+  isElement(node) ? node : upFrom(node);
 // What stands for `node` in the tree `root` roots (a Document or a ShadowRoot): the node
 // itself when it is in that tree, else the host of the shadow tree holding it, climbed
 // out until one is. Null when none is: a detached node, or one outside `root`
 // altogether. A shadow tree renders where its host stands, so a range question, which
 // the platform answers only within one tree, is asked of this; an order question asks
 // `renderedOrder`, which also follows slots.
-export const hostIn = (node, root) => {
-  let at = node ?? null;
+export const hostIn =                 (
+  node                      ,
+  root      ,
+)                     => {
+  let at                     = node ?? null;
   while (at && at.getRootNode() !== root) at = shadowHost(at.getRootNode());
   return at;
 };
 // closest() stops at a shadow boundary, so a node inside a widget's shadow tree can't
 // reach the section that holds it or the chrome marker above it — both out in the
 // document. Same climb as upFrom, asked with a selector at each tree it passes through.
-export function closestAcross(node, selector) {
+export function closestAcross(node             , selector        )                 {
   let el = isElement(node) ? node : upFrom(node);
   while (el) {
     const hit = el.closest(selector);
@@ -80,8 +96,9 @@ export function closestAcross(node, selector) {
 
 // The same step through the tree as rendered: a node slotted into a shadow tree renders
 // inside its slot, so the slot is where it is scrolled and ordered, not its light parent.
-export const renderedParent = (node) =>
+export const renderedParent = (node                         )                 =>
   (isSlottable(node) ? node.assignedSlot : null) ?? upFrom(node);
+
 
 // The same step taken down, as the browser draws the tree: `each` is handed each node
 // drawn as `node`'s child, in order, with any comment among them for the caller to pass
@@ -103,31 +120,43 @@ export const renderedParent = (node) =>
 // `shadowRoot`, as a widget can for the stage it holds. Whatever else `shadowRoot`
 // answers is no root of the host's, such as a `<form>`'s control of that name or a
 // wrapper forwarding its child's root, and the host reads by its own children.
-export const openRoot = (host) => {
+export const openRoot = (host         )                    => {
   const root = host.shadowRoot;
   return root?.host === host ? root : null;
 };
 // What `node` draws its children from: the nodes a slot draws in their place, or the
 // node or root whose own children they are.
-function drawnFrom(node, rootOf) {
+function drawnFrom(node      , rootOf        )                {
   if (isHTML(node, "slot") && isShadowRoot(node.getRootNode())) {
     const assigned = node.assignedNodes();
     if (assigned.length) return assigned;
   }
   return (isElement(node) && rootOf(node)) || node;
 }
-export function eachRenderedChild(node, each, rootOf = openRoot) {
+export function eachRenderedChild(
+  node      ,
+  each                       ,
+  rootOf         = openRoot,
+) {
   const from = drawnFrom(node, rootOf);
   if (Array.isArray(from)) for (const child of from) each(child);
   else for (let child = from.firstChild; child; child = child.nextSibling) each(child);
 }
-export function eachRenderedElement(node, each, rootOf = openRoot) {
+export function eachRenderedElement(
+  node      ,
+  each                                    ,
+  rootOf         = openRoot,
+)          {
   const from = drawnFrom(node, rootOf);
   if (Array.isArray(from)) {
     for (const child of from) if (isElement(child) && each(child) === true) return true;
     return false;
   }
-  for (let child = from.firstElementChild; child; child = child.nextElementSibling)
+  for (
+    let child = (from                       ).firstElementChild;
+    child;
+    child = child.nextElementSibling
+  )
     if (each(child) === true) return true;
   return false;
 }
@@ -139,12 +168,15 @@ export function eachRenderedElement(node, each, rootOf = openRoot) {
 // nesting runs out the stack. Which trees it enters is the caller's, as for the walks
 // above: every open root by default, the declared ones for the page reading, and a closed
 // tree only where the caller holds it.
-export function treesUnder(root, rootOf = openRoot) {
-  const trees = [];
-  const pending = [root];
+export function treesUnder                                                 (
+  root   ,
+  rootOf         = openRoot,
+)                     {
+  const trees                     = [];
+  const pending                     = [root];
   for (let tree = pending.pop(); tree; tree = pending.pop()) {
     trees.push(tree);
-    const inner = [];
+    const inner               = [];
     const own = isElement(tree) ? rootOf(tree) : null;
     if (own) inner.push(own);
     for (const host of tree.querySelectorAll("*")) {
@@ -159,9 +191,10 @@ export function treesUnder(root, rootOf = openRoot) {
 // The same two climbs through every node rather than every element: a root, a shadow root
 // or the document, is a step of its own, so a reading can stop at a root as well as at an
 // element. The parent node, then a shadow root's host:
-export const composedParentNode = (node) => node.parentNode ?? shadowHost(node);
+export const composedParentNode = (node      )              =>
+  node.parentNode ?? shadowHost(node);
 // and as rendered, a slotted node's slot first.
-const renderedParentNode = (node) =>
+const renderedParentNode = (node      )              =>
   (isSlottable(node) ? node.assignedSlot : null) ?? composedParentNode(node);
 // What one climb says about any two nodes, so its order and containment can't disagree.
 // `order` is which of them a reader coming down that tree reaches first: negative when
@@ -175,15 +208,19 @@ const renderedParentNode = (node) =>
 // the same for a sort of many nodes, reading each node's climb once and each parent's
 // children once, where a comparison alone would read both climbs and walk the siblings
 // between the two. `under` is whether `node` is inside `root`, or `root` itself.
-export function alongClimb(parentOf) {
-  const chain = (node) => {
+export function alongClimb(parentOf                             ) {
+  const chain = (node      ) => {
     const nodes = [];
-    for (let at = node; at; at = parentOf(at)) nodes.push(at);
+    for (let at = node               ; at; at = parentOf(at)) nodes.push(at);
     return nodes.reverse();
   };
-  const inTree = (first, second) =>
+  const inTree = (first      , second      ) =>
     first.compareDocumentPosition(second) & first.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
-  const ordered = (left, right, siblings) => {
+  const ordered = (
+    left        ,
+    right        ,
+    siblings                                       ,
+  ) => {
     let index = 0;
     while (index < left.length && index < right.length && left[index] === right[index])
       index += 1;
@@ -195,16 +232,16 @@ export function alongClimb(parentOf) {
     return siblings(first, second);
   };
   return {
-    order: (a, b) => (a === b ? 0 : ordered(chain(a), chain(b), inTree)),
+    order: (a      , b      ) => (a === b ? 0 : ordered(chain(a), chain(b), inTree)),
     ordering() {
-      const chains = new Map();
-      const chainOf = (node) => {
+      const chains                    = new Map();
+      const chainOf = (node      ) => {
         let nodes = chains.get(node);
         if (!nodes) chains.set(node, (nodes = chain(node)));
         return nodes;
       };
-      const indices = new Map();
-      const indexIn = (parent, child) => {
+      const indices                               = new Map();
+      const indexIn = (parent      , child      ) => {
         let at = indices.get(parent);
         if (!at) {
           at = new Map();
@@ -213,20 +250,21 @@ export function alongClimb(parentOf) {
             at.set(node, index++);
           indices.set(parent, at);
         }
-        return at.get(child);
+        return at.get(child) ;
       };
       // Children of one node in its own tree stand in the order of its child list;
       // anything else, such as a slot's fallback beside what it is assigned, is left to
       // the tree as `order` leaves it.
-      const siblings = (first, second) => {
+      const siblings = (first      , second      ) => {
         const parent = first.parentNode;
         return parent && parent === second.parentNode
           ? indexIn(parent, first) - indexIn(parent, second)
           : inTree(first, second);
       };
-      return (a, b) => (a === b ? 0 : ordered(chainOf(a), chainOf(b), siblings));
+      return (a      , b      ) =>
+        a === b ? 0 : ordered(chainOf(a), chainOf(b), siblings);
     },
-    under(node, root) {
+    under(node                         , root                         ) {
       for (let at = node; at; at = parentOf(at)) if (at === root) return true;
       return false;
     },
@@ -248,16 +286,23 @@ export const renderedUnder = rendered.under;
 // The nearest element at or over `el` that matches `selector`, read within one frame:
 // above the frame it is nobody's, and with no frame at all it is the document's own
 // reading, unchanged.
-export const overIn = (el, selector, frame) => {
+export const overIn = (
+  el         ,
+  selector        ,
+  frame                            ,
+) => {
   const near = el.closest(selector);
   return near && (!frame || under(near, frame)) ? near : null;
 };
 // `items` in the page's rendered order of their places (`placeOfItem`), those with no
 // place after every placed one; items at one place, and the unplaced, keep their given
 // order.
-export const byRenderedOrder = (items, placeOfItem) => {
-  const placed = [];
-  const unplaced = [];
+export const byRenderedOrder =    (
+  items              ,
+  placeOfItem                                      ,
+) => {
+  const placed                             = [];
+  const unplaced      = [];
   for (const item of items) {
     const place = placeOfItem(item);
     if (place) placed.push({ item, place });
@@ -275,17 +320,18 @@ export const byRenderedOrder = (items, placeOfItem) => {
 // `showPopover` included, which leaves the page behind it live; else null. A nonmodal open
 // dialog is part of the page it stands in. Read node kind rather than realm-specific
 // Element: a sample asks this of its frame.
-export const nativeLayerKind = (node) => {
+export const nativeLayerKind = (node                         ) => {
   if (!isElement(node) || !node.isConnected) return null;
   if (node.matches("dialog:modal")) return "modal";
   return node.matches(":popover-open") ? "popover" : null;
 };
 // Whether `node` is itself a native layer, of either kind.
-export const isNativeLayer = (node) => nativeLayerKind(node) !== null;
+export const isNativeLayer = (node                         ) =>
+  nativeLayerKind(node) !== null;
 
 // The innermost native layer `node` stands in as rendered, itself included, or null: a
 // box slotted into a popover stands in it.
-export function nativeLayerHolding(node) {
+export function nativeLayerHolding(node                )                 {
   for (let at = node; at; at = renderedParent(at)) if (isNativeLayer(at)) return at;
   return null;
 }
@@ -294,7 +340,7 @@ export function nativeLayerHolding(node) {
 // modal escapes inherited inertness outside itself, but an inert modal or descendant
 // remains excluded. Read node kind rather than realm-specific Element: a sample asks
 // this of the frame its containing document holds too.
-export function excludedByInert(node) {
+export function excludedByInert(node             ) {
   for (let owner = node; owner; owner = renderedParent(owner)) {
     if (!isElement(owner)) continue;
     if (isHTML(owner) && owner.inert) return true;
@@ -329,8 +375,9 @@ export function excludedByInert(node) {
 //
 // `skipper` names the box that skips `el`, so a reading over many elements under it,
 // such as a long text document's lines in one run, asks once and passes over the rest.
-export const drawn = (box) => box.checkVisibility({ contentVisibilityAuto: true });
-export const skipper = (element) => {
+export const drawn = (box         ) =>
+  box.checkVisibility({ contentVisibilityAuto: true });
+export const skipper = (element         )                 => {
   if (drawn(element)) return null;
   let child = element;
   let box = renderedParent(element);
@@ -343,7 +390,7 @@ export const skipper = (element) => {
     return !box.hasAttribute("open") && child.localName !== "summary" ? box : null;
   return getComputedStyle(box).contentVisibility !== "visible" ? box : null;
 };
-export const skipped = (element) => Boolean(skipper(element));
+export const skipped = (element         ) => Boolean(skipper(element));
 
 // The closed box that hides `node` until the user opens it: a closed `<details>` holding
 // it outside its summary, or a box `hidden="until-found"` (an unchosen tab's panel, a
@@ -353,9 +400,9 @@ export const skipped = (element) => Boolean(skipper(element));
 // keep a hidden panel's layout and only make it invisible. Where closed boxes nest, it
 // is the outermost, the one the page shows. An off-screen `content-visibility: auto`
 // box is no closed box: it draws what it holds as the window nears it.
-export const closedOver = (node) => {
+export const closedOver = (node      )                 => {
   let closed = null;
-  let child = node;
+  let child       = node;
   for (let at = node instanceof Element ? node : renderedParent(node); at;) {
     if (
       untilFound(at) ||
@@ -371,7 +418,7 @@ export const closedOver = (node) => {
   return closed;
 };
 // Whether `node` is `hidden="until-found"`, read as the browser reads the attribute.
-export const untilFound = (node) =>
+export const untilFound = (node             ) =>
   node instanceof HTMLElement && node.hidden === "until-found";
 
 // The elements an element's `aria-labelledby` names, found by id in its tree: a
@@ -379,8 +426,8 @@ export const untilFound = (node) =>
 // Firefox's content process crashes once the page and an isolated world, such as
 // Playwright's role locator, have both read that property
 // (https://bugzilla.mozilla.org/show_bug.cgi?id=2090055).
-export function labelledBy(element) {
-  const root = element.getRootNode();
+export function labelledBy(element         )            {
+  const root = element.getRootNode()                         ;
   if (!("getElementById" in root)) return [];
   return (element.getAttribute("aria-labelledby") ?? "")
     .split(/\s+/)
@@ -403,9 +450,9 @@ export function labelledBy(element) {
 // `skipper` names the box for any child of it that draws no box, on screen or not, and
 // telling such a child from a skipped line would mean asking each undrawn child its
 // `display`, which makes the browser style it.
-export function drawnElements(root) {
-  const found = [];
-  const within = (child, hosted) => {
+export function drawnElements(root         )            {
+  const found            = [];
+  const within = (child                , hosted         ) => {
     // Whether `skipper` named a box for an earlier child. It names the same box for
     // every later child the browser doesn't draw, since its climb starts from the
     // parent they share.
@@ -428,7 +475,7 @@ export function drawnElements(root) {
       if (getComputedStyle(child).display === "contents") walk(child);
     }
   };
-  const walk = (parent) => {
+  const walk = (parent         ) => {
     const shadow = parent.shadowRoot;
     if (shadow) within(shadow.firstElementChild, false);
     within(parent.firstElementChild, shadow !== null);

@@ -1,5 +1,4 @@
-// Compiled from design.ts by build/typescript.mjs; edit that file.
-/* This module owns Design mode and legend geometry. Anchor resolution owns the
+/* Compiled from design.ts by build/typescript.mjs; edit that file. */ /* This module owns Design mode and legend geometry. Anchor resolution owns the
  * target reading shared by its direct presses, pointer promise, and keyboard picker. */
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { shownBox } from "../dom/geometry.js";
@@ -27,6 +26,9 @@ import {
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { saying } from "../dom/keyboard/control-keys.js";
 import { inChrome } from "../base/ui-marks.js";
+
+
+
 
 // The name of what the pointer is over in design mode, floated at its corner. Chrome
 // nothing presses (pointer-events none, in the stylesheet); refreshAim is its one
@@ -65,12 +67,19 @@ export function createDesignMode({
   marginTargetAt,
   announce,
   repaint,
-}) {
+}
+
+
+
+
+
+
+ ) {
   // Live activation belongs to this controller. Historical travel restores it through
   // DESIGN_MODE_KEY; commands and renderers receive `active` rather than sharing mutable state.
   let designModeOn = false;
 
-  function setDesignMode(on, { spoken = true } = {}) {
+  function setDesignMode(on         , { spoken = true }                       = {}) {
     if (on) enterPageMode("design", () => setDesignMode(false, { spoken: false }));
     else leavePageMode("design");
     designModeOn = on;
@@ -124,9 +133,17 @@ export function createDesignMode({
   // boxes cannot afford. So the box set is settled first, every box is measured and
   // placed (`place` reads them all before it writes), and only the tags are left.
 
-  const legendBoxes = new Map(); // addressable → { box, radius, tagW, cuts }
+
+
+
+
+
+
+
+
+  const legendBoxes = new Map                      (); // addressable → { box, radius, tagW, cuts }
   // The addressables in document order, as the last pass found them.
-  let legendOrder = [];
+  let legendOrder                = [];
   const legendSizes = sizeObserver(() => pageGeometry.pageShifted());
   const legend = paintSet(legendRoot, { onNear: () => placeTags() });
   // The legend's own writes are mutations too, inside the chrome, and so is the runtime's
@@ -137,7 +154,7 @@ export function createDesignMode({
   // and on a page with reactions it didn't, at thousands of mutations a second. Naming
   // the start of a scroller's words (`data-lf-content-start`) or the elements holding
   // marked words moves nothing either.
-  const authoredClasses = (value) =>
+  const authoredClasses = (value               ) =>
     (value ?? "")
       .split(/\s+/)
       .filter((name) => name && !name.startsWith("lf-"))
@@ -164,7 +181,7 @@ export function createDesignMode({
     crosshair,
     markedWords,
   ]);
-  const movesPage = (r) =>
+  const movesPage = (r                ) =>
     !inChrome(r.target) &&
     !unmoving.has(r.attributeName ?? "") &&
     !(
@@ -219,7 +236,7 @@ export function createDesignMode({
     // than what stands inside a widget: a tab holds a whole page, and every heading and
     // paragraph of that page is the author's, and named.
     const parts = new Set(tagsDeclaring((e) => e.owners));
-    const entries = [];
+    const entries                = [];
     for (const addressable of addressables) {
       let entry = legendBoxes.get(addressable);
       if (!entry) {
@@ -281,7 +298,7 @@ export function createDesignMode({
   // its side changed.
   function placeTags(scrolled = false) {
     const roomTop = 0;
-    const holders = new Map();
+    const holders = new Map                 ();
     const tags = [];
     for (const entry of legendOrder) {
       const { addressable, tag } = entry;
@@ -305,7 +322,7 @@ export function createDesignMode({
       );
       tags.push({ entry, tag, rect, width, inward: rect.top - 1 - legendTagH < room });
     }
-    const said = []; // tag boxes already placed, in viewport coordinates
+    const said                                                 = []; // tag boxes already placed, in viewport coordinates
     for (const { entry, tag, rect, width, inward } of tags) {
       const { box } = entry;
       box.classList.toggle("lf-in", inward);
@@ -335,7 +352,7 @@ export function createDesignMode({
   };
 
   const targetOptions = { design: true, marginTargetAt };
-  const designTarget = (node) => aimTargetAt(node, targetOptions);
+  const designTarget = (node             ) => aimTargetAt(node, targetOptions);
 
   // Which presses the mode takes at the press, ahead of the page: everything on the page
   // but prose, and whatever in the chrome the agent made. A widget, a control, a picture —
@@ -344,7 +361,7 @@ export function createDesignMode({
   // composer can open; it never gives the activation back to the page. Prose is left to the
   // browser, so a drag still selects, and the click that ends a plain press on it reaches
   // the handler in the entry module rather than being taken here.
-  function designPress(target) {
+  function designPress(target             ) {
     const at = target instanceof Element ? target : target?.parentElement;
     if (!designModeOn || !at) return false;
     return Boolean(leafSurface(at) ? designTarget(at) : designPressAt(at));
@@ -352,7 +369,7 @@ export function createDesignMode({
 
   // The one way a design target becomes the composer's anchor: the element by id, and the
   // control's word where the press landed on one.
-  function openOnDesign({ anchor }) {
+  function openOnDesign({ anchor }           ) {
     composer.showFab(null);
     composer.openComposer(anchor, "");
   }
@@ -372,7 +389,7 @@ export function createDesignMode({
   // A page mode the user is in for a batch of design remarks. The press the mode
   // is made of is not a key at all, so that row binds nothing and says nothing on the
   // line, the way the ⌥ aim's row does.
-  const DESIGN_MODE = {
+  const DESIGN_MODE        = {
     title: "In Design mode",
     says: "Design",
     at: () => designModeOn,

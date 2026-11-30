@@ -32,7 +32,7 @@ from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 from leaf.base.harnesses.codex import CodexHarness
 from leaf.pages.render_gate import browser as browser_model
 from leaf.pages.render_gate import command as render_command_model
-from leaf_dev import LEAF_COMMAND, ROOT
+from leaf_dev import LEAF_COMMAND, ROOT, check_typescript
 from leaf_dev.browser import shell_executable
 from leaf_dev.page_fixtures import refresh_composition
 
@@ -377,6 +377,11 @@ def choose_arms(
     taken from the working tree now: a child can't read its way to the other arm,
     and a later edit changes neither. A built arm's directory is named at random, so
     a child reading its plugin's path can't tell which arm it is."""
+
+    try:
+        check_typescript(ROOT)
+    except RuntimeError as error:
+        raise click.ClickException(str(error)) from error
 
     def built(ref: str | None, paths: Iterable[str]) -> Arm:
         (scratch / "arms").mkdir(parents=True, exist_ok=True)

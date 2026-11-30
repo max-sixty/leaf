@@ -1,5 +1,4 @@
-// Compiled from reaction-strips.ts by build/typescript.mjs; edit that file.
-/* The strip below a reply's words, which holds its reactions: each a toggle whose emoji
+/* Compiled from reaction-strips.ts by build/typescript.mjs; edit that file. */ /* The strip below a reply's words, which holds its reactions: each a toggle whose emoji
    is its face and, read by its Unicode name, its accessible name. Closed, the list is the
    strip's own row of the reactions in force; open, it is a popover over the thread
    (controls.css). Its trigger stands with the message's other controls at its head.
@@ -25,9 +24,21 @@ import {
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { isHTML } from "../../lib/shadow-tree.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
 // The controller's callbacks, compared as themselves (`Equivalence.strictEqual`).
-const Callback = () =>
-  Schema.declare((value) => typeof value === "function").pipe(
+const Callback =                                          () =>
+  Schema.declare((value)             => typeof value === "function").pipe(
     Schema.overrideToEquivalence(Equivalence.strictEqual),
   );
 
@@ -44,11 +55,11 @@ const ReactionList = Mount.make(
   {
     args: {
       palette: Schema.String,
-      register: Callback(),
-      pressed: Schema.NullOr(Callback()),
+      register: Callback                                     (),
+      pressed: Schema.NullOr(Callback            ()),
     },
   },
-  (strip, args, changes) =>
+  (strip             , args, changes) =>
     Effect.gen(function* () {
       const palette = strip.querySelector(":scope > .lf-react-palette");
       const refs = yield* Renderer.Refs;
@@ -57,11 +68,11 @@ const ReactionList = Mount.make(
       let { pressed } = args;
       const registration = args.register(strip, { palette, trigger });
       const toggle = () => registration.toggle();
-      const closed = (event) => {
+      const closed = (event       ) => {
         if (event instanceof ToggleEvent && event.newState === "closed")
           registration.close();
       };
-      const reacted = (event) => {
+      const reacted = (event       ) => {
         const chosen = event
           .composedPath()
           .some(
@@ -98,7 +109,15 @@ const ReactionList = Mount.make(
 
 /** The reply's strip, its reactions each a toggle, pressed where the user's is in force;
  * `picked(emoji)` is the message a press on one sends. */
-export const reactionStrip = (h, reactions, palette, { picked, commands }) =>
+export const reactionStrip =      (
+  h             ,
+  reactions              ,
+  palette        ,
+  {
+    picked,
+    commands,
+  }                                                                                 ,
+) =>
   h.div
     .key("reactions")
     .class("lf-react-strip lf-react-surface", reactions.latest && "lf-open")
@@ -132,7 +151,7 @@ export const reactionStrip = (h, reactions, palette, { picked, commands }) =>
 /** The strip's trigger, among its message's head controls. Its `aria-expanded` is the
  * layer stack's to keep as the list opens and closes (dom/keyboard/layer-stack.js), so
  * the view writes it once, as the trigger arrives. */
-export const reactionTrigger = (h, palette) =>
+export const reactionTrigger =      (h             , palette        ) =>
   actionPress(h, "symbol", "lf-msg-control lf-react-trigger", undefined, {
     action: "react",
   })

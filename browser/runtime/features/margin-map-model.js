@@ -1,5 +1,4 @@
-// Compiled from margin-map-model.ts by build/typescript.mjs; edit that file.
-/* Immutable Page Map groups derived from the same target and contribution readings
+/* Compiled from margin-map-model.ts by build/typescript.mjs; edit that file. */ /* Immutable Page Map groups derived from the same target and contribution readings
  * that supply margin clusters. DOM placement, retained controls, activation, search
  * input and focus stay in the dialog adapter. */
 
@@ -11,30 +10,71 @@ import {
 import { annotationItems, entryControls } from "./margin-model.js";
 import { wordsText } from "../base/voice.js";
 
-const dialogItemKey = (entry, item) =>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const dialogItemKey = (entry                 , item      ) =>
   JSON.stringify(["item", entry.key, contributionItemKey(item)]);
 
-function dialogControlKey(entry, offered, record) {
+function dialogControlKey(
+  entry                 ,
+  offered                 ,
+  record             ,
+) {
   return JSON.stringify(["control", entry.key, offered.key, record.key]);
 }
 
-const dialogControlId = (entry, offered, record) =>
+const dialogControlId = (
+  entry                 ,
+  offered                 ,
+  record             ,
+) =>
   `lf-page-map-entry-${encodeURIComponent(dialogControlKey(entry, offered, record))}`;
 
 /** @param saidOf An item's words as the map opens, where the inventory's copy would
  *   be stale, as a draft's is. */
-export function marginMapGroups(
-  entries,
-  faceFor,
-  searchTextByKey,
-  saidOf = () => null,
+export function marginMapGroups                 (
+  entries                           ,
+  faceFor                          ,
+  searchTextByKey                             ,
+  saidOf                                = () => null,
 ) {
   return Object.freeze(
     entries.map((entry) => {
       const controls = entryControls(entry);
       const items = annotationItems(entry);
-      const actions = [
-        ...items.map((item) => {
+      const actions                                       = [
+        ...items.map((item)                => {
           const face = faceFor(item);
           const visibleLabel = saidOf(item) || item.text || entry.title;
           return {
@@ -54,7 +94,7 @@ export function marginMapGroups(
             awaitsUser: Boolean(item.userAttention),
           };
         }),
-        ...controls.map(({ offered, record, receipt }) => ({
+        ...controls.map(({ offered, record, receipt })                   => ({
           kind: "control",
           key: dialogControlKey(entry, offered, record),
           id: dialogControlId(entry, offered, record),

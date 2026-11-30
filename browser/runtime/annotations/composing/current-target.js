@@ -1,5 +1,4 @@
-// Compiled from current-target.ts by build/typescript.mjs; edit that file.
-/* The semantic target a comment or reaction at current browser focus acts on.
+/* Compiled from current-target.ts by build/typescript.mjs; edit that file. */ /* The semantic target a comment or reaction at current browser focus acts on.
 
    Pointer and focus share aimTargetAt, which reads the deepest focus: a datum is in the
    shadow tree, while its host is only the enclosing addressable element. Focus on a
@@ -30,7 +29,7 @@ import { inChrome } from "../../base/ui-marks.js";
 
 // The innermost question group holding `node` (`obligationPlace`'s context), or null
 // where none does or `node` is in one of that group's answer widgets.
-function groupHolding(node) {
+function groupHolding(node         ) {
   const grouped = readObligations()
     .all.map((item) => obligationPlace(item))
     .filter(
@@ -38,7 +37,8 @@ function groupHolding(node) {
         source && context && context !== source && under(node, context),
     );
   const group = grouped.reduce(
-    (inner, { context }) => (inner && under(inner, context) ? inner : context),
+    (inner                , { context }) =>
+      inner && under(inner, context) ? inner : context,
     null,
   );
   const answering = grouped.some(
@@ -47,7 +47,11 @@ function groupHolding(node) {
   return answering ? null : group;
 }
 
-export function createCurrentTarget({ currentLocationIn }) {
+export function createCurrentTarget({
+  currentLocationIn,
+}
+
+ ) {
   return function currentTarget() {
     const held = focused();
     if (!held || held === document.body) return null;

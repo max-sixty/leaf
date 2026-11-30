@@ -1,5 +1,4 @@
-// Compiled from traffic.ts by build/typescript.mjs; edit that file.
-/* What this tab has said to the server and heard back, counted at the door each trip
+/* Compiled from traffic.ts by build/typescript.mjs; edit that file. */ /* What this tab has said to the server and heard back, counted at the door each trip
    goes through and painted on the root element as one fact (data-lf-traffic). A reader
    outside the page — the suite, a probe — waits on the runtime's own ledger, rather than
    rebuilding one from the browser's request events: that copy was a second
@@ -36,7 +35,15 @@
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { setRuntimeRootAttribute } from "../state/root-state.js";
 
-const ledger = {
+const ledger
+
+
+
+
+
+
+
+  = {
   sends: 0,
   acked: 0,
   asked: 0,
@@ -54,7 +61,9 @@ function paint() {
   );
 }
 
-export function countTraffic(key) {
+export function countTraffic(
+  key                                                                ,
+) {
   ledger[key] += 1;
   paint();
 }
@@ -62,7 +71,9 @@ export function countTraffic(key) {
 /** Paint `pending` from the published sending attempts, the ledger's only writer of it.
  *     A selection calls its listener at once and then whenever the attempts change; the
  *     first reading, before any send, paints nothing. */
-export function watchPendingTraffic(sending) {
+export function watchPendingTraffic(sending
+
+ ) {
   let first = true;
   return sending.subscribe((attempts) => {
     const initial = first;

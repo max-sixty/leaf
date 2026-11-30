@@ -1,5 +1,4 @@
-// Compiled from folding.ts by build/typescript.mjs; edit that file.
-/* Settlement command continuations. Thread views own every generated control.
+/* Compiled from folding.ts by build/typescript.mjs; edit that file. */ /* Settlement command continuations. Thread views own every generated control.
 
    A settlement's landing is the surface's own: `prepareLanding` returns the step that
    carries the user where the gesture leaves them, which may be away from the thread.
@@ -37,6 +36,11 @@ import { quotedWords } from "../../lib/words.js";
 import { threadName } from "./messages.js";
 import { anyOpenThread, threadNamed } from "./state.js";
 
+
+
+
+
+
 // What the notice calls the thread, cut as records/undo.js cuts the names its notices quote,
 // so a long name leaves the press beside it in view.
 const NAMED = 48;
@@ -44,7 +48,7 @@ const NAMED = 48;
 // The press a settlement's notice offers (the header's second paragraph): `t`'s next
 // open thread after a Resolve while one stands open, standing no longer than the
 // Resolve does, else the settlement's undo.
-const nextStep = (resolving, undo) =>
+const nextStep = (resolving         , undo             )              =>
   resolving && anyOpenThread()
     ? {
         action: "next-thread",
@@ -52,6 +56,7 @@ const nextStep = (resolving, undo) =>
         stands: () => undo.stands() && anyOpenThread(),
       }
     : undo;
+
 
 export async function settleThread({
   parent,
@@ -61,7 +66,18 @@ export async function settleThread({
   pendingEntries,
   actions,
   undo,
-}) {
+}
+
+
+
+
+
+
+
+
+
+
+ ) {
   const land = prepareLanding?.();
   const since = inputCount();
   const attempt = randomId();
@@ -95,8 +111,18 @@ export async function settleThread({
  * `land` is the surface's landing step, or null; `answer` the send's answer;
  * `pending` whether the gesture is still on its way, so a landing the log answered
  * before the page presented the gesture waits for that answer. */
-async function landGesture({ land, answer, pending, refused }) {
-  const step = async (work) => {
+async function landGesture({
+  land,
+  answer,
+  pending,
+  refused,
+}
+
+
+
+
+ ) {
+  const step = async (work                                    ) => {
     try {
       return Boolean(await work?.());
     } catch {
@@ -106,10 +132,12 @@ async function landGesture({ land, answer, pending, refused }) {
   // These are the command's two deferred invocations, rather than the native async
   // tail that waits for them. Capture both before presentation yields the gesture.
   const startLanding = bindQueuedWork(() => (pending() ? step(land) : false));
-  const finishLanding = bindQueuedWork((accepted, landed) => {
-    if (!accepted) return land && step(refused);
-    if (!landed) return step(land);
-  });
+  const finishLanding = bindQueuedWork(
+    (accepted              , landed                     ) => {
+      if (!accepted) return land && step(refused);
+      if (!landed) return step(land);
+    },
+  );
   await whenDocumentPresented();
   const landed = await startLanding();
   const accepted = await answer;

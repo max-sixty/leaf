@@ -1,5 +1,4 @@
-// Compiled from content-layout.ts by build/typescript.mjs; edit that file.
-/* CSS owns the document's flow, wrapping sidebars and exhibit containment. This
+/* Compiled from content-layout.ts by build/typescript.mjs; edit that file. */ /* CSS owns the document's flow, wrapping sidebars and exhibit containment. This
  * document owner reads the sticky header height shared with landing geometry and
  * notifies annotation geometry after the document's native layout has changed. */
 import { setRuntimeRootStyle, removeRuntimeRootStyle } from "../state/root-state.js";
@@ -16,12 +15,12 @@ import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { inChrome } from "../base/ui-marks.js";
 
 let documentLayoutOpen = false;
-let readFinished = null;
+let readFinished                                                     = null;
 let pending = 0;
 let lastRead = -1;
-let headSizes = null;
-let watchedHead = null;
-let railAvailable = null;
+let headSizes                                         = null;
+let watchedHead                 = null;
+let railAvailable                 = null;
 function readDocumentLayout() {
   const { changed } = readDocumentHeaders();
   syncLayoutRegion();
@@ -43,7 +42,7 @@ function readDocumentLayout() {
     repaintPage();
   }
 }
-function readFrame(time) {
+function readFrame(time        ) {
   pending = 0;
   if (time === lastRead) {
     pending = nextFrame(readFrame);
@@ -58,7 +57,11 @@ export function scheduleDocumentLayout() {
 export function settleDocumentLayout() {
   if (documentLayoutOpen) readDocumentLayout();
 }
-export function openDocumentLayout({ onRead }) {
+export function openDocumentLayout({
+  onRead,
+}
+
+ ) {
   readFinished = onRead;
   documentLayoutOpen = true;
   // A disclosure or popover the page opens can move its prose; one in Leaf's chrome,
@@ -66,7 +69,7 @@ export function openDocumentLayout({ onRead }) {
   document.addEventListener(
     "toggle",
     (event) => {
-      if (!inChrome(event.target)) scheduleDocumentLayout();
+      if (!inChrome(event.target               )) scheduleDocumentLayout();
     },
     { capture: true },
   );
@@ -79,17 +82,21 @@ export function openDocumentLayout({ onRead }) {
 // starts at that box's content edge and runs the measure, or the content box where it
 // is narrower. A sidebar's body may hold it; otherwise a custom page's actual box is
 // its reading region. The declaration keeps this independent of Layout classes.
-export const proseMeasure = (node) =>
+export const proseMeasure = (node         ) =>
   parseFloat(getComputedStyle(node).getPropertyValue("--lf-prose-measure")) || 0;
 
-export function proseRect(main = layoutBox()) {
+
+
+export function proseRect(
+  main                             = layoutBox(),
+)                  {
   if (!main) return null;
   const holder = [main, ...main.children].find((node) => proseMeasure(node) > 0);
   if (!holder) return main.getBoundingClientRect();
   const style = getComputedStyle(holder);
   const frame = elementFrame(holder);
   if (!frame) return holder.getBoundingClientRect();
-  const edge = (side) =>
+  const edge = (side                  ) =>
     parseFloat(style[`border${side}Width`]) + parseFloat(style[`padding${side}`]);
   const width = Math.min(
     proseMeasure(holder),
@@ -104,7 +111,7 @@ export function proseRect(main = layoutBox()) {
     bottom: frame.height,
   });
 }
-export const railStands = (main = layoutBox()) => {
+export const railStands = (main                 = layoutBox()) => {
   if (
     !main ||
     (document.body.dataset.annotations ?? "overlay") !== "overlay" ||

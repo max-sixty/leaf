@@ -1,5 +1,4 @@
-// Compiled from history.ts by build/typescript.mjs; edit that file.
-/* The entries this document adds to session history, and the traversals among them.
+/* Compiled from history.ts by build/typescript.mjs; edit that file. */ /* The entries this document adds to session history, and the traversals among them.
  *
  * Every same-document entry is a place the user can come Back to. `pushEntry` adds one;
  * `replaceEntry` renames the entry the user is on and keeps its `history.state`. A new
@@ -203,6 +202,51 @@ import { pagePresented } from "../base/page-paint.js";
 import { aborted } from "../base/abort.js";
 import { reloadDocument } from "../transport/layer-client.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // The user's working place, read once as they step into the floating panel, whose
 // place-keeping commands hand it back. `focus` is the node they had focused, when the
 // reading comes after focus has left it. `thread` is the thread view that node stood
@@ -210,11 +254,11 @@ import { reloadDocument } from "../transport/layer-client.js";
 // passage from being silently retargeted by a live Range. pageRange shares the
 // declared-shadow reading used for commenting; the selection's direction also keeps its
 // working end.
-export function readPlace(focus = deepFocus()) {
+export function readPlace(focus                 = deepFocus())               {
   const place = placeOf(focus);
   const selection = getSelection();
   const range = selection?.rangeCount ? pageRange(selection) : null;
-  let ends = null;
+  let ends                                              = null;
   if (range) {
     ends = [
       [new WeakRef(range.startContainer), range.startOffset],
@@ -233,7 +277,7 @@ export function readPlace(focus = deepFocus()) {
 
 // The thread view `focus` stands in: the whole of the thread drawn there, a margin
 // card's or the floating panel's, and where it was read to (thread/reply-landing.js).
-function threadPlaceOf(focus) {
+function threadPlaceOf(focus                )                     {
   const drawn = focus && closestAcross(focus, THREAD);
   if (!drawn || !inChrome(drawn)) return null;
   const whole = wholeThread(drawn);
@@ -250,7 +294,7 @@ function threadPlaceOf(focus) {
 // user returns to the node's page target, the same working place seen from the page.
 // The return settles once they are there, so a command acting on the returned place
 // awaits it.
-export async function returnPlace(checkpoint) {
+export async function returnPlace(checkpoint              )                {
   const focus = checkpoint.focus?.deref();
   const thread = checkpoint.thread;
   const drawing = thread && threadParts?.focusTarget(thread.id, "thread");
@@ -273,14 +317,14 @@ export async function returnPlace(checkpoint) {
 
 // Select between two ends, or none where either is gone. Editing the passage can remove
 // a saved end; the place returned to then supplies the next walk's origin.
-function returnSelection(ends) {
+function returnSelection(ends                                                   ) {
   const selection = getSelection();
   if (!selection) return;
   selection.removeAllRanges();
   if (ends?.[0] && ends[1]) selectEnds(ends[0], ends[1]);
 }
 
-function returnEnd([ref, offset]) {
+function returnEnd([ref, offset]                  )                      {
   const node = ref.deref();
   if (!node || !drawn(node instanceof Element ? node : upFrom(node))) return null;
   const length = node instanceof CharacterData ? node.length : node.childNodes.length;
@@ -297,8 +341,8 @@ function returnEnd([ref, offset]) {
 // on from. Before the page's words can be anchored, the page has no place to read, and
 // its entry comes back where the browser restores it. While a restoration still owes the
 // user its record, that record is where they are (`beginRestoration`).
-function readRecord() {
-  if (restoring?.owes()) return restoring.record;
+function readRecord()              {
+  if (restoring?.owes()) return restoring.record               ;
   const goal = scrollGoal(pageScroller);
   const top = pageScroller.scrollTop;
   const gliding = Math.abs(goal - top) >= 1;
@@ -324,7 +368,7 @@ function readRecord() {
 
 // `part`, with the open view's thread, which the entry's URL names, named as `null`
 // (the header).
-const unnamed = (part, open) =>
+const unnamed =                          (part   , open                   )    =>
   part && "thread" in part && part.thread === open?.id
     ? { ...part, thread: null }
     : part;
@@ -336,11 +380,11 @@ const unnamed = (part, open) =>
 // that holds it (readings/passages.js, `spanIn`, `pointAt`). The quote alone can't hold the ends:
 // it trims the spaces at its edges and holds no caret, so a caret before a space came
 // back after it. Words selected in Leaf's own interface are no passage of the page.
-function readSelection() {
+function readSelection()                           {
   const selection = getSelection();
   const range = selection?.rangeCount ? pageRange(selection) : null;
   if (!selection || !range) return null;
-  const directed = (ends) =>
+  const directed = (ends                  )                   =>
     selectionBackward(selection, range) ? [ends[1], ends[0]] : ends;
   const turn = closestAcross(range.startContainer, "[data-lf-message]");
   if (turn && renderedUnder(range.endContainer, turn))
@@ -364,7 +408,11 @@ function readSelection() {
 // ends. The message's head, whose age changes as time passes, is no part of that
 // reading, and a rewrite of the message finds the words again by the quote rules,
 // never by an offset among copies (`messageEnds`).
-function inMessage(turn, range, directed) {
+function inMessage(
+  turn         ,
+  range               ,
+  directed                                              ,
+)                         {
   const drawing = closestAcross(turn, THREAD);
   const thread = drawing && drawnThreadId(wholeThread(drawing));
   const message = turn.getAttribute("data-lf-message");
@@ -382,7 +430,7 @@ function inMessage(turn, range, directed) {
   return { thread, message, ...quoted, ends: directed([start - at, end - at]) };
 }
 // The words of the block holding `node`, as a range.
-function blockWords(node) {
+function blockWords(node      ) {
   const block = blockAt(node);
   if (!block) return null;
   const words = document.createRange();
@@ -392,8 +440,8 @@ function blockWords(node) {
 // Where a point stands in `reading`: its text's place there and its offset, or, for a
 // point between elements, the first character after it in its block, else the end of
 // the last before it; null for a point the reading doesn't hold.
-function readingIndex(reading, node, offset) {
-  let text = node;
+function readingIndex(reading             , node      , offset        ) {
+  let text       = node;
   let at = offset;
   if (!(node instanceof Text)) {
     const block = blockAt(node) ?? pageDocument();
@@ -424,12 +472,16 @@ function readingIndex(reading, node, offset) {
 // false), focus and its caret are the handoff's, so the return leaves focus where the
 // handoff put it and returns the selection only where no caret is the selection
 // (features/version.js, `installArrival`).
-async function returnTo(record, intent, returnsFocus = true) {
+async function returnTo(
+  record             ,
+  intent                                     ,
+  returnsFocus          = true,
+) {
   const open = threadParts?.open() ?? null;
   const drawing = open && threadParts?.focusTarget(open.id, "thread");
   if (record.thread && drawing) showReading(drawing, record.thread);
   const key = record.focus;
-  const drawingOf = (id) => threadParts?.focusTarget(id, "thread") ?? null;
+  const drawingOf = (id        ) => threadParts?.focusTarget(id, "thread") ?? null;
   // A draft's box opens again where the user stands, by its owner's Resume writing
   // route, with the user on the box or in its words at their caret.
   if (key && "draft" in key) {
@@ -440,7 +492,7 @@ async function returnTo(record, intent, returnsFocus = true) {
   // Focus that puts the user somewhere: on a drawn element, not the page's body, whether
   // the record returns it or the handoff did, which finds nothing where the revision
   // dropped the control.
-  const lands = (target) =>
+  const lands = (target                ) =>
     target !== null && target !== document.body && presented(target);
   const handed = deepFocus();
   const focus = !returnsFocus
@@ -448,7 +500,7 @@ async function returnTo(record, intent, returnsFocus = true) {
       ? handed
       : null
     : key && thread !== null
-      ? focusByKey({ ...key, thread }, drawingOf, lands)
+      ? focusByKey({ ...key, thread }            , drawingOf, lands)
       : null;
   // A field's caret is its whole selection, and clearing the document's would
   // collapse it.
@@ -466,7 +518,10 @@ async function returnTo(record, intent, returnsFocus = true) {
 // The ends a record's selection names now, or none where its words are gone. An end
 // standing on an edge between elements, which holds no character, comes back just after
 // the character before it.
-function passageEnds({ anchor, ends }) {
+function passageEnds({
+  anchor,
+  ends,
+}                                               )                                      {
   const segments = targetSegments(resolveAnchor(anchor));
   // Words the page draws, since a passage resolves through what a reader has shut too.
   if (!segments[0] || !segments.every(({ node }) => drawn(upFrom(node)))) return null;
@@ -474,9 +529,13 @@ function passageEnds({ anchor, ends }) {
 }
 
 // The ends `ends` name from the start of the passage `segments` in `reading`.
-function endsFrom(reading, segments, ends) {
+function endsFrom(
+  reading             ,
+  segments                    ,
+  ends                  ,
+)                                      {
   const [base] = spanIn(reading, segments);
-  const point = (i) => {
+  const point = (i        )                      => {
     const at = pointAt(reading, base + i);
     if (at) return [at.node, at.offset];
     const before = pointAt(reading, base + i - 1);
@@ -491,7 +550,10 @@ function endsFrom(reading, segments, ends) {
 // its passage, found in the message's body by the quote rules a comment is found by, a
 // unique match in its context or its sole copy (readings/passages.js, `findQuote`); none where
 // the message is gone or shut, or a rewrite took the words out or leaves no one copy.
-function messageEnds({ message, quote, ends, ...context }, thread) {
+function messageEnds(
+  { message, quote, ends, ...context }                                               ,
+  thread               ,
+)                                      {
   const drawing = thread ? threadParts?.focusTarget(thread, "thread") : null;
   const turn = drawing?.querySelector(`[data-lf-message="${CSS.escape(message)}"]`);
   const body = turn?.querySelector(MESSAGE_BODY);
@@ -504,7 +566,7 @@ function messageEnds({ message, quote, ends, ...context }, thread) {
 // The reading a passage of the page is read in, the one its anchor is captured and
 // found again in: its part's, or the run of words from the datum it starts in to the one
 // it ends in, for a passage across data (readings/passages.js, `runReading`).
-function passageReading([head, ...rest]) {
+function passageReading([head, ...rest]                    ) {
   const first = head && closestAcross(head.node, DATUM);
   const last = closestAcross((rest.at(-1) ?? head)?.node ?? null, DATUM);
   return first && last && first !== last
@@ -514,7 +576,7 @@ function passageReading([head, ...rest]) {
 
 // Whether a record can place the page itself: a landmark it can find again, its start,
 // or a raw offset read in this scroller at this width and revision (readings/reading-place.js).
-const placesPage = (page) =>
+const placesPage = (page              ) =>
   Boolean(page.start) || hasLandmark(page) || rawOffsetFits(page, pageScroller);
 
 // Whether this document is writing an entry itself. The Navigation API fires `navigate`
@@ -522,7 +584,11 @@ const placesPage = (page) =>
 // press on a link to the fragment the page already shows: both are a same-document
 // `replace` or `push` with no hash change. Only the writer can tell them apart.
 let writing = false;
-function write(method, state, url) {
+function write(
+  method                              ,
+  state         ,
+  url                                 ,
+) {
   writing = true;
   try {
     history[method](state, "", url);
@@ -534,10 +600,11 @@ function write(method, state, url) {
 // Each entry this document writes names the thread view standing open as it is
 // written (thread/address.js, `name`), so no URL a route, a widget or a waiting rename
 // captured earlier carries a thread name the page no longer shows.
-let nameThread = (url) => url;
-const named = (url) => nameThread(new URL(url ?? location.href, location.href));
+let nameThread                    = (url) => url;
+const named = (url                                 ) =>
+  nameThread(new URL(url ?? location.href, location.href));
 
-export function pushEntry(url, state = null) {
+export function pushEntry(url                                 , state          = null) {
   write("pushState", state, named(url));
 }
 
@@ -551,7 +618,7 @@ export function pushEntry(url, state = null) {
 // is written. A rename that would change nothing writes nothing, and one the browser
 // refuses over its rate limit, as Safari does by throwing past 100 in 30 seconds, is
 // dropped, since the next write names the entry again.
-export function replaceEntry(url, state) {
+export function replaceEntry(url                                  , state          ) {
   const transition = window.navigation.transition;
   if (transition) {
     const asked = window.navigation.currentEntry?.key;
@@ -573,7 +640,7 @@ export function replaceEntry(url, state) {
 
 /** Rename the entry the user is on to `url` and reload it as Leaf's own reload
  * (transport/layer-client.js, `reloadDocument`), without waiting for a navigation under way. */
-export function reloadAt(url) {
+export function reloadAt(url     ) {
   write("replaceState", history.state, named(url));
   reloadDocument();
 }
@@ -581,12 +648,12 @@ export function reloadAt(url) {
 // A route can reveal or hydrate before it knows whether arrival will succeed. Read
 // where the user is now, before anything moves, and write it to the entry they leave
 // only as the step is pushed, on success (`leaving`).
-let leaving = null;
+let leaving                     = null;
 export function prepareEntry() {
   const record = readRecord();
   const sourceUrl = location.href;
   const sourceState = history.state;
-  return (url) => {
+  return (url              ) => {
     // Exposing another view renames this entry. Its original URL and state belong to
     // the entry left; the exposed destination belongs to the new entry.
     if (location.href !== sourceUrl || history.state !== sourceState)
@@ -606,7 +673,9 @@ export function prepareEntry() {
 // back to the entry's record (or the browser for an entry without one), as this one
 // does. Travel follows it where the entry's fragment names a place the view doesn't
 // show.
-let entryView = null;
+let entryView
+
+         = null;
 
 // The thread view an entry names (thread/address.js): `claim` opens it or puts it away
 // on a traversal, as it reads the entry's record, and resolves to false, since it places
@@ -615,10 +684,27 @@ let entryView = null;
 // reply, wherever the thread's route drew it (thread/destination.js); and `name` names
 // the open thread in a URL this document writes. `listShown` is the list the floating
 // panel shows, which a thread opened from it stands over.
-let threadParts = null;
-let listShown = null;
-let threadClaim = null;
-let draftReturn = null;
+let threadParts
+
+
+         = null;
+let listShown                                   = null;
+let threadClaim                     = null;
+let draftReturn
+
+
+
+
+         = null;
+
+
+
+
+
+
+
+
+
 
 // ---------- returning to an entry ----------
 // One restoration at a time returns the user to the record of an entry they arrive at:
@@ -641,8 +727,13 @@ let draftReturn = null;
 // (`run`), its fresh thread arrival and last fragment landing among them (leaf.js), so
 // a navigation finds it to abort until the last has run, and keys held for it wait
 // until then (`settled`, features/version.js `installArrival`).
-let restoring = null;
-function beginRestoration(record, intent, ended = null, since = entryInputCount()) {
+let restoring                     = null;
+function beginRestoration(
+  record                    ,
+  intent                                     ,
+  ended                     = null,
+  since         = entryInputCount(),
+)              {
   restoring?.abort();
   const controller = new AbortController();
   const signal = ended
@@ -650,8 +741,8 @@ function beginRestoration(record, intent, ended = null, since = entryInputCount(
     : controller.signal;
   const moved = () => entryInputCount() !== since;
   const stands = () => !signal.aborted && !moved();
-  const settled = Promise.withResolvers();
-  const restoration = {
+  const settled                             = Promise.withResolvers();
+  const restoration              = {
     record,
     intent: restrictUserIntent(intent, stands),
     abort: () => {
@@ -690,7 +781,9 @@ export function beginArrival() {
   const entry = window.navigation.currentEntry;
   const type = window.navigation.activation?.navigationType;
   const record =
-    type === "reload" || type === "traverse" ? (entry?.getState() ?? null) : null;
+    type === "reload" || type === "traverse"
+      ? ((entry?.getState()                           ) ?? null)
+      : null;
   const since = enteredInputCount();
   const intent = retainUserIntent({ count: entryInputCount, since });
   return beginRestoration(record, intent, null, since);
@@ -701,7 +794,10 @@ export const pendingRestoration = () => restoring;
 // The document's arrival run as one operation: `land`, the handoff's own landing
 // (features/version.js, `installArrival`), returning to the record where it calls for it
 // (`returnToRecord`), then settled.
-export const arrive = (restoration, land) =>
+export const arrive = (
+  restoration             ,
+  land                                                                              ,
+) =>
   restoration.run(() =>
     land((returnsFocus) => returnToRecord(restoration, returnsFocus)),
   );
@@ -710,7 +806,7 @@ export const arrive = (restoration, land) =>
 // document returns to its destination's: the page placed by its record, the thread or
 // list the entry shows opened by the URL's claim (thread/address.js), then where the user
 // was in it (`returnTo`).
-async function returnToRecord({ record, intent }, returnsFocus) {
+async function returnToRecord({ record, intent }             , returnsFocus          ) {
   await afterPresentation(() => undefined);
   if (!record || !intent()) return;
   if (record.page && placesPage(record.page)) restorePlace(record.page, null, intent);
@@ -718,8 +814,13 @@ async function returnToRecord({ record, intent }, returnsFocus) {
 }
 // The thread view `url` names opened or put away by its claim (thread/address.js), then
 // the user put back where `record` says they were (`returnTo`), under `intent`.
-async function claimAndReturn(url, record, intent, returnsFocus) {
-  let work;
+async function claimAndReturn(
+  url     ,
+  record                    ,
+  intent                                     ,
+  returnsFocus          ,
+) {
+  let work         ;
   intent.handoff(() => {
     work = threadClaim?.(url, record, intent)?.();
   });
@@ -738,7 +839,28 @@ export function mountHistory({
   thread,
   list,
   draft,
-}) {
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ) {
   if (mounted) return;
   mounted = true;
   entryView = view;
@@ -768,7 +890,7 @@ export function mountHistory({
     // Any navigation but this document's own rename ends the restoration under way.
     if (!writing || event.navigationType !== "replace") restoring?.abort();
     if (event.navigationType === "traverse") {
-      const record = event.destination.getState();
+      const record = event.destination.getState()                           ;
       const restoration = beginRestoration(
         record ?? null,
         retainUserIntent({ count: entryInputCount }),
@@ -795,7 +917,7 @@ export function mountHistory({
         // The view the entry names is revealed first, so travel reads the place the
         // fragment names in the page that view leaves. Either one places the viewport
         // unless it resolves to false.
-        let work;
+        let work         ;
         mayReturn.handoff(() => {
           work = claim?.();
         });
@@ -873,8 +995,8 @@ export function mountHistory({
 // aborted. Firefox restores the entry's saved offset just after that `popstate`, in
 // the same task, so the rendering update is the first point past it that comes
 // before the next paint.
-function traversalApplied(signal) {
-  const applied = new Promise((resolve) =>
+function traversalApplied(signal             )                {
+  const applied                = new Promise((resolve) =>
     addEventListener("popstate", () => nextRender(() => resolve()), {
       once: true,
       signal,

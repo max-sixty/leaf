@@ -1,5 +1,4 @@
-// Compiled from focus.ts by build/typescript.mjs; edit that file.
-/* Putting the user on an element: the focus, and the caret inside it, what the
+/* Compiled from focus.ts by build/typescript.mjs; edit that file. */ /* Putting the user on an element: the focus, and the caret inside it, what the
    keyboard can focus, where a closing layer hands the user back, how a change
    that moves or replaces the node they are on keeps them there, and who moved them
    each time where they are changes (`onCurrentLocation`).
@@ -93,6 +92,20 @@ import {
   shadowHost,
 } from "../lib/shadow-tree.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // The elements under `node` in the tree as rendered (`eachRenderedElement`). A host its
 // author took out of the order (a negative `tabindex`) takes its whole tree out with it,
 // so Tab skips what it renders.
@@ -101,18 +114,21 @@ import {
 // element, Tab stops over a long listing take Firefox longer than with the array. A
 // walk given `until` stops at the first element it answers true for, and says whether it
 // met one.
-const outOfOrder = (host) => {
+const outOfOrder = (host         ) => {
   const tabIndex = host.getAttribute("tabindex");
   return host.shadowRoot !== null && tabIndex !== null && parseInt(tabIndex) < 0;
 };
-function walkRendered(node, until) {
+function walkRendered(
+  node                                 ,
+  until                             ,
+)          {
   return eachRenderedElement(
     node,
     (child) => until(child) || (!outOfOrder(child) && walkRendered(child, until)),
   );
 }
-function renderedElements(node) {
-  const into = [];
+function renderedElements(node                                 ) {
+  const into            = [];
   walkRendered(node, (child) => {
     into.push(child);
     return false;
@@ -125,7 +141,7 @@ const SEQUENTIAL = `${TAB_STOP}, iframe, audio[controls], video[controls]`;
 // box. A host that delegates its focus is no stop of its own, since Tab enters its tree.
 // Which stops Tab visits, and in what order, is the browser's; nothing here predicts its
 // walk.
-const takesTabStop = (node) =>
+const takesTabStop = (node         ) =>
   node.matches(SEQUENTIAL) &&
   "tabIndex" in node &&
   typeof node.tabIndex === "number" &&
@@ -136,12 +152,13 @@ const takesTabStop = (node) =>
   !excludedByInert(node);
 // The controls inside `root` that take a Tab stop right now, through open shadow trees as
 // rendered.
-export const tabStops = (root) => renderedElements(root).filter(takesTabStop);
+export const tabStops = (root                                 ) =>
+  renderedElements(root).filter(takesTabStop);
 // Whether any control inside `root` takes a Tab stop right now. The control holding focus
 // answers first where it is one and stands in `root` as the walk reaches it, as it does
 // when a keystroke in it brings the question; otherwise the walk asks the controls only
 // until one does.
-export function holdsTabStop(root) {
+export function holdsTabStop(root         ) {
   const at = deepFocus();
   if (at && takesTabStop(at))
     for (let up = renderedParent(at); up; up = renderedParent(up)) {
@@ -207,14 +224,18 @@ export const canPlaceFocus = () => window === window.top || document.hasFocus();
 const CAUSES = new Set(["move", "step", "return", "press"]);
 
 /** The element a destination puts the user on. */
-export const focusElement = (destination) =>
+export const focusElement = (destination                  ) =>
   isElement(destination) ? destination : destination.element;
 /** @returns where focus landed */
 export function focusDestination(
-  destination,
-  cause,
-  { caret = null, itself = false, ...unknown } = {},
-) {
+  destination                  ,
+  cause                                      ,
+  {
+    caret = null,
+    itself = false,
+    ...unknown
+  }                                             = {},
+)                 {
   if (!CAUSES.has(cause)) throw new TypeError(`focusDestination: no cause ${cause}`);
   const unexpected = Object.keys(unknown);
   if (unexpected.length)
@@ -241,11 +262,11 @@ export function focusDestination(
 // draws that takes them: where its content starts, past anything hidden or disabled.
 // With `itself`, the placement goes no further than `node`, for a caller that tries
 // another place where `node` takes no focus.
-function placeOn(node, options, itself = false) {
+function placeOn(node         , options              , itself = false)                 {
   nativeFocusTarget(node).focus(options);
   if (!landedOn(node) && lendable(node)) lendStop(node, options);
   if (landedOn(node)) return node;
-  let landed = null;
+  let landed                 = null;
   if (boxless(node) && !itself)
     eachRenderedElement(node, (child) => {
       if (!landed && placeable(child) && hasNativeFocus(child))
@@ -253,14 +274,14 @@ function placeOn(node, options, itself = false) {
     });
   return landed;
 }
-const boxless = (node) => getComputedStyle(node).display === "contents";
+const boxless = (node         ) => getComputedStyle(node).display === "contents";
 // Whether a placement can put the user on `node`, or on what it draws.
-const placeable = (node) =>
+const placeable = (node                            ) =>
   Boolean(drawn(node) || (node?.isConnected && boxless(node)));
 // The cause of the placement running now, null outside one. The outermost placement
 // names it, since whatever focus runs inside it is part of the same act.
-let placing = null;
-const placed = (cause, move) => {
+let placing                        = null;
+const placed =    (cause                , move         )    => {
   const was = placing;
   placing ??= cause;
   try {
@@ -275,18 +296,18 @@ const placed = (cause, move) => {
 // else, so a container a placement lands on is landed on itself. The body is its
 // document's active element whenever nothing is focused, so only `:focus` says it holds
 // focus.
-const landedOn = (node) =>
+const landedOn = (node         ) =>
   node === document.body
     ? node.matches(":focus")
     : activeIn(node.getRootNode()) === node || Boolean(node.shadowRoot?.activeElement);
 
 // A stop is lent only to a drawn element that is no control of its own: a control that
 // would not take focus is disabled, inert or hidden, and a stop would not change that.
-const lendable = (node) => drawn(node) && !node.matches(TAB_STOP);
+const lendable = (node         ) => drawn(node) && !node.matches(TAB_STOP);
 
 // The elements wearing a stop lent here, which is no part of what their author wrote.
-const lent = new WeakSet();
-export const wearsLentStop = (element) => lent.has(element);
+const lent = new WeakSet         ();
+export const wearsLentStop = (element         ) => lent.has(element);
 
 // Run `leave` once, when the user moves off `element` within the document. A window
 // losing system focus blurs the element too, but leaves it the document's focused
@@ -296,7 +317,7 @@ export const wearsLentStop = (element) => lent.has(element);
 // as they are on the element is held through it. During every other blur, the element
 // is no longer its root's activeElement: `el.blur()`, and focus moving to another
 // element in light or shadow DOM, in Chromium, Firefox and WebKit.
-function whenLeft(element, leave) {
+function whenLeft(element         , leave               ) {
   const blur = () => {
     if (activeIn(element.getRootNode()) === element) return;
     element.removeEventListener("blur", blur);
@@ -305,7 +326,7 @@ function whenLeft(element, leave) {
   element.addEventListener("blur", blur);
 }
 
-function lendStop(destination, options) {
+function lendStop(destination         , options              ) {
   if (destination.hasAttribute("tabindex")) return;
   // Only the `-1` lent here is taken back: a box that came to scroll meanwhile wears
   // the reach pass's stop (reach.js), which is that pass's to take. Taking it back
@@ -329,13 +350,21 @@ function lendStop(destination, options) {
 // The input types whose selection the platform will answer for. Reading `selectionStart`
 // on any other throws rather than returning null.
 const CARETED = new Set(["text", "search", "url", "tel", "password"]);
-const holdsCaret = (node) =>
+const holdsCaret = (
+  node         ,
+
+
+
+
+
+
+       ) =>
   isHTML(node) &&
   (node.matches(TEXT_BOX) || (isHTML(node, "input") && CARETED.has(node.type)));
 
 // Where the user is inside an element, or null where the element holds no caret. The
 // reading is a plain triple so that it can be stored and read back in another document.
-export function readCaret(node) {
+export function readCaret(node                )               {
   if (!node || !holdsCaret(node)) return null;
   const { selectionStart, selectionEnd, selectionDirection } = node;
   if (selectionStart === null || selectionEnd === null || selectionDirection === null)
@@ -346,19 +375,22 @@ export function readCaret(node) {
 // The element holding focus, followed down through every open shadow tree containing it
 // from `at`. A closed tree answers with its host, which is the text field's case: the
 // field is the box the user is in.
-export const deepFocus = (at = document.activeElement) => {
+export const deepFocus = (
+  at                 = document.activeElement,
+)                 => {
   while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
   return at;
 };
 
-const focusRoot = (root) =>
+const focusRoot = (root      )                                =>
   root.nodeType === Node.DOCUMENT_NODE ||
   (root.nodeType === Node.DOCUMENT_FRAGMENT_NODE && "host" in root);
-const activeIn = (root) => (focusRoot(root) ? root.activeElement : null);
+const activeIn = (root      ) => (focusRoot(root) ? root.activeElement : null);
+
 
 /** Native focus methods belong to HTML, SVG and MathML elements; an arbitrary
  * namespace Element need not implement them. */
-function hasNativeFocus(element) {
+function hasNativeFocus(element         )                               {
   return (
     "focus" in element &&
     typeof element.focus === "function" &&
@@ -368,7 +400,7 @@ function hasNativeFocus(element) {
     typeof element.tabIndex === "number"
   );
 }
-export function nativeFocusTarget(element) {
+export function nativeFocusTarget(element         ) {
   if (!hasNativeFocus(element))
     throw new TypeError(`Element ${element.localName} has no native focus capability`);
   return element;
@@ -394,7 +426,7 @@ export function blurFocused() {
 // too. A second contact meanwhile is no part of it. Focus that reaches the label's
 // control lands it there, as the platform does at once for a press on a range a
 // label holds and at the click for one on a checkbox (where it focuses one at all).
-let labelPress = null;
+let labelPress                    = null;
 const heldByLabel = () => (labelPress?.held.isConnected ? labelPress.held : null);
 function finishLabelPress() {
   const press = labelPress;
@@ -433,7 +465,7 @@ function landLabelPress() {
 const currentLocation = signal(0);
 export const focusRevision = () => currentLocation.value;
 let following = 0;
-export function followingFocus(read) {
+export function followingFocus   (read         )    {
   following += 1;
   try {
     return read();
@@ -441,7 +473,7 @@ export function followingFocus(read) {
     following -= 1;
   }
 }
-export const focused = (tree = null) => {
+export const focused = (tree              = null) => {
   if (following) focusRevision();
   const at = heldByLabel() ?? standingFor(deepFocus());
   return tree ? hostIn(at, tree) : at;
@@ -511,7 +543,7 @@ let placements = 0;
 // going on from there, so the dropped place is forgotten: a later owner putting them
 // back in it would take them from whatever they went on to. While they still have a current location, the same inputs are them working there, and change nothing.
 // A removed place remains available to its replacement, but owns no node lifetime.
-let lastLocation = null;
+let lastLocation                          = null;
 // Every change to where the user is goes to each reader `onCurrentLocation` names, as
 // `read(node, cause, left)`: the node they are now on, null where they are nowhere;
 // what moved them there; and the node the readers last heard they were on, null where
@@ -545,12 +577,12 @@ let lastLocation = null;
 // the title the user was already on, inside the list's own `focus`, before the
 // list's `focusin`. A focus that leaves for nowhere and returns, as a window losing
 // and regaining focus does, is none.
-const readers = new Set();
-export const onCurrentLocation = (read) => {
+const readers = new Set                ();
+export const onCurrentLocation = (read                ) => {
   readers.add(read);
   return () => readers.delete(read);
 };
-let published = null;
+let published                          = null;
 let departed = false;
 let readings = 0;
 // Paint follows the same current location as keyboard routing. Native :focus also matches
@@ -571,13 +603,13 @@ let readings = 0;
 // and when one of its own attributes does, as a panel view's does as it leaves; reading
 // it on every paint would force a style pass after each change to the tree
 // (`watchFocusPaintIn`).
-let paintDestination = null;
-let paintedFocus = null;
-let paintedWithin = new Set();
-let paintedVisible = null;
-let paintedVisibleWithin = new Set();
-let boxRead = null;
-let paintedBox = null;
+let paintDestination                          = null;
+let paintedFocus                 = null;
+let paintedWithin = new Set         ();
+let paintedVisible                 = null;
+let paintedVisibleWithin = new Set         ();
+let boxRead                 = null;
+let paintedBox                 = null;
 let paintedBoxVisible = false;
 // The paint's own writes on the control are no change to the box it names, nor is its
 // inline style, which an editor such as CodeMirror rewrites on each keystroke and no
@@ -590,8 +622,8 @@ const boxNamed = new MutationObserver((records) => {
 });
 // Modality can change the cue without moving the destination. Paint readers need
 // that change too; navigation readers must not hear it as another focus move.
-const visibilityReaders = new Set();
-export const onFocusVisibility = (read) => {
+const visibilityReaders                     = new Set();
+export const onFocusVisibility = (read               ) => {
   visibilityReaders.add(read);
   return () => visibilityReaders.delete(read);
 };
@@ -602,7 +634,7 @@ export const VISIBLE_FOCUS_MARKS = [
   "data-lf-focus-visible",
   "data-lf-control-focus-visible",
 ];
-function markFocus(node, name, present) {
+function markFocus(node         , name        , present         ) {
   keeps(node, `data-lf-${name}`, present ? "" : null);
   // Removing an absent token still rewrites the attribute.
   if (!present) {
@@ -621,7 +653,7 @@ function markFocus(node, name, present) {
 // entry always needs a cue, as it does for native editors. A frame never matches
 // :focus-visible on its host, so it takes the platform's rule from the inputs: visible
 // unless a press put the user there (`inputInFrame`).
-export function visibleFocus(node = focused()) {
+export function visibleFocus(node                 = focused()) {
   return node &&
     node !== document.body &&
     node !== document.documentElement &&
@@ -635,7 +667,7 @@ export function visibleFocus(node = focused()) {
 // `node` names in `--lf-focus-box`, short of the document roots, or none. A name that
 // isn't a selector, such as a quoted one, is reported and names no box, so the rest of
 // the paint still runs.
-function focusBox(node) {
+function focusBox(node         ) {
   const selector = getComputedStyle(node).getPropertyValue("--lf-focus-box").trim();
   if (!selector) return null;
   try {
@@ -650,7 +682,7 @@ function focusBox(node) {
   }
   return null;
 }
-function paintFocus(node) {
+function paintFocus(node                ) {
   const next =
     node === document.body || node === document.documentElement ? null : node;
   if (next !== paintedFocus) {
@@ -660,7 +692,7 @@ function paintFocus(node) {
     boxNamed.disconnect();
     if (next) boxNamed.observe(next, { attributes: true });
   }
-  const within = new Set();
+  const within = new Set         ();
   // The document roots are in every element's ancestry, but no control draws
   // their marks. Leaving them out also avoids withdrawing and restoring the
   // same root marks when focus passes through a native drop in one gesture.
@@ -687,7 +719,7 @@ function paintFocus(node) {
     if (visible) markFocus(visible, "focus-visible", true);
     paintedVisible = visible;
   }
-  const visibleWithin = visible ? within : new Set();
+  const visibleWithin = visible ? within : new Set         ();
   for (const owner of paintedVisibleWithin) {
     if (!visibleWithin.has(owner)) markFocus(owner, "focus-visible-within", false);
   }
@@ -740,8 +772,8 @@ const queueReturnFocusPaint = () => {
     refreshFocusPaint();
   });
 };
-const paintRoots = new WeakSet();
-function watchFocusPaintIn(root) {
+const paintRoots = new WeakSet      ();
+function watchFocusPaintIn(root      ) {
   if (paintRoots.has(root)) return;
   paintRoots.add(root);
   new MutationObserver(queueFocusPaint).observe(root, {
@@ -750,7 +782,7 @@ function watchFocusPaintIn(root) {
   });
   root.addEventListener("slotchange", queueFocusPaint);
 }
-function publish(node, cause) {
+function publish(node                , cause                      ) {
   if (press && cause === "press" && !takenOver && node?.matches(TAB_PANEL)) {
     // The focus marks leave the element the press took the user off.
     paintDestination = null;
@@ -803,10 +835,10 @@ function publish(node, cause) {
 }
 // The press the user last made, as weak readings of the nodes under it, until a
 // key follows it. Remembering the input modality does not own the old markup.
-let pressedPath = null;
+let pressedPath                     = null;
 // Whether a node is what that press asked for: a node under it, or the control of a
 // label under it, which the platform focuses at the press's click.
-const pressedOn = (node) =>
+const pressedOn = (node                ) =>
   pressedPath !== null &&
   pressedPath.some((ref) => {
     const at = ref.deref();
@@ -817,18 +849,18 @@ const pressedOn = (node) =>
 // from the inputs themselves. No input yet reads as no press.
 export const pressLed = () => pressedPath !== null;
 // The Tab the user is pressing, from its keydown until the task that moves them ends.
-let stepping = null;
+let stepping                       = null;
 // Focus coming out of a dialog or popover that no longer stands is that layer handing it
 // back as it closes, whether the platform or the layer's owner moves it. A nonmodal
 // dialog closing hands focus back too, so a dialog stands while it is `open`, modal or
 // not, and a popover while it is a native layer.
-const leftClosedLayer = (left) => {
+const leftClosedLayer = (left         ) => {
   const layer = isElement(left) ? left.closest("dialog, [popover]") : null;
   return (
     layer !== null && !((isHTML(layer, "dialog") && layer.open) || isNativeLayer(layer))
   );
 };
-const cause = (node, left = null) =>
+const cause = (node                , left          = null)                 =>
   placing ??
   (leftClosedLayer(left)
     ? "return"
@@ -838,8 +870,8 @@ const cause = (node, left = null) =>
         ? "step"
         : "move");
 // One move fires once at the document and again at each stage it crosses into.
-const read = new WeakSet();
-function readFocusEvent(event) {
+const read = new WeakSet       ();
+function readFocusEvent(event       ) {
   if (!("relatedTarget" in event)) return;
   if (read.has(event)) return;
   read.add(event);
@@ -886,11 +918,11 @@ const TAB_PANEL = "[role='tabpanel']";
 // Whether a placement or a key moved the user during the press under way.
 let takenOver = false;
 // The panel a tap focused, until it lands a task later.
-let passing = null;
+let passing                 = null;
 const PRESS_FOCUSES = `${TAB_STOP}, [tabindex], iframe`;
 // Where a press on what `panel` holds lands: the nearest box around it that a press
 // focuses and that is no tab panel, or nowhere.
-function landing(panel) {
+function landing(panel         ) {
   for (
     let up = renderedParent(panel);
     isElement(up) && up !== document.body;
@@ -901,13 +933,13 @@ function landing(panel) {
 }
 // Whether `at` is a tab panel around what press `by` pressed, with nothing since moving
 // the user.
-const pressedPanel = (at, by) =>
+const pressedPanel = (at                , by              )                =>
   at !== null &&
   by !== null &&
   !takenOver &&
   at.matches(TAB_PANEL) &&
   by.path.includes(at);
-function passPanel(panel) {
+function passPanel(panel         ) {
   if (passing === panel) passing = null;
   if (labelPress || deepFocus() !== panel) return;
   // WebKit drops the caret with the focus of the box around it.
@@ -919,7 +951,7 @@ function passPanel(panel) {
   if (caret && !selection?.rangeCount) selection?.addRange(caret);
 }
 // The node standing for focus on `at`: where a press on a tab panel's contents will land.
-const standingFor = (at) =>
+const standingFor = (at                ) =>
   at === null
     ? null
     : at === passing || (!press?.released && pressedPanel(at, press))
@@ -928,7 +960,7 @@ const standingFor = (at) =>
 // Entering a component subscribes this owner to its subsequent internal moves.
 // Those moves do not reach the document; guessing them at the next input would
 // make their cause depend on the old node's later ancestry and lifetime.
-function watchCurrentLocationAround(node) {
+function watchCurrentLocationAround(node                ) {
   for (let at = node; at; at = renderedParent(at)) {
     const root = at.getRootNode();
     if (focusRoot(root)) watchCurrentLocationIn(root);
@@ -938,12 +970,12 @@ function watchCurrentLocationAround(node) {
 // Subscribe on captured focus, before a component's handler forwards first entry
 // within its root and suppresses the original focusin. Stages can subscribe earlier;
 // retained moves without an event subscribe through the paint ancestry reading.
-function enter(event) {
+function enter(event       ) {
   if (read.has(event)) return;
   read.add(event);
   watchCurrentLocationAround(deepFocus());
 }
-export function watchCurrentLocationIn(root) {
+export function watchCurrentLocationIn(root      ) {
   root.addEventListener("focus", enter, true);
   root.addEventListener("focusin", readFocusEvent, true);
   watchFocusPaintIn(root);
@@ -1003,7 +1035,7 @@ document.addEventListener(
 // A Tab moves the user as its keydown's default action, in the same task, and a handler
 // standing in for the browser moves them inside the keydown itself, so the step ends
 // with the task; holding Tab down repeats the keydown and so the step.
-const sequential = (event) =>
+const sequential = (event               ) =>
   event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey;
 // Where the user is, read again once a key's or a press's task ends, and once a
 // click's does, since a tap focuses at the click that follows it rather than at its
@@ -1011,7 +1043,7 @@ const sequential = (event) =>
 // the final input reading also covers a label's held intermediate move. Leaving for
 // nowhere is the `focusout` reading's, except from a frame, which focus leaves with no
 // event here when a press on this document takes it back.
-function reconcile(step, pressed) {
+function reconcile(step                      , pressed                    ) {
   if (heldByLabel()) return;
   const deep = deepFocus();
   const at = deep === document.body ? null : deep;
@@ -1035,7 +1067,7 @@ function reconcile(step, pressed) {
 // whether the frame wears its ring, and one that left focus in a frame the user was not
 // yet on, which only a press does without an event here, puts them on the frame as a
 // Tab into it would have.
-export function inputInFrame(frame, type) {
+export function inputInFrame(frame                   , type        ) {
   if (deepFocus() !== frame) return;
   if (type === "keydown") pressedPath = null;
   else if (type === "pointerdown" || type === "touchstart")
@@ -1069,17 +1101,17 @@ export const entryInputCount = () => inputs.count - inputs.away;
 export const enteredInputCount = () => inputs.entered;
 // Mechanical owners may stop motion at the input edge, before a command or drawing
 // handler consumes it. Observation adds no binding and never claims the event.
-export const onUserInput = (read) => inputs.observe(read);
+export const onUserInput                        = (read) => inputs.observe(read);
 
 // Where the caret was, as a key went down, in each box the key went down in, before
 // the box's own handling moved it. A command whose meaning hangs on the caret's place,
 // as ↑ from the start of a box walks out of it, reads this rather than the caret the
 // field has already moved by the time the command's row is asked. It holds until the
 // task after the key's, so a row read outside a key falls back to the live caret.
-let keyCarets = null;
+let keyCarets                             = null;
 onUserInput((event) => {
   if (event.type !== "keydown") return;
-  const carets = new Map();
+  const carets = new Map                ();
   for (const node of event.composedPath()) {
     const caret = isElement(node) && readCaret(node);
     if (caret) carets.set(node, caret);
@@ -1089,7 +1121,7 @@ onUserInput((event) => {
     if (keyCarets === carets) keyCarets = null;
   });
 });
-export const caretAtKey = (node) => keyCarets?.get(node) ?? null;
+export const caretAtKey = (node         ) => keyCarets?.get(node) ?? null;
 onUserInput((event) => {
   if (event.type !== "blur") return;
   landLabelPress();
@@ -1104,8 +1136,8 @@ onUserInput((event) => {
 // (readings/reading-place.js, `readingBlock`). It chooses which visible item holds a reflow, and
 // supersedes no delayed move.
 let placeInput = "focus";
-let focusIsPlace = () => true;
-export const declareFocusPlace = (read) => {
+let focusIsPlace                = () => true;
+export const declareFocusPlace = (read                     ) => {
   focusIsPlace = read;
 };
 for (const type of ["pointermove", "pointerdown", "wheel"])
@@ -1123,6 +1155,15 @@ addEventListener(
   { capture: true, passive: true },
 );
 export const recentPlaceInput = () => placeInput;
+
+
+
+
+
+
+
+
+
 
 // The primary pointer's press, from its `pointerdown` until it is over: its pointer and
 // the nodes under its start, read after the event has gone, when the platform no longer
@@ -1146,20 +1187,34 @@ export const recentPlaceInput = () => placeInput;
 // press against the press itself (`pressRecords`), so what it knows can't outlast it: a
 // release a widget stops, or one let go off the window, still ends it here, where no
 // widget's listener runs first.
-let press = null;
+let press               = null;
 export const pressing = () => press;
-const pressReaders = new Set();
+const pressReaders
+
+
+
+
+  = new Set();
 // Returns what stops hearing presses, for an owner torn down before the page is.
-export const onPress = (read) => {
+export const onPress = (
+  read
+
+
+                                                                                     ,
+) => {
   pressReaders.add(read);
   return () => pressReaders.delete(read);
 };
 
+
+
+
+
 // What one owner knows of a press, kept against it: `keep(event, value)` at the press's
 // own pointerdown records it, and `kept()` returns it until that press is over, then
 // null. Another contact's pointerdown keeps nothing, since it is no part of the press.
-export function pressRecords() {
-  const records = new WeakMap();
+export function pressRecords   ()                  {
+  const records = new WeakMap           ();
   return {
     keep(event, value) {
       if (press?.pointerId === event.pointerId && !press.released)
@@ -1171,16 +1226,16 @@ export function pressRecords() {
 }
 // Whether a pointer event is the press under way's own: its pointer's events while it is
 // down, and the release or cancel that ends it, but not that pointer hovering on after.
-export const pressHolds = (event) =>
+export const pressHolds = (event              ) =>
   press !== null &&
   press.pointerId === event.pointerId &&
   (event.type !== "pointermove" || !press.released);
-function overPress(ended) {
+function overPress(ended       ) {
   if (press !== ended) return;
   press = null;
   for (const over of ended.overs) over();
 }
-const overSoon = (ended) => setTimeout(() => overPress(ended));
+const overSoon = (ended       ) => setTimeout(() => overPress(ended));
 // A press that commits at its release, as the panel's field handing selected words to
 // the comment box does, leaves the browser's own click after it to land on whatever the
 // release put under the pointer. The release claims that click, the one the press under
@@ -1199,7 +1254,7 @@ document.addEventListener(
   },
   { capture: true },
 );
-const clickEvents = ["click", "auxclick"];
+const clickEvents                                    = ["click", "auxclick"];
 for (const type of clickEvents)
   addEventListener(
     type,
@@ -1228,19 +1283,23 @@ onUserInput((event) => {
 // place elsewhere (`standsFor`), as the beacon stands for the comment box it points at
 // (annotations/annotation-overlay/writing-beacon.js), is pressed at that place: its path is the
 // place's, so pressing it puts away nothing a press in the place would keep.
-const standIns = new WeakMap();
-export const standsFor = (control, place) => {
+const standIns                                         = new WeakMap();
+export const standsFor = (control         , place                      ) => {
   standIns.set(control, place);
 };
-const pressedAt = (path) => {
+const pressedAt = (path               )                => {
   const control = path.find((node) => node instanceof Element && standIns.has(node));
   const place = control instanceof Element ? standIns.get(control)?.() : null;
   if (!place) return path;
-  const at = [];
-  for (let node = place; node; node = renderedParent(node)) at.push(node);
+  const at                = [];
+  for (let node = place               ; node; node = renderedParent(node))
+    at.push(node);
   return [...at, document, window];
 };
-export const onPressAway = (away, dismiss) =>
+export const onPressAway = (
+  away                                  ,
+  dismiss                                                    ,
+) =>
   onPress((start, begun) => {
     const from = pressedAt(begun);
     return start.button === 0 && away(from)
@@ -1263,7 +1322,7 @@ addEventListener(
       overPress(before);
     }
     const path = event.composedPath();
-    const begun = {
+    const begun        = {
       pointerId: event.pointerId,
       path,
       ends: [],
@@ -1282,14 +1341,17 @@ addEventListener(
       if (end) begun.ends.push(end);
     }
     if (event.button !== 0 || labelPress) return;
-    const label = path.find((node) => isHTML(node, "label") && node.control !== null);
+    const label = path.find(
+      (node)                           =>
+        isHTML(node, "label") && node.control !== null,
+    );
     const held = label && deepFocus();
     if (!label || !held || held === document.body) return;
     labelPress = { held, pointerId: event.pointerId, label };
   },
   { capture: true, passive: true },
 );
-function endPress(event, completed) {
+function endPress(event       , completed         ) {
   if (!press) return;
   const ended = press;
   if (!ended.released) {
@@ -1301,7 +1363,10 @@ function endPress(event, completed) {
   }
   if (!completed) overSoon(ended);
 }
-const pointerEnds = ["pointerup", "pointercancel"];
+const pointerEnds                                             = [
+  "pointerup",
+  "pointercancel",
+];
 for (const type of pointerEnds)
   addEventListener(
     type,
@@ -1328,8 +1393,9 @@ addEventListener("click", landLabelPress, { capture: true, passive: true });
 // A key ends a label press, since it changes the input the user works with: they go back
 // on the element the press held them on, before the key's dispatch and default run,
 // and the key's own route reads that element as its target (`recoveredLabelFocus`).
-const recoveredLabelKeys = new WeakMap();
-export const recoveredLabelFocus = (event) => recoveredLabelKeys.get(event) ?? null;
+const recoveredLabelKeys = new WeakMap                        ();
+export const recoveredLabelFocus = (event               ) =>
+  recoveredLabelKeys.get(event) ?? null;
 addEventListener(
   "keydown",
   (event) => {
@@ -1390,7 +1456,7 @@ for (const type of ["keydown", "pointerdown", "wheel", "touchstart"])
 // focus task finds it only after the paint (`rowWalk`, records/walk-position.js). Reading the
 // ring must not paint an intermediate focus destination: a return in the same
 // task would otherwise remove and restore the previous focus marks.
-export function ringBox(node) {
+export function ringBox                           (node   )              {
   if (!isElement(node) || !node.matches(":focus, [data-lf-focus]")) return node;
   for (let box = renderedParent(node); isElement(box); box = renderedParent(box))
     if (getComputedStyle(box).getPropertyValue("--lf-wears-ring") === "1") return box;
@@ -1399,7 +1465,7 @@ export function ringBox(node) {
 // A focus place excludes inert content, even while its closing animation paints it.
 // Drawn counts `visibility: hidden` as hidden: a node under it keeps focus for a frame
 // and then the browser blurs it to the body, as it does a node under `display: none`.
-export const drawn = (node) =>
+export const drawn = (node                            ) =>
   node?.isConnected &&
   !excludedByInert(node) &&
   node.checkVisibility({ visibilityProperty: true });
@@ -1412,7 +1478,7 @@ const dropped = () => {
 };
 // What makes a control like another to a user who comes back for it, as Remove for
 // Remove: its tag and its classes, as a selector.
-export const likeSelector = (control) =>
+export const likeSelector = (control         ) =>
   control.localName +
   [...control.classList].map((name) => `.${CSS.escape(name)}`).join("");
 
@@ -1429,13 +1495,20 @@ export const likeSelector = (control) =>
 // stood (the header's account of a widget's hold). `owns` says which keyed items are
 // the scope's own, where a scope holds another's, as a widget holds a nested widget
 // whose keys are its own.
-export function holdFocus(scope, { key = null, alike = true, owns = () => true } = {}) {
+export function holdFocus(
+  scope         ,
+  {
+    key = null,
+    alike = true,
+    owns = () => true,
+  }                                                                              = {},
+)                      {
   const node = heldIn(scope);
   if (!node) return null;
   const restore = holdOn(node, { itself: !alike });
   if (!key) return restore;
-  const isItem = (each) => each.matches(`[${key}]`) && owns(each);
-  let item = node;
+  const isItem = (each         ) => each.matches(`[${key}]`) && owns(each);
+  let item                 = node;
   while (item && !isItem(item)) item = renderedParent(item);
   if (!item || item === scope || !renderedUnder(item, scope)) return restore;
   // The items are read in the tree the held one stands in, which is the scope's own or a
@@ -1457,7 +1530,7 @@ export function holdFocus(scope, { key = null, alike = true, owns = () => true }
   // Not lib/shadow-tree.js's `hostIn`, which answers null where the climb leaves the item's tree:
   // this keeps the outermost host it reached.
   let control = node;
-  const within = [];
+  const within           = [];
   while (control.getRootNode() !== item.getRootNode()) {
     const host = shadowHost(control.getRootNode());
     if (!host) break; // Slotted document controls already name their native kind.
@@ -1465,11 +1538,11 @@ export function holdFocus(scope, { key = null, alike = true, owns = () => true }
     control = host;
   }
   const like = likeSelector(control);
-  const inside = (place) => {
+  const inside = (place         ) => {
     for (const selector of within) {
       const next = place.shadowRoot?.querySelector(selector);
       if (!drawn(next)) break;
-      place = next;
+      place = next           ;
     }
     return place;
   };
@@ -1477,8 +1550,8 @@ export function holdFocus(scope, { key = null, alike = true, owns = () => true }
   return (...standIns) => {
     // The items now present, by key, read once for the whole restore: a list whose keys
     // all changed tries every held key against it.
-    let byKey = null;
-    const keyed = (value) => {
+    let byKey                                                   = null;
+    const keyed = (value                           ) => {
       if (!byKey) {
         byKey = new Map();
         for (const each of items()) {
@@ -1498,9 +1571,9 @@ export function holdFocus(scope, { key = null, alike = true, owns = () => true }
     // like the control the user was on, or holding one, comes first.
     // Read in the item's own tree, as `like` was (`eachRenderedElement`, entering no
     // host's root).
-    const matching = (root) => {
+    const matching = (root         )                 => {
       if (root.matches(like) && drawn(root)) return root;
-      let found = null;
+      let found                 = null;
       eachRenderedElement(
         root,
         (child) => {
@@ -1510,7 +1583,7 @@ export function holdFocus(scope, { key = null, alike = true, owns = () => true }
       );
       return found;
     };
-    const find = (value) => {
+    const find = (value                           ) => {
       const found = keyed(value).filter(placeable);
       const alikeControl =
         found.find((each) => each.matches(like)) ?? found.map(matching).find(Boolean);
@@ -1518,7 +1591,7 @@ export function holdFocus(scope, { key = null, alike = true, owns = () => true }
     };
     // The item keyed the same is the same place, so the caret goes with the user; a
     // neighbour is another place, which this hold lands on with no caret.
-    const neighbour = (value) => () => {
+    const neighbour = (value                           ) => () => {
       if (!alike)
         return keyed(value).some(
           (each) =>
@@ -1541,7 +1614,7 @@ export function holdFocus(scope, { key = null, alike = true, owns = () => true }
     return restore(() => find(same), ...rest.map(neighbour), ...standIns);
   };
 }
-const heldIn = (scope) => {
+const heldIn = (scope         ) => {
   const held = heldByLabel();
   if (held) return renderedUnder(held, scope) ? held : null;
   const currentLocation = standingFor(
@@ -1559,7 +1632,7 @@ const heldIn = (scope) => {
 };
 
 // Whether the user is in `scope`, across every shadow tree between them.
-export const currentLocationIn = (scope) => {
+export const currentLocationIn = (scope             ) => {
   const at = focused();
   return Boolean(at) && at !== document.body && renderedUnder(at, scope);
 };
@@ -1568,11 +1641,11 @@ export const currentLocationIn = (scope) => {
 // opened, or the one its opener names, as a menu row's door. Recorded once at the opening
 // (`openLayer`) and read by the close (`openerOf`), so no layer keeps its own record.
 // The body is nowhere, so a layer opened from it hands back nothing and lets go.
-const openers = new WeakMap();
-export function openLayer(layer, opener = focused()) {
+const openers = new WeakMap                        ();
+export function openLayer(layer        , opener                 = focused()) {
   openers.set(layer, opener && opener !== document.body ? opener : null);
 }
-export const openerOf = (layer) => openers.get(layer) ?? null;
+export const openerOf = (layer        ) => openers.get(layer) ?? null;
 
 // Closing a layer the user may be in and handing them on, as one act. `close` hides
 // the layer and places nothing itself; whatever focus does while it runs, the platform's
@@ -1588,21 +1661,26 @@ export const openerOf = (layer) => openers.get(layer) ?? null;
 // is part of that act: it lands nobody and tells nobody. The outer close's landing
 // takes the user on, or where it names none, the first inner landing does.
 let closing = 0;
-let deferredLanding = null;
+let deferredLanding                         = null;
 let landingLayer = false;
 // A landing a closer builds away from its `closeLayer` call, as a surface's landing on
 // an entry, which several closes share. It runs only as a close's landing: called at any
 // other time it would be a layer return beside the close, which readers hear as a
 // second move and holds read as a newer word, so it throws. Lint lets `handBack` stand
 // only in a close's `land` argument or in a function this wraps (`layer-returns`).
-export function layerLanding(land) {
+export function layerLanding                        (
+  land                   ,
+)                    {
   return (...args) => {
     if (!landingLayer)
       throw new Error("A layer's landing runs only as the layer closes");
     return land(...args);
   };
 }
-export function closeLayer(close, land = null) {
+export function closeLayer(
+  close               ,
+  land                                 = null,
+) {
   closing += 1;
   let deferred = null;
   // A close inside a landing is no landing of its own while it hides.
@@ -1649,14 +1727,14 @@ export function holdCurrentLocation() {
 // The node a hold carried the user to from the one it held, with the input count then:
 // the same place under a new node, so work waiting on the held node follows it there
 // while the user has done nothing since (user-intent.js).
-const carried = new WeakMap();
-export const carriedFrom = (node) => carried.get(node) ?? null;
-const isCompletion = (value) =>
+const carried                                                      = new WeakMap();
+export const carriedFrom = (node         ) => carried.get(node) ?? null;
+const isCompletion = (value               )                                           =>
   value !== null &&
   typeof value === "object" &&
   "then" in value &&
   typeof value.then === "function";
-function holdOn(held, { itself = false } = {}) {
+function holdOn(held         , { itself = false } = {})               {
   const caret = readCaret(held);
   const began = placements;
   return (...standIns) => {
@@ -1720,7 +1798,7 @@ const focusLost = () => {
   const at = deepFocus();
   return !at || at === document.body || !drawn(at);
 };
-const land = (landing) => {
+const land =    (landing         )    => {
   const was = restoring;
   restoring = true;
   try {
@@ -1740,7 +1818,7 @@ export const takesLetters = inputs.takesLetters;
 // widget. Custom controls expose the same role at their focused element as the native
 // input. A select steps its choice by a slider's keys, or opens its list on macOS; its
 // letters are typing (`takesLetters`).
-export function controlNavigationKeys(node) {
+export function controlNavigationKeys(node                ) {
   if (node?.matches('input[type="radio"], [role="radio"]'))
     return ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
   if (node?.matches('select, input[type="range"], [role="slider"]'))
@@ -1786,8 +1864,8 @@ export function controlNavigationKeys(node) {
 // such as a run of figures, where the honest answer is that the user has no reading
 // position for the browser to continue from. A region in that state still has one: the
 // declared reading lands on its body (readings/reading-place.js, `landingPlace`).
-let readingBlock = () => null;
-export function declareReading(read) {
+let readingBlock                                                = () => null;
+export function declareReading(read                     ) {
   readingBlock = read;
 }
 //
@@ -1808,7 +1886,7 @@ export function releaseFocus() {
 // Other landings reach the page without letting go of anything — `g p`, a surface
 // closing — so the release is its own act rather than something read off focus leaving.
 let released = () => {};
-export function declareRelease(release) {
+export function declareRelease(release               ) {
   released = release;
 }
 // Once: what the release ends may have let go already, as the thread card does when it
@@ -1824,12 +1902,12 @@ export function release() {
 // hears that node once the landing is done (records/current-target.js, `walkOrigin`). A closer
 // whose layer stands for a place on the page, as a thread card stands for its target,
 // names that place as `from`, since the node focused in the layer is beside nothing.
-const letGoReaders = new Set();
-export const onLetGo = (read) => {
+const letGoReaders                                  = new Set();
+export const onLetGo = (read                            ) => {
   letGoReaders.add(read);
   return () => letGoReaders.delete(read);
 };
-export function letGo(from = focused()) {
+export function letGo(from                 = focused()) {
   letGoes++;
   landAtReading(from);
   if (from && from !== document.body) for (const read of letGoReaders) read(from);
@@ -1838,8 +1916,8 @@ export function letGo(from = focused()) {
 // screen beside `from`, as a move, so no hold takes the node they left for a place a
 // change dropped them from. A return to a working place lands so where it puts focus
 // nowhere (records/history.js, `returnPlace`).
-export function landAtReading(from = null) {
-  const held = focused();
+export function landAtReading(from                 = null) {
+  const held = focused()                      ;
   const block = readingBlock(from);
   if (!block?.isConnected) releaseFocus();
   else {
@@ -1865,7 +1943,7 @@ export function landAtReading(from = null) {
 // that frame keeps its place: a user who moved on, or a caller that landed them itself,
 // said the newer word. That is the placement count every hold reads, so a move between
 // two nodes of one shadow tree counts as well.
-export function handBack(...destinations) {
+export function handBack(...destinations                                         ) {
   const places = destinations.flatMap((place) =>
     place && focusElement(place) !== document.body ? [place] : [],
   );

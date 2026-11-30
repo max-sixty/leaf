@@ -135,8 +135,8 @@ import { afterDraw } from "../../readings/effect-root.js";
 import type { MessageHandle } from "./messages.js";
 import type { createThreadActions } from "./actions.js";
 import type { WireInput } from "../composition-input.js";
-import type { LeafTextElement } from "../../annotations/composing/text-field.js";
 
+type LeafTextElement = HTMLElementTagNameMap[typeof TEXT_FIELD];
 type EditOptions = NonNullable<
   Parameters<ReturnType<typeof createThreadActions>["edit"]>[3]
 >;

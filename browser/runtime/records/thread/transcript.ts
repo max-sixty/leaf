@@ -227,6 +227,8 @@ type ViewCommands = {
   read: Pick<ThreadCommands["read"], "observeMessage"> &
     Partial<Pick<ThreadCommands["read"], "observeFeedback" | "observeSummary">>;
   reaction: Omit<MessageCommands["reaction"], "actions">;
+  // Each draw of the transcript, as it commits (`Transcript.afterCommit`).
+  committed?: () => void;
 };
 
 const isObject = (value: unknown): value is object =>
@@ -981,7 +983,11 @@ function transcriptView(
   drawing: Extract<Drawing, { kind: "transcript" }>,
   commands: ViewCommands,
 ) {
-  return h.div.class("lf-thread-transcript").children(
+  const { committed } = commands;
+  const transcript = h.div.class("lf-thread-transcript");
+  return (
+    committed ? transcript.onMount(ReportCommit({ drawing, committed })) : transcript
+  ).children(
     ...drawing.rows.map((row) => {
       if (row.kind === "face") return faceView(h, row, commands, drawing.surface);
       if (row.kind === "summary") return summaryView(h, row, commands);
@@ -1055,6 +1061,22 @@ const mountMessages = (
   heard: (event: ThreadMessagesEventType) => void,
 ) => mountChrome(ThreadMessages, props, container, { onEmit: heard });
 
+// Each drawing the transcript draws, reported as its draw commits: a Mount's args reach
+// it as the draw that gives them commits, and each drawing is new.
+const ReportCommit = Mount.make(
+  "ThreadMessages.commit",
+  {
+    args: {
+      drawing: itself((value): value is Drawing => isObject(value)),
+      committed: itself((value): value is () => void => typeof value === "function"),
+    },
+  },
+  (_transcript: HTMLElement, _args, changes) =>
+    Stream.runForEach(changes, ({ committed }) => Effect.sync(committed)).pipe(
+      Effect.as(Component.noop),
+    ),
+);
+
 // What a press on one of a reply's reactions sends: the reaction's opposite state there.
 function pickReaction(
   commands: Pick<MessageCommands, "reaction">,
@@ -1094,6 +1116,10 @@ export class Transcript {
   #rows: Row[] = [];
   // Each message folding away, by its key: its row as it last drew.
   #folding: Map<string, Extract<Row, { kind: "message" }>> = new Map();
+  // Whether a draw the transcript started has yet to commit, and what its owner reads
+  // of the transcript once it has (`afterCommit`).
+  #drawing = false;
+  #afterCommit: (() => void)[] = [];
   // The face each step is drawn as, by the step's key.
   #facing: Map<string, string> = new Map();
   // The folds the user, the browser's find or the transcript itself opened, by
@@ -1117,7 +1143,11 @@ export class Transcript {
     this.#pressedNewReply = pressedNewReply;
     // What the messages it draws report to and register with, which a press on a
     // reaction shows the thread's held news through (thread-card.js).
-    this.#viewCommands = { read: commands.read, reaction: messageCommands.reaction };
+    this.#viewCommands = {
+      read: commands.read,
+      reaction: messageCommands.reaction,
+      committed: () => this.#committed(),
+    };
     this.box = document.createElement("div");
     this.box.className = "lf-thread-transcript-box";
     this.#mounted = mountMessages(this.box, this.#props([]), (event) =>
@@ -1431,6 +1461,7 @@ export class Transcript {
     this.#facing = facing;
     this.#rows = this.#withFolds(rows);
     this.#mounted.root.setProps(this.#props(this.#rows));
+    this.#drawing = true;
     // Which drawing holds each authored message's widgets, once this draw shows them.
     settleDrawn();
   }
@@ -1484,6 +1515,20 @@ export class Transcript {
         handle.retire();
         this.#handles.delete(key);
       }
+  }
+
+  /** Run `then` once the draw the transcript last started has committed, or at once
+   *  where none is pending, so what it reads of the transcript is what that draw left. */
+  afterCommit(then: () => void) {
+    if (this.#drawing) this.#afterCommit.push(then);
+    else then();
+  }
+
+  #committed() {
+    this.#drawing = false;
+    const reads = this.#afterCommit;
+    this.#afterCommit = [];
+    for (const read of reads) read();
   }
 
   retire() {

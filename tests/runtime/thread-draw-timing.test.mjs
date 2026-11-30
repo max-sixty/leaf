@@ -93,6 +93,51 @@ test("a reply read twice before its first draw still arrives in its tint", async
   view.dispose();
 });
 
+test("a reading and a repaint before the draw lands keep the reply's room the reading read", async (t) => {
+  const { ReplyContinuity } =
+    await import("/runtime/records/thread/reply-continuity.js");
+  const { before, after } = ReplyContinuity.prototype;
+  const room = { extent: 120 };
+  const kept = [];
+  ReplyContinuity.prototype.before = () => room;
+  ReplyContinuity.prototype.after = (reading) => kept.push(reading);
+  t.after(() => Object.assign(ReplyContinuity.prototype, { before, after }));
+  const question = said("question", { kind: "comment", author: "user" });
+  const answer = said("answer", { seq: 2, parent: "question" });
+  const model = (messages) => ({
+    key: "question",
+    id: "question",
+    name: "A thread",
+    surface: "margin",
+    messages,
+    summaries: [],
+    todos: [],
+    working: null,
+    news: null,
+    settlement: null,
+    source: { id: "question", anchor: null, root: {} },
+  });
+  const view = new ThreadView(
+    {
+      reply: { wireInput },
+      reaction: { registerSurface: () => ({ close() {}, toggle() {} }), actions: {} },
+      read: { observeMessage: () => () => {} },
+    },
+    model(readings(question)),
+  );
+  document.body.replaceChildren(view.node);
+  view.present(model(readings(question)));
+  await drawn();
+  kept.length = 0;
+  // The agent's reply arrives, and a local repaint, as the reply view's own, follows it
+  // in the same task.
+  view.present(model(readings(question, answer)));
+  view.repaint();
+  await drawn();
+  assert.deepEqual(kept, [room]);
+  view.dispose();
+});
+
 test("Resume writing answers none where the message can no longer be rewritten", async () => {
   const [reading] = readings(said("mine", { kind: "comment", author: "user" }));
   const box = document.createElement("div");

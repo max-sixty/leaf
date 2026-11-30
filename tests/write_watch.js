@@ -228,9 +228,6 @@
     // A repeated live announcement replaces its text node so assistive technology
     // hears a fresh arrival even when the words match the previous announcement.
     (what, node) => what === "children" && is(node, "div.lf-ui.lf-live"),
-    // Lit's keyed repeat moves equivalent marker nodes when a visual action in
-    // the group changes identity, while the rendered controls update in place.
-    (what, node) => what === "children" && is(node, "div.lf-visual-actions"),
     // CodeMirror writes every attribute of its content element when it mounts a view,
     // the tab-size style that element already holds among them.
     (what, node) => what === "style" && is(node, "div.cm-content"),

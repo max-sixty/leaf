@@ -16,7 +16,8 @@ import { notice } from "./notifications.js";
 import { raiseError } from "./errors.js";
 import { focused, focusDestination } from "../dom/focus.js";
 import { nativeLayerHolding } from "../lib/shadow-tree.js";
-import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
+import { strictRef } from "../lib/effect-helpers.js";
+import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 
 // Plain HTTP on a machine name has no Clipboard API. A copy press can still use the
 // browser's selection command there. Embedded samples deliberately cannot write the
@@ -121,8 +122,12 @@ export function copyControl(
   copy.errorLabel = error;
   copy.tooltip = "none";
   // Web Awesome announces the result; Leaf puts the same words in its status line.
-  copy.addEventListener("wa-copy", () => notice(success, { announce: false }));
-  copy.addEventListener("wa-error", () => raiseError(error, { announce: false }));
+  copy.addEventListener("wa-copy", () =>
+    notice(copy.successLabel || success, { announce: false }),
+  );
+  copy.addEventListener("wa-error", () =>
+    raiseError(copy.errorLabel || error, { announce: false }),
+  );
   // The code block attaches its source reader immediately after creating this host.
   // Register last so a press reads the current source while activation is still live.
   queueMicrotask(() =>
@@ -170,16 +175,27 @@ export async function pressCopy(copy: HTMLElementTagNameMap["wa-copy-button"]) {
   copyTrigger(copy)?.click();
 }
 
-/** Web Awesome's copy button as an Effect UI view draws it, with what it copies and
- *  its outcome's events. */
+const BeforeCopy = strictRef<() => string>(
+  (value): value is () => string => typeof value === "function",
+);
+
+/** Web Awesome's copy button as an Effect UI view draws it, with what it copies,
+ *  whether it is disabled, and its outcome's events. */
 export const WaCopyButton = Html.customElement({
   tag: "wa-copy-button",
+  properties: { value: Schema.String, disabled: Schema.Boolean },
   events: { "wa-copy": Schema.Struct({}), "wa-error": Schema.Struct({}) },
 });
 
 /** Leaf's copy control on a copy button a view drew (`WaCopyButton`): its place
- *  (`className`, where it has one), its name, what it says once pressed, and its face,
- *  Leaf's copy symbol or the press the view drew inside it (`trigger`). */
+ *  (`className`, where it has one), its name, what it says once pressed, its symbol
+ *  (`action`, defaulting to `"copy"`), its face (Leaf's symbol or the press the view
+ *  drew inside it via `trigger`), and an optional `beforeCopy` callback that supplies
+ *  `copy.value` on click in the capture phase (for values that depend on live state at
+ *  press time, such as the page's current address). Dresses the button before commit so
+ *  focus placed by the same draw finds it ready; each keyed button keeps one value
+ *  source (static `.value(...)` or `beforeCopy`) for its lifetime, while labels and
+ *  `beforeCopy` stay current across redraws without re-wiring `copyControl`. */
 export const PresentCopy = Mount.make(
   "PresentCopy",
   {
@@ -188,16 +204,68 @@ export const PresentCopy = Mount.make(
       label: Schema.String,
       success: Schema.String,
       error: Schema.String,
+      action: Schema.optional(Schema.String),
       trigger: Schema.Boolean,
+      beforeCopy: Schema.optional(BeforeCopy),
     },
+    beforeCommit: true,
   },
-  (
-    copy: HTMLElementTagNameMap["wa-copy-button"],
-    { className = "", trigger, ...words },
-  ) =>
-    Effect.sync(() => {
-      if (trigger) copyControl(className, { ...words, trigger }, copy);
-      else copyControl(className, { ...words, role: "symbol" }, copy);
-      return Component.noop;
-    }),
+  (copy: HTMLElementTagNameMap["wa-copy-button"], _args, changes) => {
+    let readValue: (() => string) | undefined;
+    let dressed = false;
+    let onCaptureClick: (() => void) | null = null;
+    return Stream.runForEach(changes, (next) =>
+      Effect.sync(() => {
+        readValue = next.beforeCopy;
+        if (!dressed) {
+          dressed = true;
+          const { className = "", trigger, action, label, success, error } = next;
+          if (trigger)
+            copyControl(
+              className,
+              {
+                label,
+                success,
+                error,
+                ...(action !== undefined ? { action } : {}),
+                trigger,
+              },
+              copy,
+            );
+          else
+            copyControl(
+              className,
+              {
+                label,
+                success,
+                error,
+                ...(action !== undefined ? { action } : {}),
+                role: "symbol",
+              },
+              copy,
+            );
+          // Registered synchronously right after `copyControl` so it runs in capture
+          // phase ahead of `copyControl`'s microtask-queued selection fallback.
+          if (readValue) {
+            onCaptureClick = () => {
+              if (readValue) copy.value = readValue();
+            };
+            copy.addEventListener("click", onCaptureClick, { capture: true });
+          }
+        } else {
+          if (next.label && copy.copyLabel !== next.label) copy.copyLabel = next.label;
+          if (copy.successLabel !== next.success) copy.successLabel = next.success;
+          if (copy.errorLabel !== next.error) copy.errorLabel = next.error;
+        }
+      }),
+    ).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (onCaptureClick)
+            copy.removeEventListener("click", onCaptureClick, { capture: true });
+        }),
+      ),
+      Effect.as(Component.noop),
+    );
+  },
 );

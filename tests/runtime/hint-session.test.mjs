@@ -20,7 +20,7 @@ import { commandScope, keys } from "/runtime/dom/keyboard/scopes.js";
 import { liveEl } from "/runtime/transport/notifications.js";
 import { mountRepaint } from "/runtime/dom/repaint.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
-import { html } from "/vendor/lit.js";
+import { afterDraw } from "/runtime/readings/effect-root.js";
 
 // Three letters, so a fourth link branches: a, s, da, ds.
 const KEYS = ["a", "s", "d"];
@@ -86,30 +86,15 @@ function hintMap(t, names) {
     },
     identity: (candidate) => candidate.member,
     kept: (candidate) => keep(candidate),
-    layout: (candidates, { current }) =>
+    layout: (candidates) =>
       candidates.map((candidate) => ({
         candidate,
-        model: {
-          key: candidate.name,
-          code: candidate.code,
-          className: `lf-key-hint${candidate === current ? " lf-current" : ""}`,
-        },
+        face: { key: candidate.name, className: "fixture-hint" },
         target: candidate.rect,
         placement: "corner",
         left: candidate.rect.left,
         top: candidate.rect.top,
       })),
-    template: (model) =>
-      html`<span class=${model.className} data-code=${model.code}
-        ><span class="lf-binding-sequence"
-          >${[...model.code].map(
-            (key) =>
-              html`<kbd class="lf-key-badge" data-lf-sequence-step-state="neutral"
-                >${key}</kbd
-              >`,
-          )}</span
-        ></span
-      >`,
     take: (candidate) => taken.push(candidate.name),
     words: {
       describe: (candidate) => `Link, ${candidate.name}`,
@@ -136,8 +121,14 @@ function hintMap(t, names) {
     for (const release of covers) release();
   });
   return {
-    layer,
     session,
+    // A paint where a frame would run one, and the draw it starts, which a chip whose
+    // seat stood takes in Effect UI's flush (chip-seats.js).
+    paint: async () => {
+      session.paint();
+      await new Promise((drawn) => afterDraw(drawn));
+    },
+    layer,
     taken,
     links,
     show: (names) => (inView = names),
@@ -163,17 +154,17 @@ function hintMap(t, names) {
         new DOMRect(box.x, box.y + by, box.width, box.height);
     },
     seat: (code) =>
-      layer.querySelector(`[data-code="${code}"]`).closest(".lf-chip-seat"),
+      layer.querySelector(`[data-lf-hint-code="${code}"]`).closest(".lf-chip-seat"),
     tab: () => walk.runKey("Tab"),
     shiftTab: () => walk.runKey("Shift+Tab"),
     enter: () => choose.run(),
     canChoose: () => choose.when(),
     // The codes of the chips on screen, and the one the walk stands on.
     shown: () =>
-      [...layer.querySelectorAll("[data-code]")]
+      [...layer.querySelectorAll("[data-lf-hint-code]")]
         .filter((chip) => chip.closest(".lf-chip-seat").style.visibility !== "hidden")
-        .map((chip) => chip.dataset.code),
-    current: () => layer.querySelector(".lf-current")?.dataset.code ?? null,
+        .map((chip) => chip.dataset.lfHintCode),
+    current: () => layer.querySelector(".lf-current")?.dataset.lfHintCode ?? null,
     // What the live region says once its delay has run.
     heard: () => {
       t.mock.timers.tick(30);
@@ -188,17 +179,17 @@ const scrollEnds = () => document.dispatchEvent(new Event("scrollend"));
 test("a letter narrows the map, one that names nothing changes nothing, and the letter that completes a code takes it", async (t) => {
   const map = hintMap(t, ["one", "two", "three", "four"]);
   await map.session.arm();
-  map.session.paint();
+  await map.paint();
   assert.deepEqual(map.shown(), ["a", "s", "da", "ds"]);
 
   map.session.type("d");
   assert.equal(map.heard(), "2 targets remain.");
-  map.session.paint();
+  await map.paint();
   assert.deepEqual(map.shown(), ["da", "ds"]);
 
   map.session.type("f");
   assert.equal(map.heard(), "No hint df. The current hints are unchanged.");
-  map.session.paint();
+  await map.paint();
   assert.deepEqual(map.shown(), ["da", "ds"]);
   assert.deepEqual(map.taken, []);
 
@@ -215,7 +206,7 @@ test("Escape gives back one letter at a time, then hands Escape on", async (t) =
   assert.equal(map.session.backOneLetter(), true);
   assert.equal(map.heard(), "All hints.");
   assert.equal(map.session.prefix(), "");
-  map.session.paint();
+  await map.paint();
   assert.deepEqual(map.shown(), ["a", "s", "da", "ds"]);
   // Nothing left to give back: the caller's Escape takes its own next step.
   assert.equal(map.session.backOneLetter(), false);
@@ -224,12 +215,12 @@ test("Escape gives back one letter at a time, then hands Escape on", async (t) =
 test("Tab and Shift+Tab walk the map aloud, round from either end, and Enter takes the one heard", async (t) => {
   const map = hintMap(t, ["one", "two"]);
   await map.session.arm();
-  map.session.paint();
+  await map.paint();
   assert.equal(map.canChoose(), false, "Enter is offered before anything is heard");
 
   map.tab();
   assert.equal(map.heard(), "Hint a: Link, one. Enter go there");
-  map.session.paint();
+  await map.paint();
   assert.equal(map.current(), "a");
   map.tab();
   assert.equal(map.heard(), "Hint s: Link, two. Enter go there");
@@ -237,7 +228,7 @@ test("Tab and Shift+Tab walk the map aloud, round from either end, and Enter tak
   assert.equal(map.heard(), "Hint a: Link, one. Enter go there");
   map.shiftTab();
   assert.equal(map.heard(), "Hint s: Link, two. Enter go there");
-  map.session.paint();
+  await map.paint();
   assert.equal(map.current(), "s");
 
   assert.equal(map.canChoose(), true);
@@ -270,7 +261,7 @@ test("a target that left the scene is not taken by its stale code", async (t) =>
   map.session.type("d");
   // The map is frozen while a code is part typed, so "da" still names three.
   map.show(["one", "two", "four"]);
-  map.session.paint();
+  await map.paint();
   assert.deepEqual(map.shown(), ["da", "ds"]);
 
   map.session.type("a");
@@ -290,10 +281,10 @@ test("a target that left the scene is not taken by its stale code", async (t) =>
 test("a whole map is read again when a member leaves the document", async (t) => {
   const map = hintMap(t, ["one", "two", "three"]);
   await map.session.arm();
-  map.session.paint();
+  await map.paint();
   map.links.get("two").remove();
   map.show(["one", "three"]);
-  map.session.paint();
+  await map.paint();
   assert.deepEqual(map.shown(), ["a", "s"]);
   assert.deepEqual(
     map.session.candidates().map(({ name }) => name),
@@ -304,9 +295,9 @@ test("a whole map is read again when a member leaves the document", async (t) =>
 test("a scroll holds the map as read, and its end reads the scene again", async (t) => {
   const map = hintMap(t, ["one", "two", "three"]);
   await map.session.arm();
-  map.session.paint();
+  await map.paint();
   map.tab();
-  map.session.paint();
+  await map.paint();
   assert.equal(map.current(), "a");
 
   // While the page moves, the chips the user is reading keep their codes, and a link
@@ -314,12 +305,12 @@ test("a scroll holds the map as read, and its end reads the scene again", async 
   scrollStarts();
   t.after(scrollEnds);
   map.show(["bottom"]);
-  map.session.paint();
+  await map.paint();
   assert.deepEqual(map.shown(), ["a", "s", "d"]);
 
   // At rest, the map is the scene now in view, and the heard link has left it.
   scrollEnds();
-  map.session.paint();
+  await map.paint();
   assert.deepEqual(map.shown(), ["a"]);
   assert.equal(map.current(), null);
   assert.equal(map.canChoose(), false);
@@ -335,11 +326,11 @@ test("a scroll holds the map as read, and its end reads the scene again", async 
 test("a letter typed during a scroll hides the chips it rules out", async (t) => {
   const map = hintMap(t, ["one", "two", "three", "four"]);
   await map.session.arm();
-  map.session.paint();
+  await map.paint();
   scrollStarts();
   t.after(scrollEnds);
   map.session.type("d");
-  map.session.paint();
+  await map.paint();
   assert.deepEqual(map.shown(), ["da", "ds"]);
 });
 
@@ -348,12 +339,12 @@ test("a map armed while the page is in flight shows nothing until the scroll set
   scrollStarts();
   t.after(scrollEnds);
   await map.session.arm();
-  map.session.paint();
+  await map.paint();
   assert.deepEqual(map.shown(), []);
 
   map.show(["two", "three"]);
   scrollEnds();
-  map.session.paint();
+  await map.paint();
   assert.deepEqual(map.shown(), ["a", "s"]);
   assert.deepEqual(
     map.session.candidates().map(({ name }) => name),
@@ -365,12 +356,12 @@ test("a resize reads the scene again and keeps the heard hint where it still sta
   const map = hintMap(t, ["one", "two"]);
   await map.session.arm();
   map.tab();
-  map.session.paint();
+  await map.paint();
   assert.equal(map.current(), "a");
 
   map.show(["one", "two", "three"]);
   window.dispatchEvent(new Event("resize"));
-  map.session.paint();
+  await map.paint();
   assert.deepEqual(map.shown(), ["a", "s", "d"]);
   assert.equal(map.current(), "a");
   assert.equal(map.canChoose(), true);
@@ -379,15 +370,15 @@ test("a resize reads the scene again and keeps the heard hint where it still sta
 test("without character routes the chips go, and the walk and Enter remain", async (t) => {
   const map = hintMap(t, ["one", "two"]);
   await map.session.arm();
-  map.session.paint();
+  await map.paint();
   setQuickShortcuts(false);
   t.after(() => setQuickShortcuts(true));
-  map.session.paint();
+  await map.paint();
   assert.deepEqual(map.shown(), []);
 
   map.tab();
   assert.equal(map.heard(), "Link, one. Enter go there");
-  map.session.paint();
+  await map.paint();
   // The heard target's chip names the key that takes it rather than a code.
   const native = document.querySelector("[data-lf-hint-native]");
   assert.equal(native?.dataset.lfHintNative, "Enter");
@@ -395,26 +386,64 @@ test("without character routes the chips go, and the walk and Enter remain", asy
   assert.deepEqual(map.taken, ["one"]);
 });
 
+// Each chip stands in its seat while it hides, so a walk without character routes shows
+// the next chip where it already stands rather than seating the map again at each Tab.
+test("without character routes a walk shows each chip in the seat it stood in", async (t) => {
+  const map = hintMap(t, ["one", "two", "three"]);
+  setQuickShortcuts(false);
+  t.after(() => setQuickShortcuts(true));
+  await map.session.arm();
+  await map.paint();
+  const seats = [...map.layer.querySelectorAll(".lf-chip-seat")];
+  assert.equal(seats.length, 3);
+  const showing = () =>
+    seats.filter((seat) => seat.isConnected && seat.style.visibility !== "hidden");
+  for (const shown of [0, 1, 2]) {
+    map.tab();
+    await map.paint();
+    assert.deepEqual(showing(), [seats[shown]]);
+    // The one chip that names Enter is the one the walk stands on.
+    const named = [...map.layer.querySelectorAll("[data-lf-hint-native]")];
+    assert.deepEqual(
+      named.map((chip) => chip.closest(".lf-chip-seat")),
+      [seats[shown]],
+    );
+  }
+  assert.deepEqual([...map.layer.querySelectorAll(".lf-chip-seat")], seats);
+});
+
+// A map put away before its chips are measured leaves no seat behind, as Escape typed
+// in the task that armed it does.
+test("a map disarmed before its draw is seated leaves no chip", async (t) => {
+  const map = hintMap(t, ["one", "two"]);
+  await map.session.arm();
+  map.session.paint();
+  map.session.disarm();
+  await map.paint();
+  assert.deepEqual(map.shown(), []);
+  assert.equal(map.layer.querySelectorAll(".lf-chip-seat").length, 0);
+});
+
 test("a disarmed map paints nothing and is read fresh when armed again", async (t) => {
   const map = hintMap(t, ["one", "two"]);
   await map.session.arm();
   map.session.type("s");
   map.session.disarm();
-  map.session.paint();
+  await map.paint();
   assert.equal(map.session.armed(), false);
   assert.deepEqual(map.shown(), []);
 
   map.show(["three"]);
   await map.session.arm();
   assert.equal(map.session.prefix(), "");
-  map.session.paint();
+  await map.paint();
   assert.deepEqual(map.shown(), ["a"]);
 });
 
 test("a filter narrows the map to the members it keeps, their codes and seats unchanged", async (t) => {
   const map = hintMap(t, ["one", "two", "three", "four"]);
   await map.session.arm();
-  map.session.paint();
+  await map.paint();
   const seat = map.seat("ds");
   const stood = seat.style.cssText;
   const kept = map.filter(({ name }) => name.startsWith("t"));
@@ -425,10 +454,10 @@ test("a filter narrows the map to the members it keeps, their codes and seats un
       ["three", "da"],
     ],
   );
-  map.session.paint();
+  await map.paint();
   assert.deepEqual(map.shown(), ["s", "da"]);
   map.filter(() => true);
-  map.session.paint();
+  await map.paint();
   assert.deepEqual(map.shown(), ["a", "s", "da", "ds"]);
   assert.equal(map.seat("ds"), seat);
   assert.equal(seat.style.cssText, stood);
@@ -445,7 +474,7 @@ test("a re-read that empties or refills a filtered map repaints the keys", async
   t.after(() => mountRepaint({}));
   await map.session.arm();
   map.filter(({ name }) => name.startsWith("t"));
-  map.session.paint();
+  await map.paint();
   await frame();
   assert.equal(map.canChoose(), false);
 
@@ -454,7 +483,7 @@ test("a re-read that empties or refills a filtered map repaints the keys", async
     map.session.invalidate();
     await frame();
     const before = frames;
-    map.session.paint();
+    await map.paint();
     await frame();
     assert.ok(frames > before, `no repaint after the map read ${scene}`);
   }
@@ -466,14 +495,14 @@ test("a re-read that empties or refills a filtered map repaints the keys", async
 test("a page that moves under the map keeps every letter and the walk", async (t) => {
   const map = hintMap(t, ["one", "two", "three"]);
   await map.session.arm();
-  map.session.paint();
+  await map.paint();
   map.tab();
   map.tab();
-  map.session.paint();
+  await map.paint();
   assert.equal(map.current(), "s");
   map.move("one", 100);
   map.show(["new", "one", "two", "three"]);
-  map.session.paint();
+  await map.paint();
   assert.deepEqual(map.shown(), ["a", "s", "d"]);
   assert.equal(map.current(), "s");
   map.tab();
@@ -483,12 +512,12 @@ test("a page that moves under the map keeps every letter and the walk", async (t
 test("a walk redraws the chips it moves between and reads no target's box", async (t) => {
   const map = hintMap(t, ["one", "two", "three"]);
   await map.session.arm();
-  map.session.paint();
+  await map.paint();
   const reads = map.boxReads();
   map.tab();
-  map.session.paint();
+  await map.paint();
   map.tab();
-  map.session.paint();
+  await map.paint();
   assert.equal(map.current(), "s");
   assert.equal(map.boxReads(), reads);
 });
@@ -498,12 +527,12 @@ test("a walk redraws the chips it moves between and reads no target's box", asyn
 test("a target the chrome comes to cover leaves the map", async (t) => {
   const map = hintMap(t, ["one", "two", "three"]);
   await map.session.arm();
-  map.session.paint();
+  await map.paint();
   map.tab();
-  map.session.paint();
+  await map.paint();
   assert.equal(map.current(), "a");
   map.cover(["three"]);
-  map.session.paint();
+  await map.paint();
   assert.deepEqual(
     map.session.candidates().map(({ name, code }) => [name, code]),
     [
@@ -586,9 +615,9 @@ test("taking or confirming a visible chip leaves a pressed afterimage until it f
   });
 
   await map.session.arm();
-  map.session.paint();
+  await map.paint();
   map.session.type("d");
-  map.session.paint();
+  await map.paint();
   map.session.type("s");
   assert.deepEqual(map.taken, ["four"]);
 
@@ -616,7 +645,7 @@ test("taking or confirming a visible chip leaves a pressed afterimage until it f
 
   // `confirm` flashes a visible chip by code, and arming again cancels it at once.
   await map.session.arm();
-  map.session.paint();
+  await map.paint();
   map.session.confirm("a");
   assert.equal(map.layer.querySelector(".lf-hint-confirm")?.dataset.lfHintConfirm, "a");
   const active = played.at(-1);

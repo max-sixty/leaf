@@ -133,6 +133,9 @@ COLOURED = """(d) => {
 RUN_HEIGHT = """([x, y]) => document.elementFromPoint(x, y)
   .closest(".lf-text-document-run").getBoundingClientRect().height"""
 # The target of the margin row whose thread card is open.
+# The Go-to chips on screen.
+CHIPS = """[...document.querySelectorAll('.lf-go-to-hint')]
+  .filter((chip) => chip.checkVisibility({ visibilityProperty: true }))"""
 OPEN_ROW = """() => document
   .querySelector('[aria-controls="lf-margin-preview"][aria-expanded="true"]')
   ?.closest("[data-lf-margin-for]")?.dataset.lfMarginFor"""
@@ -540,6 +543,45 @@ def leave_picker(tab: Tab) -> None:
     """Close the target picker, then leave Design mode."""
     tab.page.keyboard.press("Escape")
     design_key(tab)
+
+
+def open_go_to(tab: Tab) -> Goals:
+    """Leave nothing focused, arm Go-to (`g`), and note the first letter of a
+    two-letter code its map shows, which `hint_letter` types: on the
+    `contents` page, the contents' rows give the map more targets than letters."""
+    tab.page.evaluate("() => document.activeElement?.blur()")
+    tab.page.keyboard.press("g")
+    tab.quiet(600)
+    prefix = tab.page.evaluate(
+        f"() => {CHIPS}.map((chip) => chip.dataset.lfHintCode ?? '')"
+        ".find((code) => code.length > 1)?.[0] ?? null"
+    )
+    if prefix is None:
+        raise click.ClickException("Go-to's map on this page holds no two-letter code")
+    tab.target = {"prefix": prefix}
+    return {}
+
+
+def hint_letter(tab: Tab) -> None:
+    """Type the noted letter, which narrows the map to the chips whose codes start with
+    it and marks it typed on each, or give it back with Escape, in turn."""
+    tab.page.keyboard.press("Escape" if tab.sample % 2 else tab.target["prefix"])
+
+
+def leave_go_to(tab: Tab) -> None:
+    """Close Go-to, which the last `hint_letter` left with no letter typed."""
+    tab.page.keyboard.press("Escape")
+
+
+def unfocus(tab: Tab) -> Goals:
+    tab.page.evaluate("() => document.activeElement?.blur()")
+    return {}
+
+
+def arm_go_to(tab: Tab) -> None:
+    """Arm Go-to, whose map draws a chip on each target in view, or close it, in
+    turn."""
+    tab.page.keyboard.press("Escape" if tab.sample % 2 else "g")
 
 
 def leave_composer(tab: Tab) -> None:
@@ -1020,6 +1062,16 @@ INPUTS: dict[str, Input] = {
     "part": Input(
         press, 4, enter_design, leave=leave_composer, after=400, needs="[role=tab]"
     ),
+    "hint": Input(
+        hint_letter,
+        16,
+        open_go_to,
+        leave=leave_go_to,
+        each=False,
+        after=100,
+        needs="lf-toc",
+    ),
+    "arm": Input(arm_go_to, 8, unfocus, each=False, after=400, needs="lf-toc"),
     "draw": Input(draw_key, 2, halfway, each=False, after=400),
     "capture": Input(capture_toggle, 2, open_annotations, each=False, after=400),
     "data": Input(

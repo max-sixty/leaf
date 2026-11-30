@@ -34,7 +34,7 @@ from leaf.agents import delivery as delivery_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import service as service_model
-from leaf.base import state as cleanup_model
+from leaf.base import sessions as sessions_model
 from leaf.base.harnesses import base as harness_base_model
 from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
@@ -369,9 +369,9 @@ def test_an_explicit_acknowledgement_cannot_reopen_a_known_provider_turn(
     claimed, capsys
 ):
     """The explicit consumer route preserves provider lifecycle authority."""
-    cleanup_model.prompt_turn("s1", "provider-turn")
-    cleanup_model.close_session_turn("s1", "provider-turn")
-    ended = cleanup_model.session_record("s1")
+    sessions_model.prompt_turn("s1", "provider-turn")
+    sessions_model.close_session_turn("s1", "provider-turn")
+    ended = sessions_model.session_record("s1")
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "Later input"}
     )
@@ -380,7 +380,7 @@ def test_an_explicit_acknowledgement_cannot_reopen_a_known_provider_turn(
     payload, _, _ = printed(capsys.readouterr().out)
     with pytest.raises(delivery_model.ReceiptRefused, match="turn has ended"):
         delivery_ack_model.cmd_delivery_ack(payload["id"])
-    assert cleanup_model.session_record("s1") == ended
+    assert sessions_model.session_record("s1") == ended
     assert page_state(claimed)["pending"] == 1
 
 
@@ -485,8 +485,8 @@ def test_explicit_pointer_confirmation_refuses_a_transferred_page(
     )
     owner = harness_base_model.EmbeddedHarness("reader", "Codex", os.getpid())
     prepared = codex_model.prepare_codex_delivery(page_dir, owner)
-    cleanup_model.start_session_turn(
-        "reader", "reader-turn", cleanup_model.session_record("reader")
+    sessions_model.start_session_turn(
+        "reader", "reader-turn", sessions_model.session_record("reader")
     )
     if harness_name == "codex":
         # Queue/provider acceptance is already durable; this reader still needs

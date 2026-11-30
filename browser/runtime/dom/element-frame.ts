@@ -7,7 +7,6 @@ import { scrollRange } from "../lib/scroll-range.js";
 import { shownBox } from "./geometry.js";
 import { elementBorderFrame, scrollAxes } from "./element-axes.js";
 import { chromeRoot } from "../base/chrome.js";
-export { scrollAxes } from "./element-axes.js";
 
 type Point = Pick<DOMPoint, "x" | "y">;
 

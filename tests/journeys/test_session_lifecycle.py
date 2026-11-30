@@ -27,10 +27,12 @@ from model.test_session_lifecycle import (
     prompt,
 )
 
+from leaf.base import claims as claims_model
 from leaf.base import files as files_model
 from leaf.base import schema as schema_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import hooks as hooks_model
@@ -46,7 +48,7 @@ def test_the_server_a_prompt_hook_starts_lives_as_long_as_its_session(claimed):
     started = start_server_command(claimed, session_id="s1")
     assert started.returncode == 0, started.stderr
     for outage in ("first", "second"):
-        cleanup_model.end_harness_instance("s1")
+        sessions_model.end_harness_instance("s1")
         wait_for(
             lambda: server_model.running_server(claimed),
             lambda running: not running,
@@ -153,12 +155,12 @@ def test_a_prompt_serves_only_a_page_its_session_still_means_to_serve(page_dir, 
         sid = f"reconnect-{case}"
         record_claim(page_dir, id=sid)
         write_record(page_dir / "service.json", service)
-        claim_path = service_model.CLAIM.file(service_model.claim_path(page_dir))
+        claim_path = claims_model.CLAIM.file(claims_model.claim_path(page_dir))
         raw = files_model.read_json(claim_path)
         service_file = server_model.SERVICE.file(page_dir / "service.json")
         # A Leaf of another shape's records, which this Leaf reads none of.
         older_claim = claim_path.with_name(
-            f"{service_model.claim_path(page_dir).stem}@0.json"
+            f"{claims_model.claim_path(page_dir).stem}@0.json"
         )
         older_service = page_dir / "service@0.json"
         watched = claim_path
@@ -240,7 +242,7 @@ def test_a_resumed_sessions_first_prompt_serves_its_page_again(
         record_claim(page_dir, pid=dead_pid)
     else:
         record_claim(page_dir)
-        cleanup_model.end_harness_instance("s1")
+        sessions_model.end_harness_instance("s1")
     port = available_loopback_port()
     fixture_service(page_dir, port, "session")
     left = append_carried_log_record(

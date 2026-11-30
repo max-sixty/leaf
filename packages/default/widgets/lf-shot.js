@@ -1,10 +1,9 @@
 // Compiled from lf-shot.ts by build/typescript.mjs; edit that file.
 import { Component } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
-import { tabStore } from "/runtime/widget-api.js";
+import { keptInTab } from "/runtime/widget-api.js";
 import "/vendor/webawesome-views.js";
 import {
-  inspectionKey,
   isView,
   readAttributes,
   savedInspection,
@@ -33,7 +32,7 @@ defineWidget("lf-shot", Component.provide(Shot, shotQueries), {
       optionsId,
       attributes: readAttributes(host),
       opening: isView(opening) ? opening : "slider",
-      saved: savedInspection(tabStore.get(inspectionKey(host.id))),
+      saved: savedInspection(keptInTab(host, "inspection")),
       reservedWidth: Number(host.dataset.lfMediaWidth ?? 0),
       reservedHeight: Number(host.dataset.lfMediaHeight ?? 0),
     };

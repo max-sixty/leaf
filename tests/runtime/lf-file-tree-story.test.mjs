@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
+import { keptInTab } from "/runtime/portable-api.js";
 import { KeepInTab, NavigateToDatum } from "/runtime/widget-services.js";
 import {
   FileTree,
@@ -17,7 +18,6 @@ const props = {
   value: { files },
   label: "Files",
   linked: true,
-  id: "files",
   savedClosed: [],
 };
 
@@ -54,13 +54,13 @@ test("the folders the reader closed are kept for the tab, and none closed keeps 
     s.send(FileTreeMessage.ClosedFolders({ closed: ["src/"] }))
       .expectExact(
         KeepInTab.make({
-          key: "file-tree-closed:files",
+          name: "closed",
           value: JSON.stringify(["src/"]),
         }),
       )
       .resolve(KeepInTab, Component.noop);
     s.send(FileTreeMessage.ClosedFolders({ closed: [] }))
-      .expectExact(KeepInTab.make({ key: "file-tree-closed:files", value: null }))
+      .expectExact(KeepInTab.make({ name: "closed", value: null }))
       .resolve(KeepInTab, Component.noop);
   });
 });
@@ -80,7 +80,7 @@ test("the tab keeps only the folders the reader closed, through new file lists a
   el.value = all;
   document.body.append(el);
   const kept = () => {
-    const value = window.lfStorage.tabStore.get("file-tree-closed:returning-files");
+    const value = keptInTab(el, "closed");
     return value === null ? [] : JSON.parse(value).sort();
   };
   /** @param {Element | ShadowRoot} root @returns {HTMLElement[]} */

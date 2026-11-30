@@ -31,6 +31,7 @@ from interact_support import (
 
 from leaf.base import harness as harness_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.harnesses import codex as codex_model
@@ -209,10 +210,10 @@ def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
     the exit status it passes through) is the subject."""
     command = _registered_watch()["command"]
     env = os.environ | {"CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT)}
-    cleanup_model.record_hook_seen("s1")  # its harness runs Leaf's hooks
+    sessions_model.record_hook_seen("s1")  # its harness runs Leaf's hooks
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
-    cleanup_model.close_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "hi"}
     )
@@ -423,23 +424,23 @@ def test_codex_tool_hook_leaves_unclaimed_sessions_untouched(page_dir):
     harness_2 = harness_model.session_harness()
     assert harness_2 is not None
     session = harness_2.session
-    cleanup_model.SESSION_RUNTIME.remove(
-        cleanup_model.session_file(session, cleanup_model.RUNTIME_SUFFIX)
+    sessions_model.SESSION_RUNTIME.remove(
+        cleanup_model.session_file(session, sessions_model.RUNTIME_SUFFIX)
     )
     assert run("PostToolUse", session) == ""
-    assert not cleanup_model.hooks_ran(session)
+    assert not sessions_model.hooks_ran(session)
     assert run("Stop", session) == ""
-    assert cleanup_model.hooks_ran(session)
+    assert sessions_model.hooks_ran(session)
 
     # Claiming a page makes PostToolUse run in full for this session only.
     assert transaction_model.claim_page(page_dir)
-    cleanup_model.SESSION_RUNTIME.remove(
-        cleanup_model.session_file(session, cleanup_model.RUNTIME_SUFFIX)
+    sessions_model.SESSION_RUNTIME.remove(
+        cleanup_model.session_file(session, sessions_model.RUNTIME_SUFFIX)
     )
     assert run("PostToolUse", session) == ""
-    assert cleanup_model.hooks_ran(session)
+    assert sessions_model.hooks_ran(session)
     assert run("PostToolUse", "another-session") == ""
-    assert not cleanup_model.hooks_ran("another-session")
+    assert not sessions_model.hooks_ran("another-session")
 
 
 def test_a_hook_in_a_session_holding_no_page_imports_no_page_reading_or_server(
@@ -615,7 +616,7 @@ def test_codex_startup_can_claim_its_first_page_without_a_prompt(
             else ""
         )
     )
-    assert cleanup_model.session_record(sid) is None
+    assert sessions_model.session_record(sid) is None
     for registration in _registrations("codex")["SessionStart"]:
         if re.search(registration.get("matcher", ""), "startup"):
             cmd_hook(
@@ -631,7 +632,7 @@ def test_codex_startup_can_claim_its_first_page_without_a_prompt(
     monkeypatch.setattr(codex_model.CodexHarness, "process_pid", lambda _: 123)
     monkeypatch.setattr(codex_model, "process_argv", lambda _: ["codex", "app-server"])
     if native_session != sid:
-        assert cleanup_model.session_record(sid) is None
+        assert sessions_model.session_record(sid) is None
         with pytest.raises(Refused, match="validated native transcript"):
             harness.lifetime()
         return
@@ -643,6 +644,6 @@ def test_codex_startup_can_claim_its_first_page_without_a_prompt(
     assert claim["turn"] == ("first-turn" if started else None)
     assert claim["turn_opened"] == (opened if started else None)
     assert claim["turn_closed"] is None
-    turn_record = cleanup_model.session_record(sid)
+    turn_record = sessions_model.session_record(sid)
     assert turn_record is not None
     assert turn_record["transcript_path"] == str(source)

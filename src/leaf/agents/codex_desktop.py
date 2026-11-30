@@ -76,7 +76,8 @@ from leaf.agents.codex import (
 from leaf.agents.codex_state import delivery_lock_path, delivery_turn
 from leaf.agents.delivery import read_delivery
 from leaf.base.harnesses.codex import codex_home
-from leaf.base.state import flocked, session_record
+from leaf.base.sessions import session_record
+from leaf.base.state import flocked
 
 OWNER_TIMEOUT = 1
 # Longer than the router waits on a start (`START_TIMEOUT`), with room for the app to

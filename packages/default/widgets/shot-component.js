@@ -456,8 +456,8 @@ const WatchLayout = Mount.make(
       Stream.drop(1),
       Stream.runForEach(() =>
         Effect.callback((resume) => {
-          // Effect UI publishes new args inline during the patch
-          // (@effect/ui/src/internal/mountRun.ts:118). Wait for the draw to commit.
+          // Effect UI publishes new args inline during the patch, before the draw
+          // that shows them commits. Wait for the draw to commit.
           queueMicrotask(() => resume(Effect.sync(() => layoutChanged(host))));
         }),
       ),
@@ -662,7 +662,6 @@ const opening = (props) => ({
   outlines: false,
   position: 50,
 });
-export const inspectionKey = (id) => `shot:${id}`;
 const decodeInspection = Schema.decodeUnknownOption(Schema.fromJsonString(Inspection));
 /** The inspection this tab kept under `text`, or null where it kept none it can read. */
 export const savedInspection = (text) => Option.getOrNull(decodeInspection(text));
@@ -699,7 +698,7 @@ function keepInspection(props, model) {
       .map((choice) => [choice, model[choice]]),
   );
   return KeepInTab.make({
-    key: inspectionKey(props.host.id),
+    name: "inspection",
     value: Object.keys(kept).length ? JSON.stringify(kept) : null,
   });
 }

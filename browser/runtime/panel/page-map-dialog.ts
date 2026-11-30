@@ -3,8 +3,8 @@
    The neutral annotation inventory supplies current target entries and live activation.
    The dialog is a list with a search above it, drawn by one Effect UI component
    (`PageMap`) that the owner mounts into the native dialog it keeps
-   (host/effect-root.ts), and which draws everything inside it: the head with Close, the
-   search, the groups and their rows, and the line standing in their place. The
+   (readings/effect-root.ts), and which draws everything inside it: the head with Close,
+   the search, the groups and their rows, and the line standing in their place. The
    component's props are what the owner derives from the entries; its Model is what the
    user types into the search. It filters the groups as the user types and keys each
    group and row by its entry, so a state refresh keeps the nodes it doesn't change and
@@ -98,7 +98,7 @@ import {
   trackContributionControl,
 } from "../features/contribution-controls.js";
 import { railStands } from "../readings/content-layout.js";
-import { afterDraw, mountRoot } from "../host/effect-root.js";
+import { afterDraw, mountRoot } from "../readings/effect-root.js";
 import type { Renderer } from "@effect/ui";
 import { effect as watch } from "/vendor/signals-core.js";
 

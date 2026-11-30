@@ -40,8 +40,8 @@
    args its `changes` last gave, as `Outputs` does (effect-widget.ts), rather than from
    the document one microtask later. A caller that starts a draw with `setProps` or
    `send` and then reads what it leaves, as a hold on where the user is does, waits with
-   `afterDraw`. A root gives its owner no hook on a flush (`Renderer.Root` has only
-   `model`, `send` and `setProps`), and a microtask queued after the call that queued
+   `afterDraw`. A root gives its owner no hook on a flush (`Renderer.Root`'s `send`
+   and `setProps` return nothing), and a microtask queued after the call that queued
    the flush runs once that flush has committed, unless an update asked for a view
    transition (`$.viewTransition`), whose commit waits for the browser to start it. No
    view Leaf mounts asks for one. */
@@ -54,7 +54,7 @@ import {
   Scheduler,
 } from "/vendor/effect-ui.js";
 import { focusDestination } from "../dom/focus.js";
-import { scrollIntoView } from "../readings/landing-scroll.js";
+import { scrollIntoView } from "./landing-scroll.js";
 
 const microtasks = new Scheduler.MixedScheduler("sync");
 

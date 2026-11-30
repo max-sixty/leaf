@@ -34,8 +34,8 @@ from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.base import leases as leases_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import standing as standing_model
-from leaf.base import state as cleanup_model
 from leaf.base.findings import Rejected
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
@@ -925,8 +925,8 @@ def test_pickup_from_an_older_turn_reads_blocked_quiet(claimed, capsys):
     delivered(capsys)
     old = service_model.page_claim(claimed)
     assert old is not None
-    cleanup_model.close_session_turn(old["id"])
-    cleanup_model.prompt_turn("s1")
+    sessions_model.close_session_turn(old["id"])
+    sessions_model.prompt_turn("s1")
     assert transaction_model.claim_page(claimed)
     claim_record = service_model.page_claim(claimed)
     assert claim_record is not None
@@ -1243,7 +1243,7 @@ def test_settling_a_thread_widget_move_does_not_revive_its_superseded_move(
     completed = state_json(page_dir)
     assert obligations_on_user(completed) == []
     assert [item["input"] for item in owed(completed)] == [answered["id"]]
-    cleanup_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     receive_through(page_dir, last_deliverable_seq(page_dir))
     hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
     blocked = json.loads(capsys.readouterr().out)

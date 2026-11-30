@@ -34,6 +34,7 @@ from leaf.agents import codex as codex_model
 from leaf.agents import delivery as delivery_model
 from leaf.base import harness as harness_model
 from leaf.base import schema as schema_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding
 from leaf.base.harnesses import base as harness_base_model
@@ -1030,7 +1031,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
     # Claude Code: the native watcher wakes the session after its turn closes,
     # and the next prompt hook hands the delivery over.
     assert transaction_model.claim_page(page_dir)
-    cleanup_model.close_session_turn(session)
+    sessions_model.close_session_turn(session)
     harness_2 = harness_model.session_harness()
     assert harness_2 is not None
     woke = session_model.watch_between_turns(

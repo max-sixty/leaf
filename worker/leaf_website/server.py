@@ -86,15 +86,15 @@ from leaf.base.refusals import Refused
 from leaf.base.schema import LAYER_TOP_FILES, PAGE_ROUTE_DIRS, REVISION_NAME
 from leaf.base.server import preview_metadata
 from leaf.base.service import page_claim
-from leaf.base.state import (
+from leaf.base.sessions import (
     advance_turn,
     close_session_turn,
-    flocked,
     session_live,
     session_lock_path,
     session_record,
     turn_open,
 )
+from leaf.base.state import flocked
 from leaf.commands.session import set_status
 from leaf.log.event_log import read_events
 from leaf.log.interaction_log import append_interactions

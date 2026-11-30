@@ -52,10 +52,12 @@ from leaf.agents import completions as completions_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import presence as presence_model
 from leaf.agents import thread as thread_model
+from leaf.base import claims as claims_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.json_block import read_json_block
@@ -87,8 +89,8 @@ def handed(page_dir, input_id: str) -> bool:
 def test_pages_follower_without_owned_pages_does_not_open_a_watcher(
     claimed, monkeypatch, capsys
 ):
-    cleanup_model.end_session("s1")
-    assert cleanup_model.held_claims("s1")
+    sessions_model.end_session("s1")
+    assert claims_model.held_claims("s1")
     assert transaction_model.owned_pages("s1") == []
 
     def unexpected_watcher(*_args, **_kwargs):
@@ -108,7 +110,7 @@ def test_pages_follower_reads_its_pages_on_its_timer(claimed, monkeypatch, capsy
     server_rows_model.RowPublisher(claimed, "fixture-server").refresh()
 
     def release(_marks, _timeout):
-        cleanup_model.end_session("s1")
+        sessions_model.end_session("s1")
 
     monkeypatch.setattr(file_changes_model, "wait", release)
     hooks_model.cmd_pages({"session_id": "s1"})
@@ -136,7 +138,7 @@ def test_pages_follower_lists_completions_whatever_its_pages_show(
     )
 
     def release(_marks, _timeout):
-        cleanup_model.end_session("s1")
+        sessions_model.end_session("s1")
 
     monkeypatch.setattr(file_changes_model, "wait", release)
     hooks_model.cmd_pages({"session_id": "s1"})
@@ -185,7 +187,7 @@ def test_a_stop_tells_the_user_once_where_claude_code_left_the_module_unloaded(
     as after a resume into a process that refused the module."""
     stop = {"hook_event_name": "Stop", "session_id": "s1"}
     # A process before this one, which the session was resumed out of.
-    cleanup_model.mark_module("s1", 1)
+    sessions_model.mark_module("s1", 1)
     hooks_model.cmd_hook("claude-code", stop)
     notice = json.loads(capsys.readouterr().out)["systemMessage"]
     assert "didn't load Leaf's hooks module" in notice
@@ -194,7 +196,7 @@ def test_a_stop_tells_the_user_once_where_claude_code_left_the_module_unloaded(
     assert capsys.readouterr().out == ""
 
     # A follower started in this process, as the module starts one, records it.
-    cleanup_model.mark_module("s1", 1)
+    sessions_model.mark_module("s1", 1)
     with monkeypatch.context() as patched:
         patched.setattr(hooks_model, "owned_pages", lambda _sid: [])
         hooks_model.cmd_pages({"session_id": "s1"})
@@ -301,7 +303,7 @@ def test_receiving_a_batch_observes_the_session_turn_on_every_owned_page(
     append_carried_log_record(
         claimed, {"kind": "comment", "id": "c1", "author": "user", "text": "one"}
     )
-    cleanup_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     assert session_model.cmd_wait() == 0
     delivered(capsys)
     claim_record_7 = service_model.page_claim(claimed)
@@ -436,7 +438,7 @@ def test_a_named_wait_does_not_invent_turn_entry(claimed, printing, capsys):
         event["kind"] == "pickup" for event in events_model.read_events(claimed)
     )
 
-    cleanup_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     # The Stop hook carries the batch into the turn it holds open, asked again
     # for the same turn or not.
     hooks_model.cmd_hook(
@@ -464,7 +466,7 @@ def test_a_named_wait_does_not_invent_turn_entry(claimed, printing, capsys):
     append_carried_log_record(
         claimed, {"kind": "comment", "id": "c2", "author": "user", "text": "two"}
     )
-    cleanup_model.open_session_turn("s2")
+    sessions_model.open_session_turn("s2")
     claim_record_20 = service_model.page_claim(claimed)
     assert claim_record_20 is not None
     assert claim_record_20["turn_closed"] == closed
@@ -575,7 +577,7 @@ def test_a_repeated_stop_is_held_open_only_by_the_users_input(
     comment = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "is it broken?"}
     )
-    cleanup_model.prompt_turn("s1")
+    sessions_model.prompt_turn("s1")
     hooks_model.cmd_hook("claude-code", repeated)
     answer = json.loads(capsys.readouterr().out)
     assert "decision" not in answer
@@ -752,7 +754,7 @@ def test_a_pointer_is_handed_once_per_turn_until_its_reader_confirms(
         r'<leaf-delivery id="(\w+)"',
         json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"],
     )
-    cleanup_model.close_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     hooks_model.cmd_hook("claude-code", prompt)
     # The delivery leads; reminders of the answers owed follow it.
     again, *_ = re.findall(
@@ -791,12 +793,12 @@ def test_a_prompt_that_reopens_the_turn_lets_its_tool_boundary_point_again(
         "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     )
     assert handed_a_pointer()
-    turn_record = cleanup_model.session_record("s1")
+    turn_record = sessions_model.session_record("s1")
     assert turn_record is not None
     turn = turn_record["turn"]
     time.sleep(0.002)  # `turn_opened` counts milliseconds
-    cleanup_model.prompt_turn("s1")
-    turn_record_2 = cleanup_model.session_record("s1")
+    sessions_model.prompt_turn("s1")
+    turn_record_2 = sessions_model.session_record("s1")
     assert turn_record_2 is not None
     assert turn_record_2["turn"] == turn
     hooks_model.cmd_hook(
@@ -840,16 +842,16 @@ def test_one_tool_calls_hooks_do_its_work_once():
         )
 
     before("toolu_1")
-    record = cleanup_model.session_record("s9")
+    record = sessions_model.session_record("s9")
     assert record is not None
     assert record["turn_closed"] is None
-    cleanup_model.close_session_turn("s9", None, expected=record)
+    sessions_model.close_session_turn("s9", None, expected=record)
     before("toolu_1")
-    turn_record_3 = cleanup_model.session_record("s9")
+    turn_record_3 = sessions_model.session_record("s9")
     assert turn_record_3 is not None
     assert turn_record_3["turn_closed"] is not None
     before("toolu_2")
-    turn_record_4 = cleanup_model.session_record("s9")
+    turn_record_4 = sessions_model.session_record("s9")
     assert turn_record_4 is not None
     assert turn_record_4["turn_closed"] is None
 
@@ -987,7 +989,7 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
     )
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
-    cleanup_model.record_hook_seen("s1")
+    sessions_model.record_hook_seen("s1")
     live = {
         "state": "busy",
         "since": datetime.now().astimezone().isoformat(),
@@ -1254,15 +1256,15 @@ def test_a_step_opens_a_claude_code_turn_no_prompt_hook_named(claimed, capsys):
         )
         return capsys.readouterr().out
 
-    turn_record_5 = cleanup_model.session_record("s1")
+    turn_record_5 = sessions_model.session_record("s1")
     assert turn_record_5 is not None
     assert not turn_record_5["provider"]
     hook("PostToolBatch", "p9")
-    turn_record_6 = cleanup_model.session_record("s1")
+    turn_record_6 = sessions_model.session_record("s1")
     assert turn_record_6 is not None
     assert turn_record_6["turn"] == "p9"
     hook("Stop", "p9")
-    turn_record_7 = cleanup_model.session_record("s1")
+    turn_record_7 = sessions_model.session_record("s1")
     assert turn_record_7 is not None
     assert turn_record_7["turn_closed"] is not None
 
@@ -1273,11 +1275,11 @@ def test_a_step_opens_a_claude_code_turn_no_prompt_hook_named(claimed, capsys):
         claimed, {"kind": "comment", "author": "user", "text": "which ships first?"}
     )
     assert comment["id"] in hook("PostToolBatch", "p11")
-    turn_record_8 = cleanup_model.session_record("s1")
+    turn_record_8 = sessions_model.session_record("s1")
     assert turn_record_8 is not None
     assert turn_record_8["turn"] == "p11"
     hook("Stop", "p11")
-    turn_record_9 = cleanup_model.session_record("s1")
+    turn_record_9 = sessions_model.session_record("s1")
     assert turn_record_9 is not None
     assert turn_record_9["turn_closed"] is not None
 
@@ -1299,13 +1301,13 @@ def test_a_claude_code_turn_run_under_a_closed_prompt_hears_its_input(claimed, c
     hook("UserPromptSubmit")
     hook("Stop")
     for event in ("PostToolBatch", "UserPromptSubmit"):
-        record = cleanup_model.session_record("s1")
+        record = sessions_model.session_record("s1")
         assert record is not None and record["turn_closed"] is not None
         comment = append_carried_log_record(
             claimed, {"kind": "comment", "author": "user", "text": "which first?"}
         )
         assert comment["id"] in hook(event)
-        record = cleanup_model.session_record("s1")
+        record = sessions_model.session_record("s1")
         assert record is not None and record["turn_closed"] is None
         receive_through(claimed, comment["seq"])
         hook("Stop")
@@ -1329,10 +1331,10 @@ def test_a_tool_boundary_reminds_the_agent_of_a_status_line_left_standing(
     stood = datetime.now().astimezone() - timedelta(minutes=3)
 
     def check_due():
-        cleanup_model.SESSION_RUNTIME.write(
-            cleanup_model.session_file("s1", cleanup_model.RUNTIME_SUFFIX),
+        sessions_model.SESSION_RUNTIME.write(
+            cleanup_model.session_file("s1", sessions_model.RUNTIME_SUFFIX),
             {
-                **(cleanup_model.session_runtime("s1") or {}),
+                **(sessions_model.session_runtime("s1") or {}),
                 "status_checked_at": stood.timestamp(),
             },
         )
@@ -1394,10 +1396,10 @@ def test_a_busy_turn_is_reminded_of_a_missing_line_only_where_it_owes_an_answer(
     stood = datetime.now().astimezone() - timedelta(minutes=3)
 
     def check_due():
-        cleanup_model.SESSION_RUNTIME.write(
-            cleanup_model.session_file("s1", cleanup_model.RUNTIME_SUFFIX),
+        sessions_model.SESSION_RUNTIME.write(
+            cleanup_model.session_file("s1", sessions_model.RUNTIME_SUFFIX),
             {
-                **(cleanup_model.session_runtime("s1") or {}),
+                **(sessions_model.session_runtime("s1") or {}),
                 "status_checked_at": stood.timestamp(),
             },
         )
@@ -1479,7 +1481,7 @@ def test_a_boundary_handover_escape_kept_is_never_handed_over_twice(
     the delivery over again."""
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
-    cleanup_model.record_hook_seen("s1")
+    sessions_model.record_hook_seen("s1")
     live = {
         "state": "busy",
         "since": datetime.now().astimezone().isoformat(),
@@ -1972,10 +1974,10 @@ def test_a_new_owners_prompt_delivers_the_update_its_predecessor_left_unanswered
         for text in ("why C?", "why D?")
     ]
     captured = freeze_events(claimed, fresh)
-    cleanup_model.open_session_turn("s2")
+    sessions_model.open_session_turn("s2")
     delivery_model.receive(captured, "s2")
 
-    cleanup_model.prompt_turn("s2")
+    sessions_model.prompt_turn("s2")
     hooks_model.cmd_hook(
         "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s2"}
     )
@@ -2094,7 +2096,7 @@ def test_newer_prompt_supersedes_hook_policy_before_effects(
     claimed, monkeypatch, capsys, named
 ):
     turn = "provider" if named else None
-    cleanup_model.prompt_turn("s1", turn)
+    sessions_model.prompt_turn("s1", turn)
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "For the new prompt"}
     )
@@ -2102,7 +2104,7 @@ def test_newer_prompt_supersedes_hook_policy_before_effects(
     newer = []
 
     def supersede(plans, handing, **policy_input):
-        newer.append(cleanup_model.prompt_turn("s1", turn))
+        newer.append(sessions_model.prompt_turn("s1", turn))
         return policy(plans, handing, **policy_input)
 
     monkeypatch.setattr(hook_transport_model, "stop_continues", supersede)
@@ -2115,7 +2117,7 @@ def test_newer_prompt_supersedes_hook_policy_before_effects(
         },
     )
     assert capsys.readouterr().out == ""
-    assert cleanup_model.session_record("s1") == newer[0]
+    assert sessions_model.session_record("s1") == newer[0]
     assert not any(
         event["kind"] == "pickup" for event in events_model.read_events(claimed)
     )
@@ -2176,8 +2178,8 @@ def test_a_hook_confirms_nothing_into_a_turn_that_replaced_its_own(
     receive = hook_transport_model.receive_held
 
     def prompted_first(delivery, session_id, expected, **kwargs):
-        cleanup_model.close_session_turn(session_id)
-        assert cleanup_model.prompt_turn(session_id) != expected
+        sessions_model.close_session_turn(session_id)
+        assert sessions_model.prompt_turn(session_id) != expected
         return receive(delivery, session_id, expected, **kwargs)
 
     monkeypatch.setattr(hook_transport_model, "receive_held", prompted_first)
@@ -2219,7 +2221,7 @@ def test_a_prompt_reminds_of_debt_on_a_page_its_leaf_cannot_write(claimed, capsy
         claimed, {"kind": "comment", "author": "user", "text": "still working?"}
     )
     receive_through(claimed, last_deliverable_seq(claimed))
-    cleanup_model.close_session_turn("s1")
+    sessions_model.close_session_turn("s1")
     vendored_at_another_protocol(claimed, newer=True)
     logged = events_model.read_events(claimed)
 
@@ -2264,10 +2266,10 @@ def test_a_claim_holds_its_page_only_while_its_session_lives(claimed, monkeypatc
     """Whether a claim holds its page comes from its session's record alone: one
     naming a harness this Leaf doesn't know holds its page only while its session
     lives. So once the session ended, a terminal initializes the page."""
-    path = service_model.CLAIM.file(service_model.claim_path(claimed))
+    path = claims_model.CLAIM.file(claims_model.claim_path(claimed))
     stored = json.loads(path.read_text())
     stored["harness"] = "a-harness-a-later-leaf-named"
-    cleanup_model.end_session("s1")
+    sessions_model.end_session("s1")
     path.write_text(json.dumps(stored))
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID")
 
@@ -2323,7 +2325,7 @@ def test_a_prompt_captures_again_an_update_whose_delivery_an_older_leaf_wrote(
         written.with_name(f"{written.stem}@0{written.suffix}"),
         {**envelope, "format": "leaf-delivery/0"},
     )
-    cleanup_model.close_session_turn("s1")
+    sessions_model.close_session_turn("s1")
 
     hooks_model.cmd_hook(
         "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
@@ -2347,7 +2349,7 @@ def test_a_hook_renews_no_page_another_session_took_after_it_listed_its_pages(
     """A hook lists its session's pages and then re-vendors each, and another session
     can take one in between. The re-vendor is then that session's to make, under its
     own Leaf, so this hook leaves the page as it found it."""
-    cleanup_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
+    sessions_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
     vendored_at_another_protocol(claimed)
     recorded = (claimed / schema_model.LAYER_FILE).read_bytes()
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
@@ -2362,7 +2364,7 @@ def test_renew_held_skips_developer_previews(claimed):
     """A hook reading a session's pages never re-initializes a developer preview
     (`service.is_preview`) at an older protocol, so `leaf-dev preview --base --user`
     keeps its chosen runtime and protocol."""
-    cleanup_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
+    sessions_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
     vendored_at_another_protocol(claimed)
     service_model.PREVIEW.write(
         claimed / schema_model.PREVIEW_FILE,
@@ -2388,7 +2390,7 @@ def test_two_renewals_of_a_page_take_turns(claimed, monkeypatch):
     started nor reports a refusal, as it would were it to pass its first reading
     while the first is still stopping the server."""
     vendored_at_another_protocol(claimed)
-    cleanup_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
+    sessions_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
     outcomes, restarts = [], []
     second = threading.Thread(
         target=lambda: outcomes.append(vendoring_model.renew_held(claimed, "s1"))
@@ -2561,25 +2563,25 @@ def test_a_hook_too_slow_to_confirm_hands_over_a_pointer(
     assert acknowledged_through(claimed) < event["seq"]
     assert delivery_model.read_delivery(delivery_id)["acknowledge"] is None
 
-    cleanup_model.close_session_turn("s1")
-    closed = cleanup_model.session_record("s1")
+    sessions_model.close_session_turn("s1")
+    closed = sessions_model.session_record("s1")
     read = CliRunner().invoke(cli_model.cli, ["delivery", "read", delivery_id])
     assert read.exit_code == 0, read.output
     assert json.loads(read.output)["id"] == delivery_id
-    assert cleanup_model.session_record("s1") == closed
+    assert sessions_model.session_record("s1") == closed
     assert acknowledged_through(claimed) < event["seq"]
     assert not any(e["kind"] == "pickup" for e in events_model.read_events(claimed))
 
     confirmed = CliRunner().invoke(cli_model.cli, ["delivery", "ack", delivery_id])
     assert confirmed.exit_code == 0, confirmed.output
-    current = cleanup_model.session_record("s1")
+    current = sessions_model.session_record("s1")
     assert current is not None
     assert closed is not None
     assert current["turn"] != closed["turn"]
     assert current["turn_closed"] is None
     assert acknowledged_through(claimed) == event["seq"]
     *_, pickup = (e for e in events_model.read_events(claimed) if e["kind"] == "pickup")
-    turn_record_10 = cleanup_model.session_record("s1")
+    turn_record_10 = sessions_model.session_record("s1")
     assert turn_record_10 is not None
     assert (pickup["kind"], pickup["events"], pickup["turn"]) == (
         "pickup",
@@ -2599,7 +2601,7 @@ def test_a_hooks_handover_commits_its_pickup_before_session_end(
 
     def end():
         attempting.set()
-        cleanup_model.end_session("s1")
+        sessions_model.end_session("s1")
         ended.set()
 
     thread = threading.Thread(target=end)
@@ -2613,12 +2615,12 @@ def test_a_hooks_handover_commits_its_pickup_before_session_end(
         # Observe the actual lock ownership, rather than relying on scheduling
         # an end call to happen before this short receipt transaction completes.
         with (
-            open(cleanup_model.session_lock_path("s1"), "a+") as lock,
+            open(sessions_model.session_lock_path("s1"), "a+") as lock,
             pytest.raises(BlockingIOError),
         ):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         assert not ended.is_set()
-        turn_record_11 = cleanup_model.session_record("s1")
+        turn_record_11 = sessions_model.session_record("s1")
         assert turn_record_11 is not None
         assert turn_record_11["ended"] is None
         return pickup(*args, **kwargs)

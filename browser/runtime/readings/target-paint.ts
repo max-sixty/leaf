@@ -200,4 +200,3 @@ export function geometryChanged() {
     for (const mark of [locationMark, aimMark, traceMark, proxyMark]) mark.refresh();
   });
 }
-export { geometryChanged as shifted };

@@ -29,7 +29,7 @@ from leaf.agents import thread_titles as thread_titles_model
 from leaf.agents.inference import claude_code as claude_code_inference
 from leaf.base import rows as rows_model
 from leaf.base import server as server_model
-from leaf.base import state as cleanup_model
+from leaf.base import sessions as sessions_model
 from leaf.base.harnesses.base import NUDGE_WORDS
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
@@ -131,7 +131,7 @@ def holding_page(
         serving(page_dir, 1)
     session_model.cmd_waiting(page_dir)
     # hooks.json's prompt hook has run for the session by the time it holds a page.
-    cleanup_model.record_hook_seen(driven.session)
+    sessions_model.record_hook_seen(driven.session)
     driven.emit("session.start", {"cwd": str(page_dir), "isInteractive": True})
 
 

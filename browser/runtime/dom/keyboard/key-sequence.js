@@ -1,7 +1,10 @@
 // Compiled from key-sequence.ts by build/typescript.mjs; edit that file.
 /* This module owns how a binding is drawn: the steps a row's sequence or label breaks
  * into, which leading steps match presses the active interaction has accepted, and the
- * immutable key-sequence reading every keyboard surface renders through one Lit template. */
+ * immutable key-sequence reading every keyboard surface draws its keys from. An Effect
+ * UI view draws that reading with `KeySequence`, and a Lit view with
+ * `keySequenceTemplate`, which goes once the last Lit view that draws keys has ported;
+ * the two draw the same nodes. */
 import { html, nothing, repeat } from "/vendor/lit.js";
 
 import { bindings, spell, word } from "./bindings.js";
@@ -66,6 +69,28 @@ export function keySequenceModel(steps) {
     steps: Object.freeze(reading),
   });
 }
+
+// A sequence is one group named by its words, its keys hidden from a listener, who
+// hears the name. A step's alternatives stand apart (`data-lf-key-or`), and a step the
+// user has pressed takes their ink (`data-lf-sequence-step-state`; chrome.css). The
+// caller chains what its surface adds onto the group, such as an id or a class.
+export const KeySequence = (h, model) =>
+  h.span
+    .class("lf-binding-sequence")
+    .attr("role", "group")
+    .attr("aria-label", model.label)
+    .children(
+      ...model.steps.flatMap((step) =>
+        step.keys.map((key, index) =>
+          h.kbd
+            .class("lf-key-badge")
+            .attr("data-lf-sequence-step-state", step.state)
+            .attr("data-lf-key-or", index > 0 ? "" : undefined)
+            .attr("aria-hidden", "true")
+            .children(key),
+        ),
+      ),
+    );
 
 export function keySequenceTemplate(model, { id = null, label = false } = {}) {
   return html`<span

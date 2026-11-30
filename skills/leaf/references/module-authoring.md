@@ -67,7 +67,7 @@ In this file:
 
 In [module-state.md](module-state.md):
 
-- "State only this tab keeps": `tabStore` keeps a string for this tab, and
+- "State only this tab keeps": `keptInTab` reads what a widget kept for this tab, and
   `viewMembers`, `openingView` and `keepView` show one member of a widget at a time,
   which Leaf remembers, names in the address and returns the user to their place in.
 - "Time readings": `clockValue` reads the server's time.
@@ -174,7 +174,7 @@ offers no comment target and says nothing aloud. Off Leaf:
   (`module-scroll-and-motion.md`, "Notices and spoken words") in the page and in the
   shadow stages it builds (`shadowStage`), not in a shadow root a page script attaches
   itself.
-- `tabStore` keeps nothing: a read answers null. Focus, scrolling and controls use the
+- The tab keeps nothing: `keptInTab` answers null. Focus, scrolling and controls use the
   document's native behavior, and `langForPath` reads shipped defaults in place of the
   page's composed language map.
 - Leaf stops no motion there for a user who asked for less, so the widget's sheet
@@ -205,8 +205,8 @@ script", lists.
   nothing").
 - Keep each kind of state where `module-state.md`, "Where a widget keeps its state",
   puts it: record what the user makes with `RecordAction`, keep what they are doing in
-  the widget in the component's Model, and keep how they look at the widget in
-  `tabStore`.
+  the widget in the component's Model, and keep how they look at the widget with
+  `KeepInTab`.
 - Declare keys from the view with `Keys`, on the node they apply in (`module-input.md`,
   "Commands and keyboard routes").
 - Move focus with `focusDestination`, never `element.focus()` (`module-input.md`,

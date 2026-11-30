@@ -11,7 +11,9 @@ from click.testing import CliRunner
 from interact_support import append_carried_log_record, record_claim, serving
 from model_folds import leaf_page
 
+from leaf.base import claims as claims_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as state_model
 from leaf.base.refusals import Refused
 from leaf.base.schema import DRAFTS_FILE, FILE_BINDINGS_FILE
@@ -90,13 +92,13 @@ def test_a_page_a_session_holds_at_another_shape_stays_held(claimed, monkeypatch
     record of that shape: a terminal can't re-initialize it, a `leaf wait` with no
     session can't take its input, and the refusal names the takeover."""
     if left == "lifecycle":
-        lifecycle = state_model.session_file("s1", state_model.SESSION_SUFFIX)
-        state_model.SESSION.file(lifecycle).rename(
+        lifecycle = state_model.session_file("s1", sessions_model.SESSION_SUFFIX)
+        sessions_model.SESSION.file(lifecycle).rename(
             lifecycle.with_name(f"{lifecycle.stem}@999{lifecycle.suffix}")
         )
     else:
-        payload = service_model.claim_path(claimed)
-        state_model.CLAIM.file(payload).rename(
+        payload = claims_model.claim_path(claimed)
+        claims_model.CLAIM.file(payload).rename(
             payload.with_name(f"{payload.stem}@999{payload.suffix}")
         )
     claim = service_model.page_claim(claimed)
@@ -117,9 +119,9 @@ def test_taking_over_a_page_held_at_another_shape_leaves_one_owner(
     ends the claim it replaces at every shape, so the page is left with one owner
     rather than two that both receive its input."""
     record_claim(page_dir, id="ended")
-    state_model.end_session("ended")
-    payload = service_model.claim_path(page_dir)
-    another_shapes(state_model.CLAIM, payload, {"page": str(page_dir)})
+    sessions_model.end_session("ended")
+    payload = claims_model.claim_path(page_dir)
+    another_shapes(claims_model.CLAIM, payload, {"page": str(page_dir)})
     claim = service_model.page_claim(page_dir)
 
     assert service_model.held_elsewhere(page_dir, None)
@@ -129,7 +131,7 @@ def test_taking_over_a_page_held_at_another_shape_leaves_one_owner(
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     assert transaction_model.claim_page(page_dir)
 
-    assert state_model.CLAIM.others(payload) == []
+    assert claims_model.CLAIM.others(payload) == []
     taken = service_model.page_claim(page_dir)
     assert taken is not None and taken["id"] == "taker"
     assert service_model.claim_is_active(taken)
@@ -143,8 +145,8 @@ def test_a_wait_for_no_session_takes_no_input_from_a_page_held_at_another_shape(
     shape, as at one a session holds at this shape, naming the takeover, rather
     than handing out input it could never acknowledge."""
     serving(page_dir, 1)
-    payload = service_model.claim_path(page_dir)
-    another_shapes(state_model.CLAIM, payload, {"page": str(page_dir)})
+    payload = claims_model.claim_path(page_dir)
+    another_shapes(claims_model.CLAIM, payload, {"page": str(page_dir)})
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "for its holder"}
     )
@@ -162,8 +164,8 @@ def test_a_rolled_back_takeover_leaves_the_other_shapes_holder_in_place(
     """A takeover that fails after publishing, as a Codex start whose offer fails
     does, puts back the claim of another shape it removed, so the session holding
     the page under another Leaf keeps it."""
-    payload = service_model.claim_path(page_dir)
-    other = another_shapes(state_model.CLAIM, payload, {"page": str(page_dir)})
+    payload = claims_model.claim_path(page_dir)
+    other = another_shapes(claims_model.CLAIM, payload, {"page": str(page_dir)})
     held = other.read_bytes()
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "taker")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))

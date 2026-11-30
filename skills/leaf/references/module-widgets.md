@@ -24,8 +24,8 @@ sends the message sees the effect. Such a Command takes the nodes it acts on as
 arguments, such as the authored children `inputs` read. `init`, `update` and `view`
 are pure, as in Effect UI: they read the props, Model, message and query results,
 never a node, renderer or cache. So `inputs` returns what they use off the element
-and the author's nodes as data, such as a card's id or the key the tab keeps a choice
-under, and a node in the props is a handle for a Command or Mount to act on, or for
+and the author's nodes as data, such as a card's id or the choice the tab kept
+(`keptInTab`), and a node in the props is a handle for a Command or Mount to act on, or for
 the view to set on a node it draws (`.prop("ariaControlsElements", [card])`). Work
 that consults a renderer or a cache, such as rendering a file's lines again once the
 user expands them, is a Command whose result message carries what it made. The Model holds what the user
@@ -408,8 +408,8 @@ element.dispatchEvent(hold);
   lasts while the Model is in some state, such as a `beforeunload` warning while a draft
   is unsaved, is a Subscription that `subscriptions` returns only while that state
   holds. A Subscription built from a stream of its own starts after the first draw, so a
-  `pending-task` that must hold that draw comes from a Mount the draw issues, whatever
-  node it stands on, and one that waits for no Layer the component provides itself.
+  `pending-task` that must hold that draw comes from a Mount the draw issues, such as
+  `HoldPresentation` (module-state.md, "Asynchronous reads"), whatever node it stands on.
 - A change no signal carries in what `options.inputs(element, reread, signal)` reads off
   the page, such as an authored node's attribute or children, reaches the component
   through a listener or observer that `inputs` registers and that only calls
@@ -440,5 +440,5 @@ element.dispatchEvent(hold);
   first, as `Keys` and `Outputs` in `effect-widget.js` do. Work that waits on what a
   draw starts begins in the `changes` that hears that draw, as a frame's `load`
   listener does once the draw has written the frame's `srcdoc`. A measurement of
-  geometry that another draw sets waits for that draw to commit. `host/effect-root.ts`
+  geometry that another draw sets waits for that draw to commit. `readings/effect-root.ts`
   gives the order of an update's Commands and the Mounts its draw starts.

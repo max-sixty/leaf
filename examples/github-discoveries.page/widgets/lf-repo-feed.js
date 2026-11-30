@@ -22,9 +22,9 @@ import { Outputs, declare, defineWidget, widgetProps } from "/runtime/effect-wid
 import {
   clockValue,
   HeldReading,
+  keptInTab,
   pageLinks,
   readThreads,
-  tabStore,
 } from "/runtime/widget-api.js";
 import {
   FetchFromConnection,
@@ -438,7 +438,7 @@ export const RepoFeed = Html.component({
       };
       const exhausted = $.model.scan.loaded && !hasMore($.model.scan, filters.distance);
       const step = $.evolve({ ...filters, paused: false, exhausted, limit: BATCH }).run(
-        KeepInTab.make({ key: `${$.props.id}:${field}`, value }),
+        KeepInTab.make({ name: field, value }),
       );
       const next = { ...$.model, ...filters };
       const command =
@@ -975,8 +975,8 @@ defineWidget("lf-repo-feed", RepoFeed, {
       id,
       presented,
       ages: Object.fromEntries(dates.map((at, index) => [at, ages[index] ?? ""])),
-      initialDistance: tabStore.get(`${id}:distance`) ?? "all",
-      initialTopic: tabStore.get(`${id}:topic`) ?? "all",
+      initialDistance: keptInTab(host, "distance") ?? "all",
+      initialTopic: keptInTab(host, "topic") ?? "all",
       threads: Object.fromEntries(threads),
       exhibit: host.matches("[data-lf-exhibit] *"),
     };

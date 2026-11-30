@@ -162,8 +162,8 @@ import {
   focusDestination,
   named,
   nameOf,
+  keptInTab,
   scrollIntoView,
-  tabStore,
 } from "/runtime/widget-api.js";
 import { Keys, Outputs, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { RecordAction, KeepInTab, TakeBack } from "/runtime/widget-services.js";
@@ -174,7 +174,7 @@ import { markdownWords } from "/runtime/lib/markdown.js";
 import { closestAcross } from "/runtime/lib/shadow-tree.js";
 import { AddField, addedOptions } from "./lf-options-addition.js";
 import { KeyBadge, SECTION, badgeOf, fieldOf, markOf, optionsOf } from "./lf-option.js";
-import { SettledRow, settledKey } from "./lf-options-settled.js";
+import { SettledRow } from "./lf-options-settled.js";
 
 // What an option is called, in either form: a card's `label`, and a compact option's
 // own words, which are all it has. `named` rather than `says`, because a picked option's
@@ -247,7 +247,6 @@ const OptionsProps = Schema.Struct({
   ...widgetProps,
   // The element, whose options' marks and key badges the group's keys name.
   host: Schema.Unknown,
-  id: Schema.String,
   multiple: Schema.Boolean,
   settled: Schema.Boolean,
   choosable: Schema.Boolean,
@@ -485,9 +484,7 @@ const choose = (next, says) =>
 /** @param {any} $ @param {boolean} open */
 const openSettled = ($, open) =>
   $.evolve({ open }).run(
-    KeepInTab.make({ key: settledKey($.props.id), value: open ? "1" : "0" }).pipe(
-      Command.asNoop,
-    ),
+    KeepInTab.make({ name: "settled", value: open ? "1" : "0" }).pipe(Command.asNoop),
   );
 
 export const Options = Html.component({
@@ -911,7 +908,6 @@ defineWidget("lf-options", Options, {
     const settled = host.hasAttribute("settled");
     return {
       host,
-      id: host.id,
       multiple: host.hasAttribute("multiple"),
       settled,
       choosable,
@@ -927,7 +923,7 @@ defineWidget("lf-options", Options, {
         selected: option.hasAttribute("selected"),
         ref: named.size > 1 ? reference(option, host) : null,
       })),
-      remembered: tabStore.get(settledKey(host.id)) === "1",
+      remembered: keptInTab(host, "settled") === "1",
       changes: settled ? comparisonChanges(host).length : 0,
     };
   },

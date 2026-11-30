@@ -527,44 +527,56 @@ const pageMoved = (now = pageGeometry()) => {
 // the same before the announcement as after, and the question costs what the window
 // shows rather than what the page holds.
 const nearby = new Set();
+// An entry can arrive for a host whose last region has let go of it, as Firefox and
+// WebKit deliver one queued before the host was unobserved.
 const near = nearObserver((entries) => {
   for (const { target, isIntersecting } of entries)
-    if (isIntersecting) nearby.add(target);
+    if (isIntersecting && byHost.get(target)?.length) nearby.add(target);
     else nearby.delete(target);
 });
-export function regionsSettled() {
+// The observer hears a jump a frame late, so the regions around each node in `at` are
+// asked too: a record names the box it reads and the place the user stands, which a jump
+// may have brought from far away as it changed.
+export function regionsSettled(at = []) {
   readMarks();
+  const settled = (region) =>
+    !current(region) ||
+    !region.scroller ||
+    !shown(region) ||
+    asSeen(region, effectiveScroller(region), region.host.offsetWidth);
   return (
     viewportHeight === innerHeight &&
     !pageMoved() &&
-    [...nearby].every((host) =>
-      (byHost.get(host) ?? []).every(
-        (region) =>
-          !current(region) ||
-          !region.scroller ||
-          !shown(region) ||
-          asSeen(region, effectiveScroller(region), region.host.offsetWidth),
-      ),
-    )
+    [...nearby].every((host) => (byHost.get(host) ?? []).every(settled)) &&
+    [...at].every((node) => [...regionsAround(node, byHost)].every(settled))
   );
 }
 
-// Every shown region's scroller and width as last seen, and the page's geometry, so a
+// Each shown region's scroller and width as last seen, and the page's geometry, so a
 // size change that hands a region to a different scroller, or rewraps it or the page, is
-// announced once, after layout has produced it. A hidden region keeps what was last seen
-// of it and is compared again once it shows. Read on the observer's delivery, which
-// follows layout; nothing here writes a box it observes.
-function measureRegions() {
+// announced once, after layout has produced it. A delivery reads again the regions whose
+// hosts it names and those near the window, which `regionsSettled` asks of, so a change
+// that resized no host, as a body's overflow turning off at a breakpoint, is announced
+// at the next delivery while the reader can see it. Every shown region is read again
+// where the window's height changed, which shifts them all, and where a region read
+// changed scroller, since the regions inside it take their scroller from it. A hidden
+// region keeps what was last seen of it and is compared again once it shows. Read on the
+// observer's delivery, which follows layout; nothing here writes a box it observes.
+function measureRegions(resized) {
   const viewportChanged = viewportHeight !== innerHeight;
   viewportHeight = innerHeight;
   const shifted = [];
-  for (const region of registered().values()) {
-    if (!live(region) || !shown(region)) continue;
+  const read = new Set();
+  // Reads `region` again, and says whether it changed scroller.
+  const measure = (region) => {
+    if (read.has(region) || !current(region) || !shown(region)) return false;
+    read.add(region);
     const scroller = effectiveScroller(region);
     const width = region.host.offsetWidth;
     // A region concealed when last measured, as a closed disclosure's, returns: its
     // words stood in no scroller meanwhile, though one carried its box.
     const away = concealed(region);
+    const handed = region.scroller !== null && region.scroller !== scroller;
     if (region.scroller && (viewportChanged || !asSeen(region, scroller, width)))
       shifted.push({
         region: regionRecord(region),
@@ -575,6 +587,18 @@ function measureRegions() {
     region.scroller = scroller;
     region.width = width;
     region.away = away;
+    return handed;
+  };
+  const measureEvery = () => {
+    for (const region of registered().values()) measure(region);
+  };
+  if (viewportChanged || !resized) measureEvery();
+  else {
+    readMarks();
+    let handed = false;
+    for (const host of [...resized, ...nearby])
+      for (const region of byHost.get(host) ?? []) handed = measure(region) || handed;
+    if (handed) measureEvery();
   }
   const now = pageGeometry();
   const previousPage = pageSeen;
@@ -583,11 +607,15 @@ function measureRegions() {
   pageSeen = now;
   if (shifted.length) notify({ phase: "shift", shifted });
 }
-const sizes = sizeObserver(measureRegions);
+const sizes = sizeObserver((entries) =>
+  measureRegions(entries.map(({ target }) => target)),
+);
 sizes.observe(pageScroller);
 // A flowing region need not resize when only the window's height changes.
 // Share the observer's comparison so one reflow produces one shift reading.
-addEventListener("resize", () => nextRender(measureRegions), { passive: true });
+addEventListener("resize", () => nextRender(() => measureRegions(null)), {
+  passive: true,
+});
 
 // The regions the page's marks state (the header): each marked body with the name and
 // host it is registered under, so a body offered again as it stood costs one climb.

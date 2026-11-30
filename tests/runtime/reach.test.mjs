@@ -98,14 +98,42 @@ test("a surface that stops scrolling keeps a stop another owner gave it", async 
   }
 });
 
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+// The boxes whose overflow the paint after `widget`'s layout signal reads, once the page
+// `reachScrollers` swept has drawn.
+/** @param {Element} widget */
+async function overflowsRead(widget) {
+  reachScrollers(document.body);
+  await frame();
+  const { get } = /** @type {PropertyDescriptor} */ (
+    Object.getOwnPropertyDescriptor(Element.prototype, "scrollHeight")
+  );
+  /** @type {Element[]} */
+  const read = [];
+  Object.defineProperty(Element.prototype, "scrollHeight", {
+    configurable: true,
+    get() {
+      read.push(this);
+      return get?.call(this);
+    },
+  });
+  try {
+    layoutChanged(widget);
+    await frame();
+    await frame();
+  } finally {
+    Object.defineProperty(Element.prototype, "scrollHeight", {
+      configurable: true,
+      get,
+    });
+  }
+  return read;
+}
+
 test("a widget's layout signal reads as many scrollers on a page of 64 as of 8", async () => {
   // A widget says its layout changed on every draw, as a keystroke into its field
   // brings, so the paint that follows reads the scrollers in and around that widget
   // and none of the page's others. Its work is counted in the overflows it reads.
-  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-  const { get } = /** @type {PropertyDescriptor} */ (
-    Object.getOwnPropertyDescriptor(Element.prototype, "scrollHeight")
-  );
   /** @param {number} n */
   const reads = async (n) => {
     document.body.innerHTML = Array.from(
@@ -114,27 +142,8 @@ test("a widget's layout signal reads as many scrollers on a page of 64 as of 8",
         `<section id="s${k}"><div class="lf-scroll" style="overflow: auto">` +
         `<p>Words ${k}</p></div></section>`,
     ).join("");
-    reachScrollers(document.body);
-    await frame();
-    let count = 0;
-    Object.defineProperty(Element.prototype, "scrollHeight", {
-      configurable: true,
-      get() {
-        count++;
-        return get?.call(this);
-      },
-    });
-    try {
-      layoutChanged(/** @type {Element} */ (document.querySelector("#s3")));
-      await frame();
-      await frame();
-    } finally {
-      Object.defineProperty(Element.prototype, "scrollHeight", {
-        configurable: true,
-        get,
-      });
-    }
-    return count;
+    return (await overflowsRead(/** @type {Element} */ (document.querySelector("#s3"))))
+      .length;
   };
   try {
     const few = await reads(8);
@@ -142,5 +151,26 @@ test("a widget's layout signal reads as many scrollers on a page of 64 as of 8",
     assert.equal(await reads(64), few);
   } finally {
     document.body.replaceChildren();
+  }
+});
+
+test("a widget's layout signal reads the scroller it is slotted into", async () => {
+  // A pane a widget's shadow tree draws holds the page's own widget through a slot, so
+  // the widget's change can move what the pane shows past its edge.
+  const tag = "x-reach-slotting-pane";
+  registry[tag] = { shadow: true };
+  const host = document.createElement(tag);
+  const root = host.attachShadow({ mode: "open" });
+  root.innerHTML = '<div class="lf-scroll" style="overflow: auto"><slot></slot></div>';
+  const widget = document.createElement("section");
+  host.append(widget);
+  document.body.append(host);
+  watchArrivalsIn(root);
+  try {
+    const pane = /** @type {Element} */ (root.querySelector(".lf-scroll"));
+    assert.ok((await overflowsRead(widget)).includes(pane));
+  } finally {
+    document.body.replaceChildren();
+    delete registry[tag];
   }
 });

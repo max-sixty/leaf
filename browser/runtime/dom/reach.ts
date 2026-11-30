@@ -1,10 +1,17 @@
 /* Keyboard reachability, containment, the sticky-header slot, and continuation paint for
    scrollable page and shadow content. */
 
-import { isElement, skipped, treesUnder, under, upFrom } from "../lib/shadow-tree.js";
-import { watchArrivals, watchScrolls } from "./arrivals.js";
+import {
+  isElement,
+  renderedParent,
+  skipped,
+  treesUnder,
+  under,
+  upFrom,
+} from "../lib/shadow-tree.js";
+import { stageOf, watchArrivals, watchScrolls } from "./arrivals.js";
 import { elementsIn } from "../base/elements-in.js";
-import { tabStops, wearsLentStop } from "./focus.js";
+import { holdsTabStop, wearsLentStop } from "./focus.js";
 import { LENT_REACH_STOP, TEXT_BOX } from "./control-selectors.js";
 import { scrollsBy, userScrollport } from "./geometry.js";
 import { afterScript } from "../base/rendering.js";
@@ -57,7 +64,6 @@ let watchingSurfaces = false;
 const overflows = (el: Element) =>
   !el.hasAttribute("hidden") &&
   (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight);
-const holdsOwnStop = (el: Element) => tabStops(el).length > 0;
 // Each candidate with the `tabindex` its author gave it, or null for none. The pass
 // writes only the stop it lends, `0`, and takes back only that, to the author's value:
 // a box that stops scrolling is the box it was before, not one a click can now focus.
@@ -91,7 +97,7 @@ export function releaseReachStop(el: Element) {
     keeps(el, LENT_REACH_STOP, null);
     return;
   }
-  if (mayScroll.has(el) && overflows(el) && !holdsOwnStop(el)) lendStop(el);
+  if (mayScroll.has(el) && overflows(el) && !holdsTabStop(el)) lendStop(el);
   else returnStop(el, null);
 }
 // Takes back the stop this pass lent: to `-1` where focus.js has lent one for an
@@ -215,7 +221,7 @@ function paintReadingReachNow() {
 const waiting = new Set<Element>();
 
 export function reachScrollers(root: Scope) {
-  paintReach(sweep(root));
+  paintReach([root, ...sweep(root)]);
   if (watchingSurfaces) return;
   watchingSurfaces = true;
   watchArrivals(SCROLL_SURFACE, ["class", "data-lf-scroll", "style"], {
@@ -237,10 +243,11 @@ const wait = (el: Element) => {
   waiting.add(el);
   reachSizes.observe(el);
 };
-// The trees at and under `root` that reach reads, the document's and the declared
-// stages', and the surfaces they hold.
+// The trees at and under `root` that reach reads, the document's and every stage a
+// watch of arrivals reads (dom/arrivals.js, `stageOf`), and the surfaces they hold.
+const readStage = (host: Element) => declaredRoot(host) ?? stageOf(host);
 function surfacesUnder(root: Scope) {
-  const scopes = treesUnder(root, declaredRoot);
+  const scopes = treesUnder(root, readStage);
   return {
     scopes,
     surfaces: scopes.flatMap((scope) => elementsIn(scope, SCROLL_SURFACE)),
@@ -474,12 +481,13 @@ function gone(el: Element) {
 // edge. The reading and sideways edge paints ask it themselves, since a reading region
 // is painted as it registers, and a block can register in a hidden panel (readings/bounds.js).
 const unpainted = (el: Element) => gone(el) || skipped(el);
-// The boxes whose layout may have changed since the last paint, named by whatever heard
-// the change: a size delivery, a sweep, or a widget's layout signal. The paint reads
-// them and the candidates around them, and no other.
-const owed = new Set<Element>();
-function paintReach(boxes: Iterable<Element>) {
-  for (const el of boxes) owed.add(el);
+// The nodes whose layout or controls may have changed since the last paint, named by
+// whatever heard the change: a size delivery, a sweep and the root it swept, or a
+// widget's layout signal. The paint reads them and the candidates around them as
+// rendered, slots included, and no other.
+const owed = new Set<Node>();
+function paintReach(changed: Iterable<Node>) {
+  for (const node of changed) owed.add(node);
   // A retained widget can resize its scroller through several intermediate boxes in
   // one script. Lend or return its keyboard stop from the final box only.
   afterScript(paintReachNow);
@@ -487,15 +495,17 @@ function paintReach(boxes: Iterable<Element>) {
 function paintReachNow() {
   const due = [...owed];
   owed.clear();
-  for (const el of due) if (waiting.has(el) && !unpainted(el)) due.push(...sweep(el));
+  for (const node of due)
+    if (isElement(node) && waiting.has(node) && !unpainted(node))
+      due.push(...sweep(node));
   // A box's overflow and stop can change with what it holds, so each candidate around a
-  // changed box is read again too; a candidate elsewhere holds nothing that changed.
+  // changed node is read again too; a candidate elsewhere holds nothing that changed.
   const boxes = new Set<Element>();
-  const climbed = new Set<Element>();
-  for (const el of due)
-    for (let at: Element | null = el; at && !climbed.has(at); at = upFrom(at)) {
+  const climbed = new Set<Node>();
+  for (const node of due)
+    for (let at: Node | null = node; at && !climbed.has(at); at = renderedParent(at)) {
       climbed.add(at);
-      if (watched(at)) boxes.add(at);
+      if (isElement(at) && watched(at)) boxes.add(at);
     }
   // A box holding a scroller that takes a stop holds a stop, so an outer box's answer
   // waits on its inner boxes': the deepest are asked first, and each box is written once.
@@ -503,7 +513,7 @@ function paintReachNow() {
   const depth = (el: Element): number => {
     let levels = depths.get(el);
     if (levels === undefined) {
-      const up = upFrom(el);
+      const up = renderedParent(el);
       levels = up ? depth(up) + 1 : 1;
       depths.set(el, levels);
     }
@@ -513,7 +523,7 @@ function paintReachNow() {
     if (unpainted(el)) continue;
     const authored = mayScroll.get(el);
     if (authored !== undefined && !claimedStops.has(el)) {
-      if (overflows(el) && !holdsOwnStop(el)) lendStop(el);
+      if (overflows(el) && !holdsTabStop(el)) lendStop(el);
       else returnStop(el, authored);
     }
     if (sideways.has(el)) paintSidewaysReach(el);
@@ -544,7 +554,7 @@ function reread(root: Scope) {
           break;
         }
       if (covered) continue;
-      paintReach(sweep(root));
+      paintReach([root, ...sweep(root)]);
     }
   });
 }

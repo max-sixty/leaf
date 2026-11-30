@@ -2697,10 +2697,11 @@ export function createVersionController<RetainedLocation, ObligationLocation>({
   // scroll layout made, a clamp or an anchoring adjustment, records nothing, and a box's
   // first place, taken as the page arrives, ranks below every one the reader made.
   function recordPlaces(
-    boxes: Iterable<Element>,
+    boxes: readonly Element[],
     { currentLocation = false }: { currentLocation?: boolean } = {},
   ) {
-    if (shifting || compositionChanges.size || !regionsSettled()) return;
+    if (shifting || compositionChanges.size || !regionsSettled([...boxes, focused()]))
+      return;
     dropGonePlaces();
     for (const box of boxes) {
       const region = regionForBox(box);

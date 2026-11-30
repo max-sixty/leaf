@@ -21,12 +21,12 @@
    says in place of the count. It ranks the frozen catalog as the user types
    (`projectCommandReference`) and keys every row by its command, under one parent, so
    filtering and promotion reorder the rows rather than drawing them again. It tells the
-   owner of a command picked and of quick shortcuts toggled with its events; an opening
-   and a key of the reference's own reach it as messages the owner sends. Close is the
-   control of the reference's Escape, whose press the keyboard's registry runs as the
-   key's (dom/keyboard/scopes.js). The owner keeps the native dialog, the return place
-   and the reading region the results scroll in, and modal entry follows the platform
-   contract rather than rebuilding the popovers it dismisses.
+   owner of a command picked, quick shortcuts toggled and Close pressed with its events;
+   an opening and a key of the reference's own reach it as messages the owner sends.
+   Close is the control of the reference's Escape row, which names it with nothing to
+   run, so Escape presses it (module-input.md). The owner keeps the native dialog, the
+   return place and the reading region the results scroll in, and modal entry follows
+   the platform contract rather than rebuilding the popovers it dismisses.
 
    Every row wears one face, whether or not it can run from where the user is. Its
    section heading already says where it applies, and pressing one that cannot run says
@@ -413,7 +413,6 @@ function captureCommandReferenceCatalog() {
   const presented = new Set();
   const sections = [];
   const entries = [];
-  let entryIndex = 0;
   for (const { scope, rows } of referenceScopes) {
     const sectionOrder = sections.length;
     const sectionTitle = scope.title ?? "On this page";
@@ -447,7 +446,6 @@ function captureCommandReferenceCatalog() {
         const spokenSteps = referenceKeySteps(route, keySteps, rowInfo.declared);
         const entry = Object.freeze({
           id,
-          rowId: `lf-command-reference-row-${entryIndex}`,
           sectionId: `lf-command-reference-section-${sectionOrder}`,
           sectionTitle,
           order: sectionEntries.length,
@@ -475,7 +473,6 @@ function captureCommandReferenceCatalog() {
             `${rowInfo.row.id} ${rowInfo.familySteps.join(" ")} ${rowInfo.baseTitle} ${rowInfo.baseDescription}`,
           ),
         });
-        entryIndex += 1;
         entries.push(entry);
         sectionEntries.push(entry);
       }
@@ -531,9 +528,9 @@ function rankCatalog(catalog, words) {
   const directMatch =
     Boolean(query) &&
     catalog.entries.some((entry) => entry.directWords.includes(query));
-  const ranked = catalog.sections.flatMap((section) => {
+  const scored = catalog.sections.map((section) => {
     const sectionMatch = Boolean(query) && section.words.includes(query);
-    return section.entries.map((entry) => {
+    const entries = section.entries.map((entry) => {
       const exactBinding =
         Boolean(bindingQuery) &&
         entry.bindingForms.some(({ display }) => display.startsWith(bindingQuery));
@@ -562,7 +559,9 @@ function rankCatalog(catalog, words) {
                   : Infinity;
       return { entry, section, rank };
     });
+    return { section, entries };
   });
+  const ranked = scored.flatMap(({ entries }) => entries);
   const bindingMatches = query
     ? ranked
         .filter(({ rank }) => rank <= 2)
@@ -574,14 +573,12 @@ function rankCatalog(catalog, words) {
         )
     : [];
   const promoted = new Set(bindingMatches.map(({ entry }) => entry.id));
-  const sections = catalog.sections
-    .map((section) => {
-      const matches = ranked
+  const sections = scored
+    .map(({ section, entries }) => {
+      const matches = entries
         .filter(
           (candidate) =>
-            candidate.section === section &&
-            Number.isFinite(candidate.rank) &&
-            !promoted.has(candidate.entry.id),
+            Number.isFinite(candidate.rank) && !promoted.has(candidate.entry.id),
         )
         .sort(
           (left, right) =>
@@ -690,14 +687,17 @@ const CommandReferenceMessage = UiSchema.TaggedEnum({
   Searched: { query: Schema.String },
   // ↑ or ↓, from the command focus stands on, else from the search.
   Stepped: { step: Schema.Literals([-1, 1]), from: Schema.NullOr(Schema.String) },
-  PressedEnter: { from: Schema.NullOr(Schema.String) },
-  PressedCommand: { id: Schema.String },
+  // A command's press: a click on its row, or Enter, from the row focus stands on
+  // (`id`) or from the search (null).
+  PressedCommand: { id: Schema.NullOr(Schema.String) },
   ToggledQuickShortcuts: { checked: Schema.Boolean },
+  PressedClose: {},
 });
 
 const CommandReferenceEvents = UiSchema.TaggedEnum({
   Picked: { id: Schema.String },
   ToggledQuickShortcuts: { checked: Schema.Boolean },
+  RequestedClose: {},
 });
 
 const SearchRef = Html.ref("CommandReference.search", "wa-input");
@@ -719,7 +719,8 @@ const noop = () => Component.noop;
 // one payload a custom element's handler reads, so the Mount hears it. The combobox is
 // that native editor rather than its host, so its relations to the results, which
 // stand in another tree, are element references: the results once the editor stands,
-// and the chosen row as each draw moves the choice.
+// and the chosen command's row as each draw moves the choice, each read once its draw
+// commits (`Renderer.Refs`).
 export const WireSearch = Mount.makeStream(
   "WireSearch",
   { args: { selected: Schema.NullOr(Schema.String) } },
@@ -737,27 +738,23 @@ export const WireSearch = Mount.makeStream(
           Effect.sync(() => field.removeEventListener("input", typed)),
         );
         yield* Effect.promise(() => field.updateComplete);
+        const refs = yield* Renderer.Refs;
         const search = field.input;
         search.setAttribute("role", "combobox");
         search.setAttribute("aria-autocomplete", "list");
         search.setAttribute("aria-expanded", "true");
         search.setAttribute("aria-haspopup", "listbox");
-        const results = field.parentElement?.querySelector(
-          ".lf-command-reference-results",
-        );
+        const results = Option.getOrNull(yield* refs.lookup(ResultsRef));
         if (results) search.ariaControlsElements = [results];
         yield* Effect.forkScoped(
           Stream.runForEach(changes, ({ selected }) =>
-            // The row the choice names is drawn beside the field, by the same draw.
-            Effect.promise(() => Promise.resolve()).pipe(
-              Effect.andThen(
-                Effect.sync(() => {
-                  const row = selected ? document.getElementById(selected) : null;
-                  if (search.ariaActiveDescendantElement !== row)
-                    search.ariaActiveDescendantElement = row;
-                }),
-              ),
-            ),
+            Effect.gen(function* () {
+              const row = selected
+                ? Option.getOrNull(yield* refs.lookup(RowRef.at(selected)))
+                : null;
+              if (search.ariaActiveDescendantElement !== row)
+                search.ariaActiveDescendantElement = row;
+            }),
           ),
         );
       }),
@@ -810,7 +807,6 @@ const EntryView = (h, entry, promoted, hidden, selected, stop) => {
     ? h.button
         .ref(RowRef.at(entry.id))
         .attrs(pressAttributes("row", `${rowClass} lf-command-reference-command`))
-        .attr("id", entry.rowId)
         .attr("role", "option")
         .attr("data-lf-command", entry.id)
         .attr("data-lf-available", String(entry.available))
@@ -829,7 +825,6 @@ const EntryView = (h, entry, promoted, hidden, selected, stop) => {
         .children(...cells)
     : h.div
         .attrs(offerAttributes("div", actionClass("row", rowClass)))
-        .attr("id", entry.rowId)
         .attr("role", "option")
         .attr("data-lf-command", entry.id)
         .attr("aria-disabled", "true")
@@ -906,25 +901,24 @@ export const CommandReference = Html.component({
         from ? chosen.run(HtmlCommand.focus(RowRef.at(next.id), noop)) : chosen
       ).run(HtmlCommand.scrollIntoView(RowRef.at(next.id), noop, { block: "nearest" }));
     },
-    PressedEnter: ($, { from }) => {
+    // The command pressed, else the one chosen, else the first shown. One that can't
+    // run from where the user is says where it can, in the meta line; the owner runs
+    // any other.
+    PressedCommand: ($, { id }) => {
       const { visibleCommands, selectedCommandId } = projectCommandReference(
         $.props.catalog,
         $.model,
       );
-      const id = from ?? selectedCommandId ?? visibleCommands[0]?.entry.id;
-      const entry = visibleCommands.find((record) => record.entry.id === id)?.entry;
+      const pressed = id ?? selectedCommandId ?? visibleCommands[0]?.entry.id;
+      const entry = visibleCommands.find(
+        (record) => record.entry.id === pressed,
+      )?.entry;
       if (!entry) return $.model;
       return entry.available
         ? $.emit(CommandReferenceEvents.Picked({ id: entry.id }))
         : $.evolve({ metaOverride: entry.unavailableMessage });
     },
-    PressedCommand: ($, { id }) => {
-      const entry = $.props.catalog.entries.find((candidate) => candidate.id === id);
-      if (!entry) return $.model;
-      return entry.available
-        ? $.emit(CommandReferenceEvents.Picked({ id }))
-        : $.evolve({ metaOverride: entry.unavailableMessage });
-    },
+    PressedClose: ($) => $.emit(CommandReferenceEvents.RequestedClose()),
     // The owner captures the catalog again with the other keys. The choice stands where
     // the new catalog still shows it, as every reading of it asks among the commands
     // shown (`projectCommandReference`).
@@ -934,9 +928,6 @@ export const CommandReference = Html.component({
   view: (h, model) => {
     const { catalog, quick } = h.props;
     const shown = projectCommandReference(catalog, model);
-    const selected = shown.visibleCommands.find(
-      ({ entry }) => entry.id === shown.selectedCommandId,
-    )?.entry;
     return h.div.class("lf-command-reference-view").children(
       h.div
         .class("lf-dialog-head lf-command-reference-head")
@@ -948,7 +939,9 @@ export const CommandReference = Html.component({
             "lf-command-reference-close",
             "Close the command reference",
             { action: "close" },
-          ).ref(CloseRef),
+          )
+            .ref(CloseRef)
+            .on("click", CommandReferenceMessage.PressedClose()),
         ),
       h.label.class("lf-choice lf-command-reference-preference").children(
         h.input
@@ -972,7 +965,7 @@ export const CommandReference = Html.component({
         .ref(SearchRef)
         .attrs(SEARCH.attributes)
         .prop("value", model.query)
-        .onMount(WireSearch({ selected: selected?.rowId ?? null })),
+        .onMount(WireSearch({ selected: shown.selectedCommandId })),
       h.div
         .class("lf-command-reference-meta")
         .attr("aria-live", "polite")
@@ -1024,9 +1017,10 @@ const shownCommands = () => [
   ),
 ];
 
-// What the component tells: a command picked, or quick shortcuts toggled.
+// What the component tells: a command picked, quick shortcuts toggled, or Close.
 function heard(event) {
   if (event._tag === "Picked") activateCommand(event.id);
+  else if (event._tag === "RequestedClose") closeCommandReference();
   else {
     setQuickShortcuts(event.checked);
     catalog = captureCommandReferenceCatalog();
@@ -1188,7 +1182,7 @@ function moveCommandReferenceSelection(step) {
 function activateSelectedCommand() {
   if (!commandReferenceCommandActive()) return false;
   reference?.root.send(
-    CommandReferenceMessage.PressedEnter({ from: focusedCommandId() }),
+    CommandReferenceMessage.PressedCommand({ id: focusedCommandId() }),
   );
   return true;
 }
@@ -1255,7 +1249,6 @@ pageScope("command reference", {
       control: () =>
         commandReferenceDialog.querySelector(".lf-command-reference-close"),
       runFromCommandReference: false,
-      run: () => closeCommandReference(),
     },
   ],
 });

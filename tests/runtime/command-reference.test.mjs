@@ -18,7 +18,6 @@ import {
 /** @param {string} id @param {string} title @param {object} [facts] */
 const entry = (id, title, facts = {}) => ({
   id,
-  rowId: `row-${id}`,
   sectionId: "section-0",
   sectionTitle: "On this page",
   sequenceControl: false,
@@ -107,7 +106,7 @@ test("a command that can't run from here says where it can; one that can is pick
   story((s) => {
     s.send({ _tag: "PressedCommand", id: "thread.resolve" });
     assert.equal(s.model.metaOverride, "Available in a thread");
-    s.send({ _tag: "PressedEnter", from: "page.align" });
+    s.send({ _tag: "PressedCommand", id: "page.align" });
     s.emitted({ _tag: "Picked", id: "page.align" });
   }));
 
@@ -131,7 +130,7 @@ test("the commands shown stand first, the chosen one the results' one Tab stop",
     ]);
     // The chosen command takes the stop, and the search names it.
     s.given({ query: "", selectedCommandId: "page.align", metaOverride: null });
-    s.expectMount(WireSearch({ selected: "row-page.align" }));
+    s.expectMount(WireSearch({ selected: "page.align" }));
     assert.deepEqual(rows(), [
       ["page.next", "shown", "-1"],
       ["thread.resolve", "shown", "-1"],
@@ -159,7 +158,7 @@ test("a catalog captured again keeps the choice where it still shows it", () =>
     );
     s.send({ _tag: "ToggledQuickShortcuts", checked: false });
     s.emitted({ _tag: "ToggledQuickShortcuts", checked: false });
-    s.send({ _tag: "PressedEnter", from: null });
+    s.send({ _tag: "PressedCommand", id: null });
     s.emitted({ _tag: "Picked", id: "page.align" });
     // A catalog that no longer shows it leaves Enter the first command shown.
     const kept = entries.filter((one) => one.id !== "page.align");
@@ -171,6 +170,6 @@ test("a catalog captured again keeps the choice where it still shows it", () =>
       },
       quick: true,
     });
-    s.send({ _tag: "PressedEnter", from: null });
+    s.send({ _tag: "PressedCommand", id: null });
     s.emitted({ _tag: "Picked", id: "page.next" });
   }));

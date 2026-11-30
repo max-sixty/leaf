@@ -411,8 +411,9 @@ def test_the_reference_keeps_local_search_state_on_one_surface(browser, serve):
     row = result
     expect(row).to_have_attribute("aria-selected", "true")
     assert search.evaluate(
-        "input => input.ariaActiveDescendantElement?.id"
-    ) == row.get_attribute("id")
+        "(input, row) => input.ariaActiveDescendantElement === row",
+        row.element_handle(),
+    )
     assert page.evaluate(
         """() =>
           window.__commandReferenceSearch === document.querySelector(

@@ -1,5 +1,4 @@
-// Compiled from declared-words.ts by build/typescript.mjs; edit that file.
-/* The runtime paint projected onto page-owned elements and words: the layer-owned
+/* Compiled from declared-words.ts by build/typescript.mjs; edit that file. */ /* The runtime paint projected onto page-owned elements and words: the layer-owned
    defaults that declarations make possible, the words the runtime clips for a user,
    and the mark an external link wears.
 
@@ -50,12 +49,14 @@ import { marks } from "../state/kernel-facts.js";
 import { generatedElement } from "../dom/widget-elements.js";
 import { drawingWidget } from "../base/widget-roots.js";
 
-const PAGE_PAINT_ATTRIBUTES = new Set(Object.values(PAGE_PAINT_ATTRIBUTE));
+
+
+const PAGE_PAINT_ATTRIBUTES              = new Set(Object.values(PAGE_PAINT_ATTRIBUTE));
 // Whether an attribute on the page's own element is paint rather than the author's: the
 // runtime's, or a declared mark, which delivery paints into the served document and
 // `markDeclared` into a message. A reading of the author's attributes on the live DOM
 // (`shallowSigs`) looks past it, since paint is no change the author made.
-export const isPagePaint = (name) =>
+export const isPagePaint = (name        ) =>
   PAGE_PAINT_ATTRIBUTES.has(name) ||
   Object.values(marks).some((mark) => mark.attribute === name);
 
@@ -72,7 +73,7 @@ export const isPagePaint = (name) =>
 // has only the parts it builds — a suggestion's two slots, a code line. Two writers on
 // one element would each remove the other's word on every state application, which the
 // user would hear as the element re-reading itself.
-function quietWord(el, word) {
+function quietWord(el         , word               ) {
   const seat = el.firstChild;
   const existing = el.querySelector(":scope > .lf-quiet");
   if (existing) {
@@ -135,15 +136,16 @@ export function watchPanes() {
 // Prepaint seats it before authored prose first paints; `watchNativeContent` carries
 // it through revisions, generated content and declared shadow stages. This reads
 // prepaint's answer, so both ask the same question of a link.
-export const opensElsewhere = (href) => window.lfLinks.opensElsewhere(href);
+export const opensElsewhere = (href               ) =>
+  window.lfLinks.opensElsewhere(href);
 
 // A disclosure a widget draws keeps its fold for the tab under the name its
 // `data-lf-open-key` gives, kept under the element of the widget that drew it as
 // `KeepInTab` keeps a choice, apart from those choices (state/tab-store.js,
 // `widgetKey`), restored as it arrives and kept at each toggle against its first
 // `open` (module-state.md, "State only this tab keeps", owns the rules).
-const keptFolds = new WeakSet();
-function keepFold(tree) {
+const keptFolds = new WeakSet                    ();
+function keepFold(tree                    ) {
   const name = tree.dataset.lfOpenKey;
   if (!name || tree.name || keptFolds.has(tree)) return;
   const owner = drawingWidget(tree);
@@ -162,7 +164,7 @@ function keepFold(tree) {
 }
 // Whether closing `tree` would hide focus: it is rendered inside the disclosure, outside
 // its summary, and not on the disclosure itself, which stays shown as it closes.
-const hidesFocus = (tree) => {
+const hidesFocus = (tree                    ) => {
   const at = focused();
   return (
     at !== tree &&
@@ -193,7 +195,7 @@ export function watchNativeContent() {
 // into it, and a near-copy of it would go stale the day the vocabulary grows a third
 // pass. A link's mark is not among them: it
 // is the link's for as long as it stands, whoever rendered it (`watchNativeContent`).
-export function paintDeclaredWords(root) {
+export function paintDeclaredWords(root       ) {
   renderQuiet(root);
   return dressCode(root);
 }
@@ -247,12 +249,12 @@ export function paintDeclaredWords(root) {
 // Paint a message's declared marks, the root alongside its descendants: each tag's
 // declaration as it holds for the occurrence, and an occurrence's authored override
 // over it.
-export function markDeclared(root) {
+export function markDeclared(root       ) {
   for (const [key, mark] of Object.entries(marks)) {
     const { attribute, authored, message } = mark;
     if (!message) continue;
     // `$marks` keys each mark by the name of the fact it paints.
-    const fact = key;
+    const fact = key                           ;
     const tags = tagsDeclaring((entry) => entry[fact]);
     for (const tag of tags) {
       const declared = registry[tag]?.[fact];
@@ -262,11 +264,14 @@ export function markDeclared(root) {
           markViews(el);
           continue;
         }
-        keeps(
-          el,
-          attribute,
-          !value ? null : value === true || mark.presence ? "" : String(value),
-        );
+        // An authored override is the mark's value, written below, so the
+        // declaration doesn't write it first and put it back.
+        if (!authored || !el.hasAttribute(authored))
+          keeps(
+            el,
+            attribute,
+            !value ? null : value === true || mark.presence ? "" : String(value),
+          );
         const role = mark.role?.[String(value)];
         if (role && !el.hasAttribute("role")) keeps(el, "role", role);
         if (role && !el.hasAttribute("aria-label"))
@@ -288,7 +293,7 @@ export function markDeclared(root) {
 // technology.
 // They compose into the element's one quiet span, so independent verbs can name user,
 // report, and restatement origins without three writers fighting over the same seat.
-function quietFacts(el) {
+function quietFacts(el         ) {
   const words = el.hasAttribute(PAGE_PAINT_ATTRIBUTE.restated)
     ? ["rewritten since the decision"]
     : [];
@@ -298,16 +303,16 @@ function quietFacts(el) {
 }
 
 // Say each element's provenance quietly, or take the word away where it has none.
-export function sayQuietFacts(elements) {
+export function sayQuietFacts(elements                   ) {
   for (const el of elements) quietWord(el, quietFacts(el));
 }
 
 // Say the provenance of every element under `root` that wears a mark, as markup arrives:
 // the page at upgrade, a revision's roots, a message.
-export function renderQuiet(root) {
+export function renderQuiet(root       ) {
   // One query a mark: a single attribute's query is answered far faster than one for the
   // three as a selector list, which tests every element against each.
-  const targets = new Set();
+  const targets = new Set         ();
   for (const mark of [
     PAGE_PAINT_ATTRIBUTE.restated,
     PAGE_PAINT_ATTRIBUTE.userOverride,

@@ -1,5 +1,4 @@
-// Compiled from landing.ts by build/typescript.mjs; edit that file.
-/* Landing the user in a thread: which box a reply lands in, and where focus goes
+/* Compiled from landing.ts by build/typescript.mjs; edit that file. */ /* Landing the user in a thread: which box a reply lands in, and where focus goes
    coming back out of one.
 
    `backFrom` and `currentLocationThread` climb the same thread relation, so
@@ -25,6 +24,7 @@ import { seenRect } from "../../dom/geometry.js";
 import {
   focusDestination,
   focused,
+  followingFocus,
   takesLetters,
   blurFocused,
 } from "../../dom/focus.js";
@@ -40,6 +40,7 @@ import { pageScope } from "../../dom/keyboard/register.js";
 import { TEXT_ENTRY } from "../../dom/keyboard/text-entry.js";
 import { beginReplyAt, dismissReplyAt, replyDraftContext } from "./replies.js";
 import { copyTrigger } from "../../transport/copy-control.js";
+import { notice } from "../../transport/notifications.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
 import { userCaret } from "../../dom/native-selection.js";
 import { threadList } from "./state.js";
@@ -53,7 +54,8 @@ import {
 
 export { scrollThreadIntoView } from "./reply-landing.js";
 
-export const threadInput = (node) => threadReplyInput(threadIn(node));
+
+export const threadInput = (node                ) => threadReplyInput(threadIn(node));
 
 // The thread the user writes in from where they are, whole where it is drawn in
 // pieces (selectors.js, `wholeThread`), and its box.
@@ -66,14 +68,14 @@ export const currentLocationThread = () => {
 // Where a box hands the user back, however they reached it: its thread, whole. The
 // climb is `heldThread`'s, the same relation contextual `c` uses when it names a
 // thread. A box standing outside any drawn thread falls through to the page's "let go".
-function backFrom(box) {
+function backFrom(box                )                     {
   const held = threadIn(box);
   return held ? { target: wholeThread(held), line: "back to thread" } : null;
 }
 const backFromBox = () => backFrom(focused());
 // Put the user where a box hands them back: its thread, or the element a reader
 // declares as its whole (selectors.js, `wholeThread`).
-function goBack({ target }) {
+function goBack({ target }             ) {
   if (!target.matches(THREAD)) {
     focusDestination(target, "return");
     scrollIntoView(target, { block: "nearest" });
@@ -137,7 +139,7 @@ pageScope("text entry", {
 // would carry it, by the room the thread's focus ring asks at its foot or by bringing
 // back a head they scrolled above the window. A box the send gave up, as a seat's does
 // to the thread it starts, leaves nothing there to carry.
-function returnToThread(thread) {
+function returnToThread(thread         ) {
   focusThread(thread, "return");
   if (!fitsWhole(thread) && seenRect(thread, new Map())) return;
   const box = threadReplyInput(thread);
@@ -148,7 +150,7 @@ function returnToThread(thread) {
 // the box sent from or the thread a send started, it hands them back as Escape from the
 // box does, keeping the draft's session, which the send's acceptance ends
 // (replies.js). Leaving the card belongs to navigation, not Send.
-export function landSent(node) {
+export function landSent(node         ) {
   const back = backFrom(node);
   if (back) goBack(back);
 }
@@ -156,17 +158,29 @@ export function landSent(node) {
 // The thread whose card the user is on.
 const cardThread = () => focusedThreadTarget();
 // Settlement belongs to the thread, wherever its view places that control.
-const resolutionControl = (thread) =>
+const resolutionControl = (thread                ) =>
   thread ? threadPart(thread, "settlement") : null;
+const resolveControl = (thread                ) => {
+  const control = resolutionControl(thread);
+  return control?.matches(".lf-resolve") ? control : null;
+};
+const reopenControl = (thread                ) => {
+  const control = resolutionControl(thread);
+  return control?.matches(".lf-reopen") ? control : null;
+};
 // So does the press that moves it between its card and the floating panel.
-const movingControl = (thread) => (thread ? threadPart(thread, "move") : null);
+const movingControl = (thread                ) =>
+  thread ? threadPart(thread, "move") : null;
 
 // The message the user is in, by focus or by the caret a click on its words leaves
 // (`userCaret`), else the one `otherwise` picks. The messages stand in the whole of
 // the thread (selectors.js, `wholeThread`), apart from controls a view draws on its
 // own lines, as the panel's view draws Resolve on its head.
-const messageAt = (node) => closestAcross(node, ".lf-msg");
-function messageIn(thread, otherwise) {
+const messageAt = (node                ) => closestAcross(node, ".lf-msg");
+function messageIn(
+  thread                ,
+  otherwise                                                ,
+) {
   if (!thread) return null;
   const whole = wholeThread(thread);
   const caret = userCaret()?.element ?? null;
@@ -177,19 +191,20 @@ function messageIn(thread, otherwise) {
   );
 }
 // A message's copy control of `kind` (messages.js): `copy` or `link`.
-function messageControl(message, kind) {
-  const control = message?.querySelector(`:scope > .lf-msg-head .lf-msg-${kind}`);
+function messageControl(message                            , kind                 ) {
+  const control                                                             =
+    message?.querySelector(`:scope > .lf-msg-head .lf-msg-${kind}`);
   return copyTrigger(control);
 }
 // The Copy of the message the user is in, else of the thread's latest message.
-const messageCopy = (thread) =>
+const messageCopy = (thread                ) =>
   messageControl(
     messageIn(thread, (whole) => [...whole.querySelectorAll(".lf-msg")].at(-1)),
     "copy",
   );
 // The Copy link of the message the user is in, else of the thread's opening message,
 // whose link is the thread's.
-const messageLinkCopy = (thread) =>
+const messageLinkCopy = (thread                ) =>
   messageControl(
     messageIn(thread, (whole) =>
       whole.querySelector(messageWithId(drawnThreadId(whole) ?? "")),
@@ -199,7 +214,7 @@ const messageLinkCopy = (thread) =>
 
 // A box a presentation declares as its thread's reply may stand outside the thread
 // (selectors.js, `threadPart`), so landing in one asks for the box alone.
-export function landInThread(box) {
+export function landInThread(box                ) {
   if (!box) return false;
   // Entering a reply is a focus move, not a navigation step to its thread or passage.
   // Reveal only the writing area: a nearest landing leaves a box already shown where
@@ -218,8 +233,10 @@ export function landInThread(box) {
  * The keys are live wherever the user is at a thread: in it, on the card, the message a
  * click on its words focuses, the quote, a link in a reply; and on the element whose
  * thread a card shows beside it, which is one place with it, as `c` there continues that
- * thread. `r` settles the thread from any of them, and `p` moves it between its card
- * and the floating panel, since a control, a widget, or a text box that owns a letter
+ * thread. `r` resolves an open thread and `R` (`Shift+r`) reopens a resolved one, so a
+ * reflexive `r` on a resolved thread never reopens it and instead notices "Already
+ * resolved" with a Reopen press; `p` moves it between its card and the floating panel,
+ * since a control, a widget, or a text box that owns a letter
  * is walked first. Enter replies only from the card, where no
  * control inside has an Enter of its own to lose; where a resolved thread draws no reply
  * box, as a resolved card doesn't, it reopens the thread into the box instead. The
@@ -229,7 +246,44 @@ export function landInThread(box) {
  * user is in, else on the thread's opening message, so on the thread it copies the
  * thread's link. Absent a thread, the reference describes the open state users first
  * meet. */
-export function declareThreadKeys(threadHere) {
+export function declareThreadKeys(threadHere                      ) {
+  // On a resolved thread, `r` runs ahead of the main thread scope so it never silently
+  // fails or reopens; its notice offers Reopen (`R`) while the thread stays resolved.
+  pageScope("thread", {
+    title: "In a thread",
+    root: focused,
+    when: () => Boolean(reopenControl(threadHere())),
+    at: () => Boolean(reopenControl(threadHere())),
+    rows: [
+      {
+        id: "thread.resolution.already-resolved",
+        touch: false,
+        keys: ["r"],
+        title: "resolve",
+        runFromCommandReference: false,
+        commandReferenceWhen: () => false,
+        run: () => {
+          const thread = threadHere();
+          const reopen = reopenControl(thread);
+          if (!reopen) return;
+          const stands = () => {
+            threadList();
+            return followingFocus(() =>
+              Boolean(reopen.isConnected && reopenControl(threadHere()) === reopen),
+            );
+          };
+          notice("Already resolved", {
+            stands,
+            press: {
+              action: "reopen",
+              command: "thread.resolution.reopen",
+              stands,
+            },
+          });
+        },
+      },
+    ],
+  });
   pageScope("thread", {
     title: "In a thread",
     root: focused,
@@ -260,15 +314,22 @@ export function declareThreadKeys(threadHere) {
           else resolutionControl(thread)?.click();
         },
       },
-      // `r` presses the thread's own Resolve or Reopen, whose command answers it, so the
-      // control's preview names `r` (control-keys.js).
+      // `r` presses Resolve on an open thread and `Shift+r` (`R`) presses Reopen on a
+      // resolved one, so each button's preview and `aria-keyshortcuts` name its own key
+      // (control-keys.js).
       {
-        id: "thread.resolution.toggle",
+        id: "thread.resolution.resolve",
         touch: false,
         keys: ["r"],
-        title: () =>
-          resolutionControl(threadHere())?.matches(".lf-reopen") ? "reopen" : "resolve",
-        control: () => resolutionControl(threadHere()),
+        title: "resolve",
+        control: () => resolveControl(threadHere()),
+      },
+      {
+        id: "thread.resolution.reopen",
+        touch: false,
+        keys: ["Shift+r"],
+        title: "reopen",
+        control: () => reopenControl(threadHere()),
       },
       // `p` presses the thread's press that moves it to Leaf's other place for it, a
       // card's Open in panel or the panel's Show on page, each of which also chooses

@@ -7,7 +7,6 @@ import { under, renderedUnder, shadowHost } from "../../lib/shadow-tree.js";
 import { ThreadView, threadReading } from "./thread-card.js";
 import { HOLDS, authoredSettled, messageReading } from "./messages.js";
 import { MessageAlone } from "./transcript.js";
-import { afterDraw } from "../../readings/effect-root.js";
 import { createReplyView } from "./replies.js";
 import { keeps, keepsHidden } from "../../lib/keeps.js";
 import { generatedElement } from "../../dom/widget-elements.js";
@@ -97,7 +96,7 @@ type MessagePart = PartBase & {
   reading: ReturnType<typeof messageReading>;
   // The thread's notice of what the reader holds back, where this part says it.
   news: HeldThread["news"] | null;
-  draw: () => void;
+  draw: () => Promise<unknown>;
 };
 type ReplyPart = PartBase & {
   kind: "reply";
@@ -165,6 +164,13 @@ export function createPrimaryReader(
   const views = new Map<string, RetainedPart>();
   const destinations = new Map<string, RetainedPart[]>();
   const nativeMessages = new Set<string>();
+  // The pass a release of held news asks for, which settles once that pass has drawn,
+  // before its widgets are prepared, or once it ends without drawing.
+  let nextDraw: PromiseWithResolvers<void> | null = null;
+  const passDrawn = () => {
+    nextDraw?.resolve();
+    nextDraw = null;
+  };
   const held = new HeldNews(
     owner,
     (key) => {
@@ -193,7 +199,13 @@ export function createPrimaryReader(
               )),
       };
     },
-    () => void update().catch(() => {}),
+    () => {
+      const pass = (nextDraw ??= Promise.withResolvers());
+      void update()
+        .catch(() => {})
+        .finally(() => nextDraw === pass && passDrawn());
+      return pass.promise;
+    },
   );
   let shown = new Map<string, HeldThread>();
   // The thread as a whole where the presentation draws one around its parts, as the
@@ -500,7 +512,7 @@ export function createPrimaryReader(
               // Draws the message again, as its rewrite opens or closes, the thread's
               // notice in its head.
               draw() {
-                alone.present(this.reading, this.news);
+                return alone.present(this.reading, this.news);
               },
               dispose: () => alone.retire(),
             };
@@ -577,6 +589,7 @@ export function createPrimaryReader(
     // of the document read no room for its held news beside its first head, its notice
     // standing at the head's start until a later frame moved it to its place
     // (thread-card.js, `#retainHeaderSlot`).
+    const draws: Promise<unknown>[] = [];
     for (const { item, view, reading } of drawing) {
       if (view.kind === "thread") {
         if (item.kind === "thread") {
@@ -601,6 +614,7 @@ export function createPrimaryReader(
         }
         view.present(reading);
         view.commit();
+        draws.push(view.committed());
       } else {
         keeps(view.node, "data-lf-thread", item.thread.id);
         keeps(view.node, "data-lf-attempt", item.thread.root.attempt ?? null);
@@ -612,7 +626,7 @@ export function createPrimaryReader(
         if (view.kind === "message") {
           view.reading = messageModel(item.thread, view.messageKey);
           view.news = notice ? (news ?? null) : null;
-          view.draw();
+          draws.push(view.draw());
         } else {
           if (notice && news) view.notice.set(news);
           keepsHidden(view.notice.node, !notice);
@@ -631,10 +645,11 @@ export function createPrimaryReader(
     // (transcript.js): it becomes the held-news baseline and its presentation can land
     // it before the next frame. Widget preparation is separate readiness; waiting for
     // it cannot postpone what these words already drew.
-    await new Promise<void>((committed) => afterDraw(committed));
+    await Promise.all(draws);
     // The widgets of the messages it drew stand in it, or in the drawing that holds them.
     await authoredSettled();
     drawn();
+    passDrawn();
     const widgets = threadWidgets(readApplication().document.descriptors).filter((id) =>
       renderedUnder(elementById(id), owner),
     );

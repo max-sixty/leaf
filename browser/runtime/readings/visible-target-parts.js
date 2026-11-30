@@ -1,5 +1,4 @@
-// Compiled from visible-target-parts.ts by build/typescript.mjs; edit that file.
-/* One reading of the drawn parts behind a semantic target.
+/* Compiled from visible-target-parts.ts by build/typescript.mjs; edit that file. */ /* One reading of the drawn parts behind a semantic target.
 
    A target with its own box is drawn even when one dimension is zero, as an SVG line is.
    A boxless target such as `display: contents` is drawn through its visible parts.
@@ -12,7 +11,7 @@ import { drawn } from "../dom/focus.js";
 import { shownParts } from "../dom/geometry.js";
 import { skipped } from "../lib/shadow-tree.js";
 
-export function visibleTargetParts(target) {
+export function visibleTargetParts(target         ) {
   if (skipped(target)) return [];
   const parts = shownParts(target, { leaveSkipped: true }).filter(drawn);
   return drawn(target) ? [target, ...parts.filter((part) => part !== target)] : parts;

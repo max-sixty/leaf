@@ -154,7 +154,8 @@ import {
   scrollLimit,
 } from "../../dom/scrolling.js";
 import { signal } from "/vendor/signals-core.js";
-import { render } from "/vendor/lit.js";
+import { Html, Schema } from "/vendor/effect-ui.js";
+import { mountChrome } from "../../readings/effect-root.js";
 import { tick } from "../../state/version-signal.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { spokenSubject } from "../../base/contribution-model.js";
@@ -190,8 +191,9 @@ import { threadKey } from "../../state/thread/model.js";
 import {
   anchorLabel,
   releaseAuthoredUnder,
+  threadHeadingWords,
   threadPassage,
-  viewHeading,
+  viewHeadingNodes,
 } from "../../records/thread/messages.js";
 import { coarsePointer } from "../../base/pointer.js";
 import {
@@ -253,6 +255,26 @@ import { errorOver } from "../../transport/errors.js";
 
 // A margin card's reply box.
 const REPLY_BOX = `.lf-thread-reply ${TEXT_FIELD}`;
+
+// The card's title, which says what the head line over the floating panel's view of the
+// thread says (messages.js, `viewHeadingNodes`), drawn from the words of the thread's
+// heading in one box inside the title the card keeps.
+const ViewHeading = Html.component({
+  name: "ViewHeading",
+  props: Schema.Struct({
+    words: Schema.Struct({
+      pending: Schema.Boolean,
+      name: Schema.String,
+      titled: Schema.Boolean,
+    }),
+  }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) => h.span.children(...viewHeadingNodes(h, h.props.words)),
+});
 // Where a reading region cuts the card, inward from each of its edges.
 const CUT_EDGES = [
   "--lf-cut-top",
@@ -341,6 +363,7 @@ export function createThreadPreview({
   // says over it (`previewItemNode`).
   const previewHead = el("div", "lf-margin-thread-controls");
   const previewTitle = el("h2", "lf-margin-thread-title");
+  const titleView = mountChrome(ViewHeading, previewTitle);
   const previewActions = el("span", "lf-thread-meta-actions");
   previewHead.append(previewTitle, previewActions);
   const previewList = el("div", "lf-margin-preview-list");
@@ -1348,7 +1371,7 @@ export function createThreadPreview({
     // The title says what the floating panel's view of the thread says over it, from
     // the thread as it stands, so a title arriving with news the thread holds shows
     // there at once, as in the panel (panel/floating-panel.js, `VIEWS`, `thread`).
-    render(viewHeading(shownThread), previewTitle);
+    void titleView.draw({ words: threadHeadingWords(shownThread) });
     // The panel's view carries the reply being written along from the closed card
     // (records/thread/replies.js, `carry`).
     previewOpenInPanel.onclick = () => {

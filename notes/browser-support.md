@@ -128,8 +128,9 @@ Left as it is: a resize across the row breakpoint is a rare path, and it costs a
 4.5px gap. Avoiding it would bend the mark's float, which reserves the status band, or
 the floated chips, which align the titles of cards laid across. The gap needs the
 shadow root that #7437 removes. Until then, `CHROMIUM_RESIZE_GAPS` in
-`tests/journeys/test_render_gate.py` lets this one title's box change width by
-up to the space, and nothing else about it, in
+`tests/journeys/test_render_gate.py` lets this one title's box change its width
+(where the title wraps) or its x (where it fits one line, as on macOS) by up to the
+space, and nothing else about it, in
 `test_page_fixture_renders[alert-review]`'s two resize journeys.
 
 Recheck with this page in Playwright's Chromium: read `strong`'s first client rect
@@ -1121,23 +1122,27 @@ handler and an `overflow-anchor: none` animation cancelled in it, as Leaf's
 `holdBox` does. PageDown with no glide passed too. On Linux the bare page passed every copy, and
 Leaf's cases passed 48 of 48 even under `--cpu-throttle 8`.
 
-In Leaf, PageDown pressed while `t`'s walk glides to a thread card lands the glide
-(dom/scrolling.js, `landForKey`) and leaves the key to the browser. On that runner
+In Leaf, PageDown pressed while a walk glides, `t` to a thread card or `m` to an
+obligation, lands the glide (dom/scrolling.js, `landForKey`) and leaves the key to
+the browser. On that runner
 Chromium dropped the step in 3 to 10 of 108 such presses in each dispatch. The
 user's press is then ignored, and a second press steps as usual. Left as it is: the
 press must fall inside the glide's 140ms on a starved machine. A correction would
 mean Leaf stepping the page itself, and a script can't read the native step's
 distance (dom/scrolling.js header). The glide matrix in
-`tests/journeys/navigation/test_reading_place.py` holds the `t`-then-PageDown cases
-in Chromium as a non-strict expected failure. The bare page is
+`tests/journeys/navigation/test_reading_place.py` reports a walk-then-PageDown case
+(`t` or `m`) in Chromium as an expected failure only once its other assertions pass,
+Leaf left the press unprevented, and the press left the page where the walk landed,
+while the press after the landing stepped down past it. The bare page is
 `test_bare_pagedown_steps_after_a_handler_scrolls` in
 `tests/journeys/navigation/test_probe_bare_pagedown.py`, kept out of main at commit
 `85941db3b5a2b848d83266fad570a05d1f35bd7a` on the branch
 `flake/issue-6744-bare-pagedown`. To recheck, put that file on a branch of main and
 dispatch `ci` there with `flake` naming its `focus-flow-probe` and
-`focus-anchored-probe` cases beside Leaf's two `[browser-t-PageDown-*]` cases. A few
-hundred copies of the bare page that all pass, beside Leaf's two cases passing (as
-`xpassed`) in every copy, mean the gap has closed and the mark can go.
+`focus-anchored-probe` cases beside Leaf's `[browser-t-PageDown-*]` and
+`[browser-m-PageDown-*]` cases. A few hundred copies of the bare page that all pass,
+beside Leaf's cases passing with none reported as `xfailed`, mean the gap has closed
+and the expected failure can go.
 
 ### A reveal of an anchored fixed box before the next frame in Chromium
 

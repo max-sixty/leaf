@@ -85,6 +85,7 @@
    the hints just painted. */
 import {
   bindings,
+  commandRoutes,
   commandRun,
   labelOf,
   live,
@@ -122,7 +123,7 @@ import { announce } from "../../transport/notifications.js";
 import { GENERATED, inPage, pageQueryAll } from "../../readings/passages.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 
-import { claimsEsc } from "../../dom/keyboard/scopes.js";
+import { claimsEsc, invoke } from "../../dom/keyboard/scopes.js";
 import { readReaching, saying } from "../../dom/keyboard/control-keys.js";
 import { repaint } from "../../dom/repaint.js";
 import { landGlides } from "../../dom/scrolling.js";
@@ -373,7 +374,14 @@ export function createGoToSequence({
     jump.dataset.lfJump = edge.amount < 0 ? "start" : "end";
     jump.hidden = true;
     jump.addEventListener("mousedown", (event) => event.preventDefault());
-    jump.addEventListener("click", () => goToEdge(edge));
+    // A press runs the edge's command as a press on any command's button does: under
+    // no key, and without the confirmation that answers the key (`confirmKey`).
+    jump.addEventListener("click", () => {
+      const row = GO_TO_SCOPE.rows.find(({ id }) => id === "navigation.page.edge");
+      const route = row && commandRoutes(row).find(({ id }) => id === edge.id);
+      if (row && route)
+        invoke({ id: edge.id, row, entry: { route } }, () => goToEdge(edge), jump);
+    });
     goToJumps.append(jump);
     return { edge, jump };
   });
@@ -799,9 +807,6 @@ export function createGoToSequence({
 
   /** @param {boolean} on */
   function setGoToSequence(on) {
-    // Armed over a control that has claimed Escape, one press would have two owners — the
-    // control's rung and the sequence's cancel — so the sequence refuses to arm there at all.
-    if (on && !goToActive && claimsEsc(focused())) return;
     // The map waits for a still scene, so the glides under way land at once, where the
     // map typed after them would read the page (dom/scrolling.js, `landGlides`); stopped
     // where they stood, `g` pressed as `t` set off left the page short of the thread.
@@ -1080,7 +1085,10 @@ export function createGoToSequence({
     keys: ["g"],
     description: "Show hints for targets, panels and page edges",
     title: "go to",
-    // No `when`: the window this press stands up always holds at least the page's edges.
+    // The window this press stands up always holds at least the page's edges. Armed
+    // over a control that has claimed Escape, one press would have two owners, the
+    // control's rung and the sequence's cancel, so the sequence doesn't arm there.
+    when: () => !claimsEsc(focused()),
     run: () => setGoToSequence(true),
     opens: () => GO_TO_SCOPE,
   };

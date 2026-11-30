@@ -105,6 +105,7 @@ import {
   Command,
   Component,
   Effect,
+  Equal,
   Equivalence,
   Html,
   HtmlCommand,
@@ -142,12 +143,14 @@ import {
   pressAttributes,
   searchFieldMarks,
 } from "/runtime/lib/controls.js";
+import { afterCommit, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { ensureSyntaxLanguage } from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { closestAcross } from "/runtime/lib/shadow-tree.js";
+import { WaInput } from "/runtime/lib/wa-controls.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   applyPatch,
@@ -184,10 +187,10 @@ import type {
   DataTextDocument,
   DataUnifiedDiff,
 } from "../../../browser/types/contract.js";
-import type {
-  OutletContext,
-  OutletTarget,
-} from "../../../browser/runtime/records/thread/surfaces.js";
+
+type ThreadOutlets = NonNullable<Element["threadOutlets"]>;
+type OutletTarget = Parameters<ThreadOutlets>[0][number];
+type OutletContext = Parameters<ThreadOutlets>[1];
 
 // ---------------------------------------------------------------------------
 // Sources: one list of per-file records for every form
@@ -1098,16 +1101,15 @@ async function renderFile(
 // ---------------------------------------------------------------------------
 
 const ElementNode = Schema.instanceOf(HTMLElement);
-const Data = <T>(guard: (value: unknown) => value is T) => Schema.declare(guard);
 const isObject = (value: unknown): value is object =>
   typeof value === "object" && value !== null;
-const UnifiedDiff = Data(
+const UnifiedDiff = Schema.declare(
   (value): value is DataUnifiedDiff => typeof value === "string" || isObject(value),
 );
-const TextDocument = Data(
+const TextDocument = Schema.declare(
   (value): value is DataTextDocument => typeof value === "string" || isObject(value),
 );
-const RenderingSchema = Data((value): value is Rendering => isObject(value));
+const RenderingSchema = strictRef((value): value is Rendering => isObject(value));
 const Note = Schema.Struct({
   node: ElementNode,
   file: Schema.NullOr(Schema.String),
@@ -1528,15 +1530,12 @@ function placeNotes(notes: readonly Note[], entries: readonly Entry[]): NotePlac
 
 const BodyRef = Html.ref("Diff.body", "div");
 const SearchRef = Html.ref("Diff.search", "wa-input");
-const SearchField = Html.customElement({ tag: "wa-input" });
 
 const SEARCH = searchFieldMarks("lf-diff-tools lf-diff-search", {
   name: "diff-search",
   label: "Filter diff files",
   placeholder: "Filter files…",
 });
-
-const noop = () => Component.noop;
 
 // The file node's header: its disclosure's summary, or its metadata row.
 const headerOf = (file: Element) =>
@@ -1808,14 +1807,6 @@ export const ReturnFocus = Command.make(
 // Mounts: what the view's nodes hear and what Leaf reads off the element
 // ---------------------------------------------------------------------------
 
-// Effect UI hands a Mount a later draw's args while it is still patching the nodes, so
-// what reads the drawn nodes waits for that draw to commit, as `Keys` does: `Connect`
-// answers Leaf with the outlets a draw holds and says `lf-layout` for the folds it
-// changed, and `Present` tells the page what a draw shows.
-const afterCommit = Effect.callback<void>((resume) => {
-  queueMicrotask(() => resume(Effect.void));
-});
-
 type Step = { readonly id: number; readonly ready: boolean };
 
 // The gesture behind a step waiting on its destination, captured as the step arrives
@@ -1850,9 +1841,7 @@ const StepHold = Mount.makeStream(
 );
 
 const ParsedFileRef = Schema.NullOr(
-  Data((value): value is ParsedFile => isObject(value)).pipe(
-    Schema.overrideToEquivalence(Equivalence.strictEqual),
-  ),
+  strictRef((value): value is ParsedFile => isObject(value)),
 );
 
 /** Each file the element's declarations read, as the view drew it. */
@@ -2776,7 +2765,7 @@ function tools(h: H, derived: Derived, query: string) {
     when: query === "",
     message: DiffMessage.PressedLeaveFilter(),
   };
-  const field = SearchField(h)
+  const field = WaInput(h)
     .key("search")
     .ref(SearchRef)
     .attrs(SEARCH.attributes)
@@ -2849,7 +2838,7 @@ function files(
         host: props.host,
         source: entry.source,
         index: entry.index,
-        rendering: entry.rendering,
+        rendering: entry.rendering && Equal.byReferenceUnsafe(entry.rendering),
         error: entry.error,
         openAtFirst: entry.openAtFirst,
         preparing: entry.wanted && !entry.current,
@@ -2880,7 +2869,7 @@ function files(
 // its component alone.
 const FileProps = Schema.Struct({
   host: ElementNode,
-  source: Data((value): value is SourceFile => isObject(value)),
+  source: Schema.declare((value): value is SourceFile => isObject(value)),
   index: Schema.Number,
   rendering: Schema.NullOr(RenderingSchema),
   error: Schema.NullOr(Schema.String),

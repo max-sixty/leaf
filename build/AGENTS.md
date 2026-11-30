@@ -9,15 +9,19 @@ files and never run a compiler, and package authors write native JavaScript with
 build. It also holds the kernel compiler (`runtime-bundle.mjs`), which only a prepared
 installation runs, so the tree commits no kernel.
 
-A TypeScript module's edit reaches pages, tests and the kernel once
+A TypeScript module's edit reaches pages, Python tests and the kernel once
 `node build/typescript.mjs` writes its `.js`; the pre-commit hook runs it too, and the
-`.js` is never edited by hand. The first line of a compiled `.js` names its source,
-which tells it from a hand-written one. eslint, knip and dependency-cruiser read the
-compiled `.js`, so fix what they report on it in the `.ts`. A merge or rebase can still
-bring a change to a compiled `.js` from a branch that predates its `.ts`; carry that
-change into the `.ts` before rebuilding, since the rebuild would drop it, and
-`check:browser` names each such `.js`. A panel-row edit reaches
-the first paint once `pnpm run build:browser` draws it.
+`.js` is never edited by hand. `pnpm run test:runtime` reads the `.ts` directly. The
+first line of a compiled `.js` begins with a banner naming its source, which tells it
+from a hand-written one, and every later line stands at its line in the `.ts`.
+eslint and oxfmt read the `.ts` and ignore the compiled `.js`; knip and
+dependency-cruiser read the compiled `.js`, so fix what they report on it in the `.ts`.
+`.gitattributes` and `.rgignore` hide the compiled `.js` and generated vendor bundles
+from GitHub diffs and `rg`; remove a file's exception there when it moves to `.ts`.
+A merge or rebase can still bring a change to a compiled `.js` from a branch that
+predates its `.ts`; carry that change into the `.ts` before rebuilding, since the
+rebuild would drop it, and `check:browser` names each such `.js`. A panel-row edit
+reaches the first paint once `pnpm run build:browser` draws it.
 
 `browser/build.mjs` is the one builder, and its header lists every output and the
 script that writes it. `pnpm run build:browser` type-checks and writes them all;

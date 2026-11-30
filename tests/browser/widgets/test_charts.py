@@ -877,6 +877,9 @@ def test_a_chart_s_place_goes_as_the_pointer_takes_the_reader_to_another_point(
     page.locator("#before").focus()
     page.keyboard.press("Tab")
     expect(chart).to_be_focused()
+    # Focus by Tab puts the reader on the first point, so the step below goes to the
+    # second; its ring says the chart has taken that focus in.
+    expect(chart.locator(".lf-chart-at circle")).to_be_visible()
     render_checks_model.rendered(page)
 
     page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))

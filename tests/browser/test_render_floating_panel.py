@@ -276,9 +276,21 @@ def test_a_send_moves_the_panel_s_view_as_one_stream(browser, serve):
     assert opened[0] > 10, f"the view opened in place: {opened}"
     assert max(opened) - min(opened) < 1, f"the opening view came apart: {opened}"
 
-    write(field(page), "And the mobile cohort too.")
+    write(field(page), "And the mobile cohort too.\nAnd the weekend shift.")
     with sending(page, "the reply"):
         page.keyboard.press("ControlOrMeta+Enter")
+    page.wait_for_function(f"document.querySelectorAll('{turns}').length === 2")
+    rendered(page)
+    bottom_cut = page.evaluate(
+        """() => {
+            const view = document.querySelector('.lf-fp-view[data-lf-route=thread]');
+            const cut = getComputedStyle(view).getPropertyValue('--lf-box-cut').trim().split(/\\s+/);
+            return Number.parseFloat(cut[2] ?? '0') || 0;
+        }"""
+    )
+    assert bottom_cut < 1, (
+        f"the view clipped its bottom above the emptied row: {bottom_cut}"
+    )
     replied = offsets(2)
     assert replied[0] > 10, f"the view grew in place: {replied}"
     assert max(replied) - min(replied) < 1, f"the stream came apart: {replied}"
@@ -315,6 +327,7 @@ def test_a_send_into_a_full_thread_view_starts_where_the_view_stood(browser, ser
     write(field(page), "And the mobile cohort too.\nAnd the weekend shift.")
     settled(page)
     read = """() => [document.querySelector('.lf-fp-title'),
+        document.querySelector('.lf-fp-view[data-lf-route=thread] .lf-thread-jump'),
         ...document.querySelectorAll('.lf-fp-view[data-lf-route=thread] .lf-msg')]
         .map(node => node.getBoundingClientRect().top)"""
     stood = page.evaluate(read)
@@ -324,18 +337,20 @@ def test_a_send_into_a_full_thread_view_starts_where_the_view_stood(browser, ser
     page.wait_for_function(
         "n => document.querySelectorAll('.lf-fp-view[data-lf-route=thread] .lf-msg').length"
         " === n",
-        arg=len(stood),
+        arg=len(stood) - 1,
     )
     rendered(page)
     drawn = page.evaluate(read)
-    # A reading later in the send's rendering, as the user's landing on the view takes,
-    # cancels the motion it carries on from; only the motions still running finish.
+    cancelled = page.evaluate(
+        "() => window.__lfHeld.filter(motion => motion.playState === 'idle').length"
+    )
     page.evaluate(
         "() => window.__lfHeld.splice(0)"
         ".filter(motion => motion.playState !== 'idle')"
         ".forEach(motion => motion.finish())"
     )
     settled(page)
+    assert cancelled == 0, "the send's motion was cancelled and restarted mid-frame"
     assert drawn[: len(stood)] == pytest.approx(stood, abs=1), (stood, drawn)
 
 
@@ -1049,13 +1064,23 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     # Off the field, it says the thread's word before Reply, which isn't Resolved yet.
     page.locator(panel_view("thread")).focus()
     expect(lead(page)).not_to_contain_text("Resolved")
+    expect(page.locator(".lf-floating-panel")).not_to_have_attribute(
+        "data-lf-resolved", ""
+    )
+    expect(page.locator(".lf-fp-field .lf-compose-placeholder-enters")).to_have_text(
+        "Reply…"
+    )
     expect(notice).to_be_visible()
     settled(page)
     assert page.evaluate(SEATS) == seats
     notice.click()
     expect(page.locator(".lf-fp-head .lf-reopen")).to_be_visible()
+    expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-resolved", "")
     # Who resolved it, which Reopen's name says only to a pointer resting on it.
     expect(lead(page)).to_contain_text(re.compile(r"Resolved by \w+"))
+    expect(page.locator(".lf-fp-field .lf-compose-placeholder-enters")).to_have_text(
+        "Reply to reopen…"
+    )
     box.focus()
     expect(words).to_have_text("Reply to reopen…")
     settled(page)
@@ -4142,6 +4167,28 @@ def test_a_pointer_folds_the_panel_from_its_corner(browser, serve):
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
     expect(minimize).to_be_hidden()
     assert page.evaluate("window.invoked") == "panel.floating.fold"
+
+
+def test_enter_in_the_menu_s_search_says_once_which_command_it_ran(browser, serve):
+    """Enter in the menu's search presses the first row it found, which hands the user
+    back the place they had and runs its command: one gesture, said once, as the row's
+    command under Enter."""
+    page = floating(browser, serve(LONG_PAGE, comments=1))
+    panel_menu(page)
+    page.evaluate(
+        """() => {
+          window.said = [];
+          document.addEventListener('lf-command-invoked', ({detail}) =>
+            window.said.push([detail.id, detail.binding ?? null]));
+        }"""
+    )
+    page.keyboard.type("Capture area")
+    rendered(page)
+    page.keyboard.press("Enter")
+    expect(page.locator("html")).to_have_attribute("data-lf-region-capture", "")
+    assert page.evaluate("window.said") == [["capture.region.open", "Enter"]]
+    page.keyboard.press("Escape")
+    expect(page.locator("html")).not_to_have_attribute("data-lf-region-capture", "")
 
 
 def test_obligations_are_answered_where_they_are_read_on_me(browser, serve):

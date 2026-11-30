@@ -1,5 +1,4 @@
-// Compiled from errors-list.ts by build/typescript.mjs; edit that file.
-/* The Errors list, a view of the floating panel (panel/floating-panel.js, `VIEWS`): the
+/* Compiled from errors-list.ts by build/typescript.mjs; edit that file. */ /* The Errors list, a view of the floating panel (panel/floating-panel.js, `VIEWS`): the
    errors the user has met, newest first, each saying what failed and when, with the
    press that recovers from it where it has one, a press that copies it with its context
    where the browser can copy, and one that dismisses it, whose names carry the error,
@@ -17,6 +16,7 @@ import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { pressAttributes } from "../lib/controls.js";
 import { timeOfDay } from "../state/presence.js";
 import { PresentCopy, WaCopyButton } from "../transport/copy-control.js";
+import { menuRow } from "./menu-row.js";
 
 const ErrorRow = Schema.Struct({
   id: Schema.Number,
@@ -34,6 +34,7 @@ const ErrorRow = Schema.Struct({
   live: Schema.Boolean,
 });
 
+
 const ErrorsListProps = Schema.Struct({
   rows: Schema.Array(ErrorRow),
   // What About this page copies to say which page, Leaf and agent session the page
@@ -42,11 +43,14 @@ const ErrorsListProps = Schema.Struct({
   details: Schema.NullOr(Schema.String),
 });
 
+
 const ErrorsListMessage = UiSchema.TaggedEnum({
   PressedRecover: { id: Schema.Number },
   PressedDismiss: { id: Schema.Number },
   PressedDismissAll: {},
 });
+
+
 
 const ErrorsListEvents = UiSchema.TaggedEnum({
   Pressed: { id: Schema.Number },
@@ -54,11 +58,12 @@ const ErrorsListEvents = UiSchema.TaggedEnum({
   Dismissed: { id: Schema.NullOr(Schema.Number) },
 });
 
+
 // What a copied error says, for whoever the user hands it to, a person or an agent:
 // the error, when, on which revision and from which stack it was raised, then the
 // page's details. The page's link stays out, since it grants access to every page on
 // this machine.
-const report = (row, details) =>
+const report = (row          , details        ) =>
   [
     [
       `Leaf error: ${row.message}`,
@@ -69,7 +74,7 @@ const report = (row, details) =>
     details,
   ].join("\n\n");
 
-const ErrorView = (h, row, details) => {
+const ErrorView = (h   , row          , details               ) => {
   const at = timeOfDay(row.at);
   const named = `${row.message}, ${at}`;
   return h.div
@@ -134,13 +139,10 @@ export const ErrorsList = Html.component({
       rows.length > 1
         ? [
             h.hr.class("lf-fp-rule"),
-            h.button
-              .attrs(pressAttributes("row", "lf-fp-item"))
-              .on("click", ErrorsListMessage.PressedDismissAll())
-              .children(
-                h.span.class("lf-fp-label lf-row-main").children("Dismiss all"),
-                h.span.class("lf-fp-end lf-row-end"),
-              ),
+            menuRow(h, "Dismiss all").on(
+              "click",
+              ErrorsListMessage.PressedDismissAll(),
+            ),
           ]
         : [],
     );

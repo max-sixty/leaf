@@ -212,8 +212,9 @@ import {
 import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
 import { reveal } from "../dom/widget-elements.js";
-import { afterDraw, mountChrome } from "../readings/effect-root.js";
+import { mountChrome } from "../readings/effect-root.js";
 import { ErrorsList } from "./errors-list.js";
+import { VersionsList } from "./versions-list.js";
 import { el } from "../lib/elements.js";
 import { offeredAction } from "../lib/controls.js";
 import { actionTemplate, iconTemplate } from "../lib/icons.js";
@@ -313,6 +314,7 @@ import {
   tellDraft,
 } from "../records/drafts.js";
 import { textField } from "../annotations/composing/text-field.js";
+import { hint } from "../annotations/composing/field-frame.js";
 import {
   draftOf,
   standsAtItsBox,
@@ -1152,8 +1154,9 @@ export function createFloatingPanel({
   const status = () => statusReading() ?? CONNECTING;
   // Words drawn in their speakers' faces (base/voice.js), where the agent's sentence alone
   // carries response identity. Its renderer ref registers and retires that exact node
-  // with the shared exposure owner, wherever status stands: the field's placeholder
-  // slot, the menu, or the folded leaf's peek.
+  // with the shared exposure owner. This Lit form stands only while the panel's own Lit
+  // menu draws the status; the field's placeholder and the leaf's preview take the
+  // Effect UI form below (`statusNodes`).
   /** @param {import("../state/activity-words.js").Words} words */
   const statusParts = (words) =>
     [words].flat().map((part) => {
@@ -1179,11 +1182,12 @@ export function createFloatingPanel({
         >${part.text}</span
       >`;
     });
-  // The same words as the leaf's preview draws them, with its face's builder, the
-  // agent's sentence on a node whose exposure reports as the panel's own does.
-  /** @param {import("../state/activity-words.js").Words} words
-   * @returns {import("../base/preview-declaration.js").Draw} */
-  const previewedStatus = (words) => (h) =>
+  // The same words as an Effect UI view draws them, as the leaf's preview and the
+  // field's placeholder do, the agent's sentence on a node whose exposure reports as the
+  // panel's own does.
+  /** @param {import("/vendor/effect-ui.js").Html.H<never>} h
+   * @param {import("../state/activity-words.js").Words} words */
+  const statusNodes = (h, words) =>
     [words].flat().flatMap((part) =>
       typeof part === "string" || !part.source
         ? voicedNodes(h, part)
@@ -1205,8 +1209,8 @@ export function createFloatingPanel({
               .children(part.text),
           ],
     );
-  // Each node of the agent's sentence is observed while the preview draws it, and let
-  // go as it stops.
+  // Each node of the agent's sentence is observed while a view draws it, and let go as
+  // it stops.
   const ObserveFeedback = Mount.make(
     "FloatingPanel.observeFeedback",
     {
@@ -1345,6 +1349,9 @@ export function createFloatingPanel({
   /** @param {HeldWords} words */
   const heldText = (words) =>
     words.map((part) => (typeof part === "string" ? part : part.key)).join("");
+  // The held keys as chips among Leaf's words. This Lit form stands only while the
+  // panel's own Lit mode chip and peek draw them; the field's placeholder takes the
+  // Effect UI form (`fieldHint`).
   /** @param {HeldWords} words */
   const heldParts = (words) =>
     words.map((part) =>
@@ -1499,10 +1506,13 @@ export function createFloatingPanel({
   // The thread's word is the one its view draws (`drawn`), held news included, as its
   // Resolve says it. The stance the user is in stands in the mode chip, beside its ✕
   // (`panelTemplate`).
+  // The editor draws it from its data (`leadNodes`); null, where the field says no
+  // turn, draws nothing.
   /** @param {string | null} key @param {Element | null} input
-   * @param {import("../records/thread/thread-card.js").DrawnThread} drawn */
+   * @param {import("../records/thread/thread-card.js").DrawnThread} drawn
+   * @returns {import("../records/composition-input.js").Hint | null} */
   function turnLead(key, input, drawn) {
-    if (fieldReading(key, input).says !== "turn") return "";
+    if (fieldReading(key, input).says !== "turn") return null;
     const thread = threadByKey(key);
     const { walk } = statusContextReading();
     const position = !walk
@@ -1516,9 +1526,35 @@ export function createFloatingPanel({
     const away = Boolean(position) && !currentLocationIn(host);
     const settled = drawn.resolvedBy ? leafSays(drawn.resolvedBy) : RESOLVED;
     const word = away ? null : drawn.resolved ? settled : drawn.attention?.word;
-    if (!word) return position && voiced(leafSays(position));
-    return voiced([word, ...(position ? [leafSays(` · ${position}`)] : [])]);
+    const lead = !word
+      ? position && leafSays(position)
+      : [word, ...(position ? [leafSays(` · ${position}`)] : [])];
+    return lead ? hint(leadNodes, lead) : null;
   }
+  // The words a hint says, as its editor draws them from the hint's data (`fieldHint`,
+  // `turnLead`): each drawing is one function for the panel's life, so a paint that
+  // gives equal data draws nothing.
+  /** @type {import("../records/composition-input.js").HintView<import("../state/activity-words.js").Words>} */
+  const leadNodes = (h, lead) => voicedNodes(h, lead);
+  /** @type {import("../records/composition-input.js").HintView<HeldWords>} */
+  const heldNodes = (h, held) => {
+    /** @type {(string | import("@effect/ui").View.Content<never>)[]} */
+    const nodes = [];
+    for (const part of held)
+      if (typeof part === "string") nodes.push(...statusNodes(h, leafSays(part)));
+      else nodes.push(h.kbd.class("lf-key-badge lf-held-key").children(part.key));
+    return nodes;
+  };
+  /** @type {import("../records/composition-input.js").HintView<{standing: readonly (string | import("../base/voice.js").Said)[], rest: import("../state/activity-words.js").Words}>} */
+  const standingNodes = (h, { standing, rest }) => [
+    standing.length
+      ? h.span
+          .key("standing")
+          .class("lf-fp-standing")
+          .children(...statusNodes(h, standing))
+      : null,
+    ...statusNodes(h, rest),
+  ];
   // What the focused field says: the word it says at rest, as every comment box does
   // with the caret in, which the user chose over naming where the
   // words go, which a box beside its target or in its card repeats and cuts short. A
@@ -1544,28 +1580,25 @@ export function createFloatingPanel({
     return wordsText(words);
   }
   // The empty words drawn as parts in the editor's light tree, in their speakers'
-  // faces, where the status's exposure registers the agent's sentence (`statusParts`)
+  // faces, where the status's exposure registers the agent's sentence (`statusNodes`)
   // and the field's preview reads which words the field cuts (`pageEditor`), neither of
-  // which reaches the native placeholder inside the editor's closed tree. Null, for no
-  // words, leaves the native placeholder.
+  // which reaches the native placeholder inside the editor's closed tree: held keys as
+  // chips, or the status, with where the user stands drawn apart before it, so the ink
+  // a status that asks wears stays the status's (floating-panel.css). The editor draws
+  // them from their data (`heldNodes`, `standingNodes`). Null, for no words, leaves the
+  // native placeholder.
   /** @param {string | null} key @param {Element | null} input
-   * @param {import("../records/thread/thread-card.js").DrawnThread | null} [drawn] */
+   * @param {import("../records/thread/thread-card.js").DrawnThread | null} [drawn]
+   * @returns {import("../records/composition-input.js").Hint | null} */
   function fieldHint(key, input, drawn = null) {
     const { says, words, lead } = fieldReading(key, input, drawn);
     const held = heldWords.value;
-    if (says === "held" && held) return heldParts(held);
+    if (says === "held" && held) return hint(heldNodes, held);
+    if (!wordsText(words)) return null;
     const parts = [words].flat();
-    // Where the user stands, before the status, is drawn apart from it, so the ink a
-    // status that asks wears stays the status's (floating-panel.css).
-    if (says === "status" && lead.length)
-      return standingParts(lead, parts.slice(lead.length));
-    return wordsText(words) ? standingParts([], parts) : null;
+    const standing = says === "status" ? lead : [];
+    return hint(standingNodes, { standing, rest: parts.slice(standing.length) });
   }
-  // One template with or without a stance's lead, so a stance coming or going
-  // updates the status's nodes in place rather than rebuilding equal ones.
-  /** @param {readonly (string | import("../base/voice.js").Said)[]} lead @param {import("../base/voice.js").Words} rest */
-  const standingParts = (lead, rest) =>
-    html`${lead.length ? html`<span class="lf-fp-standing">${statusParts(lead)}</span>` : nothing}${statusParts(rest)}`;
   // The page's own editor: the field where no thread is open.
   /** @type {{box: HTMLDivElement, input: ReturnType<typeof textField>, sync: () => void} | null} */
   let general = null;
@@ -1679,7 +1712,7 @@ export function createFloatingPanel({
           hintLead: (drawn) => turnLead(key, replyInput(), drawn),
           // A notice passing over the thread's field offers its press at the field's
           // end, as over the page's (field-readings.js, `end`).
-          enters: () => fieldReading(key, replyInput()).end,
+          enters: (drawn) => fieldReading(key, replyInput(), drawn).end,
           closed: stanceHolds,
           cornerAtRest: () => false,
           accessibleName: () => `Reply to ${threadTitle(key)}`,
@@ -2048,6 +2081,7 @@ export function createFloatingPanel({
   /**
    * @typedef {{
    *   drawn: boolean,
+   *   resolved: boolean | null,
    *   room: number | null,
    *   rewriting: boolean,
    *   pressed: {
@@ -2060,12 +2094,13 @@ export function createFloatingPanel({
    *   seatHeights: Map<string, number>,
    *   menuSeats: { key: string, draw: (gone: boolean) => unknown }[] | null,
    *   menuLines: { summary: number, explain: number } | null,
-   *   views: Map<string, {node: Element, root: {setProps: (props: any) => void}, close: () => void}>,
+   *   views: Map<string, {node: Element, view: import("../readings/effect-root.js").ChromeView<any, any>}>,
    * }} Opening
    */
   /** @returns {Opening} */
   const freshOpening = () => ({
     drawn: false,
+    resolved: null,
     room: null,
     rewriting: false,
     pressed: null,
@@ -2079,6 +2114,8 @@ export function createFloatingPanel({
     views: new Map(),
   });
   let opening = freshOpening();
+  // Whether the paint under way gave a standing drawn view new props (`drawnView`).
+  let redrawn = false;
   // A view Effect UI draws, mounted into a node of its own as its opening first draws it
   // and given its props at each paint after, which stands in the stage where the view's
   // Lit template stood. Each lasts as long as its opening (`transition`). This is how a
@@ -2087,15 +2124,14 @@ export function createFloatingPanel({
   /** @param {string} name @param {any} component @param {unknown} props
    * @param {(event: any) => void} onEmit */
   function drawnView(name, component, props, onEmit) {
-    const kept = opening.views.get(name);
-    if (kept) {
-      kept.root.setProps(props);
-      return kept.node;
-    }
-    const node = document.createElement("div");
-    const { root, close } = mountChrome(component, props, node, { onEmit });
-    opening.views.set(name, { node, root, close });
-    return node;
+    let kept = opening.views.get(name);
+    if (!kept) {
+      const node = document.createElement("div");
+      kept = { node, view: mountChrome(component, node, { onEmit }) };
+      opening.views.set(name, kept);
+    } else redrawn = true;
+    void kept.view.draw(props);
+    return kept.node;
   }
 
   // ---------- navigation ----------
@@ -2780,7 +2816,7 @@ export function createFloatingPanel({
     const changed =
       (before ? routeKey(before) : null) !== (after ? routeKey(after) : null);
     if (changed) {
-      for (const view of opening.views.values()) view.close();
+      for (const { view } of opening.views.values()) view.close();
       opening = freshOpening();
     }
     // Taking the panel away from a thread ends the editing session of its reply, as a
@@ -2874,8 +2910,8 @@ export function createFloatingPanel({
   // knows before pressing that it leads further rather than acting.
   /** @param {unknown} label @param {unknown} end @param {(event: MouseEvent) => unknown} press
    * @param {{urgent?: boolean, disabled?: boolean, role?: string | null, row?: string | null,
-   * key?: string | null, command?: string | null, opens?: boolean, title?: string | null,
-   * current?: boolean}} [options] */
+   * key?: string | null, command?: string | null, opens?: boolean, title?: string | null}}
+   * [options] */
   const menuItem = (
     label,
     end,
@@ -2888,7 +2924,6 @@ export function createFloatingPanel({
       command = null,
       opens = false,
       title = null,
-      current = false,
     } = {},
   ) =>
     html`<button
@@ -2898,7 +2933,6 @@ export function createFloatingPanel({
       data-lf-command=${command ?? nothing}
       .lfPreview=${() => (title ? { detail: [title] } : null)}
       ${offeredAction("row", "lf-fp-item")}
-      aria-current=${current ? "location" : nothing}
       ?disabled=${disabled}
       ?data-lf-urgent=${urgent}
       ?data-lf-opens=${opens}
@@ -3173,17 +3207,9 @@ export function createFloatingPanel({
       .filter((entry) => groupOf(entry) === group && listed(entry))
       .map(rowFor);
   }
-  // Where the agent's latest save failed its check, first what the check found, which
-  // its error points here to read (features/version.js, `holdFailedSave`); then the versions
-  // the picker lists, each a press that travels there and says the note its stamp gave
-  // it after its name, cut to the row and whole on hover, or whole under the name for a
-  // pointer that can't hover (floating-panel.css). A column at the rows' end
-  // holds Compare (or Hide for the active comparison base) where the picker offers it and
-  // Showing for the version shown, so the two words line up. Showing stands outside the
-  // press, as Compare does, over the row's end; the press carries it as `aria-current`.
-  // Versions opens at the version it offers to compare with (features/version.js,
-  // `selection.offered`), else at the version shown, the row marked `data-lf-at`.
-  /** @param {ReturnType<typeof versionsReading>["rows"][number]} entry */
+  // A version the user chose, by its row, its number or the menu's search, shows once
+  // the panel is put away.
+  /** @param {Parameters<typeof versionPicker.activate>[0]} entry */
   const showVersion = (entry) => putAwayThen(() => versionPicker.activate(entry));
   // Each row of Versions is named by the version it is (`rowKey`), so the row the
   // user stood on comes back as they left it (records/history.js), whichever versions the list
@@ -3191,77 +3217,42 @@ export function createFloatingPanel({
   /** @param {ReturnType<typeof versionsReading>["rows"][number]} entry */
   const versionKey = (entry) =>
     `${entry.version === null ? "draft" : "version"}:${entry.revision}`;
-  /** @param {ReturnType<typeof versionsReading>["rows"][number]} entry
-   * @param {ReturnType<typeof versionsReading>["selection"]} selection */
-  function comparePress(entry, selection) {
-    const active = selection.on && selection.base === entry.revision;
-    return html`<button
-      type="button"
-      tabindex="-1"
-      data-lf-key=${`compare:${versionKey(entry)}`}
-      ${offeredAction("word", "lf-fp-compare")}
-      aria-pressed=${String(active)}
-      aria-label=${active ? `Hide changes since ${entry.name}` : `Compare with ${entry.name}`}
-      @click=${() => putAwayThen(() => versionPicker.compare(entry.version))}
-    >
-      <span data-lf-room="Compare"><span>${active ? "Hide" : "Compare"}</span></span>
-    </button>`;
-  }
+  // Versions (panel/versions-list.js) as the picker reads now. It opens at the version
+  // it offers to compare with (features/version.js, `selection.offered`), else at the
+  // version shown.
   function versionsList() {
-    const { rows: versions, picker, selection, latest } = versionsReading();
-    /** @param {(typeof versions)[number]} entry */
-    const opensAt = (entry) =>
-      selection.offered === null
-        ? entry.current
-        : entry.comparable && entry.revision === selection.offered;
-    return html`
-      ${
-        latest.failed
-          ? html`<div class="lf-fp-failed">
-              <b>${latest.label}</b>
-              <p class="lf-fp-failed-error" data-lf-scroll>${latest.error}</p>
-            </div>`
-          : nothing
-      }
-      <div class="lf-fp-versions lf-rows">
-        ${repeat(
-          versions,
-          versionKey,
-          (entry) =>
-            html`<div
-              class="lf-fp-version"
-              ?data-lf-current=${entry.current}
-              ?data-lf-at=${opensAt(entry)}
-            >
-              ${menuItem(
-                html`${entry.name}${
-                  entry.note
-                    ? html` <span
-                        class="lf-fp-note"
-                        .lfPreview=${() => ({ name: entry.note })}
-                        >${entry.note}</span
-                      >`
-                    : nothing
-                }`,
-                nothing,
-                () => showVersion(entry),
-                { current: entry.current, key: versionKey(entry) },
-              )}${
-                entry.current
-                  ? html`<span class="lf-fp-showing" aria-hidden="true">Showing</span>`
-                  : nothing
-              }${entry.comparable ? comparePress(entry, selection) : nothing}
-            </div>`,
-        )}
-      </div>
-      ${
-        versions.length
-          ? nothing
-          : html`<p class="lf-rows-empty">Showing ${picker.token}</p>`
-      }
-    `;
+    const { rows, picker, selection, latest } = versionsReading();
+    return drawnView(
+      "versions",
+      VersionsList,
+      {
+        failed: latest.failed
+          ? { label: latest.label ?? "", error: latest.error ?? "" }
+          : null,
+        rows: rows.map((entry) => ({
+          key: versionKey(entry),
+          version: entry.version,
+          active: entry.active,
+          name: entry.name,
+          note: entry.note,
+          current: entry.current,
+          at:
+            selection.offered === null
+              ? entry.current
+              : entry.comparable && entry.revision === selection.offered,
+          comparable: entry.comparable,
+          comparing: selection.on && selection.base === entry.revision,
+        })),
+        token: picker.token,
+      },
+      heardVersions,
+    );
   }
-
+  /** @param {import("./versions-list.js").VersionsListEvents} event */
+  function heardVersions(event) {
+    if (event._tag === "RequestedShow") showVersion(event);
+    else putAwayThen(() => versionPicker.compare(event.version));
+  }
   // The errors the user has met, which the Errors list draws (panel/errors-list.js) from
   // the errors it opened with, each as it stands now, with what a copy adds after each:
   // what About this page copies to say which page, Leaf and agent session the page runs
@@ -5367,6 +5358,14 @@ export function createFloatingPanel({
         paint();
       });
   }
+  // Whether the open thread view is drawn as resolved, mirrored onto the panel and its
+  // box-motion ground so both wear the recessed settled surface together (floating-panel.css).
+  /** @param {boolean} resolved */
+  function markResolved(resolved) {
+    const value = resolved ? "" : null;
+    keeps(host, "data-lf-resolved", value);
+    keeps(ground, "data-lf-resolved", value);
+  }
   // Drawing a thread completes only the navigation intent it began with, in the opening
   // and outlet it drew. The thread reads its own news and its own answer.
   /** @param {ReturnType<typeof readThreads>["threads"][number]} thread @param {HTMLElement} view @param {HTMLElement} outlet
@@ -5376,6 +5375,8 @@ export function createFloatingPanel({
     const drawing = opening;
     return () => {
       if (opening !== drawing || outlet !== viewContents()?.outlet) return;
+      opening.resolved = Boolean(thread.resolved);
+      markResolved(opening.resolved);
       if (intent && landing === intent && thread.key === intent.key) {
         landing = null;
         if (intent.end) scrollToEnd(view);
@@ -5404,6 +5405,9 @@ export function createFloatingPanel({
     keeps(host, "data-lf-search", searchModeOf(search) || null);
     keeps(host, "data-lf-rest", folded ? "mark" : "row");
     keeps(host, "data-lf-open", top ? top.view : null);
+    markResolved(
+      top?.thread ? (opening.resolved ?? Boolean(threadOf(top)?.resolved)) : false,
+    );
     // Capture native focus before Lit commits the next view and editor.
     const heldView = shownView();
     const focusHold = heldView
@@ -5449,12 +5453,17 @@ export function createFloatingPanel({
 
     // Geometry, native focus and reading regions consume the committed tree.
     for (const copy of copyItems.values()) if (!copy.isConnected) copy.remove();
-    if (focusHold && focusHold.view === shownView()) {
-      focusHold.restore?.(focusHold.view);
-      // A view Effect UI draws (`drawnView`) draws its new props a microtask later, so
-      // the hold puts the user back again once that draw commits.
-      if (opening.views.size) afterDraw(() => focusHold.restore?.(focusHold.view));
-    }
+    // A view Effect UI draws (`drawnView`) commits its first draw as it mounts and the
+    // props a later paint gives it in Effect UI's flush, so where this paint gave a
+    // standing one new props, the hold puts the user back, and the rows take their one
+    // stop, once that draw commits, unless the view has gone by then.
+    const settles = redrawn;
+    redrawn = false;
+    const restoreHold = () => {
+      if (focusHold && focusHold.view === shownView())
+        focusHold.restore?.(focusHold.view);
+    };
+    if (!settles) restoreHold();
     drawing.drawn = true;
     regionViews();
     const contents = viewContents();
@@ -5465,22 +5474,36 @@ export function createFloatingPanel({
         for (const box of [contents.outlet, contents.view]) fit.observe(box);
       fitted = outlet;
     }
-    const listed = roveTargets();
     const declaredAt = top ? viewOf(top).at : undefined;
     // A notice's landing outranks the focused row, so its paint stands the walk on the
     // landing in one write; `showJoined` then moves focus there where it stood in the
-    // list or on the notice.
-    rove(
-      listed,
-      listed.find((row) => {
-        const key = row.dataset.lfKey;
-        return key !== undefined && landingKeys?.has(key);
-      }) ??
-        listed.find((row) => row === focused()) ??
-        listed.find((row) => row.getAttribute("tabindex") === "0") ??
-        (declaredAt ? listed.find((row) => row.matches(declaredAt)) : undefined) ??
-        listed[0],
-    );
+    // list or on the notice. The walk may wait for a draw, so it keeps the landing this
+    // paint was given rather than reading `landingKeys`, which `showJoined` clears.
+    const landing = landingKeys;
+    const roveRows = () => {
+      const listed = roveTargets();
+      rove(
+        listed,
+        listed.find((row) => {
+          const key = row.dataset.lfKey;
+          return key !== undefined && landing?.has(key);
+        }) ??
+          listed.find((row) => row === focused()) ??
+          listed.find((row) => row.getAttribute("tabindex") === "0") ??
+          (declaredAt ? listed.find((row) => row.matches(declaredAt)) : undefined) ??
+          listed[0],
+      );
+    };
+    const painted = opening;
+    if (!settles) roveRows();
+    else
+      void Promise.all(
+        [...painted.views.values()].map(({ view }) => view.committed()),
+      ).then(() => {
+        if (opening !== painted) return;
+        restoreHold();
+        roveRows();
+      });
     if (leavesReply && hadEditorFocus && !search) focusDestination(leaf, "return");
     if (caretLands) {
       caretToField = false;
@@ -5630,10 +5653,18 @@ export function createFloatingPanel({
       };
     if (passing()) return false;
     const fold = commandSteps(FOLD);
+    // The status as the preview reads it now, which its drawing keeps however late it
+    // draws.
+    const explained = status().explanationParts;
     return {
       name: "Unfold Leaf",
       keys: fold.length ? [fold] : [],
-      detail: [counts, pagePresented() && previewedStatus(status().explanationParts)],
+      detail: [
+        counts,
+        pagePresented() &&
+          ((/** @type {import("/vendor/effect-ui.js").Html.H<never>} */ h) =>
+            statusNodes(h, explained)),
+      ],
     };
   }
   // What stands open above the row, the menu as any view, is a step of the page's Escape,

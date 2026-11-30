@@ -1,5 +1,4 @@
-// Compiled from addressable-names.ts by build/typescript.mjs; edit that file.
-/* What the chrome calls an addressable element: the words it says
+/* Compiled from addressable-names.ts by build/typescript.mjs; edit that file. */ /* What the chrome calls an addressable element: the words it says
  * (`addressableSays`), the name the authoring contract gives it (`addressableName`),
  * the element a heading titles by that contract (`titledElement`), the label every
  * surface shows for it away from the page (`addressableLabel`), and the word and label
@@ -19,7 +18,7 @@ import { excerptWords } from "../lib/words.js";
 // The label is rooted at the addressable and reads its authored words. Generated annotation
 // chrome is excluded by the same passage reader used for anchor resolution. Display
 // surfaces constrain these complete words to their available space.
-export function addressableSays(addressable) {
+export function addressableSays(addressable                            ) {
   if (!addressable) return "";
   return addressable.lfSays?.() || elementReading(addressable);
 }
@@ -55,14 +54,14 @@ const SECTIONS = "section, article";
  * long as the piece of the page reading the element stands in (passages.js,
  * `readsElement`), as an element's words are: a label asked again on every pass, or a
  * preview climbing past a long run of paragraphs, reads them once. */
-export const leadingTitle = (container) =>
+export const leadingTitle = (container         )                 =>
   registered(container) ? null : openingTitleKept(container);
-const openingTitleKept = keptEach((container) => {
+const openingTitleKept = keptEach((container         ) => {
   readsElement(container);
   return openingTitle(container);
 });
-function openingTitle(element) {
-  const child = (selector) =>
+function openingTitle(element         )                 {
+  const child = (selector        ) =>
     [...element.children].find(
       (node) => node.matches(selector) && !uiInside(node, element),
     ) ?? null;
@@ -78,9 +77,9 @@ function openingTitle(element) {
   return null;
 }
 // Whether the registry registers the element, as it does each widget.
-const registered = (element) => registeredTag(element.localName);
+const registered = (element         ) => registeredTag(element.localName);
 /** Whether the registry registers elements of `tag`, as it does each widget's. */
-export const registeredTag = (tag) =>
+export const registeredTag = (tag        ) =>
   isElementName(tag) && Object.hasOwn(registry, tag);
 // The element a heading titles: the outermost one it names by the rule above, its
 // hgroup and the section or article that opens with it; or else the heading itself.
@@ -94,7 +93,7 @@ export const registeredTag = (tag) =>
 // and rank anywhere around the heading, so a `div`, a page's column or a section
 // wrapping a question takes a title its author never gave it, and answering needs the
 // document's whole outline.
-export function titledElement(heading) {
+export function titledElement(heading         )          {
   let titled = heading;
   for (let at = heading.parentElement; at; at = at.parentElement)
     if (leadingTitle(at) === heading) titled = at;
@@ -102,31 +101,32 @@ export function titledElement(heading) {
   return titled;
 }
 /** The heading that titles `element` (`titledElement`), or null. */
-export function titlingHeading(element) {
+export function titlingHeading(element         )                 {
   const title = leadingTitle(element);
   return title?.matches(HEADING) ? title : null;
 }
 // The title a widget's `label` attribute holds, such as a tab's: the one attribute
 // that names its element on every widget that takes it (`$attributes`, Python's
 // `registry.contract.NAME_ATTRIBUTE`).
-function declaredName(element) {
+function declaredName(element         ) {
   return (registered(element) && element.getAttribute("label")?.trim()) || "";
 }
+
 
 // Where a name comes from: an attribute's words, or an element whose words, in the
 // `named` reading, are the name. A reader that reads names as something else draws
 // them, as a preview reads them as the page draws them, reads the same source.
-const namingWords = (naming) =>
+const namingWords = (naming               )         =>
   !naming ? "" : "words" in naming ? naming.words : elementReading(naming.by, "named");
 // What `addressableName` reads, by the rule above: its declared attribute, else its
 // leading title.
-function addressableNaming(element) {
+function addressableNaming(element         )                {
   const declared = declaredName(element);
   if (declared) return { words: declared };
   const title = leadingTitle(element);
   return title && elementReading(title, "named") ? { by: title } : null;
 }
-export const addressableName = (element) =>
+export const addressableName = (element                            ) =>
   element ? namingWords(addressableNaming(element)) : "";
 
 // What the chrome calls an element away from it: an On Me row, a Page Map heading,
@@ -142,19 +142,21 @@ export const addressableName = (element) =>
 // nothing: empty, and the caller says the element's word (`addressableWord`), which it
 // usually shows beside this anyway.
 export const LABEL_WORDS = 60;
-const captionNaming = (element) => {
+const captionNaming = (element         )                => {
   const caption = captionOf(element);
   return caption && elementReading(caption, "named") ? { by: caption } : null;
 };
 // An element's own caption, kept as its words are (passages.js, `readsElement`).
-const captionOf = keptEach((element) => {
+const captionOf = keptEach((element         ) => {
   readsElement(element);
   return [...element.children].find(
     (child) => child.matches("figcaption, caption") && !uiInside(child, element),
   );
 });
 // A form control's caption is its <label>.
-function accessibleNaming(element) {
+function accessibleNaming(
+  element                                                             ,
+)                {
   const label = element.getAttribute("aria-label")?.trim();
   if (label) return { words: label };
   const labelled = element.labels?.[0];
@@ -162,19 +164,20 @@ function accessibleNaming(element) {
   const alt = element.alt?.trim();
   return alt ? { words: alt } : null;
 }
-export const accessibleName = (element) => namingWords(accessibleNaming(element));
+export const accessibleName = (element         ) =>
+  namingWords(accessibleNaming(element));
 // The name an element has itself, before any holder lends it one, and where it comes
 // from.
-export const ownNaming = (element) =>
+export const ownNaming = (element         )                =>
   addressableNaming(element) ?? captionNaming(element) ?? accessibleNaming(element);
-export const ownName = (element) => namingWords(ownNaming(element));
-const saysItself = (element) =>
+export const ownName = (element         ) => namingWords(ownNaming(element));
+const saysItself = (element         ) =>
   element.matches(TEXT_BLOCK) ||
   element.lfSays?.() ||
   [...element.childNodes].some(
     (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
   );
-export function addressableLabel(element) {
+export function addressableLabel(element                            ) {
   if (!element) return "";
   const own = ownName(element);
   if (own) return own;
@@ -195,9 +198,9 @@ export function addressableLabel(element) {
 // holder too, is records/thread/placement.js's `partOver`. The page's column is `main`, beside the
 // body's other content; a name its author gives it, such as an `aria-label`, names the
 // page, not each unnamed element in it.
-function holderNaming(element) {
+function holderNaming(element         )                {
   const scope = authoredScope(element);
-  const column = (at) => at.localName === "main" && at.parentElement === scope;
+  const column = (at         ) => at.localName === "main" && at.parentElement === scope;
   for (let at = upFrom(element); at && at !== scope && !column(at); at = upFrom(at)) {
     const naming = ownNaming(at);
     if (naming) return naming;
@@ -206,7 +209,7 @@ function holderNaming(element) {
 }
 
 // A thread's § coordinate and the visual-action picker both show it.
-export const sectionLabel = (addressable) =>
+export const sectionLabel = (addressable                            ) =>
   [addressableWord(addressable), addressableLabel(addressable)]
     .filter(Boolean)
     .join(" · ");

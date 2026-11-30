@@ -50,6 +50,9 @@ leaf-text.lf-fab-input,
   font: var(--lf-font-message);
   color: var(--lf-ink);
 }
+.lf-msg-body {
+  color: var(--lf-msg-ink, var(--lf-ink));
+}
 /* A message runs to the width of the box that holds it, a card, a seat or the
      floating panel, which sets the limit: a thread is all messages, so its box is
      already sized for reading them. Rejected (the user's call): the column's measure,

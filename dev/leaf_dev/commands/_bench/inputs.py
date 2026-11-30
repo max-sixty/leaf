@@ -1169,6 +1169,15 @@ def dismiss_errors(tab: Tab) -> None:
     put_away_panel(tab)
 
 
+def aim_at_versions(tab: Tab) -> Goals:
+    """Open the leaf's menu afresh and rest the pointer on its Versions row, so the
+    reading times the press: the page's versions listed."""
+    put_away_panel(tab)
+    open_menu(tab.page)
+    aim_at_press(tab, '.lf-fp-item[data-lf-row="versions"]')
+    return {"painted": ("shows", [panel_view("versions"), "Showing"])}
+
+
 # Every input, in the order a pass takes them. Those that open the panel's views or
 # add threads and to-dos to the page come after those on the page's own content, and
 # a selection after any revision, which the runtime holds back while the user's
@@ -1331,6 +1340,9 @@ INPUTS: dict[str, Input] = {
     ),
     "errors": Input(
         press, 4, aim_at_errors, leave=dismiss_errors, paints=True, after=400
+    ),
+    "versions": Input(
+        press, 4, aim_at_versions, leave=put_away_panel, paints=True, after=400
     ),
     "draft": Input(
         type_letter, 20, open_draft, leave=drop_draft, each=False, after=60, needs="h1"

@@ -1,12 +1,22 @@
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
-import { compile, staleCompiledModules, typescriptOutputs } from "./typescript.mjs";
+import {
+  checkTypescriptOutputs,
+  compile,
+  staleCompiledModules,
+  typescriptOutputs,
+} from "./typescript.mjs";
 
-test("a module compiles to its code without types, comments kept", async () => {
+const repoRoot = fileURLToPath(new URL("..", import.meta.url));
+
+test("a module compiles to 1:1 line-preserving JavaScript without types, comments kept", () => {
   const source = [
     "/* The module's header. */",
     'import type { Count } from "./count.js";',
@@ -24,33 +34,43 @@ test("a module compiles to its code without types, comments kept", async () => {
     "  }",
     "}",
     "",
+    "export type Trailing = number;",
+    "",
   ].join("\n");
+  const compiled = compile(source, "browser/runtime/lib/total.ts");
   assert.equal(
-    await compile(source, "browser/runtime/lib/total.ts"),
+    compiled,
     [
-      "// Compiled from total.ts by build/typescript.mjs; edit that file.",
-      "/* The module's header. */",
+      "/* Compiled from total.ts by build/typescript.mjs; edit that file. */ /* The module's header. */",
       "",
       'import { read } from "/runtime/widget-api.js";',
       "",
       "// The total of `counts`.",
-      "export function total(counts) {",
-      "  return counts.reduce((sum, count) => sum + count.value, 0);",
+      "export function total(counts                  )         {",
+      "  return counts.reduce((sum, count) => sum + (count.value          ), 0);",
       "}",
       "",
-      "export class Cache {",
-      "  #held = new WeakMap();",
-      "  get(key) {",
-      "    return this.#held.get(key) ?? read(key);",
+      "export class Cache                   {",
+      "  #held = new WeakMap           ();",
+      "  get(key   )                     {",
+      "    return this.#held.get(key) ?? read(key) ;",
       "  }",
       "}",
       "",
     ].join("\n"),
   );
+  // Every executable line stays on its exact 1-based line number from the `.ts` source.
+  const sourceLines = source.split("\n");
+  const compiledLines = compiled.split("\n");
+  for (const snippet of ["export function total(", "export class Cache", "get(key"])
+    assert.equal(
+      compiledLines.findIndex((line) => line.includes(snippet)),
+      sourceLines.findIndex((line) => line.includes(snippet)),
+    );
 });
 
-test("syntax that doesn't erase is refused", async () => {
-  await assert.rejects(compile("enum Side { Left }\n", "browser/runtime/side.ts"));
+test("syntax that doesn't erase is refused", () => {
+  assert.throws(() => compile("enum Side { Left }\n", "browser/runtime/side.ts"));
 });
 
 test("each module's output stands beside it, and is stale once its module is gone", async (context) => {
@@ -65,11 +85,73 @@ test("each module's output stands beside it, and is stale once its module is gon
   await put("packages/demo/widgets/lf-demo.js", "export const handWritten = 1;\n");
   const outputs = await typescriptOutputs(scratch);
   assert.deepEqual([...outputs.keys()], ["browser/runtime/one.js"]);
+  await assert.rejects(checkTypescriptOutputs(scratch), /browser\/runtime\/one\.js/);
   for (const [name, bytes] of outputs) await put(name, bytes);
   assert.deepEqual(await staleCompiledModules(outputs, scratch), []);
+  await checkTypescriptOutputs(scratch);
   await rm(path.join(scratch, "browser/runtime/one.ts"));
   const left = await typescriptOutputs(scratch);
   assert.deepEqual(await staleCompiledModules(left, scratch), [
     "browser/runtime/one.js",
   ]);
+  await assert.rejects(checkTypescriptOutputs(scratch), /browser\/runtime\/one\.js/);
+});
+
+test(".gitattributes and .rgignore hide compiled outputs without hiding hand-written JS", () => {
+  const tracked = execFileSync("git", ["ls-files", "browser/", "packages/"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  })
+    .trim()
+    .split("\n");
+  const isGenerated = (file) =>
+    file.startsWith("browser/vendor/") ||
+    /^packages\/[^/]+\/vendor\//.test(file) ||
+    file.startsWith("browser/styles/vendor/") ||
+    file === "browser/runtime/panel-row.html" ||
+    file === "browser/runtime/lib/syntax-languages.js" ||
+    (file.endsWith(".js") &&
+      existsSync(path.join(repoRoot, `${file.slice(0, -3)}.ts`)));
+
+  const attrLines = execFileSync(
+    "git",
+    ["check-attr", "linguist-generated", "--stdin"],
+    { cwd: repoRoot, input: `${tracked.join("\n")}\n`, encoding: "utf8" },
+  )
+    .trim()
+    .split("\n");
+  const attrs = new Map(
+    attrLines.map((line) => {
+      const i = line.lastIndexOf(": linguist-generated: ");
+      return [line.slice(0, i), line.slice(i + ": linguist-generated: ".length)];
+    }),
+  );
+
+  const falseAttr = tracked.filter(
+    (file) => !isGenerated(file) && attrs.get(file) === "true",
+  );
+  assert.deepEqual(falseAttr, []);
+  const shouldHide = (file) =>
+    /^packages\/[^/]+\/widgets\/[^/]+\.js$/.test(file) ||
+    file === "browser/runtime/bootstrap.js" ||
+    file === "browser/runtime/panel-row.html" ||
+    file.startsWith("browser/vendor/");
+  const missedAttr = tracked.filter(
+    (file) => shouldHide(file) && attrs.get(file) !== "true",
+  );
+  assert.deepEqual(missedAttr, []);
+
+  const rgProbe = spawnSync("rg", ["--files", "browser/", "packages/"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  });
+  if (rgProbe.status === 0) {
+    const visible = new Set(rgProbe.stdout.trim().split("\n"));
+    const falseHidden = tracked.filter(
+      (file) => !isGenerated(file) && !visible.has(file),
+    );
+    assert.deepEqual(falseHidden, []);
+    const missedRg = tracked.filter((file) => shouldHide(file) && visible.has(file));
+    assert.deepEqual(missedRg, []);
+  }
 });

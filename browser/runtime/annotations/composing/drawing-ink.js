@@ -1,5 +1,4 @@
-// Compiled from drawing-ink.ts by build/typescript.mjs; edit that file.
-/* Native drawing ink, independent of saved annotation presentation.
+/* Compiled from drawing-ink.ts by build/typescript.mjs; edit that file. */ /* Native drawing ink, independent of saved annotation presentation.
  *
  * The supplied reading names current drawings and their targets. This owner alone
  * reconciles SVG nodes, anchors their frames, observes their geometry and schedules
@@ -23,10 +22,11 @@ import { el } from "../../lib/elements.js";
 import { paintSet } from "../../readings/target-paint-geometry.js";
 import { drawingGeometry } from "./drawing-geometry.js";
 
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 const FRAME_MIN = 1;
 
-function drawingFrame(strokes) {
+function drawingFrame(strokes                    ) {
   const points = strokes.flat();
   const xs = points.map(([x]) => x);
   const ys = points.map(([, y]) => y);
@@ -45,7 +45,7 @@ function drawingFrame(strokes) {
 }
 
 // One path, one subpath per stroke: each stroke lifts the pen with its own move.
-const pathData = (strokes) =>
+const pathData = (strokes                    ) =>
   strokes
     .flatMap((stroke) =>
       stroke.map(
@@ -54,7 +54,7 @@ const pathData = (strokes) =>
     )
     .join(" ");
 
-function pathFor(data) {
+function pathFor(data        ) {
   const path = document.createElementNS(SVG_NS, "path");
   path.setAttribute("d", data);
   path.setAttribute("fill", "none");
@@ -62,20 +62,34 @@ function pathFor(data) {
   return path;
 }
 
-export function createDrawingInk({ drawings }) {
+export function createDrawingInk({
+  drawings,
+}
+
+
+
+
+
+
+ ) {
   // The draft or ordinary Thread is the accessible representation of its ink.
   const layer = el("div", "lf-ui lf-drawings");
   layer.setAttribute("aria-hidden", "true");
   const ink = paintSet(layer);
   let paintFrame = 0;
-  let mounted = new Map();
-  let mounting = new Map();
-  const observed = new Set();
+  let mounted = new Map                         ();
+  let mounting = new Map                         ();
+  const observed = new Set         ();
   const sizes = sizeObserver(() => shifted());
 
   // The complete description is the retained-node key. Two equal marks in one pass
   // still consume distinct prior nodes in order.
-  function mark(drawing, target, className, id = "") {
+  function mark(
+    drawing                   ,
+    target         ,
+    className        ,
+    id         = "",
+  ) {
     if (!drawing) return null;
     const geometry = drawingGeometry(drawing, target);
     if (!geometry) return null;
@@ -112,7 +126,7 @@ export function createDrawingInk({ drawings }) {
   }
 
   function paint() {
-    const nextObserved = new Set();
+    const nextObserved = new Set         ();
     const marks = [];
     mounting = new Map();
     for (const { drawing, target, className, id } of drawings()) {

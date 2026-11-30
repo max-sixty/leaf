@@ -132,6 +132,7 @@ import {
   pressAttributes,
 } from "/runtime/lib/controls.js";
 import { actionClass } from "/runtime/lib/control-faces.js";
+import { afterCommit } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionIcon, iconAttributes, iconMarkup } from "/runtime/lib/icon-paths.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -139,7 +140,6 @@ import { seconds } from "/runtime/lib/time-axis.js";
 
 import { advancePlayback, mergeIntervals, type Interval } from "./playback.js";
 import {
-  afterCommit,
   FollowTimeline,
   fitted,
   maxZoom,
@@ -2369,6 +2369,8 @@ function MomentList(
       ...all.map((one) => {
         const at =
           one.scope && index ? timeOf(index, one.time, one.stream) : "Unavailable";
+        // The spaces between the row's parts keep its words apart in the text its
+        // `aria-label` must contain, as Label in Name asks.
         const row = h.button
           .key(String(one.index))
           .attrs(pressAttributes("row", "lf-trace-bookmark"))
@@ -2384,7 +2386,9 @@ function MomentList(
               .children(
                 h.span.class("lf-trace-moment-number").children(String(one.number)),
               ),
+            " ",
             h.span.class("lf-trace-moment-label lf-row-main").children(one.label ?? ""),
+            " ",
             h.span.class("lf-trace-moment-time lf-row-end").children(at),
           );
         return quoted ? row : row.onMount(Keys<Msg>({ scope: momentKeys(one) }));

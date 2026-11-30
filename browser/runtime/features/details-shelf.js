@@ -1,5 +1,4 @@
-// Compiled from details-shelf.ts by build/typescript.mjs; edit that file.
-/* Runtime apparatus about an authored element, kept out of the page's structure.
+/* Compiled from details-shelf.ts by build/typescript.mjs; edit that file. */ /* Runtime apparatus about an authored element, kept out of the page's structure.
  *
  * Some of what the runtime says about an element is a control a screen reader must be
  * able to reach from that element: a commented block's note, a drawing's "Respond to…"
@@ -55,15 +54,19 @@ import { standsAt } from "../readings/user-place.js";
 import { reveal } from "../dom/widget-elements.js";
 import { offer } from "../lib/controls.js";
 
+
+
+
+
 // element -> { notes, authored }; a note -> its element and the reading of what a
 // node in it stands for.
-const records = new Map();
-const owners = new WeakMap();
-let shelf = null;
+const records = new Map                      ();
+const owners = new WeakMap                  ();
+let shelf                        = null;
 
 // How the note a node on the shelf is in was shelved, or null for a node off the shelf.
-function noteOf(node) {
-  let at = node;
+function noteOf(node         ) {
+  let at                 = node;
   for (; at && at !== shelf; at = upFrom(at)) {
     const owner = owners.get(at);
     if (owner) return owner;
@@ -73,7 +76,7 @@ function noteOf(node) {
 // What a node on the shelf stands for: what its note's owner reads for the node, such as
 // one of a picture's parts for that part's proxy, else the element naming the note.
 // Null for a node off the shelf.
-function standsFor(node) {
+function standsFor(node         ) {
   const owner = noteOf(node);
   return owner && (owner.standsFor(node) ?? owner.element);
 }
@@ -82,7 +85,7 @@ declareSide(standsFor);
 standsAt(".lf-details-shelf *", standsFor);
 
 // The element the proxy ring stands round, null while it stands nowhere.
-let ringed = null;
+let ringed                 = null;
 // Ring what the focused node on the shelf stands for, or nothing where focus is off
 // it. Asked on each focus move and each shelving, which is where what a focused note
 // stands for can change.
@@ -103,11 +106,11 @@ onCurrentLocation((node) => {
   ring();
 });
 
-const same = (left, right) =>
+const same =    (left              , right              ) =>
   left.length === right.length && left.every((node, index) => node === right[index]);
 
 // The elements an authored `aria-details` names, looked up where the element stands.
-const authoredDetails = (element, value) => {
+const authoredDetails = (element         , value               ) => {
   const root = element.getRootNode();
   if (!("getElementById" in root)) return [];
   return (value ?? "")
@@ -121,9 +124,9 @@ const authoredDetails = (element, value) => {
 
 // The relation this module wrote still stands where the attribute is the empty value
 // writing it leaves.
-const written = (element) => element.getAttribute("aria-details") === "";
+const written = (element         ) => element.getAttribute("aria-details") === "";
 
-function name(element, record) {
+function name(element         , record             ) {
   if (!written(element)) record.authored = element.getAttribute("aria-details");
   const wanted = [...authoredDetails(element, record.authored), ...record.notes];
   if (written(element) && same(element.ariaDetailsElements ?? [], wanted)) return;
@@ -136,9 +139,9 @@ function name(element, record) {
 // showing that place on focus to the note's owner. A note shelved under another element
 // moves to it, keeping its node, so a user on it stays there.
 export function shelve(
-  element,
-  note,
-  standsFor = () => null,
+  element         ,
+  note         ,
+  standsFor            = () => null,
   { presents = true } = {},
 ) {
   shelf ??= offer("div", "lf-details-shelf");
@@ -158,7 +161,7 @@ export function shelve(
 }
 
 // Take `note` off the shelf and out of `element`'s relation.
-export function unshelve(element, note) {
+export function unshelve(element         , note         ) {
   forget(element, note);
   note.remove();
   owners.delete(note);
@@ -166,7 +169,7 @@ export function unshelve(element, note) {
 
 // Take `note` out of `element`'s relation. The element's authored `aria-details` comes
 // back with its last note.
-function forget(element, note) {
+function forget(element         , note         ) {
   const record = records.get(element);
   if (record?.notes.includes(note)) {
     record.notes = record.notes.filter((held) => held !== note);

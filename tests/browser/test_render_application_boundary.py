@@ -181,8 +181,7 @@ def test_browser_interactions_are_recorded_beside_server_requests(browser, serve
     reference = next(row for row in commands if row["id"] == "command.reference.open")
     assert reference["title"]
     assert "description" in reference
-    assert reference["focus"]["target"] == "body"
-    assert reference["scroll"] == [0, 0]
+    assert reference["binding"] == "?"
     assert len({row["session"] for row in inputs + clicks + commands}) == 1
     assert omitted
     assert all(

@@ -197,7 +197,7 @@ test("checking stale output refuses it without changing any bytes", async (conte
   const compiled = "browser/runtime/removed.js";
   await writeFile(
     path.join(scratch, compiled),
-    "// Compiled from removed.ts by build/typescript.mjs; edit that file.\n",
+    "/* Compiled from removed.ts by build/typescript.mjs; edit that file. */\n",
   );
   await assert.rejects(checkOutputs(outputs, scratch), new RegExp(compiled));
   await rm(path.join(scratch, compiled));

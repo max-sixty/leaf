@@ -1,5 +1,4 @@
-// Compiled from lf-file-editor.ts by build/typescript.mjs; edit that file.
-/* The explicitly bound UTF-8 files `binding` names, one open at a time. Their
+/* Compiled from lf-file-editor.ts by build/typescript.mjs; edit that file. */ /* The explicitly bound UTF-8 files `binding` names, one open at a time. Their
  * authoritative bytes live on disk, outside Leaf's event log; this owner keeps only
  * each file's editing buffer, acknowledged file revision and recoverable tab-local
  * draft. CodeMirror owns editing mechanics.
@@ -113,10 +112,11 @@ import {
   offerAttributes,
   pressAttributes,
 } from "/runtime/lib/controls.js";
+import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { iconAttributes, iconMarkup } from "/runtime/lib/icon-paths.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
-import { createEditor, followKept, mergeFileText } from "./editor.js";
+import { createEditor, followKept, mergeFileText,               } from "./editor.js";
 
 // Typing and the text reading both wait for this pause.
 const PAUSE = 500;
@@ -166,6 +166,9 @@ const Adoption = Schema.Struct({
   text: Schema.String,
   kind: Schema.Literals(["replace", "follow"]),
 });
+
+
+
 
 const Props = Schema.Struct({
   host: Schema.instanceOf(HTMLElement),
@@ -220,22 +223,25 @@ export const FileEditorMessage = UiSchema.TaggedEnum({
 });
 const Msg = FileEditorMessage;
 
-const dirty = (file) => file.base !== null && file.text !== file.base.text;
-const unsettled = (file) => dirty(file) || file.latest !== null || file.sent !== null;
-const fileFor = ({ open, closed }, binding) =>
+
+
+const dirty = (file          ) => file.base !== null && file.text !== file.base.text;
+const unsettled = (file          ) =>
+  dirty(file) || file.latest !== null || file.sent !== null;
+const fileFor = ({ open, closed }       , binding        ) =>
   open.binding === binding ? open : closed[binding];
-const label = (props, file) =>
+const label = (props       , file          ) =>
   props.labels[file.binding] ?? file.base?.label ?? file.binding;
-const published = (file) => (file.base ? file.text : null);
+const published = (file          ) => (file.base ? file.text : null);
 
 // The `files` output: each file the page's server names, one row a path, with the open
 // one `current`. The rows are built once for each set of labels, so a keystroke costs
 // nothing here however many files the editor binds.
-const rowsOf = new WeakMap();
-const filesOf = (model, { labels, bindings }) => {
+const rowsOf = new WeakMap                                                  ();
+const filesOf = (model       , { labels, bindings }       ) => {
   let files = rowsOf.get(labels);
   if (!files) {
-    const seen = new Set();
+    const seen = new Set        ();
     files = bindings.flatMap((key) => {
       const path = labels[key];
       if (!path || seen.has(path)) return [];
@@ -249,12 +255,12 @@ const filesOf = (model, { labels, bindings }) => {
 };
 
 // The `text` output: the open file's name and its text as the reader has it.
-const textOf = (model, props) =>
+const textOf = (model       , props       ) =>
   model.heldText === null
     ? null
     : { key: model.open.binding, name: label(props, model.open), text: model.heldText };
 
-function initialFile(binding, draft) {
+function initialFile(binding        , draft                               )           {
   return {
     binding,
     base: draft?.base ?? null,
@@ -272,7 +278,7 @@ function initialFile(binding, draft) {
   };
 }
 
-function withFile(model, file) {
+function withFile(model       , file          )        {
   // Typing only replaces the open record. The work at each key is independent of
   // both the number of closed files and the number of editors on the page.
   return model.open.binding === file.binding
@@ -280,7 +286,7 @@ function withFile(model, file) {
     : { ...model, closed: { ...model.closed, [file.binding]: file } };
 }
 
-const keep = (file) =>
+const keep = (file          ) =>
   KeepInTab.make({
     name: file.binding,
     value:
@@ -289,7 +295,7 @@ const keep = (file) =>
         : null,
   }).pipe(Command.asNoop);
 
-const announce = (words) => Announce.make({ words }).pipe(Command.asNoop);
+const announce = (words        ) => Announce.make({ words }).pipe(Command.asNoop);
 
 const Status = Html.ref("FileEditor.status", "span");
 export const SayPreview = Command.make("RefreshFileStatusPreview", {}, () =>
@@ -313,35 +319,56 @@ export const WaitForFile = Command.make(
 );
 
 // Read focus in the file Command's reply, before its message can hide the control.
-const focusOnStatus = (host, from) =>
+const focusOnStatus = (host             , from            ) =>
   from !== null &&
   (host.shadowRoot?.activeElement?.classList.contains(`lf-file-editor-${from}`) ??
     false);
 
-const failed = (binding, returnFocus) => (error) =>
+const failed = (binding        , returnFocus               ) => (error       ) =>
   Msg.RequestFailed({
     binding,
     message: describeFailure(error),
     returnFocus: returnFocus(),
   });
-const readFile = (binding, returnFocus) =>
+const readFile = (binding        , returnFocus               ) =>
   Command.match(ReadFile.make({ binding }), {
     onSuccess: (current) => Msg.Read({ binding, current, returnFocus: returnFocus() }),
     onFailure: failed(binding, returnFocus),
   });
-const saveFile = (binding, revision, text, returnFocus) =>
+const saveFile = (
+  binding        ,
+  revision        ,
+  text        ,
+  returnFocus               ,
+) =>
   Command.match(SaveFile.make({ binding, revision, text }), {
     onSuccess: (saved) => Msg.Saved({ binding, saved, returnFocus: returnFocus() }),
     onFailure: failed(binding, returnFocus),
   });
 
+
+
+
+
+
+
+
+
 function begin(
-  model,
-  file,
-  props,
-  kind,
-  { replace = false, returnFrom = null, retry = false } = {},
-) {
+  model       ,
+  file          ,
+  props       ,
+  kind                 ,
+  {
+    replace = false,
+    returnFrom = null,
+    retry = false,
+  }
+
+
+
+    = {},
+)                                            {
   const saving = kind === "save";
   const against = replace ? (file.latest ?? file.base) : file.base;
   if (saving) {
@@ -362,7 +389,7 @@ function begin(
   }
 
   const { binding } = file;
-  const request = {
+  const request          = {
     id: model.sequence + 1,
     kind,
     replace,
@@ -373,7 +400,7 @@ function begin(
   };
   const next = { ...file, request, owed: false, sent: saving ? file.text : file.sent };
   const returnFocus = () => focusOnStatus(props.host, returnFrom);
-  const commands =
+  const commands                =
     saving && against
       ? [keep(next), saveFile(binding, against.revision, file.text, returnFocus)]
       : [readFile(binding, returnFocus)];
@@ -382,7 +409,7 @@ function begin(
   return { model: withFile({ ...model, sequence: request.id }, next), commands };
 }
 
-function retry($, returnFrom) {
+function retry($        , returnFrom            ) {
   const file = $.model.open;
   const replace = file.failure?.replace === true;
   // Read to settle a lost save before replacing its submitted words with a second send.
@@ -400,18 +427,24 @@ function retry($, returnFrom) {
   return $.set(next.model).run(...next.commands);
 }
 
-function adopt(file, base, text) {
+function adopt(file          , base          , text        )           {
   return { ...file, base, latest: null, text };
 }
 
-function merge(file, current) {
+function merge(file          , current          )           {
   const text = file.base && mergeFileText(file.base.text, file.text, current.text);
   return text === null ? { ...file, latest: current } : adopt(file, current, text);
 }
 
 // Arrange the next request only after settling the old one. The revision of a
 // receipt is the submitted snapshot's, even if the reader has typed newer words.
-function ended($, file, next, returnFocus, adoption) {
+function ended(
+  $        ,
+  file          ,
+  next          ,
+  returnFocus         ,
+  adoption                       ,
+) {
   const { model, props } = $;
   const open = model.open.binding === file.binding;
   const slow = next.slow && dirty(next) && !next.failure && !next.latest;
@@ -422,7 +455,9 @@ function ended($, file, next, returnFocus, adoption) {
     request: null,
     comparing: Boolean(next.latest && next.comparing),
   };
-  const commands = [Command.interrupt(WaitForFile, { binding: file.binding })];
+  const commands                                      = [
+    Command.interrupt(WaitForFile, { binding: file.binding }),
+  ];
   if (unsettled(file) || unsettled(settled)) commands.push(keep(settled));
   if (open && next.slow && !slow && !settled.failure && !settled.latest)
     commands.push(announce("Changes saved."));
@@ -485,8 +520,8 @@ function ended($, file, next, returnFocus, adoption) {
 const MenuRef = Html.ref("FileEditor.choices", "div");
 const Conflict = Html.ref("FileEditor.conflict", "button");
 const Choice = Html.ref("FileEditor.choice", "button");
-const focusChoice = (index) =>
-  HtmlCommand.focus(Choice.at(String(index)), () => Component.noop);
+const focusChoice = (index        ) =>
+  HtmlCommand.focus(Choice.at(String(index)), noop);
 
 // Hide the native popover and return through the control that opened it. Tab keeps
 // its native default, so it can leave the menu in either direction.
@@ -506,9 +541,9 @@ const CloseChoices = Command.make(
     }),
 );
 
-const watchFile = (binding) =>
+const watchFile = (binding        ) =>
   Subscription.make("bound-file", binding, () =>
-    Stream.callback((queue) =>
+    Stream.callback     ((queue) =>
       Effect.acquireRelease(
         Effect.sync(() =>
           boundFile(binding).watch(() => {
@@ -522,14 +557,14 @@ const watchFile = (binding) =>
 
 const protectDraft = Subscription.make(
   "protect-file-draft",
-  Stream.callback(() => {
-    const warn = (event) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    return Effect.acquireRelease(
-      Effect.sync(() => window.addEventListener("beforeunload", warn)),
-      () => Effect.sync(() => window.removeEventListener("beforeunload", warn)),
+  listenEvents       ((_send, signal) => {
+    window.addEventListener(
+      "beforeunload",
+      (event                   ) => {
+        event.preventDefault();
+        event.returnValue = "";
+      },
+      { signal },
     );
   }),
 );
@@ -543,7 +578,7 @@ export const FileEditor = Html.component({
   init: ($) => {
     const { props } = $;
     const [binding, ...bindings] = props.bindings;
-    let model = {
+    let model        = {
       open: initialFile(binding, props.initialDrafts[binding]),
       closed: Object.fromEntries(
         bindings.map((key) => [key, initialFile(key, props.initialDrafts[key])]),
@@ -565,7 +600,7 @@ export const FileEditor = Html.component({
       menuOpen: false,
       choice: 0,
     };
-    const commands = [];
+    const commands                = [];
     for (const file of [
       model.open,
       ...Object.values(model.closed).filter((file) => file.recovering),
@@ -669,8 +704,8 @@ export const FileEditor = Html.component({
     Read: ($, { binding, current, returnFocus }) => {
       const file = fileFor($.model, binding);
       if (!file?.request) return $;
-      let next;
-      let adoption;
+      let next          ;
+      let adoption                                  ;
       if (
         !file.base ||
         (!file.recovering &&
@@ -701,8 +736,8 @@ export const FileEditor = Html.component({
       const file = fileFor($.model, binding);
       if (!file?.request) return $;
       const { replace, lost, owedBefore } = file.request;
-      let next = { ...file, sent: null, failure: null };
-      let adoption;
+      let next           = { ...file, sent: null, failure: null };
+      let adoption                                  ;
       if (!("refused" in saved)) {
         next = { ...next, base: saved, latest: null };
       } else if (saved.current) {
@@ -810,7 +845,7 @@ export const FileEditor = Html.component({
         returned: sequence + 1,
         sequence: sequence + 1,
         menuOpen: false,
-      };
+      }                ;
       const next = taken.owed
         ? begin(model, taken, $.props, "read")
         : { model, commands: [] };
@@ -829,10 +864,10 @@ export const FileEditor = Html.component({
 const HoldFirstRead = Mount.make(
   "HoldFirstFileRead",
   { args: { host: Props.fields.host, waiting: Schema.Boolean } },
-  (_node, { host }, changes) =>
+  (_node             , { host }, changes) =>
     Effect.gen(function* () {
-      const presentation = Promise.withResolvers();
-      const arrival = Promise.withResolvers();
+      const presentation = Promise.withResolvers      ();
+      const arrival = Promise.withResolvers      ();
       host.dispatchEvent(new PendingTaskEvent(presentation.promise));
       void afterPresentation(() => arrival.promise);
       yield* Effect.addFinalizer(() =>
@@ -864,15 +899,15 @@ const BindEditor = Mount.makeStream(
       returned: Model.fields.returned,
     },
   },
-  (node, args, changes) =>
-    Stream.callback((queue) =>
+  (node             , args, changes) =>
+    Stream.callback     ((queue) =>
       Effect.gen(function* () {
         const { host } = args;
-        const send = (message) => Queue.offerUnsafe(queue, message);
-        const kept = new Map();
+        const send = (message     ) => Queue.offerUnsafe(queue, message);
+        const kept = new Map                  ();
         let current = args;
         let revealId = 0;
-        let reveal = null;
+        let reveal                                             = null;
         const editor = createEditor(node, {
           text: args.adoptions[args.binding]?.text ?? "",
           filename: args.name,
@@ -894,7 +929,7 @@ const BindEditor = Mount.makeStream(
             if (!Object.hasOwn(current.labels, binding)) return null;
             const jump = { id: ++revealId, line: Number(line) || null };
             reveal?.resolve();
-            const { resolve, promise } = Promise.withResolvers();
+            const { resolve, promise } = Promise.withResolvers      ();
             reveal = { id: jump.id, resolve };
             send(Msg.RequestedFile({ binding, jump }));
             return promise;
@@ -974,7 +1009,7 @@ const BindEditor = Mount.makeStream(
 const CompareVersions = Mount.make(
   "CompareFileVersions",
   { args: { text: Schema.String, original: Schema.String, filename: Schema.String } },
-  (node, { text, original, filename }, changes) =>
+  (node             , { text, original, filename }, changes) =>
     Effect.gen(function* () {
       const editor = createEditor(node, {
         text,
@@ -1008,7 +1043,7 @@ const MENU_CHOICES = [
   { label: "Use file version", message: Msg.UseFile() },
 ];
 
-function draw(h, model, props) {
+function draw(h             , model       , props       ) {
   const { open, menuOpen, choice } = model;
   const { host, labels, writable } = props;
   const { latest, failure, base, comparing } = open;
@@ -1080,7 +1115,7 @@ function draw(h, model, props) {
         .attr("aria-label", "The file changed on disk")
         .on("toggle", ({ open }) => Msg.MenuChanged({ open }))
         .onMount(
-          Keys({
+          Keys     ({
             scope: {
               title: "In the file's conflict menu",
               rows: [
@@ -1184,7 +1219,7 @@ defineWidget("lf-file-editor", FileEditor, {
       (host.getAttribute("binding") ?? "").split(/\s+/).filter(Boolean),
     );
     if (!first) throw new Error("file editor needs its binding");
-    const bindings = [first, ...rest];
+    const bindings                    = [first, ...rest];
     const writable = boundFile(first).writable;
     return {
       host,

@@ -49,9 +49,11 @@ export default {
     "sidecars/*/{main.mjs,app.js}",
     "worker/{src/index,test/**/*}.ts",
     ".config/dependency-cruiser.mjs",
-    // A TypeScript module, whose imports name the JavaScript compiled beside it
-    // (build/typescript.mjs): knip follows those to read what each export serves, and
-    // the module itself to read which types it uses.
+    "oxfmt.config.ts",
+    // A TypeScript module whose compiled `.js` stands beside it (build/typescript.mjs):
+    // knip resolves `.js` specifiers to the sibling `.js` before `.ts`, so listing the
+    // `.ts` modules as entries keeps the types they import (e.g. `domain.d.ts`) marked
+    // used while value exports and cycles are checked through the compiled `.js`.
     ...(await typescriptModules()),
   ],
   project: ["**/*.{js,mjs,cjs,ts}", "!**/vendor/**"],

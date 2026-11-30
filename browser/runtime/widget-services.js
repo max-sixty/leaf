@@ -1,5 +1,4 @@
-// Compiled from widget-services.ts by build/typescript.mjs; edit that file.
-/* What a widget written as an Effect UI component asks of Leaf, as Command services
+/* Compiled from widget-services.ts by build/typescript.mjs; edit that file. */ /* What a widget written as an Effect UI component asks of Leaf, as Command services
    (`Command.Service`): a component issues one with `$.run(X.make(args))`, and the
    element `defineWidget` defines provides `leafServices(element)`, so the call reaches
    the Leaf that hosts that element. A test or a story provides a fake instead
@@ -92,7 +91,7 @@
      `{refused, current}`, and a failure means the save may have reached the file
      (file-api.js, `saveFile`). */
 import { Command, Effect, Schema } from "/vendor/effect-ui.js";
-import { mounted } from "./host/mounted.js";
+import { mounted,                         } from "./host/mounted.js";
 import { tabStore, widgetKey } from "./state/tab-store.js";
 import { ANNOUNCE, sendGesture } from "./lib/widget-events.js";
 import { exceptionError } from "./lib/exception.js";
@@ -100,6 +99,7 @@ import { exceptionError } from "./lib/exception.js";
 /** Where a thread a widget starts stands (`events.md`, "Anchors"). */
 
 /** The JSON Schema a generation's response matches. */
+
 
 /** What became of a recorded gesture. */
 const Delivery = Schema.Literals(["admitted", "refused", "unrecorded"]);
@@ -114,7 +114,7 @@ const BoundFile = Schema.Struct({
   revision: Schema.String,
 });
 
-export class RecordAction extends Command.Service()("leaf/RecordAction", {
+export class RecordAction extends Command.Service              ()("leaf/RecordAction", {
   args: {
     verb: Schema.String,
     detail: Schema.Record(Schema.String, Schema.Unknown),
@@ -124,7 +124,7 @@ export class RecordAction extends Command.Service()("leaf/RecordAction", {
   success: Delivery,
 }) {}
 
-export class SendDraft extends Command.Service()("leaf/SendDraft", {
+export class SendDraft extends Command.Service           ()("leaf/SendDraft", {
   args: {
     draft: Schema.String,
     verb: Schema.String,
@@ -134,42 +134,46 @@ export class SendDraft extends Command.Service()("leaf/SendDraft", {
   success: Delivery,
 }) {}
 
-export class TakeBack extends Command.Service()("leaf/TakeBack", {
+export class TakeBack extends Command.Service          ()("leaf/TakeBack", {
   args: { verb: Schema.String, unit: Schema.optional(Schema.String) },
   success: Delivery,
 }) {}
 
-export class OpenObligation extends Command.Service()("leaf/OpenObligation", {
-  args: { id: Schema.String },
-}) {}
+export class OpenObligation extends Command.Service                ()(
+  "leaf/OpenObligation",
+  { args: { id: Schema.String } },
+) {}
 
-export class NextOnMe extends Command.Service()("leaf/NextOnMe", {
+export class NextOnMe extends Command.Service          ()("leaf/NextOnMe", {
   args: { within: Schema.instanceOf(Element) },
 }) {}
 
-export class NavigateToDatum extends Command.Service()("leaf/NavigateToDatum", {
-  args: {
-    reference: Schema.String,
-    key: Schema.String,
-    success: Schema.String,
-    missing: Schema.String,
-    focus: Schema.optional(Schema.Boolean),
+export class NavigateToDatum extends Command.Service                 ()(
+  "leaf/NavigateToDatum",
+  {
+    args: {
+      reference: Schema.String,
+      key: Schema.String,
+      success: Schema.String,
+      missing: Schema.String,
+      focus: Schema.optional(Schema.Boolean),
+    },
   },
-}) {}
+) {}
 
-export class Announce extends Command.Service()("leaf/Announce", {
+export class Announce extends Command.Service          ()("leaf/Announce", {
   args: { words: Schema.String },
 }) {}
 
-export class KeepInTab extends Command.Service()("leaf/KeepInTab", {
+export class KeepInTab extends Command.Service           ()("leaf/KeepInTab", {
   args: { name: Schema.String, value: Schema.NullOr(Schema.String) },
 }) {}
 
-export class OpenThread extends Command.Service()("leaf/OpenThread", {
+export class OpenThread extends Command.Service            ()("leaf/OpenThread", {
   args: { thread: Schema.String, part: Schema.Literals(["thread", "reply"]) },
 }) {}
 
-export class StartThread extends Command.Service()("leaf/StartThread", {
+export class StartThread extends Command.Service             ()("leaf/StartThread", {
   args: {
     text: Schema.String,
     anchor: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
@@ -177,33 +181,39 @@ export class StartThread extends Command.Service()("leaf/StartThread", {
   success: Delivery,
 }) {}
 
-export class ReplyInThread extends Command.Service()("leaf/ReplyInThread", {
-  args: {
-    thread: Schema.String,
-    text: Schema.String,
-    attempt: Schema.optional(Schema.String),
+export class ReplyInThread extends Command.Service               ()(
+  "leaf/ReplyInThread",
+  {
+    args: {
+      thread: Schema.String,
+      text: Schema.String,
+      attempt: Schema.optional(Schema.String),
+    },
+    success: Delivery,
   },
-  success: Delivery,
-}) {}
+) {}
 
-export class ResolveThread extends Command.Service()("leaf/ResolveThread", {
-  args: { thread: Schema.String, resolved: Schema.Boolean },
-  success: Delivery,
-}) {}
+export class ResolveThread extends Command.Service               ()(
+  "leaf/ResolveThread",
+  { args: { thread: Schema.String, resolved: Schema.Boolean }, success: Delivery },
+) {}
 
-export class ReactToMessage extends Command.Service()("leaf/ReactToMessage", {
-  args: {
-    thread: Schema.String,
-    message: Schema.String,
-    emoji: Schema.String,
-    on: Schema.Boolean,
+export class ReactToMessage extends Command.Service                ()(
+  "leaf/ReactToMessage",
+  {
+    args: {
+      thread: Schema.String,
+      message: Schema.String,
+      emoji: Schema.String,
+      on: Schema.Boolean,
+    },
+    success: Delivery,
   },
-  success: Delivery,
-}) {}
+) {}
 
-export class ShowHeld extends Command.Service()("leaf/ShowHeld", {}) {}
+export class ShowHeld extends Command.Service          ()("leaf/ShowHeld", {}) {}
 
-export class Generate extends Command.Service()("leaf/Generate", {
+export class Generate extends Command.Service          ()("leaf/Generate", {
   args: {
     input: Schema.String,
     instructions: Schema.optional(Schema.String),
@@ -221,23 +231,26 @@ export class Generate extends Command.Service()("leaf/Generate", {
   error: Failure,
 }) {}
 
-export class FetchFromConnection extends Command.Service()("leaf/FetchFromConnection", {
-  args: { connection: Schema.String, path: Schema.String },
-  success: Schema.Struct({
-    status: Schema.Number,
-    headers: Schema.Record(Schema.String, Schema.String),
-    body: Schema.String,
-  }),
-  error: Failure,
-}) {}
+export class FetchFromConnection extends Command.Service                     ()(
+  "leaf/FetchFromConnection",
+  {
+    args: { connection: Schema.String, path: Schema.String },
+    success: Schema.Struct({
+      status: Schema.Number,
+      headers: Schema.Record(Schema.String, Schema.String),
+      body: Schema.String,
+    }),
+    error: Failure,
+  },
+) {}
 
-export class ReadFile extends Command.Service()("leaf/ReadFile", {
+export class ReadFile extends Command.Service          ()("leaf/ReadFile", {
   args: { binding: Schema.String },
   success: BoundFile,
   error: Failure,
 }) {}
 
-export class SaveFile extends Command.Service()("leaf/SaveFile", {
+export class SaveFile extends Command.Service          ()("leaf/SaveFile", {
   args: { binding: Schema.String, revision: Schema.String, text: Schema.String },
   success: Schema.Union([
     BoundFile,
@@ -249,16 +262,16 @@ export class SaveFile extends Command.Service()("leaf/SaveFile", {
 /** Send what `sent` sends, and wait for what became of it: Leaf's answer is a promise
  *  of the admitted event, or of null where the server refused it, and none where Leaf
  *  sent nothing. */
-const delivered = (sent) =>
+const delivered = (sent                                           ) =>
   Effect.promise(async () => {
     const answer = sent();
-    if (!answer) return "unrecorded";
-    return (await answer) ? "admitted" : "refused";
+    if (!answer) return "unrecorded"         ;
+    return (await answer) ? ("admitted"         ) : ("refused"         );
   });
 
 /** What `asked` answers of the mounted application, or why it gave no answer. Off Leaf,
  *  nothing can answer. */
-const requested = (asked) =>
+const requested =    (asked                                                 ) =>
   Effect.tryPromise({
     try: () => {
       const application = mounted();
@@ -270,112 +283,135 @@ const requested = (asked) =>
 
 /** Every service a widget may ask of Leaf, which `leafServices` provides. */
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /** Provide Leaf's services for the widget `element` to an effect, as
  *  `effect.pipe(leafServices(element))`. Each is the implementation `X.toLayer(fn)`
  *  would hold, provided as it stands: building a Layer on every mount cost each widget
  *  more than its own first draw. */
-export const leafServices = (element) => (effect) =>
-  effect.pipe(
-    Effect.provideService(RecordAction, (args) =>
-      delivered(() => sendGesture(element, "lf-action", stripUndefined(args))),
-    ),
-    Effect.provideService(SendDraft, ({ draft, ...action }) =>
-      Effect.promise(async () => {
-        const words = mounted()?.draft(draft);
-        if (!words) return "unrecorded";
-        const sent = await words.send(
-          () => true,
-          (attempt) =>
-            sendGesture(element, "lf-action", stripUndefined({ ...action, attempt })),
-        );
-        if (sent) return "admitted";
-        return words.read() ? "refused" : "unrecorded";
-      }),
-    ),
-    Effect.provideService(TakeBack, (args) =>
-      delivered(() => sendGesture(element, "lf-undo", stripUndefined(args))),
-    ),
-    Effect.provideService(OpenObligation, ({ id }) =>
-      Effect.sync(() => {
-        void mounted()?.openObligation(id);
-      }),
-    ),
-    Effect.provideService(NextOnMe, ({ within }) =>
-      Effect.sync(() => {
-        void mounted()?.nextObligation({ within });
-      }),
-    ),
-    Effect.provideService(
-      NavigateToDatum,
-      ({ reference, key, success, missing, focus = false }) =>
+export const leafServices =
+  (element         ) =>
+        (effect                                   )                      =>
+    effect.pipe(
+      Effect.provideService(RecordAction, (args) =>
+        delivered(() => sendGesture(element, "lf-action", stripUndefined(args))),
+      ),
+      Effect.provideService(SendDraft, ({ draft, ...action }) =>
+        Effect.promise(async () => {
+          const words = mounted()?.draft(draft);
+          if (!words) return "unrecorded"         ;
+          const sent = await words.send(
+            () => true,
+            (attempt) =>
+              sendGesture(element, "lf-action", stripUndefined({ ...action, attempt })),
+          );
+          if (sent) return "admitted"         ;
+          return words.read() ? ("refused"         ) : ("unrecorded"         );
+        }),
+      ),
+      Effect.provideService(TakeBack, (args) =>
+        delivered(() => sendGesture(element, "lf-undo", stripUndefined(args))),
+      ),
+      Effect.provideService(OpenObligation, ({ id }) =>
         Effect.sync(() => {
-          mounted()?.navigateToDatum(element, reference, key, {
-            focus,
-            success,
-            missing,
-          });
-        }),
-    ),
-    Effect.provideService(Announce, ({ words }) =>
-      Effect.sync(() => {
-        window.dispatchEvent(new CustomEvent(ANNOUNCE, { detail: words }));
-      }),
-    ),
-    Effect.provideService(KeepInTab, ({ name, value }) =>
-      Effect.sync(() => {
-        const key = widgetKey(element, name);
-        if (key !== null) tabStore.set(key, value);
-      }),
-    ),
-    Effect.provideService(OpenThread, ({ thread, part }) =>
-      Effect.sync(() => {
-        void mounted()?.openThread(thread, { part });
-      }),
-    ),
-    Effect.provideService(StartThread, ({ text, anchor }) =>
-      delivered(
-        () =>
-          mounted()?.startThread({
-            text,
-            ...(anchor && { anchor: anchor }),
-          })?.delivery,
-      ),
-    ),
-    Effect.provideService(ReplyInThread, ({ thread, text, attempt }) =>
-      delivered(() =>
-        mounted()?.threadActions.reply(thread, text, attempt ? { attempt } : {}),
-      ),
-    ),
-    Effect.provideService(ResolveThread, ({ thread, resolved }) =>
-      delivered(() => mounted()?.threadActions.setResolved(thread, resolved)),
-    ),
-    Effect.provideService(ReactToMessage, ({ thread, message, emoji, on }) =>
-      delivered(() => mounted()?.threadActions.setReaction(thread, message, emoji, on)),
-    ),
-    Effect.provideService(ShowHeld, () =>
-      Effect.sync(() => {
-        mounted()?.showHeldReadings(element);
-      }),
-    ),
-    Effect.provideService(Generate, ({ input, instructions, schema }) =>
-      requested((application) =>
-        application.generate({
-          input,
-          ...(instructions !== undefined && { instructions }),
-          schema: schema,
+          void mounted()?.openObligation(id);
         }),
       ),
-    ),
-    Effect.provideService(FetchFromConnection, ({ connection, path }) =>
-      requested((application) => application.fetchConnection(connection, path)),
-    ),
-    Effect.provideService(ReadFile, ({ binding }) =>
-      requested((application) => application.readFile(binding)),
-    ),
-    Effect.provideService(SaveFile, ({ binding, revision, text }) =>
-      requested((application) => application.saveFile(binding, { revision, text })),
-    ),
-  );
+      Effect.provideService(NextOnMe, ({ within }) =>
+        Effect.sync(() => {
+          void mounted()?.nextObligation({ within });
+        }),
+      ),
+      Effect.provideService(
+        NavigateToDatum,
+        ({ reference, key, success, missing, focus = false }) =>
+          Effect.sync(() => {
+            mounted()?.navigateToDatum(element, reference, key, {
+              focus,
+              success,
+              missing,
+            });
+          }),
+      ),
+      Effect.provideService(Announce, ({ words }) =>
+        Effect.sync(() => {
+          window.dispatchEvent(new CustomEvent(ANNOUNCE, { detail: words }));
+        }),
+      ),
+      Effect.provideService(KeepInTab, ({ name, value }) =>
+        Effect.sync(() => {
+          const key = widgetKey(element, name);
+          if (key !== null) tabStore.set(key, value);
+        }),
+      ),
+      Effect.provideService(OpenThread, ({ thread, part }) =>
+        Effect.sync(() => {
+          void mounted()?.openThread(thread, { part });
+        }),
+      ),
+      Effect.provideService(StartThread, ({ text, anchor }) =>
+        delivered(
+          () =>
+            mounted()?.startThread({
+              text,
+              ...(anchor && { anchor: anchor           }),
+            })?.delivery,
+        ),
+      ),
+      Effect.provideService(ReplyInThread, ({ thread, text, attempt }) =>
+        delivered(() =>
+          mounted()?.threadActions.reply(thread, text, attempt ? { attempt } : {}),
+        ),
+      ),
+      Effect.provideService(ResolveThread, ({ thread, resolved }) =>
+        delivered(() => mounted()?.threadActions.setResolved(thread, resolved)),
+      ),
+      Effect.provideService(ReactToMessage, ({ thread, message, emoji, on }) =>
+        delivered(() =>
+          mounted()?.threadActions.setReaction(thread, message, emoji, on),
+        ),
+      ),
+      Effect.provideService(ShowHeld, () =>
+        Effect.sync(() => {
+          mounted()?.showHeldReadings(element);
+        }),
+      ),
+      Effect.provideService(Generate, ({ input, instructions, schema }) =>
+        requested((application) =>
+          application.generate({
+            input,
+            ...(instructions !== undefined && { instructions }),
+            schema: schema                    ,
+          }),
+        ),
+      ),
+      Effect.provideService(FetchFromConnection, ({ connection, path }) =>
+        requested((application) => application.fetchConnection(connection, path)),
+      ),
+      Effect.provideService(ReadFile, ({ binding }) =>
+        requested((application) => application.readFile(binding)),
+      ),
+      Effect.provideService(SaveFile, ({ binding, revision, text }) =>
+        requested((application) => application.saveFile(binding, { revision, text })),
+      ),
+    );
 
-const stripUndefined = (args) =>
+const stripUndefined = (args        ) =>
   Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined));

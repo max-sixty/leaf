@@ -1,5 +1,4 @@
-// Compiled from lf-call-diff.ts by build/typescript.mjs; edit that file.
-/* CallDiff owns the call hierarchy, status and source coordinates in its native JSON.
+/* Compiled from lf-call-diff.ts by build/typescript.mjs; edit that file. */ /* CallDiff owns the call hierarchy, status and source coordinates in its native JSON.
  * This widget draws trees[].tree as commentable evidence, retaining unchanged nodes
  * and deriving only the visible tree rails. Its optional locations are used directly,
  * including paths with whitespace; terminal output is never read back as data.
@@ -50,11 +49,27 @@ import { Announce, NavigateToDatum } from "/runtime/widget-services.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
 import { offerActionElement } from "/runtime/lib/controls.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
+
+
+
+
 
 import { diffLocationKey } from "./diff-coordinates.js";
 
-function recordsOf(document) {
-  const meta = {
+
+
+
+
+
+
+
+
+
+
+
+function recordsOf(document              ) {
+  const meta             = {
     body:
       (!document.trees.length && document.message) ||
       `calldiff diff ${document.from} → ${document.to}`,
@@ -65,9 +80,15 @@ function recordsOf(document) {
     status: "unchanged",
     originPath: [],
   };
-  const occurrences = new Map();
+  const occurrences = new Map                ();
   const groups = document.trees.map(({ entry, tree }, treeIndex) => {
-    const walk = (node, indent, last, root, originPath) => {
+    const walk = (
+      node                  ,
+      indent        ,
+      last         ,
+      root         ,
+      originPath                     ,
+    )               => {
       const status = node.status === "same" ? "unchanged" : node.status;
       const location =
         node.file && node.line != null
@@ -82,7 +103,7 @@ function recordsOf(document) {
       const occurrenceKey = JSON.stringify(keyParts);
       const occurrence = occurrences.get(occurrenceKey) ?? 0;
       occurrences.set(occurrenceKey, occurrence + 1);
-      const record = {
+      const record             = {
         body: `${indent}${root ? "" : last ? "└─ " : "├─ "}${node.label}`,
         originPath,
         key: JSON.stringify([...keyParts, occurrence]),
@@ -109,15 +130,15 @@ function recordsOf(document) {
       treeIndex,
       "tree",
     ]);
-    return { root: root, children };
+    return { root: root , children };
   });
   return { meta, groups };
 }
 
-const counted = (records, status) =>
+const counted = (records              , status        ) =>
   records.filter((record) => record.status === status).length;
 
-function groupLabel(records) {
+function groupLabel(records              ) {
   const added = counted(records, "added");
   const removed = counted(records, "removed");
   const context = records.length - added - removed;
@@ -130,7 +151,7 @@ function groupLabel(records) {
     .join(" · ");
 }
 
-function labelOf(record) {
+function labelOf(record            ) {
   if (record.meta) return record.body;
   const location = record.location ? ` at ${record.location.text}` : "";
   return `${record.status} call-tree item ${record.body.trim()}${location}`;
@@ -138,7 +159,10 @@ function labelOf(record) {
 
 // The CallDiff document, compared by identity: Leaf names the snapshot that supplied
 // a drawing by the value object it set.
-const Document = Schema.declare((value) => typeof value === "object" && value !== null);
+const Document = strictRef(
+  (value         )                        =>
+    typeof value === "object" && value !== null,
+);
 
 const CallDiffProps = Schema.Struct({
   ...widgetProps,
@@ -157,7 +181,7 @@ export const CallDiffMessage = UiSchema.TaggedEnum({
 const ReportDrawn = Mount.make(
   "ReportDrawn",
   { args: { value: Schema.NullOr(Document) } },
-  (node, _args, changes) =>
+  (node             , _args, changes) =>
     Stream.runForEach(changes, ({ value }) =>
       Effect.sync(() => {
         const element = node.parentElement?.closest("lf-call-diff");
@@ -184,13 +208,16 @@ const ReportDrawn = Mount.make(
 const Folds = Mount.makeStream(
   "Folds",
   { args: { value: Schema.NullOr(Document) } },
-  (node, _args, changes) =>
-    Stream.callback((queue) =>
+  (node             , _args, changes) =>
+    Stream.callback         ((queue) =>
       Effect.gen(function* () {
-        const roots = () => [...node.querySelectorAll("details.lf-call-group")];
-        const control = () => node.querySelector(":scope > .lf-call-tools > button");
-        let face = null;
-        let faced = null;
+        const roots = () => [
+          ...node.querySelectorAll                    ("details.lf-call-group"),
+        ];
+        const control = () =>
+          node.querySelector                   (":scope > .lf-call-tools > button");
+        let face                = null;
+        let faced                 = null;
         let expanding = false;
         const paint = () => {
           const button = control();
@@ -207,7 +234,7 @@ const Folds = Mount.makeStream(
             action: expand ? "expand-all" : "collapse-all",
           });
         };
-        const press = (event) => {
+        const press = (event       ) => {
           const button = control();
           if (
             !button ||
@@ -221,14 +248,14 @@ const Folds = Mount.makeStream(
           paint();
           Queue.offerUnsafe(queue, open);
         };
-        let held = null;
+        let held                 = null;
         const stop = onCurrentLocation((at, cause) => {
           if (cause !== "drop") held = at && node.contains(at) ? at : null;
         });
         // A root's fold can only turn the face to Expand all, and its opening only back
         // from it, so the toggles a bulk press sets off read nothing.
-        const toggled = (event) => {
-          const root = event.target;
+        const toggled = (event       ) => {
+          const root = event.target                      ;
           if (root.matches?.("details.lf-call-group") && root.open === expanding)
             paint();
         };
@@ -301,7 +328,7 @@ export const CallDiff = Html.component({
       );
 
     const href = `#${h.props.diff}`;
-    const locationLink = (record) => {
+    const locationLink = (record            ) => {
       const location = record.location;
       if (!location) return null;
       const key = diffLocationKey(
@@ -329,7 +356,7 @@ export const CallDiff = Html.component({
     };
     // A drawn row's marks make it a datum on a Leaf page (`module-state.md`, "Marking
     // drawn data").
-    const marks = (record) => ({
+    const marks = (record            )                         => ({
       "data-lf-status": record.status,
       ...(record.root && { "data-lf-root": "" }),
       ...(record.meta && { "data-lf-meta": "" }),
@@ -337,7 +364,7 @@ export const CallDiff = Html.component({
       "data-lf-datum-label": labelOf(record),
       "data-lf-origin-path": JSON.stringify(record.originPath),
     });
-    const words = (record, count = null) => [
+    const words = (record            , count                = null) => [
       h.span
         .class("lf-call-marker")
         .attr("aria-hidden", "true")

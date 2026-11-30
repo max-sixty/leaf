@@ -1,5 +1,4 @@
-// Compiled from shadow.ts by build/typescript.mjs; edit that file.
-/* This module owns declared shadow roots and the shadow.css rules they render under. */
+/* Compiled from shadow.ts by build/typescript.mjs; edit that file. */ /* This module owns declared shadow roots and the shadow.css rules they render under. */
 import { isStage, liveStages } from "./arrivals.js";
 import { isElement, openRoot } from "../lib/shadow-tree.js";
 import { registry } from "../state/registry.js";
@@ -34,10 +33,10 @@ import { registry } from "../state/registry.js";
 //
 // A root refused for holding bare text (readings/passages.js, `refusesBareText`) leaves the list for
 // good, and its host reads the same way.
-const refusedRoots = new WeakSet();
-export const refuseShadowRoot = (root) => refusedRoots.add(root);
+const refusedRoots = new WeakSet            ();
+export const refuseShadowRoot = (root            ) => refusedRoots.add(root);
 // The declared root `host` holds the page's words in, or null.
-export const declaredRoot = (host) => {
+export const declaredRoot = (host         ) => {
   const root = openRoot(host);
   return root &&
     registry[host.localName]?.shadow &&
@@ -46,20 +45,25 @@ export const declaredRoot = (host) => {
     ? root
     : null;
 };
-const shadowRootsIn = (root) =>
+const shadowRootsIn = (root                                       )               =>
   root.nodeType === root.DOCUMENT_NODE
     ? liveStages().filter((stage) => declaredIn(root, stage))
     : [...(isElement(root) ? [root] : []), ...root.querySelectorAll("*")].flatMap(
         (host) => declaredRoot(host) ?? [],
       );
 // Whether `stage` is one of the roots `shadowRootsIn(root)` lists.
-export const declaredIn = (root, stage) =>
-  root.contains(stage.host) && declaredRoot(stage.host) === stage;
+export const declaredIn = (
+  root                                       ,
+  stage            ,
+) => root.contains(stage.host) && declaredRoot(stage.host) === stage;
 // Every element under `root` that `selector` names, in `root`'s own tree and the
 // declared roots under it, so it costs what `root` holds rather than the page.
-export const queryAllUnder = (root, selector) =>
+export const queryAllUnder =                              (
+  root                    ,
+  selector        ,
+)      =>
   [root, ...shadowRootsIn(root)].flatMap((scope) => {
-    const elements = scope.querySelectorAll(selector);
+    const elements                = scope.querySelectorAll(selector);
     return [...elements];
   });
 
@@ -74,7 +78,7 @@ export let shadowRules = "";
 // agent's reply — so the ask is repeated and the answer is not. Sharing the promise
 // rather than the text also holds a second caller behind the first read instead of
 // starting another.
-let loading = null;
+let loading                       = null;
 export function loadShadowRules() {
   loading ??= readShadowRules();
   return loading;

@@ -1,5 +1,4 @@
-// Compiled from text-field.ts by build/typescript.mjs; edit that file.
-/* The runtime's text field: a Markdown editor that presents itself as a textarea.
+/* Compiled from text-field.ts by build/typescript.mjs; edit that file. */ /* The runtime's text field: a Markdown editor that presents itself as a textarea.
  *
  * Every composer the runtime builds is a `leaf-text`. Inside a closed shadow root it
  * runs CodeMirror over the draft's exact source, and draws that source the way a sent
@@ -112,7 +111,9 @@
  * the textbox rather than in it (below), and takes the pointer, so a press on it is its
  * own and never a press on the field.
  * Rejected: the press among the slotted words, whose `aria-hidden` took it out of the
- * accessibility tree.
+ * accessibility tree; and that press with the words it stands among hidden one by one,
+ * which hid them from Leaf's reading of what the user sees too (dom/geometry.js,
+ * `presented`), so the agent's status there never counted as seen.
  *
  * A connected field holding words draws them in its editor. An empty one builds its
  * editor when the user arrives in it (`#build`), since a page can show many empty
@@ -208,6 +209,10 @@ import { keepFieldKeys } from "../../base/field-keys.js";
 import { marksSheet } from "../../base/stylesheets.js";
 import { overlapsAcross } from "../../dom/rect.js";
 
+
+
+
+
 const sheet = new CSSStyleSheet();
 sheet.replaceSync(`
   /* The caret is drawn in the ink of the words it stands in, unless a rule on the
@@ -277,8 +282,8 @@ sheet.replaceSync(`
   /* The box's own press at the far end takes the pointer where it reads, so while one
      stands the placeholder stands over the empty line; the rest of it passes the
      pointer on to the line beneath, as any placeholder does. A box offers one only
-     while its field is empty and the caret is elsewhere (annotations/composing/input.js,
-     \`pressAtRest\`), so it stands over no caret. */
+     while its field is empty and the caret is elsewhere
+     (annotations/composing/field-frame.js, \`RestPress\`), so it stands over no caret. */
   .lf-field-end::slotted(*) { flex: none; pointer-events: auto; }
   :host(:state(end-held)) .lf-field-placeholder { z-index: 1; }
   /* The trailing action's room, on every line. */
@@ -408,12 +413,14 @@ sheet.replaceSync(`
   .cm-line.lf-md-code-pad-end { padding-block-end: var(--lf-code-line); }
 `);
 
+
+
 // The field's editor (field-editor.js), once CodeMirror under it has loaded. It loads as
 // soon as the page has presented, as an arrival the page answers for, so a field the
 // user arrives in builds its editor in the turn that brings them, as it did when
 // CodeMirror loaded with the page; a field that must draw before then asks for it
 // sooner.
-let editor = null;
+let editor                     = null;
 const loadEditor = () => loadFieldEditor().then((loaded) => (editor = loaded));
 afterPresentation(loadEditor);
 
@@ -423,8 +430,13 @@ afterPresentation(loadEditor);
 // `base` is the words the history starts from, which a `value` write sets and the
 // user's typing doesn't.
 class Draft {
-  steps = [];
-  constructor(text) {
+
+
+
+
+
+  steps                             = [];
+  constructor(text        ) {
     this.text = this.base = text;
     this.anchor = this.head = text.length;
   }
@@ -434,7 +446,7 @@ class Draft {
 // textarea's Return and Shift+Return are both a line break to `beforeinput`
 // (`#typeAtRest`). Seen from the window as it goes down, a key typed in a field is the
 // field's host's; once dispatched, an event from a shadow tree names no target.
-let lastReturn = null;
+let lastReturn                                                         = null;
 inputs.observe((event) => {
   if (event instanceof KeyboardEvent && event.key === "Enter")
     lastReturn = { field: event.target, shifted: event.shiftKey };
@@ -442,12 +454,21 @@ inputs.observe((event) => {
 
 /** For its tag (`runtime-globals.d.ts`). */
 
+
+
 class LeafText extends HTMLElement {
   // The field's one model. Until the field has first built an editor it is a Draft;
   // building the editor hands it to the view that edits it from then on (`#build`),
   // and an editor destroyed as the field leaves the page hands back its state, undo
   // history included.
-  #content = {
+  #content
+
+
+
+
+
+
+                                                             = {
     kind: "draft",
     draft: new Draft(""),
   };
@@ -462,7 +483,7 @@ class LeafText extends HTMLElement {
   // (notes/browser-support.md).
   #rest = document.createElement("textarea");
   // The rendering hold of a field waiting for its editor to load (`#build`).
-  #waiting = null;
+  #waiting                      = null;
   // Whether an input method is composing in the empty line's place. The words it
   // holds are unfinished until it ends, so they join the draft, and the editor builds,
   // only then.
@@ -475,7 +496,7 @@ class LeafText extends HTMLElement {
   #states = this.attachInternals().states;
   /** The element whose blocks a field editing words where they are shown shows them
    * as, such as a draft's prose; unset, the field draws a sent message's faces. */
-  facesOf = null;
+  facesOf                     = null;
   // The rules that draw the words in its blocks' faces (`readFaces`), as last read.
   #faces = new CSSStyleSheet();
   #facesRead = "";
@@ -512,7 +533,7 @@ class LeafText extends HTMLElement {
   // How far the host scrolls to show the row holding `pos` whole, its leading as well
   // as the caret, inside the host's padding (see the header). The words wrap, so the
   // host scrolls only down and up.
-  #rowTravel(module, view, pos) {
+  #rowTravel(module             , view            , pos        ) {
     const { destination, rectangle: caret } = module.LeafEditorView.caretAt(view, pos);
     const node =
       destination instanceof Range ? destination.startContainer : destination;
@@ -575,7 +596,7 @@ class LeafText extends HTMLElement {
         };
       },
       write: (reading) => {
-        const states = [
+        const states                                          = [
           ["overflows", reading.scrolls],
           ["more-above", reading.scrolls && reading.above],
           ["more-below", reading.scrolls && reading.below],
@@ -607,7 +628,7 @@ class LeafText extends HTMLElement {
   //
   // The key a box stands before its action is read on the same row, across the wider
   // `--lf-field-key-corner`, which holds the square.
-  #cornerTaken(module, view, style) {
+  #cornerTaken(module             , view            , style                     ) {
     const size = Number.parseFloat(style.getPropertyValue("--lf-field-corner"));
     if (!(size > 0)) return { corner: false, keyCorner: false };
     const wide = Math.max(
@@ -626,7 +647,7 @@ class LeafText extends HTMLElement {
     };
     const rtl = style.direction === "rtl";
     // The span `width` wide in from the field's trailing edge.
-    const span = (width) =>
+    const span = (width        ) =>
       rtl
         ? { left: box.left, right: box.left + width * scaleX }
         : { left: box.right - width * scaleX, right: box.right };
@@ -635,7 +656,7 @@ class LeafText extends HTMLElement {
     const top = box.bottom - size * scaleY;
     const middle = box.bottom - (size * scaleY) / 2;
     const reading = { corner: false, keyCorner: false };
-    const reach = (rect, leading) => {
+    const reach = (rect     , leading        ) => {
       if (rect.top - leading > middle || rect.bottom + leading <= middle) return;
       if (overlapsAcross(rect, square)) reading.corner = true;
       if (overlapsAcross(rect, withKey)) reading.keyCorner = true;
@@ -727,7 +748,7 @@ class LeafText extends HTMLElement {
   // input method finishes. Return asks its owner first, as in the editor, whether it
   // may make a new line; Shift+Return, a line break, does unless the field holds one
   // line (`#oneLine`).
-  #typeAtRest(event) {
+  #typeAtRest(event       ) {
     if (this.#content.kind !== "draft") return;
     if (event.type === "compositionstart") {
       this.#composing = true;
@@ -750,7 +771,7 @@ class LeafText extends HTMLElement {
 
   // Takes the words and caret of the empty line's place into the draft. A one-line
   // field takes a pasted line break as a space, as its editor does.
-  #readRest(draft) {
+  #readRest(draft       ) {
     const { value, selectionStart, selectionEnd, selectionDirection } = this.#rest;
     const text = this.#oneLine ? value.replaceAll("\n", " ") : value;
     const backward = selectionDirection === "backward";
@@ -786,7 +807,7 @@ class LeafText extends HTMLElement {
   }
 
   // The hooks the editor's state calls (`fieldState`).
-  #hooks(module) {
+  #hooks(module             )                     {
     return {
       readOnly: this.#readOnly,
       attributes: this.#contentAttributes(),
@@ -834,7 +855,10 @@ class LeafText extends HTMLElement {
 
   /** Applies a change to the editor, to the state a destroyed editor left, or, before
    * the field has an editor, to its draft (`draft`). `spec` reads the editor module. */
-  #change(spec, draft = () => {}) {
+  #change(
+    spec                                          ,
+    draft                            = () => {},
+  ) {
     const content = this.#content;
     if (content.kind === "view") content.view.dispatch(spec(content.module));
     else if (content.kind === "draft") draft(content.draft);
@@ -845,7 +869,7 @@ class LeafText extends HTMLElement {
       };
   }
 
-  attributeChangedCallback(name) {
+  attributeChangedCallback(name        ) {
     if (name === "placeholder") this.#placeholderText.data = this.placeholder;
     if (name === "aria-describedby") return this.#describe();
     this.#dressRest();
@@ -969,7 +993,7 @@ class LeafText extends HTMLElement {
     this.#measureOverflow();
   }
 
-  #emit(type) {
+  #emit(type        ) {
     this.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
   }
 
@@ -1013,7 +1037,7 @@ class LeafText extends HTMLElement {
   // The editor adapter places its recorded caret without native scrolling. The
   // field reveals itself separately when its caller requests ordinary focus. While
   // the editor loads, the user stands in the empty line's place.
-  focus(options) {
+  focus(options               ) {
     if (!this.isConnected) return;
     this.#build();
     if (this.#view) this.#view.focus();
@@ -1029,11 +1053,11 @@ class LeafText extends HTMLElement {
   // A press on the box outside the editor's own area — its padding — lands in the words
   // at the nearest character, the way a textarea's does. Presses inside the editor are
   // CodeMirror's to place.
-  #pressPadding(event) {
+  #pressPadding(event            ) {
     // A press on the box's own press at the placeholder's end is that press's. The
     // slot is in a closed root, so the event's path seen from the host leaves it out;
     // the press itself is the host's child.
-    const target = event.target;
+    const target = event.target        ;
     const onEnd = this.#end.assignedElements().some((press) => press.contains(target));
     if (event.button !== 0 || onEnd) return;
     if (!this.#view) {
@@ -1048,7 +1072,8 @@ class LeafText extends HTMLElement {
     const { clientX: x, clientY: y } = event;
     if (x >= area.left && x < area.right && y >= area.top && y < area.bottom) return;
     event.preventDefault();
-    const clamp = (value, low, high) => Math.min(Math.max(value, low), high - 1);
+    const clamp = (value        , low        , high        ) =>
+      Math.min(Math.max(value, low), high - 1);
     const at = this.#view.posAtCoords(
       {
         x: clamp(x, area.left, area.right),
@@ -1065,7 +1090,7 @@ class LeafText extends HTMLElement {
   }
 
   #contentAttributes() {
-    const attributes = {
+    const attributes                         = {
       spellcheck: "true",
       autocorrect: "on",
       autocapitalize: "sentences",
@@ -1082,7 +1107,7 @@ class LeafText extends HTMLElement {
     else this.#states.add("placeholder-shown");
   }
 
-  get value() {
+  get value()         {
     return this.#text;
   }
 
@@ -1098,7 +1123,7 @@ class LeafText extends HTMLElement {
     );
   }
 
-  edit(text) {
+  edit(text        ) {
     text = String(text).replace(/\r\n?/g, "\n");
     if (text === this.value) return;
     if (!this.#view && this.isConnected) this.#build();
@@ -1122,7 +1147,7 @@ class LeafText extends HTMLElement {
 
   // Records a change the owner has just made outside the words as a step of the words'
   // history, standing alone: taking the step back calls `undo`, redoing it calls `redo`.
-  record(undo, redo) {
+  record(undo            , redo            ) {
     this.#change(
       (module) => module.record(undo, redo),
       (draft) => draft.steps.push([undo, redo]),
@@ -1152,7 +1177,7 @@ class LeafText extends HTMLElement {
 
   /** As a textarea's, a missing value writes no words: a widget may seed the box from
    * a draft that doesn't exist yet (module-input.md, "Text entry and drafts"). */
-  set value(text) {
+  set value(text                           ) {
     text = String(text ?? "").replace(/\r\n?/g, "\n");
     if (text === this.value) return;
     if (!this.#view && this.isConnected) this.#build();
@@ -1199,7 +1224,11 @@ class LeafText extends HTMLElement {
   }
   // A textarea's clamping: each end within the words, and a start past the end moved to
   // the end.
-  setSelectionRange(start, end, direction = "none") {
+  setSelectionRange(
+    start        ,
+    end        ,
+    direction                                  = "none",
+  ) {
     const length = this.#length;
     const to = Math.min(Math.max(Number(end) || 0, 0), length);
     const from = Math.min(Math.max(Number(start) || 0, 0), to);

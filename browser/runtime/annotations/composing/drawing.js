@@ -1,5 +1,4 @@
-// Compiled from drawing.ts by build/typescript.mjs; edit that file.
-/* Drawing gesture controller.
+/* Compiled from drawing.ts by build/typescript.mjs; edit that file. */ /* Drawing gesture controller.
  *
  * Draw mode claims primary-pointer drags anywhere on the page until the user leaves it,
  * including page-widget controls. Leaf's own surfaces remain operable wherever their
@@ -73,20 +72,33 @@ import {
 } from "./drawing-record.js";
 import { raiseError } from "../../transport/errors.js";
 
+
+
+
+
+
+
+
+
 const MIN_DISTANCE = 2;
 const MIN_GESTURE = 4;
-const PRESS_EVENTS = ["mousedown", "mouseup", "click", "dblclick"];
+const PRESS_EVENTS                                                              = [
+  "mousedown",
+  "mouseup",
+  "click",
+  "dblclick",
+];
 const UNDO_STROKE = ["z", "Mod+z"];
 // How much further than the nearest target one it holds may stand and still be the one
 // a stroke in empty space was drawn by.
 const NEAR_ENOUGH = 24;
 
-const rounded = (value) => Number(value.toFixed(4));
+const rounded = (value        ) => Number(value.toFixed(4));
 
 // Where each word of a text node starts and ends, split on the class the page's own
 // reading collapses, so a word here is a word in a quote.
-function wordsOf(data) {
-  const words = [];
+function wordsOf(data        )                     {
+  const words                     = [];
   let from = 0;
   for (const gap of data.matchAll(COLLAPSE)) {
     if (gap.index > from) words.push([from, gap.index]);
@@ -105,7 +117,7 @@ const UNDERLINE_REACH = 8;
 // it crosses, and the user's own words say which part they meant. A word counts by the
 // part of it the page shows: a row scrolled out of its container lies under the ink's
 // coordinates and under none of its pixels.
-function wordsUnder(ink) {
+function wordsUnder(ink                                        ) {
   const xs = ink.map(([x]) => x);
   const ys = ink.map(([, y]) => y);
   const extent = {
@@ -114,11 +126,14 @@ function wordsUnder(ink) {
     top: Math.min(...ys) - UNDERLINE_REACH,
     bottom: Math.max(...ys),
   };
-  const clips = new Map();
+  const clips            = new Map();
   const range = document.createRange();
   // The ink is on screen, so only the parts of the page's reading that may show there.
   const segments = pageRuns(mayShow).flatMap((run) => run.segments);
-  let span = null;
+  let span
+
+
+           = null;
   for (const [at, { node }] of segments.entries()) {
     range.selectNodeContents(node);
     if (![...range.getClientRects()].some((rect) => overlaps(extent, rect))) continue;
@@ -146,6 +161,47 @@ function wordsUnder(ink) {
   );
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 export function createDrawingController({
   anchors: { aimTargetAt, resolveAnchor },
   pageGeometry: { refreshAim },
@@ -161,25 +217,26 @@ export function createDrawingController({
   paintDrawings,
   shiftDrawingPaint,
   repaint,
-}) {
+}                ) {
   let drawModeOn = false;
-  let stroke = null;
+  let stroke                = null;
   // The anchor of the draft this session's first stroke went to.
-  let session = null;
+  let session                            = null;
   // The draft the latest stroke went to, which an undo takes it back from. Unlike the
   // session, it outlasts Draw mode: leaving the mode does not change what was drawn last.
-  let lastDrawn = null;
+  let lastDrawn                            = null;
   let mounted = false;
   // The press Draw mode claimed. The claim is the press's (dom/focus.js, `pressRecords`), so
   // it stands from the pointerdown through the compatibility events its release owes,
   // and goes with the press: leaving Draw mode with the pointer still down, as Escape
   // can, keeps that physical press claimed through its click; only the drawing stops.
-  const claimed = pressRecords();
-  const claimsPointer = (event) => Boolean(claimed.kept()) && pressHolds(event);
+  const claimed                     = pressRecords();
+  const claimsPointer = (event              ) =>
+    Boolean(claimed.kept()) && pressHolds(event);
 
   const drawModeActive = () => drawModeOn;
 
-  function setDrawMode(on, { spoken = true } = {}) {
+  function setDrawMode(on         , { spoken = true }                       = {}) {
     on = Boolean(on);
     if (on) enterPageMode("draw", () => setDrawMode(false, { spoken: false }));
     else leavePageMode("draw");
@@ -204,7 +261,7 @@ export function createDrawingController({
   // further than what it holds, so among the targets about as near as the nearest, one
   // holding another gives way to it, and the nearest of the rest is the particular thing
   // the stroke was drawn by.
-  function targetNearest({ x, y }) {
+  function targetNearest({ x, y }                          ) {
     const near = visibleTargets()
       .filter(({ rect }) => rect.width && rect.height)
       .map((target) => ({
@@ -245,12 +302,12 @@ export function createDrawingController({
   // remembered here or read off a box on screen, because a send, a removal or another tab
   // can settle a draft between strokes, and putting its box away or leaving Draw mode
   // does not.
-  const heldDrawing = (anchor) => anchoredDrawing(anchor);
-  const sameDraft = (left, right) => draftKey(left) === draftKey(right);
+  const heldDrawing = (anchor        ) => anchoredDrawing(anchor);
+  const sameDraft = (left        , right        ) => draftKey(left) === draftKey(right);
 
   // Where a draft's element stands now: the element, or null once it has gone or its
   // data moved on, which leaves its drawing no frame to be drawn in or added to.
-  function targetOf(anchor) {
+  function targetOf(anchor        ) {
     return anchor ? exactTarget(resolveAnchor(anchor)) : null;
   }
 
@@ -258,7 +315,7 @@ export function createDrawingController({
   // that drawing's frame, while the draft holds it. Null leaves the stroke to the draft
   // under the pointer: before the session's first stroke, once its draft has settled, or
   // when its element has gone and the frame with it.
-  function sessionTarget() {
+  function sessionTarget()                       {
     if (!session || !heldDrawing(session.anchor)) return null;
     const element = targetOf(session.anchor);
     return element ? { anchor: session.anchor, element } : null;
@@ -266,13 +323,20 @@ export function createDrawingController({
 
   // All points enter the same target-local frame when sampled. Existing
   // strokes keep that frame as later strokes join, independent of the target's size.
-  const strokesWith = (held, { points }) => [...(held?.strokes ?? []), points];
+  const strokesWith = (held                , { points }                        ) => [
+    ...(held?.strokes ?? []),
+    points,
+  ];
 
   // The drawing's geometry, and the target's size at this capture, which is
   // what places a mark on a picture that has no words. The window is read with the box,
   // so the two describe the same layout: the one the agent's picture of the comment lays
   // the page out in again.
-  function drawingOf(strokes, frame, reference) {
+  function drawingOf(
+    strokes                    ,
+    frame              ,
+    reference                  ,
+  )          {
     const { clientWidth, clientHeight } = document.documentElement;
     return {
       strokes,
@@ -287,11 +351,16 @@ export function createDrawingController({
   // every stroke it then holds: the reading walks the page's text, and the geometry above
   // is rebuilt on every frame of a stroke. So is `at`, where the box stands in the
   // anchor's section, which outlives the element a data revision replaces.
-  function captured(strokes, frame, anchor, reference) {
+  function captured(
+    strokes                    ,
+    frame              ,
+    anchor        ,
+    reference                  ,
+  )          {
     const section = sectionOf(anchor);
     const sectionFrame = section && elementFrame(section);
     const placement = sectionFrame?.matrix.inverse().multiply(frame.matrix);
-    const drawing = {
+    const drawing          = {
       ...drawingOf(strokes, frame, reference),
       ...(placement && {
         at: [
@@ -315,7 +384,7 @@ export function createDrawingController({
     return { ...drawing, says };
   }
 
-  function rememberPoint(x, y) {
+  function rememberPoint(x        , y        ) {
     if (!stroke || stroke.invalid) return false;
     // A projection may replace the target during capture. Resolve the semantic anchor
     // again so the stroke follows a valid replacement and cancels if it disappeared.
@@ -354,7 +423,7 @@ export function createDrawingController({
     return true;
   }
 
-  function claim(event) {
+  function claim(event       ) {
     event.preventDefault();
     event.stopImmediatePropagation();
   }
@@ -367,7 +436,7 @@ export function createDrawingController({
     announce("Stroke canceled. Draw mode is still on.");
   }
 
-  function begin(event) {
+  function begin(event              ) {
     if (!drawModeOn) return;
     // A second finger makes the touch a pan or a zoom, the browser's (chrome.css),
     // which doesn't always cancel the first finger's pointer: one that landed earlier
@@ -423,7 +492,7 @@ export function createDrawingController({
   // The stroke a pointer event moves, ends or cancels, or null. The stroke's own events,
   // and those of a press Draw mode still claims, stop here, so the page under the
   // pointer doesn't act on them.
-  function strokeOf(event) {
+  function strokeOf(event              ) {
     if (stroke && event.pointerId === stroke.pointerId) {
       claim(event);
       return stroke;
@@ -432,11 +501,11 @@ export function createDrawingController({
     return null;
   }
 
-  function move(event) {
+  function move(event              ) {
     if (strokeOf(event)) rememberPoint(event.clientX, event.clientY);
   }
 
-  function finish(event) {
+  function finish(event              ) {
     const completed = strokeOf(event);
     if (!completed) return;
     rememberPoint(event.clientX, event.clientY);
@@ -486,7 +555,7 @@ export function createDrawingController({
   // shown, the remaining strokes keep their coordinates and are read again for the
   // words they stand over; where it is not, the words go, since they spoke for strokes
   // that are no longer all there. The last stroke taken back takes the drawing with it.
-  function undoStroke(anchor = undoTarget()?.anchor) {
+  function undoStroke(anchor                     = undoTarget()?.anchor) {
     const held = anchor && heldDrawing(anchor);
     if (!held) {
       announce("No stroke to undo.");
@@ -513,13 +582,13 @@ export function createDrawingController({
     );
   }
 
-  function removeDrawing(anchor) {
+  function removeDrawing(anchor        ) {
     if (!heldDrawing(anchor)) return;
     replaceDrawing(anchor, null);
     announce("Drawing removed.");
   }
 
-  function cancel(event) {
+  function cancel(event              ) {
     if (strokeOf(event)) dropStroke();
   }
 
@@ -529,7 +598,7 @@ export function createDrawingController({
   // say which presses it is for: a keyboard activation is not one of them (base/pointer.js).
   // Eating it silently lost the user's press — Ctrl+Enter on the composer the stroke
   // had just opened sent nothing, and nothing said so.
-  const compatibilityPress = (event) => {
+  const compatibilityPress = (event            ) => {
     if (claimed.kept() && !pressIsKeyboardActivation(event)) claim(event);
   };
 
@@ -550,8 +619,8 @@ export function createDrawingController({
 
   // A drawing whose element has gone, as its section draws it: its strokes moved by where
   // the element stood in the section, at the size they were drawn. Built once per record.
-  const detached = new WeakMap();
-  function inSection(held, at) {
+  const detached = new WeakMap                     ();
+  function inSection(held         , at                            ) {
     let drawing = detached.get(held);
     if (!drawing) {
       const matrix = new window.DOMMatrix([...at]);
@@ -559,7 +628,7 @@ export function createDrawingController({
       drawing = {
         ...unframed,
         strokes: held.strokes.map((points) =>
-          points.map(([x, y]) => {
+          points.map(([x, y])                   => {
             const point = matrix.transformPoint({ x, y });
             return [point.x, point.y];
           }),
@@ -573,7 +642,7 @@ export function createDrawingController({
   // Where a draft's ink stands: on its element, or parked in its section where the
   // element stood once a revision took the element away; null where the section has gone
   // too, which leaves the ink nowhere to be drawn and Draw mode's undo nothing to aim at.
-  function inkFrame(anchor, held) {
+  function inkFrame(anchor        , held         ) {
     const found = anchor ? resolveAnchor(anchor) : null;
     const target = exactTarget(found);
     if (target && resolveDrawingFrame(target, held.frame))
@@ -589,7 +658,7 @@ export function createDrawingController({
   }
 
   // Every unsent drawing but the one `drawing` is adding to, which that stroke draws.
-  function draftDrawings(drawing) {
+  function draftDrawings(drawing               ) {
     const drawings = [];
     for (const { anchor, drawing: held, open } of heldDrawings()) {
       if (drawing && sameDraft(anchor, drawing.anchor)) continue;
@@ -642,7 +711,7 @@ export function createDrawingController({
   // Draw mode claims pointer strokes and hands their marks to an ordinary comment. Its own
   // scope keeps the toggle and Escape as the two ways out while the page underneath
   // remains the drawing surface rather than receiving the drag.
-  const DRAW_MODE = {
+  const DRAW_MODE        = {
     title: "In Draw mode",
     says: "Draw",
     at: drawModeActive,

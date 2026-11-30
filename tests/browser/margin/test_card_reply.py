@@ -671,7 +671,7 @@ def test_a_card_send_grows_the_card_down_past_what_the_user_read(browser, serve)
     expect(preview).to_be_visible()
     editor = text_field(preview, name="Reply", exact=True)
     editor.click()
-    write(editor, "And the mobile cohort too.")
+    write(editor, "And the mobile cohort too.\nAnd the weekend shift.")
     rendered(page)
     stood = preview.evaluate(CARD_DRAWN)
     page.evaluate("() => {" + HOLD_MOTION + "}")
@@ -680,9 +680,26 @@ def test_a_card_send_grows_the_card_down_past_what_the_user_read(browser, serve)
     expect(preview.locator(".lf-msg")).to_have_count(2)
     rendered(page)
     drawn = preview.evaluate(CARD_DRAWN)
+    ring_state = preview.evaluate(
+        """card => {
+            const field = card.querySelector('.lf-compose-field');
+            const ring = card.querySelector('.lf-box-moving-ring');
+            const cut = getComputedStyle(ring).clipPath.match(/inset\\(([-\\d.]+)px/);
+            return {
+                fieldMarked: field?.hasAttribute('data-lf-control-focus-visible'),
+                fieldOutlineHeld: field?.getAnimations().some(
+                    a => a.effect?.getKeyframes().some(k => 'outlineColor' in k)
+                ),
+                ringTop: cut ? Math.round(ring.getBoundingClientRect().top + Number(cut[1])) : null,
+            };
+        }"""
+    )
     page.evaluate("() => window.__lfHeld.splice(0).forEach(motion => motion.finish())")
     page.wait_for_function(CARD_AT_REST)
     rest = preview.evaluate(CARD_DRAWN)
+    assert ring_state["fieldMarked"] is False, ring_state
+    assert ring_state["fieldOutlineHeld"] is False, ring_state
+    assert ring_state["ringTop"] == pytest.approx(stood[0], abs=2), (stood, ring_state)
     assert drawn[:3] == pytest.approx(stood, abs=1), (stood, drawn)
     assert rest[:3] == pytest.approx(stood, abs=1), (stood, rest)
     assert rest[3] > stood[2] + 10, (stood, rest)

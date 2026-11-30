@@ -13,6 +13,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { compile } from "../../build/typescript.mjs";
 import { Window } from "happy-dom";
 
 // Focus the page took before the runtime loaded: a frame the user pressed into while
@@ -26,6 +27,7 @@ document.body.append(before);
 before.focus();
 const {
   closeLayer,
+  flushFocusPaint,
   focusDestination,
   focused,
   handBack,
@@ -175,6 +177,35 @@ test("the box a control names shows its focus while the control holds it", async
   await settled();
   assert.equal(box.hasAttribute("data-lf-control-focus"), false);
   assert.equal(box.hasAttribute("data-lf-control-focus-visible"), false);
+});
+
+test("flushing a pending return settles departed box marks without dropping shared focus-within", async () => {
+  const { box, first, second } = scene();
+  first.style.setProperty("--lf-focus-box", "section");
+  focusDestination(first, "move");
+  await settled();
+  assert.equal(box.hasAttribute("data-lf-control-focus-visible"), true);
+  const writes = [];
+  const observer = new MutationObserver((records) => writes.push(...records));
+  observer.observe(box, { attributes: true, subtree: true });
+  focusDestination(second, "return");
+  await Promise.resolve();
+  assert.equal(box.hasAttribute("data-lf-control-focus-visible"), true);
+  assert.equal(second.hasAttribute("data-lf-focus"), false);
+  flushFocusPaint();
+  writes.push(...observer.takeRecords());
+  observer.disconnect();
+  assert.equal(box.hasAttribute("data-lf-control-focus"), false);
+  assert.equal(box.hasAttribute("data-lf-control-focus-visible"), false);
+  assert.equal(box.hasAttribute("data-lf-focus-within"), true);
+  assert.equal(second.hasAttribute("data-lf-focus"), true);
+  assert.equal(
+    writes.some(
+      ({ target, attributeName }) =>
+        target === box && attributeName === "data-lf-focus-within",
+    ),
+    false,
+  );
 });
 
 test("a control that stops naming its box while it holds focus takes the box's marks off", async () => {
@@ -327,9 +358,12 @@ test("early input ignores inaccessible foreign events but counts keys before int
       listen(type, handler, options);
     };
     page.eval(
-      readFileSync(
-        new URL("../../browser/runtime/base/document-inputs.js", import.meta.url),
-        "utf8",
+      compile(
+        readFileSync(
+          new URL("../../browser/runtime/base/document-inputs.ts", import.meta.url),
+          "utf8",
+        ),
+        "browser/runtime/base/document-inputs.ts",
       ),
     );
     const inputs = page.eval('Reflect.get(window, Symbol.for("leaf.inputs"))');
@@ -366,9 +400,12 @@ test("early input ignores inaccessible foreign events but counts keys before int
     // The module graph evaluates the same input source after early delivery. It
     // must retain both the clock and its subscriptions, without counting twice.
     page.eval(
-      readFileSync(
-        new URL("../../browser/runtime/base/document-inputs.js", import.meta.url),
-        "utf8",
+      compile(
+        readFileSync(
+          new URL("../../browser/runtime/base/document-inputs.ts", import.meta.url),
+          "utf8",
+        ),
+        "browser/runtime/base/document-inputs.ts",
       ),
     );
     assert.equal(page.eval('Reflect.get(window, Symbol.for("leaf.inputs"))'), inputs);
@@ -627,6 +664,22 @@ test("a hold leaves a still-painted inert layer for its replacement", () => {
   box.inert = true;
   assert.equal(restore(other), true);
   assert.equal(focused(), other);
+});
+
+test("a widget's hold leaves the user on the frame they stand in, over the field they left", () => {
+  const { box, first } = scene();
+  const frame = document.createElement("iframe");
+  box.append(frame);
+  focusDestination(first, "move");
+  frame.focus();
+  // The field the user left is the place last heard of, as where they went on into a
+  // frame in a browser.
+  first.dispatchEvent(
+    new window.FocusEvent("focusout", { bubbles: true, composed: true }),
+  );
+  const restore = holdFocus(box, { key: "data-row", alike: false });
+  assert.equal(restore(box), true);
+  assert.equal(focused(), frame);
 });
 
 test("a keyed hold lands on the row keyed the same, or the nearest that survived", () => {

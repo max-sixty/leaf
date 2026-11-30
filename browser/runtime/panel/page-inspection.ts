@@ -65,7 +65,7 @@ import { reveal } from "../dom/widget-elements.js";
 import { el } from "../lib/elements.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
 import { indentColumns } from "../readings/code-lines.js";
-import { afterDraw, mountChrome } from "../readings/effect-root.js";
+import { mountChrome } from "../readings/effect-root.js";
 
 /** Source diagnostics as `page_inspection.inspect_artifact` serves them. */
 type CssCounts = {
@@ -696,7 +696,7 @@ async function showOnPage(observation: Observation) {
     place.isConnected && runtime.currentRevision === captured.view.revision;
   if (!target || !stands(target)) {
     props = { ...captured, moved: true };
-    shown?.root.setProps(props);
+    void shown?.draw(props);
     return;
   }
   const intent = retainUserIntent();
@@ -748,16 +748,16 @@ export async function openPageInspection(intent: ReturnType<typeof retainUserInt
   };
   shown?.close();
   openLayer(dialog);
-  const opening = mountChrome(PageInspection, props, dialog, { onEmit: heard });
+  const opening = mountChrome(PageInspection, dialog, { onEmit: heard });
   shown = opening;
   // The view's query asks the page's server for the source as the view mounts, a
   // microtask on, and the modal opens after it: making the page behind a modal inert
   // can hold a large page's main thread for a while, which the request then spends
   // in flight rather than waiting for.
-  afterDraw(() => {
+  void opening.draw(props).then(() => {
     if (shown !== opening) return;
     showNativeLayer(dialog);
-    opening.root.send(PageInspectionMessage.Opened());
+    void opening.send(PageInspectionMessage.Opened());
   });
 }
 

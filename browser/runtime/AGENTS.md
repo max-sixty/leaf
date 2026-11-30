@@ -381,8 +381,9 @@ An Effect UI view draws a change in its flush, a microtask after the call that a
 it and before the next frame, and outside the signal tracking of whatever asked
 (`readings/effect-root.ts`). So nothing reads the document straight after asking for a
 draw: the component's own effects on what it drew are Commands and Mounts it returns
-(`../AGENTS.md`, "Renderers"), and an owner that holds the user's place across a draw it starts with
-`setProps` lets go in `afterDraw`. And a view's owner reads state through `readPart`
+(`../AGENTS.md`, "Renderers"), and an owner that reads what a later draw of its view
+leaves waits on the promise `draw` gives, which also keeps the user's place across it. And a
+view's owner reads state through `readPart`
 selectors that return exactly what the view draws, and gives the view their answers as
 props, so it draws again only when an answer changes (`state/semantic-state.js`): a
 read in the view follows nothing, and a Mount that runs a writer which reads state

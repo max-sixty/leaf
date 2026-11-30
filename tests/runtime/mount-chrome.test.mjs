@@ -1,12 +1,13 @@
-/* How the runtime mounts a view of its own chrome (`mountChrome`, readings/effect-root.js):
-   drawn at once into the node the runtime gives it, each mount its own root whose
-   events reach only its owner, put away by what the mount returns, and, where the view
-   fails, an empty box in its place with the failure reported, so the page goes on
-   without it. */
+/* How the runtime draws a view of its own chrome (`mountChrome`, readings/effect-root.js):
+   drawn at once into the node the runtime gives it on its first draw, and in the flush
+   on each later one, each view its own root whose events reach only its owner, keeping
+   the user's place across each draw, put away by `close`, and, where the view fails, an
+   empty box in its place with the failure reported, so the page goes on without it. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { afterDraw, mountChrome } from "/runtime/readings/effect-root.js";
+import { focusDestination } from "/runtime/dom/focus.js";
+import { mountChrome } from "/runtime/readings/effect-root.js";
 
 const CountMessage = UiSchema.TaggedEnum({ Pressed: {} });
 const CountEvent = UiSchema.TaggedEnum({ Pressed: { count: Schema.Number } });
@@ -32,26 +33,75 @@ test("each chrome view draws as it mounts, updates and emits to its own owner, a
   const mount = (count) => {
     const box = document.createElement("div");
     const heard = [];
-    const mounted = mountChrome(Count, { count }, box, {
-      onEmit: (event) => heard.push(event),
-    });
-    t.after(mounted.close);
-    return { box, heard, ...mounted };
+    const view = mountChrome(Count, box, { onEmit: (event) => heard.push(event) });
+    view.draw({ count });
+    t.after(view.close);
+    return { box, heard, view };
   };
   const one = mount(3);
   const two = mount(5);
   assert.equal(one.box.querySelector(".count")?.textContent, "3");
-  assert.notEqual(one.root.path, two.root.path);
 
-  one.root.setProps({ count: 4 });
-  one.root.send(CountMessage.Pressed());
-  await new Promise((drawn) => afterDraw(drawn));
+  const drawn = one.view.draw({ count: 4 });
+  assert.equal(one.box.querySelector(".count")?.textContent, "3");
+  assert.equal(await drawn, true);
   assert.equal(one.box.querySelector(".count")?.textContent, "4");
+  await one.view.send(CountMessage.Pressed());
   assert.deepEqual(one.heard, [{ _tag: "Pressed", count: 4 }]);
   assert.deepEqual(two.heard, []);
 
-  one.close();
+  // Of two draws in one task, the later one's promise says it is the latest.
+  const earlier = one.view.draw({ count: 6 });
+  const later = one.view.draw({ count: 7 });
+  assert.deepEqual(await Promise.all([earlier, later]), [false, true]);
+  assert.equal(one.box.querySelector(".count")?.textContent, "7");
+
+  one.view.close();
   assert.equal(one.box.querySelector(".count"), null);
+});
+
+const Rows = Html.component({
+  name: "Rows",
+  props: Schema.Struct({ names: Schema.Array(Schema.String) }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) =>
+    h.div.children(
+      ...h.props.names.map((name) =>
+        h.button.key(name).attr("data-name", name).children(name),
+      ),
+    ),
+});
+
+test("a draw keeps the user on their control, or hands them to the stand-in where it takes it away", async (t) => {
+  const box = document.createElement("div");
+  const after = document.createElement("button");
+  document.body.append(box, after);
+  const view = mountChrome(Rows, box);
+  view.draw({ names: ["a", "b"] });
+  t.after(() => {
+    view.close();
+    box.remove();
+    after.remove();
+  });
+  const row = (name) => box.querySelector(`[data-name="${name}"]`);
+  focusDestination(row("b"), "move");
+
+  assert.equal(await view.draw({ names: ["a", "b", "c"] }, after), true);
+  assert.equal(document.activeElement, row("b"));
+
+  assert.equal(await view.draw({ names: ["a"] }, after), true);
+  assert.equal(document.activeElement, after);
+
+  // A view closed before its draw commits holds nothing: the draw never comes.
+  focusDestination(row("a"), "move");
+  const closed = view.draw({ names: [] }, after);
+  view.close();
+  assert.equal(await closed, false);
+  assert.notEqual(document.activeElement, after);
 });
 
 // A view whose Mount takes a while to let go, as one holding a library's element may.
@@ -74,10 +124,13 @@ const Held = Html.component({
 
 test("closing a view whose cleanup waits frees its box for the next view at once", async () => {
   const box = document.createElement("div");
-  const held = mountChrome(Held, {}, box);
-  await new Promise((drawn) => afterDraw(drawn));
+  const held = mountChrome(Held, box);
+  await held.draw({});
+  // Its Mount has started.
+  await Promise.resolve();
   held.close();
-  const next = mountChrome(Count, { count: 1 }, box);
+  const next = mountChrome(Count, box);
+  next.draw({ count: 1 });
   assert.equal(box.querySelector(".held"), null);
   assert.equal(box.querySelector(".count")?.textContent, "1");
   next.close();
@@ -92,10 +145,9 @@ test("a chrome view that fails stands as an empty box and is reported once", asy
   // The owner hears of the failure in the draw that failed, as the preview does to put
   // itself away and mount its face afresh for the next reading.
   let failures = 0;
-  const { close } = mountChrome(Count, { count: -1 }, box, {
-    onFailure: () => (failures += 1),
-  });
-  t.after(close);
+  const view = mountChrome(Count, box, { onFailure: () => (failures += 1) });
+  view.draw({ count: -1 });
+  t.after(view.close);
   assert.equal(failures, 1);
   // An element stands where the view would, as a caller that measures it reads one.
   assert.deepEqual(

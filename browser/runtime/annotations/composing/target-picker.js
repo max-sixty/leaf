@@ -412,7 +412,7 @@ export function createTargetPicker({
   }
 
   function presentSearchStatus() {
-    count?.setProps({
+    void count?.draw({
       query: searchQuery() !== "",
       total: matches.value.length,
       active,
@@ -983,11 +983,8 @@ export function createTargetPicker({
 
   function mount() {
     // The count stands for the page's life, and its root with it.
-    count = mountChrome(
-      SearchCount,
-      { query: false, total: 0, active: -1, finding: false },
-      pageSearchCount,
-    ).root;
+    count = mountChrome(SearchCount, pageSearchCount);
+    void count.draw({ query: false, total: 0, active: -1, finding: false });
     // Connect the native input at startup, hidden in the panel, so its first shadow
     // render is ready before a search gesture asks for focus (including on a phone).
     presentSearchField();

@@ -2,9 +2,13 @@
 /* The mount every Effect UI view Leaf draws stands on: a widget's, which its element
    mounts (effect-widget.ts), and a surface of the runtime's own chrome, which mounts
    into a node the runtime made, as the Page Map mounts into its dialog
-   (panel/page-map-dialog.ts). The chrome mounts with `mountChrome`, which runs
-   `mountRoot` at once for a view that asks for no services, under a scope of its own,
-   and reports a root that fails.
+   (panel/page-map-dialog.ts). A view of the chrome is `mountChrome`'s, which its
+   owner draws with `draw`: the first draw runs `mountRoot` for a view that asks for no
+   services, under a scope of its own, and reports a root that fails, and each later
+   one gives the root its props. Every draw keeps the user's place in the view
+   (`keepAcross`), and so does every draw a widget's element starts (effect-widget.ts),
+   so a redraw that takes away the control the user is on hands them on, whichever
+   view it is.
 
    `mountRoot(component, props, container, options)` is the Effect that mounts
    `component` into `container`, an empty node the caller owns, with
@@ -40,13 +44,13 @@
    start another draw, which may commit before or after a microtask the first draw's
    work queued, so work that must follow the latest draw takes what it needs from the
    args its `changes` last gave, as `Outputs` does (effect-widget.ts), rather than from
-   the document one microtask later. A caller that starts a draw with `setProps` or
-   `send` and then reads what it leaves, as a hold on where the user is does, waits with
-   `afterDraw`. A root gives its owner no hook on a flush (`Renderer.Root`'s `send`
-   and `setProps` return nothing), and a microtask queued after the call that queued
-   the flush runs once that flush has committed, unless an update asked for a view
-   transition (`$.viewTransition`), whose commit waits for the browser to start it. No
-   view Leaf mounts asks for one. */
+   the document one microtask later. An owner that draws a chrome view and then reads
+   what the draw leaves, as a measure of what it drew, waits on the promise its `draw`
+   gives, as the hold on where the user is does. A root gives its owner no hook on a
+   flush (`Renderer.Root`'s `send` and `setProps` return nothing), and a microtask
+   queued after the call that queued the flush runs once that flush has committed,
+   unless an update asked for a view transition (`$.viewTransition`), whose commit
+   waits for the browser to start it. No view Leaf mounts asks for one. */
 import {
   BrowserHost,
   Cause,
@@ -58,7 +62,8 @@ import {
   Scheduler,
   Scope,
 } from "/vendor/effect-ui.js";
-import { focusDestination } from "../dom/focus.js";
+
+import { focusDestination, holdFocus } from "../dom/focus.js";
 import { scrollIntoView } from "./landing-scroll.js";
 
 const microtasks = new Scheduler.MixedScheduler("sync");
@@ -84,38 +89,92 @@ export const mountRoot = (component, props, container, options) =>
     ...options,
   }).pipe(Effect.provideService(Scheduler.Scheduler, microtasks));
 
-let chromeMounts = 0;
+// Runs `then` once the draw a `setProps` or `send` just started has committed, where
+// no view transition holds the commit back (above).
+const afterDraw = (then) => Promise.resolve().then(then);
 
-/** Mounts `component`, a view of the runtime's own chrome that asks for no services,
- *  into `container`, an empty node the caller owns, with `props`, and draws it at once:
- *  its root, and what closes it, which frees `container` at once. `onEmit` hears the
- *  root's events. A root that fails stands as an empty box, and its failure is reported
- *  as an uncaught error is, so the page goes on without the view; `onFailure` hears
- *  that it failed, in the draw that failed, for an owner that puts the view away or
- *  mounts it again. */
-export function mountChrome(
-  component,
-  props,
-  container,
-  { onFailure, ...options } = {},
-) {
-  const scope = Scope.makeUnsafe();
-  const root = Effect.runSync(
-    mountRoot(component, props, container, {
-      ...options,
-      key: `chrome-${++chromeMounts}`,
-      fallback: (failure, h) => {
-        onFailure?.();
-        queueMicrotask(() => reportError(Cause.squash(failure.cause)));
-        return h.span;
-      },
-    }).pipe(Scope.provide(scope)),
-  );
-  // Closing takes the view's nodes away at once and lets each of its Mounts finish
-  // letting go after, as one holding a library's element may take a while to.
-  return { root, close: () => void Effect.runFork(Scope.close(scope, Exit.void)) };
+/** Keeps where the user is in `scope` across each draw of a view drawn there. `drawn`,
+ *  called in the task that started a draw, holds the node the user is on
+ *  (dom/focus.js, `holdFocus`, with `keep`'s options) and, once the draw has
+ *  committed, puts them back as that hold's restore says: where the draw took their
+ *  node away, on the node `keep`'s key marks now, else on `standIns`, else nowhere. A
+ *  draw started before the last one's draw committed carries that one's hold where it
+ *  finds the user already gone, and only the latest restores, then runs `drawn` (the
+ *  owner's work after its draws), in the same task, so no newer draw comes between.
+ *  `drawn`'s promise resolves after that, with whether its draw was the latest.
+ *  `cancel` drops a hold whose draw won't come, as a view closed before its flush. */
+export function keepAcross(scope, keep = {}, latest) {
+  let pending;
+  return {
+    drawn(...standIns) {
+      const pass = { restore: holdFocus(scope, keep) ?? pending?.restore ?? null };
+      pending = pass;
+      return afterDraw(() => {
+        if (pending !== pass) return false;
+        pending = undefined;
+        pass.restore?.(...standIns);
+        latest?.();
+        return true;
+      });
+    },
+    cancel() {
+      pending = undefined;
+    },
+  };
 }
 
-/** Run `then` once the draw a `setProps` or `send` just started has committed, where
- *  no view transition holds the commit back (above). */
-export const afterDraw = (then) => Promise.resolve().then(then);
+let chromeMounts = 0;
+
+/** A view of the runtime's own chrome that asks for no services, drawn into
+ *  `container`, an empty node the caller owns. `draw(props, ...standIns)` mounts
+ *  `component` on its first call, which draws at once, so its nodes stand as `draw`
+ *  returns, and gives the root `props` on each later one, which draws in Effect UI's
+ *  flush; across a later draw the user keeps their place in `container` (`keepAcross`,
+ *  with `keep`), and its promise says, once it has committed, whether it was the
+ *  latest. `send` gives the
+ *  root a message, its draw kept the same way. `close` frees `container` at once.
+ *  `onEmit` hears the root's events. A root that fails stands as an empty box, and its
+ *  failure is reported as an uncaught error is, so the page goes on without the view;
+ *  `onFailure` hears that it failed, in the draw that failed, for an owner that puts the
+ *  view away or mounts it again. The root stays inside, so no owner draws around the
+ *  hold. */
+export function mountChrome(
+  component,
+  container,
+  { onFailure, keep, ...options } = {},
+) {
+  const scope = Scope.makeUnsafe();
+  const keeper = keepAcross(container, keep);
+  let root = null;
+  return {
+    draw(props, ...standIns) {
+      if (root) {
+        root.setProps(props);
+        return keeper.drawn(...standIns);
+      }
+      root = Effect.runSync(
+        mountRoot(component, props, container, {
+          ...options,
+          key: `chrome-${++chromeMounts}`,
+          fallback: (failure, h) => {
+            onFailure?.();
+            queueMicrotask(() => reportError(Cause.squash(failure.cause)));
+            return h.span;
+          },
+        }).pipe(Scope.provide(scope)),
+      );
+      return Promise.resolve(true);
+    },
+    send(message, ...standIns) {
+      root?.send(message);
+      return keeper.drawn(...standIns);
+    },
+    // Closing takes the view's nodes away at once and lets each of its Mounts finish
+    // letting go after, as one holding a library's element may take a while to. A draw
+    // it overtakes never commits, so its hold goes too.
+    close: () => {
+      keeper.cancel();
+      void Effect.runFork(Scope.close(scope, Exit.void));
+    },
+  };
+}

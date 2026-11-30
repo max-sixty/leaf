@@ -6,6 +6,8 @@
 import type { Cell } from "../base/command-declaration.js";
 import type { Command } from "../dom/keyboard/bindings.js";
 import type { DraftDrawing } from "../../types/domain.js";
+import type { Html } from "/vendor/effect-ui.js";
+import type { View } from "@effect/ui";
 /** The text field the wiring takes, a `leaf-text` (annotations/composing/text-field.js),
  * by what the wiring reads of it and does to it. */
 export type InputField = HTMLElement & {
@@ -24,10 +26,20 @@ export type Sender = (
   alternate: boolean,
 ) => unknown;
 export type BoxPress = { word: string; keys: readonly string[]; run: () => unknown };
+/** How a box's owner draws words of its own in the placeholder, as the panel's field
+ *  draws a held key's chip, from the words' data: one function for the owner's life,
+ *  which draws no handler. */
+export type HintView<D> = (h: Html.H<never>, data: D) => View.Input<never>;
+/** Words of the owner's own, which the placeholder draws with `view` and compares as
+ *  `data`, so equal words draw nothing. Made with `hint`, which checks that the two go
+ *  together (annotations/composing/field-frame.js). */
+export type Hint = { readonly view: HintView<unknown>; readonly data: unknown };
+/** Words a box's placeholder says: plain words, or the owner's own. */
+export type HintWords = string | Hint;
 export type InputOptions = {
   hint: Cell<string>;
-  hintParts?: (() => unknown) | null;
-  hintLead?: () => unknown;
+  hintParts?: (() => HintWords | null) | null;
+  hintLead?: () => HintWords | null;
   enters?: () => string | BoxPress | null;
   accessibleName?: Cell<string> | null;
   closed?: () => boolean;

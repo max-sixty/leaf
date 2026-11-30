@@ -104,6 +104,7 @@ import {
 import { effect, signal, untracked } from "/vendor/signals-core.js";
 import { html, nothing, ref, render } from "/vendor/lit.js";
 import { share } from "../../base/snapshot.js";
+
 import { turns, threadKey } from "../../state/thread/model.js";
 import {
   HOLDS,

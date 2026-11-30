@@ -104,6 +104,7 @@ import {
 import { effect, signal, untracked } from "/vendor/signals-core.js";
 import { html, nothing, ref, render } from "/vendor/lit.js";
 import { share } from "../../base/snapshot.js";
+import type { HintWords } from "../composition-input.js";
 import { turns, threadKey } from "../../state/thread/model.js";
 import {
   HOLDS,
@@ -582,8 +583,8 @@ export type ThreadReplyOptions = Omit<
   "hint" | "hintParts" | "hintLead" | "enters"
 > & {
   hint?: (drawn: DrawnThread) => string;
-  hintParts?: (drawn: DrawnThread) => unknown;
-  hintLead?: (drawn: DrawnThread) => unknown;
+  hintParts?: (drawn: DrawnThread) => HintWords | null;
+  hintLead?: (drawn: DrawnThread) => HintWords | null;
   enters?: (drawn: DrawnThread) => ReturnType<NonNullable<ReplyOptions["enters"]>>;
 };
 export type ThreadOutlets = {

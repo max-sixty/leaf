@@ -761,15 +761,17 @@ export function createHintSession<C extends { code: string }>({
     putAway();
   }
 
+  // Single-phase exit on an accelerating curve (tokens.css, "A tint or a fade keeps a
+  // curve of its own"): the pressed `--lf-ok` state arrives at 0 ms, stays legible across
+  // the opening frames without a flat hold phase, and clears cleanly with no dim tail.
   function animateConfirm(ghost: HTMLElement, putAway: () => void, duration: number) {
     const animation = playMotion(
       ghost,
       [
-        { opacity: 1, transform: "scale(1.08)", offset: 0, easing: "ease-out" },
-        { opacity: 1, transform: "scale(1)", offset: 0.43, easing: "ease-out" },
-        { opacity: 0, transform: "scale(0.98)", offset: 1 },
+        { opacity: 1, transform: "scale(1)" },
+        { opacity: 0, transform: "scale(0.96)" },
       ],
-      { duration, easing: "linear" },
+      { duration, easing: "cubic-bezier(0.4, 0, 1, 1)" },
     );
     if (!animation) {
       putAway();

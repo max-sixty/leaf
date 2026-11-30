@@ -25,16 +25,25 @@
      AGENTS.md, "Responsiveness"). Without one, Effect UI posts them through its
      time-sliced HtmlScheduler, as later tasks.
 
-   What reads the document a draw leaves follows it. An `HtmlCommand` that acts on an
-   `Html.ref`, such as `focus` or `scrollIntoView`, runs once the draw the component's
-   `update` caused has committed, so the component focuses or reveals a node it drew
-   with one; its other Commands run as they are issued. A caller that starts a draw
-   with `setProps` or `send` and then reads what it leaves, as a hold on where the user
-   is does, waits with `afterDraw`. A root gives its owner no hook on a flush
-   (`Renderer.Root` has only `model`, `send` and `setProps`), and a microtask queued
-   after the call that queued the flush runs once that flush has committed, unless an
-   update asked for a view transition (`$.viewTransition`), whose commit waits for the
-   browser to start it. No view Leaf mounts asks for one. */
+   What reads the document a draw leaves follows it. The draw an `update` causes commits
+   in the flush that update queues. An `HtmlCommand` that acts on an `Html.ref`, such as
+   `focus` or `scrollIntoView`, runs once that draw has committed, so the component
+   focuses or reveals a node it drew with one. Its other Commands start on a later
+   microtask, often once that draw has committed and started its Mounts, so a Command
+   and those Mounts never count on each other having run. A draw starts its
+   `beforeCommit` Mounts before it commits, whether or not the Layers its component
+   provides stand, and its other Mounts as it commits, once those Layers stand, so no
+   Mount counts on another having started. A message a Mount sends as it starts can
+   start another draw, which may commit before or after a microtask the first draw's
+   work queued, so work that must follow the latest draw takes what it needs from the
+   args its `changes` last gave, as `Outputs` does (effect-widget.ts), rather than from
+   the document one microtask later. A caller that starts a draw with `setProps` or
+   `send` and then reads what it leaves, as a hold on where the user is does, waits with
+   `afterDraw`. A root gives its owner no hook on a flush (`Renderer.Root` has only
+   `model`, `send` and `setProps`), and a microtask queued after the call that queued
+   the flush runs once that flush has committed, unless an update asked for a view
+   transition (`$.viewTransition`), whose commit waits for the browser to start it. No
+   view Leaf mounts asks for one. */
 import {
   BrowserHost,
   Component,

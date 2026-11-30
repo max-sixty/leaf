@@ -47,7 +47,6 @@ from leaf.serving.served_state.context import read_page
 from leaf.serving.served_state.page import read_served_page
 from leaf.source.render_checks import wait_until_ready
 from leaf_dev import LEAF_COMMAND
-from leaf_dev.arms import PageClient
 from leaf_dev.browser import (
     QUOTE_RANGE,
     Window,
@@ -61,6 +60,7 @@ from leaf_dev.browser import (
 from leaf_dev.claude_code_module import claude_code_module
 from leaf_dev.leaf_assets import publish, stage
 from leaf_dev.recording import write_gif
+from leaf_dev.serving import PageClient
 
 GIF_WINDOW = Window((1120, 700))
 # The window the README's representative stills are shot in.

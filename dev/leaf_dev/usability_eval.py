@@ -32,28 +32,22 @@ from leaf.source.anchor_capture import capture_anchor
 from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT
-from leaf_dev.arms import (
-    TURN_LIMIT,
-    LiveChild,
-    LiveSession,
-    PageClient,
-    arm_python,
-    blocks,
-    completed,
-    environment,
-    now,
-    observed_sum,
-    pages,
-    phase_traces,
-    read_page_state,
-    read_trace,
-    resumed,
-    run_leaf,
-    scratch,
-    trace_summary,
-)
+from leaf_dev.arms import arm_python, environment, run_leaf
 from leaf_dev.eval_cases import definition
 from leaf_dev.leaf_assets import pinned_assets
+from leaf_dev.sandbox import scratch
+from leaf_dev.serving import PageClient, pages, read_page_state
+from leaf_dev.sessions import TURN_LIMIT, LiveChild, LiveSession
+from leaf_dev.traces import (
+    blocks,
+    completed,
+    now,
+    observed_sum,
+    phase_traces,
+    read_trace,
+    resumed,
+    trace_summary,
+)
 
 FIXTURES = ROOT / "evals/usability/fixtures"
 READING_FIXTURE = json.loads((FIXTURES / "reading-answers.json").read_text())

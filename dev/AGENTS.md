@@ -35,9 +35,9 @@ or turning a script of your own into a command, search `dev/`, `evals/` and `src
 for code that already does the job, by the calls it has to make (the widget whose markup it writes,
 the library it draws or measures with) rather than by name, as the root `AGENTS.md`'s
 **What it repeats** says. Move what you find into a module here that both tools
-import. The modules beside `cli.py` hold what several tools share already, such as
-the arms and harness sessions in `arms.py`, page directories in `page_fixtures.py`,
-the browser in `browser.py`, and in `gallery.py` the Leaf page of captures a command
+import. The modules beside `cli.py` hold what several tools share already, such
+as versioned arms in `arms.py`, page directories in `page_fixtures.py`, the
+browser in `browser.py`, and in `gallery.py` the Leaf page of captures a command
 writes to show Leaf's drawing case by case. What a page or an input costs is
 measured by `leaf-dev bench`, whose header in `commands/bench.py` names what it reads;
 a new page belongs in `commands/_bench/pages.py` (`COLLECTIONS`) and a new input
@@ -50,7 +50,7 @@ its arms; a new case is `evals/<task>/case.yaml` (`evals/README.md`). Every path
 eval hands an author, fork or judge, whether in a prompt, a plugin, a state home or a
 command, lies in the run's stored directory or in a `scratch` one, and no directory on
 it is named after the task, case or arm; a task's files sit at the root of the agent's
-working directory (`arms.stage_task_files`). A path in the checkout carries the
+working directory (`eval_cases.stage_task_files`). A path in the checkout carries the
 branch's name, and a task's, case's or arm's name describes the behavior under test,
 so either would prime every arm toward that behavior (`commands/eval/run.py`). Any other question put to a
 model is an experiment. An experiment adds one folder under `evals/`,

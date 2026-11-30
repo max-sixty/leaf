@@ -43,7 +43,7 @@ test("a thread card's output updates its commands without invalidating its prese
   });
   document.body.append(view.node);
   await drawn();
-  const button = view.node.querySelector("button");
+  const button = view.node.querySelector(".lf-resolve, .lf-reopen");
   button.focus();
   try {
     assert.equal(paints, 1);
@@ -54,11 +54,13 @@ test("a thread card's output updates its commands without invalidating its prese
     });
     await drawn();
     assert.equal(paints, 1);
-    assert.equal(view.node.querySelector("button"), button);
+    assert.equal(view.node.querySelector(".lf-resolve, .lf-reopen"), button);
     assert.equal(document.activeElement, button);
     assert.equal(button.getAttribute("aria-label"), "Reopen");
+    // The press declares what it now does; the card's notice, hidden while no news
+    // waits, declares its own.
     assert.deepEqual(
-      commandDeclarationsWithin(view.node).flatMap(({ scope }) =>
+      commandDeclarationsWithin(button).flatMap(({ scope }) =>
         scope.rows.map(({ id }) => id),
       ),
       ["thread.reopen"],

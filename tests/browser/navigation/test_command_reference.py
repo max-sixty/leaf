@@ -614,7 +614,9 @@ def test_the_reference_lists_each_of_the_panel_s_keys_once(browser, serve):
         ("panel.floating.tabs", "Move through the tabs"),
         ("panel.floating.versions.column", "Switch between version and Compare"),
     ], rows
-    assert [keys for _, keys, _ in rows] == ["↑", "↓", "home", "end", "← →", "← →"], rows
+    assert [keys for _, keys, _ in rows] == ["↑", "↓", "home", "end", "← →", "← →"], (
+        rows
+    )
 
 
 def test_the_reference_keeps_its_count_line_whole_above_the_results(browser, serve):

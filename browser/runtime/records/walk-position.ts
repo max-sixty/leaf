@@ -320,9 +320,7 @@ export function rowWalk({
       repeat: true,
       travels: scroll,
       runKey: (binding: string) =>
-        land((list) =>
-          clampedRow(list, from(), binding === "ArrowDown" ? 1 : -1, 0),
-        ),
+        land((list) => clampedRow(list, from(), binding === "ArrowDown" ? 1 : -1, 0)),
     },
     {
       id: `${id}.edge`,

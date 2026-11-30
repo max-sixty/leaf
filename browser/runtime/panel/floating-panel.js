@@ -5698,7 +5698,9 @@ export function createFloatingPanel({
   const inList = () => {
     const at = focused();
     const stops = roveTargets();
-    return stops.length > 0 && (at === shownView() || stops.some((stop) => stop === at));
+    return (
+      stops.length > 0 && (at === shownView() || stops.some((stop) => stop === at))
+    );
   };
   // The On view's tab it shows, or null where the view standing is no tab of it, as a
   // thread or Versions is.

@@ -34,7 +34,6 @@
  * before `lf-action` returns; so it says no `pending-task`, and a setter that throws is
  * Leaf's to report, with the failure shown after the slots. It records with `lf-action`
  * and `lf-undo`, and says `lf-commands` as what its keys offer moves. */
-import { untracked } from "/vendor/signals-core.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { COMMANDS, CONNECT, sendGesture } from "/runtime/lib/widget-events.js";
 import { foldBlock } from "../runtime/dom/motion.js";
@@ -251,19 +250,15 @@ customElements.define(
     // and puts it back, as where the browser lacks `moveBefore`, disconnects it, and
     // connecting again restores both.
     connectedCallback() {
-      // A paint that inserts the element connects it inside that paint, and what it
-      // reads to connect is its own, never that paint's to follow.
-      untracked(() => {
-        // Leaf sets `state` before this returns where it can, which draws it.
-        this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true }));
-        // The controls first, so a failure of the paint below leaves them working.
-        this.#offer();
-        // Presentation, not input, so an exhibited pending change gets it too: quoting
-        // gates the action channel, never what a change looks like. Both read the
-        // state Leaf set; painted attributes are output only.
-        this.#voice();
-        this.#emphasize();
-      });
+      // Leaf sets `state` before this returns where it can, which draws it.
+      this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true }));
+      // The controls first, so a failure of the paint below leaves them working.
+      this.#offer();
+      // Presentation, not input, so an exhibited pending change gets it too: quoting
+      // gates the action channel, never what a change looks like. Both read the state
+      // Leaf set; painted attributes are output only.
+      this.#voice();
+      this.#emphasize();
     }
 
     connectedMoveCallback() {}

@@ -30,7 +30,7 @@ once each time the preview shows, with the route that asked: `"pointer"`, `"focu
 stands, so what it says follows the page without tracking its own inputs; words that
 come back the same leave the preview as it is. It returns:
 
-- `{name, keys, detail, list, at, about, excerpt, unseen}`, every field optional. `name`
+- `{name, keys, detail, list, at, about, excerpt}`, every field optional. `name`
   replaces the control's accessible name in the preview, or names an element that has
   none. `keys`
   adds presses Leaf's own chips leave out, such as the activation keys a drag grip
@@ -54,9 +54,7 @@ come back the same leave the preview as it is. It returns:
   words or a DOM node, as the threads standing at one place: Leaf shows as many as the
   room holds, through every resize, and under them `more(count)`'s words for the rest,
   such as "and 26 more threads", so the items need no measuring of their own; the rest
-  are hidden from sight and from a screen reader alike. `unseen: true` keeps the face
-  from sight where the element draws its own; its words still describe what has
-  focus.
+  are hidden from sight and from a screen reader alike.
 - `null` where the element adds nothing now, including where the words it would say
   already show on it or beside it: a control keeps its own preview, and the search goes
   on to what holds the element.
@@ -89,6 +87,18 @@ object for each reading, since that object is how a widget tells the reading tha
 from one it has returned since. A redraw with new words is no ending. A widget that has returned a
 newer reading since, as focus arriving reads the point a pointer's preview had, keeps
 the mark for that one.
+
+A widget that draws its previews itself, as the dial hangs each depth's page under its
+button, declares `"draws-preview": true` on its tag ([packages.md, "A
+widget"](packages.md#a-widget)). Leaf then keeps its own face from sight for each
+preview read inside the widget. A pointer reads one once it has rested about 80 ms
+since its last move, rather than a tooltip's half second. So unless a preview already
+stands by an element around it, a pointer that crosses the widget without resting shows
+nothing and calls no `lfPreview`. Where the widget adds nothing, the search goes on
+outward after the same rest, and an `lfPreview` that returns false ends it there. The
+rest stays Leaf's: it calls `lfPreview` as the preview shows, and the widget draws what that call
+reads; the preview is Escape's first step and describes what has focus; and
+`lf-preview-ended` says when the widget takes its drawing down.
 
 A `title` stays the browser's: a pointer over an element with one, or inside one, gets
 the browser's tooltip and no preview, and focus and a finger, which the browser's

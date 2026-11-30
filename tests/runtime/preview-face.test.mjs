@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene } from "@effect/ui/testing";
 import { Effect } from "/vendor/effect-ui.js";
-import { Adopt, PreviewFace, whole } from "/runtime/annotations/preview-face.js";
+import { PreviewFace, whole } from "/runtime/annotations/preview-face.js";
+import { Adopt } from "/runtime/readings/effect-root.js";
 import { leafSays } from "/runtime/base/voice.js";
 
 const listed = {
@@ -104,7 +105,7 @@ test("each word draws as its kind says, and a node the declarer gives stands in 
   };
   const [said, turn, adopted] = drawn(read, whole(read), (s) =>
     // The node is the declarer's, which the face moves into a box of its own.
-    s.expectMount(Adopt({ node })).all(Locator.className("lf-preview-detail")),
+    s.expectMount(Adopt({ nodes: [node] })).all(Locator.className("lf-preview-detail")),
   );
   assert.equal(Locator.textOf(said), "Said by Leaf and nested");
   assert.equal(

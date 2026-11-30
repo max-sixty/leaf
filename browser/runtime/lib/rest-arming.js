@@ -28,13 +28,14 @@
 const DWELL = 150;
 
 /** Calls `point` as the pointer comes onto the control, `arm` once it has rested
- * there, and `unpoint` as it leaves or the owner resets. */
+ * there, and `unpoint` as it leaves or the owner resets the control it came onto. */
 export function restArming(control, { point, arm, unpoint }) {
   let dwell = 0;
   let pointed = false;
   const reset = () => {
     clearTimeout(dwell);
     dwell = 0;
+    if (!pointed) return;
     pointed = false;
     unpoint?.();
   };

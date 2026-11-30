@@ -81,6 +81,16 @@ export function setChildLists(
   restore?.();
 }
 
+// Make `nodes` `parent`'s first children, in order, ahead of whatever else stands
+// there, without moving a node already in place, as an Effect UI view adopts nodes it
+// holds beside what it draws (readings/effect-root.ts, `adoptNodes`).
+export function leadChildren(parent: Node & ParentNode, nodes: Iterable<Node>) {
+  const list = [...nodes];
+  const restore = holdSelection(list);
+  order(parent, list);
+  restore?.();
+}
+
 // Order this renderer's children without taking ownership of their siblings.
 export function orderChildren(parent: Node & ParentNode, nodes: Iterable<Node>) {
   const owned = new Set(nodes);

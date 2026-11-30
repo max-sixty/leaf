@@ -506,6 +506,8 @@ const DRESSERS = {
   selectableOffered: [2, 1],
   selectableAttributes: [2, 1],
   copyControl: ["role", 0],
+  // A symbol's or a mark's press, as an Effect UI view builds one (lib/controls.js).
+  actionPress: [1, 2],
 };
 
 // Every call that dresses an element in a role's face: `{line, roles, classes}`, the

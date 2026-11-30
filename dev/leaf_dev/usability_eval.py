@@ -25,6 +25,7 @@ from leaf.agents.delivery import opened_input_ids
 from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 from leaf.base.state import record_name, turn_open
 from leaf.log.event_log import read_events
+from leaf.log.thread_context import thread_names
 from leaf.records.transaction import requires_agent_attention
 from leaf.source.anchor_capture import capture_anchor
 from leaf.source.registry.kernel import kinds_declaring
@@ -834,18 +835,12 @@ def latest_in_thread(events: list[dict]) -> str:
     user has written one. A user answers where they asked, though the agent may since
     have written in another thread, as when it closes its own earlier question."""
     messages = [e for e in events if e["kind"] in kinds_declaring("message")]
-    parents = {m["id"]: m.get("parent") for m in messages}
-
-    def root(message: str) -> str:
-        while parent := parents.get(message):
-            message = parent
-        return message
-
+    threads = thread_names(events)
     mine = [m for m in messages if m["author"] == "user"]
     if not mine:
         return messages[-1]["id"]
-    thread = root(mine[-1]["id"])
-    return [m for m in messages if root(m["id"]) == thread][-1]["id"]
+    thread = threads[mine[-1]["id"]]
+    return [m for m in messages if threads[m["id"]] == thread][-1]["id"]
 
 
 def week_ahead() -> str:

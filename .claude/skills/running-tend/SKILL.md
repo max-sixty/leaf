@@ -369,6 +369,49 @@ code or workflow, the concrete benefit or breakage, and a proposed next step, an
 distinguish confirmed behavior from an integration hypothesis. When nothing
 qualifies, keep the result in the run summary; do not post a digest.
 
+## Nightly: Effect UI upgrade
+
+Keep `@effect/ui` current with `Effect-TS/ui` `main` while it ships only as `pkg.pr.new`
+snapshots, which Dependabot ignores. The snapshot URL is exempt from
+`pnpm-workspace.yaml`'s three-day `minimumReleaseAge` wait; an `effect` version the
+snapshot needs from npm still waits, and the task skips until it has. Skip this task
+once `@effect/ui` in `package.json` is an npm registry version.
+
+Compare the commit SHA in `@effect/ui`'s URL — on an open bot pull request upgrading
+`@effect/ui` where one exists, otherwise in `package.json` on `main` — with the newest
+`main` commit that completed `Effect-TS/ui`'s `snapshot.yml` workflow successfully:
+
+```bash
+gh run list --repo Effect-TS/ui -w snapshot.yml -b main --status success -L 1 --json headSha
+```
+
+Skip if the head matches that pinned SHA, or if no commit in `<pin>..<head>` touches
+`packages/ui`. A blobless clone under `$TMPDIR` checks the range and exposes its
+changesets without GitHub's 300-file compare limit:
+
+```bash
+git clone --filter=blob:none -q https://github.com/Effect-TS/ui "$TMPDIR/effect-ui"
+git -C "$TMPDIR/effect-ui" log --oneline <pin>..<head> -- packages/ui
+git -C "$TMPDIR/effect-ui" diff <pin>..<head> -- .changeset
+```
+
+Where neither skips, update `@effect/ui` in `package.json` to
+`https://pkg.pr.new/Effect-TS/ui/@effect/ui@<7-char-sha>` (moving `effect` in
+`package.json` as well if the snapshot's `peerDependencies` asks for a newer version)
+and run `pnpm install`:
+
+- Retire any `@effect/ui` patch in `pnpm-workspace.yaml` and any entry in
+  `browser/runtime/effect-widget.ts`'s "Effect UI's limits" that the range fixes,
+  together with the Leaf code that entry justifies. Adopt a new upstream API where it
+  lets Leaf delete code, and adapt callers to type or API changes.
+- Run `pnpm run build:browser`, `pnpm run check`, and focused browser tests for
+  surfaces the upgrade or simplifications touch.
+- Push to the open bot pull request, or open one where none is open, naming `main`'s
+  SHA and the new one, a compare link between them, the `packages/ui` changes in that
+  range relevant to Leaf, any simplifications made, and the checks run. Where an
+  upstream change introduces a tradeoff or regression that needs a maintainer call,
+  assign the maintainer instead of working around it.
+
 ## Nightly: regular maintenance
 
 In the rolling survey, apply `AGENTS.md`'s "Regular maintenance" to each file

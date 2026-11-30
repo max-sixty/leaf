@@ -1124,7 +1124,10 @@ function draw(h, model, props) {
               .ref(Choice.at(String(index)))
               .attr("tabindex", choice === index ? "0" : "-1")
               .attr("role", index === 0 ? "menuitemcheckbox" : "menuitem")
-              .attr("aria-checked", index === 0 ? String(comparing) : undefined)
+              .attr(
+                "aria-checked",
+                index === 0 ? (comparing ? "true" : "false") : undefined,
+              )
               .attr(
                 "aria-controls",
                 index === 0 ? "lf-file-editor-compared" : undefined,

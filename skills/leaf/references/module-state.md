@@ -84,8 +84,7 @@ user's press or the widget's own fold through the node, Leaf keeps whether the
 disclosure is open, and removes the key once it is back to the fold it had when Leaf
 first saw it. A keyed disclosure stays unnamed: Leaf keeps no fold for a disclosure in
 a `name` group. The view writes `open` only as the disclosure arrives, as an attribute
-that never changes, and the Model holds no copy of the fold (`effect-widget.js`,
-"Effect UI's limits", says why).
+that never changes, and the Model holds no copy of the fold.
 
 A widget that shows one member at a time (`views`, `module-authoring.md`, "First paint")
 keeps the open member in the tab too, through these helpers. A member's native `hidden`
